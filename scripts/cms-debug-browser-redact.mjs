@@ -28,15 +28,15 @@ function redactLiteral(literal) {
 }
 
 const sensitive = name => {
-  let decoded = name;
-  try { decoded = decodeURIComponent(name); } catch {}
+  let decoded;
+  try { decoded = decodeURIComponent(name); } catch { decoded = name; }
   return SENSITIVE_NAME.test(decoded);
 };
 
 export function redactText(text) {
   const [nameFirst, valueFirst] = NAME_VALUE_RECORDS;
   return text
-    .replace(nameFirst, (record, lead, name, middle, value) =>
+    .replace(nameFirst, (record, lead, name, middle) =>
       sensitive(decodeLiteral(name) ?? '') ? lead + name + middle + JSON.stringify(MASK) : record)
     .replace(valueFirst, (record, lead, value, middle, name) =>
       sensitive(decodeLiteral(name) ?? '') ? lead + JSON.stringify(MASK) + middle + name : record)
