@@ -112,6 +112,9 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
   const boundKey = items.map(item => `${item.source ?? ""}:${item.sourceId ?? ""}`).join("\0");
   const hasBoundItems = items.some(item => Boolean(item.sourceId));
   // A pasted site path can name a Post whose kind sets the default button text.
+  // Accepted limitation (coordinator ruling, Nov. 30, 2026): a pasted path to a Post
+  // outside the bounded preview catalog, or a failed read, shows the read default in
+  // this placeholder only. The public hero resolves every admitted Post.
   const needsCatalog = hasBoundItems || items.some(item => item.href.trim().startsWith("/"));
   useEffect(() => {
     if (needsCatalog) void loadCatalog();
