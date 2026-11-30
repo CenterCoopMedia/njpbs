@@ -86,6 +86,17 @@ it("refuses with the wrong answer when the window ends while later reads get no 
   expect(check.reads()).toBe(61);
 });
 
+it("ends a read still waiting for an answer when the settle window ends", async () => {
+  let reads = 0;
+  const fetchPublic = async (url, { signal }) => reads++ === 0 ? withdrawalAnswer()
+    : new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  const rollout = { noticeMs: 60_000, settleMs: 50, now: Date.now, report: () => {}, wait: () => new Promise(resolve => setTimeout(resolve, 10)) };
+  const started = Date.now();
+  await expect(verifyOwnedPostRoutes({ state, candidate, admission, fetchPublic, target: publicationTarget("production"),
+    headers: {}, previousRendererSha: previous, rollout })).rejects.toThrow("status expected 200, found 410");
+  expect(Date.now() - started).toBeLessThan(1_000);
+});
+
 it("refuses a withdrawal answer that stays through the settle window and names the wait", async () => {
   const check = verify([withdrawalAnswer], 30_000);
   await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 410");

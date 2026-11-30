@@ -484,7 +484,8 @@ async function judgeCandidateAnswer({ url, fetchPublic, headers, candidate, prev
   const started = rollout.now();
   let noticeAt = started + rollout.noticeMs, readMs = 10_000, waitingFor, settleUntil, refusal;
   // Read the body inside the deadline; the deadline aborts the request when it settles.
-  const read = () => withinDeadline(readMs, async signal => {
+  // After a refusal, no read outlasts the settle window.
+  const read = () => withinDeadline(refusal ? Math.max(1, Math.min(readMs, settleUntil - rollout.now())) : readMs, async signal => {
     const response = await fetchPublic(url, { method: "GET", redirect: "manual", signal, headers: new Headers(headers) });
     // Assets answer while the Post authority read is still out: not an answer yet.
     const pending = isPublicRefreshPending(response) ? `The public route still waits for its Post authority (${response.status})`
