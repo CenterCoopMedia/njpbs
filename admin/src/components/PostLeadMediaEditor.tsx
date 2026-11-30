@@ -4,6 +4,7 @@ import { embedPlayer, xVideoLink } from "../../../packages/content-core/src/cont
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 import { VIDEO_BLOCK_SOURCE_ID } from "../../../packages/content-core/src/video-block";
 import { FieldRenderer } from "./FieldRenderer";
+import { LeadImagePlacementField } from "./LeadImagePlacementField";
 import { VideoBlockEditor } from "./VideoBlockEditor";
 import { Select } from "./ui/Primitives";
 import "./PostLeadMediaEditor.css";
@@ -125,6 +126,9 @@ export function PostLeadMediaEditor({ record, onChange: change, fieldId, disable
         <FieldRenderer field={{ key: "altDecorative", label: `Mark ${imageLabel.toLowerCase()} as decorative`, help: "Use only when this image adds no information.", kind: "toggle", required: false }} fieldId={`${fieldId}-decorative`}
           value={data.altDecorative === true} onChange={value => onChange({ ...lead, data: { ...data, altDecorative: value, ...(value ? { alt: "" } : {}) } })} />
         {text("caption", `${imageLabel} caption`, 600, "Optional description or photo credit beneath the image.", true)}
+        {context === "post" ? <LeadImagePlacementField assetId={string(data.assetId)} value={data.placement} loadMedia={media.loadMedia}
+          title={string(record.title)} summary={string(record.summary) || string(record.excerpt)} fieldId={`${fieldId}-placement`} disabled={disabled}
+          onChange={next => { const rest = { ...data }; delete rest.placement; onChange({ ...lead, data: next ? { ...rest, placement: next } : rest }); }} /> : null}
       </> : null}
     </> : null}
     {kind === "library-video" ? <VideoBlockEditor allowCaptionName readOnly={disabled} onMediaPickerDirtyChange={media.onMediaPickerDirtyChange}

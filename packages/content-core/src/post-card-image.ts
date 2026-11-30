@@ -1,3 +1,4 @@
+import type { LeadImagePlacement } from "./lead-image-placement.ts";
 import { isPostLeadMedia } from "./post-lead-media.ts";
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -7,7 +8,7 @@ const imageUrl = (value: unknown): value is { url: string } =>
 
 type PostImageInput = { heroImage?: unknown; heroImageAlt?: unknown;
   heroImageDecorative?: unknown; leadMedia?: unknown; assets?: unknown };
-type CardImage<T> = { image: T; alt: string; decorative: boolean } | undefined;
+type CardImage<T> = { image: T; alt: string; decorative: boolean; placement?: LeadImagePlacement } | undefined;
 
 /** Public projections own URL admission. Retained projections may have a lead
  * asset without the legacy hero field; keep its contextual alt with the image. */
@@ -23,5 +24,5 @@ export function postCardImage(post: PostImageInput): CardImage<{ url: string }> 
   const image = object(post.assets) ? post.assets[lead.data.assetId] : undefined;
   if (!imageUrl(image)) return undefined;
   return { image, alt: lead.data.altDecorative === true ? "" : lead.data.alt,
-    decorative: lead.data.altDecorative === true };
+    decorative: lead.data.altDecorative === true, ...(lead.data.placement ? { placement: lead.data.placement } : {}) };
 }

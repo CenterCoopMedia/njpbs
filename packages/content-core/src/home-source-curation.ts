@@ -1,5 +1,6 @@
 import { contentLinkError, contentLinkMetadata, type ContentLinkMetadata } from "./content-link.ts";
 import { cmsImageThumbnails, type CmsImageThumbnail } from "./cms-image-variants.ts";
+import { isLeadImagePlacement, type LeadImagePlacement } from "./lead-image-placement.ts";
 import { isCoverageLabelId } from "./coverage-label-id.ts";
 import { isCalendarDay } from "./editorial-dates.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
@@ -16,7 +17,7 @@ export const HOME_SOURCE_LOCKS = {
 export type HomeSourceSection = keyof typeof HOME_SOURCE_LOCKS;
 export type HomeCardSource = (typeof HOME_SOURCE_LOCKS)[HomeSourceSection]["source"];
 
-export interface HomeSourceImage { url: string; alt: string; fallbackUrl?: string; width?: number; height?: number; thumbnails?: CmsImageThumbnail[] }
+export interface HomeSourceImage { url: string; alt: string; fallbackUrl?: string; width?: number; height?: number; thumbnails?: CmsImageThumbnail[]; placement?: LeadImagePlacement }
 export interface HomeSourceCard extends ContentLinkMetadata {
   id: string;
   source: HomeCardSource;
@@ -71,7 +72,8 @@ export function homeSourceImage(value: unknown): HomeSourceImage | undefined {
   })())) return undefined;
   const thumbnails = cmsImageThumbnails(value);
   return { url: value.url, alt: value.alt,
-    ...(thumbnails.length ? { width: Number(value.width), height: Number(value.height), thumbnails } : {}) };
+    ...(thumbnails.length ? { width: Number(value.width), height: Number(value.height), thumbnails } : {}),
+    ...(isLeadImagePlacement(value.placement) ? { placement: value.placement } : {}) };
 }
 function sourceHref(source: HomeCardSource, href: unknown): href is string {
   if (source === "station_posts") return typeof href === "string" && /^\/posts\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(href);

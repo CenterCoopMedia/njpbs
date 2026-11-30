@@ -1,5 +1,6 @@
 import { postCardImage } from "../../../packages/content-core/src/post-card-image.ts";
 import { contentLink } from "../../../packages/content-core/src/content-link.ts";
+import type { LeadImagePlacement } from "../../../packages/content-core/src/lead-image-placement.ts";
 // What one author page lists, and in what order.
 //
 // Pure: it takes the projected posts and one projected author and returns the
@@ -37,7 +38,7 @@ export interface AuthorPostListing {
   coverageLabelId?: string;
   summary: string;
   displayDate: string | null;
-  thumbnail: { url: string; width: number; height: number; alt: string } | null;
+  thumbnail: { url: string; width: number; height: number; alt: string; placement?: LeadImagePlacement } | null;
   /** True for the single pinned row, which renders first and says so. */
   pinned: boolean;
 }
@@ -100,6 +101,7 @@ function listingFor(post: CmsPostBuildData, pinned: boolean): AuthorPostListing 
           // headline as alt text on a card whose own link text is that headline
           // is noise for a screen reader. Both cases render alt="".
           alt: selectedImage!.alt,
+          ...(selectedImage!.placement ? { placement: selectedImage!.placement } : {}),
         }
       : null,
     pinned,

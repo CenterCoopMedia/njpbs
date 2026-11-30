@@ -49,6 +49,12 @@
   pointer-events: none;
 }
 .home-editorial__media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* "Show the whole image": the art takes its own row above the copy, so text never
+   covers a chart. The image's inline style fits it on the chosen palette color. */
+.home-editorial__lead-link--fit { align-content: start; padding-top: 0; }
+.home-editorial__lead-link--fit .home-editorial__media { position: relative; z-index: auto; inset: auto; height: var(--home-lead-min-height); }
+.home-editorial__lead-link--fit .home-editorial__media::after,
+.home-editorial__lead-link--fit .home-editorial__copy::before { content: none; }
 .home-editorial__copy {
   position: relative;
   min-width: 0;

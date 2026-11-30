@@ -6,10 +6,17 @@ import { CONTENT_SHELF_PRESENTATIONS, escapeHtml, type ContentShelfBlock } from 
 import { homeLinkAttributes } from "./home-section-render.ts";
 import { renderShelfFullText } from "./shelf-full-text";
 import { resolveHomeShelf, type HomeEditorialCatalog } from "./home-source-catalog.ts";
+import type { HomeSourceImage } from "./home-source-curation.ts";
 import { homeExternalLinkNotice, pbsShelfImageFallback, renderHomeRailArrow, spotlightGridImageSizes } from "./home-rail-render.ts";
 import { spotlightImageAttributes } from "./spotlight-image.mjs";
+import { leadImagePlacementStyle } from "./lead-image-placement.ts";
 import { formatEditorialDate } from "./editorial-date-format";
 import { spotlightCardByline } from "./spotlight-byline.mjs";
+
+/** A Home story card's art; the Boardwalk lead image preview draws the same frame. */
+export function homeShelfCardMedia(image: HomeSourceImage, sizes: string, fallback = ""): string {
+  return `<span class="home-shelf__media"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, sizes)} alt="${escapeHtml(image.alt)}" width="640" height="360" loading="lazy" draggable="false"${fallback}${image.placement ? ` style="${leadImagePlacementStyle(image.placement)}"` : ""} /></span>`;
+}
 
 /** Render only currently published selected IDs. Missing IDs remain a staff warning, never filler cards. */
 export function renderHomeCuratedShelf(block: ContentShelfBlock, catalog: HomeEditorialCatalog, coverageLabels?: CoverageLabelsBuildData): string {
@@ -43,7 +50,7 @@ export function renderHomeCuratedShelf(block: ContentShelfBlock, catalog: HomeEd
       card.source === "spotlight_news" ? spotlightCardByline(card) : card.byline,
       formatEditorialDate(card.displayDate)].filter(Boolean).join(" · ");
     return `<li data-home-card-id="${escapeHtml(card.id)}"><a class="home-shelf__card" draggable="false"${homeLinkAttributes(contentLink(card, card.href).href, contentLink(card, card.href).external ? contentLink(card, card.href).newTab : !card.href.startsWith("/"), contentLink(card, card.href).rel)}>
-      ${image ? `<span class="home-shelf__media"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, sizes)} alt="${escapeHtml(image.alt)}" width="640" height="360" loading="lazy" draggable="false"${fallback} /></span>` : ""}
+      ${image ? homeShelfCardMedia(image, sizes, fallback) : ""}
       ${renderPostBranding(false, "card", resolveCoverageLabel(card.coverageLabelId, coverageLabels), false)}
       <span class="home-shelf__title">${escapeHtml(card.title)}</span>
       ${card.summary ? `<span class="home-curated__summary">${escapeHtml(card.summary)}</span>` : ""}

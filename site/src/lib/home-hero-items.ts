@@ -23,7 +23,8 @@ export function homeHeroCatalog(sources: HomeSourceSnapshot | undefined, posts: 
         ...(post.showInHomeHero === true ? { showInHomeHero: true } : {}),
         categories: post.categories, tags: post.tags, eyebrow: post.spotlightNews === true ? SPOTLIGHT_PUBLICATION_LABEL : "NJ PBS",
         ...(selectedImage ? { image: { url: selectedImage.image.url, width: selectedImage.image.width,
-          height: selectedImage.image.height, alt: selectedImage.alt, ...(selectedImage.image.thumbnails?.length ? { thumbnails: selectedImage.image.thumbnails } : {}) } } : {}),
+          height: selectedImage.image.height, alt: selectedImage.alt, ...(selectedImage.image.thumbnails?.length ? { thumbnails: selectedImage.image.thumbnails } : {}),
+          ...(selectedImage.placement ? { placement: selectedImage.placement } : {}) } } : {}),
       };
     }),
     ...pages.filter(page => page.pageId !== "home" && page.contentMode === "published" && (page.sourceVersion ?? 0) > 0).map(page => {

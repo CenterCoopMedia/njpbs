@@ -1,0 +1,82 @@
+/* Posts list cards. One source for the public cards and the Boardwalk lead
+   image preview, which draws the same card shapes. */
+.post-index__list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+[data-archive-columns="1"] .post-index__list { grid-template-columns: minmax(0, 1fr); }
+
+.post-index-card {
+  display: grid;
+  grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-accent);
+  background: var(--color-surface-panel);
+}
+
+.post-index-card__media {
+  min-height: 100%;
+  background: var(--color-surface-elevated);
+}
+
+.post-index-card__media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.post-index-card__media--fallback {
+  display: grid;
+  box-sizing: border-box;
+  min-height: 14rem;
+  place-items: center;
+  padding: clamp(1.5rem, 3vw, 2.25rem);
+  background: var(--pbs-blue);
+}
+
+.post-index-card__media--fallback .post-index-card__fallback-logo {
+  width: min(100%, 10rem);
+  height: auto;
+  object-fit: contain;
+}
+
+.post-index-card__body {
+  min-width: 0;
+  padding: clamp(1.25rem, 3vw, 2rem);
+}
+
+.post-index-card h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: clamp(1.4rem, 3vw, 2.1rem);
+  line-height: 1.15;
+}
+
+.post-index-card__summary {
+  margin: 0.75rem 0 0;
+  color: var(--text-dim);
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .post-index-card {
+    grid-template-columns: 1fr;
+  }
+
+  .post-index-card__media {
+    max-height: 16rem;
+  }
+}
+@media (min-width: 641px) {
+  [data-archive-columns="1"] .post-index-card {
+    grid-template-columns: minmax(0, min(38%, 22rem)) minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) { .post-index__list { grid-template-columns: minmax(0, 1fr); } }

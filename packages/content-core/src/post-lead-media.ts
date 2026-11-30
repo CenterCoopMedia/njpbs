@@ -1,10 +1,11 @@
 import { isImageData, parseBlocks, type EmbedData, type ImageData } from "./content-model.ts";
 import { embedPlayer, xVideoLink } from "./embed-player.ts";
+import { isLeadImagePlacement, type LeadImagePlacement } from "./lead-image-placement.ts";
 import { isVideoBlockData, type VideoBlockData } from "./video-block.ts";
 import { safeHref } from "./safe-href.ts";
 
 export type PostLeadMedia =
-  | { kind: "image"; data: ImageData }
+  | { kind: "image"; data: ImageData & { placement?: LeadImagePlacement } }
   | { kind: "library-video"; data: VideoBlockData; posterAssetId?: string }
   | { kind: "linked-video" | "embed"; data: EmbedData & { title: string }; posterAssetId?: string };
 
@@ -19,8 +20,8 @@ export function isPostLeadMedia(value: unknown, complete = true): value is PostL
   if (!object(value) || !object(value.data) || !keys(value, ["kind", "data", "posterAssetId"])) return false;
   const data = value.data;
   if (value.kind === "image") {
-    return value.posterAssetId === undefined && keys(data, ["assetId", "alt", "altDecorative", "caption"])
-      && isImageData(data) && (data.assetId === "" && !complete || assetId(data.assetId))
+    return value.posterAssetId === undefined && keys(data, ["assetId", "alt", "altDecorative", "caption", "placement"])
+      && isImageData(data) && (data.placement === undefined || isLeadImagePlacement(data.placement)) && (data.assetId === "" && !complete || assetId(data.assetId))
       && text(data.alt, 2000) && (data.caption === undefined || text(data.caption, 600))
       && (!complete || data.altDecorative === true || data.alt.trim().length > 0);
   }

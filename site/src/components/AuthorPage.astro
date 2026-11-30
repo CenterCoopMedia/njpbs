@@ -1,5 +1,6 @@
 ---
 import { contentLink } from "../../../packages/content-core/src/content-link.ts";
+import { placedLeadImageStyle } from "../../../packages/content-core/src/lead-image-placement.ts";
 import PostPublication from "./PostPublication.astro";
 import AuthorSocialLinks from "./AuthorSocialLinks.astro";
 import { formatEditorialDate } from "../lib/editorial-date-format";
@@ -111,6 +112,7 @@ const recent = featured
                     width={featured.thumbnail.width}
                     height={featured.thumbnail.height}
                     alt={featured.thumbnail.alt}
+                    style={placedLeadImageStyle(featured.thumbnail.placement)}
                     loading="lazy"
                     decoding="async"
                   />
@@ -158,6 +160,7 @@ const recent = featured
                           width={item.thumbnail.width}
                           height={item.thumbnail.height}
                           alt={item.thumbnail.alt}
+                          style={placedLeadImageStyle(item.thumbnail.placement)}
                           loading="lazy"
                           decoding="async"
                         />
