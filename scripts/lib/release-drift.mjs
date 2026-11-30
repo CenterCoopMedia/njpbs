@@ -94,6 +94,9 @@ function liveFunctionsRevision(functions, exported) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+// The exports of functions/index.js in one commit's config/release-surfaces.json.
+export const registryExports = registry => new Set(registry.functions.find(row => row.entrypoint === "functions/index.js").exports.map(e => e.name));
+
 async function snippetContentSha256(r, token, zone, name) {
   const reply = await r.call("snippet content", `${CF}/zones/${zone}/snippets/${name}/content`, { headers: { authorization: `Bearer ${token}` } });
   const bytes = Buffer.from(await reply.arrayBuffer());
@@ -219,7 +222,8 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     };
     const projectIam = `https://cloudresourcemanager.googleapis.com/v1/projects/${target.projectId}:testIamPermissions`;
     await step("Firebase deploy account", () => withGoogle(async go => {
-      await holds(go, "project", projectIam, ["resourcemanager.projects.getIamPolicy", "cloudfunctions.functions.list", "run.services.getIamPolicy",
+      await holds(go, "project", projectIam, ["resourcemanager.projects.getIamPolicy", "cloudfunctions.functions.list", "cloudfunctions.functions.delete",
+        "cloudscheduler.jobs.list", "cloudscheduler.jobs.delete", "run.services.getIamPolicy",
         "run.services.setIamPolicy", "datastore.entities.get", "datastore.entities.update"]);
       for (const secret of ["CMS_MEDIA_R2_ACCESS_KEY_ID", "CMS_MEDIA_R2_SECRET_ACCESS_KEY"]) {
         await holds(go, secret, `https://secretmanager.googleapis.com/v1/projects/${target.projectId}/secrets/${secret}:testIamPermissions`, ["secretmanager.versions.access"]);

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { cmsTarget } from "./lib/cms-target.mjs";
-import { checkReleaseDrift } from "./lib/release-drift.mjs";
+import { checkReleaseDrift, registryExports } from "./lib/release-drift.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
@@ -54,7 +54,7 @@ const source = {
   files: Object.fromEntries(["firestore.rules", "storage.rules"].map(path => [path, gitFile(sha, path)])),
   snippetSha256: snippetSha256(),
   async exportsAt(commit) {
-    try { return new Set(registryAt(commit).functions.find(row => row.entrypoint === "functions/index.js").exports.map(e => e.name)); }
+    try { return registryExports(registryAt(commit)); }
     catch { return null; }
   },
   async behind(liveSha) {

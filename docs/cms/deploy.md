@@ -3,8 +3,8 @@
 `node scripts/deploy-cms.mjs <development|production>` deploys the CMS of the checked-out commit. Run it in a
 fresh clone, because it renders the target's names into tracked files. Name steps after the target to run only those.
 
-On development every step runs, also after a failed one. On production a step that depends on a failed one is not
-run; the smoke always runs. Each prints its name and seconds. The run ends with the list of
+On development every step runs, also after a failed one, except `functions-retirement`, which runs only after a
+successful `firebase` step in the same run. On production a step that depends on a failed one is not run; the smoke always runs. Each prints its name and seconds. The run ends with the list of
 failed steps and the provider's error, and exits 1 when the list is not empty.
 
 | Step | What it does |
@@ -14,6 +14,7 @@ failed steps and the provider's error, and exits 1 when the list is not empty.
 | functions-build | Builds the Functions contracts and writes the runtime parameters |
 | seed | Adds missing page images, media categories and desks |
 | firebase | Rules, indexes and Functions in one `firebase deploy`. Unchanged Functions are skipped. A repeat after the provider's per-minute limit or a lost connection deploys only what is left |
+| functions-retirement | Deletes each Function that this deploy made at a commit that exported it (its `CMS_ADMIN_BUILD_REVISION` and that commit's `config/release-surfaces.json`) and that this commit no longer exports, with its Scheduler job, through [functions-retirement.mjs](../../scripts/lib/functions-retirement.mjs), then reads back that each is gone. A Function of another tool, codebase or region stays. Prints `Removed Functions: <names>` or `Removed Functions: none` in the log and the run summary. Runs only after a successful `firebase` step in the same run |
 | event-grants | Lets a new event trigger's identity call its Function |
 | cms-api | Deploys the CMS API Worker |
 | renderer | Deploys the preview renderer when its source changed, and waits until it reports ready. The image is built and pushed while previews are open. After a failure the previous Worker version and previews return, or the new container finishes |

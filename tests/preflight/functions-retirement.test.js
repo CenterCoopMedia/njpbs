@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyFunctionRetirements, planFunctionRetirements, validateRetirementPlan } from "../../scripts/lib/functions-retirement.mjs";
+import { applyFunctionRetirements, planFunctionRetirements, stampedPriorNames, validateRetirementPlan } from "../../scripts/lib/functions-retirement.mjs";
 
 const scope = { projectId: "njpbs-site", region: "us-central1", codebase: "default" };
 const context = { scope, sourceSha: "a".repeat(40), trustedWorkflowSha: "b".repeat(40), runId: "100", runAttempt: 1, targetNames: ["health"] };
@@ -52,6 +52,49 @@ describe("manifest-scoped Functions retirement", () => {
     expect(test.plan.entries).toEqual([]);
     expect(await applyFunctionRetirements(test.plan, context, test.io)).toEqual({ retired: 0 });
     expect(test.io.deleteFunction).not.toHaveBeenCalled();
+  });
+
+  // Nov. 27, 2026: #701 removed two exports, release e1ec9564 left them live, and an agent deleted them by hand.
+  // scripts/deploy-cms.mjs keeps no receipt; each live Function's CMS_ADMIN_BUILD_REVISION names its predecessor commit.
+  it("retires the exports #701 removed, from the commit stamped on each live Function, also on a rerun", async () => {
+    const before = "c".repeat(40), after = "d".repeat(40), removed = ["cmsListVideoOrientationExports", "cmsRequestVideoOrientationExport"];
+    const stamped = (name, sha) => fn(name, { serviceConfig: { ...fn(name).serviceConfig, environmentVariables: { CMS_ADMIN_BUILD_REVISION: sha } } });
+    const exportsAt = async sha => sha === before ? new Set(["health", ...removed]) : sha === after ? new Set(["health"]) : null;
+    const live = [stamped("health", after), ...removed.map(name => stamped(name, before)),
+      // Deployed at a commit that did not export it, and deployed by gcloud: neither is this deploy's to retire.
+      stamped("cmsGetPublishedSettings", before), fn("billingKillSwitch", { labels: { "deployment-tool": "cli-gcloud" } })];
+    const priorNames = await stampedPriorNames(live, exportsAt, scope);
+    expect(priorNames).toEqual([...removed, "health"]);
+    const test = fixture(live);
+    const plan = planFunctionRetirements({ ...context, priorNames, functions: live, jobs: [] });
+    expect(plan.entries.map(row => row.name)).toEqual(removed);
+    await expect(applyFunctionRetirements(plan, context, test.io)).resolves.toEqual({ retired: 2 });
+    expect(test.io.deleteFunction.mock.calls.map(([name]) => name)).toEqual(removed);
+    // A run that stopped after the first delete finds the second again.
+    const rest = live.filter(row => !row.name.endsWith(`/${removed[0]}`));
+    expect(planFunctionRetirements({ ...context, priorNames: await stampedPriorNames(rest, exportsAt, scope), functions: rest, jobs: [] })
+      .entries.map(row => row.name)).toEqual([removed[1]]);
+  });
+
+  it("takes predecessor stamps only from the scope's region, and refuses a stamp whose exports cannot be read", async () => {
+    const before = "c".repeat(40), stamp = { serviceConfig: { ...fn("oldHandler").serviceConfig, environmentVariables: { CMS_ADMIN_BUILD_REVISION: before } } };
+    const distant = { ...fn("oldHandler", stamp), name: "projects/njpbs-site/locations/us-east1/functions/oldHandler" };
+    expect(await stampedPriorNames([fn("health"), fn("oldHandler", { labels: fn("oldHandler").labels }), distant],
+      async () => new Set(["oldHandler"]), scope)).toEqual([]);
+    await expect(stampedPriorNames([fn("oldHandler", stamp)], async () => null, scope)).rejects.toThrow("predecessor_unread: oldHandler");
+    // Another codebase's or tool's stamp is never read: those Functions are not this deploy's to retire.
+    const foreign = [fn("otherCodebase", { ...stamp, labels: { "deployment-tool": "cli-firebase", "firebase-functions-codebase": "other" } }),
+      fn("gcloudTool", { ...stamp, labels: { "deployment-tool": "cli-gcloud" } })];
+    expect(await stampedPriorNames(foreign, async () => null, scope)).toEqual([]);
+  });
+
+  it("deletes a Scheduler job before its Function, so a stopped run leaves the Function for the next plan", async () => {
+    const test = fixture([fn("health"), scheduled("oldHandler")], [job("oldHandler")]);
+    test.io.deleteFunction.mockRejectedValue(Error("connection lost"));
+    await expect(applyFunctionRetirements(test.plan, context, test.io)).rejects.toThrow("function_absence_unverified");
+    expect(test.io.deleteSchedule).toHaveBeenCalledExactlyOnceWith(job("oldHandler").name, scope);
+    expect(test.io.deleteSchedule.mock.invocationCallOrder[0]).toBeLessThan(test.io.deleteFunction.mock.invocationCallOrder[0]);
+    expect((await test.io.listFunctions()).map(row => row.name.split("/").at(-1))).toContain("oldHandler");
   });
 
   it("refuses a deploy target that another tool deployed", () => {
