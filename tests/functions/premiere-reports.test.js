@@ -168,7 +168,7 @@ describe("Premiere report intake through approved sessions", () => {
     expect((await rows("bugReportDeliveryOutbox")).map(row => row.channel).sort()).toEqual(["email", "telegram"]);
   });
 
-  it.each([["resolved", "resolved"], ["dismissed", "closed"]])(
+  it.each([["resolved", "resolved"], ["dismissed", "declined"]])(
     "keeps branded receipt and final %s emails for a manually submitted native report",
     async (status, reporterStatus) => {
       const submitted = payload("manual", { description: "Import stopped after choosing the newsroom clip." });
