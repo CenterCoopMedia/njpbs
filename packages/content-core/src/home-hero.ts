@@ -5,6 +5,8 @@ import { isCoverageLabelId } from "./coverage-label-id.ts";
 import { isCalendarDay } from "./editorial-dates.ts";
 import { parsePublishInstant } from "./publish-instant.ts";
 import { safeHref } from "./safe-href.ts";
+import { visibleLayoutBlocks, type LayoutBlock } from "./content-layout.ts";
+import { embedPlayer, xVideoLink } from "./embed-player.ts";
 import { spotlightStoryImage } from "./spotlight-image.mjs";
 import { spotlightCardByline } from "./spotlight-byline.mjs";
 
@@ -110,11 +112,18 @@ export function homeHeroHref(value: string): boolean {
     return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname) && !url.username && !url.password;
   } catch { return false; }
 }
-/** Full show Posts and Posts led by a video (every lead media kind but an image). */
-export function homeHeroPostIsVideo(post: { tags: readonly string[]; leadMedia?: unknown }): boolean {
+/**
+ * A Post a reader watches first: tagged as a full show, led by a video (every lead media kind
+ * but an image), or a body whose first visible content is a video or video player embed.
+ * Published full shows carry an image lead and open the body with a YouTube embed.
+ */
+export function homeHeroPostIsVideo(post: { tags: readonly string[]; leadMedia?: unknown; blocks: readonly LayoutBlock[] }): boolean {
   const lead = post.leadMedia as { kind?: unknown } | null | undefined;
-  return post.tags.some(tag => tag.trim().toLocaleLowerCase("en-US") === FULL_SHOW_TAG) ||
-    (typeof lead?.kind === "string" && lead.kind !== "image");
+  if (post.tags.some(tag => tag.trim().toLocaleLowerCase("en-US") === FULL_SHOW_TAG) ||
+    (typeof lead?.kind === "string" && lead.kind !== "image")) return true;
+  const first = visibleLayoutBlocks(post.blocks).find(block => block.type !== "row") as (LayoutBlock & { data?: { url?: unknown } }) | undefined;
+  const url = first?.type === "embed" && typeof first.data?.url === "string" ? first.data.url : "";
+  return first?.type === "video" || Boolean(url && (embedPlayer(url) || xVideoLink(url)));
 }
 export function homeHeroIsVideo(item: { source?: string; href: string; video?: boolean }): boolean {
   return item.video === true || item.source === "media_manager" ||

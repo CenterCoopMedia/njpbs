@@ -165,18 +165,22 @@ describe("Home hero editor", () => {
   });
 
   it("marks bound full show and video-led Posts so their button text defaults to Watch", async () => {
-    const record = (id: string, extra: Record<string, unknown>) => ({ title: id, version: 3, publiclyVisible: true, publicSourceVersion: 2,
-      published: { sourceVersion: 2, metadata: { title: id, slug: id, categories: [], tags: [], ...extra } } });
+    const record = (id: string, extra: Record<string, unknown>, blocks: object[] = []) => ({ title: id, version: 3, publiclyVisible: true, publicSourceVersion: 2,
+      published: { sourceVersion: 2, blocks, metadata: { title: id, slug: id, categories: [], tags: [], ...extra } } });
     const records: Record<string, ReturnType<typeof record>> = {
       "full-show": record("full-show", { tags: ["Full Episodes"] }),
       "video-led": record("video-led", { leadMedia: { kind: "linked-video", data: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Lead video" } } }),
-      story: record("story", {}),
+      // Live full shows: show tag, image lead, and a row whose first block is a YouTube embed.
+      "opens-with-video": record("opens-with-video", { tags: ["nj pbs news with rob nelson"] }, [
+        { id: "row", type: "row", order: 0, visible: true, data: { columns: [6, 6] } },
+        { id: "clip", type: "embed", order: 1, visible: true, layout: { rowId: "row", column: 0 }, data: { url: "https://youtu.be/dQw4w9WgXcQ", caption: "Caption" } }]),
+      story: record("story", {}, [{ id: "clip", type: "embed", order: 0, visible: false, data: { url: "https://youtu.be/dQw4w9WgXcQ" } }]),
     };
     const loadRecord = vi.fn(async (_kind: string, id: string) => ({ status: "ready" as const, record: records[id] }));
     const items = Object.keys(records).map(id => ({ itemId: id, title: "", summary: "", href: "", source: "cms_posts" as const, sourceId: id }));
     const { catalog } = await loadBoundHomeHeroCatalog({ ...published, heroCatalog: [] }, items,
       { loadRecord } as unknown as ContextType<typeof ContentShelfSources>, undefined, new AbortController().signal);
-    expect(catalog.map(card => [card.id, card.video === true])).toEqual([["full-show", true], ["video-led", true], ["story", false]]);
+    expect(catalog.map(card => [card.id, card.video === true])).toEqual([["full-show", true], ["video-led", true], ["opens-with-video", true], ["story", false]]);
     const loadVideo = async () => ({ ...published, heroCatalog: [...published.heroCatalog!, { ...catalog[0], categories: [], tags: [] }] });
     render(<HomeHeroEditor value={{ mode: "manual", presentation: "editorial", items: [items[0]] }} onChange={() => undefined} loadSources={loadVideo} />);
     const input = await screen.findByRole("textbox", { name: "Story button text" });

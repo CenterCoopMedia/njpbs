@@ -12,7 +12,7 @@ const post = (spotlightNews?: boolean) => ({
   path: "/posts/transit-changes/", categories: ["Transit"], tags: ["rail"],
   authorIds: ["author-1"], displayDate: "2026-10-06", sortInstant: 1,
   credits: [{ name: "Test reporter", authorId: "author-1" }],
-  heroImage: null, spotlightNews,
+  heroImage: null, spotlightNews, blocks: [] as CmsPostBuildData["blocks"],
 } as CmsPostBuildData);
 
 describe("Post publication attribution", () => {
