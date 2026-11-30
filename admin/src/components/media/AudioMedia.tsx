@@ -1,25 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { MediaAssetSummary } from "../../lib/functions";
-import { cmsGetVoiceoverAudioResponse } from "../../lib/functions";
+import { privateAudio, saveFile } from "../../lib/media-download";
 import { Button, InlineMessage } from "../ui/Primitives";
 import { LoadingIndicator } from "../ui/LoadingIndicator";
 import { formatMediaDuration, formatMediaUpdated } from "../../lib/media-format";
 
 export type AudioToken = () => Promise<string>;
-const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
-
-async function privateAudio(asset: MediaAssetSummary, getIdToken: AudioToken, signal: AbortSignal) {
-  const response = await cmsGetVoiceoverAudioResponse(await getIdToken(), { schemaVersion: 1, assetId: asset.id }, signal);
-  const size = Number(response.headers.get("content-length"));
-  if (response.headers.get("content-type")?.split(";")[0] !== "audio/wav" ||
-      !Number.isSafeInteger(size) || size < 1 || size > MAX_AUDIO_BYTES) {
-    void response.body?.cancel();
-    throw new Error("The audio response is invalid.");
-  }
-  const blob = await response.blob();
-  if (blob.size !== size) throw new Error("The audio response is incomplete.");
-  return blob;
-}
 
 function useAudioFile(asset: MediaAssetSummary, getIdToken?: AudioToken) {
   const [state, setState] = useState<{ id: string; url?: string; loading?: boolean; error?: string }>({ id: asset.id });
@@ -142,8 +128,7 @@ export function AudioDownload({ asset, getIdToken }: { asset: MediaAssetSummary;
   return <div><Button disabled={file.loading || !getIdToken} onClick={async () => {
     const url = await file.load();
     if (!url) return;
-    const anchor = document.createElement("a");
-    anchor.href = url; anchor.download = asset.originalName; anchor.click();
+    saveFile(url, asset.originalName);
   }}>{file.loading ? "Loading WAV" : "Download WAV"}</Button>
     {file.error ? <InlineMessage tone="error" title="WAV could not be downloaded">{file.error}</InlineMessage> : null}
   </div>;

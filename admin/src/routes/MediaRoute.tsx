@@ -1,5 +1,6 @@
 import { readLastMediaTab, writeLastMediaTab } from "../lib/media-last-tab";
 import { mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "../lib/media-permalink";
+import { downloadMediaAsset, hasImageWebCopy, mediaTileDownload } from "../lib/media-download";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { MediaMeaningResults } from "../components/MediaMeaningResults";
 import { can, hasCapability } from "../../../packages/content-core/src/rbac";
@@ -340,6 +341,7 @@ export function MediaLibrarySurface({
   const [deleteRequest, setDeleteRequest] = useState<{ id: string; count: number } | null>(null);
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
   const [copyResult, setCopyResult] = useState<{ status: "copied" | "failed"; name: string; url: string } | null>(null);
+  const [downloadFailed, setDownloadFailed] = useState<string | null>(null);
   const gridRef = useRef<MediaGridHandle>(null);
   const uploadReceiptRef = useRef<HTMLDivElement>(null);
   const uploadReceiptFocusPending = useRef(false);
@@ -1090,9 +1092,22 @@ export function MediaLibrarySurface({
     }
   }
 
+  async function downloadAsset(asset: MediaAssetSummary, web: boolean) {
+    setDownloadFailed(null);
+    try {
+      await downloadMediaAsset(asset, getIdToken, web ? "web" : hasImageWebCopy(asset) ? "original" : undefined);
+    } catch {
+      setDownloadFailed(asset.name);
+    }
+  }
+
   function tileAction(asset: MediaAssetSummary, id: MediaTileActionId) {
     if (id === "open") {
       openAsset(asset);
+      return;
+    }
+    if (id === "download" || id === "download-web") {
+      void downloadAsset(asset, id === "download-web");
       return;
     }
     if (id === "copy-link" || id === "copy-file-address") {
@@ -1167,7 +1182,7 @@ export function MediaLibrarySurface({
         onSelectionAction={selectionAction}
         selectionActions={imageSelectionActions().filter(action => !action.disabledReason)}
         selectionCount={selectedImages.length}
-        tile={{ surface: "images", name: asset.name, selected: context.selected, canDelete, quickLook: true, openFullSize: true, copyFileAddress: asset.kind === "image" && Boolean(asset.url) }}
+        tile={{ surface: "images", name: asset.name, selected: context.selected, canDelete, quickLook: true, openFullSize: true, download: mediaTileDownload({ asset }), copyFileAddress: asset.kind === "image" && Boolean(asset.url) }}
       >
         {children}
       </MediaContextMenu>
@@ -1182,6 +1197,7 @@ export function MediaLibrarySurface({
       onOpen: () => openAsset(asset),
       quickLook: true,
       openFullSize: true,
+      download: true,
       onSelectChange: context.onSelectChange,
       selectionMenu,
       opened: asset.id === location.selectedId,
@@ -1379,6 +1395,7 @@ export function MediaLibrarySurface({
           <span>Copy this address instead: <span className="media-copy-link-url">{copyResult.url}</span></span>
         </InlineMessage>
       ) : null}
+      {downloadFailed ? <InlineMessage tone="error" title={`${downloadFailed} could not be downloaded`}>Try again.</InlineMessage> : null}
       <p className="sr-only media-selection-status" role="status">{selectionStatus}</p>
       <p className="sr-only media-action-status" role="status">
         {copyResult?.status === "copied" ? `Link to ${copyResult.name} copied.` : ""}

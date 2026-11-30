@@ -27,6 +27,7 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   listBin: vi.fn(),
+  download: vi.fn(),
   loadSavedViews: vi.fn(),
   mutateSavedViews: vi.fn(),
   meaningAsset: null as MediaAssetSummary | null,
@@ -95,6 +96,7 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   cmsUpdateMediaMetadata: mocks.update,
   cmsDeleteMedia: mocks.remove,
   cmsListBinnedMedia: mocks.listBin,
+  cmsCreateMediaDownload: mocks.download,
 }));
 
 vi.mock("../src/lib/source-media", async (importOriginal) => {
@@ -4697,10 +4699,33 @@ describe("MediaRoute images grid", () => {
     fireEvent.contextMenu(tile("Studio control room").querySelector(".media-tile-thumb") as HTMLElement, { clientX: 40, clientY: 40 });
     const menu = screen.getByRole("menu", { name: "Studio control room" });
     const items = within(menu).getAllByRole("menuitem").map((item) => item.textContent);
-    expect(items).toEqual(["Open details", "Quick Look", "Open full size", "Select", "Copy link", "Copy file address", "Delete from library"]);
+    expect(items).toEqual(["Open details", "Quick Look", "Open full size", "Download", "Select", "Copy link", "Copy file address", "Delete from library"]);
     expect(items).toEqual(moreItems);
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(requestCounts()).toEqual(calls);
+  });
+
+  it("Download in an item's menu saves the file with the item view's download action, without opening details", async () => {
+    mocks.download.mockResolvedValueOnce({ url: "https://files.example.test/signed", fileName: "studio.png" })
+      .mockRejectedValueOnce(new Error("offline"));
+    const saved: string[][] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push([this.href, this.download]); });
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+
+    const chooseDownload = () => {
+      fireEvent.click(within(tile("Studio control room")).getByRole("button", { name: "More actions: Studio control room" }));
+      fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Download" }));
+    };
+    chooseDownload();
+    await waitFor(() => expect(saved).toEqual([["https://files.example.test/signed", "studio.png"]]));
+    expect(mocks.download).toHaveBeenCalledWith("id-token", "asset-one");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    chooseDownload();
+    expect(await screen.findByText("Studio control room could not be downloaded")).toBeInTheDocument();
+    expect(saved).toHaveLength(1);
+    click.mockRestore();
   });
 
   it("Delete from library in the menu opens details at the delete confirmation", async () => {
@@ -4951,7 +4976,7 @@ describe("MediaRoute images list", () => {
     fireEvent.contextMenu(row("Studio control room").querySelector(".media-row-thumb") as HTMLElement, { clientX: 40, clientY: 40 });
     let menu = screen.getByRole("menu", { name: "Studio control room" });
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent))
-      .toEqual(["Open details", "Quick Look", "Open full size", "Select", "Copy link", "Copy file address", "Delete from library"]);
+      .toEqual(["Open details", "Quick Look", "Open full size", "Download", "Select", "Copy link", "Copy file address", "Delete from library"]);
     expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(moreItems);
     fireEvent.keyDown(menu, { key: "Escape" });
     await waitFor(() => expect(openControl("Studio control room")).toHaveFocus());

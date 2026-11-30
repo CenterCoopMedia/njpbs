@@ -10,8 +10,8 @@ import { MAX_BULK_IMAGES } from "./source-media-bulk";
 // Card menu order: Open details, Select, Copy link, then Delete last in danger ink.
 // Video has no Copy link; "Show videos uploaded by NAME" takes its place.
 //
-// Quick Look follows Open details on both surfaces, with Open full size after it for images.
-// Each is offered only when the host passes its flag,
+// Quick Look follows Open details on both surfaces, with Open full size after it for images, then
+// Download (the item view's download action). Each is offered only when the host passes its flag,
 // so a surface that has not wired the action never shows a menu item that does nothing.
 
 export type MediaTileSurface = "images" | "video";
@@ -19,6 +19,8 @@ export type MediaTileActionId =
   | "open"
   | "quick-look"
   | "open-full-size"
+  | "download"
+  | "download-web"
   | "select"
   | "copy-link"
   | "copy-file-address"
@@ -56,6 +58,11 @@ export interface MediaTileActionInput {
   quickLook?: boolean;
   /** Images only. The host opens the full-size viewer. */
   openFullSize?: boolean;
+  /**
+   * The host saves the file with the item view's download action. webCopy adds the smaller web
+   * copy beside the original, as the item view's Download menu does.
+   */
+  download?: { webCopy: boolean };
   /** Public image file address is available to copy. */
   copyFileAddress?: boolean;
 }
@@ -69,6 +76,11 @@ export function mediaTileActions(input: MediaTileActionInput): MediaTileAction[]
   ];
   if (input.quickLook) opens.push({ id: "quick-look", label: "Quick Look", icon: "image", group: "open", hidden: false });
   if (input.openFullSize && !video) opens.push({ id: "open-full-size", label: "Open full size", icon: "maximize", group: "open", hidden: false });
+  if (input.download) {
+    const { webCopy } = input.download;
+    opens.push({ id: "download", label: webCopy ? "Download original" : "Download", icon: "download", group: "open", hidden: false });
+    if (webCopy) opens.push({ id: "download-web", label: "Download web copy", icon: "download", group: "open", hidden: false });
+  }
   return [
     ...opens,
     { id: "select", label: input.selected ? "Deselect" : "Select", icon: "check-square", group: "organize", hidden: false, registryId: "media-select" },

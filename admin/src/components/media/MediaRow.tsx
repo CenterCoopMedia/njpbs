@@ -1,4 +1,5 @@
 import { originalStatusLabel } from "../../lib/video-original";
+import { mediaTileDownload } from "../../lib/media-download";
 import type { CSSProperties, HTMLAttributes, ReactElement, ReactNode } from "react";
 import type { MediaAssetSummary, MediaSortDirection, MediaSortField } from "../../lib/functions";
 import {
@@ -263,6 +264,8 @@ interface MediaRowCommonProps extends Omit<HTMLAttributes<HTMLDivElement>, "chil
   quickLook?: boolean;
   showUploaderFilter?: boolean;
   openFullSize?: boolean;
+  /** The host handles Download and Download web copy. */
+  download?: boolean;
   onSelectChange: (checked: boolean, modifiers: { shiftKey: boolean }) => void;
   onAction: (id: MediaTileActionId) => void;
   /** The current multi-selection's actions for this selected row's visible More button. */
@@ -353,6 +356,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
     quickLook = false,
     showUploaderFilter = true,
     openFullSize = false,
+    download = false,
     selectionMenu,
     opened = false,
     selected,
@@ -429,6 +433,7 @@ export function MediaRow(props: MediaRowProps | MediaVideoRowProps) {
     canDelete,
     quickLook,
     openFullSize,
+    download: download ? mediaTileDownload(props) : undefined,
     copyFileAddress: props.surface !== "video" && props.asset.kind === "image" && Boolean(props.asset.url),
     uploader: props.surface === "video" && showUploaderFilter ? props.asset.uploadedBy : undefined,
   });

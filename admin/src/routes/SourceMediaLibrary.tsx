@@ -1,4 +1,4 @@
-import { originalAccessMessage, originalStatusLabel } from "../lib/video-original";
+import { originalStatusLabel } from "../lib/video-original";
 import { useVideoOriginalStatus, VideoOriginalStatus } from "../components/media/VideoOriginalStatus";
 import { focusMediaDialogNavigation, mediaDialogNavigation } from "../components/media/MediaViewerNavigation";
 import { ActionControl } from "../components/ui/ActionControl";
@@ -71,7 +71,8 @@ import { routeChosenFiles } from "../lib/upload-router";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
 import "./SourceMediaLibrary.css";
-import { canPlayInBrowser, createVersionedSourceMediaRead, SourceMediaFileChangedError } from "../lib/source-media-read";
+import { canPlayInBrowser, SourceMediaFileChangedError } from "../lib/source-media-read";
+import { downloadSourceVideo, hasVideoWebCopy, mediaTileDownload, videoDownloadFailure, type VideoDownloadAction } from "../lib/media-download";
 import {
   clampVideoContextWidth,
   readVideoContextWidth,
@@ -620,45 +621,21 @@ export function VideoViewerBody({
     return () => window.clearTimeout(timeout);
   }, [access, pendingAccess]);
 
-  async function download(action: "download" | "download_web") {
+  async function download(action: VideoDownloadAction) {
     const context = fileReadContext.current;
     const current = () => mounted.current && fileReadContext.current === context;
-    let acknowledgedCredit = asset.credit?.trim();
-    if (acknowledgedCredit && !window.confirm(
-      "This video requires an on-screen credit. Check the Credit field for details.\n\nContinue with the download?",
-    )) return;
-    setDownloading(action);
-    setDownloadError("");
     try {
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const requestedAt = Date.now();
-        const token = await getIdToken();
-        if (!current()) return;
-        const result = await createVersionedSourceMediaRead(token, asset, action);
-        if (!current()) return;
-        const currentCredit = result.credit?.trim();
-        if (currentCredit && currentCredit !== acknowledgedCredit && !window.confirm(
-          `This video requires an on-screen credit: ${currentCredit}\n\nContinue with the download?`,
-        )) return;
-        acknowledgedCredit = currentCredit;
-        // Source links last five minutes. Use elapsed time to tolerate client clock skew.
-        if (Date.now() - requestedAt >= 299_000) continue;
-        const link = document.createElement("a");
-        link.href = result.url;
-        link.rel = "noreferrer";
-        link.download = action === "download" ? asset.originalName : asset.originalName.replace(/\.[^.]*$/, "") + ".mp4";
-        document.body.append(link);
-        link.click();
-        link.remove();
-        return;
-      }
-      setDownloadError("The download link expired. Try again.");
+      const result = await downloadSourceVideo(asset, getIdToken, action, {
+        isCurrent: current,
+        onStart: () => { setDownloading(action); setDownloadError(""); },
+      });
+      if (result === "expired") setDownloadError("The download link expired. Try again.");
     } catch (cause) {
       if (!current()) return;
       if (cause instanceof SourceMediaFileChangedError) {
         setPreviewError(cause.message);
         setCanRefreshPreview(false);
-      } else setDownloadError(originalAccessMessage(cause) ?? `${action === "download_web" ? "The web copy" : "The original file"} could not be downloaded. Try again.`);
+      } else setDownloadError(videoDownloadFailure(cause, action));
     } finally {
       if (current()) setDownloading(undefined);
     }
@@ -689,7 +666,7 @@ export function VideoViewerBody({
   ].filter(Boolean).join(" · ");
   const downloadLabel = downloading === "download_web" ? "Preparing web copy" : downloading === "download" ? "Preparing original" : "Download";
   const downloads = <Menu label={downloadLabel} tooltip={downloadLabel} icon="download" variant="primary" showGroupLabels fitBelow disabled={Boolean(downloading)} items={[
-    { key: "web", group: "Video", label: "Web copy", description: viewingCopy?.sizeBytes ? formatVideoBytes(viewingCopy.sizeBytes) : undefined, hidden: viewingCopy?.state !== "ready", onSelect: () => void download("download_web") },
+    { key: "web", group: "Video", label: "Web copy", description: viewingCopy?.sizeBytes ? formatVideoBytes(viewingCopy.sizeBytes) : undefined, hidden: !hasVideoWebCopy(asset), onSelect: () => void download("download_web") },
     { key: "original", group: "Video", label: "Original video", description: formatVideoBytes(asset.sizeBytes), onSelect: () => void download("download") },
     ...(asset.sourceId === "video-library" ? [production.editorExportsItem, ...production.downloadItems] : []),
   ]}>{downloadLabel}</Menu>;
@@ -1135,6 +1112,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const loadedCursor = loadedPageKey ? (JSON.parse(loadedPageKey) as SourceMediaQuery).cursor : undefined;
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
   const [error, setError] = useState("");
+  const [downloadFailed, setDownloadFailed] = useState<{ name: string; message: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const completionRefresh = useRef<string | null>(null);
@@ -1610,8 +1588,17 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       setUploader({ uid, name: asset.uploadedBy!.name });
     }
   }
+  async function downloadVideo(asset: SourceMediaAssetSummary, action: VideoDownloadAction) {
+    setDownloadFailed(null);
+    try {
+      if (await downloadSourceVideo(asset, getIdToken, action) === "expired") setDownloadFailed({ name: asset.name, message: "The download link expired. Try again." });
+    } catch (cause) {
+      setDownloadFailed({ name: asset.name, message: cause instanceof SourceMediaFileChangedError ? cause.message : videoDownloadFailure(cause, action) });
+    }
+  }
   function tileAction(asset: SourceMediaAssetSummary, id: MediaTileActionId) {
     if (id === "open") { openVideo(asset); return; }
+    if (id === "download" || id === "download-web") { void downloadVideo(asset, id === "download" ? "download" : "download_web"); return; }
     if (id === "uploader") { showUploader(asset); return; }
     if (cardsLocked) return;
     if (id === "quick-look") { openQuickLook(asset); return; }
@@ -1654,11 +1641,11 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       onAction={id => tileAction(asset, id)}
       onSelectionAction={bulk.selectionAction}
       selectionCount={bulk.selection.items.length}
-      tile={{ surface: "video", name: asset.name, selected: context.selected, canDelete, uploader: canFilterUploader ? asset.uploadedBy : undefined, quickLook: true }}>
+      tile={{ surface: "video", name: asset.name, selected: context.selected, canDelete, uploader: canFilterUploader ? asset.uploadedBy : undefined, quickLook: true, download: mediaTileDownload({ surface: "video", asset }) }}>
       {children}
     </MediaContextMenu>;
     const shared = {
-      actionsDisabled: cardsLocked, asset, canDelete, fields: visibleVideoFields, quickLook: true,
+      actionsDisabled: cardsLocked, asset, canDelete, fields: visibleVideoFields, quickLook: true, download: true,
       showUploaderFilter: canFilterUploader,
       onAction: (id: MediaTileActionId) => tileAction(asset, id), onOpen: () => openVideo(asset),
       onSelectChange: context.onSelectChange, opened: asset.id === selected?.id, selected: context.selected,
@@ -1856,7 +1843,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
         onResetFilters: resetSavedViewDefaults,
       } }}
       searchAll={<MediaSearchAll getIdToken={getIdToken} principal={principal ?? null} query={search} />}
-      searchError={searchError} linkError={linkError} deletedName={deletedName}
+      searchError={searchError} linkError={linkError} downloadFailed={downloadFailed} deletedName={deletedName}
       originals={{ sourceId: source.id, getIdToken,
         onDismissed: () => document.getElementById("video-library-title")?.focus(),
         onOpen: assetId => {

@@ -24,7 +24,8 @@ import {
   viewerKeyAction,
   type StepDirection,
 } from "../../lib/media-step";
-import { cmsCreateMediaDownload, type MediaAssetSummary } from "../../lib/functions";
+import type { MediaAssetSummary } from "../../lib/functions";
+import { downloadMediaAsset, hasImageWebCopy, type ImageDownloadVariant } from "../../lib/media-download";
 import { MediaInspector, type MediaInspectorProps } from "./MediaInspector";
 import "./ImageViewer.css";
 
@@ -64,9 +65,6 @@ function NonImagePreview({ asset, getIdToken }: { asset: MediaAssetSummary; getI
   </div>;
 }
 
-// The public media domain serves files inline, and a browser ignores the download attribute on a
-// cross-origin link. The server signs a short read that answers with an attachment
-// Content-Disposition, so the browser saves the file under its original name and the page stays.
 function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
   const [state, setState] = useState<"idle" | "busy" | "error">("idle");
   const mounted = useRef(true);
@@ -74,29 +72,18 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  async function download(variant?: "original" | "web") {
+  async function download(variant?: ImageDownloadVariant) {
     if (state === "busy") return;
     setState("busy");
     try {
-      if (!getIdToken) throw new Error("Sign in again to download.");
-      const result = variant
-        ? await cmsCreateMediaDownload(await getIdToken(), asset.id, variant)
-        : await cmsCreateMediaDownload(await getIdToken(), asset.id);
-      if (!mounted.current) return;
-      const link = document.createElement("a");
-      link.href = result.url;
-      link.rel = "noreferrer";
-      link.download = result.fileName;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setState("idle");
+      await downloadMediaAsset(asset, getIdToken, variant, () => mounted.current);
+      if (mounted.current) setState("idle");
     } catch {
       if (mounted.current) setState("error");
     }
   }
   return <>
-    <Menu label="Download" icon="download" variant="primary" disabled={state === "busy"} items={asset.kind === "image" && asset.originalAvailable ? [
+    <Menu label="Download" icon="download" variant="primary" disabled={state === "busy"} items={hasImageWebCopy(asset) ? [
       { key: "original", label: `Original (${asset.originalFormat ? `${asset.originalFormat}, ` : ""}full quality)`, onSelect: () => void download("original") },
       { key: "web", label: `Web copy (${asset.mimeType === "image/webp" ? "WebP" : asset.mimeType.split("/")[1].toUpperCase()})`, description: formatMediaBytes(asset.sizeBytes), onSelect: () => void download("web") },
     ] : [
@@ -106,27 +93,8 @@ function LibraryFileDownload({ asset, getIdToken }: { asset: MediaAssetSummary; 
   </>;
 }
 
-// Built-in site images have no stored object, only a public site URL, so no signed read exists.
-// They keep the earlier behavior and open the file.
-function SiteFileDownload({ asset }: { asset: MediaAssetSummary }) {
-  function open() {
-    const link = document.createElement("a");
-    link.href = asset.url;
-    link.rel = "noreferrer";
-    link.target = "_blank";
-    link.download = asset.originalName;
-    document.body.append(link);
-    link.click();
-    link.remove();
-  }
-  return <Menu label="Download" icon="download" variant="primary" items={[
-    { key: "original", label: "Original", description: formatMediaBytes(asset.sizeBytes), onSelect: open },
-  ]}>Download</Menu>;
-}
-
 export function ImageDownload({ asset, getIdToken }: { asset: MediaAssetSummary; getIdToken?: AudioToken }) {
   if (asset.source === "voiceover") return <AudioDownload asset={asset} getIdToken={getIdToken} />;
-  if (asset.source === "site_seed") return <SiteFileDownload asset={asset} />;
   return <LibraryFileDownload key={asset.id} asset={asset} getIdToken={getIdToken} />;
 }
 
