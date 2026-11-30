@@ -46,7 +46,7 @@ const STATUS_LABELS: Record<BugReportStatus, string> = {
   in_progress: "In progress",
   blocked: "Blocked",
   resolved: "Resolved",
-  dismissed: "Dismissed",
+  dismissed: "Declined",
 };
 const AREA_LABELS: Record<string, string> = {
   sign_in_access: "Sign-in or access",

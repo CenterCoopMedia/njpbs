@@ -153,7 +153,7 @@ function reporterReportName(category) {
 }
 
 function reporterStatusName(status) {
-  if (status === "dismissed") return "closed";
+  if (status === "dismissed") return "declined";
   return String(status ?? "").replaceAll("_", " ");
 }
 

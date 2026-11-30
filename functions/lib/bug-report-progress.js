@@ -15,7 +15,7 @@ const LABELS = Object.freeze({
   live: ["Live in Boardwalk", "The fix is in the live Boardwalk Admin and Functions release. Public site and Workers releases are not checked. An administrator confirms the fix before resolving this report."],
   closed: ["Engineering work closed", "The linked engineering work is closed. This does not confirm a live fix or resolve this report."],
   resolved: ["Resolved", "An administrator marked this report resolved."],
-  dismissed: ["Closed", "An administrator closed this report without marking it resolved."],
+  dismissed: ["Declined", "An administrator declined this report and closed it without a change."],
   blocked: ["Blocked", "Work on this report is blocked."],
   needs_attention: ["Needs attention", "The requested work needs an administrator to review the next step."],
   reopened: ["Reopened", "Linked engineering work has reopened and needs follow-up."],

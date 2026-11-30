@@ -258,7 +258,7 @@ describe("bug report delivery presentation", () => {
 
   it.each([
     ["resolved", "resolved"],
-    ["dismissed", "closed"],
+    ["dismissed", "declined"],
   ])("renders the %s final status with the saved resolution", (status, statusName) => {
     const email = delivery.renderBugReportEmail(report({
       category: "suggestion",
@@ -960,7 +960,7 @@ describe("durable delivery", () => {
       bcc: REPORT_EMAIL_BCC,
       text: expect.stringContaining("is now resolved"),
     }));
-    expect(sendEmail.mock.calls[0][0].text).not.toContain("is now closed");
+    expect(sendEmail.mock.calls[0][0].text).not.toContain("is now declined");
     expect(sendEmail.mock.calls[0][0].text).toContain("Use the event resolution.");
     expect(sendEmail.mock.calls[0][0].text).not.toContain("Use the later resolution.");
     expect(sendEmail.mock.calls[0][0].html).toContain(">Report resolved</h1>");
