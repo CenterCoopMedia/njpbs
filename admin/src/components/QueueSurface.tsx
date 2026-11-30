@@ -50,7 +50,7 @@ function QueueSurfaceContent({ publishItems, publishLoading, publishError, publi
         <div>
           <h2 id="queue-heading">Publish activity</h2>
           <p>
-            Latest 100 requests, active requests, and the latest failed requests and public checks that need recovery.
+            Latest 100 requests, active requests, and the latest failed requests and up to 100 public checks that need recovery.
             Completed jobs do not prove that every saved draft is live.
           </p>
         </div>

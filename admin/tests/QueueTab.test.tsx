@@ -344,6 +344,22 @@ it("loads an older current failed proof by the bounded server-selected identity"
   expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
 });
 
+it("asks for a refresh instead of keeping a stale count when the count read after a check fails", async () => { emptyPublishQueue();
+  const id = "P".repeat(20);
+  publishMocks.loadPublishActivitySummary.mockResolvedValueOnce({ activeCount: 0, recoveryCount: 2,
+    postProofRecoveryIds: [id], postProofRecoveryTruncated: false }).mockRejectedValueOnce(new Error("offline"));
+  publishMocks.getDocs.mockResolvedValue({ docs: [{ id, data: () => ({ status: "success", transport: "post-no-build-v1",
+    postProof: { status: "failed", attempts: 4, nextAttemptAt: null }, changes: [{ title: "Older current proof" }] }) }] });
+  publishMocks.cmsRecheckPublication.mockResolvedValueOnce({ success: true, queueId: id, outcome: "confirmed_late",
+    message: "Publication confirmed on the public site." });
+  renderQueue();
+  expect(await screen.findByText("2 deployments needing recovery")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  expect(await screen.findByText("The recovery count could not be updated. Refresh publish activity.")).toBeVisible();
+  expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Retry recovery checks" })).toBeVisible();
+});
+
 it("keeps the count from the latest read when the opening read finishes after a settled check", async () => {
   const id = "P".repeat(20);
   firestoreMocks.onSnapshot.mockImplementation((request, next) => {

@@ -251,13 +251,19 @@ export function QueueTab() {
   }, [getIdToken, publishAttempt, settingsAccess]);
 
   // The server count is read on opening or refresh, and once more after a staff
-  // action settles a request. A failed read keeps the earlier count.
+  // action settles a request. It does not follow a request that fails while the
+  // tab is open until then, as the Home count does (coordinator ruling, Nov. 30,
+  // 2026, #785). A failed latest read clears the count and asks for a refresh.
   async function rereadRecoveryCount() {
     const countRead = ++recoveryCountRead.current;
     try {
       const summary = await loadPublishActivitySummary(await getIdToken());
       if (countRead === recoveryCountRead.current) setPublishRecoveryCount(summary.recoveryCount);
-    } catch { /* The next opening or refresh reads it again. */ }
+    } catch {
+      if (countRead !== recoveryCountRead.current) return;
+      setPublishRecoveryCount(null);
+      setPublishRecoveryError("The recovery count could not be updated. Refresh publish activity.");
+    }
   }
 
   return <QueueSurface
