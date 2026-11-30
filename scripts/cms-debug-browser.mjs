@@ -251,6 +251,7 @@ export async function serveDebugBrowser({
   let browser;
   let connection;
   let outputDir;
+  let restoreWrites = () => {};
   let stopping = false;
   let finish;
   const stopped = new Promise((resolve) => {
@@ -298,7 +299,8 @@ export async function serveDebugBrowser({
     appCheckDebugToken = undefined;
     if (stopping) return;
     // Loaded here: other scripts import this module from sparse checkouts.
-    const { redactingTransport } = await import("./cms-debug-browser-redact.mjs");
+    const { redactingTransport, redactWrittenText } = await import("./cms-debug-browser-redact.mjs");
+    restoreWrites = redactWrittenText();
     await connection.connect(redactingTransport(createTransport()));
     if (stopping) return;
     await onReady({
@@ -318,6 +320,7 @@ export async function serveDebugBrowser({
     input.removeListener("close", stop);
     await connection?.close().catch(() => {});
     await browser?.close().catch(() => {});
+    restoreWrites();
     if (outputDir) await rm(outputDir, { force: true, recursive: true });
   }
 }

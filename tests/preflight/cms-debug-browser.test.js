@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -504,19 +505,17 @@ fi
 });
 
 describe("served MCP output", () => {
-  it("redacts credentials in network reads and keeps text output inline", async () => {
+  it("redacts credentials in messages and in written text files", async () => {
     const fake = fakeBrowser();
     const signals = new EventEmitter();
     const sent = [];
     const transport = { send: vi.fn(async (message) => { sent.push(message); }) };
-    const received = [];
+    const directory = await mkdtemp(join(tmpdir(), "cms-browser-redact-"));
+    const logFile = join(directory, "console.log");
     const connection = {
       connect: vi.fn(async (served) => {
-        served.onmessage = (message) => received.push(message);
-        served.onmessage({ jsonrpc: "2.0", id: 1, method: "tools/call",
-          params: { name: "browser_network_request", arguments: { index: 2, filename: "raw.log" } } });
-        served.onmessage({ jsonrpc: "2.0", id: 2, method: "tools/call",
-          params: { name: "browser_take_screenshot", arguments: { filename: "page.png" } } });
+        // Playwright MCP writes its files through the fs module object, as here.
+        await fs.promises.writeFile(logFile, "refresh with token=fake-logged-value\nrefresh_token=fake-form-value&grant_type=refresh_token");
         await served.send({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: [
           "#2 [POST] https://cms.example.org/api/read?token=fake-query-value&view=1",
           "  Request headers",
@@ -527,24 +526,33 @@ describe("served MCP output", () => {
           "  Response headers",
           "    set-cookie: sid=fake-set-cookie-value; HttpOnly",
           '{"idToken":"eyJmYWtl.eyJ2YWx1ZQ.c2ln","note":"kept"}',
+          JSON.stringify(JSON.stringify({ stsTokenManager: { refreshToken: "fake-stored-value" } })),
         ].join("\n") }] } });
       }),
       close: vi.fn(async () => {}),
     };
-    await serveDebugBrowser({
-      ...fake, credential, signals, input: new EventEmitter(),
-      createConnection: vi.fn(async () => connection),
-      createTransport: () => transport,
-      onReady: () => signals.emit("SIGTERM"),
-    });
-    const text = sent[0].result.content[0].text;
-    expect(text).not.toMatch(/fake-|eyJ/);
-    expect(text).toContain("/api/read?token=[redacted]&view=1");
-    for (const line of ["authorization: [redacted]", "cookie: [redacted]", "x-firebase-appcheck: [redacted]",
-      "set-cookie: [redacted]", "content-type: application/json", '"note":"kept"']) {
-      expect(text).toContain(line);
+    try {
+      await serveDebugBrowser({
+        ...fake, credential, signals, input: new EventEmitter(),
+        createConnection: vi.fn(async () => connection),
+        createTransport: () => transport,
+        onReady: () => signals.emit("SIGTERM"),
+      });
+      const text = sent[0].result.content[0].text;
+      const written = await readFile(logFile, "utf8");
+      expect(text).not.toMatch(/fake-|eyJ/);
+      expect(written).not.toContain("fake-");
+      expect(written).toBe("refresh with token=[redacted]\nrefresh_token=[redacted]&grant_type=refresh_token");
+      for (const line of ["/api/read?token=[redacted]&view=1", "authorization: [redacted]", "cookie: [redacted]",
+        "x-firebase-appcheck: [redacted]", "set-cookie: [redacted]", "content-type: application/json",
+        '"note":"kept"', '\\"refreshToken\\":\\"[redacted]\\"']) {
+        expect(text).toContain(line);
+      }
+      // Writes are plain again after the session closes.
+      await fs.promises.writeFile(logFile, "token=fixture");
+      expect(await readFile(logFile, "utf8")).toBe("token=fixture");
+    } finally {
+      await rm(directory, { recursive: true });
     }
-    expect(received[0].params.arguments).toEqual({ index: 2 });
-    expect(received[1].params.arguments).toEqual({ filename: "page.png" });
   });
 });
