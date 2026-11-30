@@ -297,7 +297,9 @@ export async function serveDebugBrowser({
     );
     appCheckDebugToken = undefined;
     if (stopping) return;
-    await connection.connect(createTransport());
+    // Loaded here: other scripts import this module from sparse checkouts.
+    const { redactingTransport } = await import("./cms-debug-browser-redact.mjs");
+    await connection.connect(redactingTransport(createTransport()));
     if (stopping) return;
     await onReady({
       ready: true,
