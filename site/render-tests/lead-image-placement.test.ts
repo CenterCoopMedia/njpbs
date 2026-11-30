@@ -4,6 +4,9 @@ import HomeHero from "../src/components/HomeHero.astro";
 import AuthorPage from "../src/components/AuthorPage.astro";
 import type { LeadImagePlacement } from "../../packages/content-core/src/lead-image-placement";
 import type { CmsRenderContext } from "../src/lib/cms-render-context";
+import { projectPublishedPostRead } from "../src/lib/published-post-shadow";
+import { homeHeroCatalog } from "../src/lib/home-hero-items";
+import { postLeadFixture } from "../tests/fixtures/post-lead-media";
 
 let container: Awaited<ReturnType<typeof AstroContainer.create>>;
 beforeAll(async () => { container = await AstroContainer.create(); });
@@ -62,5 +65,15 @@ describe("lead image placement at each cropped spot", () => {
     const images = ((await authorPage(placement)).match(/<img\b[^>]*>/g) ?? []).filter(tag => tag.includes(chart));
     expect(images).toHaveLength(2);
     for (const image of images) expect(image).toContain(style);
+  });
+
+  it("carries a saved placement from a published Post to the Home top story card", () => {
+    const fixture = postLeadFixture("standard", "image");
+    const metadata = fixture.document.published.metadata as unknown as { leadMedia: { data: Record<string, unknown> }; slug: string };
+    metadata.leadMedia.data.placement = fit;
+    const content = projectPublishedPostRead(fixture, metadata.slug, "a".repeat(40), new Date("2026-10-07T13:00:00Z"))!;
+    const post = content.posts[0];
+    expect(post.heroImage).not.toBeNull();
+    expect(homeHeroCatalog(undefined, [post]).find(card => card.id === post.postId)?.image?.placement).toEqual(fit);
   });
 });

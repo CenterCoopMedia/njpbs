@@ -37,6 +37,10 @@ describe("lead image placement contract", () => {
     const post = { leadMedia: lead(focal), assets: { chart: { url, width: 800, height: 2000 } } };
     expect(postCardImage(post)?.placement).toEqual(focal);
     expect(postCardImage({ ...post, leadMedia: lead() })).not.toHaveProperty("placement");
+    // Public projections resolve an image lead into heroImage as well as assets.
+    const projected = { ...post, heroImage: { url, width: 800, height: 2000 }, heroImageAlt: "Pension chart" };
+    expect(postCardImage(projected)?.placement).toEqual(focal);
+    expect(postCardImage({ ...projected, leadMedia: null })).not.toHaveProperty("placement");
     expect(homeSourceImage({ url: "/brand/home/chart.png", alt: "", placement: fit })?.placement).toEqual(fit);
     expect(homeSourceImage({ url: "/brand/home/chart.png", alt: "", placement: { mode: "fit", background: "red" } })).not.toHaveProperty("placement");
     const [catalog] = readHomeHeroCatalog([{ id: "p", source: "cms_posts", title: "T", summary: "", href: "/posts/p/",
@@ -64,6 +68,7 @@ describe("Home editorial top story", () => {
     expect(html).toContain('class="home-editorial__lead-link home-editorial__lead-link--fit"');
     expect(imageTag(html, "data-home-hero-image")).toContain("object-fit: contain;");
     expect(imageTag(html, "data-home-story-image")).toContain("background-color: var(--color-paper);");
+    expect(html).toContain("home-editorial__headline--image home-editorial__headline--fit");
   });
 });
 

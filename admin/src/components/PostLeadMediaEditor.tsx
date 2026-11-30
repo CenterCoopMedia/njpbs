@@ -127,7 +127,8 @@ export function PostLeadMediaEditor({ record, onChange: change, fieldId, disable
           value={data.altDecorative === true} onChange={value => onChange({ ...lead, data: { ...data, altDecorative: value, ...(value ? { alt: "" } : {}) } })} />
         {text("caption", `${imageLabel} caption`, 600, "Optional description or photo credit beneath the image.", true)}
         {context === "post" ? <LeadImagePlacementField assetId={string(data.assetId)} value={data.placement} loadMedia={media.loadMedia}
-          title={string(record.title)} summary={string(record.summary) || string(record.excerpt)} fieldId={`${fieldId}-placement`} disabled={disabled}
+          title={string(record.title)} summary={string(record.summary) || string(record.excerpt)}
+          topics={[record.categories, record.tags].flatMap(list => Array.isArray(list) ? list.filter((item): item is string => typeof item === "string") : [])} fieldId={`${fieldId}-placement`} disabled={disabled}
           onChange={next => { const rest = { ...data }; delete rest.placement; onChange({ ...lead, data: next ? { ...rest, placement: next } : rest }); }} /> : null}
       </> : null}
     </> : null}

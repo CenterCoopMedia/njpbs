@@ -55,6 +55,26 @@ describe("lead image crop preview and placement (#771)", () => {
     expect(JSON.parse(document.querySelector("output")!.textContent!)).toEqual({ kind: "image", data: { assetId: "chart", alt: "Pension chart" } });
   });
 
+  it("offers every measured frame as the crop window", async () => {
+    render(<LeadImagePlacementField assetId="chart" value={undefined} onChange={vi.fn()} loadMedia={loadMedia as never}
+      title="Pension portfolio" summary="" fieldId="lead" />);
+    const window = await screen.findByLabelText("Crop window shows");
+    expect([...(window as HTMLSelectElement).options].map(option => option.text)).toEqual(["Homepage top story, desktop",
+      "Homepage top story, phone", "Homepage story card", "Posts list card, desktop", "Posts list card, phone"]);
+  });
+
+  it("keeps the crop choice and a reset when the image preview is unavailable", async () => {
+    const onChange = vi.fn();
+    const missing = vi.fn(async () => ({ success: true as const, records: [], total: 0, allCount: 0, page: 1, pageCount: 1, categoryCounts: {}, kindCounts: { image: 0, document: 0 } }));
+    render(<LeadImagePlacementField assetId="gone" value={{ mode: "focal", x: 0.2, y: 0.2 }} onChange={onChange} loadMedia={missing as never}
+      title="Pension portfolio" summary="" fieldId="lead" />);
+    expect(screen.getByText(/The image preview is loading or not available/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Reset to center" }));
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+    fireEvent.click(screen.getByLabelText("Show the whole image (charts and graphics)"));
+    expect(onChange).toHaveBeenLastCalledWith({ mode: "fit", background: "paper" });
+  });
+
   it("keeps live-blog update images without crop controls", () => {
     render(<PostLeadMediaEditor record={{ leadMedia: { kind: "image", data: { assetId: "chart", alt: "Pension chart" } } }}
       fieldId="entry" context="entry" loadMedia={loadMedia as never} onChange={vi.fn()} />);

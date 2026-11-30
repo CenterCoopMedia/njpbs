@@ -39,7 +39,8 @@ function headline(card: HomeHeroCard, supporting = false, coverageLabels?: Cover
   const outside = card.contentLinkMode === "custom" ? contentLink(card, card.href).newTab : external(card.href);
   const date = formatEditorialDate(card.displayDate);
   const image = supporting && card.image && homeHeroHref(card.image.url) && !spotlightFallbackImage(card.image.url) ? card.image : undefined;
-  return `<li><a class="home-editorial__headline${image ? " home-editorial__headline--image" : ""}"${homeLinkAttributes(card.href, outside, contentLink(card, card.href).rel)}>
+  const fit = image?.placement?.mode === "fit" ? " home-editorial__headline--fit" : "";
+  return `<li><a class="home-editorial__headline${image ? " home-editorial__headline--image" : ""}${fit}"${homeLinkAttributes(card.href, outside, contentLink(card, card.href).rel)}>
     ${image ? `<span class="home-editorial__headline-media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "(max-width: 1023px) calc(100vw - 48px), 30vw")} alt="" width="${dimension(image.width, 640)}" height="${dimension(image.height, 360)}" loading="lazy" decoding="async" fetchpriority="low" draggable="false" data-home-story-image${image.placement ? ` style="${leadImagePlacementStyle(image.placement)}"` : ""} /></span>` : ""}
     ${renderPostBranding(card.spotlightNews, "card", resolveCoverageLabel(card.coverageLabelId, coverageLabels), false)}
     ${date ? `<time class="home-editorial__date" datetime="${escapeHtml(card.displayDate!)}">${escapeHtml(date)}</time>` : ""}

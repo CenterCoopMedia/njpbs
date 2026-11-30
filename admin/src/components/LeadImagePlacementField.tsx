@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import postIndexCardStyles from "../../../site/src/styles/post-index-card.css?inline";
 import { escapeHtml } from "../../../packages/content-core/src/content-model";
 import { renderHomeEditorialHero } from "../../../packages/content-core/src/home-editorial-render";
@@ -13,7 +13,7 @@ import { FocalPointControl } from "./FocalPointControl";
 import { HomePreviewFrame } from "./HomePreviewFrame";
 import type { MediaPickerLoader } from "./MediaPickerDialog";
 import { useResolvedMediaAsset } from "./useResolvedMediaAsset";
-import { Select } from "./ui/Primitives";
+import { Button, Select } from "./ui/Primitives";
 import "./lead-image-placement-field.css";
 
 const DESKTOP = 1280;
@@ -23,26 +23,29 @@ const CENTER = { x: 0.5, y: 0.5 };
 export interface LeadImagePreview { url: string; width?: number; height?: number; alt: string }
 
 /** Each public frame that crops a lead image, drawn by the site's own renderers and CSS. */
-export function leadImagePreviewFrames(image: LeadImagePreview, placement: LeadImagePlacement | undefined, title: string, summary: string) {
+export function leadImagePreviewFrames(image: LeadImagePreview, placement: LeadImagePlacement | undefined, title: string, summary: string, topics: readonly string[] = []) {
   const placed = { ...image, ...(placement ? { placement } : {}) };
   const lead: HomeHeroCard = { id: "lead", title: title.trim() || "Post title", summary, href: "/posts/preview/", image: placed };
   // Supporting stories hold the desktop column widths; their text is not part of the preview.
   const supports: HomeHeroCard[] = [1, 2, 3].map(index => ({ id: `support-${index}`, title: "Another story", summary: "", href: "/posts/preview/" }));
   const home = renderHomeEditorialHero([lead, ...supports]);
   const style = placedLeadImageStyle(placement);
-  const listCard = `<ol class="post-index__list" style="max-width: 72rem; margin: 1rem auto; padding: 0 1rem;"><li><article class="post-index-card">
+  // The Posts page's width and card text set the card height, which the image fills.
+  const listCard = `<div style="max-width: var(--wrap); margin: 0 auto; padding: 1rem var(--gutter);"><ol class="post-index__list"><li><article class="post-index-card">
     <span class="post-index-card__media"><img src="${escapeHtml(image.url)}" alt="" width="${image.width ?? 640}" height="${image.height ?? 360}"${style ? ` style="${style}"` : ""} /></span>
-    <div class="post-index-card__body"><h2>${escapeHtml(lead.title)}</h2>${summary ? `<p class="post-index-card__summary">${escapeHtml(summary)}</p>` : ""}</div>
-  </article></li></ol>`;
+    <div class="post-index-card__body"><h2>${escapeHtml(lead.title)}</h2>${summary ? `<p class="post-index-card__summary">${escapeHtml(summary)}</p>` : ""}
+      <p class="post-index-card__summary">By NJ PBS staff · Nov. 30, 2026</p>
+      ${topics.length ? `<ul class="post-index-card__topics">${topics.map(topic => `<li><a>${escapeHtml(topic)}</a></li>`).join("")}</ul>` : ""}</div>
+  </article></li></ol></div>`;
   const storyCard = `<section class="home-shelf home-shelf--grid"><ul class="home-shelf__grid" role="list"><li><span class="home-shelf__card">
     ${homeShelfCardMedia(placed, "50vw")}<span class="home-shelf__title">${escapeHtml(lead.title)}</span></span></li></ul></section>`;
   const hideSupports = ".home-editorial__support, .home-editorial__label { visibility: hidden; }";
   return [
-    { id: "home-desktop", label: "Homepage top story, desktop", viewport: DESKTOP, html: home, styles: hideSupports },
-    { id: "home-phone", label: "Homepage top story, phone", viewport: PHONE, html: home, styles: ".home-editorial__support, .home-editorial__label { display: none; }" },
-    { id: "story-card", label: "Homepage story card", viewport: DESKTOP, html: storyCard, styles: "" },
-    { id: "list-desktop", label: "Posts list card, desktop", viewport: DESKTOP, html: listCard, styles: postIndexCardStyles },
-    { id: "list-phone", label: "Posts list card, phone", viewport: PHONE, html: listCard, styles: postIndexCardStyles },
+    { id: "home-desktop", label: "Homepage top story, desktop", viewport: DESKTOP, html: home, styles: hideSupports, media: ".home-editorial__media" },
+    { id: "home-phone", label: "Homepage top story, phone", viewport: PHONE, html: home, styles: ".home-editorial__support, .home-editorial__label { display: none; }", media: ".home-editorial__media" },
+    { id: "story-card", label: "Homepage story card", viewport: DESKTOP, html: storyCard, styles: "", media: ".home-shelf__media" },
+    { id: "list-desktop", label: "Posts list card, desktop", viewport: DESKTOP, html: listCard, styles: postIndexCardStyles, media: ".post-index-card__media" },
+    { id: "list-phone", label: "Posts list card, phone", viewport: PHONE, html: listCard, styles: postIndexCardStyles, media: ".post-index-card__media" },
   ];
 }
 
@@ -76,13 +79,36 @@ function Frame({ label, children }: { label: string; children: ReactNode }) {
   return <figure className="lead-image-frame"><figcaption>{label}</figcaption>{children}</figure>;
 }
 
-export function LeadImagePlacementField({ assetId, value, onChange, loadMedia, title, summary, fieldId, disabled = false }: {
+/** Until a frame is measured, the crop window matches the image and crops nothing. */
+function sourceRatio(image: LeadImagePreview | null): number {
+  return image?.width && image.height ? image.width / image.height : 1;
+}
+
+function PreviewUnavailable({ focal, onReset }: { focal: boolean; onReset: () => void }) {
+  return <div className="lead-image-placement__unavailable" role="status">
+    <p className="field-hint">The image preview is loading or not available. You can still choose how the image is cropped.</p>
+    {focal ? <Button onClick={onReset}>Reset to center</Button> : null}
+  </div>;
+}
+
+function FitBackground({ value, onChange }: { value: LeadImageFitBackground; onChange: (value: LeadImageFitBackground) => void }) {
+  const id = useId();
+  return <div className="lead-image-placement__background">
+    <label htmlFor={id}>Background around the image</label>
+    <Select id={id} value={value} onChange={event => onChange(event.target.value as LeadImageFitBackground)}>
+      {LEAD_IMAGE_FIT_BACKGROUND_IDS.map(option => <option key={option} value={option}>{LEAD_IMAGE_FIT_BACKGROUNDS[option].label}</option>)}
+    </Select>
+  </div>;
+}
+
+export function LeadImagePlacementField({ assetId, value, onChange, loadMedia, title, summary, topics = [], fieldId, disabled = false }: {
   assetId: string;
   value: unknown;
   onChange: (value: LeadImagePlacement | undefined) => void;
   loadMedia?: MediaPickerLoader;
   title: string;
   summary: string;
+  topics?: readonly string[];
   fieldId: string;
   disabled?: boolean;
 }) {
@@ -90,17 +116,21 @@ export function LeadImagePlacementField({ assetId, value, onChange, loadMedia, t
   const placement = isLeadImagePlacement(value) ? value : undefined;
   const fit = placement?.mode === "fit";
   const focal = placement?.mode === "focal" ? { x: placement.x, y: placement.y } : CENTER;
-  const backgroundId = useId();
-  // The crop window follows the desktop top story's measured art frame.
-  const [leadRatio, setLeadRatio] = useState<number | null>(null);
-  const measureLead = useCallback((root: HTMLElement) => {
-    const box = root.querySelector(".home-editorial__media")?.getBoundingClientRect();
-    if (box && box.width > 0 && box.height > 0) setLeadRatio(box.width / box.height);
-  }, []);
-  if (!asset) return <p className="field-hint">Loading the image preview…</p>;
-  const image = { url: mediaPreviewUrl(asset, DESKTOP), width: asset.width ?? undefined, height: asset.height ?? undefined, alt: "" };
-  const ratio = leadRatio ?? (image.width && image.height ? image.width / image.height : 1);
-  const frames = leadImagePreviewFrames(image, placement, title, summary);
+  const windowId = useId();
+  // Frames crop different axes, so staff pick which measured frame the crop window draws.
+  const [windowFrame, setWindowFrame] = useState("home-desktop");
+  const [ratios, setRatios] = useState<Readonly<Record<string, number>>>({});
+  const image = asset ? { url: mediaPreviewUrl(asset, DESKTOP), width: asset.width ?? undefined, height: asset.height ?? undefined, alt: "" } : null;
+  const frames = image ? leadImagePreviewFrames(image, placement, title, summary, topics) : [];
+  const frameMedia = frames.map(frame => `${frame.id}:${frame.media}`).join("|");
+  const measures = useMemo(() => Object.fromEntries(frameMedia.split("|").filter(Boolean).map(entry => {
+    const [id, selector] = entry.split(":");
+    return [id, (root: HTMLElement) => {
+      const box = root.querySelector(selector)?.getBoundingClientRect();
+      if (box && box.width > 0 && box.height > 0) setRatios(current => current[id] === box.width / box.height ? current : { ...current, [id]: box.width / box.height });
+    }];
+  })), [frameMedia]);
+  const ratio = ratios[windowFrame] ?? sourceRatio(image);
   const setFocal = ({ x, y }: { x: number; y: number }) => onChange(x === 0.5 && y === 0.5 ? undefined : { mode: "focal", x, y });
   return <fieldset className="lead-image-placement" disabled={disabled}>
     <legend>How the lead image is cropped</legend>
@@ -109,24 +139,24 @@ export function LeadImagePlacementField({ assetId, value, onChange, loadMedia, t
       <label><input type="radio" name={`${fieldId}-mode`} checked={!fit} onChange={() => onChange(undefined)} /> Crop to fill each frame</label>
       <label><input type="radio" name={`${fieldId}-mode`} checked={fit} onChange={() => onChange({ mode: "fit", background: "paper" })} /> Show the whole image (charts and graphics)</label>
     </div>
-    {placement?.mode === "fit" ? <div className="lead-image-placement__background">
-      <label htmlFor={backgroundId}>Background around the image</label>
-      <Select id={backgroundId} value={placement.background}
-        onChange={event => onChange({ mode: "fit", background: event.target.value as LeadImageFitBackground })}>
-        {LEAD_IMAGE_FIT_BACKGROUND_IDS.map(id => <option key={id} value={id}>{LEAD_IMAGE_FIT_BACKGROUNDS[id].label}</option>)}
-      </Select>
-    </div> : <>
+    {!asset ? <PreviewUnavailable focal={placement?.mode === "focal"} onReset={() => onChange(undefined)} /> : null}
+    {placement?.mode === "fit" ? <FitBackground value={placement.background} onChange={background => onChange({ mode: "fit", background })} /> : asset ? <>
+      <div className="lead-image-placement__background">
+        <label htmlFor={windowId}>Crop window shows</label>
+        <Select id={windowId} value={windowFrame} onChange={event => setWindowFrame(event.target.value)}>
+          {frames.map(frame => <option key={frame.id} value={frame.id}>{frame.label}</option>)}
+        </Select>
+      </div>
       <FocalPointControl src={mediaPreviewUrl(asset, 640)} value={focal} onChange={setFocal} aspectRatio={ratio} disabled={disabled} />
-      <p className="field-hint">Move the focus point onto what readers must see. The frames below update as you move it.</p>
-    </>}
-    <div className="lead-image-placement__frames" aria-label="Where the lead image appears" role="group">
+      <p className="field-hint">Move the focus point onto what readers must see. One focus point applies to every frame; the frames below update as you move it.</p>
+    </> : null}
+    {image ? <div className="lead-image-placement__frames" aria-label="Where the lead image appears" role="group">
       {frames.map(frame => <Frame key={frame.id} label={frame.label}>
-        <ScaledFrame viewport={frame.viewport} label={frame.label} html={frame.html} styles={frame.styles}
-          onRender={frame.id === "home-desktop" ? measureLead : undefined} />
+        <ScaledFrame viewport={frame.viewport} label={frame.label} html={frame.html} styles={frame.styles} onRender={measures[frame.id]} />
       </Frame>)}
       <Frame label="Post page">
         <img className="lead-image-frame__whole" src={image.url} width={image.width} height={image.height} alt="" />
       </Frame>
-    </div>
+    </div> : null}
   </fieldset>;
 }
