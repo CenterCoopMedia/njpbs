@@ -13,10 +13,13 @@ describe("CMS deploy step order", () => {
   });
   // #754: without functions-build a fresh clone's functions/index.js omits the cloud wake exports, and retirement would
   // plan to delete those live Functions. The run loop refuses the step before it reads or deletes anything.
-  it("retires Functions only after functions-build and firebase succeeded in the same run", () => {
-    expect(missingInRun("functions-retirement", ["firebase"])).toEqual(["functions-build"]);
-    expect(missingInRun("functions-retirement", [])).toEqual(["functions-build", "firebase"]);
-    expect(missingInRun("functions-retirement", ["install", "render", "functions-build", "seed", "firebase"])).toEqual([]);
+  // The Admin before #730 called cmsListMediaFavorites; retiring it before the new Admin is live breaks staff actions.
+  it("retires Functions only after functions-build, firebase, the CMS API and the Admin succeeded in the same run", () => {
+    expect(missingInRun("functions-retirement", ["firebase", "cms-api", "admin-deploy"])).toEqual(["functions-build"]);
+    expect(missingInRun("functions-retirement", ["functions-build", "firebase", "cms-api"])).toEqual(["admin-deploy"]);
+    expect(missingInRun("functions-retirement", [])).toEqual(["functions-build", "firebase", "cms-api", "admin-deploy"]);
+    expect(missingInRun("functions-retirement", ["install", "render", "functions-build", "seed", "firebase", "cms-api", "admin-deploy"])).toEqual([]);
+    expect(blockedBy("functions-retirement", ["admin-deploy"], false)).toEqual(["admin-deploy"]);
     expect(missingInRun("cms-api", [])).toEqual([]);
   });
   it("always runs the smoke", () => {

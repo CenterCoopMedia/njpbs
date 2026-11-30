@@ -133,32 +133,6 @@ const steps = {
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
   },
-  // A Function that left the source stays live after the deploy, and the drift check after the release fails on it.
-  // functions-retirement.mjs plans and deletes the Functions that this deploy made at a commit that exported them
-  // and that this commit no longer exports; it leaves every Function it cannot prove it owns.
-  async "functions-retirement"() {
-    const { GoogleAuth } = require("google-auth-library");
-    const { registryExports } = await import("./lib/release-drift.mjs");
-    const { applyFunctionRetirements, planFunctionRetirements, stampedPriorNames } = await import("./lib/functions-retirement.mjs");
-    const { retirementProvider } = await import("./retire-cms-functions.mjs");
-    const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-    const scope = { projectId: project, region: "us-central1", codebase: JSON.parse(readFileSync(target.firebaseConfig, "utf8")).functions.codebase };
-    const provider = retirementProvider(scope, async () => ({ access_token: (await client.getAccessToken()).token }));
-    const exportsAt = commit => run("git", ["show", `${commit}:config/release-surfaces.json`], { capture: true })
-      .then(text => registryExports(JSON.parse(text)), () => null);
-    const functions = await provider.listFunctions();
-    // The attempt that made the plan: this workflow run, or this commit and run 0 outside GitHub.
-    const context = { scope, targetNames: Object.keys(await functionSource()), sourceSha: sha, trustedWorkflowSha: env.GITHUB_SHA || sha,
-      runId: env.GITHUB_RUN_ID || "0", runAttempt: env.GITHUB_RUN_ATTEMPT || 1 };
-    const plan = planFunctionRetirements({ ...context, priorNames: await stampedPriorNames(functions, exportsAt, scope), functions, jobs: await provider.listSchedules() });
-    const names = plan.entries.map(entry => entry.name);
-    console.log(`Retiring Functions: ${names.join(", ") || "none"}`);
-    // The plan is this run's only record; no receipt can change under it.
-    await applyFunctionRetirements(plan, context, { ...provider, assertAttempt: async () => {} });
-    const line = `Removed Functions: ${names.join(", ") || "none"}`;
-    console.log(line);
-    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
-  },
   // Firebase does not grant a new event trigger's identity the right to call it; its events would be dropped.
   async "event-grants"() {
     const { GoogleAuth } = require("google-auth-library");
@@ -250,6 +224,33 @@ const steps = {
   async "admin-shell"() {
     if (dev) return console.log("The dev Admin stays behind Access");
     await node(["scripts/configure-admin-public-shell.mjs"], { env: { CLOUDFLARE_API_TOKEN: env.CMS_ADMIN_ACCESS_API_TOKEN } });
+  },
+  // A Function that left the source stays live after the deploy, and the drift check after the release fails on it.
+  // This runs after the new CMS API and Admin are live, so no caller of this commit's predecessor loses a handler.
+  // functions-retirement.mjs plans and deletes the Functions that this deploy made at a commit that exported them
+  // and that this commit no longer exports; it leaves every Function it cannot prove it owns.
+  async "functions-retirement"() {
+    const { GoogleAuth } = require("google-auth-library");
+    const { registryExports } = await import("./lib/release-drift.mjs");
+    const { applyFunctionRetirements, planFunctionRetirements, stampedPriorNames } = await import("./lib/functions-retirement.mjs");
+    const { retirementProvider } = await import("./retire-cms-functions.mjs");
+    const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
+    const scope = { projectId: project, region: "us-central1", codebase: JSON.parse(readFileSync(target.firebaseConfig, "utf8")).functions.codebase };
+    const provider = retirementProvider(scope, async () => ({ access_token: (await client.getAccessToken()).token }));
+    const exportsAt = commit => run("git", ["show", `${commit}:config/release-surfaces.json`], { capture: true })
+      .then(text => registryExports(JSON.parse(text)), () => null);
+    const functions = await provider.listFunctions();
+    // The attempt that made the plan: this workflow run, or this commit and run 0 outside GitHub.
+    const context = { scope, targetNames: Object.keys(await functionSource()), sourceSha: sha, trustedWorkflowSha: env.GITHUB_SHA || sha,
+      runId: env.GITHUB_RUN_ID || "0", runAttempt: env.GITHUB_RUN_ATTEMPT || 1 };
+    const plan = planFunctionRetirements({ ...context, priorNames: await stampedPriorNames(functions, exportsAt, scope), functions, jobs: await provider.listSchedules() });
+    const names = plan.entries.map(entry => entry.name);
+    console.log(`Retiring Functions: ${names.join(", ") || "none"}`);
+    // The plan is this run's only record; no receipt can change under it.
+    await applyFunctionRetirements(plan, context, { ...provider, assertAttempt: async () => {} });
+    const line = `Removed Functions: ${names.join(", ") || "none"}`;
+    console.log(line);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
   },
   async smoke() {
     const faults = [];
