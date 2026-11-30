@@ -59,11 +59,11 @@ export async function verifyBrowserSafety(browser) {
   }
 }
 
-export async function launchCmsBrowser(chromium) {
+export async function launchCmsBrowser(chromium, { tracesDir } = {}) {
   if (LAUNCH_OPTIONS.chromiumSandbox !== true) {
     throw new Error("browser_sandbox_required");
   }
-  const browser = await chromium.launch(LAUNCH_OPTIONS);
+  const browser = await chromium.launch({ ...LAUNCH_OPTIONS, ...(tracesDir ? { tracesDir } : {}) });
   try {
     await verifyBrowserSafety(browser);
     return browser;
@@ -183,12 +183,13 @@ export async function openAuthenticatedCmsBrowser({
   chromium,
   credential,
   appCheckDebugToken,
+  tracesDir,
   onBrowser = () => {},
   shouldStop = () => false,
 }) {
   let browser;
   try {
-    browser = await launchCmsBrowser(chromium);
+    browser = await launchCmsBrowser(chromium, { tracesDir });
     onBrowser(browser);
     if (shouldStop()) throw new Error("browser_sign_in_failed");
     const context = await browser.newContext();
@@ -276,6 +277,9 @@ export async function serveDebugBrowser({
       chromium,
       credential,
       appCheckDebugToken,
+      // MCP trace tools link files under outputDir/traces; keep them there,
+      // in the private directory removed at close.
+      tracesDir: join(outputDir, "traces"),
       onBrowser(value) {
         browser = value;
         browser.once("disconnected", stop);

@@ -272,6 +272,10 @@ describe("CMS debug browser", () => {
         signals.emit("SIGTERM");
       },
     });
+    expect(fake.chromium.launch).toHaveBeenCalledWith({
+      ...LAUNCH_OPTIONS,
+      tracesDir: join(createConnection.mock.calls[0][0].outputDir, "traces"),
+    });
     expect(createConnection).toHaveBeenCalledWith(
       {
         capabilities: ["core", "devtools"],
@@ -530,6 +534,9 @@ describe("served MCP output", () => {
           JSON.stringify(JSON.stringify({ payload: JSON.stringify({ url: "https://cms.example.org/?token=fake-url-value",
             refreshToken: "fake-nested-value" }), note: "kept" })),
           JSON.stringify({ password: 'prefix"fake-quoted-value', note: "kept" }),
+          "[LOG] refreshToken: fake-labelled-value @ https://cms.example.org/app.js:3",
+          'retry with token="fake-log-quoted-value"',
+          '{"name":"refresh_token","value":"fake-har-value"},{"name":"grant_type","value":"refresh_token"}',
         ].join("\n") }] } });
       }),
       close: vi.fn(async () => {}),
@@ -548,7 +555,8 @@ describe("served MCP output", () => {
       expect(written).toBe("refresh with token=[redacted]\nrefresh_token=[redacted]&grant_type=refresh_token");
       for (const line of ["/api/read?token=[redacted]&view=1", "authorization: [redacted]", "cookie: [redacted]",
         "x-firebase-appcheck: [redacted]", "set-cookie: [redacted]", "content-type: application/json",
-        '"note":"kept"', '\\"refreshToken\\":\\"[redacted]\\"']) {
+        '"note":"kept"', '\\"refreshToken\\":\\"[redacted]\\"', "[LOG] refreshToken: [redacted]",
+        "retry with token=[redacted]", '{"name":"grant_type","value":"refresh_token"}']) {
         expect(text).toContain(line);
       }
       // Writes are plain again after the session closes.
