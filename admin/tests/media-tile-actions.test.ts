@@ -117,6 +117,10 @@ describe("media tile actions", () => {
       { id: "download", label: "Download original", group: "open" }, { id: "download-web", label: "Download web copy", group: "open" },
     ]);
     expect(mediaTileActions(image()).map((action) => action.id)).not.toContain("download");
+    // A selection offers Download before Clear selection only when the host saves the set.
+    expect(mediaSelectionActions({ surface: "video", count: 2, canEdit: false, download: true }).filter((action) => !action.hidden).map((action) => action.label))
+      .toEqual(["Download", "Clear selection"]);
+    expect(mediaSelectionActions({ surface: "images", count: 2, canEdit: true }).filter((action) => !action.hidden).map((action) => action.id)).not.toContain("download");
     expect(lockedMenuActions(mediaTileActions(image({ download: { webCopy: true } })), true).map((action) => action.id)).toEqual(["open"]);
   });
 

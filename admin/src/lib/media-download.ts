@@ -1,6 +1,6 @@
 import { cmsCreateMediaDownload, cmsGetVoiceoverAudioResponse, type MediaAssetSummary } from "./functions";
 import type { SourceMediaAssetSummary } from "./source-media";
-import { createVersionedSourceMediaRead } from "./source-media-read";
+import { createVersionedSourceMediaRead, SourceMediaFileChangedError } from "./source-media-read";
 import { originalAccessMessage } from "./video-original";
 
 // One download action per media type. The item view's Download menu and each list item's menu
@@ -10,6 +10,10 @@ import { originalAccessMessage } from "./video-original";
 export type MediaToken = () => Promise<string>;
 export type ImageDownloadVariant = "original" | "web";
 export type VideoDownloadAction = "download" | "download_web";
+export interface DownloadFailure { name: string; message: string }
+
+/** Shown before a selection's first download: browsers ask once before a page saves several files. */
+export const MULTIPLE_DOWNLOADS_NOTE = "Your browser may ask to allow multiple downloads.";
 
 const MAX_AUDIO_BYTES = 10 * 1024 * 1024;
 
@@ -52,6 +56,11 @@ export function mediaTileDownload(item: { surface: "video"; asset: SourceMediaAs
   return { webCopy: item.surface === "video" ? hasVideoWebCopy(item.asset) : hasImageWebCopy(item.asset) };
 }
 
+/** The list menu's Download, and a selection's Download, save the original where a web copy also exists. */
+export function imageDownloadVariant(asset: MediaAssetSummary, web = false): ImageDownloadVariant | undefined {
+  return web ? "web" : hasImageWebCopy(asset) ? "original" : undefined;
+}
+
 /**
  * Saves an image, PDF or voiceover file. The public media domain serves files inline, and a
  * browser ignores the download attribute on a cross-origin link, so library files use a short
@@ -92,11 +101,19 @@ export async function downloadSourceVideo(
   asset: SourceMediaAssetSummary,
   getIdToken: MediaToken,
   action: VideoDownloadAction,
-  { isCurrent = () => true, onStart }: { isCurrent?: () => boolean; onStart?: () => void } = {},
+  { isCurrent = () => true, onStart, creditAcknowledged = false }: {
+    isCurrent?: () => boolean;
+    onStart?: () => void;
+    /** A selection's Download already asked about this saved credit. */
+    creditAcknowledged?: boolean;
+  } = {},
 ): Promise<"saved" | "cancelled" | "expired" | "stale"> {
-  const creditConfirmed = (credit: string) => window.confirm(`This video requires an on-screen credit: ${credit}\n\nContinue with the download?`);
+  // In a selection the prompt names the video, since several are saving.
+  const creditConfirmed = (credit: string) => window.confirm(
+    `${creditAcknowledged ? asset.name : "This video"} requires an on-screen credit: ${credit}\n\nContinue with the download?`,
+  );
   let acknowledgedCredit = asset.credit?.trim();
-  if (acknowledgedCredit && !creditConfirmed(acknowledgedCredit)) return "cancelled";
+  if (acknowledgedCredit && !creditAcknowledged && !creditConfirmed(acknowledgedCredit)) return "cancelled";
   onStart?.();
   for (let attempt = 0; attempt < 2; attempt++) {
     const requestedAt = Date.now();
@@ -117,4 +134,66 @@ export async function downloadSourceVideo(
 
 export function videoDownloadFailure(cause: unknown, action: VideoDownloadAction) {
   return originalAccessMessage(cause) ?? `${action === "download_web" ? "The web copy" : "The original file"} could not be downloaded. Try again.`;
+}
+
+/**
+ * A list's video download: the failure to show, or null when it saved or the person declined
+ * one video's prompt. In a selection, a declined changed credit is listed, so the person can
+ * tell which video did not save.
+ */
+export async function saveSourceVideo(
+  asset: SourceMediaAssetSummary,
+  getIdToken: MediaToken,
+  action: VideoDownloadAction,
+  creditAcknowledged = false,
+): Promise<DownloadFailure | null> {
+  try {
+    const result = await downloadSourceVideo(asset, getIdToken, action, { creditAcknowledged });
+    if (result === "expired") return { name: asset.name, message: "The download link expired. Try again." };
+    if (result === "cancelled" && creditAcknowledged) return { name: asset.name, message: "Not downloaded. Its on-screen credit changed and was not accepted." };
+    return null;
+  } catch (cause) {
+    return { name: asset.name, message: cause instanceof SourceMediaFileChangedError ? cause.message : videoDownloadFailure(cause, action) };
+  }
+}
+
+/**
+ * A selection's Download for images, PDFs and voiceovers: each item in turn through the
+ * single-item action, after start() shows the multiple-downloads note.
+ */
+export async function downloadMediaSet(assets: readonly MediaAssetSummary[], getIdToken: MediaToken, start: () => Promise<void>) {
+  await start();
+  const failed: DownloadFailure[] = [];
+  for (const asset of assets) {
+    // A built-in site image has no stored file to save; its own Download opens it instead.
+    if (asset.source === "site_seed") {
+      failed.push({ name: asset.name, message: "Built-in site images open in a new tab. Use Download in its own menu." });
+      continue;
+    }
+    try {
+      await downloadMediaAsset(asset, getIdToken, imageDownloadVariant(asset));
+    } catch {
+      failed.push({ name: asset.name, message: "Try again." });
+    }
+  }
+  return failed;
+}
+
+/**
+ * A selection's Download for videos: originals, one after another. One prompt names every
+ * saved credit in the set before anything downloads; a credit the server reports differently
+ * still asks for that video.
+ */
+export async function downloadSourceVideoSet(assets: readonly SourceMediaAssetSummary[], getIdToken: MediaToken, start: () => Promise<void>) {
+  const credited = assets.flatMap(asset => asset.credit?.trim() ? [`${asset.name}: ${asset.credit.trim()}`] : []);
+  if (credited.length && !window.confirm(
+    `${credited.length === 1 ? "This video requires an on-screen credit" : "These videos require an on-screen credit"}:\n${credited.join("\n")}\n\nContinue with the downloads?`,
+  )) return [];
+  await start();
+  const failed: DownloadFailure[] = [];
+  for (const asset of assets) {
+    const failure = await saveSourceVideo(asset, getIdToken, "download", true);
+    if (failure) failed.push(failure);
+  }
+  return failed;
 }

@@ -2774,6 +2774,39 @@ describe("video library grid", () => {
     confirm.mockRestore();
   });
 
+  it("Download in the selection bar asks once about every saved credit, then saves each original in turn", async () => {
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [
+      { ...asset, credit: "County pool camera" },
+      { ...asset, id: "video-2", name: "Evening update", originalName: "evening.mov" },
+      { ...asset, id: "video-3", name: "Late update", originalName: "late.mov" },
+    ], nextCursor: null, hasMore: false, total: 3 });
+    // The third video's credit changed after it was selected.
+    vi.mocked(createSourceMediaRead).mockImplementation(async (_token, _sourceId, assetId, action) =>
+      ({ ...mediaRead(action, assetId), ...(assetId === "video-3" ? { credit: "Changed pool credit" } : {}) }));
+    const saved: string[][] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push([this.href, this.download]); });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(true).mockReturnValueOnce(false);
+    renderLibrary();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select News update" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Evening update" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Late update" }));
+    fireEvent.click(within(selectionBar()).getByRole("button", { name: "Download" }));
+
+    // A declined changed credit names the video in its prompt and in the list's failures.
+    expect(await screen.findByText("1 of 3 files could not be downloaded")).toBeInTheDocument();
+    expect(screen.getByText(/^Late update: Not downloaded/)).toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(confirm.mock.calls[0][0]).toContain("News update: County pool camera");
+    expect(confirm.mock.calls[0][0]).not.toContain("Evening update");
+    expect(confirm.mock.calls[1][0]).toContain("Late update requires an on-screen credit: Changed pool credit");
+    expect(vi.mocked(createSourceMediaRead).mock.calls.filter(call => call[3].startsWith("download"))).toEqual([
+      ["staff-token", source.id, "video-1", "download"], ["staff-token", source.id, "video-2", "download"], ["staff-token", source.id, "video-3", "download"],
+    ]);
+    expect(saved).toEqual([["https://media.example.test/download", "news.mp4"], ["https://media.example.test/download", "evening.mov"]]);
+    click.mockRestore();
+    confirm.mockRestore();
+  });
+
   it("a hover card shows duration, rights, preview state, uploader and tags from the page", async () => {
     vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [{
       ...asset, tags: ["Interview", "Newark", "Budget", "Statehouse"], uploadedBy: { uid: "alex", name: "Alex Rivera" },

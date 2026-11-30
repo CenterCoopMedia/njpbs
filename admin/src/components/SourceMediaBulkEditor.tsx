@@ -294,13 +294,15 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
  * grid (MediaGrid) changes the selection through changeSelection and rules; this hook owns the
  * shared SelectionBar and the batch editor.
  */
-export function useSourceMediaBulkEditing({ source, userId, records, pageTags = [], recentTags = [], getIdToken, disabled, onRefresh, onTagsSaved, returnFocus }: {
+export function useSourceMediaBulkEditing({ source, userId, records, pageTags = [], recentTags = [], getIdToken, disabled, onRefresh, onTagsSaved, returnFocus, onDownload }: {
   source: MediaSourceSummary; userId: string; records: SourceMediaAssetSummary[];
   pageTags?: readonly string[]; recentTags?: readonly string[];
   getIdToken: () => Promise<string>; disabled: boolean; onRefresh: () => void;
   onTagsSaved?: (tags: readonly string[]) => void;
   /** Decision 3: after Clear selection or a bulk action. Defaults to the search field. */
   returnFocus?: () => void;
+  /** The selection's Download; the bar and selection menu offer it only when given. */
+  onDownload?: (assets: SourceMediaAssetSummary[]) => void;
 }) {
   const scope = `${userId}:${source.id}`;
   const [scoped, setScoped] = useState<{ scope: string; selection: MediaSelection<SourceMediaAssetSummary> }>({ scope, selection: emptySelection() });
@@ -382,6 +384,7 @@ export function useSourceMediaBulkEditing({ source, userId, records, pageTags = 
   function selectionAction(id: MediaTileActionId) {
     if (id === "clear-selection") clear();
     if (id === "edit-selected") edit();
+    if (id === "download" && assets.length) onDownload?.([...assets]);
   }
   function close() {
     setSession(undefined);
@@ -419,7 +422,7 @@ export function useSourceMediaBulkEditing({ source, userId, records, pageTags = 
   }
   const offPage = offPageCount(assets, visible);
   const pageState = pageSelectionState(assets, visible);
-  const selectionActions = mediaSelectionActions({ surface: "video", count: assets.length, canEdit: source.canEditMetadata });
+  const selectionActions = mediaSelectionActions({ surface: "video", count: assets.length, canEdit: source.canEditMetadata, download: Boolean(onDownload) });
   return {
     open, reviewOpen, dirty: editing && (reviewOpen ? reviewDirty : inspectorDirty),
     saving: (editing && saving) || (batchOpen && (recovery.activity === "saving" || recovery.activity === "canceling")),

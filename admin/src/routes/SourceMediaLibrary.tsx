@@ -72,7 +72,8 @@ import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
 import "./SourceMediaLibrary.css";
 import { canPlayInBrowser, SourceMediaFileChangedError } from "../lib/source-media-read";
-import { downloadSourceVideo, hasVideoWebCopy, mediaTileDownload, videoDownloadFailure, type VideoDownloadAction } from "../lib/media-download";
+import { downloadSourceVideo, downloadSourceVideoSet, hasVideoWebCopy, mediaTileDownload, saveSourceVideo, videoDownloadFailure, type VideoDownloadAction } from "../lib/media-download";
+import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import {
   clampVideoContextWidth,
   readVideoContextWidth,
@@ -1112,7 +1113,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const loadedCursor = loadedPageKey ? (JSON.parse(loadedPageKey) as SourceMediaQuery).cursor : undefined;
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
   const [error, setError] = useState("");
-  const [downloadFailed, setDownloadFailed] = useState<{ name: string; message: string } | null>(null);
+  const downloads = useMediaDownloads();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const completionRefresh = useRef<string | null>(null);
@@ -1315,6 +1316,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     },
     // Decision 3: back to the card that last had focus, or to search when it is gone.
     returnFocus: () => restoreMediaFocus(gridRef.current, focusSearch),
+    onDownload: assets => void downloads.run(assets.length, start => downloadSourceVideoSet(assets, getIdToken, start)),
   });
   const contentLocked = metadataDirty || metadataSaving || transfersActive || bulk.dirty || bulk.saving;
   const ownExitRisk = contentLocked || uploadDefaultsDirty;
@@ -1588,13 +1590,11 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       setUploader({ uid, name: asset.uploadedBy!.name });
     }
   }
-  async function downloadVideo(asset: SourceMediaAssetSummary, action: VideoDownloadAction) {
-    setDownloadFailed(null);
-    try {
-      if (await downloadSourceVideo(asset, getIdToken, action) === "expired") setDownloadFailed({ name: asset.name, message: "The download link expired. Try again." });
-    } catch (cause) {
-      setDownloadFailed({ name: asset.name, message: cause instanceof SourceMediaFileChangedError ? cause.message : videoDownloadFailure(cause, action) });
-    }
+  function downloadVideo(asset: SourceMediaAssetSummary, action: VideoDownloadAction) {
+    return downloads.run(1, async () => {
+      const failure = await saveSourceVideo(asset, getIdToken, action);
+      return failure ? [failure] : [];
+    });
   }
   function tileAction(asset: SourceMediaAssetSummary, id: MediaTileActionId) {
     if (id === "open") { openVideo(asset); return; }
@@ -1843,7 +1843,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
         onResetFilters: resetSavedViewDefaults,
       } }}
       searchAll={<MediaSearchAll getIdToken={getIdToken} principal={principal ?? null} query={search} />}
-      searchError={searchError} linkError={linkError} downloadFailed={downloadFailed} deletedName={deletedName}
+      searchError={searchError} linkError={linkError} downloadNotice={downloads.notice} deletedName={deletedName}
       originals={{ sourceId: source.id, getIdToken,
         onDismissed: () => document.getElementById("video-library-title")?.focus(),
         onOpen: assetId => {

@@ -4728,6 +4728,39 @@ describe("MediaRoute images grid", () => {
     click.mockRestore();
   });
 
+  it("Download in the selection bar notes that the browser may ask, then saves each selected file in turn", async () => {
+    const second = { ...asset, id: "asset-two", name: "Newsroom wide shot", originalName: "newsroom.png" };
+    const site = { ...asset, id: "site-hero", name: "Built-in hero", source: "site_seed" as const };
+    mocks.list.mockResolvedValue(selection([asset, second, site]));
+    mocks.download.mockImplementation(async (_token: string, id: string) => {
+      if (id === "asset-two") throw new Error("offline");
+      return { url: `https://files.example.test/${id}`, fileName: "studio.png" };
+    });
+    const saved: string[] = [];
+    const notes: (string | null)[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.href);
+      // The note sits in a status region, so it is announced while focus stays on the bar.
+      notes.push(screen.getAllByRole("status").find(region => region.textContent?.includes("Your browser may ask to allow multiple downloads."))?.textContent ?? null);
+    });
+    renderRoute("/media/images");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Studio control room" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Newsroom wide shot" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Built-in hero" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Download" }));
+
+    expect(await screen.findByText("2 of 3 files could not be downloaded")).toBeInTheDocument();
+    expect(screen.getByText("Newsroom wide shot: Try again.")).toBeInTheDocument();
+    // A built-in site image has no stored file to save, so the set lists it instead of opening a tab.
+    expect(screen.getByText(/^Built-in hero: Built-in site images open in a new tab/)).toBeInTheDocument();
+    expect(mocks.download.mock.calls.map(call => call[1])).toEqual(["asset-one", "asset-two"]);
+    // The note was on screen when the first file saved, and it clears when the set ends.
+    expect(saved).toEqual(["https://files.example.test/asset-one"]);
+    expect(notes).toEqual(["Downloading 3 files. Your browser may ask to allow multiple downloads."]);
+    expect(screen.queryByText("Your browser may ask to allow multiple downloads.")).toBeNull();
+    click.mockRestore();
+  });
+
   it("Delete from library in the menu opens details at the delete confirmation", async () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
