@@ -212,6 +212,11 @@ report. Check that the fix is available where the problem occurred. Confirm
 it, and select **Resolve report**. The reporter can read the note in Boardwalk
 and in the resolution email.
 
+To close a report without a change, for example a suggestion we will not build
+or a report that is not a defect, confirm **Close as declined**, write a note
+that explains why, and select **Close as declined**. The reporter can read the
+note in Boardwalk and in the closing email.
+
 If you cannot use the form, use this format:
 
 ```text

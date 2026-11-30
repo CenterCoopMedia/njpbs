@@ -136,10 +136,31 @@ describe("ReportsRoute", () => {
     const [first, retry] = mocks.cmsResolveBugReport.mock.calls;
     expect(first[1]).toEqual({
       reportId: ID, baseVersion: report.version, mutationId: expect.any(String),
-      fixDeliveryConfirmed: true, resolutionNote: resolved.resolutionNote,
+      action: "resolve", fixDeliveryConfirmed: true, resolutionNote: resolved.resolutionNote,
     });
     expect(retry).toEqual(first);
     expect(screen.queryByRole("checkbox", { name: /verified that the fix is available/i })).toBeNull();
+  });
+
+  it("closes a report as declined with a note for the reporter", async () => {
+    const editable = { ...report, progress: safeProgress };
+    const declined = { ...report, status: "dismissed" as const, version: 2, resolutionNote: "We will not build this." };
+    mocks.cmsGetBugReport.mockResolvedValue({ report: editable, canAdminister: true });
+    mocks.cmsResolveBugReport.mockImplementationOnce(async () => {
+      mocks.cmsGetBugReport.mockResolvedValue({ report: declined, canAdminister: true });
+      mocks.cmsListBugReports.mockResolvedValue({ reports: [declined] });
+      return { report: declined };
+    });
+    renderRoute("admin", `/reports/${ID}`);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /close without a change/i }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Note for the reporter" }), { target: { value: declined.resolutionNote } });
+    fireEvent.click(screen.getByRole("button", { name: "Close as declined" }));
+    await screen.findByRole("heading", { name: "Closing note" });
+    expect(mocks.cmsResolveBugReport.mock.calls).toEqual([[expect.any(String), {
+      reportId: ID, baseVersion: report.version, mutationId: expect.any(String),
+      action: "decline", resolutionNote: declined.resolutionNote,
+    }]]);
+    expect(screen.queryByRole("checkbox", { name: /close without a change/i })).toBeNull();
   });
 
   it("keeps resolution controls out of the reporter's detail", async () => {

@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-30",
+  "kind": "new",
+  "title": "Close a report as declined with a note",
+  "body": "Administrators can now close a problem report as declined from its report page. Write a short note that explains why no change will be made. The reporter reads it in Boardwalk and in one closing email.",
+  "prs": [],
+  "order": 1796052952671
+}
