@@ -546,6 +546,7 @@ describe("served MCP output", () => {
           "verify at https://cms.example.org/pair?code=fake-code-value&x=1",
           '{"code":"session_expired"}',
           '{"code":"FAKE-ENROLL","name":"code","value":"FAKE-HAR-CODE"}',
+          '{"code":"fakelowercode","name":"code","value":"fakelowerhar"}',
           "GET https://cms.example.org/pair?x=1&%63ode=FAKE-ENCODED",
           '{"name":"refresh_token","value":"fake-har-value"},{"name":"grant_type","value":"refresh_token"}',
         ].join("\n") }] } });
@@ -561,7 +562,7 @@ describe("served MCP output", () => {
       });
       const text = sent[0].result.content[0].text;
       const written = await readFile(logFile, "utf8");
-      expect(text).not.toMatch(/fake-|FAKE-|eyJ/);
+      expect(text).not.toMatch(/fake-|FAKE-|fakelower|eyJ/);
       expect(written).not.toContain("fake-");
       expect(written).toBe("refresh with token=[redacted]\nrefresh_token=[redacted]&grant_type=refresh_token");
       for (const line of ["/api/read?token=[redacted]&view=1", "authorization: [redacted]", "cookie: [redacted]",

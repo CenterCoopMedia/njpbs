@@ -8,10 +8,12 @@ import fs from 'node:fs';
 
 const SENSITIVE_NAME = /authori[sz]ation|cookie|token|secret|passw(?:or)?d|session|appcheck|api[-_]?key|jwt|assertion|signature|credential|oobcode|pairing/i;
 // Short generic names hold credentials (enrollment and OAuth codes, API keys)
-// and also application error codes such as "session_expired". A lowercase
-// identifier value stays readable; any other value is masked.
+// and also application error codes such as "session_expired". A value of
+// lowercase words joined by underscores stays readable; any other value is
+// masked. Enrollment codes never contain an underscore
+// (functions/live-production-enrollment.js).
 const SHORT_NAME = /^(?:key|sig|code|auth)$/i;
-const ERROR_CODE = /^[a-z]+(?:_[a-z]+)*$/;
+const ERROR_CODE = /^[a-z]+(?:_[a-z]+)+$/;
 const MASK = '[redacted]';
 const LITERAL = String.raw`"(?:[^"\\\n]|\\.)*"`;
 const JSON_STRING_FIELD = new RegExp(`(${LITERAL})(\\s*:\\s*)(${LITERAL})|(${LITERAL})`, 'g');
