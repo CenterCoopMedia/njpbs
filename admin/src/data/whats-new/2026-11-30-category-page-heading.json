@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "kind": "improved",
+  "title": "Category pages show only their Posts",
+  "body": "When a reader opens a category, tag or byline view of Posts, the page no longer shows the general Posts introduction. A category view uses the category name as its heading. By default, category and tag views no longer show the Browse by byline link. To show it again, add Browse by byline under Category and tag pages in Posts browsing.",
+  "prs": []
+}
