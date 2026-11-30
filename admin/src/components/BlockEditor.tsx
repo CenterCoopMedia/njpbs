@@ -1,4 +1,5 @@
 import { MoveContentDialog } from "./MoveContentDialog";
+import { lazyPage } from "./PageFileRecovery";
 import { BlockCard, blockCardDomId, warmHomeEditors, type BlockReportingSelectionHandler } from "./BlockEditorCard";
 import { BlockEditorFeedback } from "./BlockEditorFeedback";
 import { EditorHistoryControls } from "../context/EditorTextHistory";
@@ -24,19 +25,7 @@ import { contentSiblings, type ContentDestination } from "../lib/content-row-edi
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { nextDataHubSection } from "../lib/data-hub-page-seed";
 import type { DataHubFigure } from "../../../packages/content-core/src/data-hub-reporting";
-import {
-  forwardRef,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useId,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { forwardRef, Suspense, useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { CustomHtmlEditing } from "./InlineBlockSurface";
 import { useSaveFlight } from "../hooks/useSaveFlight";
 import { blocksEqual } from "../lib/block-equality";
@@ -104,7 +93,7 @@ import {
 } from "../lib/destructive-actions";
 import { InsertBlockControl } from "./InsertBlockControl";
 
-const ElectionResultsSourceControls = lazy(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsSourceControls })));
+const ElectionResultsSourceControls = lazyPage(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsSourceControls })));
 
 import { LIVE_BLOG_SIDEBAR, canPlaceInLiveBlogSidebar, splitLiveBlogBlocks } from "../../../packages/content-core/src/live-blog-layout";
 

@@ -1,4 +1,5 @@
 import { TownLookupEditor } from "./TownLookupEditor";
+import { lazyPage } from "./PageFileRecovery";
 import { BioCardEditor } from "./BioCardEditor";
 import { DocumentListEditor } from "./DocumentListEditor";
 import { VideoBlockEditor } from "./VideoBlockEditor";
@@ -15,7 +16,7 @@ import "../../../packages/content-core/src/custom-shelf.css";
 import { installCustomShelfControls } from "../../../packages/content-core/src/custom-shelf-controls";
 import { AssetImage } from "./ui/AssetImage";
 import { mediaImageSources, mediaPreviewImage, mediaPreviewUrl } from "../lib/media-image";
-import { createContext, lazy, Suspense, useContext, useEffect, useRef, useState, type Ref } from "react";
+import { createContext, Suspense, useContext, useEffect, useRef, useState, type Ref } from "react";
 import { ContentShelfSources } from "./ContentShelfPicker";
 import { DEFAULT_CONTENT_QUERY } from "../lib/content-query";
 import type { LibrarySelection } from "../lib/content-library";
@@ -69,8 +70,8 @@ import type { AdminBlock } from "../lib/block-factory";
 import { adminFieldsForBlock, homeLayoutsEnabled } from "../lib/home-layouts";
 import { pageSeedAsset } from "../../../packages/content-core/src/page-composition-seeds";
 
-const CountyComparisonEditor = lazy(() => import("./CountyComparisonEditor").then(module => ({ default: module.CountyComparisonEditor })));
-const ElectionResultsEditor = lazy(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsEditor })));
+const CountyComparisonEditor = lazyPage(() => import("./CountyComparisonEditor").then(module => ({ default: module.CountyComparisonEditor })));
+const ElectionResultsEditor = lazyPage(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsEditor })));
 import type {
   BlockType,
   CtaRowData,

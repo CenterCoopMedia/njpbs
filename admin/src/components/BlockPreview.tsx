@@ -1,7 +1,8 @@
 import { DATA_HUB_SECTIONS, type DataHubSectionId } from "../../../packages/content-core/src/data-hub-composition";
+import { lazyPage } from "./PageFileRecovery";
 import type { DataHubSectionData } from "../../../packages/content-core/src/data-hub-composition";
 import { SectionSourcePreview, VideoResourcePreview } from "./EditorResourcePreview";
-import { createElement, lazy, Suspense, type ReactNode } from "react";
+import { createElement, Suspense, type ReactNode } from "react";
 import { isRichTextDoc, parseBlocks, renderRichText, richTextRendersEmpty, type RichTextNode } from "../../../packages/content-core/src/content-model";
 import { clampHeadingLevel, renderBlock } from "../../../packages/content-core/src/content-render";
 import { parseDataTable } from "../../../packages/content-core/src/data-table";
@@ -17,7 +18,7 @@ import { newestNoticeDocuments, noticeAddedDate, type NoticeDocument } from "../
 import { HomePreviewFrame } from "./HomePreviewFrame";
 import blockStyles from "../../../packages/content-core/src/component-blocks.css?inline";
 
-const DataHubSectionPreview = lazy(() => import("./DataHubSectionPreview"));
+const DataHubSectionPreview = lazyPage(() => import("./DataHubSectionPreview"));
 function text(value: unknown): string { return typeof value === "string" ? value : ""; }
 function items(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];

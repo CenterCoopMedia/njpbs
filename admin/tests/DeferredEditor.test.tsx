@@ -2,6 +2,7 @@ import { Suspense, useState } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { deferEditor } from "../src/components/DeferredEditor";
+import { pageReload } from "../src/lib/page-file-load";
 afterEach(cleanup);
 
 it("keeps the document draft mounted through a rejected secondary chunk and retries the real loader", async () => {
@@ -63,4 +64,20 @@ it("shares successful preloading with the first editor paint without another req
   expect(screen.queryByRole("status")).toBeNull();
   expect(screen.queryByText("Outer loading")).toBeNull();
   expect(load).toHaveBeenCalledOnce();
+});
+
+it("asks for a save and a reload, not a retry, when a release removed the editor file", async () => {
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const reload = vi.spyOn(pageReload, "now").mockImplementation(() => {});
+  const load = vi.fn(() => Promise.reject(new TypeError("Failed to fetch dynamically imported module: https://cms.example/assets/PageOutline-old.js")));
+  const { Editor } = deferEditor(load, "Outline");
+  try {
+    render(<Editor />);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Save your changes, then reload the page.");
+    expect(screen.queryByRole("button", { name: "Retry outline" })).toBeNull();
+    expect(reload).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
+    expect(reload).toHaveBeenCalledOnce();
+  } finally { errors.mockRestore(); reload.mockRestore(); }
 });

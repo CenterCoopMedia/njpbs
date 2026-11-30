@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "kind": "fixed",
+  "title": "Media views and panels recover after a Boardwalk update",
+  "body": "If Boardwalk was updated while a page was open, media views and other panels now reload to the latest version once. When a reload could lose work, such as during an upload or in an open document, Boardwalk asks you to finish or save first, then reload.",
+  "prs": []
+}

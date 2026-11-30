@@ -1,18 +1,9 @@
 import { InfoTooltip } from "./components/ui/InfoTooltip";
+import { lazyPage, PageFileMessage } from "./components/PageFileRecovery";
+import { PageFileLoadError } from "./lib/page-file-load";
 import { Icon } from "./components/ui/Icon";
 import { applyActionCode } from "firebase/auth";
-import {
-  Component,
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { Component, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { StaffSiteHandoff } from "./components/StaffSiteHandoff";
 import { accountProblemReportUrl } from "../../packages/content-core/src/account-problem-report";
@@ -50,19 +41,21 @@ function verificationSenderPhrase(): string {
 
 void preloadInitialRoute(window.location.pathname).catch(() => undefined);
 
-const AccessScreenReportProblemDialog = lazy(() => import("./components/ReportProblemDialog")
+const AccessScreenReportProblemDialog = lazyPage(() => import("./components/ReportProblemDialog")
   .then((module) => ({ default: module.ReportProblemDialog })));
 
 // A missing secondary chunk must leave account status, requests and sign out usable.
-class AccessScreenReportBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+// No automatic reload: the person may be partway through an access request.
+class AccessScreenReportBoundary extends Component<{ children: ReactNode }, { failed: boolean; error: unknown }> {
+  state = { failed: false, error: undefined as unknown };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error };
   }
 
   render() {
-    return this.state.failed ? null : this.props.children;
+    if (!this.state.failed) return this.props.children;
+    return this.state.error instanceof PageFileLoadError ? <PageFileMessage error={this.state.error} /> : null;
   }
 }
 

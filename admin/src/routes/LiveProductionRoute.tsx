@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { loadPageFile } from "../lib/page-file-load";
 import { Link, useBlocker } from "react-router";
 import type { BannerText, ProductionSession } from "../../../packages/content-core/src/live-production";
 import { Button, buttonClassName, InlineMessage, Panel, Select, TextInput } from "../components/ui/Primitives";
@@ -717,18 +718,18 @@ function ConnectedWorkspace({ variant }: { variant: WorkspaceVariant }) {
   const { getIdToken } = useShell();
   const rundownClient = useMemo(() => createRundownClient(async (endpoint, request, signal) => {
     if (!getIdToken) throw new Error("Sign in again to read the rundown.");
-    const { postFunction } = await import("../lib/functions");
+    const { postFunction } = await loadPageFile(() => import("../lib/functions"));
     return postFunction(endpoint, await getIdToken(), request, {}, { signal,
       operation: "action" in request && ["accept", "ignore", "set_source"].includes(String(request.action)) ? "content-write" : "content-read" });
   }), [getIdToken]);
   const client = useMemo(() => createLiveProductionClient(async (request, signal) => {
     if (!getIdToken) throw new Error("Sign in again to use live production.");
-    const { postFunction } = await import("../lib/functions");
+    const { postFunction } = await loadPageFile(() => import("../lib/functions"));
     return postFunction("cmsLiveProduction", await getIdToken(), request, {}, { signal,
       operation: ["list_sessions", "get_session", "list_banners"].includes(request.action) ? "content-read" : "content-write" });
   }, async (page, signal) => {
     if (!getIdToken) throw new Error("Sign in again to load programs.");
-    const { postFunction } = await import("../lib/functions");
+    const { postFunction } = await loadPageFile(() => import("../lib/functions"));
     const data = await postFunction<{ records: { id: string; title: string; kind: string }[]; pageCount: number }>("cmsListContent", await getIdToken(), {
       query: encodeContentQuery({ ...DEFAULT_CONTENT_QUERY, types: ["program"], sortField: "title", sortDirection: "asc", sortExplicit: true, page }),
     }, {}, { signal, operation: "content-read" });
@@ -736,7 +737,7 @@ function ConnectedWorkspace({ variant }: { variant: WorkspaceVariant }) {
     return { programs: data.records.map(({ id, title }) => ({ id, title })), nextPage: page < data.pageCount ? page + 1 : null };
   }, async (cursor, signal) => {
     if (!getIdToken) throw new Error("Sign in again to load paired PCs.");
-    const { postFunction } = await import("../lib/functions");
+    const { postFunction } = await loadPageFile(() => import("../lib/functions"));
     return postFunction("cmsLiveProductionDevices", await getIdToken(), { action: "list_devices", ...(cursor ? { cursor } : {}) }, {}, { signal, operation: "content-read" });
   }), [getIdToken]);
   return <LiveProductionWorkspace client={client} variant={variant} deviceSetup={<ConnectedLiveProductionDevices />} connectorDownload={<ConnectedStudioConnectorDownload />} rundownClient={rundownClient} />;

@@ -1,4 +1,5 @@
 import { CoverageLabelsProvider, type CoverageLabelsLoader } from "../context/CoverageLabelsContext";
+import { lazyPage } from "./PageFileRecovery";
 import { ElectionResultsSourceHost, type ElectionSourceHost } from "../context/ElectionResultsSourceHost";
 import type { ElectionSourceApi } from "../lib/election-sources";
 import { homeLayoutsEnabled } from "../lib/home-layouts";
@@ -11,16 +12,7 @@ import { postPresentationError } from "../../../packages/content-core/src/post-f
 import { ContentShelfSources } from "./ContentShelfPicker";
 import { HttpError, type CapturePostTemplateRequest, type PublishBuildResponse, type PostTemplateReceipt } from "../lib/functions";
 import { ScheduledPublicationTime } from "./ScheduledPublicationTime";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MutableRefObject,
-} from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
 import {
   RecordForm,
   isRecordSaveReceipt,
@@ -209,7 +201,7 @@ export type Surface =
 // never been created, and one stored before `version` existed, both read as undefined. A
 // never-created page carries `expectedAbsent` instead, so its first save is still guarded
 // against another editor creating the page in the meantime (#567).
-const LockedElectionSourceControls = lazy(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsSourceControls })));
+const LockedElectionSourceControls = lazyPage(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsSourceControls })));
 const noSourceChange = () => {};
 const noSourceConnections = new Map<string, boolean>();
 

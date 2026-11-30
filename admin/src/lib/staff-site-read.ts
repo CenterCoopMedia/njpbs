@@ -1,10 +1,11 @@
 import { openStaffSiteSession } from "./staff-site";
+import { loadPageFile } from "./page-file-load";
 import { publicSiteOrigin } from "./dev-origins";
 
 let pendingSession: Promise<void> | undefined;
 
 async function openDevSession(): Promise<void> {
-  const { auth } = await import("./firebase");
+  const { auth } = await loadPageFile(() => import("./firebase"));
   const user = auth.currentUser;
   if (!user) throw new Error("Sign in to read the development site.");
   const result = await openStaffSiteSession(publicSiteOrigin, user.getIdToken(true).then(token => {

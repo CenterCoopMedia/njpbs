@@ -41,14 +41,13 @@ import { currentMediaTabId, mediaTabs } from "../lib/media-tabs";
 
 // Secondary workspaces and infrequent actions share one deferred boundary so
 // the Images library does not download them on entry.
-const MediaRecycleBin = lazy(async () => ({
+const MediaRecycleBin = lazyPage(async () => ({
   default: (await import("../components/MediaRecycleBin")).MediaRecycleBin,
 }));
-const MediaReplaceButton = lazy(async () => ({
+const MediaReplaceButton = lazyPage(async () => ({
   default: (await import("../components/media/MediaReplaceButton")).MediaReplaceButton,
 }));
 import {
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -149,11 +148,13 @@ import {
   parseMediaWorkspacePath,
 } from "../lib/routes";
 import { DeferredMediaTransferGuard, RoutedLibraryLeaveGuard, RoutedVideoLeaveGuard } from "./MediaRouteLeaveGuards";
-import { createMediaSecondarySurface, MediaSecondaryLoadBoundary, type MediaSecondaryLoader } from "./MediaRouteLoading";
+import { createMediaSecondarySurface, type MediaSecondaryLoader } from "./MediaRouteLoading";
+import { lazyPage, PageFileBoundary, PageFileMessage } from "../components/PageFileRecovery";
+import { pageReload } from "../lib/page-file-load";
 import { useMediaLibraryList, type MediaLibraryListState } from "../lib/use-media-library-list";
 
 const loadMediaSecondaryModule: MediaSecondaryLoader = () => import("./MediaSecondaryRoutes");
-const reloadMediaDocument = () => window.location.reload();
+const reloadMediaDocument = () => pageReload.now();
 
 
 type ImageViewerSession = { order: readonly MediaAssetSummary[]; id: string; userId: string; queryKey: string; permalinkId?: string };
@@ -1950,14 +1951,16 @@ export function MediaRoute({
         if (!routedVideoActive) finishVideoUpload();
       }} /> : null}
       {sourceError && needsVideoSources ? <InlineMessage tone="error" title="Video sources unavailable">{sourceError}<Button onClick={() => setAttempt(value => value + 1)}>Try again</Button></InlineMessage> : null}
-      <MediaSecondaryLoadBoundary
+      <PageFileBoundary
         key={secondaryBoundaryKey}
-        fallback={<>
-          <InlineMessage tone="error" title="Media workspace unavailable">
-            <p>This media workspace could not be loaded.</p>
-            {secondaryReloadBlocked ? <p>Finish or cancel the current upload before reloading this page.</p> : null}
-            <Button disabled={secondaryReloadBlocked} onClick={reloadDocument}>Reload page</Button>
-          </InlineMessage>
+        automaticReload={!secondaryReloadBlocked}
+        reload={reloadDocument}
+        fallback={error => <>
+          <PageFileMessage
+            error={error}
+            reload={reloadDocument}
+            reloadHeld={secondaryReloadBlocked ? "Finish or cancel the current upload before reloading this page." : undefined}
+          />
           <DeferredMediaTransferGuard {...deferredGuardProps} />
         </>}
       >
@@ -1992,7 +1995,7 @@ export function MediaRoute({
           : loading ? <LoadingIndicator label="Loading media sources" />
           : !sourceError ? <EmptyState title="No video sources available" description="Your staff account has no enabled video sources yet." /> : null}
         </Suspense>
-      </MediaSecondaryLoadBoundary>
+      </PageFileBoundary>
       {routedUploads.videoSession && !routedUploads.librarySession && !(
         mediaRoute.kind === "images"
         || mediaRoute.kind === "voiceovers"

@@ -1,4 +1,6 @@
 import "./WhatsNewDialog.css";
+import { loadPageFile, PageFileLoadError } from "../lib/page-file-load";
+import { PageFileMessage } from "./PageFileRecovery";
 import { useEffect, useRef, useState } from "react";
 import type { WhatsNewNote } from "../data/whats-new";
 import { ROUTE_PATHS } from "../lib/routes";
@@ -11,11 +13,11 @@ import { stationDateForNotes, WhatsNewNotes } from "./WhatsNewNotes";
 type NotesState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "error" }
+  | { status: "error"; error: unknown }
   | { status: "ready"; notes: readonly WhatsNewNote[] };
 
 // The notes load on first open, so they stay out of the shell's startup bundle.
-const loadNotes = () => import("../data/whats-new").then(module => module.WHATS_NEW_NOTES);
+const loadNotes = () => loadPageFile(() => import("../data/whats-new")).then(module => module.WHATS_NEW_NOTES);
 
 function recentNotes(notes: readonly WhatsNewNote[], now: number) {
   const today = stationDateForNotes(now);
@@ -60,7 +62,7 @@ export function WhatsNewDialog({ userId, menuItem = false, initiallyOpen = false
         setState({ status: "ready", notes });
         markSeenIfOpen();
       },
-      () => setState({ status: "error" }),
+      error => setState({ status: "error", error }),
     );
   }
 
@@ -129,6 +131,8 @@ export function WhatsNewDialog({ userId, menuItem = false, initiallyOpen = false
           </a>
           {state.status === "loading" || state.status === "idle" ? (
             <LoadingIndicator label="Loading what's new" />
+          ) : state.status === "error" && state.error instanceof PageFileLoadError && state.error.missingAfterRelease ? (
+            <PageFileMessage error={state.error} />
           ) : state.status === "error" ? (
             <InlineMessage tone="error" title="The notes could not load">
               <p>Check your connection, then try again.</p>

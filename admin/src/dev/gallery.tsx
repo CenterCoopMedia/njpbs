@@ -1,4 +1,5 @@
 import { createStudyReferenceFixtures } from "./StudyReferenceFixtures";
+import { lazyPage } from "../components/PageFileRecovery";
 import { ControlRolesSpecimen } from "./ControlRolesSpecimen";
 import { BrowsingWorkflowSpecimen } from "./BrowsingWorkflowSpecimen";
 import { QueueSurface } from "../components/QueueSurface";
@@ -149,17 +150,7 @@ import { BootstrapView } from "../components/BootstrapView";
 // So this never reaches admin/dist and never ships. If that config gains an explicit input
 // list, this file has to be kept out of it.
 
-import {
-  StrictMode,
-  lazy,
-  Suspense,
-  type ComponentProps,
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { StrictMode, Suspense, type ComponentProps, type CSSProperties, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, createMemoryRouter, MemoryRouter, RouterProvider } from "react-router";
 import {
@@ -1639,7 +1630,7 @@ function PublicBannerSettingsRouteSpecimen({ panel }: { panel: ReactNode }) {
   return <AdminSettingsFrame><PublicWebsiteSettingsSection>{panel}</PublicWebsiteSettingsSection></AdminSettingsFrame>;
 }
 
-const LazyNjDecidesBrandSpecimen = lazy(() => import("../routes/AdminSettingsRoute").then(module => ({
+const LazyNjDecidesBrandSpecimen = lazyPage(() => import("../routes/AdminSettingsRoute").then(module => ({
   default: module.RoutedNjDecidesSettings,
 })));
 const loadNjDecidesBrandSpecimen = async () => ({ success: true as const, found: false as const, id: "nj-decides-brand" });

@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazyPage } from "../components/PageFileRecovery";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   HttpError,
@@ -36,7 +37,7 @@ import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { ReportProgressSteps } from "../components/ReportProgressSteps";
 import { ReportNudge, type ReportNudgeActionState } from "../components/ReportNudge";
 import { ResolveReportForm } from "../components/ResolveReportForm";
-const BoardwalkUsageRoute = lazy(() => import("./BoardwalkUsageRoute")
+const BoardwalkUsageRoute = lazyPage(() => import("./BoardwalkUsageRoute")
   .then(module => ({ default: module.BoardwalkUsageRoute })));
 
 const STATUS_LABELS: Record<BugReportStatus, string> = {
