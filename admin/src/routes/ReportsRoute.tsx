@@ -36,7 +36,7 @@ import {
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { ReportProgressSteps } from "../components/ReportProgressSteps";
 import { ReportNudge, type ReportNudgeActionState } from "../components/ReportNudge";
-import { ResolveReportForm } from "../components/ResolveReportForm";
+import { CloseReportForm, type CloseReportAction } from "../components/CloseReportForm";
 const BoardwalkUsageRoute = lazyPage(() => import("./BoardwalkUsageRoute")
   .then(module => ({ default: module.BoardwalkUsageRoute })));
 
@@ -46,7 +46,7 @@ const STATUS_LABELS: Record<BugReportStatus, string> = {
   in_progress: "In progress",
   blocked: "Blocked",
   resolved: "Resolved",
-  dismissed: "Dismissed",
+  dismissed: "Declined",
 };
 const AREA_LABELS: Record<string, string> = {
   sign_in_access: "Sign-in or access",
@@ -331,7 +331,7 @@ function WorkProgress({ progress, status }: { progress: BugReportProgress; statu
   );
 }
 
-function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onResolve }: {
+function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onClose }: {
   report: BugReportRecord | SharedBugReport;
   error: string | null;
   screenshot: string | null;
@@ -339,7 +339,7 @@ function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScre
   onLoadScreenshot: () => void;
   onNudge?: (reportId: string) => Promise<void>;
   nudgeAction?: ReportNudgeActionState;
-  onResolve?: (baseVersion: number, mutationId: string, note: string) => Promise<void>;
+  onClose?: (action: CloseReportAction, baseVersion: number, mutationId: string, note: string) => Promise<void>;
 }) {
   const returnPath = report.shared ? null : safeReturnPath(report);
   const noteHeading = useRef<HTMLHeadingElement>(null);
@@ -359,22 +359,24 @@ function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScre
       {report.severity === "blocker" ? <InlineMessage tone="error" title="Blocker">This report says work cannot continue.</InlineMessage> : null}
       {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
       {report.progress ? <WorkProgress progress={report.progress} status={report.status} /> : null}
-      {!report.shared && onResolve && !["resolved", "dismissed"].includes(report.status)
-        ? <ResolveReportForm version={report.version} onResolve={async (...request) => {
-          focusSavedNote.current = true;
-          try {
-            await onResolve(...request);
-          } catch (failure) {
-            focusSavedNote.current = false;
-            throw failure;
-          }
-        }} />
+      {!report.shared && onClose && !["resolved", "dismissed"].includes(report.status)
+        ? (["resolve", "decline"] as const).map((action) => (
+          <CloseReportForm key={action} action={action} version={report.version} onClose={async (...request) => {
+            focusSavedNote.current = true;
+            try {
+              await onClose(...request);
+            } catch (failure) {
+              focusSavedNote.current = false;
+              throw failure;
+            }
+          }} />
+        ))
         : null}
       {!report.shared && report.nudge && onNudge ? <ReportNudge state={report.nudge} label={report.tryingToDo || report.id} action={nudgeAction} onNudge={() => onNudge(report.id)} /> : null}
       {report.shared ? <p>Shared work progress. The reporter's original text, account details and private evidence are visible only to the reporter and administrators.</p> : <>
       {report.resolutionNote ? (
         <section aria-labelledby="report-resolution-note-title">
-          <h3 id="report-resolution-note-title" ref={noteHeading} tabIndex={-1}>Resolution note</h3>
+          <h3 id="report-resolution-note-title" ref={noteHeading} tabIndex={-1}>{report.status === "dismissed" ? "Closing note" : "Resolution note"}</h3>
           <div className="report-provided-text"><p className="report-resolution-note-text">{report.resolutionNote}</p></div>
         </section>
       ) : null}
@@ -618,14 +620,15 @@ function ConnectedReports() {
   useEffect(() => { void loadList(); }, [loadList]);
   useEffect(() => { void loadDetail(); }, [loadDetail]);
 
-  async function resolveReport(reportId: string, baseVersion: number, mutationId: string, resolutionNote: string) {
+  async function closeReport(reportId: string, action: CloseReportAction, baseVersion: number, mutationId: string, resolutionNote: string) {
     if (!getIdToken) throw new Error("Sign in again before saving.");
     try {
       const token = await getIdToken();
       if (selectedReportIdRef.current !== reportId) return;
-      const { report: updated } = await cmsResolveBugReport(token, {
-        reportId, baseVersion, mutationId, resolutionNote, fixDeliveryConfirmed: true,
-      });
+      const base = { reportId, baseVersion, mutationId, resolutionNote };
+      const { report: updated } = await cmsResolveBugReport(token, action === "resolve"
+        ? { ...base, action, fixDeliveryConfirmed: true }
+        : { ...base, action });
       setReports((previous) => previous.map((entry) => entry.id === reportId
         ? { ...entry, status: updated.status, progress: updated.progress }
         : entry));
@@ -834,8 +837,8 @@ function ConnectedReports() {
             onLoadScreenshot={() => void loadScreenshot()}
             onNudge={sharedReportsActive ? nudgeReport : undefined}
             nudgeAction={nudgeActions[report.id]}
-            onResolve={admin && canAdministerReport
-              ? (version, mutationId, note) => resolveReport(report.id, version, mutationId, note)
+            onClose={admin && canAdministerReport
+              ? (action, version, mutationId, note) => closeReport(report.id, action, version, mutationId, note)
               : undefined}
           />
         ) : null}

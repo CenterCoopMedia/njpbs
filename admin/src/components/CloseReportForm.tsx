@@ -1,10 +1,33 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { AsyncActionButton, InlineMessage, Textarea } from "./ui/Primitives";
 
-export function ResolveReportForm({ version, onResolve }: {
+export type CloseReportAction = "resolve" | "decline";
+
+const COPY = {
+  resolve: {
+    heading: "Fix delivery",
+    confirm: "I verified that the fix is available where the problem occurred.",
+    noteLabel: "Resolution note",
+    hint: "The reporter can read this note. Describe the fix and how you checked it.",
+    submit: "Resolve report",
+    pending: "Saving resolution",
+  },
+  decline: {
+    heading: "Close as declined",
+    confirm: "This report will close without a change.",
+    noteLabel: "Note for the reporter",
+    hint: "The reporter can read this note in Boardwalk and in the closing email. Explain why no change will be made.",
+    submit: "Close as declined",
+    pending: "Closing report",
+  },
+} as const;
+
+export function CloseReportForm({ action, version, onClose }: {
+  action: CloseReportAction;
   version: number;
-  onResolve: (baseVersion: number, mutationId: string, note: string) => Promise<void>;
+  onClose: (action: CloseReportAction, baseVersion: number, mutationId: string, note: string) => Promise<void>;
 }) {
+  const copy = COPY[action];
   const titleId = useId();
   const hintId = useId();
   const [confirmedVersion, setConfirmedVersion] = useState<number | null>(null);
@@ -14,7 +37,7 @@ export function ResolveReportForm({ version, onResolve }: {
   const attempt = useRef<{ version: number; note: string; id: string } | null>(null);
   const confirmed = confirmedVersion === version;
 
-  async function resolve(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = note.trim();
     if (!confirmed || !trimmed || pending) return;
@@ -24,7 +47,7 @@ export function ResolveReportForm({ version, onResolve }: {
     setPending(true);
     setError(null);
     try {
-      await onResolve(version, attempt.current.id, trimmed);
+      await onClose(action, version, attempt.current.id, trimmed);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The report could not be saved. Try again.");
     } finally {
@@ -34,8 +57,8 @@ export function ResolveReportForm({ version, onResolve }: {
 
   return (
     <section aria-labelledby={titleId}>
-      <h3 id={titleId}>Fix delivery</h3>
-      <form className="report-resolution-form" onSubmit={(event) => void resolve(event)}>
+      <h3 id={titleId}>{copy.heading}</h3>
+      <form className="report-resolution-form" onSubmit={(event) => void submit(event)}>
         <label className="report-resolution-confirm">
           <input
             checked={confirmed}
@@ -43,11 +66,11 @@ export function ResolveReportForm({ version, onResolve }: {
             onChange={(event) => setConfirmedVersion(event.target.checked ? version : null)}
             type="checkbox"
           />
-          I verified that the fix is available where the problem occurred.
+          {copy.confirm}
         </label>
         {confirmed ? <>
           <label className="report-resolution-note">
-            Resolution note
+            {copy.noteLabel}
             <Textarea
               aria-describedby={hintId}
               maxLength={1_000}
@@ -58,9 +81,9 @@ export function ResolveReportForm({ version, onResolve }: {
               value={note}
             />
           </label>
-          <p className="field-hint" id={hintId}>The reporter can read this note. Describe the fix and how you checked it.</p>
+          <p className="field-hint" id={hintId}>{copy.hint}</p>
           <div className="button-row">
-            <AsyncActionButton type="submit" variant="primary" label="Resolve report" pending={pending} pendingLabel="Saving resolution" disabled={!note.trim()} />
+            <AsyncActionButton type="submit" variant="primary" label={copy.submit} pending={pending} pendingLabel={copy.pending} disabled={!note.trim()} />
           </div>
         </> : null}
         {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}

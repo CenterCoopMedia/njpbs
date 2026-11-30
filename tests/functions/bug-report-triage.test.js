@@ -391,6 +391,55 @@ describe("atomic administrator triage", () => {
     }));
   });
 
+  it("closes a report as declined with one reporter note and one email", async () => {
+    const stored = report(1);
+    await seed(stored);
+    const note = "We will not build this. The current editor covers the main case.";
+    const request = {
+      reportId: stored.id, baseVersion: stored.version, mutationId: MUTATION_ID,
+      action: "decline", resolutionNote: note,
+    };
+    async function decline(body) {
+      const response = res();
+      await triage.createCmsResolveBugReportHandler({
+        firestore: db,
+        requirePrincipalFn: async () => principal("admin-1", "admin"),
+        isAdminFn: async (uid) => uid === "admin-1",
+        now: () => NOW,
+      })(req(body), response);
+      return response;
+    }
+
+    expect((await decline({ ...request, resolutionNote: "   " })).statusCode).toBe(400);
+    expect((await decline({ ...request, fixDeliveryConfirmed: true })).statusCode).toBe(400);
+    expect(await rows("bugReportDeliveryOutbox")).toEqual([]);
+
+    expect((await decline(request)).body).toMatchObject({
+      changed: true,
+      report: { status: "dismissed", dismissedBy: "admin-1", dismissedAt: NOW, version: 2, resolutionNote: note },
+    });
+    expect((await decline(request)).body).toMatchObject({ changed: false, replayed: true });
+    expect((await decline({ ...request, mutationId: "44444444-4444-4444-8444-444444444444", baseVersion: 2 })).statusCode)
+      .toBe(409);
+    const current = (await db.collection("bug_reports").doc(stored.id).get()).data();
+    expect(contract.reportForReporter(current, stored.reporter.uid).resolutionNote).toBe(note);
+    expect((await rows("bugReportDeliveryOutbox")).filter((row) => row.channel === "email")).toEqual([
+      expect.objectContaining({ eventType: "report_status_changed", eventStatus: "dismissed", eventResolutionNote: note }),
+    ]);
+
+    const sendEmail = vi.fn(async () => ({ delivered: true }));
+    const deps = { firestore: db, now: () => new Date(NOW), sendEmail, adminOrigin: "https://admin.njpbs.org" };
+    await delivery.deliverOutboxRow(`${stored.id}--email--2`, deps);
+    await delivery.deliverOutboxRow(`${stored.id}--email--2`, deps);
+    expect(sendEmail).toHaveBeenCalledOnce();
+    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
+      to: stored.reporter.email,
+      text: expect.stringContaining(`Read the closing note below, and send a new report if you have new details.`),
+      html: expect.stringContaining(">Closing note</h2>"),
+    }));
+    expect(sendEmail.mock.calls[0][0].text).toContain(`Closing note:\n${note}`);
+  });
+
   it("logs bounded diagnostics for a resolution precondition failure", async () => {
     const stored = report(1);
     const log = { error: vi.fn() };

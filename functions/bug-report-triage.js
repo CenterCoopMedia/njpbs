@@ -47,6 +47,7 @@ const ADMIN_ACTIONS = new Set([
   "assign",
   "set_status",
   "resolve",
+  "decline",
   "set_related_reports",
   "update_resolution",
   "retry_notification",
@@ -58,12 +59,16 @@ const ADMIN_ACTIONS = new Set([
   "retry_github",
 ]);
 const TERMINAL_STATUSES = new Set(["resolved", "dismissed"]);
+// Close actions that end a report with a note the reporter reads in Boardwalk
+// and in the status email.
+const CLOSE_WITH_NOTE_STATUS = Object.freeze({ resolve: "resolved", decline: "dismissed" });
 const ACTION_FIELDS = Object.freeze({
   acknowledge: [],
   take_over: [],
   assign: ["ownerUid"],
   set_status: ["status"],
   resolve: ["fixDeliveryConfirmed", "resolutionNote"],
+  decline: ["resolutionNote"],
   set_related_reports: ["relatedReportIds"],
   update_resolution: ["actionableResolution"],
   retry_notification: [],
@@ -318,8 +323,8 @@ async function applyAdminAction({
     next.ownerUid = body.ownerUid;
     next.assignedAt = body.ownerUid === null ? null : nowIso;
     auditAction = "bug_report.assign";
-  } else if (action === "set_status" || action === "resolve") {
-    const status = action === "resolve" ? "resolved" : body.status;
+  } else if (action === "set_status" || Object.hasOwn(CLOSE_WITH_NOTE_STATUS, action)) {
+    const status = CLOSE_WITH_NOTE_STATUS[action] ?? body.status;
     if (!BUG_REPORT_STATUSES.includes(status)) {
       throw new BugReportTriageError(400, "Report status is invalid");
     }
@@ -332,12 +337,12 @@ async function applyAdminAction({
         `A report cannot move from ${next.status} to ${status}`,
       );
     }
-    if (action === "resolve") {
-      if (body.fixDeliveryConfirmed !== true) {
-        throw new BugReportTriageError(400, "Confirm that the fix is available before resolving the report");
-      }
+    if (action === "resolve" && body.fixDeliveryConfirmed !== true) {
+      throw new BugReportTriageError(400, "Confirm that the fix is available before resolving the report");
+    }
+    if (Object.hasOwn(CLOSE_WITH_NOTE_STATUS, action)) {
       if (typeof body.resolutionNote !== "string" || body.resolutionNote.length > 1_000) {
-        throw new BugReportTriageError(400, "Enter a resolution note of 1,000 characters or fewer");
+        throw new BugReportTriageError(400, "Enter a note for the reporter of 1,000 characters or fewer");
       }
       next.resolutionNote = redactReportText(body.resolutionNote, {
         label: "Resolution note", maxBytes: 4_000, required: true,
@@ -543,7 +548,9 @@ async function commitAdminAction({
               : "report_resolution_updated",
           eventStatus: next.status,
           eventResolution: next.actionableResolution,
-          ...(validated.action === "resolve" ? { eventResolutionNote: next.resolutionNote } : {}),
+          ...(Object.hasOwn(CLOSE_WITH_NOTE_STATUS, validated.action)
+            ? { eventResolutionNote: next.resolutionNote }
+            : {}),
           reportVersion: next.version,
           channel: "email",
           state: "pending",
@@ -725,7 +732,7 @@ function createCmsGetBugReportEvidenceHandler(deps = {}) {
   };
 }
 
-function createCmsUpdateBugReportHandler(deps = {}, requiredAction) {
+function createCmsUpdateBugReportHandler(deps = {}, allowedActions) {
   const {
     firestore = db,
     requirePrincipalFn = requirePrincipal,
@@ -742,7 +749,7 @@ function createCmsUpdateBugReportHandler(deps = {}, requiredAction) {
       if (!(await isAdminFn(user.uid, user.emailVerified, user.authTime))) {
         throw new BugReportTriageError(403, ADMIN_ACCESS_REQUIRED);
       }
-      if (requiredAction && req.body.action !== requiredAction) {
+      if (allowedActions && !allowedActions.includes(req.body?.action)) {
         throw new BugReportTriageError(400, "Report action is invalid");
       }
       const source = clientSource(req);
@@ -784,8 +791,10 @@ function createCmsUpdateBugReportHandler(deps = {}, requiredAction) {
   };
 }
 
+// The report page closes a report through this one endpoint: resolve after a
+// verified fix, or decline. Both store the reporter note and queue one email.
 function createCmsResolveBugReportHandler(deps) {
-  return createCmsUpdateBugReportHandler(deps, "resolve");
+  return createCmsUpdateBugReportHandler(deps, Object.keys(CLOSE_WITH_NOTE_STATUS));
 }
 
 const cmsListBugReports = cmsOnRequest({ cors: true }, createCmsListBugReportsHandler());

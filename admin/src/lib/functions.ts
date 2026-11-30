@@ -646,11 +646,15 @@ export function cmsNudgeBugReport(idToken: string, reportId: string, mutationId:
   return postFunction("cmsNudgeBugReport", idToken, { reportId, mutationId });
 }
 
+/** Closes a report with a reporter note: resolve after a verified fix, or decline. */
 export function cmsResolveBugReport(
   idToken: string,
-  request: { reportId: string; baseVersion: number; mutationId: string; resolutionNote: string; fixDeliveryConfirmed: true },
+  request: { reportId: string; baseVersion: number; mutationId: string; resolutionNote: string } & (
+    | { action: "resolve"; fixDeliveryConfirmed: true }
+    | { action: "decline" }
+  ),
 ): Promise<{ success: true; report: BugReportRecord; changed: boolean; replayed: boolean }> {
-  return postFunction("cmsResolveBugReport", idToken, { ...request, action: "resolve" });
+  return postFunction("cmsResolveBugReport", idToken, request);
 }
 
 export function cmsListBugReports(
