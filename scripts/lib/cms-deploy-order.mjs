@@ -14,8 +14,8 @@ export function blockedBy(name, failed, dev) {
 
 // A step that deletes runs only after these steps succeeded in the same run, also on development and when selected alone:
 // otherwise its targets (a fresh clone lacks the generated cloud wake exports) or the live Functions may not be this
-// commit's, or the previous CMS API or Admin still calls a handler it deletes.
-const needsInRun = { "functions-retirement": ["functions-build", "firebase", "cms-api", "admin-deploy"] };
+// commit's, or the previous CMS API or Admin (admin-deploy alone uploads an older build) still calls a handler it deletes.
+const needsInRun = { "functions-retirement": ["functions-build", "firebase", "cms-api", "admin-build", "admin-deploy"] };
 
 /** The steps that had to succeed earlier in this run for `name`, and did not. `done` names this run's successful steps. */
 export function missingInRun(name, done) {

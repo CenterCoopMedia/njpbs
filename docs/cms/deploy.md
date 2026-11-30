@@ -4,7 +4,7 @@
 fresh clone, because it renders the target's names into tracked files. Name steps after the target to run only those.
 
 On development every step runs, also after a failed one, except `functions-retirement`, which runs only after
-successful `functions-build`, `firebase`, `cms-api` and `admin-deploy` steps in the same run. On production a step that depends on a failed one is not run; the smoke always runs. Each prints its name and seconds. The run ends with the list of
+successful `functions-build`, `firebase`, `cms-api`, `admin-build` and `admin-deploy` steps in the same run. On production a step that depends on a failed one is not run; the smoke always runs. Each prints its name and seconds. The run ends with the list of
 failed steps and the provider's error, and exits 1 when the list is not empty.
 
 | Step | What it does |
@@ -20,7 +20,7 @@ failed steps and the provider's error, and exits 1 when the list is not empty.
 | studio | Builds and stores the Studio connector of this commit |
 | admin-build, admin-deploy | Builds the Admin and uploads it to Pages |
 | admin-shell | Production: opens the Admin sign-in page through Access |
-| functions-retirement | Deletes each Function that this deploy made at a commit that exported it (its `CMS_ADMIN_BUILD_REVISION` and that commit's `config/release-surfaces.json`) and that this commit no longer exports, with its Scheduler job, through [functions-retirement.mjs](../../scripts/lib/functions-retirement.mjs), then reads back that each is gone. A Function of another tool, codebase or region stays. Prints `Removed Functions: <names>` or `Removed Functions: none` in the log and the run summary. Runs only after successful `functions-build`, `firebase`, `cms-api` and `admin-deploy` steps in the same run, so no previous caller loses a handler |
+| functions-retirement | Deletes each Function that this deploy made at a commit that exported it (its `CMS_ADMIN_BUILD_REVISION` and that commit's `config/release-surfaces.json`) and that this commit no longer exports, with its Scheduler job, through [functions-retirement.mjs](../../scripts/lib/functions-retirement.mjs), then reads back that each is gone. A Function of another tool, codebase or region stays. Prints `Removed Functions: <names>` or `Removed Functions: none` in the log and the run summary. Runs only after successful `functions-build`, `firebase`, `cms-api`, `admin-build` and `admin-deploy` steps in the same run, so no previous caller loses a handler |
 | smoke | Function boundaries, then one signed-in private preview in Chrome |
 | notes | Prints missing event receivers and secret accessors, and an App Check key that differs. Never fails the run |
 
