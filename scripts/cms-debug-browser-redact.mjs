@@ -7,10 +7,11 @@
 import fs from 'node:fs';
 
 const SENSITIVE_NAME = /authori[sz]ation|cookie|token|secret|passw(?:or)?d|session|appcheck|api[-_]?key|jwt|assertion|signature|credential|oobcode|pairing/i;
-// Short generic names hold credentials (enrollment and OAuth codes, API keys)
-// and also application error codes such as "session_expired". A value of
-// lowercase words joined by underscores stays readable; any other value is
-// masked. Enrollment codes never contain an underscore
+// Short generic names hold credentials (enrollment and OAuth codes, API keys).
+// A "code" also holds application error codes such as "session_expired": that
+// value, lowercase words joined by underscores, stays readable under "code"
+// only. Any other value, and every key, sig or auth value, is masked.
+// Enrollment codes never contain an underscore
 // (functions/live-production-enrollment.js).
 const SHORT_NAME = /^(?:key|sig|code|auth)$/i;
 const ERROR_CODE = /^[a-z]+(?:_[a-z]+)+$/;
@@ -42,13 +43,53 @@ const sensitive = (name, value) => {
   let decoded;
   try { decoded = decodeURIComponent(name); } catch { decoded = name; }
   if (SENSITIVE_NAME.test(decoded)) return true;
-  return SHORT_NAME.test(decoded) && !(typeof value === 'string' && ERROR_CODE.test(value));
+  return SHORT_NAME.test(decoded) && !(/^code$/i.test(decoded) && typeof value === 'string' && ERROR_CODE.test(value));
 };
 const recordText = value => decodeLiteral(value.startsWith('{') ? value.slice(value.indexOf(':') + 1, value.lastIndexOf('}')) : value);
 
+// A credential-named JSON field masks its whole value for any type: an array,
+// object, number, boolean or null as well as a string. String values keep the
+// rules below. Literals are consumed in order so a quote inside a string
+// cannot start a false key.
+const KEYED_LITERAL = new RegExp(`(${LITERAL})(\\s*:\\s*)?`, 'g');
+const SCALAR = /-?[0-9][0-9.eE+-]*|true\b|false\b|null\b/y;
+
+function jsonValueEnd(text, start) {
+  if (text[start] !== '[' && text[start] !== '{') {
+    SCALAR.lastIndex = start;
+    return SCALAR.exec(text) ? SCALAR.lastIndex : start;
+  }
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === '\\') i++;
+    } else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) return i + 1;
+  }
+  return text.length; // a cut value stays masked to the end
+}
+
+function maskStructuredFields(text) {
+  let out = '';
+  let last = 0;
+  let match;
+  KEYED_LITERAL.lastIndex = 0;
+  while ((match = KEYED_LITERAL.exec(text))) {
+    const [whole, key, colon] = match;
+    const start = match.index + whole.length;
+    if (!colon || !sensitive(decodeLiteral(key) ?? '')) continue;
+    const end = jsonValueEnd(text, start);
+    if (end === start) continue;
+    out += text.slice(last, start) + JSON.stringify(MASK);
+    last = KEYED_LITERAL.lastIndex = end;
+  }
+  return out + text.slice(last);
+}
+
 export function redactText(text) {
   const [nameFirst, valueFirst] = NAME_VALUE_RECORDS;
-  return text
+  return maskStructuredFields(text)
     .replace(nameFirst, (record, lead, name, middle, value) =>
       sensitive(decodeLiteral(name) ?? '', recordText(value)) ? lead + name + middle + maskRecordValue(value) : record)
     .replace(valueFirst, (record, lead, value, middle, name) =>
@@ -65,7 +106,7 @@ export function redactText(text) {
     .replace(/^([ \t]*(?:[-*][ \t]+)?(?:\[[^\]\n]*\][ \t]*)*)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
       (line, lead, name, colon, value) => sensitive(name, value.trim()) ? lead + name + colon + MASK : line)
     // URL query and fragment parameters, form bodies, cookie strings and log text.
-    .replace(/(^|[?&#;\s][ \t]*)([^=&#;?/:\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm,
+    .replace(/(^|[?&#;\s][ \t]*)([^=&#;?\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm,
       (pair, sep, name, value) => sensitive(name, value) ? sep + name + '=' + MASK : pair)
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)

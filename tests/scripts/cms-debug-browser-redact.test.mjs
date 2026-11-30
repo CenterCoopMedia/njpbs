@@ -1,0 +1,24 @@
+// Synthetic values only. Expected output follows jamditis/jawn-ops#1364's smoke cases (#1360).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { redactText } from '../../scripts/cms-debug-browser-redact.mjs';
+
+test('a credential-named JSON field masks a value of any type', () => {
+  assert.equal(redactText('{"tokens":["fake-array-1360"],"note":"kept"}'), '{"tokens":"[redacted]","note":"kept"}');
+  assert.equal(redactText('{"secret":{"inner":"fake-object-1360","n":[1,{"a":"}"}]},"ok":true}'), '{"secret":"[redacted]","ok":true}');
+  assert.equal(redactText('{"password":1360123456}'), '{"password":"[redacted]"}');
+  assert.equal(redactText('{"password":true,"session":null}'), '{"password":"[redacted]","session":"[redacted]"}');
+  assert.equal(redactText('{"payload":"{\\"apiKey\\":[\\"fake-nested-1360\\"]}"}'), '{"payload":"{\\"apiKey\\":\\"[redacted]\\"}"}');
+});
+
+test('only "code" keeps a readable error code', () => {
+  assert.equal(redactText('{"code":"session_expired"}'), '{"code":"session_expired"}');
+  assert.equal(redactText('{"key":"fake_alpha_beta"}'), '{"key":"[redacted]"}');
+  assert.equal(redactText('/api?x=1&key=fake_alpha_beta'), '/api?x=1&key=[redacted]');
+  assert.equal(redactText('/api?x=1&sig=fake_alpha_beta&auth=fake_gamma_delta'), '/api?x=1&sig=[redacted]&auth=[redacted]');
+});
+
+test('a namespaced parameter name keeps its credential name', () => {
+  assert.equal(redactText('/login?user=agent&login:password=FAKE-1360'), '/login?user=agent&login:password=[redacted]');
+  assert.equal(redactText('GET https://cms.example.org/pair?code=FAKE-1360&x=1'), 'GET https://cms.example.org/pair?code=[redacted]&x=1');
+});

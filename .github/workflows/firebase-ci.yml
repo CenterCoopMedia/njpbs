@@ -74,6 +74,7 @@ jobs:
           tests/prepare-dev-preview-renderer.test.mjs
           tests/scripts/render-development-config.test.mjs
           tests/scripts/workflow-suppliers.test.mjs
+          tests/scripts/cms-debug-browser-redact.test.mjs
           .github/scripts/firebase-ci-parallel.test.mjs
       - name: Functions lint
         run: npm run lint -w njpbs-functions
