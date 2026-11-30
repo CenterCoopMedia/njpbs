@@ -1,6 +1,7 @@
 import { readLastMediaTab, writeLastMediaTab } from "../lib/media-last-tab";
 import { mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "../lib/media-permalink";
-import { downloadMediaAsset, hasImageWebCopy, mediaTileDownload } from "../lib/media-download";
+import { downloadMediaAsset, downloadMediaSet, imageDownloadVariant, mediaTileDownload } from "../lib/media-download";
+import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
 import { MediaMeaningResults } from "../components/MediaMeaningResults";
 import { can, hasCapability } from "../../../packages/content-core/src/rbac";
@@ -341,7 +342,7 @@ export function MediaLibrarySurface({
   const [deleteRequest, setDeleteRequest] = useState<{ id: string; count: number } | null>(null);
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
   const [copyResult, setCopyResult] = useState<{ status: "copied" | "failed"; name: string; url: string } | null>(null);
-  const [downloadFailed, setDownloadFailed] = useState<string | null>(null);
+  const downloads = useMediaDownloads();
   const gridRef = useRef<MediaGridHandle>(null);
   const uploadReceiptRef = useRef<HTMLDivElement>(null);
   const uploadReceiptFocusPending = useRef(false);
@@ -1092,13 +1093,15 @@ export function MediaLibrarySurface({
     }
   }
 
-  async function downloadAsset(asset: MediaAssetSummary, web: boolean) {
-    setDownloadFailed(null);
-    try {
-      await downloadMediaAsset(asset, getIdToken, web ? "web" : hasImageWebCopy(asset) ? "original" : undefined);
-    } catch {
-      setDownloadFailed(asset.name);
-    }
+  function downloadAsset(asset: MediaAssetSummary, web: boolean) {
+    return downloads.run(1, async () => {
+      try {
+        await downloadMediaAsset(asset, getIdToken, imageDownloadVariant(asset, web));
+        return [];
+      } catch {
+        return [{ name: asset.name, message: "Try again." }];
+      }
+    });
   }
 
   function tileAction(asset: MediaAssetSummary, id: MediaTileActionId) {
@@ -1126,11 +1129,15 @@ export function MediaLibrarySurface({
   }
 
   function imageSelectionActions() {
-    return mediaSelectionActions({ surface: "images", count: selectedImages.length, canEdit: canEditSelection });
+    return mediaSelectionActions({ surface: "images", count: selectedImages.length, canEdit: canEditSelection, download: true });
   }
 
   function selectionAction(id: MediaTileActionId) {
     if (id === "clear-selection" && !selectionBusy) clearImageSelection();
+    if (id === "download" && selectedImages.length > 0) {
+      const assets = [...selectedImages];
+      void downloads.run(assets.length, start => downloadMediaSet(assets, getIdToken, start));
+    }
     if (id === "edit-tags" && canEditSelection && selectedImages.length > 0 && selectedImages.length <= MAX_BULK_IMAGES && !bulkSession && !metadataSaving && !showUpload) {
       const assets = [...selectedImages];
       if (location.selectedId) {
@@ -1395,7 +1402,7 @@ export function MediaLibrarySurface({
           <span>Copy this address instead: <span className="media-copy-link-url">{copyResult.url}</span></span>
         </InlineMessage>
       ) : null}
-      {downloadFailed ? <InlineMessage tone="error" title={`${downloadFailed} could not be downloaded`}>Try again.</InlineMessage> : null}
+      {downloads.notice}
       <p className="sr-only media-selection-status" role="status">{selectionStatus}</p>
       <p className="sr-only media-action-status" role="status">
         {copyResult?.status === "copied" ? `Link to ${copyResult.name} copied.` : ""}

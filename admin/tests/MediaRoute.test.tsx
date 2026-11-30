@@ -4728,6 +4728,34 @@ describe("MediaRoute images grid", () => {
     click.mockRestore();
   });
 
+  it("Download in the selection bar notes that the browser may ask, then saves each selected file in turn", async () => {
+    const second = { ...asset, id: "asset-two", name: "Newsroom wide shot", originalName: "newsroom.png" };
+    mocks.list.mockResolvedValue(selection([asset, second]));
+    mocks.download.mockImplementation(async (_token: string, id: string) => {
+      if (id === "asset-two") throw new Error("offline");
+      return { url: `https://files.example.test/${id}`, fileName: "studio.png" };
+    });
+    const saved: string[] = [];
+    const notes: (string | null)[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.push(this.href);
+      notes.push(screen.queryByText("Your browser may ask to allow multiple downloads.")?.textContent ?? null);
+    });
+    renderRoute("/media/images");
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select Studio control room" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Newsroom wide shot" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Download" }));
+
+    expect(await screen.findByText("1 of 2 files could not be downloaded")).toBeInTheDocument();
+    expect(screen.getByText("Newsroom wide shot: Try again.")).toBeInTheDocument();
+    expect(mocks.download.mock.calls.map(call => call[1])).toEqual(["asset-one", "asset-two"]);
+    // The note was on screen when the first file saved, and it clears when the set ends.
+    expect(saved).toEqual(["https://files.example.test/asset-one"]);
+    expect(notes).toEqual(["Your browser may ask to allow multiple downloads."]);
+    expect(screen.queryByText("Your browser may ask to allow multiple downloads.")).toBeNull();
+    click.mockRestore();
+  });
+
   it("Delete from library in the menu opens details at the delete confirmation", async () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });

@@ -104,9 +104,10 @@ export function lockedMenuActions(actions: MediaTileAction[], locked: boolean): 
 /**
  * The menu for a multi-selection, which is also the selection bar's action set. Images:
  * Edit tags, when the role can edit. Video: Edit selected, when the role can edit.
- * Both: Clear selection. Bulk mode opens only from Edit tags or Edit selected.
+ * Both: Download, when the host saves the set, then Clear selection. Bulk mode opens only
+ * from Edit tags or Edit selected.
  */
-export function mediaSelectionActions({ surface, count, canEdit }: { surface: MediaTileSurface; count: number; canEdit: boolean }): MediaTileAction[] {
+export function mediaSelectionActions({ surface, count, canEdit, download = false }: { surface: MediaTileSurface; count: number; canEdit: boolean; download?: boolean }): MediaTileAction[] {
   const bulkCapError = surface === "images" && count > MAX_BULK_IMAGES
     ? `Select no more than ${MAX_BULK_IMAGES} items in one batch.`
     : null;
@@ -120,6 +121,7 @@ export function mediaSelectionActions({ surface, count, canEdit }: { surface: Me
       ...(bulkCapError ? { disabledReason: bulkCapError } : {}),
     },
     { id: "edit-selected", label: "Edit selected", icon: "pencil", group: "organize", hidden: surface !== "video" || !canEdit },
+    { id: "download", label: "Download", icon: "download", group: "organize", hidden: !download },
     { id: "clear-selection", label: "Clear selection", icon: "close", group: "organize", hidden: false },
   ];
 }

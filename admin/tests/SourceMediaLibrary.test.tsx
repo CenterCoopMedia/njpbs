@@ -2774,6 +2774,30 @@ describe("video library grid", () => {
     confirm.mockRestore();
   });
 
+  it("Download in the selection bar asks once about every saved credit, then saves each original in turn", async () => {
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [
+      { ...asset, credit: "County pool camera" },
+      { ...asset, id: "video-2", name: "Evening update", originalName: "evening.mov" },
+    ], nextCursor: null, hasMore: false, total: 2 });
+    const saved: string[][] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push([this.href, this.download]); });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderLibrary();
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Select News update" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Evening update" }));
+    fireEvent.click(within(selectionBar()).getByRole("button", { name: "Download" }));
+
+    await waitFor(() => expect(saved).toHaveLength(2));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(confirm.mock.calls[0][0]).toContain("News update: County pool camera");
+    expect(confirm.mock.calls[0][0]).not.toContain("Evening update");
+    expect(vi.mocked(createSourceMediaRead).mock.calls.filter(call => call[3].startsWith("download")))
+      .toEqual([["staff-token", source.id, "video-1", "download"], ["staff-token", source.id, "video-2", "download"]]);
+    expect(saved).toEqual([["https://media.example.test/download", "news.mp4"], ["https://media.example.test/download", "evening.mov"]]);
+    click.mockRestore();
+    confirm.mockRestore();
+  });
+
   it("a hover card shows duration, rights, preview state, uploader and tags from the page", async () => {
     vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [{
       ...asset, tags: ["Interview", "Newark", "Budget", "Statehouse"], uploadedBy: { uid: "alex", name: "Alex Rivera" },
