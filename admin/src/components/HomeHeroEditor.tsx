@@ -1,6 +1,6 @@
 import "./home-canvas.css";
 import { useCallback, useContext, useEffect, useRef, useState, type ComponentProps } from "react";
-import { HOME_HERO_LIMIT, HOME_HERO_TAG_LIMIT, HOME_HERO_TAG_MAX_LENGTH, HOME_HERO_SOURCE_CAPABILITIES, HOME_HERO_SUPPORTING_COUNTS, HOME_HERO_HEADING_MAX_LENGTH, HOME_HERO_ACTION_MAX_LENGTH, homeHeroIsVideo, parseHomeHero, resolveHomeHero,
+import { HOME_HERO_LIMIT, HOME_HERO_TAG_LIMIT, HOME_HERO_TAG_MAX_LENGTH, HOME_HERO_SOURCE_CAPABILITIES, HOME_HERO_SUPPORTING_COUNTS, HOME_HERO_HEADING_MAX_LENGTH, HOME_HERO_ACTION_MAX_LENGTH, homeHeroAction, parseHomeHero, resolveHomeHero,
   type HomeHeroConfig, type HomeHeroManualItem, type HomeHeroCatalogItem, type HomeHeroSource } from "../../../packages/content-core/src/home-hero";
 import { ContentShelfPicker, ContentShelfSources, postShelfCard } from "./ContentShelfPicker";
 import { Tooltip } from "./ui/Tooltip";
@@ -268,8 +268,10 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
         </div>
         <div className="home-hero-slide-fields">
       {items.map((item, index) => {
-        const href = item.href.trim() || catalog.find(card => card.source === item.source && card.id === item.sourceId)?.href || item.href;
-        const defaultAction = homeHeroIsVideo({ source: item.source, href }) ? "Watch the report" : "Read the story";
+        const sourceCard = catalog.find(card => card.source === item.source && card.id === item.sourceId);
+        const href = item.href.trim() || sourceCard?.href || item.href;
+        const postCard = item.source === "cms_posts" ? sourceCard : catalog.find(card => card.source === "cms_posts" && card.href === href);
+        const defaultAction = homeHeroAction({ source: item.source, href, video: postCard?.video });
         return <fieldset className="record-field-group" key={item.itemId} hidden={activeItem?.itemId !== item.itemId}>
         <legend>{editorial ? "Story" : "Slide"} {index + 1}</legend>
         {editorial ? <p className="muted">{index === 0 ? "Lead story" : index <= supportingCount ? "Supporting headline" : "More stories"} · Move this story to change its position on the page.</p> : null}

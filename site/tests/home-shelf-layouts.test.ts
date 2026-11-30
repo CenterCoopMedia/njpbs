@@ -66,9 +66,9 @@ describe("curated Home presentation boundaries", () => {
 describe("editorial hero action boundaries", () => {
   const item = { itemId: "story", title: "Published story", summary: "Story summary", href: "/posts/story/" };
   it.each([
-    ["https://watch.njpbs.org/video/report/", "Watch the report"],
-    ["https://WATCH.NJPBS.ORG/video/report/?source=home#watch", "Watch the report"],
-    ["https://watch.njpbs.org/show/news/", "Watch the report"],
+    ["https://watch.njpbs.org/video/report/", "Watch"],
+    ["https://WATCH.NJPBS.ORG/video/report/?source=home#watch", "Watch"],
+    ["https://watch.njpbs.org/show/news/", "Watch"],
     ["/posts/station-news/", "Read the story"],
     ["https://www.njspotlightnews.org/story/", "Read the story"],
     ["https://watch.njpbs.org.example.test/video/report/", "Read the story"],
@@ -109,7 +109,7 @@ describe("editorial hero action boundaries", () => {
       const root = document.createElement("div");
       root.innerHTML = renderHomeEditorialHero(cards, { supportingCount: 1 });
       expect([...root.querySelectorAll(".home-editorial__action")].map(item => item.textContent?.trim()))
-        .toEqual(["Read the story →", "Watch the report →", "Full report & details →"]);
+        .toEqual(["Read the story →", "Watch →", "Full report & details →"]);
       expect(resolver({ mode: "manual", items: [{ ...item, source: "cms_posts", sourceId: "withdrawn", actionLabel: "Keep reading" }] }, [])).toEqual([]);
     }
   });

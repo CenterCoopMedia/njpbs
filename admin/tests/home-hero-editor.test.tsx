@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useState } from "react";
+import { useState, type ContextType } from "react";
+import { loadBoundHomeHeroCatalog } from "../src/lib/home-hero-published-catalog";
 import { HomeHeroEditor } from "../src/components/HomeHeroEditor";
 import { publicSiteOrigin } from "../src/lib/dev-origins";
 import { ContentShelfSources } from "../src/components/ContentShelfPicker";
@@ -163,6 +164,25 @@ describe("Home hero editor", () => {
     expect(save.mock.calls[0][0].homeHero).toEqual({ mode: "tag", source: "cms_posts", values: ["announcement", "home", "main", "Home", "hero", "breaking"], limit: 10 });
   });
 
+  it("marks bound full show and video-led Posts so their button text defaults to Watch", async () => {
+    const record = (id: string, extra: Record<string, unknown>) => ({ title: id, version: 3, publiclyVisible: true, publicSourceVersion: 2,
+      published: { sourceVersion: 2, metadata: { title: id, slug: id, categories: [], tags: [], ...extra } } });
+    const records: Record<string, ReturnType<typeof record>> = {
+      "full-show": record("full-show", { tags: ["Full Episodes"] }),
+      "video-led": record("video-led", { leadMedia: { kind: "linked-video", data: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Lead video" } } }),
+      story: record("story", {}),
+    };
+    const loadRecord = vi.fn(async (_kind: string, id: string) => ({ status: "ready" as const, record: records[id] }));
+    const items = Object.keys(records).map(id => ({ itemId: id, title: "", summary: "", href: "", source: "cms_posts" as const, sourceId: id }));
+    const { catalog } = await loadBoundHomeHeroCatalog({ ...published, heroCatalog: [] }, items,
+      { loadRecord } as unknown as ContextType<typeof ContentShelfSources>, undefined, new AbortController().signal);
+    expect(catalog.map(card => [card.id, card.video === true])).toEqual([["full-show", true], ["video-led", true], ["story", false]]);
+    const loadVideo = async () => ({ ...published, heroCatalog: [...published.heroCatalog!, { ...catalog[0], categories: [], tags: [] }] });
+    render(<HomeHeroEditor value={{ mode: "manual", presentation: "editorial", items: [items[0]] }} onChange={() => undefined} loadSources={loadVideo} />);
+    const input = await screen.findByRole("textbox", { name: "Story button text" });
+    await waitFor(() => expect(input).toHaveAttribute("placeholder", "Watch"));
+  });
+
   it("updates the default button guidance when a PBS URL is pasted without binding a provider", () => {
     const changed = vi.fn();
     function ManualHarness() {
@@ -176,8 +196,8 @@ describe("Home hero editor", () => {
     const destination = screen.getByLabelText("Destination URL");
     expect(input).toHaveAttribute("placeholder", "Read the story");
     fireEvent.change(destination, { target: { value: "https://watch.njpbs.org/video/report/" } });
-    expect(input).toHaveAttribute("placeholder", "Watch the report");
-    expect(screen.getByText(/Leave blank to use Watch the report/)).toBeVisible();
+    expect(input).toHaveAttribute("placeholder", "Watch");
+    expect(screen.getByText(/Leave blank to use Watch\. /)).toBeVisible();
     expect(changed.mock.lastCall?.[0].items[0]).toEqual({ itemId: "manual-video", title: "Manual report", summary: "",
       href: "https://watch.njpbs.org/video/report/" });
     fireEvent.change(input, { target: { value: "Watch this story" } });

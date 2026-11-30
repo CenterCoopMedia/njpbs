@@ -9,7 +9,7 @@ import "../styles/home-editorial.css";
 import PostPublication from "./PostPublication.astro";
 import { formatEditorialDate } from "../lib/editorial-date-format";
 import type { HomeHeroItem } from "../lib/home-hero-presentation";
-import { homeHeroHref, type HomeHeroConfig } from "../../../packages/content-core/src/home-hero";
+import { HOME_HERO_READ_ACTION, homeHeroHref, type HomeHeroConfig } from "../../../packages/content-core/src/home-hero";
 import { renderHomeEditorialHero } from "../../../packages/content-core/src/home-editorial-render";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
 
@@ -100,7 +100,7 @@ const editorialMarkup = config?.presentation === "editorial"
                 <h2>{item.title}</h2>
                 {item.summary && <p class="home-hero__summary">{item.summary}</p>}
                 {item.image?.alt && <span class="sr-only">{item.image.alt}</span>}
-                <span class="home-hero__read">Explore this story <span aria-hidden="true">→</span></span>
+                <span class="home-hero__read">{item.actionLabel?.trim() || HOME_HERO_READ_ACTION} <span aria-hidden="true">→</span></span>
                 {(item.contentLinkMode === "custom" ? contentLink(item, item.href).newTab : external(item.href)) && <span class="sr-only"> (opens in new tab)</span>}
               </div>
 

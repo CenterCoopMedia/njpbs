@@ -1,8 +1,9 @@
 import { postCoverageLabelId } from "../../../packages/content-core/src/coverage-labels";
-import { readHomeHeroCatalog, type HomeHeroCatalogItem, type HomeHeroManualItem } from "../../../packages/content-core/src/home-hero";
+import { homeHeroPostIsVideo, readHomeHeroCatalog, type HomeHeroCatalogItem, type HomeHeroManualItem } from "../../../packages/content-core/src/home-hero";
 import { resolveDisplayDate } from "../../../packages/content-core/src/editorial-dates";
 import { storyCreditsByline } from "../../../packages/content-core/src/story-credits";
 import { SPOTLIGHT_PUBLICATION_LABEL } from "../../../packages/content-core/src/post-branding";
+import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { postShelfCard, type ContentShelfSources } from "../components/ContentShelfPicker";
 import type { ContextType } from "react";
@@ -39,9 +40,11 @@ export async function loadBoundHomeHeroCatalog(snapshot: HomeSourceSnapshot, ite
       }
       const credits = Array.isArray(metadata.credits) ? metadata.credits.flatMap(credit => credit && typeof credit.name === "string" ? [{ kind: "custom" as const, name: credit.name }] : []) : [];
       const displayDate = resolveDisplayDate(metadata);
+      const tags = Array.isArray(metadata.tags) ? metadata.tags : [];
       return readHomeHeroCatalog([{ id, source: "cms_posts", title: copied.title, summary: copied.summary, href: copied.href,
-        categories: Array.isArray(metadata.categories) ? metadata.categories : [], tags: Array.isArray(metadata.tags) ? metadata.tags : [],
+        categories: Array.isArray(metadata.categories) ? metadata.categories : [], tags,
         ...(metadata.showInHomeHero === true ? { showInHomeHero: true } : {}),
+        ...(homeHeroPostIsVideo({ tags: tags.filter((tag): tag is string => typeof tag === "string"), leadMedia: readPostLeadMedia(metadata, true) }) ? { video: true } : {}),
         eyebrow: metadata.spotlightNews === true ? SPOTLIGHT_PUBLICATION_LABEL : "NJ PBS",
         ...(postCoverageLabelId(metadata) ? { coverageLabelId: postCoverageLabelId(metadata) } : {}),
         ...(metadata.spotlightNews === true ? { spotlightNews: true } : {}), ...(displayDate ? { displayDate } : {}),

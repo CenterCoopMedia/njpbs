@@ -66,7 +66,7 @@ describe("Home hero settings and frozen resolution", () => {
     const provider = { ...catalog[0], source: "media_manager" as const, image: { url: "https://image.pbs.org/show.jpg", alt: "Source" } };
     const item = { ...manual(), source: "media_manager", sourceId: provider.id };
     expect(resolveHomeHero({ mode: "manual", items: [item] }, [provider])[0].image).toEqual(provider.image);
-    expect(resolveHomeHero({ mode: "manual", items: [item] }, [])).toEqual([{ id: item.itemId, title: item.title, summary: item.summary, href: item.href, actionLabel: "Watch the report" }]);
+    expect(resolveHomeHero({ mode: "manual", items: [item] }, [])).toEqual([{ id: item.itemId, title: item.title, summary: item.summary, href: item.href, actionLabel: "Watch" }]);
     expect(resolveHomeHero({ mode: "manual", items: [{ ...item, source: "cms_posts" }] }, [])).toEqual([]);
     const override = { ...item, imageAssetId: "station-image", alt: "Local image" };
     expect(homeHeroAssetIds({ mode: "manual", items: [override] })).toEqual(["station-image"]);
@@ -155,4 +155,40 @@ it("keeps the published checkbox through the Post projection and bounded Home pr
   expect(resolveHomeHeroItems(config, undefined, [unchecked])).toEqual([]);
   expect(() => projectCmsPost({ ...document, published: { ...document.published,
     metadata: { ...document.published.metadata, showInHomeHero: "true" } } }, { now: new Date("2026-10-19T13:00:00.000Z") })).toThrow(/boolean/);
+});
+
+it("says Watch for full show and video-led Posts on every hero selection, and keeps saved button text", async () => {
+  const { projectCmsPost } = await import("../src/lib/cms-posts-projection");
+  const { homeSourcePreviewSnapshot } = await import("../src/lib/home-hero-items");
+  const { renderHomeEditorialHero } = await import("../../packages/content-core/src/home-editorial-render");
+  const post = (id: string, day: string, extra: Record<string, unknown>) => projectCmsPost({ id, status: "published", publiclyVisible: true,
+    publishAt: `2026-11-${day}T12:00:00.000Z`, published: { sourceVersion: 1, publishedAt: `2026-11-${day}T12:00:00.000Z`, blocks: [],
+      metadata: { type: "post", title: id, date: `2026-11-${day}`, slug: id, categories: ["news"], tags: ["home"], ...extra } } },
+  { now: new Date("2026-11-30T13:00:00.000Z") })!;
+  const posts = [
+    post("full-show", "29", { tags: ["home", "Full Episodes"] }),
+    post("video-led", "28", { leadMedia: { kind: "linked-video", data: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Lead video" } } }),
+    post("story", "27", {}),
+  ];
+  const labels = (cards: ReturnType<typeof resolveHomeHero>) => {
+    const root = document.createElement("div");
+    root.innerHTML = renderHomeEditorialHero(cards, { supportingCount: 1 });
+    return [...root.querySelectorAll(".home-editorial__action")].map(node => node.textContent?.trim());
+  };
+  const retained = readHomeHeroCatalog(homeSourcePreviewSnapshot(createHomeSourceSnapshot({}, {}), posts).heroCatalog);
+  expect(retained.filter(card => card.video).map(card => card.id)).toEqual(["full-show", "video-led"]);
+  // Lead, supporting headline and More stories all agree on each Post's kind.
+  const expected = ["Watch →", "Watch →", "Read the story →"];
+  for (const config of [{ mode: "tag", source: "cms_posts", value: "home" }, { mode: "category", source: "cms_posts", value: "news" },
+    { mode: "category", source: "cms_posts", value: "news", pins: [{ source: "cms_posts", sourceId: "video-led" }] }]) {
+    expect(labels(resolveHomeHeroItems(config, undefined, posts))).toEqual(expected);
+    expect(labels(resolveHomeHero(config, retained))).toEqual(expected);
+    expect(labels(hero.resolveHomeHero(config, retained))).toEqual(expected);
+  }
+  const manual = (items: object[]) => resolveHomeHeroItems({ mode: "manual", items }, undefined, posts).map(card => card.actionLabel);
+  const bound = (sourceId: string, extra = {}) => ({ itemId: sourceId, title: "", summary: "", href: "", source: "cms_posts", sourceId, ...extra });
+  expect(manual([bound("full-show"), { itemId: "url", title: "Pasted", summary: "", href: posts[1].path }, bound("story")]))
+    .toEqual(["Watch", "Watch", undefined]);
+  expect(manual([bound("full-show", { actionLabel: "See the full show" }), bound("story", { actionLabel: "Watch the clip" })]))
+    .toEqual(["See the full show", "Watch the clip"]);
 });
