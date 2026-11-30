@@ -17,13 +17,15 @@ const account = JSON.stringify({ type: "service_account", project_id: "njpbs-sit
 const resource = name => `projects/njpbs-site/locations/us-central1/functions/${name}`;
 
 // One fake Google: a Functions list that deletes change, delete operations that finish on their second read,
-// and Scheduler jobs. `refuse` names Functions whose delete operation ends in an error.
-function provider({ revision = released, extra = removed, refuse = [] } = {}) {
+// and Scheduler jobs. `refuse` names Functions whose delete operation ends in an error; `foreign` adds Functions
+// that another tool made under a leftover name (no CMS_ADMIN_BUILD_REVISION).
+function provider({ revision = released, extra = removed, refuse = [], schedulerDown = false, foreign = [] } = {}) {
   const live = new Map();
   for (const name of exported) live.set(name, { name: resource(name), serviceConfig: { environmentVariables: { CMS_ADMIN_BUILD_REVISION: revision } } });
   for (const name of extra) live.set(name, { name: resource(name), serviceConfig: { environmentVariables: { CMS_ADMIN_BUILD_REVISION: previous } },
     ...(name === "cmsNightlyFavoritesSweep" ? { labels: { "deployment-scheduled": "true" } } : {}) });
   live.set("billingKillSwitch", { name: resource("billingKillSwitch"), serviceConfig: {} });
+  for (const name of foreign) live.set(`${name}@europe-west1`, { name: `projects/njpbs-site/locations/europe-west1/functions/${name}`, serviceConfig: {} });
   const calls = [], operations = new Map();
   const json = body => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   const http = async (url, init = {}) => {
@@ -46,7 +48,7 @@ function provider({ revision = released, extra = removed, refuse = [] } = {}) {
         return json({ name, done: true, response: {} });
       }
     }
-    if (u.host === "cloudscheduler.googleapis.com" && method === "DELETE") return json({});
+    if (u.host === "cloudscheduler.googleapis.com" && method === "DELETE") return schedulerDown ? new Response("down", { status: 503 }) : json({});
     return new Response("not recorded", { status: 404 });
   };
   return { http, calls, live };
@@ -85,4 +87,18 @@ test("Functions that are not at the deployed commit are left alone", async () =>
   const fake = provider({ revision: previous });
   await assert.rejects(remove(fake), new RegExp(`^Error: The live Functions are at ${previous}, not ${released}; nothing deleted$`));
   assert.deepEqual(deletes(fake.calls), []);
+});
+
+test("a Scheduler delete that fails keeps its Function, so the next run finds both again", async () => {
+  const fake = provider({ schedulerDown: true });
+  await assert.rejects(remove(fake), /^Error: cmsNightlyFavoritesSweep: Scheduler job of cmsNightlyFavoritesSweep: HTTP 503; still live after the deletes: cmsNightlyFavoritesSweep$/);
+  assert.ok(fake.live.has("cmsNightlyFavoritesSweep"));
+  assert.ok(!fake.calls.some(call => call.endsWith("/functions/cmsNightlyFavoritesSweep") && call.startsWith("DELETE")));
+});
+
+test("a Function that another tool made under a leftover name is named and kept", async () => {
+  const fake = provider({ foreign: ["cmsListVideoOrientationExports"] }), lines = [];
+  await assert.rejects(remove(fake, lines), /^Error: cmsListVideoOrientationExports: projects\/njpbs-site\/locations\/europe-west1\/functions\/cmsListVideoOrientationExports has no CMS_ADMIN_BUILD_REVISION, so this deploy did not make it; not deleted; still live after the deletes: cmsListVideoOrientationExports$/);
+  assert.ok(fake.live.has("cmsListVideoOrientationExports@europe-west1"));
+  assert.deepEqual(deletes(fake.calls).filter(name => name === "cmsListVideoOrientationExports"), ["cmsListVideoOrientationExports"], "only the us-central1 Function this deploy made");
 });

@@ -10,7 +10,7 @@ const FUNCTIONS = "https://cloudfunctions.googleapis.com/v2";
  * - exported: the source's exports; exportsAt(sha) -> Set|null; functionsSha: the Functions commit just deployed
  * - account: the Firebase service account JSON; wait(ms): a pause between reads of a delete operation
  * Returns the names it deleted. Throws when the live Functions are not at functionsSha (it then deletes nothing),
- * when a delete fails, or when a deleted Function is still listed.
+ * when a delete fails, when a leftover was not made by this deploy, or when a deleted Function is still listed.
  */
 export async function removeLeftoverFunctions({ project, environment, registry, exported, exportsAt, functionsSha, account, http, wait, say = console.log }) {
   const g = await createReader(http).google(account);
@@ -21,9 +21,20 @@ export async function removeLeftoverFunctions({ project, environment, registry, 
   if (revision !== functionsSha) throw new Error(`The live Functions are at ${revision ?? "no commit"}, not ${functionsSha}; nothing deleted`);
   if (!names.length) { say("Removed Functions: none"); return []; }
 
+  // Only a Function that this deploy made carries CMS_ADMIN_BUILD_REVISION; one that another tool made under a leftover
+  // name, in any region, is named and kept. Ownership is that stamp, not the component receipt of
+  // retire-cms-functions.mjs: deploy-cms.mjs writes no such receipt (review decision, #754).
   const failed = [];
   for (const fn of functions.filter(fn => names.includes(fn.name))) {
+    if (!fn.revision) { failed.push(`${fn.name}: ${fn.resource} has no CMS_ADMIN_BUILD_REVISION, so this deploy did not make it; not deleted`); continue; }
     try {
+      // The Scheduler job of a scheduled Function goes first: the Functions API leaves it behind, and while the
+      // Function is still live a repeated run finds both again.
+      if (fn.scheduled) {
+        const region = fn.resource.split("/")[3];
+        await g.delete(`Scheduler job of ${fn.name}`, `https://cloudscheduler.googleapis.com/v1/projects/${project}/locations/${region}/jobs/firebase-schedule-${fn.name}-${region}`)
+          .catch(error => { if (!/ HTTP 404$/.test(error.message)) throw error; });
+      }
       let operation = await g.delete(`delete ${fn.name}`, `${FUNCTIONS}/${fn.resource}`);
       for (let reads = 0; !operation.done; reads++) {
         if (reads === 60) throw new Error("the delete did not finish in 5 minutes");
@@ -31,12 +42,6 @@ export async function removeLeftoverFunctions({ project, environment, registry, 
         operation = await g.get(`delete ${fn.name}`, `${FUNCTIONS}/${operation.name}`);
       }
       if (operation.error) throw new Error(operation.error.message ?? `code ${operation.error.code}`);
-      // Firebase names the Scheduler job of a scheduled Function; the Functions API leaves the job behind.
-      if (fn.scheduled) {
-        const region = fn.resource.split("/")[3];
-        await g.delete(`Scheduler job of ${fn.name}`, `https://cloudscheduler.googleapis.com/v1/projects/${project}/locations/${region}/jobs/firebase-schedule-${fn.name}-${region}`)
-          .catch(error => { if (!/ HTTP 404$/.test(error.message)) throw error; });
-      }
     } catch (error) { failed.push(`${fn.name}: ${error.message}`); }
   }
 
