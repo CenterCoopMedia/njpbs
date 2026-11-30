@@ -79,6 +79,13 @@ it("refuses a candidate failure that stays wrong through the settle window", asy
   expect(check.clock()).toBe(60_000);
 });
 
+it("refuses with the wrong answer when the window ends while later reads get no answer", async () => {
+  const lost = () => { throw new TypeError("fetch failed"); };
+  const check = verify([withdrawalAnswer, lost]);
+  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 410");
+  expect(check.reads()).toBe(61);
+});
+
 it("refuses a withdrawal answer that stays through the settle window and names the wait", async () => {
   const check = verify([withdrawalAnswer], 30_000);
   await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 410");

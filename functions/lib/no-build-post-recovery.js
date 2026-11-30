@@ -482,7 +482,7 @@ function unansweredRead(error) {
 async function judgeCandidateAnswer({ url, fetchPublic, headers, candidate, previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT }, judge) {
   const previous = previousRendererSha && previousRendererSha !== candidate.commitSha ? previousRendererSha : null;
   const started = rollout.now();
-  let noticeAt = started + rollout.noticeMs, readMs = 10_000, waitingFor, settleUntil;
+  let noticeAt = started + rollout.noticeMs, readMs = 10_000, waitingFor, settleUntil, refusal;
   // Read the body inside the deadline; the deadline aborts the request when it settles.
   const read = () => withinDeadline(readMs, async signal => {
     const response = await fetchPublic(url, { method: "GET", redirect: "manual", signal, headers: new Headers(headers) });
@@ -503,11 +503,14 @@ async function judgeCandidateAnswer({ url, fetchPublic, headers, candidate, prev
         waitingFor = `The public route did not answer: ${error.message}${error.cause?.code ? ` (${error.cause.code})` : ""}`;
         readMs = Math.min(readMs * 2, 30 * 60_000);
       } else {
+        if (stopped?.aborted) throw error;
+        refusal = error;
         settleUntil ??= rollout.now() + rollout.settleMs;
-        if (stopped?.aborted || rollout.now() >= settleUntil) throw error;
         waitingFor = `The public route answered wrong: ${error.message}`;
       }
     }
+    // The window ends on time even when later reads get no answer.
+    if (refusal && rollout.now() >= settleUntil) throw refusal;
     if (rollout.now() >= noticeAt) {
       rollout.report({ path: new URL(url).pathname, waitedMs: rollout.now() - started, waitingFor });
       noticeAt = rollout.now() + rollout.noticeMs;
