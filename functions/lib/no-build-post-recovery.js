@@ -437,7 +437,16 @@ async function existingNoBuildPostPublication({ firestore, changes, retry = fals
 // waits for is logged each notice interval.
 const OWNED_ROUTE_ROLLOUT_NOTICE_MS = 60_000;
 const OWNED_ROUTE_ROLLOUT_INTERVAL_MS = 1_000;
-const CANDIDATE_ROLLOUT = Object.freeze({ noticeMs: OWNED_ROUTE_ROLLOUT_NOTICE_MS, now: Date.now,
+// A route can also answer wrong for a while after the switch, from the new
+// renderer: a failed or slow Post authority read answers the durable
+// withdrawal 410 (workers/src/transitional-post-read-worker.ts:437,462), and
+// Worker and Functions authority caches keep a decision for up to 60 s
+// (transitional-post-read-worker.ts:24, functions/lib/public-decision-cache.js:18).
+// On release 4fd60c9 (Nov. 30, 2026) one such read per pass sent the whole
+// reconcile pass back for 4.5 minutes. A wrong answer is read again on the
+// rollout interval for this long, on that route only; the last answer decides.
+const OWNED_ROUTE_SETTLE_MS = 60_000;
+const CANDIDATE_ROLLOUT = Object.freeze({ noticeMs: OWNED_ROUTE_ROLLOUT_NOTICE_MS, settleMs: OWNED_ROUTE_SETTLE_MS, now: Date.now,
   report: notice => console.warn(JSON.stringify({ event: "public_route_wait", ...notice })),
   wait: () => delay(OWNED_ROUTE_ROLLOUT_INTERVAL_MS) });
 
@@ -467,12 +476,13 @@ function unansweredRead(error) {
 }
 
 // Reads one public path until an answer comes from a renderer other than the
-// previous one, then lets judge decide that answer once. Each unanswered read
-// doubles the time the next one gets, so a slow answer is waited for.
+// previous one, then lets judge decide it. A refused answer is read again until
+// settleMs after the first refusal. Each unanswered read doubles the time the
+// next one gets, so a slow answer is waited for.
 async function judgeCandidateAnswer({ url, fetchPublic, headers, candidate, previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT }, judge) {
   const previous = previousRendererSha && previousRendererSha !== candidate.commitSha ? previousRendererSha : null;
   const started = rollout.now();
-  let noticeAt = started + rollout.noticeMs, readMs = 10_000, waitingFor;
+  let noticeAt = started + rollout.noticeMs, readMs = 10_000, waitingFor, settleUntil;
   // Read the body inside the deadline; the deadline aborts the request when it settles.
   const read = () => withinDeadline(readMs, async signal => {
     const response = await fetchPublic(url, { method: "GET", redirect: "manual", signal, headers: new Headers(headers) });
@@ -489,9 +499,14 @@ async function judgeCandidateAnswer({ url, fetchPublic, headers, candidate, prev
       waitingFor = await read();
       if (!waitingFor) return;
     } catch (error) {
-      if (!unansweredRead(error)) throw error;
-      waitingFor = `The public route did not answer: ${error.message}${error.cause?.code ? ` (${error.cause.code})` : ""}`;
-      readMs = Math.min(readMs * 2, 30 * 60_000);
+      if (unansweredRead(error)) {
+        waitingFor = `The public route did not answer: ${error.message}${error.cause?.code ? ` (${error.cause.code})` : ""}`;
+        readMs = Math.min(readMs * 2, 30 * 60_000);
+      } else {
+        settleUntil ??= rollout.now() + rollout.settleMs;
+        if (stopped?.aborted || rollout.now() >= settleUntil) throw error;
+        waitingFor = `The public route answered wrong: ${error.message}`;
+      }
     }
     if (rollout.now() >= noticeAt) {
       rollout.report({ path: new URL(url).pathname, waitedMs: rollout.now() - started, waitingFor });
@@ -588,7 +603,7 @@ async function readReplacedRendererSha(firestore) {
 }
 
 async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic = fetch,
-  target, headers = {} }) {
+  target, headers = {}, rollout = CANDIDATE_ROLLOUT }) {
   if (!candidate.noBuildPost) return;
   target = assertReadbackTarget(firestore, target ?? publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"));
   const readHeaders = publicReadbackHeaders(target, headers);
@@ -596,7 +611,7 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
   if (!owners.length) return;
   const previousRendererSha = await readReplacedRendererSha(firestore);
   const admission = await readNoBuildFamilyAdmission({ firestore });
-  const options = { candidate, admission, fetchPublic, target, previousRendererSha,
+  const options = { candidate, admission, fetchPublic, target, previousRendererSha, rollout,
     headers: { ...Object.fromEntries(readHeaders), "cache-control": "no-cache" } };
   await readTogether(owners, async ({ state }, stopped) => {
     const staticProof = candidate.noBuildStatic?.postId === state.postId ? candidate.noBuildStatic
@@ -615,4 +630,4 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
 }
 module.exports = { purgePublicHome, recoverNoBuildPostDetail, existingNoBuildPostPublication, verifyNoBuildPostPublicRoute,
   assertCurrentPostReceipt, assertReadbackTarget, publicReadbackHeaders, readPublicPostAfterRefresh, readPublicPostReceipt,
-  postProofError, withinDeadline, verifyPublicHtml, verifyOwnedPostRoutes };
+  postProofError, withinDeadline, verifyPublicHtml, verifyOwnedPostRoutes, CANDIDATE_ROLLOUT };
