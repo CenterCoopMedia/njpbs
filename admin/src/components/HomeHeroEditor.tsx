@@ -111,11 +111,13 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
   }, [loadSources, sources.loadRecord, media.loadMedia]);
   const boundKey = items.map(item => `${item.source ?? ""}:${item.sourceId ?? ""}`).join("\0");
   const hasBoundItems = items.some(item => Boolean(item.sourceId));
+  // A pasted site path can name a Post whose kind sets the default button text.
+  const needsCatalog = hasBoundItems || items.some(item => item.href.trim().startsWith("/"));
   useEffect(() => {
-    if (hasBoundItems) void loadCatalog();
+    if (needsCatalog) void loadCatalog();
     else setLoading(false);
     return () => { catalogRequest.current?.abort(); catalogRequest.current = undefined; };
-  }, [hasBoundItems, boundKey, loadCatalog]);
+  }, [needsCatalog, boundKey, loadCatalog]);
   async function loadClassifications() {
     if (config?.source === "spotlight") { await loadCatalog(); return; }
     if (!sources.loadLibrarySelection || !sources.loadRecord) {

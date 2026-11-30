@@ -7,7 +7,7 @@ import { publicSiteOrigin } from "../src/lib/dev-origins";
 import { ContentShelfSources } from "../src/components/ContentShelfPicker";
 import { RecordForm } from "../src/components/RecordForm";
 import type { HomeSourceSnapshot } from "../../packages/content-core/src/home-rail-render";
-import type { HomeHeroConfig } from "../../packages/content-core/src/home-hero";
+import { resolveHomeHero, type HomeHeroConfig } from "../../packages/content-core/src/home-hero";
 
 beforeEach(() => vi.stubEnv("VITE_CMS_HOME_LAYOUTS_ENABLED", undefined));
 afterEach(() => vi.unstubAllEnvs());
@@ -181,6 +181,16 @@ describe("Home hero editor", () => {
     render(<HomeHeroEditor value={{ mode: "manual", presentation: "editorial", items: [items[0]] }} onChange={() => undefined} loadSources={loadVideo} />);
     const input = await screen.findByRole("textbox", { name: "Story button text" });
     await waitFor(() => expect(input).toHaveAttribute("placeholder", "Watch"));
+  });
+
+  it("defaults a pasted full show Post path to Watch, as the public hero does", async () => {
+    const show = { id: "full-show", source: "cms_posts" as const, title: "Full show", summary: "", href: "/posts/full-show/", categories: [], tags: [], video: true };
+    const loadShow = async () => ({ ...published, heroCatalog: [...published.heroCatalog!, show] });
+    const item = { itemId: "pasted", title: "Pasted", summary: "", href: show.href };
+    render(<HomeHeroEditor value={{ mode: "manual", presentation: "editorial", items: [item] }} onChange={() => undefined} loadSources={loadShow} />);
+    const input = screen.getByRole("textbox", { name: "Story button text" });
+    await waitFor(() => expect(input).toHaveAttribute("placeholder", "Watch"));
+    expect(resolveHomeHero({ mode: "manual", items: [item] }, [show])[0].actionLabel).toBe("Watch");
   });
 
   it("updates the default button guidance when a PBS URL is pasted without binding a provider", () => {
