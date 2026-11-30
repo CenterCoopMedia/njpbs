@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, afterAll, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import endpoint from "../../functions/recheck-publication.js";
 import listContent from "../../functions/list-content.js";
@@ -90,7 +90,7 @@ it.each(["failed", "public_unconfirmed", "exhausted proof"])("confirms a Post %s
     publishBuildPending: false, publishBuildQueueId: null, publicSourceVersion: 6,
     publicPostProof: { operationId: queueId, sourceVersion: 6, status: "verified", retryPending: false } });
   expect((await firestore.collection("admin_logs").get()).size).toBe(1);
-  expect((await summary()).body).toMatchObject({ recoveryCount: 0, postProofRecoveryIds: [] });
+  expect((await summary()).body).toMatchObject({ recoveryCount: 0, recoveryIds: [] });
 });
 
 async function seedContext(id, revision, status = "failed") {
@@ -158,14 +158,14 @@ it("only reports a newer site-wide update after every selected family verifies",
 });
 it("counts only the current exhausted Post proof, and supersedes it only with a live newer proof", async () => {
   await seedProofFailure();
-  expect((await summary()).body).toMatchObject({ recoveryCount: 1, postProofRecoveryIds: [queueId] });
+  expect((await summary()).body).toMatchObject({ recoveryCount: 1, recoveryIds: [queueId] });
   state = { ...state, operationId: successor, sourceVersion: 7, generation: 3 };
   const { servingEnabled, runtime, ...operation } = state;
   await ownerRef().set(state);
   await firestore.doc(`cmsPublishQueue/${successor}`).set({ status: "pending", transport: "post-no-build-v1", noBuildPost: operation });
   await recordRef().update({ publishBuildQueueId: successor, publishBuildPending: true, "published.sourceVersion": 7 });
   const before = (await recordRef().get()).data();
-  expect((await summary()).body).toMatchObject({ recoveryCount: 0, postProofRecoveryIds: [] });
+  expect((await summary()).body).toMatchObject({ recoveryCount: 0, recoveryIds: [] });
   expect(await invoke(handler(), { queueId })).toMatchObject({ code: 200, body: { outcome: "superseded" } });
   expect((await queueRef().get()).data()).toMatchObject({ status: "success", postProof: { status: "superseded" } });
   expect((await recordRef().get()).data()).toEqual(before);
@@ -250,7 +250,22 @@ it("excludes more than 100 historical superseded failed proofs from recovery mem
       postProof: { status: "failed", attempts: 4, nextAttemptAt: null } });
   }
   await batch.commit();
-  expect((await summary()).body).toMatchObject({ recoveryCount: 0, postProofRecoveryIds: [], postProofRecoveryTruncated: false });
+  expect((await summary()).body).toMatchObject({ recoveryCount: 0, recoveryIds: [], recoveryTruncated: false });
+});
+it("lists failed requests and exhausted proofs as one recovery set, newest first, without legacy updates missing receipts", async () => {
+  await seedProofFailure();
+  const at = millis => Timestamp.fromMillis(millis);
+  await firestore.doc("cmsPublishQueue/F0000000000000000001").set({ status: "failed", transport: "page-no-build-v1", triggeredAt: at(3_000) });
+  await firestore.doc("cmsPublishQueue/F0000000000000000002").set({ status: "public_unconfirmed", transport: "post-no-build-v1", createdAt: at(2_000) });
+  // A legacy site update stored as success whose consumer receipts were never written.
+  await firestore.doc("cmsPublishQueue/L0000000000000000001").set({ status: "success", transport: "public-context-no-build-v1",
+    createdAt: at(4_000), settingsPublication: { id: "site-navigation", sourceVersion: 1, rendererSha: "a".repeat(40),
+      contextRevision: 1, contextDigest: "b".repeat(64) } });
+  const result = (await summary()).body;
+  expect(result.recoveryCount).toBe(3);
+  // The seeded exhausted proof has no request time, so it sorts last.
+  expect(result.recoveryIds).toEqual(["F0000000000000000001", "F0000000000000000002", queueId]);
+  expect(result.contextRecheckIds).toContain("L0000000000000000001");
 });
 it("bounds current recovery identities at 100 while retaining the full count", async () => {
   await seedProofFailure();
@@ -268,6 +283,6 @@ it("bounds current recovery identities at 100 while retaining the full count", a
   await batch.commit();
   const result = (await summary()).body;
   expect(result.recoveryCount).toBe(102);
-  expect(result.postProofRecoveryIds).toHaveLength(100);
-  expect(result.postProofRecoveryTruncated).toBe(true);
+  expect(result.recoveryIds).toHaveLength(100);
+  expect(result.recoveryTruncated).toBe(true);
 });

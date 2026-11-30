@@ -368,18 +368,27 @@ function requestView(body) {
     : null;
 }
 
+// The one definition of a publish request that needs recovery (#785). Home and
+// Publish activity both show this count, and Publish activity marks a row for
+// recovery only when its id is in recoveryIds. A failed or unconfirmed request
+// counts until a public check confirms it or finds it superseded; a successful
+// Post whose current public proof ran out of retries counts too. A legacy site
+// update without its consumer receipts is not counted: on Nov. 30, 2026 all 35
+// such updates were live on the public site.
 async function readPublishActivitySummary(firestore, includePostProofRecovery = false) {
   // One snapshot, then local buckets, so a status change cannot land in two
   // aggregations or in none while those queries race.
   const { currentContextCheck } = require("./lib/context-publication-check-state");
   const recheckFields = includePostProofRecovery
-    ? ["triggeredAt", "createdAt", "settingsPublication", "libraryCardPublication", "familyPublication.kind", "consumerReceipts"]
+    ? ["settingsPublication", "libraryCardPublication", "familyPublication.kind", "consumerReceipts"]
     : [];
   const snapshot = await firestore.collection("cmsPublishQueue")
     .select("status", "transport", "postProof.status", "postProof.attempts", "postProof.nextAttemptAt", "noBuildPost.postId",
-      "alertEpoch", "lastPublicCheck.outcome", "lastPublicCheck.queueStatus", "lastPublicCheck.alertEpoch", ...recheckFields).get();
+      "alertEpoch", "lastPublicCheck.outcome", "lastPublicCheck.queueStatus", "lastPublicCheck.alertEpoch",
+      "triggeredAt", "createdAt", ...recheckFields).get();
+  const time = queue => (queue.triggeredAt ?? queue.createdAt)?.toMillis?.() ?? 0;
   let activeCount = 0;
-  let recoveryCount = 0;
+  const recovery = [];
   for (const doc of snapshot.docs) {
     const queue = doc.data();
     const status = queue?.status;
@@ -387,11 +396,13 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
       activeCount += 1;
     } else if ((status === "failed" || status === "public_unconfirmed") &&
         !["confirmed_late", "superseded"].includes(currentContextCheck(queue)?.outcome)) {
-      recoveryCount += 1;
+      recovery.push({ id: doc.id, time: time(queue) });
     }
   }
-  const postProofRecoveryIds = await require("./lib/no-build-post-proof-state")
-    .currentPostProofRecoveryIds(firestore, snapshot.docs);
+  const proofIds = new Set(await require("./lib/no-build-post-proof-state")
+    .currentPostProofRecoveryIds(firestore, snapshot.docs));
+  for (const doc of snapshot.docs) if (proofIds.has(doc.id)) recovery.push({ id: doc.id, time: time(doc.data()) });
+  recovery.sort((left, right) => right.time - left.time || left.id.localeCompare(right.id));
   const contextRetry = includePostProofRecovery ? await require("./lib/generic-context-retry").genericContextRetry(firestore) : null;
   // Rows without triggeredAt use the existing bounded recovery lookup.
   const contextRechecks = includePostProofRecovery ? snapshot.docs.flatMap(row => {
@@ -410,9 +421,8 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
     return hasCheck || ["failed", "public_unconfirmed"].includes(queue.status) || queue.status === "success" && missing
       ? [{ id: row.id, time: queue.createdAt?.toMillis?.() ?? 0 }] : [];
   }).sort((left, right) => right.time - left.time || left.id.localeCompare(right.id)).slice(0, 100).map(row => row.id) : [];
-  recoveryCount += postProofRecoveryIds.length;
-  return { activeCount, recoveryCount, ...(includePostProofRecovery ? { postProofRecoveryIds: postProofRecoveryIds.slice(0, 100),
-    postProofRecoveryTruncated: postProofRecoveryIds.length > 100, contextRetry,
+  return { activeCount, recoveryCount: recovery.length, ...(includePostProofRecovery ? {
+    recoveryIds: recovery.slice(0, 100).map(row => row.id), recoveryTruncated: recovery.length > 100, contextRetry,
     ...(contextRechecks.length ? { contextRecheckIds: contextRechecks } : {}) } : {}) };
 }
 

@@ -109,19 +109,19 @@ function queueItemFromDoc(id: string, data: DocumentData, settingsAccess: boolea
 }
 
 async function readRecoveryQueueItems(summary: PublishActivitySummary, settingsAccess: boolean, isCurrent: () => boolean) {
-  const ids = [...new Set(summary.postProofRecoveryIds)];
+  const ids = [...new Set(summary.recoveryIds)];
   const items: QueueItem[] = [];
   for (let offset = 0; offset < ids.length; offset += 30) {
     const batch = new Set(ids.slice(offset, offset + 30));
     const rows = await getDocs(query(collection(db, "cmsPublishQueue"), where(documentId(), "in", [...batch])));
     if (!isCurrent()) return [];
-    items.push(...rows.docs.map(row => ({ ...queueItemFromDoc(row.id, row.data(), settingsAccess), proofRecovery: batch.has(row.id) })));
+    items.push(...rows.docs.map(row => ({ ...queueItemFromDoc(row.id, row.data(), settingsAccess), needsRecovery: true })));
   }
   if (summary.contextRetry) {
     const { queueId, createdAt, lastPublicCheck } = summary.contextRetry;
     const status = lastPublicCheck?.outcome === "confirmed_late" ? "success" : lastPublicCheck?.outcome === "superseded" ? "superseded" : "failed";
     items.push({ id: queueId, status, contextRecheck: settingsAccess, transport: "public-context-no-build-v1",
-      automaticSiteUpdate: true, contextRetry: status === "failed", timestamp: valueToDate(createdAt),
+      automaticSiteUpdate: true, contextRetry: status === "failed", needsRecovery: ids.includes(queueId), timestamp: valueToDate(createdAt),
       triggeredBy: "Automatic site update", changes: ["Site-wide update"], error: "The accepted site update did not complete.",
       ...(lastPublicCheck ? { recheckMessage: lastPublicCheck.message, recheckOutcome: lastPublicCheck.outcome } : {}) });
   }
@@ -139,10 +139,10 @@ export function QueueTab() {
   const [publishRecoveryError, setPublishRecoveryError] = useState<string | null>(null);
   const [publishRecoveryLoading, setPublishRecoveryLoading] = useState(false);
   const [publishAttempt, setPublishAttempt] = useState(0);
-  const [publishRecoveryTruncated, setPublishRecoveryTruncated] = useState(false);
+  const [publishRecoveryCount, setPublishRecoveryCount] = useState<number | null>(null);
   const [siteUpdateResult, setSiteUpdateResult] = useState<SiteUpdateRetryResult & { focusOnAccept: boolean } | null>(null);
   const siteUpdateObservation = useRef<{ queueId: string; changed: boolean } | null>(null);
-  const proofRecoveryItems = useRef<QueueItem[]>([]);
+  const recoveryItems = useRef<QueueItem[]>([]);
 
   useEffect(() => {
     setSiteUpdateResult(null);
@@ -164,8 +164,8 @@ export function QueueTab() {
     ];
     let current = true;
     let checkTimer: number | undefined;
-    let recoveryTruncated = false, proofTruncated = false;
-    proofRecoveryItems.current = [];
+    recoveryItems.current = [];
+    setPublishRecoveryCount(null);
     function updateItems() {
       if (!current) return;
       window.clearTimeout(checkTimer);
@@ -176,20 +176,22 @@ export function QueueTab() {
         return;
       }
       if (reads.some(read => read.items === null)) return;
-      const proofItems = new Map(proofRecoveryItems.current.map(item => [item.id, item]));
-      const items = new Map([...proofItems, ...reads.flatMap(read => read.items!.map(item => [item.id, item] as const))]);
+      const serverItems = new Map(recoveryItems.current.map(item => [item.id, item]));
+      const items = new Map([...serverItems, ...reads.flatMap(read => read.items!.map(item => [item.id, item] as const))]);
       const now = Date.now();
       const nextCheck = Math.min(...[...items.values()].map(item => item.contextCheckDueAt ?? Infinity).filter(at => at > now));
       if (Number.isFinite(nextCheck)) checkTimer = window.setTimeout(updateItems, nextCheck - now);
       setPublishItems([...items.values()].map(item => {
-        const status = item.status === "checking" && (item.contextCheckDueAt ?? Infinity) <= now ? "public_unconfirmed" : item.status;
-        return { ...item, status,
-          ...(status === "checking" ? { recheckMessage: undefined, recheckOutcome: undefined } : {}),
-          proofRecovery: proofItems.get(item.id)?.proofRecovery === true && item.proofExhausted === true,
-          contextRetry: proofItems.get(item.id)?.contextRetry === true,
+        // A legacy site update whose receipts are still missing after its check
+        // window completed without a recorded public check. It is not recovery work.
+        const unrecorded = item.status === "checking" && (item.contextCheckDueAt ?? Infinity) <= now;
+        const status = unrecorded ? "success" : item.status;
+        return { ...item, status, checkNotRecorded: unrecorded,
+          ...(status === "checking" || unrecorded ? { recheckMessage: undefined, recheckOutcome: undefined } : {}),
+          needsRecovery: serverItems.get(item.id)?.needsRecovery === true,
+          contextRetry: serverItems.get(item.id)?.contextRetry === true,
         };
       }).sort((a, b) => (b.timestamp?.getTime() ?? 0) - (a.timestamp?.getTime() ?? 0)));
-      setPublishRecoveryTruncated(recoveryTruncated || proofTruncated);
       setPublishLoading(false);
       setPublishError(null);
     }
@@ -200,7 +202,6 @@ export function QueueTab() {
       }
       read.error = index === 1 && snapshot.docs.length > PUBLISH_ATTENTION_LIMIT
         ? "Too many active publication requests. Contact a Site owner." : null;
-      if (index === 2) recoveryTruncated = snapshot.docs.length > PUBLISH_RECOVERY_LIMIT;
       const rows = index === 2 ? snapshot.docs.slice(0, PUBLISH_RECOVERY_LIMIT) : snapshot.docs;
       read.items = rows.map(row => queueItemFromDoc(row.id, row.data(), settingsAccess));
       updateItems();
@@ -216,7 +217,7 @@ export function QueueTab() {
         if (!current) return;
         const items = await readRecoveryQueueItems(summary, settingsAccess, () => current);
         if (!current) return;
-        proofRecoveryItems.current = items;
+        recoveryItems.current = items;
         const contextIds = summary.contextRecheckIds ?? [];
         for (let offset = 0; offset < contextIds.length; offset += 30) {
           const source = query(collection(db, "cmsPublishQueue"),
@@ -232,7 +233,7 @@ export function QueueTab() {
             setPublishRecoveryError("Some site updates could not be loaded. Try the publish activity refresh.");
           }));
         }
-        proofTruncated = summary.postProofRecoveryTruncated === true;
+        setPublishRecoveryCount(summary.recoveryCount);
         setPublishRecoveryLoading(false);
         updateItems();
       } catch {
@@ -248,7 +249,7 @@ export function QueueTab() {
     publishItems={publishItems}
     publishLoading={publishLoading} publishError={publishError}
     publishRecoveryError={publishRecoveryError} publishRecoveryLoading={publishRecoveryLoading}
-    publishRecoveryTruncated={publishRecoveryTruncated}
+    publishRecoveryCount={publishRecoveryCount}
     onPublishRefresh={() => setPublishAttempt((value) => value + 1)}
     siteUpdateResult={siteUpdateResult}
     onRetrySiteUpdate={canManageSettings(principal) ? async (queueId, control) => {
@@ -256,7 +257,10 @@ export function QueueTab() {
       siteUpdateObservation.current = observed;
       try {
         const result = await retrySiteUpdate(await getIdToken(), queueId);
-        proofRecoveryItems.current = proofRecoveryItems.current.filter(item => item.id !== queueId);
+        if (recoveryItems.current.some(item => item.id === queueId && item.needsRecovery)) {
+          setPublishRecoveryCount(count => count === null ? null : Math.max(0, count - 1));
+        }
+        recoveryItems.current = recoveryItems.current.filter(item => item.id !== queueId);
         setPublishItems(items => items.map(item => item.id === queueId ? {
           ...item, ...(observed.changed ? {} : { status: "pending" }), contextRetry: false,
         } : item));
@@ -270,11 +274,14 @@ export function QueueTab() {
       const result = await cmsRecheckPublication(await getIdToken(), queueId);
       if (result.outcome !== "failed") {
         const settled = (item: QueueItem): QueueItem => item.id !== queueId ? item : {
-          ...item, proofRecovery: false, proofExhausted: false,
+          ...item, needsRecovery: false, proofExhausted: false,
           recheckMessage: result.message, recheckOutcome: result.outcome,
           status: result.outcome === "superseded" && item.status !== "success" ? "superseded" : "success",
         };
-        proofRecoveryItems.current = proofRecoveryItems.current.map(settled);
+        if (recoveryItems.current.some(item => item.id === queueId && item.needsRecovery)) {
+          setPublishRecoveryCount(count => count === null ? null : Math.max(0, count - 1));
+        }
+        recoveryItems.current = recoveryItems.current.map(settled);
         setPublishItems(items => items.map(settled));
       }
       return result;

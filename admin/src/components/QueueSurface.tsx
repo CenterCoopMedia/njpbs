@@ -14,7 +14,8 @@ export interface QueueSurfaceProps {
   publishError: string | null;
   publishRecoveryError?: string | null;
   publishRecoveryLoading?: boolean;
-  publishRecoveryTruncated?: boolean;
+  /** The server's count of requests that need recovery; null while it loads or fails. */
+  publishRecoveryCount?: number | null;
   onPublishRefresh: () => void;
   onCheckAgain?: (queueId: string) => Promise<PublicationRecheckResult>;
   onRetrySiteUpdate?: (queueId: string, control: HTMLButtonElement) => Promise<SiteUpdateRetryResult>;
@@ -28,7 +29,7 @@ export function QueueSurface(props: QueueSurfaceProps) {
 }
 
 function QueueSurfaceContent({ publishItems, publishLoading, publishError, publishRecoveryError,
-  publishRecoveryLoading = false, publishRecoveryTruncated = false, onPublishRefresh, onCheckAgain, onRetrySiteUpdate, siteUpdateResult }: QueueSurfaceProps) {
+  publishRecoveryLoading = false, publishRecoveryCount = null, onPublishRefresh, onCheckAgain, onRetrySiteUpdate, siteUpdateResult }: QueueSurfaceProps) {
   const retryResult = useRef<HTMLDivElement>(null);
   useEffect(() => { if (siteUpdateResult?.focusOnAccept) retryResult.current?.focus(); }, [siteUpdateResult]);
   const activePublishCount = useMemo(
@@ -39,13 +40,6 @@ function QueueSurfaceContent({ publishItems, publishLoading, publishError, publi
           item.status === "pending" ||
           item.status === "checking" ||
           item.status === "publishing",
-      ).length,
-    [publishItems],
-  );
-  const recoveryPublishCount = useMemo(
-    () =>
-      publishItems.filter(
-        (item) => item.status === "public_unconfirmed" || item.status === "failed" || item.proofRecovery,
       ).length,
     [publishItems],
   );
@@ -82,12 +76,12 @@ function QueueSurfaceContent({ publishItems, publishLoading, publishError, publi
                   ? "active deployment"
                   : "active deployments"}
               </StatusBadge>
-              {/* A failed or publicly unconfirmed deployment needs recovery, so count it
-                  above the table instead of leaving it to be found by scrolling. */}
-              {recoveryPublishCount > 0 ? (
+              {/* The same server count as Home, above the table instead of left to be
+                  found by scrolling. */}
+              {publishRecoveryCount ? (
                 <StatusBadge tone="failed">
-                  {recoveryPublishCount}{publishRecoveryTruncated ? "+" : ""}{" "}
-                  {recoveryPublishCount === 1
+                  {publishRecoveryCount}{" "}
+                  {publishRecoveryCount === 1
                     ? "deployment needing recovery"
                     : "deployments needing recovery"}
                 </StatusBadge>

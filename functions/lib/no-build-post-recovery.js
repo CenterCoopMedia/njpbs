@@ -268,6 +268,20 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
   });
 }
 
+// Only the owner's current operation is retried. A proof whose publication a
+// later withdrawal or publication replaced proves nothing current, so it is
+// closed as superseded instead of keeping its retry time. On Nov. 30, 2026, 24
+// replaced proofs created from Oct. 30 on still showed a retry due.
+async function closeReplacedPostProof(firestore, queueRef, now) {
+  await firestore.runTransaction(async transaction => {
+    const queue = (await transaction.get(queueRef)).data();
+    if (!postProofDue(queue, now()) || typeof queue.noBuildPost?.postId !== "string") return;
+    const owner = (await readNoBuildPostOwner({ firestore, transaction, postId: queue.noBuildPost.postId })).state;
+    if (owner?.operationId === queueRef.id) return;
+    transaction.update(queueRef, { postProof: { ...queue.postProof, status: "superseded", claim: null, nextAttemptAt: null } });
+  });
+}
+
 // Publication and its later proof keep independent bounded retries under the
 // same queue. A lost process after success cannot leave the proof unowned.
 async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchPurge = fetch, purgeConfig,
@@ -298,8 +312,8 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
       details.docs.forEach(addDue);
       proofs.docs.forEach(addDue);
     } else {
-      // Superseded proofs retain their retry time in history. If either query
-      // fills, read the current owners' queues so old rows cannot hide due work.
+      // If either query fills, read the current owners' queues so old rows
+      // cannot hide due work.
       const ids = [...activeIds];
       for (let offset = 0; offset < ids.length && now() < deadline; offset += 100) {
         const rows = await firestore.getAll(...ids.slice(offset, offset + 100).map(id => queues.doc(id)));
@@ -310,6 +324,10 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     for (let offset = 0; offset < ordered.length && now() < deadline; offset += 4) {
       await Promise.all(ordered.slice(offset, offset + 4).map(([operationId]) => recoverNoBuildPostDetail({ firestore, fetchPublic, fetchPurge, purgeConfig,
         operationId, now, target, headers: readHeaders })));
+    }
+    for (const row of proofs.docs) {
+      if (now() >= deadline) break;
+      if (!activeIds.has(row.id)) await closeReplacedPostProof(firestore, row.ref, now);
     }
     for (const { state } of activeOwners) {
       if (now() >= deadline) break;

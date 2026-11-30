@@ -610,6 +610,24 @@ describe("independent public routes, catalog and confirmation", () => {
     }
     expect([purges, reads]).toEqual([2, 4]);
   });
+  it("closes a replaced Post proof as superseded and still proves the current publication", async () => {
+    await publish("first");
+    const state = await owner("first");
+    const site = worker();
+    const time = 1_000_000;
+    // A failed proof left by a publication that a later operation replaced.
+    const replaced = db.collection("cmsPublishQueue").doc();
+    await replaced.set({ transport: "post-no-build-v1", status: "success", noBuildPost: { postId: state.postId },
+      postProof: { status: "failed", attempts: 1, claim: null, nextAttemptAt: time - 1, error: "Public Post check timed out" } });
+    await recovery.recoverNoBuildPostDetail({ firestore: db, now: () => time,
+      purgeConfig: { zoneId: "f".repeat(32), token: "fixture-token" },
+      fetchPurge: async () => Response.json({ success: true }),
+      fetchPublic: request => site.fetch(new Request(request)) });
+    expect((await replaced.get()).data().postProof).toEqual({ status: "superseded", attempts: 1, claim: null,
+      nextAttemptAt: null, error: "Public Post check timed out" });
+    expect((await db.doc(`cmsPublishQueue/${state.operationId}`).get()).data()).toMatchObject({
+      status: "success", postProof: { status: "verified" }, publicReceipt: { operationId: state.operationId } });
+  });
   it("confirms a dev Post through the Access gateway without losing the accepted operation", async () => {
     await publish("first");
     const state = await owner("first");

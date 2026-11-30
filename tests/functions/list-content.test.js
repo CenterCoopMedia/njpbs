@@ -510,7 +510,7 @@ describe("cmsListContent handler", () => {
         return {
           select(field) {
             expect(field).toBe("status");
-            return { get: async () => ({ docs: statuses.map((status) => ({ data: () => ({ status }) })) }) };
+            return { get: async () => ({ docs: statuses.map((status, index) => ({ id: `Q${String(index).padStart(19, "0")}`, data: () => ({ status }) })) }) };
           },
         };
       },
