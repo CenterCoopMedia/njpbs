@@ -54,6 +54,13 @@ describe("lead image placement at each cropped spot", () => {
     expect(image).toContain("background-color: var(--bg-2);");
   });
 
+  it("shows a fitted carousel image in its slide instead of the dimmed backdrop", async () => {
+    const html = await homeHero("carousel", fit);
+    const backdrop = html.slice(html.indexOf("home-hero__backgrounds"), html.indexOf("home-hero__slides"));
+    expect(backdrop).not.toContain(chart);
+    expect(html.match(/class="home-hero__media"[^>]*>\s*<img\b[^>]*>/g)?.filter(tag => tag.includes(chart))).toHaveLength(2);
+  });
+
   it("leaves author page cards on their CSS crop without a placement", async () => {
     const html = await authorPage();
     const images = (html.match(/<img\b[^>]*>/g) ?? []).filter(tag => tag.includes(chart));
