@@ -51,9 +51,10 @@ function mountHomeHero(hero: HTMLElement): void {
 
   function warmImages(center: number): void {
     const nearby = new Set([center, (center - 1 + slides.length) % slides.length, (center + 1) % slides.length]);
-    backgrounds.forEach((background, position) => {
-      background.toggleAttribute("data-home-hero-warm", nearby.has(position));
-      const image = background.querySelector<HTMLImageElement>("[data-home-hero-image]");
+    backgrounds.forEach((background, position) => background.toggleAttribute("data-home-hero-warm", nearby.has(position)));
+    // A slide's image is its backdrop, or its own frame when the Post shows the whole image.
+    slides.forEach((slide, position) => [backgrounds[position], slide].forEach(holder => {
+      const image = holder?.querySelector<HTMLImageElement>("[data-home-hero-image]");
       if (!image) return;
       image.loading = nearby.has(position) ? "eager" : "lazy";
       const source = image.dataset.homeHeroSrc;
@@ -67,7 +68,7 @@ function mountHomeHero(hero: HTMLElement): void {
         delete image.dataset.homeHeroSrc;
         image.src = source;
       }
-    });
+    }));
   }
 
   function stopTimer(): void {

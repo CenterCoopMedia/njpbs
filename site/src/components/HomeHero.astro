@@ -34,6 +34,14 @@ const slides = items.filter(item => item.title.trim() && homeHeroHref(item.href)
 const multiple = slides.length > 1;
 const background = image ?? { url: "/brand/home/new-jersey-blue.webp", width: 1774, height: 887 };
 const fallbackPosition = image ? position ?? "center" : "right";
+/** A fitted story image gets its own frame in the slide instead of the dimmed backdrop. */
+const fitted = (item: HomeHeroItem) => item.image?.placement?.mode === "fit";
+/** The first slide loads at once; the carousel script loads later slides' images as they near. */
+const slideImageSources = (image: Parameters<typeof cmsImageSources>[0] & { url: string }, sizes: string, index: number) => {
+  const sources = cmsImageSources(image, sizes);
+  return index === 0 ? { src: image.url, ...sources }
+    : { "data-home-hero-src": image.url, "data-home-hero-srcset": sources.srcset, "data-home-hero-sizes": sources.sizes };
+};
 const external = (href: string) => /^https?:\/\//.test(href) && new URL(href).hostname !== "njpbs.org";
 const coverageLabels = (Astro.locals.cmsRender
   ? Astro.locals.cmsRender.content.settings.find(setting => setting.settingId === COVERAGE_LABELS_SETTINGS_ID)
@@ -51,20 +59,13 @@ const editorialMarkup = config?.presentation === "editorial"
     <div class="home-hero__backgrounds" aria-hidden="true">
       {slides.map((item, index) => (
         <div class="home-hero__background" data-home-hero-background hidden={index !== 0}>
-          <img src={index === 0 ? item.image?.url ?? background.url : undefined}
-            {...(index === 0 ? cmsImageSources(item.image ?? background, "100vw") : {})}
-            data-home-hero-srcset={index === 0 ? undefined : cmsImageSources(item.image ?? background, "100vw").srcset}
-            data-home-hero-sizes={index === 0 ? undefined : cmsImageSources(item.image ?? background, "100vw").sizes}
-            data-home-hero-src={index === 0 ? undefined : item.image?.url ?? background.url} alt=""
+          {!fitted(item) && <img {...slideImageSources(item.image ?? background, "100vw", index)} alt=""
             width={item.image?.width || background.width} height={item.image?.height || background.height}
             loading={index === 0 ? "eager" : "lazy"} fetchpriority={index === 0 ? "high" : "auto"}
             decoding="async" data-home-hero-image data-fallback-src={item.image?.fallbackUrl ?? background.url}
             data-spotlight-fallback={item.image?.fallbackUrl}
             data-fallback-position={fallbackPosition}
-            style={item.image ? leadImagePlacementStyle(item.image.placement) : `object-position: ${fallbackPosition};`} />
-          {/* The carousel draws every story image as a dimmed backdrop under its copy, so "show the
-             whole image" keeps the whole shape here; the editorial presentation gives a fitted
-             chart its own unobscured row (#771). */}
+            style={item.image ? leadImagePlacementStyle(item.image.placement) : `object-position: ${fallbackPosition};`} />}
         </div>
       ))}
     </div>
@@ -95,7 +96,7 @@ const editorialMarkup = config?.presentation === "editorial"
           <div class="home-hero__slide" data-home-hero-slide data-title={item.title}
             role="group" aria-roledescription="slide" aria-label={`${index + 1} of ${slides.length}`}
             hidden={index !== 0} inert={index !== 0}>
-            <a class="home-hero__item" href={item.href}
+            <a class:list={["home-hero__item", { "home-hero__item--fit": fitted(item) }]} href={item.href}
               {...((item.contentLinkMode === "custom" ? contentLink(item, item.href).newTab : external(item.href)) ? { rel: item.contentLinkMode === "custom" ? contentLink(item, item.href).rel : "noopener", target: "_blank" } : {})}>
               <div class="home-hero__copy">
                 <PostPublication spotlightNews={item.spotlightNews} coverageLabelId={item.coverageLabelId} linked={false} />
@@ -107,7 +108,15 @@ const editorialMarkup = config?.presentation === "editorial"
                 <span class="home-hero__read">{item.actionLabel?.trim() || HOME_HERO_READ_ACTION} <span aria-hidden="true">→</span></span>
                 {(item.contentLinkMode === "custom" ? contentLink(item, item.href).newTab : external(item.href)) && <span class="sr-only"> (opens in new tab)</span>}
               </div>
-
+              {item.image && fitted(item) && (
+                <span class="home-hero__media" aria-hidden="true">
+                  <img {...slideImageSources(item.image, "(max-width: 760px) 100vw, 55vw", index)} alt="" width={item.image.width} height={item.image.height}
+                    loading={index === 0 ? "eager" : "lazy"} fetchpriority={index === 0 ? "high" : "auto"}
+                    decoding="async" draggable="false" data-home-hero-image data-fallback-src={item.image.fallbackUrl ?? background.url}
+                    data-spotlight-fallback={item.image.fallbackUrl} data-fallback-position={fallbackPosition}
+                    style={leadImagePlacementStyle(item.image.placement)} />
+                </span>
+              )}
             </a>
           </div>
         ))}
@@ -197,6 +206,10 @@ const editorialMarkup = config?.presentation === "editorial"
     transition: none;
   }
   .home-hero__item { height: 100%; color: var(--text); text-decoration: none; }
+  .home-hero__item--fit { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+  .home-hero__media { display: block; aspect-ratio: 16 / 9; }
+  .home-hero__media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .home-hero__media img[hidden] { display: none; }
   .home-hero__item:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-offset-inset); }
   .home-hero__item:hover h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.15em; }
   .home-hero__read { display: inline-flex; gap: 0.7rem; margin-top: 1.5rem; color: var(--color-link); font-weight: 750; }
@@ -211,6 +224,7 @@ const editorialMarkup = config?.presentation === "editorial"
   @media (max-width: 760px) {
     .home-hero--default-background :global(.cms-hero-background__overlay) { opacity: 0.65; }
     .home-hero__fallback, .home-hero__item { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+    .home-hero__media { order: -1; }
     .home-hero__backgrounds::after { background: rgba(6, 7, 15, 0.74); }
   }
   @media (max-width: 480px) {
