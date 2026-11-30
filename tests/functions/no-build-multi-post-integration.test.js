@@ -730,7 +730,9 @@ describe("independent public routes, catalog and confirmation", () => {
     expect(reads).toBe(ids.length);
     expect(peak).toBeGreaterThan(1);
     expect(peak).toBeLessThanOrEqual(8);
-    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(true) }))
+    // No settle window: a refusal that stays is what ends the other waits here.
+    const rollout = { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 };
+    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: read(true), rollout }))
       .rejects.toThrow("did not preserve its instant Post routes");
     const settled = reads;
     await new Promise(resolve => setTimeout(resolve, 2_500));
@@ -747,7 +749,7 @@ describe("independent public routes, catalog and confirmation", () => {
       signals.push(signal);
       return new Promise(() => {});
     };
-    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: stalled }))
+    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: stalled, rollout }))
       .rejects.toThrow("did not preserve its instant Post routes");
     await vi.waitFor(() => expect(signals.every(signal => signal.aborted)).toBe(true));
   });

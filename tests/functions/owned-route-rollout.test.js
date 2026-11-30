@@ -22,14 +22,32 @@ function answer(renderer, status = 200, extra = {}) {
   } });
 }
 
-function verify(answers, noticeMs = 60_000) {
+// The candidate's fail-closed answer while its Post authority read fails
+// (workers/src/transitional-post-read-worker.ts:378), as the 4fd60c9 release
+// reconcile saw for visible Posts.
+function withdrawalAnswer() {
+  return new Response(null, { status: 410, headers: {
+    "cache-control": "no-store", "x-njpbs-content-source": "durable-post-withdrawal",
+    "x-njpbs-gone-branch": "post-tombstone-authority", "x-njpbs-publication-operation": "op-0",
+    "x-njpbs-source-version": "1", "x-njpbs-withdrawal-revision": "1", "x-njpbs-durable-withdrawal-operation": "op-0",
+    "x-robots-tag": "noindex, nofollow",
+  } });
+}
+
+function verify(answers, noticeMs = 60_000, { routeState = state, answersFor = () => answers } = {}) {
   let clock = 0, reads = 0;
-  const notices = [];
-  const fetchPublic = async () => answers[Math.min(reads++, answers.length - 1)]();
-  const rollout = { noticeMs, now: () => clock, report: notice => notices.push(notice), wait: async () => { clock += 1_000; } };
-  const run = verifyOwnedPostRoutes({ state, candidate, admission, fetchPublic, target: publicationTarget("production"),
+  const notices = [], paths = [], served = new Map();
+  const fetchPublic = async url => {
+    reads++;
+    const path = new URL(url).pathname, list = answersFor(path), index = served.get(path) ?? 0;
+    paths.push(path);
+    served.set(path, index + 1);
+    return list[Math.min(index, list.length - 1)]();
+  };
+  const rollout = { noticeMs, settleMs: 60_000, now: () => clock, report: notice => notices.push(notice), wait: async () => { clock += 1_000; } };
+  const run = verifyOwnedPostRoutes({ state: routeState, candidate, admission, fetchPublic, target: publicationTarget("production"),
     headers: {}, previousRendererSha: previous, rollout });
-  return { run, reads: () => reads, clock: () => clock, notices };
+  return { run, reads: () => reads, clock: () => clock, notices, paths };
 }
 
 it("reads again while the previous renderer answers, then judges the candidate once", async () => {
@@ -38,16 +56,52 @@ it("reads again while the previous renderer answers, then judges the candidate o
   expect(check.reads()).toBe(3);
 });
 
-it("refuses a candidate failure at once", async () => {
-  const check = verify([() => answer(candidateSha, 500), () => answer(candidateSha)]);
-  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 500");
-  expect(check.reads()).toBe(1);
+it("reads a stale withdrawal answer again once and accepts the fresh answer", async () => {
+  const check = verify([withdrawalAnswer, () => answer(candidateSha)]);
+  await expect(check.run).resolves.toBeUndefined();
+  expect(check.reads()).toBe(2);
+  expect(check.clock()).toBe(1_000);
 });
 
-it("refuses an answer without the candidate renderer at once", async () => {
-  const check = verify([() => answer(null, 503), () => answer(candidateSha)]);
-  await expect(check.run).rejects.toThrow("did not preserve its instant Post routes");
-  expect(check.reads()).toBe(1);
+it("re-reads only the route that answered wrong, not every owned route", async () => {
+  const routeState = { ...state, ownedSlugs: ["owned-story", "older-slug"] };
+  const moved = () => answer(candidateSha, 308, { location: "/posts/owned-story/" });
+  const check = verify([], 60_000, { routeState,
+    answersFor: path => path === "/posts/owned-story/" ? [() => answer(candidateSha)] : [withdrawalAnswer, moved] });
+  await expect(check.run).resolves.toBeUndefined();
+  expect(check.paths).toEqual(["/posts/owned-story/", "/posts/older-slug/", "/posts/older-slug/"]);
+});
+
+it("refuses a candidate failure that stays wrong through the settle window", async () => {
+  const check = verify([() => answer(candidateSha, 500)]);
+  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 500");
+  expect(check.reads()).toBe(61);
+  expect(check.clock()).toBe(60_000);
+});
+
+it("refuses with the wrong answer when the window ends while later reads get no answer", async () => {
+  const lost = () => { throw new TypeError("fetch failed"); };
+  const check = verify([withdrawalAnswer, lost]);
+  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 410");
+  expect(check.reads()).toBe(61);
+});
+
+it("ends a read still waiting for an answer when the settle window ends", async () => {
+  let reads = 0;
+  const fetchPublic = async (url, { signal }) => reads++ === 0 ? withdrawalAnswer()
+    : new Promise((resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  const rollout = { noticeMs: 60_000, settleMs: 50, now: Date.now, report: () => {}, wait: () => new Promise(resolve => setTimeout(resolve, 10)) };
+  const started = Date.now();
+  await expect(verifyOwnedPostRoutes({ state, candidate, admission, fetchPublic, target: publicationTarget("production"),
+    headers: {}, previousRendererSha: previous, rollout })).rejects.toThrow("status expected 200, found 410");
+  expect(Date.now() - started).toBeLessThan(1_000);
+});
+
+it("refuses a withdrawal answer that stays through the settle window and names the wait", async () => {
+  const check = verify([withdrawalAnswer], 30_000);
+  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 410");
+  expect(check.reads()).toBe(61);
+  expect(check.notices[0]).toMatchObject({ waitingFor: expect.stringContaining("The public route answered wrong") });
 });
 
 it("names what it waits for each notice interval and goes on until the candidate answers", async () => {

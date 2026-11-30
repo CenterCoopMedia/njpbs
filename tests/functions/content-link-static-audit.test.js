@@ -49,7 +49,9 @@ it.each([
   }
   await firestore.doc(`${ownership.OWNER_COLLECTION}/story`).set(state);
   const candidate = { commitSha: rendererSha, workerVersionId: "11111111-1111-4111-8111-111111111111", noBuildPost: { enabled: true } };
-  const verify = fetchPublic => recovery.verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic });
+  // No settle window: the refused redirect below stays on every read.
+  const verify = fetchPublic => recovery.verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic,
+    rollout: { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 } });
   await expect(verify((url, options) => worker.fetch(new Request(url, options)))).resolves.toBeUndefined();
   await expect(verify(async (url, options) => {
     const response = await worker.fetch(new Request(url, options));
