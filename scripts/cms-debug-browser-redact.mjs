@@ -7,9 +7,11 @@
 import fs from 'node:fs';
 
 const SENSITIVE_NAME = /authori[sz]ation|cookie|token|secret|passw(?:or)?d|session|appcheck|api[-_]?key|jwt|assertion|signature|credential|oobcode|pairing/i;
-// Short generic names are credentials only as URL and form parameters; in JSON
-// a "code" is usually an application error code.
-const PARAMETER_NAME = /^(?:key|sig|code|auth)$/i;
+// Short generic names hold credentials (enrollment and OAuth codes, API keys)
+// and also application error codes such as "session_expired". A lowercase
+// identifier value stays readable; any other value is masked.
+const SHORT_NAME = /^(?:key|sig|code|auth)$/i;
+const ERROR_CODE = /^[a-z]+(?:_[a-z]+)*$/;
 const MASK = '[redacted]';
 const LITERAL = String.raw`"(?:[^"\\\n]|\\.)*"`;
 const JSON_STRING_FIELD = new RegExp(`(${LITERAL})(\\s*:\\s*)(${LITERAL})|(${LITERAL})`, 'g');
@@ -33,33 +35,36 @@ function redactLiteral(literal) {
   return redacted === text ? literal : JSON.stringify(redacted);
 }
 
-const sensitive = name => {
+// value is the decoded value, when known.
+const sensitive = (name, value) => {
   let decoded;
   try { decoded = decodeURIComponent(name); } catch { decoded = name; }
-  return SENSITIVE_NAME.test(decoded);
+  if (SENSITIVE_NAME.test(decoded)) return true;
+  return SHORT_NAME.test(decoded) && !(typeof value === 'string' && ERROR_CODE.test(value));
 };
+const recordText = value => decodeLiteral(value.startsWith('{') ? value.slice(value.indexOf(':') + 1, value.lastIndexOf('}')) : value);
 
 export function redactText(text) {
   const [nameFirst, valueFirst] = NAME_VALUE_RECORDS;
   return text
     .replace(nameFirst, (record, lead, name, middle, value) =>
-      sensitive(decodeLiteral(name) ?? '') ? lead + name + middle + maskRecordValue(value) : record)
+      sensitive(decodeLiteral(name) ?? '', recordText(value)) ? lead + name + middle + maskRecordValue(value) : record)
     .replace(valueFirst, (record, lead, value, middle, name) =>
-      sensitive(decodeLiteral(name) ?? '') ? lead + maskRecordValue(value) + middle + name : record)
+      sensitive(decodeLiteral(name) ?? '', recordText(value)) ? lead + maskRecordValue(value) + middle + name : record)
     // JSON string fields first, while their escapes are intact. A string that
     // itself holds JSON or other text, such as a serialized evaluate result,
     // is decoded and redacted the same way.
     .replace(JSON_STRING_FIELD, (pair, key, colon, value, lone) => {
       if (lone) return redactLiteral(lone);
-      return sensitive(decodeLiteral(key) ?? '') ? key + colon + JSON.stringify(MASK) : key + colon + redactLiteral(value);
+      return sensitive(decodeLiteral(key) ?? '', decodeLiteral(value)) ? key + colon + JSON.stringify(MASK) : key + colon + redactLiteral(value);
     })
     // Header lines, as Playwright MCP renders them: "name: value", also after
     // console prefixes such as "[   12ms] [LOG] ".
     .replace(/^([ \t]*(?:[-*][ \t]+)?(?:\[[^\]\n]*\][ \t]*)*)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
-      (line, lead, name, colon) => sensitive(name) ? lead + name + colon + MASK : line)
+      (line, lead, name, colon, value) => sensitive(name, value.trim()) ? lead + name + colon + MASK : line)
     // URL query and fragment parameters, form bodies, cookie strings and log text.
     .replace(/(^|[?&#;\s][ \t]*)([^=&#;?/:\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm,
-      (pair, sep, name) => sensitive(name) || PARAMETER_NAME.test(name) ? sep + name + '=' + MASK : pair)
+      (pair, sep, name, value) => sensitive(name, value) ? sep + name + '=' + MASK : pair)
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, MASK);

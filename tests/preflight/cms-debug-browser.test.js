@@ -545,6 +545,8 @@ describe("served MCP output", () => {
           '{"pairingCode":"fake-pairing-value","status":"ok"}',
           "verify at https://cms.example.org/pair?code=fake-code-value&x=1",
           '{"code":"session_expired"}',
+          '{"code":"FAKE-ENROLL","name":"code","value":"FAKE-HAR-CODE"}',
+          "GET https://cms.example.org/pair?x=1&%63ode=FAKE-ENCODED",
           '{"name":"refresh_token","value":"fake-har-value"},{"name":"grant_type","value":"refresh_token"}',
         ].join("\n") }] } });
       }),
@@ -559,14 +561,15 @@ describe("served MCP output", () => {
       });
       const text = sent[0].result.content[0].text;
       const written = await readFile(logFile, "utf8");
-      expect(text).not.toMatch(/fake-|eyJ/);
+      expect(text).not.toMatch(/fake-|FAKE-|eyJ/);
       expect(written).not.toContain("fake-");
       expect(written).toBe("refresh with token=[redacted]\nrefresh_token=[redacted]&grant_type=refresh_token");
       for (const line of ["/api/read?token=[redacted]&view=1", "authorization: [redacted]", "cookie: [redacted]",
         "x-firebase-appcheck: [redacted]", "set-cookie: [redacted]", "content-type: application/json",
         '"note":"kept"', '\\"refreshToken\\":\\"[redacted]\\"', "[LOG] refreshToken: [redacted]",
         "retry with token=[redacted]", "a?password=[redacted]&v=1", '{"k":"uid","v":{"s":"kept-uid"}}',
-        '{"pairingCode":"[redacted]","status":"ok"}', "pair?code=[redacted]&x=1", '{"code":"session_expired"}', '{"name":"grant_type","value":"refresh_token"}']) {
+        '{"pairingCode":"[redacted]","status":"ok"}', "pair?code=[redacted]&x=1", '{"code":"session_expired"}', '{"code":"[redacted]","name":"code","value":"[redacted]"}',
+        "&%63ode=[redacted]", '{"name":"grant_type","value":"refresh_token"}']) {
         expect(text).toContain(line);
       }
       // Trace files arrive as buffers: text is redacted, binary data is kept.
