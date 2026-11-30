@@ -193,6 +193,8 @@ describe("CMS debug browser", () => {
     expect(fake.context.addInitScript.mock.invocationCallOrder[0])
       .toBeLessThan(fake.context.newPage.mock.invocationCallOrder[0]);
     const [script, argument] = fake.context.addInitScript.mock.calls[0];
+    const methods = ["debug", "info", "log", "warn", "error"];
+    const originals = Object.fromEntries(methods.map((method) => [method, console[method]]));
     try {
       for (const [origin, expected] of [["https://example.org", undefined], ["https://admin.njpbs.org", appCheckDebugToken]]) {
         delete globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN;
@@ -200,9 +202,20 @@ describe("CMS debug browser", () => {
         script(argument);
         expect(globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN).toBe(expected);
       }
+      // The Firebase SDK logs "App Check debug token: <token>. ..." when App Check starts.
+      const logged = [];
+      const inner = Object.fromEntries(methods.map((method) => [method, (...args) => logged.push([method, ...args])]));
+      Object.assign(console, inner);
+      script(argument);
+      for (const method of methods) {
+        console[method](`App Check debug token: ${appCheckDebugToken}. You will need to add it.`);
+        console[method]("ordinary message", { detail: 1 });
+      }
+      expect(logged).toEqual(methods.map((method) => [method, "ordinary message", { detail: 1 }]));
     } finally {
       vi.unstubAllGlobals();
       delete globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN;
+      Object.assign(console, originals);
     }
     await session.browser.close();
   });
@@ -213,6 +226,22 @@ describe("CMS debug browser", () => {
     expect(session.appCheck).toBe("browser");
     expect(fake.context.addInitScript).not.toHaveBeenCalled();
     await session.browser.close();
+  });
+
+  it("asks MCP to redact the App Check debug token and never reports it", async () => {
+    const fake = fakeBrowser();
+    const signals = new EventEmitter();
+    const connection = { connect: vi.fn(async () => {}), close: vi.fn(async () => {}) };
+    const createConnection = vi.fn(async () => connection);
+    const reports = [];
+    await serveDebugBrowser({
+      ...fake, credential, appCheckDebugToken, signals, input: new EventEmitter(), createConnection,
+      createTransport: () => ({}),
+      onReady: (report) => { reports.push(report); signals.emit("SIGTERM"); },
+    });
+    expect(createConnection.mock.calls[0][0].secrets).toEqual({ APP_CHECK_DEBUG_TOKEN: appCheckDebugToken });
+    expect(reports).toMatchObject([{ ready: true, appCheck: "debug_token" }]);
+    expect(JSON.stringify(reports)).not.toContain(appCheckDebugToken);
   });
 
   it("serves the authenticated context only over stdio and closes on signal", async () => {

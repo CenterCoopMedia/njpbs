@@ -194,8 +194,18 @@ export async function openAuthenticatedCmsBrowser({
     const context = await browser.newContext();
     if (appCheckDebugToken) {
       // The Firebase SDK reads the token when Boardwalk starts App Check. Other origins never get it.
+      // initializeAppCheck logs the token with console.log, and MCP returns console messages, so
+      // drop any console message that carries it before the page's own scripts run.
       await context.addInitScript(({ origin, token }) => {
-        if (globalThis.location?.origin === origin) globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = token;
+        if (globalThis.location?.origin !== origin) return;
+        globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = token;
+        for (const method of ["debug", "info", "log", "warn", "error"]) {
+          const original = console[method];
+          console[method] = function (...args) {
+            if (args.some((arg) => typeof arg === "string" && arg.includes(token))) return undefined;
+            return original.apply(this, args);
+          };
+        }
       }, { origin: ADMIN_ORIGIN, token: appCheckDebugToken });
     }
     const page = await context.newPage();
@@ -273,7 +283,6 @@ export async function serveDebugBrowser({
       shouldStop: () => stopping,
     });
     credential = undefined;
-    appCheckDebugToken = undefined;
     if (stopping) return;
     connection = await createConnection(
       {
@@ -281,9 +290,12 @@ export async function serveDebugBrowser({
         outputDir,
         saveSession: false,
         webmcp: false,
+        // A second layer: MCP replaces the token in any tool response that still carries it.
+        ...(appCheckDebugToken ? { secrets: { APP_CHECK_DEBUG_TOKEN: appCheckDebugToken } } : {}),
       },
       async () => session.context,
     );
+    appCheckDebugToken = undefined;
     if (stopping) return;
     await connection.connect(createTransport());
     if (stopping) return;
