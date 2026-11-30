@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deployFirebase } from "./lib/cms-firebase-deploy.mjs";
-import { after, blockedBy } from "./lib/cms-deploy-order.mjs";
+import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
 
@@ -139,9 +139,6 @@ const steps = {
   async "functions-retirement"() {
     const { GoogleAuth } = require("google-auth-library");
     const { registryExports } = await import("./lib/release-drift.mjs");
-    // Only after this run deployed the Functions: on its own, or after a failed or partial deploy, a Function could go
-    // before its replacement serves, and a fresh clone's targets lack the generated cloud wake Functions.
-    if (!report.some(row => row.name === "firebase" && !row.error)) throw new Error("Runs only after a successful firebase step in the same run");
     const { applyFunctionRetirements, planFunctionRetirements, stampedPriorNames } = await import("./lib/functions-retirement.mjs");
     const { retirementProvider } = await import("./retire-cms-functions.mjs");
     const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
@@ -317,6 +314,8 @@ for (const name of Object.keys(steps).filter(step => !only.length || only.includ
   const blocked = blockedBy(name, report.filter(row => row.error).map(row => row.name), dev);
   try {
     if (blocked.length) throw new Error(`Not run: ${blocked.join(", ")} failed`);
+    const missing = missingInRun(name, report.filter(row => !row.error).map(row => row.name));
+    if (missing.length) throw new Error(`Not run: ${missing.join(", ")} did not succeed in this run`);
     // Each step ends in the same state when it runs again, so a lost connection repeats it. The smoke reports what it meets.
     if (name === "smoke") await steps[name]();
     else await repeatNetworkFault(name, () => { tail = log = ""; return steps[name](); }, { text: error => `${tail}\n${faultText(error)}` });

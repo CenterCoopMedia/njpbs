@@ -10,3 +10,12 @@ export const after = { render: ["install"], "functions-build": ["install", "rend
 export function blockedBy(name, failed, dev) {
   return dev || name === "smoke" ? [] : (after[name] ?? []).filter(step => failed.includes(step));
 }
+
+// A step that deletes runs only after these steps succeeded in the same run, also on development and when selected alone:
+// otherwise its targets (a fresh clone lacks the generated cloud wake exports) or the live Functions may not be this commit's.
+const needsInRun = { "functions-retirement": ["functions-build", "firebase"] };
+
+/** The steps that had to succeed earlier in this run for `name`, and did not. `done` names this run's successful steps. */
+export function missingInRun(name, done) {
+  return (needsInRun[name] ?? []).filter(step => !done.includes(step));
+}
