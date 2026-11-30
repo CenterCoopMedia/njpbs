@@ -35,7 +35,8 @@ afterEach(() => {
 // Build b1 spent its reload earlier in this tab. The tab now runs b2, and the release of b3
 // removed b2's page files.
 function spentOnOldBuild() {
-  sessionStorage.setItem("njpbs:page-file-reload:b1", "1");
+  sessionStorage.setItem("njpbs:page-file-reload:b1:https://cms.example/assets/QueueRoute-b1.js", "1");
+  sessionStorage.setItem("njpbs:page-file-reload:b1:https://cms.example/assets/DatasetLibraryDialog-b1.js", "1");
 }
 
 describe("page file recovery", () => {
@@ -51,7 +52,7 @@ describe("page file recovery", () => {
     render(<RouterProvider router={route()} />);
     expect(await screen.findByRole("heading", { name: "Boardwalk was updated" })).toBeVisible();
     expect(reload).toHaveBeenCalledOnce();
-    expect(sessionStorage.getItem("njpbs:page-file-reload:b2")).toBe("1");
+    expect(sessionStorage.getItem("njpbs:page-file-reload:b2:https://cms.example/assets/QueueRoute-b2.js")).toBe("1");
 
     // The reload came back on the same build (a cached page): show the message, do not loop.
     cleanup();
@@ -79,12 +80,22 @@ describe("page file recovery", () => {
     expect(await screen.findByRole("button", { name: "Reload page" })).toBeEnabled();
     expect(reload).toHaveBeenCalledOnce();
 
+    // A different missing file in the same build has its own attempt, so a network failure on
+    // one file cannot spend the reload a release needs for another.
+    cleanup();
+    const Other = lazyPage(() => serve("MediaRecycleBin-b2.js"));
+    render(<PageFileBoundary automaticReload fallback={error => <PageFileMessage error={error} />}>
+      <Suspense fallback={null}><Other /></Suspense>
+    </PageFileBoundary>);
+    await screen.findByRole("alert");
+    expect(reload).toHaveBeenCalledTimes(2);
+
     // The next release gives the newly loaded build its own attempt.
     build = "b3";
     cleanup();
     render(surface());
     await screen.findByRole("alert");
-    expect(reload).toHaveBeenCalledTimes(2);
+    expect(reload).toHaveBeenCalledTimes(3);
   });
 
   it("leaves the reload to the person when the boundary holds it", async () => {
