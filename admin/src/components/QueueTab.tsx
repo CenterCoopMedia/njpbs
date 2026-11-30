@@ -143,6 +143,8 @@ export function QueueTab() {
   const [siteUpdateResult, setSiteUpdateResult] = useState<SiteUpdateRetryResult & { focusOnAccept: boolean } | null>(null);
   const siteUpdateObservation = useRef<{ queueId: string; changed: boolean } | null>(null);
   const proofRecoveryItems = useRef<QueueItem[]>([]);
+  // Each server count read takes the next number; only the latest read sets the count.
+  const recoveryCountRead = useRef(0);
 
   useEffect(() => {
     setSiteUpdateResult(null);
@@ -214,6 +216,7 @@ export function QueueTab() {
     // older proof that exhausts while the tab is open appears on refresh, as the
     // Home count does (coordinator ruling, Nov. 30, 2026, #785).
     void (async () => {
+      const countRead = ++recoveryCountRead.current;
       try {
         const summary = await loadPublishActivitySummary(await getIdToken(), true);
         if (!current) return;
@@ -235,7 +238,7 @@ export function QueueTab() {
             setPublishRecoveryError("Some site updates could not be loaded. Try the publish activity refresh.");
           }));
         }
-        setPublishRecoveryCount(summary.recoveryCount);
+        if (countRead === recoveryCountRead.current) setPublishRecoveryCount(summary.recoveryCount);
         setPublishRecoveryLoading(false);
         updateItems();
       } catch {
@@ -247,13 +250,14 @@ export function QueueTab() {
     return () => { current = false; window.clearTimeout(checkTimer); stops.forEach(stop => stop()); };
   }, [getIdToken, publishAttempt, settingsAccess]);
 
-  // The server count is read on opening or refresh. A request settled here
-  // leaves it at once instead of waiting for the next refresh.
-  function settleRecoveryCount(queueId: string) {
-    const item = publishItems.find(row => row.id === queueId);
-    if (item && (["failed", "public_unconfirmed"].includes(item.status ?? "") || item.proofRecovery)) {
-      setPublishRecoveryCount(count => count === null ? null : Math.max(0, count - 1));
-    }
+  // The server count is read on opening or refresh, and once more after a staff
+  // action settles a request. A failed read keeps the earlier count.
+  async function rereadRecoveryCount() {
+    const countRead = ++recoveryCountRead.current;
+    try {
+      const summary = await loadPublishActivitySummary(await getIdToken());
+      if (countRead === recoveryCountRead.current) setPublishRecoveryCount(summary.recoveryCount);
+    } catch { /* The next opening or refresh reads it again. */ }
   }
 
   return <QueueSurface
@@ -268,7 +272,7 @@ export function QueueTab() {
       siteUpdateObservation.current = observed;
       try {
         const result = await retrySiteUpdate(await getIdToken(), queueId);
-        settleRecoveryCount(queueId);
+        void rereadRecoveryCount();
         proofRecoveryItems.current = proofRecoveryItems.current.filter(item => item.id !== queueId);
         setPublishItems(items => items.map(item => item.id === queueId ? {
           ...item, ...(observed.changed ? {} : { status: "pending" }), contextRetry: false,
@@ -287,7 +291,7 @@ export function QueueTab() {
           recheckMessage: result.message, recheckOutcome: result.outcome,
           status: result.outcome === "superseded" && item.status !== "success" ? "superseded" : "success",
         };
-        settleRecoveryCount(queueId);
+        void rereadRecoveryCount();
         proofRecoveryItems.current = proofRecoveryItems.current.map(settled);
         setPublishItems(items => items.map(settled));
       }

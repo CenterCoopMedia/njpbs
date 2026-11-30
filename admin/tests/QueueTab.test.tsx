@@ -335,12 +335,34 @@ it("loads an older current failed proof by the bounded server-selected identity"
   expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
   expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
   expect(publishMocks.getDocs).toHaveBeenCalledTimes(1);
-  // A confirmed check leaves the server count at once, without another summary read.
+  // A confirmed check reads the server count once more.
   publishMocks.cmsRecheckPublication.mockResolvedValueOnce({ success: true, queueId: id, outcome: "confirmed_late",
     message: "Publication confirmed on the public site." });
+  publishMocks.loadPublishActivitySummary.mockResolvedValueOnce({ activeCount: 0, recoveryCount: 0 });
   fireEvent.click(screen.getByRole("button", { name: "Check again" }));
   await waitFor(() => expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument());
-  expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
+  expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
+});
+
+it("keeps the count from the latest read when the opening read finishes after a settled check", async () => {
+  const id = "P".repeat(20);
+  firestoreMocks.onSnapshot.mockImplementation((request, next) => {
+    const failedOnly = request.parts.some((part: { op?: string; value?: string[] }) => part.op === "in" && part.value?.includes("failed"));
+    next({ docs: failedOnly || request.parts.length < 3 ? [{ id, data: () => ({ status: "failed", transport: "post-no-build-v1",
+      triggeredAt: new Date(1_000), changes: [{ title: "Failed Post" }] }) }] : [] });
+    return firestoreMocks.unsubscribe;
+  });
+  let finishOpening!: (summary: PublishActivitySummary) => void;
+  publishMocks.loadPublishActivitySummary
+    .mockImplementationOnce(() => new Promise(resolve => { finishOpening = resolve; }))
+    .mockResolvedValueOnce({ activeCount: 0, recoveryCount: 0 });
+  publishMocks.cmsRecheckPublication.mockResolvedValueOnce({ success: true, queueId: id, outcome: "confirmed_late",
+    message: "Publication confirmed on the public site." });
+  renderQueue();
+  fireEvent.click(await screen.findByRole("button", { name: "Check again" }));
+  await waitFor(() => expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2));
+  await act(async () => { finishOpening({ activeCount: 0, recoveryCount: 1, postProofRecoveryIds: [], postProofRecoveryTruncated: false }); });
+  expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
 });
 
 it("offers a record check when its confirmation window expires without a fresh read", async () => {
@@ -469,14 +491,16 @@ it("retries the current generic update without extra reads and clears accepted f
   act(() => callbacks.forEach(next => next({ docs: [] })));
   expect(screen.queryByText("Site update failed")).not.toBeInTheDocument();
   expect(screen.getByText(message)).toBeVisible();
-  expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
+  // The accepted retry reads only the recovery count again: no documents or listeners.
+  await waitFor(() => expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2));
+  expect(publishMocks.loadPublishActivitySummary).toHaveBeenLastCalledWith("id-token");
   expect(publishMocks.getDocs).not.toHaveBeenCalled();
   expect(firestoreMocks.onSnapshot).toHaveBeenCalledTimes(3);
   fireEvent.click(screen.getByRole("button", { name: "Refresh publish activity" }));
   expect(await screen.findByRole("button", { name: "Retry site update" })).toBeEnabled();
   expect(screen.getByText("Site update failed")).toBeVisible();
   expect(screen.queryByText(message)).not.toBeInTheDocument();
-  expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
+  expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(3);
   expect(publishMocks.getDocs).not.toHaveBeenCalled();
 });
 
