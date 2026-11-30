@@ -87,6 +87,14 @@ function maskStructuredFields(text) {
   return out + text.slice(last);
 }
 
+// URL query and fragment parameters, form bodies, cookie strings and log text.
+// A name may hold / and :, so a URL path with "=" (https://host/a=b?token=x)
+// or a parameter whose value is a URL (next=/x?token=x) can carry further
+// parameters in its value: a value under a readable name is scanned again.
+const PARAM = /(^|[?&#;\s][ \t]*)([^=&#;?\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm;
+const redactParam = (pair, sep, name, value) =>
+  sep + name + '=' + (sensitive(name, value) ? MASK : value.replace(PARAM, redactParam));
+
 export function redactText(text) {
   const [nameFirst, valueFirst] = NAME_VALUE_RECORDS;
   return maskStructuredFields(text)
@@ -105,9 +113,7 @@ export function redactText(text) {
     // console prefixes such as "[   12ms] [LOG] ".
     .replace(/^([ \t]*(?:[-*][ \t]+)?(?:\[[^\]\n]*\][ \t]*)*)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
       (line, lead, name, colon, value) => sensitive(name, value.trim()) ? lead + name + colon + MASK : line)
-    // URL query and fragment parameters, form bodies, cookie strings and log text.
-    .replace(/(^|[?&#;\s][ \t]*)([^=&#;?\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm,
-      (pair, sep, name, value) => sensitive(name, value) ? sep + name + '=' + MASK : pair)
+    .replace(PARAM, redactParam)
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, MASK);

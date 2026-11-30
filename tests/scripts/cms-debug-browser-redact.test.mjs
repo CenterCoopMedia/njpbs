@@ -21,4 +21,7 @@ test('only "code" keeps a readable error code', () => {
 test('a namespaced parameter name keeps its credential name', () => {
   assert.equal(redactText('/login?user=agent&login:password=FAKE-1360'), '/login?user=agent&login:password=[redacted]');
   assert.equal(redactText('GET https://cms.example.org/pair?code=FAKE-1360&x=1'), 'GET https://cms.example.org/pair?code=[redacted]&x=1');
+  // A path with "=" or a URL-valued parameter cannot hide a later credential.
+  assert.equal(redactText('#2 [GET] https://cms.example.org/a=b?token=FAKE-1360&view=1'), '#2 [GET] https://cms.example.org/a=b?token=[redacted]&view=1');
+  assert.equal(redactText('/sign-in?next=/cms?token=FAKE-1360'), '/sign-in?next=/cms?token=[redacted]');
 });
