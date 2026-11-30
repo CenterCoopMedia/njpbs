@@ -835,11 +835,6 @@
 .cost-ledger-fleet-table th.cost-ledger-number {
   white-space: normal;
 }
-.cost-ledger-global-save:not([aria-busy="true"]) .async-action-copy {
-  transform: translateX(
-    calc((var(--cms-icon-control-size) + var(--cms-control-label-gap)) / -2)
-  );
-}
 
 @media (max-width: 619px) {
   .workspace-shell:has(.cost-ledger-global-save) .workspace-document-bar {
@@ -865,21 +860,6 @@
 }
 .cost-ledger-month-review .cost-ledger-month-actions {
   flex-direction: row;
-}
-.cost-ledger-month-review .async-action-button {
-  position: relative;
-  padding-inline: calc(
-    var(--cms-control-padding-inline) + var(--cms-icon-control-size) +
-      var(--cms-control-label-gap)
-  );
-}
-.cost-ledger-month-review .async-action-icon-slot {
-  display: none;
-}
-.cost-ledger-month-review [aria-busy="true"] .async-action-icon-slot {
-  display: inline-flex;
-  position: absolute;
-  inset-inline-start: var(--cms-control-padding-inline);
 }
 @media (max-width: 32rem) {
   .cost-ledger-month-review .cost-ledger-month-actions {
