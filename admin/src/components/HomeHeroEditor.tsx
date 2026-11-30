@@ -1,6 +1,6 @@
 import "./home-canvas.css";
 import { useCallback, useContext, useEffect, useRef, useState, type ComponentProps } from "react";
-import { HOME_HERO_LIMIT, HOME_HERO_TAG_LIMIT, HOME_HERO_TAG_MAX_LENGTH, HOME_HERO_SOURCE_CAPABILITIES, HOME_HERO_SUPPORTING_COUNTS, HOME_HERO_HEADING_MAX_LENGTH, HOME_HERO_ACTION_MAX_LENGTH, homeHeroIsVideo, parseHomeHero, resolveHomeHero,
+import { HOME_HERO_LIMIT, HOME_HERO_TAG_LIMIT, HOME_HERO_TAG_MAX_LENGTH, HOME_HERO_SOURCE_CAPABILITIES, HOME_HERO_SUPPORTING_COUNTS, HOME_HERO_HEADING_MAX_LENGTH, HOME_HERO_ACTION_MAX_LENGTH, homeHeroAction, parseHomeHero, resolveHomeHero,
   type HomeHeroConfig, type HomeHeroManualItem, type HomeHeroCatalogItem, type HomeHeroSource } from "../../../packages/content-core/src/home-hero";
 import { ContentShelfPicker, ContentShelfSources, postShelfCard } from "./ContentShelfPicker";
 import { Tooltip } from "./ui/Tooltip";
@@ -111,11 +111,16 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
   }, [loadSources, sources.loadRecord, media.loadMedia]);
   const boundKey = items.map(item => `${item.source ?? ""}:${item.sourceId ?? ""}`).join("\0");
   const hasBoundItems = items.some(item => Boolean(item.sourceId));
+  // A pasted site path can name a Post whose kind sets the default button text.
+  // Accepted limitation (coordinator ruling, Nov. 30, 2026): a pasted path to a Post
+  // outside the bounded preview catalog shows the read default in this placeholder
+  // only. The public hero resolves every admitted Post.
+  const needsCatalog = hasBoundItems || items.some(item => item.href.trim().startsWith("/"));
   useEffect(() => {
-    if (hasBoundItems) void loadCatalog();
+    if (needsCatalog) void loadCatalog();
     else setLoading(false);
     return () => { catalogRequest.current?.abort(); catalogRequest.current = undefined; };
-  }, [hasBoundItems, boundKey, loadCatalog]);
+  }, [needsCatalog, boundKey, loadCatalog]);
   async function loadClassifications() {
     if (config?.source === "spotlight") { await loadCatalog(); return; }
     if (!sources.loadLibrarySelection || !sources.loadRecord) {
@@ -268,8 +273,10 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
         </div>
         <div className="home-hero-slide-fields">
       {items.map((item, index) => {
-        const href = item.href.trim() || catalog.find(card => card.source === item.source && card.id === item.sourceId)?.href || item.href;
-        const defaultAction = homeHeroIsVideo({ source: item.source, href }) ? "Watch the report" : "Read the story";
+        const sourceCard = catalog.find(card => card.source === item.source && card.id === item.sourceId);
+        const href = item.href.trim() || sourceCard?.href || item.href;
+        const postCard = item.source === "cms_posts" ? sourceCard : catalog.find(card => card.source === "cms_posts" && card.href === href);
+        const defaultAction = homeHeroAction({ source: item.source, href, video: postCard?.video });
         return <fieldset className="record-field-group" key={item.itemId} hidden={activeItem?.itemId !== item.itemId}>
         <legend>{editorial ? "Story" : "Slide"} {index + 1}</legend>
         {editorial ? <p className="muted">{index === 0 ? "Lead story" : index <= supportingCount ? "Supporting headline" : "More stories"} · Move this story to change its position on the page.</p> : null}
@@ -315,7 +322,7 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
         {activeItem ? <HeroSlidePreview item={activeItem} loadMedia={media.loadMedia} catalog={catalog} loaded={loaded} unverified={unverifiedIds.includes(activeItem.sourceId ?? "")} /> : null}
       </div>
     </> : null}
-    {hasBoundItems ? <><Button disabled={loading} onClick={() => void loadCatalog()}>Refresh published stories</Button>{catalogError ? <p role="alert">{catalogError}</p> : null}</> : null}
+    {needsCatalog ? <><Button disabled={loading} onClick={() => void loadCatalog()}>Refresh published stories</Button>{catalogError ? <p role="alert">{catalogError}</p> : null}</> : null}
     {notice ? <p role="status">{notice}</p> : null}
     {validation ? <p role="alert">{validation}</p> : null}
   </fieldset>;

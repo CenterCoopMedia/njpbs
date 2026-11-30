@@ -216,8 +216,10 @@ source; a source without an author has no byline.
 
 Where the editorial controls are available, select a manual story and use
 **Story button text** for an optional label of up to 80 plain-text characters
-on one line. Leave it blank for **Read the story**, or **Watch the report** for
-a PBS item, including a pasted `watch.njpbs.org` URL. The field changes the
+on one line. Leave it blank for the default: **Watch** for a full show Post
+(tagged `full episodes`), a Post with a lead video, or a PBS item, including a
+pasted `watch.njpbs.org` URL; **Read the story** for every other story. Stories
+chosen by category, tag or pin use the same default. The field changes the
 action text and keeps its destination. Pasting a URL does not link it to a
 provider catalog record.
 

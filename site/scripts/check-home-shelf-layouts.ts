@@ -96,8 +96,8 @@ for (const override of [false, true]) {
   prepared.request.rendererSha = renderer.rendererSha;
   const html = await renderer.render({ content: projectCmsPreviewContent(prepared.bytes, prepared.request, now), homeSources: value.sources });
   if ((CONTENT_SHELF_PRESENTATIONS as readonly string[]).includes("two_features")) {
-    assert.ok(html.includes("Read the story"));
-    assert.ok(html.includes("Watch the report"));
+    assert.ok(html.includes('class="home-editorial__action">Read the story <span'));
+    assert.ok(html.includes('class="home-editorial__action">Watch <span'));
     if (override) assert.ok(html.includes("Read the full update"));
   }
   const publicMarkup = await publicHtml(value, heroActionFixture(override && (CONTENT_SHELF_PRESENTATIONS as readonly string[]).includes("two_features")));

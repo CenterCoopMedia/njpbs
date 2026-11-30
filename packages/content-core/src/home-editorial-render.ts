@@ -5,7 +5,7 @@ import { resolveCoverageLabel, type CoverageLabelsBuildData } from "./coverage-l
 // cards (or the exact saved preview context); this layer never selects or fetches.
 import { escapeHtml } from "./content-model";
 import { formatEditorialDate } from "./editorial-date-format";
-import { homeHeroHref, type HomeHeroCard, type HomeHeroConfig } from "./home-hero";
+import { HOME_HERO_READ_ACTION, homeHeroHref, type HomeHeroCard, type HomeHeroConfig } from "./home-hero";
 import { homeLinkAttributes } from "./home-section-render";
 import { leadImagePlacementStyle } from "./lead-image-placement.ts";
 import { renderPostBranding } from "./post-branding.ts";
@@ -46,7 +46,7 @@ function headline(card: HomeHeroCard, supporting = false, coverageLabels?: Cover
     ${date ? `<time class="home-editorial__date" datetime="${escapeHtml(card.displayDate!)}">${escapeHtml(date)}</time>` : ""}
     <h3>${escapeHtml(card.title)}</h3>
     ${card.byline ? `<span class="home-editorial__byline">By ${escapeHtml(card.byline)}</span>` : ""}
-    <span class="home-editorial__action">${escapeHtml(card.actionLabel?.trim() || "Read the story")} <span aria-hidden="true">→</span></span>${outside ? externalNotice : ""}
+    <span class="home-editorial__action">${escapeHtml(card.actionLabel?.trim() || HOME_HERO_READ_ACTION)} <span aria-hidden="true">→</span></span>${outside ? externalNotice : ""}
   </a></li>`;
 }
 
@@ -91,7 +91,7 @@ export function renderHomeEditorialHero(
             <h1 id="hero-h">${escapeHtml(lead.title)}</h1>
             ${lead.byline ? `<p class="home-editorial__byline">By ${escapeHtml(lead.byline)}</p>` : ""}
             ${lead.summary ? `<p class="home-editorial__summary">${escapeHtml(lead.summary)}</p>` : ""}
-            <span class="home-editorial__action">${escapeHtml(lead.actionLabel?.trim() || "Read the story")} <span aria-hidden="true">→</span></span>${outside ? externalNotice : ""}
+            <span class="home-editorial__action">${escapeHtml(lead.actionLabel?.trim() || HOME_HERO_READ_ACTION)} <span aria-hidden="true">→</span></span>${outside ? externalNotice : ""}
           </div>
         </a>
       </article>

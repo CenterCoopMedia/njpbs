@@ -25,6 +25,10 @@ export type HomeHeroPresentation = (typeof HOME_HERO_PRESENTATIONS)[number];
 export const HOME_HERO_SUPPORTING_COUNTS = [1, 2, 3] as const;
 export const HOME_HERO_HEADING_MAX_LENGTH = 120;
 export const HOME_HERO_ACTION_MAX_LENGTH = 80;
+export const HOME_HERO_READ_ACTION = "Read the story";
+export const HOME_HERO_WATCH_ACTION = "Watch";
+/** The newsroom's tag for full show Posts. */
+const FULL_SHOW_TAG = "full episodes";
 export interface HomeHeroManualItem {
   itemId: string;
   title: string;
@@ -75,6 +79,8 @@ export interface HomeHeroCard extends ContentLinkMetadata {
 export interface HomeHeroCatalogItem extends HomeHeroCard {
   source: HomeHeroSource | "cms_pages";
   showInHomeHero?: boolean;
+  /** A full show or video-led Post; see homeHeroPostIsVideo. */
+  video?: boolean;
   bylineSource?: "coauthors-plus";
   categories: readonly string[];
   tags: readonly string[];
@@ -104,9 +110,19 @@ export function homeHeroHref(value: string): boolean {
     return (url.protocol === "https:" || url.protocol === "http:") && Boolean(url.hostname) && !url.username && !url.password;
   } catch { return false; }
 }
-export function homeHeroIsVideo(item: Pick<HomeHeroManualItem, "source" | "href">): boolean {
-  if (item.source === "media_manager") return true;
-  return homeHeroHref(item.href) && new URL(item.href, "https://njpbs.org").hostname === "watch.njpbs.org";
+/** Full show Posts and Posts led by a video (every lead media kind but an image). */
+export function homeHeroPostIsVideo(post: { tags: readonly string[]; leadMedia?: unknown }): boolean {
+  const lead = post.leadMedia as { kind?: unknown } | null | undefined;
+  return post.tags.some(tag => tag.trim().toLocaleLowerCase("en-US") === FULL_SHOW_TAG) ||
+    (typeof lead?.kind === "string" && lead.kind !== "image");
+}
+export function homeHeroIsVideo(item: { source?: string; href: string; video?: boolean }): boolean {
+  return item.video === true || item.source === "media_manager" ||
+    (homeHeroHref(item.href) && new URL(item.href, "https://njpbs.org").hostname === "watch.njpbs.org");
+}
+/** The default action for every hero card. Saved manual button text replaces it. */
+export function homeHeroAction(item: { source?: string; href: string; video?: boolean }): string {
+  return homeHeroIsVideo(item) ? HOME_HERO_WATCH_ACTION : HOME_HERO_READ_ACTION;
 }
 export function parseHomeHero(value: unknown): HomeHeroConfig | undefined {
   if (value === undefined) return undefined;
@@ -231,7 +247,8 @@ export function resolveHomeHero(
     const image = item.imageAssetId ? assets[item.imageAssetId] : source?.image;
     const destination = source?.contentLinkMode === "custom" ? source : nativePost;
     const href = destination?.contentLinkMode === "custom" ? contentLink(destination, destination.href).href : item.href.trim() ? item.href : source?.href ?? item.href;
-    const actionLabel = item.actionLabel?.trim() || (homeHeroIsVideo({ source: item.source, href }) ? "Watch the report" : undefined);
+    const actionLabel = item.actionLabel?.trim() ||
+      (homeHeroIsVideo({ source: item.source, href, video: (item.source === "cms_posts" ? source : nativePost)?.video }) ? HOME_HERO_WATCH_ACTION : undefined);
     return [{ id: item.itemId,
       title: item.title.trim() ? item.title : source?.title ?? item.title,
       summary: item.summary.trim() ? item.summary : source?.summary ?? item.summary,
@@ -257,7 +274,12 @@ export function resolveHomeHero(
       (config.values ?? [config.value!]).some(tag => item.tags.includes(tag));
   })];
   const seen = new Set<string>();
-  return cards.map(card => ({ ...card, href: contentLink(card, card.href).href })).filter(card => {
+  return cards.map(card => {
+    const href = contentLink(card, card.href).href;
+    // Manual cards already carry their action; selected sources use the default.
+    const watch = !card.actionLabel && homeHeroIsVideo({ ...card as Partial<HomeHeroCatalogItem>, href });
+    return { ...card, href, ...(watch ? { actionLabel: HOME_HERO_WATCH_ACTION } : {}) };
+  }).filter(card => {
     if (!card.title.trim() || !homeHeroHref(card.href) || seen.has(card.href)) return false;
     seen.add(card.href);
     return true;
@@ -309,6 +331,7 @@ export function readHomeHeroCatalog(value: unknown): HomeHeroCatalogItem[] {
       ...contentLinkMetadata(item),
       categories: labels(item.categories), tags: labels(item.tags),
       ...(item.source === "cms_posts" && item.showInHomeHero === true ? { showInHomeHero: true } : {}),
+      ...(item.source === "cms_posts" && item.video === true ? { video: true } : {}),
       ...(item.byline === undefined ? {} : { byline: text(item.byline, "source byline", 2000) }),
       ...(item.source === "spotlight" && item.bylineSource === "coauthors-plus" ? { bylineSource: "coauthors-plus" as const } : {}),
       ...(item.source === "cms_posts" && isCoverageLabelId(item.coverageLabelId) ? { coverageLabelId: item.coverageLabelId } : {}),
