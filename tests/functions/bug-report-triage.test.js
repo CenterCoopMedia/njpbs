@@ -434,8 +434,10 @@ describe("atomic administrator triage", () => {
     expect(sendEmail).toHaveBeenCalledOnce();
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
       to: stored.reporter.email,
-      text: expect.stringContaining(`Resolution:\n${note}`),
+      text: expect.stringContaining(`Read the closing note below, and send a new report if you have new details.`),
+      html: expect.stringContaining(">Closing note</h2>"),
     }));
+    expect(sendEmail.mock.calls[0][0].text).toContain(`Closing note:\n${note}`);
   });
 
   it("logs bounded diagnostics for a resolution precondition failure", async () => {

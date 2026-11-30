@@ -178,6 +178,7 @@ function renderBugReportEmailHtml({
   introduction,
   details,
   updateLines,
+  updateLabel,
   url,
 }) {
   const detailRows = details.map(({ label, value }, index) => `
@@ -188,7 +189,7 @@ function renderBugReportEmailHtml({
   const updateDetails = updateLines.length
     ? `
               <div style="margin:0 0 24px;padding:16px;border-left:3px solid #2638c4;background:#f7f8fc;">
-                <h2 style="margin:0 0 12px;color:#29304a;font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:24px;">Resolution</h2>
+                <h2 style="margin:0 0 12px;color:#29304a;font-family:Arial,Helvetica,sans-serif;font-size:18px;line-height:24px;">${escapeHtml(updateLabel)}</h2>
                 ${updateLines.map((line) => `<p style="margin:0 0 12px;color:#29304a;font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:24px;overflow-wrap:anywhere;word-break:break-word;">${escapeHtmlLines(line)}</p>`).join("")}
               </div>`
     : "";
@@ -427,8 +428,10 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
   const resolutionLines = record.resolutionNote
     ? record.resolutionNote.split("\n")
     : resolutionEmailLines(record.actionableResolution);
+  // A declined report's note explains why no change will be made.
+  const updateLabel = record.status === "dismissed" && record.resolutionNote ? "Closing note" : "Resolution";
   const resolutionInstruction = resolutionLines.length
-    ? "Read the resolution below"
+    ? `Read the ${updateLabel.toLowerCase()} below`
     : "Check the report for details";
   const statusNextSteps = {
     open: "Your report is waiting for review. Follow the report for updates.",
@@ -485,7 +488,7 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
     heading,
     introduction,
     ...details.map(({ label, value }) => `${label}: ${value}`),
-    ...(updateLines.length ? ["", "Resolution:", ...updateLines] : []),
+    ...(updateLines.length ? ["", `${updateLabel}:`, ...updateLines] : []),
     `Follow the report: ${url}`,
   ];
   const text = `${lines.join("\n")}\n`;
@@ -495,6 +498,7 @@ function renderBugReportEmail(record, eventType, origin = ADMIN_ORIGIN) {
     introduction,
     details,
     updateLines,
+    updateLabel,
     url,
   });
   return {
