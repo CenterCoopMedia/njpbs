@@ -42,6 +42,8 @@ function postProofDue(queue, now) {
     Boolean(publicationAttempt(queue.postProof, "postProof", now));
 }
 
+const proofReason = proof => typeof proof.error === "string" && proof.error ? ` Reason: ${proof.error.slice(0, 300)}` : "";
+
 function postProofMetadata(document) {
   const proof = document?.publicPostProof;
   const sourceVersion = document?.published?.sourceVersion;
@@ -59,7 +61,7 @@ function postProofMetadata(document) {
     ...(proof.status === "failed" && proof.retryPending === false ? { postProofQueueId: proof.operationId } : {}),
     ...(proof.status === "failed" ? { postProofWarning: resourceError
       ? `The public page cannot be shown. ${resourceError}`
-      : proof.retryPending ? POST_PROOF_WARNING : POST_PROOF_EXHAUSTED_WARNING } : {}) };
+      : `${proof.retryPending ? POST_PROOF_WARNING : POST_PROOF_EXHAUSTED_WARNING}${proofReason(proof)}` } : {}) };
 }
 
 module.exports = { exhaustedPostProof, currentPostProofRecoveryIds, postProofDue, postProofMetadata, POST_PROOF_WARNING, POST_PROOF_EXHAUSTED_WARNING };

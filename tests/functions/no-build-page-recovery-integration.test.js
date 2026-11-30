@@ -167,7 +167,9 @@ it("refuses a stale alias even when the canonical route is exact", async () => {
   expect((await queueRef().get()).data().status).toBe("pending");
   expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publicSourceVersion).toBeUndefined();
 });
-it("rerenders current authority and refuses recovery when it changes after the last route receipt", async () => {
+// Unrelated context jobs advance the shared revision every few minutes. A Page
+// served at its own context or a later one is still this publication (#778).
+it("rerenders current authority and completes recovery when only the shared context advances after the last route receipt", async () => {
   const renderedContexts = [];
   const changed = worker({ render: async content => {
     renderedContexts.push(content.target.contextRevision);
@@ -188,8 +190,8 @@ it("rerenders current authority and refuses recovery when it changes after the l
     if (url.includes("old-proof")) await firestore.doc("system/publicDeployment/contexts/public").update({ revision: 4 });
     return response;
   } });
-  expect((await queueRef().get()).data().status).toBe("pending");
-  expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publicSourceVersion).toBeUndefined();
+  expect((await queueRef().get()).data().status).toBe("success");
+  expect((await firestore.doc(`cmsPages/${pageId}`).get()).data().publicSourceVersion).toBe(7);
 });
 it("keeps every accepted Page route readable from Assets during an authority outage without completing the operation", async () => {
   const outage = worker({ getDecision: async () => { throw new Error("Private authority unavailable"); } });

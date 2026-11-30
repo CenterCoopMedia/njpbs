@@ -200,7 +200,7 @@ it("names removal when a Post withdrawal is still unconfirmed", async () => {
   const before = (await recordRef().get()).data();
   expect(await invoke(handler({ fetchPublic: async () => { throw new Error("Unavailable"); } }), { queueId }))
     .toMatchObject({ code: 200, body: { outcome: "failed",
-      message: "The public site could not confirm this removal. Open the record to retry removal." } });
+      message: "The public site could not confirm this removal. Open the record to retry removal. Reason: Public Post check failed (Error)" } });
   expect((await queueRef().get()).data().status).toBe("failed");
   expect((await recordRef().get()).data()).toEqual(before);
   expect((await firestore.collection("admin_logs").get()).size).toBe(1);
@@ -223,7 +223,7 @@ it("keeps an exhausted Post proof failed without offering a publication that is 
   const before = (await recordRef().get()).data();
   expect(await invoke(handler({ fetchPublic: async () => { throw new Error("Unavailable"); } }), { queueId }))
     .toMatchObject({ code: 200, body: { outcome: "failed",
-      message: "The public check still failed. Try Check again later or contact a Site owner." } });
+      message: "The public check still failed. Try Check again later or contact a Site owner. Reason: Public Post check failed (Error)" } });
   expect((await queueRef().get()).data()).toMatchObject({ status: "success", postProof: { status: "failed", attempts: 4, nextAttemptAt: null } });
   expect((await recordRef().get()).data()).toEqual(before);
   expect((await summary()).body.recoveryCount).toBe(1);

@@ -14,7 +14,7 @@ const { postProofDue } = require("./no-build-post-proof-state");
 const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry } = require("./background-output-attempt");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
 const { publicationTarget, assertPublicationTarget, assertPublicationDatabase, publicationPostCacheTag } = require("./publication-target");
-const { readPublicContextInTransaction } = require("./public-context-revision");
+const { readPublicContextRevisionInTransaction, publicContextDigestInRange } = require("./public-context-revision");
 const DUE_QUEUE_LIMIT = 32;
 
 function assertReadbackTarget(firestore, target) {
@@ -91,13 +91,14 @@ async function purgePublicHome({ target, fetchPurge = fetch, purgeConfig } = {})
 const isPublicRefreshPending = response => response.headers.get("x-njpbs-publication-refresh") === "pending" &&
   response.headers.get("retry-after") === "1";
 
-async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers) {
+async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, observed = {}) {
   headers = new Headers(headers);
   while (!signal.aborted) {
     const response = await fetchPublic(url, {
       method: "GET", redirect: "manual", signal, ...(headers.keys().next().done ? {} : { headers }),
     });
-    if (!isPublicRefreshPending(response)) return response;
+    observed.refreshPending = isPublicRefreshPending(response);
+    if (!observed.refreshPending) return response;
     await response.body?.cancel();
     // Public reads return Assets while their edge refresh runs. This polling is
     // inside the existing ten-second deadline and retains the same operation.
@@ -106,21 +107,21 @@ async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers) {
   throw new Error("Public Post confirmation timed out");
 }
 
-async function readPublicPostReceipt(state, fetchPublic, signal, target, headers) {
-  const response = await readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers);
-  const snapshotDigest = response.headers.get("x-njpbs-snapshot-sha256");
-  const datasetFiguresDigest = response.headers.get("x-njpbs-dataset-figures-sha256");
-  if (response.status !== (state.visible ? state.contentRedirectUrl ? 302 : 200 : 410) ||
-      state.visible && state.contentRedirectUrl && (response.headers.get("location") !== state.contentRedirectUrl || response.headers.get("x-robots-tag") !== "noindex, nofollow") ||
-      response.headers.get("cache-control") !== "no-store" ||
-      response.headers.get("x-njpbs-content-source") !== "cms-no-build" ||
-      response.headers.get("x-njpbs-publication-operation") !== state.operationId ||
-      response.headers.get("x-njpbs-source-version") !== String(state.sourceVersion) ||
-      snapshotDigest !== (state.snapshotDigest ?? null) ||
-      datasetFiguresDigest !== (state.datasetFiguresDigest ?? null)) {
-    await response.body?.cancel();
-    throw new Error("Public Post receipt is unavailable");
-  }
+async function readPublicPostReceipt(state, fetchPublic, signal, target, headers, observed) {
+  const response = await readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
+  const header = name => response.headers.get(name);
+  const redirect = state.visible && state.contentRedirectUrl;
+  await refuseFirstMismatch(response, "Public Post receipt is unavailable", [
+    ["status", state.visible ? redirect ? 302 : 200 : 410, response.status],
+    ...redirect ? [["location", state.contentRedirectUrl, header("location")],
+      ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
+    ["cache-control", "no-store", header("cache-control")],
+    ["x-njpbs-content-source", "cms-no-build", header("x-njpbs-content-source")],
+    ["x-njpbs-publication-operation", state.operationId, header("x-njpbs-publication-operation")],
+    ["x-njpbs-source-version", String(state.sourceVersion), header("x-njpbs-source-version")],
+    ["x-njpbs-snapshot-sha256", state.snapshotDigest ?? null, header("x-njpbs-snapshot-sha256")],
+    ["x-njpbs-dataset-figures-sha256", state.datasetFiguresDigest ?? null, header("x-njpbs-dataset-figures-sha256")],
+  ]);
   const revisionHeader = response.headers.get("x-njpbs-admission-revision");
   const admissionRevision = /^[1-9][0-9]*$/.test(revisionHeader ?? "") ? Number(revisionHeader) : null;
   if ((admissionRevision === null && (state.visible || revisionHeader !== "unavailable")) ||
@@ -168,18 +169,35 @@ async function verifyPublicHtml(response, maxBytes = 2 * 1024 * 1024, fullDocume
   return htmlDigest;
 }
 
-async function assertCurrentPostReceipt(firestore, transaction, state, receipt) {
+// floorDigest is the context the publication settled against. The response
+// may carry it or any later context: its operation header already proves it
+// was rendered after the publication's own context change (#778).
+async function assertCurrentPostReceipt(firestore, transaction, state, receipt, { floorDigest = null } = {}) {
   const current = (await readNoBuildPostOwner({ firestore, transaction, postId: state.postId })).state;
   const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-  const contextDigest = await readPublicContextInTransaction(transaction, firestore);
+  const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
   const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
   const serving = effectiveNoBuildPostState(current, await readNoBuildPostCapability({ firestore, transaction }));
   if (admission.admissionRevision !== receipt.admissionRevision) throw new Error("Public admission changed");
   if (pointer?.state !== "idle" || current?.operationId !== receipt.operationId ||
       current.sourceVersion !== receipt.sourceVersion || current.visible !== receipt.visible ||
       current.snapshotDigest !== receipt.snapshotDigest || current.datasetFiguresDigest !== receipt.datasetFiguresDigest ||
-      serving?.rendererSha !== receipt.rendererSha || serving.rendererSha !== pointer.activeCommitSha ||
-      receipt.contextDigest !== contextDigest) throw new Error("Public Post receipt changed");
+      serving?.rendererSha !== receipt.rendererSha || serving.rendererSha !== pointer.activeCommitSha) throw new Error("Public Post receipt changed");
+  if (!publicContextDigestInRange(receipt.contextDigest, contextRevision, { floorDigest })) {
+    throw new Error(`Public Post context is outside the publication range: found ${receipt.contextDigest ?? "absent"}, current revision ${contextRevision}`);
+  }
+}
+
+// The stored reason separates a timeout, a pending edge refresh, a header
+// mismatch and a changed publication. Unknown errors keep only their code.
+function postProofError(error, observed) {
+  if (error?.code === PUBLIC_READ_TIMEOUT) {
+    return observed.refreshPending ? "Public Post check timed out while the public edge refresh was pending"
+      : "Public Post check timed out";
+  }
+  if (typeof error?.message === "string" && /^Public /.test(error.message)) return error.message.slice(0, 300);
+  if (unansweredRead(error)) return "Public Post check got no answer from the public site";
+  return `Public Post check failed (${String(error?.code ?? error?.name ?? "unknown").slice(0, 80)})`;
 }
 
 // Requires the #3208 public Worker: after a successful purge its next request
@@ -200,7 +218,7 @@ async function settleServedPost({ firestore, state, claim, purgeReceipt, now }) 
             reply.receipt.sourceVersion !== state.sourceVersion || document?.publishBuildPending !== true ||
             document.publishBuildQueueId !== state.operationId) throw new Error("Public Post serving changed");
         servingReceipt = reply.receipt;
-        await assertCurrentPostReceipt(firestore, transaction, state, servingReceipt);
+        await assertCurrentPostReceipt(firestore, transaction, state, servingReceipt, { floorDigest: servingReceipt.contextDigest });
       },
       queueUpdate: () => ({ status: "success", completedAt: FieldValue.serverTimestamp(), error: null,
         claim: null, nextAttemptAt: null, servingReceipt, purgeReceipt,
@@ -216,21 +234,24 @@ async function settleServedPost({ firestore, state, claim, purgeReceipt, now }) 
 async function verifyServedPost({ firestore, state, claim, fetchPublic, target, readHeaders, now }) {
   const queueRef = firestore.doc(`cmsPublishQueue/${state.operationId}`);
   const postRef = firestore.doc(`cmsPosts/${state.postId}`);
+  const observed = {};
+  let cause;
   try {
-    const receipt = await withinDeadline(10_000, signal => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders));
+    const receipt = await withinDeadline(10_000, signal => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed));
     await firestore.runTransaction(async transaction => {
       const queue = (await transaction.get(queueRef)).data();
       const document = (await transaction.get(postRef)).data();
       if (queue?.status !== "success" || queue.postProof?.claim !== claim) return;
-      await assertCurrentPostReceipt(firestore, transaction, state, receipt);
+      await assertCurrentPostReceipt(firestore, transaction, state, receipt, { floorDigest: queue.servingReceipt?.contextDigest });
       transaction.update(queueRef, { publicReceipt: receipt, postProof: { ...queue.postProof,
         status: "verified", claim: null, nextAttemptAt: null, error: null, completedAt: FieldValue.serverTimestamp() } });
       if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-        transaction.update(postRef, { "publicPostProof.status": "verified", "publicPostProof.retryPending": false });
+        transaction.update(postRef, { "publicPostProof.status": "verified", "publicPostProof.retryPending": false,
+          "publicPostProof.error": null });
       }
     });
     return;
-  } catch { /* Preserve successful publication while retrying its separate proof. */ }
+  } catch (error) { cause = postProofError(error, observed); /* Publication stays successful; its proof retries. */ }
   await firestore.runTransaction(async transaction => {
     const queue = (await transaction.get(queueRef)).data();
     const document = (await transaction.get(postRef)).data();
@@ -238,10 +259,11 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
     const failure = publicationFailure(queue.postProof, "postProof", now());
     const resourceError = document?.published?.sourceVersion === state.sourceVersion
       ? publishedBlockResourceError(document.published.blocks ?? [], "/posts/") : null;
-    if (resourceError) failure.error = resourceError;
+    failure.error = resourceError ?? cause;
     transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
     if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-      transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": failure.nextAttemptAt !== null });
+      transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": failure.nextAttemptAt !== null,
+        "publicPostProof.error": failure.error });
     }
   });
 }
@@ -313,9 +335,13 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
       if (publicationAttempt(queue.postProof, "postProof", now()) === "exhaust") {
         const postRef = firestore.doc(`cmsPosts/${state.postId}`);
         const document = (await transaction.get(postRef)).data();
-        transaction.update(queueRef, { postProof: { ...queue.postProof, ...publicationFailure(queue.postProof, "postProof", now()) } });
+        // Exhaustion keeps the last attempt's reason instead of the generic one.
+        const failure = publicationFailure(queue.postProof, "postProof", now());
+        if (queue.postProof.error) failure.error = queue.postProof.error;
+        transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
         if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-          transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": false });
+          transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": false,
+            "publicPostProof.error": failure.error });
         }
         return "exhausted";
       }
@@ -589,4 +615,4 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
 }
 module.exports = { purgePublicHome, recoverNoBuildPostDetail, existingNoBuildPostPublication, verifyNoBuildPostPublicRoute,
   assertCurrentPostReceipt, assertReadbackTarget, publicReadbackHeaders, readPublicPostAfterRefresh, readPublicPostReceipt,
-  withinDeadline, verifyPublicHtml, verifyOwnedPostRoutes };
+  postProofError, withinDeadline, verifyPublicHtml, verifyOwnedPostRoutes };
