@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "kind": "fixed",
+  "title": "Large sidebars with shared items save again",
+  "body": "Boardwalk refused to save a sidebar that held ten of your own links and ten shared items. Those sidebars save again at every access level.",
+  "prs": []
+}
