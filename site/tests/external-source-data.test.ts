@@ -14,6 +14,13 @@ vi.mock("node:fs/promises", async importOriginal => {
   return { ...original, readFile: vi.fn(original.readFile) };
 });
 
+// The committed fixture carries a "fixture" marker that real schedule data does not.
+function scheduleData() {
+  const data: Partial<typeof scheduleFixture> = structuredClone(scheduleFixture);
+  delete data.fixture;
+  return data as Omit<typeof scheduleFixture, "fixture">;
+}
+
 const directories: string[] = [];
 
 async function fixturePath(name: string, value: unknown): Promise<string> {
@@ -44,7 +51,7 @@ describe("private public-build source data", () => {
   });
 
   it("validates local schedule data and propagates other read failures", async () => {
-    const { fixture: _marker, ...schedule } = structuredClone(scheduleFixture);
+    const schedule = scheduleData();
     vi.mocked(readFile).mockResolvedValueOnce(JSON.stringify(schedule));
     await expect(loadScheduleData({})).resolves.toEqual(schedule);
     expect(readFile).toHaveBeenLastCalledWith(".schedule-cache/schedule.json", "utf8");
@@ -59,7 +66,7 @@ describe("private public-build source data", () => {
       checkedAt: "2026-09-21T21:00:00.000Z",
       cards: [{ title: "Current program" }],
     };
-    const { fixture: _marker, ...schedule } = structuredClone(scheduleFixture);
+    const schedule = scheduleData();
     const launchPath = await fixturePath("launch.json", launch);
     const schedulePath = await fixturePath("schedule.json", schedule);
 
@@ -81,7 +88,7 @@ describe("private public-build source data", () => {
   });
 
   const invalidScheduleFiles = () => {
-    const { fixture: _marker, ...data } = structuredClone(scheduleFixture);
+    const data = scheduleData();
     const emptyDay = structuredClone(data);
     emptyDay.days.broadcast[0].entries = [];
     const reversedInterval = structuredClone(data);
