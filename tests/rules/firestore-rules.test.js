@@ -1128,36 +1128,53 @@ describe("shared navigation items", () => {
     })));
   });
 
-  // Known limit #751: the tier session check pushes this save past the 1000-expression
-  // rules limit. Remove it.fails when #751 lands.
-  it.fails("lets an owner save ten links with ten shared ids", async () => {
+  // Ten custom links and ten shared ids is the largest save. Each denial must come from the
+  // rule itself, not from the 1000-expression rules limit (#751).
+  // Viewer is the lowest tier and owner the highest. Each shape holds ten entries.
+  const section = (id, links) => ({ id, label: "Desk", kind: "section", icon: "folder", links });
+  it.each([
+    ["regular", "ten links"],
+    ["super", "ten links"],
+    ["regular", "a section with nine links"],
+    ["regular", "five sections with one link each"],
+  ])("lets %s save %s with ten shared ids and denies eleven, foreign ids and custom edits", async (uid, shape) => {
     const links = Array.from({ length: 10 }, (_, index) => item({
       id: `custom:link-${index}`,
       icon: "external-link",
     }));
+    const custom = {
+      "ten links": links,
+      "a section with nine links": [section("custom:desk", links.slice(0, 9))],
+      "five sections with one link each": links.slice(0, 5).map((link, index) => section(`custom:desk-${index}`, [link])),
+    }[shape];
     const shared = Array.from({ length: 10 }, (_, index) => `custom:share-${index}`);
-    const saved = navigation(links, shared);
-    await seedNavigation(saved);
-    await assertSucceeds(updateDoc(doc(db("regular"), "users/regular"), {
-      "preferences.navigation": { ...saved, order: [...saved.order].reverse(), hidden: [shared[0]] },
+    const saved = navigation(custom, shared);
+    const childIds = custom.flatMap((entry) => entry.kind === "section" ? entry.links.map((link) => link.id) : []);
+    const save = (value) => updateDoc(doc(db(uid), `users/${uid}`), { "preferences.navigation": value });
+    await seedNavigation(saved, uid);
+    await assertSucceeds(save({
+      ...saved,
+      order: [...childIds, ...saved.order].reverse(),
+      hidden: [shared[0], ...childIds.slice(-1)],
     }));
-  });
-
-  // One custom link keeps the ten-id save under the rules limit (#751), so the
-  // eleven-id denial has a passing control at the same shared-id size.
-  it("lets an owner save ten shared ids and denies eleven", async () => {
-    const links = [item({ id: "custom:link-0", icon: "external-link" })];
-    const shared = Array.from({ length: 10 }, (_, index) => `custom:share-${index}`);
-    const saved = navigation(links, shared);
-    await seedNavigation(saved);
-    await assertSucceeds(updateDoc(doc(db("regular"), "users/regular"), {
-      "preferences.navigation": { ...saved, order: [...saved.order].reverse(), hidden: [shared[0]] },
-    }));
-    await seedNavigation(saved);
-    const denied = await assertFails(updateDoc(doc(db("regular"), "users/regular"), {
-      "preferences.navigation": { ...saved, shared: [...shared, "custom:share-10"] },
-    }));
-    expect(denied.message).not.toMatch(/maximum of 1000 expressions/);
+    await seedNavigation(saved, uid);
+    const last = custom.at(-1);
+    const lastChanged = [
+      ...custom.slice(0, -1),
+      last.kind === "section"
+        ? { ...last, links: last.links.map((link, index) => index === last.links.length - 1 ? { ...link, label: "Changed" } : link) }
+        : { ...last, label: "Changed" },
+    ];
+    const denials = [
+      { ...saved, shared: [...shared, "custom:share-10"] },
+      { ...saved, order: [...saved.order, "custom:missing"] },
+      { ...saved, hidden: ["custom:missing"] },
+      { ...saved, custom: lastChanged },
+    ];
+    for (const value of denials) {
+      const denied = await assertFails(save(value));
+      expect(denied.message).not.toMatch(/maximum of 1000 expressions/);
+    }
   });
 
   it("lets an owner reorder shared ids and denies foreign ids, duplicates and custom edits", async () => {
