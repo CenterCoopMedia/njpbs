@@ -10,6 +10,10 @@ const MAX_CREDENTIAL_BYTES = 16 * 1024;
 const SIGN_IN_TIMEOUT_MS = 60_000;
 const CREDENTIAL_TIMEOUT_MS = 10_000;
 const CREDENTIAL_FD = 3;
+const APP_CHECK_DEBUG_TOKEN_FD = 4;
+const ADMIN_ORIGIN = "https://admin.njpbs.org";
+// Firebase App Check debug tokens are version 4 UUIDs.
+const APP_CHECK_DEBUG_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MINIMUM_BROWSER_VERSION = "156.0.8078.73";
 const BROWSER_SAFETY_ERRORS = [
   `browser_version_below_${MINIMUM_BROWSER_VERSION}`,
@@ -106,10 +110,24 @@ export function parseBrowserCredential(input) {
   return { email: credential.email, password: credential.password };
 }
 
+// reCAPTCHA Enterprise refuses headless Chrome, so App Check gives the agent browser no token
+// and every App Check request fails with the browser-blocked message. A debug token registered
+// for the agent identity in the Firebase console passes App Check for this browser only. Public
+// builds never contain it: it reaches the page as an init script in this browser context.
+export function parseAppCheckDebugToken(input) {
+  const token = typeof input === "string" ? input.split(/\r?\n/, 1)[0].trim() : "";
+  if (!APP_CHECK_DEBUG_TOKEN.test(token)) throw new Error("invalid_app_check_debug_token");
+  return token;
+}
+
 export async function readBrowserCredential(
   stream,
   timeoutMs = CREDENTIAL_TIMEOUT_MS,
 ) {
+  return parseBrowserCredential(await readPipe(stream, timeoutMs));
+}
+
+async function readPipe(stream, timeoutMs = CREDENTIAL_TIMEOUT_MS) {
   if (!stream || stream.isTTY) throw new Error("invalid_credential");
   stream.setEncoding("utf8");
   const timeout = setTimeout(
@@ -124,14 +142,9 @@ export async function readBrowserCredential(
         throw new Error("invalid_credential");
       }
     }
-    return parseBrowserCredential(input);
+    return input;
   } catch (error) {
-    if (
-      error?.message === "invalid_credential" ||
-      error?.message === "credential_timeout"
-    ) {
-      throw error;
-    }
+    if (error?.message === "credential_timeout") throw error;
     throw new Error("invalid_credential");
   } finally {
     clearTimeout(timeout);
@@ -169,6 +182,7 @@ export async function submitCmsSignIn(page, readCredential, waitForSignIn) {
 export async function openAuthenticatedCmsBrowser({
   chromium,
   credential,
+  appCheckDebugToken,
   onBrowser = () => {},
   shouldStop = () => false,
 }) {
@@ -178,9 +192,15 @@ export async function openAuthenticatedCmsBrowser({
     onBrowser(browser);
     if (shouldStop()) throw new Error("browser_sign_in_failed");
     const context = await browser.newContext();
+    if (appCheckDebugToken) {
+      // The Firebase SDK reads the token when Boardwalk starts App Check. Other origins never get it.
+      await context.addInitScript(({ origin, token }) => {
+        if (globalThis.location?.origin === origin) globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN = token;
+      }, { origin: ADMIN_ORIGIN, token: appCheckDebugToken });
+    }
     const page = await context.newPage();
     page.setDefaultTimeout(SIGN_IN_TIMEOUT_MS);
-    await page.goto("https://admin.njpbs.org/", {
+    await page.goto(`${ADMIN_ORIGIN}/`, {
       waitUntil: "domcontentloaded",
       timeout: SIGN_IN_TIMEOUT_MS,
     });
@@ -199,7 +219,8 @@ export async function openAuthenticatedCmsBrowser({
         ? build
         : null;
     });
-    return { browser, context, page, loadedBuild };
+    return { browser, context, page, loadedBuild,
+      appCheck: appCheckDebugToken ? "debug_token" : "browser" };
   } catch (error) {
     if (browser) await browser.close().catch(() => {});
     if (BROWSER_SAFETY_ERRORS.includes(error?.message)) throw error;
@@ -210,6 +231,7 @@ export async function openAuthenticatedCmsBrowser({
 export async function serveDebugBrowser({
   chromium,
   credential,
+  appCheckDebugToken,
   createConnection,
   createTransport,
   input = process.stdin,
@@ -242,6 +264,7 @@ export async function serveDebugBrowser({
     const session = await openAuthenticatedCmsBrowser({
       chromium,
       credential,
+      appCheckDebugToken,
       onBrowser(value) {
         browser = value;
         browser.once("disconnected", stop);
@@ -250,6 +273,7 @@ export async function serveDebugBrowser({
       shouldStop: () => stopping,
     });
     credential = undefined;
+    appCheckDebugToken = undefined;
     if (stopping) return;
     connection = await createConnection(
       {
@@ -267,6 +291,7 @@ export async function serveDebugBrowser({
       ready: true,
       loadedBuild: session.loadedBuild,
       signIn: true,
+      appCheck: session.appCheck,
       transport: "stdio",
     });
     await stopped;
@@ -294,6 +319,10 @@ async function main() {
       autoClose: true,
     });
     let credential = await readBrowserCredential(credentialStream);
+    // The launcher opens the token pipe only when CMS_DEBUG_BROWSER_APPCHECK_REF is set.
+    let appCheckDebugToken = process.env.CMS_DEBUG_BROWSER_APPCHECK_REF
+      ? parseAppCheckDebugToken(await readPipe(createReadStream("", { fd: APP_CHECK_DEBUG_TOKEN_FD, autoClose: true })))
+      : undefined;
     const require = createRequire(new URL("../admin/package.json", import.meta.url));
     const { chromium } = require("@playwright/test");
     const { createConnection } = await import("@playwright/mcp");
@@ -303,6 +332,7 @@ async function main() {
     const serving = serveDebugBrowser({
       chromium,
       credential,
+      appCheckDebugToken,
       createConnection,
       createTransport: () => new StdioServerTransport(),
       onReady: (report) =>
@@ -311,6 +341,7 @@ async function main() {
         }),
     });
     credential = undefined;
+    appCheckDebugToken = undefined;
     await serving;
   } catch (error) {
     const allowed = [
@@ -319,6 +350,7 @@ async function main() {
       "credential_timeout",
       "browser_sign_in_failed",
       "debug_logging_not_allowed",
+      "invalid_app_check_debug_token",
       ...BROWSER_SAFETY_ERRORS,
     ];
     const code = allowed.includes(error?.message)
