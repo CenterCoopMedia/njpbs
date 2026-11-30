@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-30",
+  "kind": "fixed",
+  "order": 1796065662621,
+  "title": "The public check no longer fails when other site updates run",
+  "body": "After you publish a Post or Page, Boardwalk checks the public site. Before, that check could fail when program or video updates changed the site at the same time, even though your story was live. It now accepts those updates. If a Post check does fail, its status note and the Check again result show the reason.",
+  "prs": []
+}

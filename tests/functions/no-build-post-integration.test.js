@@ -1681,6 +1681,41 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect((await current()).publicPostProof.status).toBe("verified");
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });
+  async function servedPost(owned, contextDigest) {
+    const html = "<!doctype html><html><head><title>Pilot story</title></head><body>Published story</body></html>";
+    return new Response(html, { headers: { "x-njpbs-content-source": "cms-no-build", "cache-control": "no-store",
+      "x-njpbs-admission-revision": "1", "x-njpbs-html-sha256": createHash("sha256").update(html).digest("hex"),
+      "x-njpbs-source-version": String(owned.sourceVersion), "x-njpbs-publication-operation": owned.operationId,
+      "x-njpbs-renderer-sha": sha, "x-njpbs-context-sha256": contextDigest } });
+  }
+  it("verifies a Post whose shared context advances during its proof (#778)", async () => {
+    expect((await publish()).code).toBe(200);
+    const owned = await state();
+    await recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, operationId: owned.operationId,
+      fetchPublic: async () => {
+        const read = await decision("/posts/pilot-story/");
+        // Unrelated context jobs land between the public read and the proof transaction.
+        await db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: FieldValue.increment(2) });
+        return servedPost(owned, read.receipt.contextDigest);
+      } });
+    expect((await current()).publicPostProof).toMatchObject({ status: "verified", retryPending: false, error: null });
+    expect((await db.doc(`cmsPublishQueue/${owned.operationId}`).get()).data().postProof)
+      .toMatchObject({ status: "verified", error: null });
+  });
+  it("refuses a Post response older than its settled context and stores that reason for staff (#778)", async () => {
+    expect((await publish()).code).toBe(200);
+    const owned = await state();
+    const settled = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data().revision;
+    await recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, operationId: owned.operationId,
+      fetchPublic: async () => servedPost(owned, context.publicContextDigest(settled - 1)) });
+    const reason = `Public Post context is outside the publication range: found ${context.publicContextDigest(settled - 1)}, current revision ${settled}`;
+    expect((await db.doc(`cmsPublishQueue/${owned.operationId}`).get()).data().postProof)
+      .toMatchObject({ status: "failed", error: reason });
+    const endpoint = getContent.createCmsGetContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
+    const status = await invoke(endpoint, { collection: "cmsPosts", id: config.postId, publicationOnly: true });
+    expect(status.body.publication.postProofWarning)
+      .toBe(`The public check failed after publication. The publisher will retry. Reason: ${reason}`);
+  });
   it("shows success after owner commit and purge while the public proof is still blocked", async () => {
     await publish();
     const owned = await state();
@@ -1706,7 +1741,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     const status = await invoke(endpoint, { collection: "cmsPosts", id: config.postId, publicationOnly: true });
     expect(status.body.publication).toMatchObject({ queueStatus: "success", publicUpdatePending: false,
       postServingConfirmed: false, postProofStatus: "failed", postProofPending: true,
-      postProofWarning: "The public check failed after publication. The publisher will retry." });
+      postProofWarning: "The public check failed after publication. The publisher will retry. Reason: Public Post check failed (Error)" });
   });
   it("keeps an open editor's save valid after the background public proof changes", async () => {
     await publish();
@@ -1850,7 +1885,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     time += 5 * 60_000 + 1;
     await Promise.all([check(), check()]);
     await check();
-    expect(messages).toEqual(["NJ PBS Post pilot-story: The public check failed after publication. The publisher needs attention."]);
+    expect(messages).toEqual(["NJ PBS Post pilot-story: The public check failed after publication. The publisher needs attention. Reason: Public Post check failed (Error)"]);
     expect((await db.doc(`cmsPublishQueue/${owned.operationId}/alerts/public-proof`).get()).data().sentAt).toBe(time);
     expect((await superseded.collection("alerts").doc("public-proof").get()).exists).toBe(false);
   });

@@ -10,7 +10,7 @@ const { readNoBuildPageOwner } = require("./no-build-page-ownership");
 const { readNoBuildPostOwner } = require("./no-build-post-ownership");
 const { preparePageConfirmation, assertPageQueue } = require("./no-build-page-recovery");
 const { assertReadbackTarget, publicReadbackHeaders, withinDeadline,
-  readPublicPostReceipt, assertCurrentPostReceipt } = require("./no-build-post-recovery");
+  readPublicPostReceipt, assertCurrentPostReceipt, postProofError } = require("./no-build-post-recovery");
 
 const PAGE = "page-no-build-v1", POST = "post-no-build-v1";
 const PROOF_FAILED_MESSAGE = "The public check still failed. Try Check again later or contact a Site owner.";
@@ -79,8 +79,12 @@ async function readRecheck({ firestore, transaction, queueId, actor, allowContex
 async function preparePostConfirmation({ firestore, state, target, headers = {}, fetchPublic = fetch }) {
   target = assertReadbackTarget(firestore, target);
   const readHeaders = publicReadbackHeaders(target, headers);
-  const receipt = await withinDeadline(10_000, signal => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders));
-  return { receipt, preflight: ({ transaction }) => assertCurrentPostReceipt(firestore, transaction, state, receipt) };
+  const observed = {};
+  try {
+    const receipt = await withinDeadline(10_000, signal => readPublicPostReceipt(state, fetchPublic, signal, target, readHeaders, observed));
+    return { receipt, preflight: ({ transaction, queue }) => assertCurrentPostReceipt(firestore, transaction, state, receipt,
+      { floorDigest: queue?.servingReceipt?.contextDigest }) };
+  } catch (error) { throw Object.assign(new Error(postProofError(error, observed)), { cause: error }); }
 }
 
 async function recheckPublication({ firestore, queueId, actor, source = null, ...network }) {
@@ -88,10 +92,10 @@ async function recheckPublication({ firestore, queueId, actor, source = null, ..
   if (typeof queueId !== "string" || !/^[A-Za-z0-9]{20}$/.test(queueId)) refuse(400, "A valid publication request is required.");
   const initial = await firestore.runTransaction(transaction => readRecheck({ firestore, transaction, queueId, actor, allowContext: true }), { readOnly: true });
   if (initial.context) return require("./context-publication-recheck").completeContextRecheck({ firestore, queueId, actor, source, initial: initial.context, ...network });
-  let proof;
+  let proof, cause = null;
   try {
     proof = await (initial.page ? preparePageConfirmation : preparePostConfirmation)({ firestore, state: initial.state, ...network });
-  } catch { /* Failed public IO is a supported outcome, with fixed staff text. */ }
+  } catch (error) { if (!initial.page) cause = error.message; /* Failed public IO is a supported outcome. */ }
   const auditRef = firestore.collection("admin_logs").doc();
   return firestore.runTransaction(async transaction => {
     const current = await readRecheck({ firestore, transaction, queueId, actor });
@@ -105,6 +109,7 @@ async function recheckPublication({ firestore, queueId, actor, source = null, ..
     if (outcome === "confirmed_late") message = "Publication confirmed on the public site.";
     if (outcome === "superseded") message = "A newer publication is live. This request no longer needs recovery.";
     if (outcome === "failed" && exhaustedPostProof(current.queue)) message = PROOF_FAILED_MESSAGE;
+    if (outcome === "failed" && cause) message = `${message} Reason: ${cause}`;
     const check = { outcome, actorUid: actor.uid, checkedAt: FieldValue.serverTimestamp(), message };
     if (outcome === "confirmed_late" && !exhaustedPostProof(current.queue)) {
       await settleBuildQueueInTransaction(firestore, transaction, {

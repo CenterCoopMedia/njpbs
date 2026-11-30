@@ -229,11 +229,11 @@ async function checkPostProofAlerts({ firestore, send, now = Date.now, log = log
       const prior = (await transaction.get(ref)).data();
       if (prior?.sentAt || prior?.nextAttemptAt > now()) return null;
       transaction.set(ref, { reason: "public_proof_failed", claim, nextAttemptAt: now() + ALERT_LEASE_MS, sentAt: null });
-      return { postId, slug: state.slug };
+      return { postId, slug: state.slug, reason: queue.postProof.error ?? null };
     });
     if (!acquired) continue;
     try {
-      await send(`NJ PBS Post ${acquired.slug}: ${POST_PROOF_EXHAUSTED_WARNING}`);
+      await send(`NJ PBS Post ${acquired.slug}: ${POST_PROOF_EXHAUSTED_WARNING}${acquired.reason ? ` Reason: ${acquired.reason}` : ""}`);
       await firestore.runTransaction(async transaction => {
         if ((await transaction.get(ref)).data()?.claim === claim) transaction.update(ref, { sentAt: now(), claim: null });
       });

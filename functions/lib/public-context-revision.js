@@ -26,6 +26,19 @@ function publicContextDigest(revision) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("Public context identity is unavailable");
   return createHash("sha256").update(`njpbs-public-context-v1:${revision}`).digest("hex");
 }
+// Unrelated context jobs advance the shared revision every few minutes, so a
+// public proof accepts the context its response carries when that revision is
+// between the publication's floor and the current one (#778). The floor is a
+// revision or the digest of one; with neither, any current-or-older revision.
+function publicContextDigestInRange(digest, currentRevision, { floorRevision = 1, floorDigest = null } = {}) {
+  if (!/^[a-f0-9]{64}$/.test(digest ?? "")) return false;
+  for (let revision = currentRevision; revision >= Math.max(floorRevision, 1); revision -= 1) {
+    const candidate = publicContextDigest(revision);
+    if (candidate === digest) return true;
+    if (candidate === floorDigest) return false;
+  }
+  return false;
+}
 async function readPublicContextInTransaction(transaction, firestore) {
   return publicContextDigest(await readPublicContextRevisionInTransaction(transaction, firestore));
 }
@@ -39,4 +52,4 @@ async function readPublicBackgroundContextInTransaction(transaction, firestore) 
     changedAt: state.changedAt?.toMillis() ?? null };
 }
 module.exports = { readPublicBackgroundContextInTransaction, PUBLIC_CONTEXT_PATH, bumpPublicContextRevision, readPublicContextInTransaction,
-  readPublicContextRevisionInTransaction, publicContextRevision, publicContextDigest };
+  readPublicContextRevisionInTransaction, publicContextRevision, publicContextDigest, publicContextDigestInRange };

@@ -12,6 +12,16 @@ const { capturePageSchedule, assertPageScheduleCapture } = require("./no-build-p
 const { createHomeProviderCapture } = require("./no-build-home-provider-capture");
 const { capturePageHomeCodeSourcesIfNeeded } = require("./no-build-page-home-code-capture");
 const { readPageAuthorityInTransaction } = require("./no-build-page-serving");
+const { readPublicContextRevisionInTransaction, publicContextDigestInRange } = require("./public-context-revision");
+
+// Unrelated context jobs advance the shared revision during a proof. The
+// response may carry the Page's published context or any later one (#778).
+async function assertPageContextInRange(firestore, transaction, receipt, page) {
+  const revision = await readPublicContextRevisionInTransaction(transaction, firestore);
+  if (!publicContextDigestInRange(receipt.contextDigest, revision, { floorRevision: page.contextRevision })) {
+    refuse(`The public Page context is outside the publication range (current revision ${revision}).`);
+  }
+}
 const { settleBuildQueue } = require("./publish-build-state");
 const { can, canEditContent } = require("./rbac");
 const { contentResourceSection } = require("./content-authorization");
@@ -217,7 +227,8 @@ async function preparePageConfirmation({ firestore, state, fetchPublic = fetch, 
       assertPageQueue(queue, current);
       const authority = await readPageAuthorityInTransaction({ firestore, transaction, state: current,
         rendererSha: receipt.rendererSha, target });
-      if (authority.contextDigest !== receipt.contextDigest || authority.admission.admissionRevision !== receipt.admissionRevision) refuse();
+      if (authority.admission.admissionRevision !== receipt.admissionRevision) refuse();
+      await assertPageContextInRange(firestore, transaction, receipt, current);
       if (current.visible) {
         const rendered = await require("./no-build-page-render-context").assertNoBuildPageContextInTransaction({
           firestore, transaction, pageId: current.pageId, rendererSha: receipt.rendererSha,
@@ -393,8 +404,9 @@ async function recoverNoBuildHomeRefresh({ firestore, fetchPublic = fetch, now =
           JSON.stringify(current.homeRefresh) !== JSON.stringify(state.homeRefresh)) refuse();
       const authority = await readPageAuthorityInTransaction({ firestore, transaction, state: current, rendererSha: receipt.rendererSha, target });
       await require("./no-build-home-confirmation").assertHomeRefreshSourceInTransaction({ firestore, transaction, input: task.input });
-      if (authority.contextDigest !== receipt.contextDigest || authority.admission.admissionRevision !== receipt.admissionRevision ||
+      if (authority.admission.admissionRevision !== receipt.admissionRevision ||
           receipt.homeRefreshRevision !== current.homeRefresh.revision) refuse();
+      await assertPageContextInRange(firestore, transaction, receipt, current);
       const home = await require("./no-build-home-ownership").readHomeSourcesInTransaction({ firestore, transaction,
         state: current, rendererSha: receipt.rendererSha, readHomeSource: records.capture.readHomeSource,
         homeCodeCapture: records.homeCodeCapture, target });
