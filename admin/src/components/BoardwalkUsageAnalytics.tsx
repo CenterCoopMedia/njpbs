@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { loadPageFile } from "../lib/page-file-load";
 import { useLocation } from "react-router";
 import { useShell } from "../routes/ShellContext";
 import { auth } from "../lib/firebase";
@@ -21,7 +22,7 @@ export function BoardwalkUsageAnalytics() {
         if (auth.currentUser?.uid !== uid || signal.aborted) return;
         const token = await getIdToken();
         if (auth.currentUser?.uid !== uid || signal.aborted) return;
-        const { postFunction } = await import("../lib/functions");
+        const { postFunction } = await loadPageFile(() => import("../lib/functions"));
         return postFunction("cmsCollectBoardwalkUsage", token, batch, {}, { appCheck: true, signal });
       },
     });

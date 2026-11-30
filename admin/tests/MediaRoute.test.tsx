@@ -604,7 +604,8 @@ describe("MediaRoute", () => {
         signal.addEventListener("abort", () => reject(new DOMException("Paused", "AbortError")), { once: true });
       });
     });
-    const loadSecondaryModule = vi.fn().mockRejectedValue(new Error("Chunk request failed"));
+    sessionStorage.clear();
+    const loadSecondaryModule = vi.fn().mockRejectedValue(new TypeError("Failed to fetch dynamically imported module: http://localhost/assets/MediaSecondaryRoutes-old.js"));
     const reloadDocument = vi.fn();
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
     try {
@@ -626,7 +627,7 @@ describe("MediaRoute", () => {
 
       await act(async () => { await router.navigate("/media/videos"); });
       const failure = await screen.findByRole("alert");
-      expect(failure).toHaveTextContent("Media workspace unavailable");
+      expect(failure).toHaveTextContent("Boardwalk was updated");
       expect(screen.getByRole("region", { name: "Video transfers" })).toBe(transfers);
       expect(transferSignal?.aborted).toBe(false);
 
@@ -647,6 +648,26 @@ describe("MediaRoute", () => {
       consoleError.mockRestore();
       startUpload.mockRestore();
       transferUpload.mockRestore();
+    }
+  });
+
+  it("reloads once by itself when a release removed the workspace file and no upload is running", async () => {
+    sessionStorage.clear();
+    const loadSecondaryModule = vi.fn().mockRejectedValue(new TypeError("Failed to fetch dynamically imported module: http://localhost/assets/MediaSecondaryRoutes-old.js"));
+    const reloadDocument = vi.fn();
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const router = createMemoryRouter(
+        [{ path: "/media/*", element: <MediaRoute loadSecondaryModule={loadSecondaryModule} reloadDocument={reloadDocument} /> }],
+        { initialEntries: ["/media/videos"] },
+      );
+      render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Boardwalk was updated");
+      expect(reloadDocument).toHaveBeenCalledOnce();
+    } finally {
+      consoleError.mockRestore();
+      sessionStorage.clear();
     }
   });
 

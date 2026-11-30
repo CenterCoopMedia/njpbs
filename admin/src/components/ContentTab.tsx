@@ -1,4 +1,5 @@
 import { electionSourceApi } from "../lib/election-sources";
+import { lazyPage } from "./PageFileRecovery";
 import type { ReportingEditorTransport, ReportingPreview } from "./DataHubReportingEditor";
 import { parseReportingStory } from "../../../packages/content-core/src/data-hub-reporting-sources";
 import { preparePrivatePreviewSession } from "../lib/staff-site";
@@ -12,16 +13,7 @@ import {
   storedPageContentFromDocument,
   type StoredPageContent,
 } from "../lib/content-save-request";
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MutableRefObject,
-} from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type {
   LoadedRecord,
   PageContent,
@@ -114,10 +106,10 @@ import { SaveConflictReviewDialog } from "./SaveConflictReviewDialog";
 import { editableBlocksForPublicPage } from "../lib/public-page-block-ownership";
 import { canCreateEditableRecord } from "../lib/new-record-recovery";
 
-const EditorWorkspace = lazy(async () => ({
+const EditorWorkspace = lazyPage(async () => ({
   default: (await import("./EditorWorkspace")).EditorWorkspace,
 }));
-const EditorLayoutMode = lazy(async () => ({
+const EditorLayoutMode = lazyPage(async () => ({
   default: (await import("./EditorLayoutMode")).EditorLayoutMode,
 }));
 

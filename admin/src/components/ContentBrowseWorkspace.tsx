@@ -1,4 +1,5 @@
-import { lazy, Suspense, useState } from "react";
+import { Suspense, useState } from "react";
+import { lazyPage } from "./PageFileRecovery";
 import { useSearchParams } from "react-router";
 import { ContentLibrary } from "./ContentLibrary";
 import { PagesDirectory, type PageDirectoryApi } from "./PagesDirectory";
@@ -20,7 +21,7 @@ import type {
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
 
-const DatasetLibrary = lazy(() => import("./DatasetLibraryDialog"));
+const DatasetLibrary = lazyPage(() => import("./DatasetLibraryDialog"));
 
 export type BrowseSurface =
   | { kind: "page-list" }

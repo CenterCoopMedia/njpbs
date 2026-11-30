@@ -1,4 +1,5 @@
 import "./WhatsNewDialog.css";
+import { loadPageFile, PageFileLoadError, pageReload } from "../lib/page-file-load";
 import { useEffect, useRef, useState } from "react";
 import type { WhatsNewNote } from "../data/whats-new";
 import { ROUTE_PATHS } from "../lib/routes";
@@ -11,11 +12,11 @@ import { stationDateForNotes, WhatsNewNotes } from "./WhatsNewNotes";
 type NotesState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "error" }
+  | { status: "error"; error: unknown }
   | { status: "ready"; notes: readonly WhatsNewNote[] };
 
 // The notes load on first open, so they stay out of the shell's startup bundle.
-const loadNotes = () => import("../data/whats-new").then(module => module.WHATS_NEW_NOTES);
+const loadNotes = () => loadPageFile(() => import("../data/whats-new")).then(module => module.WHATS_NEW_NOTES);
 
 function recentNotes(notes: readonly WhatsNewNote[], now: number) {
   const today = stationDateForNotes(now);
@@ -60,7 +61,7 @@ export function WhatsNewDialog({ userId, menuItem = false, initiallyOpen = false
         setState({ status: "ready", notes });
         markSeenIfOpen();
       },
-      () => setState({ status: "error" }),
+      error => setState({ status: "error", error }),
     );
   }
 
@@ -130,9 +131,15 @@ export function WhatsNewDialog({ userId, menuItem = false, initiallyOpen = false
           {state.status === "loading" || state.status === "idle" ? (
             <LoadingIndicator label="Loading what's new" />
           ) : state.status === "error" ? (
+            // A dropped connection and a file removed by a release fail with the same browser
+            // error, so keep the retry and add the reload that the second case needs.
             <InlineMessage tone="error" title="The notes could not load">
               <p>Check your connection, then try again.</p>
               <Button onClick={fetchNotes}>Try again</Button>
+              {state.error instanceof PageFileLoadError && state.error.missingAfterRelease ? <>
+                <p>If Boardwalk was updated while this page was open, reload the page.</p>
+                <Button onClick={() => pageReload.now()}>Reload page</Button>
+              </> : null}
             </InlineMessage>
           ) : notes.length === 0 ? (
             <p>No changes in the last three weeks.</p>

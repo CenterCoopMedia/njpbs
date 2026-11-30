@@ -1,29 +1,34 @@
 import { liveProductionEnabled } from "../lib/live-production-access";
 import { adminPerf, type RouteCategory } from "../lib/perf-receipts";
 import { routeCategoryForPath } from "../lib/routes";
+import { loadPageFile } from "../lib/page-file-load";
 
-const loadAccountSettingsRoute = () => import("./AccountSettingsRoute");
+// Every route module loads through the shared loader, so a file removed by a release reaches the
+// route error boundary as a PageFileLoadError.
+const page = <T>(load: () => Promise<T>) => () => loadPageFile(load);
+
+const loadAccountSettingsRoute = page(() => import("./AccountSettingsRoute"));
 const loadPremiereConnectRoute = loadAccountSettingsRoute;
-const loadProfileRoutes = () => import("./profile-chunk");
+const loadProfileRoutes = page(() => import("./profile-chunk"));
 const loadAuthorProfileRoute = loadProfileRoutes;
 const loadAuthorProfilesRoute = loadProfileRoutes;
-const loadAdminSettingsRoute = () => import("./AdminSettingsRoute");
+const loadAdminSettingsRoute = page(() => import("./AdminSettingsRoute"));
 const loadCostLedgerRoute = loadAdminSettingsRoute;
-const loadDeskRoutes = () => import("./desk-chunk");
+const loadDeskRoutes = page(() => import("./desk-chunk"));
 const loadAnalyticsRoute = loadDeskRoutes;
 const loadActivityRoute = loadDeskRoutes;
-const loadContentLayout = () => import("./ContentLayout");
-const loadPostTemplatesRoute = () => import("./PostTemplatesRoute");
-const loadContentWorkspace = () => import("../components/ContentTab");
-const loadDashboardRoute = () => import("./DashboardRoute");
-const loadMediaRoute = () => import("./MediaRoute");
-const loadNotFoundRoute = () => import("./NotFound");
-const loadQueueRoute = () => import("./QueueRoute");
+const loadContentLayout = page(() => import("./ContentLayout"));
+const loadPostTemplatesRoute = page(() => import("./PostTemplatesRoute"));
+const loadContentWorkspace = page(() => import("../components/ContentTab"));
+const loadDashboardRoute = page(() => import("./DashboardRoute"));
+const loadMediaRoute = page(() => import("./MediaRoute"));
+const loadNotFoundRoute = page(() => import("./NotFound"));
+const loadQueueRoute = page(() => import("./QueueRoute"));
 const loadReportsRoute = loadDeskRoutes;
-const loadGuideResourceRoutes = () => import("./guide-resource-chunk");
+const loadGuideResourceRoutes = page(() => import("./guide-resource-chunk"));
 const loadGuideRoute = loadGuideResourceRoutes;
 const loadResourcesRoute = loadGuideResourceRoutes;
-const loadStaffRoute = () => import("./StaffRoute");
+const loadStaffRoute = page(() => import("./StaffRoute"));
 
 export const adminRouteModules = {
   accountSettings: loadAccountSettingsRoute,
@@ -35,9 +40,9 @@ export const adminRouteModules = {
   activity: loadActivityRoute,
   analytics: loadAnalyticsRoute,
   content: loadContentLayout,
-  open: () => import("./OpenContentRoute"),
+  open: page(() => import("./OpenContentRoute")),
   postTemplates: loadPostTemplatesRoute,
-  cuez: () => import("./cuez-storydesk"),
+  cuez: page(() => import("./cuez-storydesk")),
   dashboard: loadDashboardRoute,
   media: loadMediaRoute,
   voiceovers: loadMediaRoute,
@@ -45,9 +50,9 @@ export const adminRouteModules = {
   queue: loadQueueRoute,
   reports: loadReportsRoute,
   guide: loadGuideRoute,
-  whatsNew: () => import("./WhatsNewRoute"),
+  whatsNew: page(() => import("./WhatsNewRoute")),
   resources: loadResourcesRoute,
-  liveProduction: () => liveProductionEnabled() ? import("./LiveProductionRoute") : loadNotFoundRoute(),
+  liveProduction: page(async () => liveProductionEnabled() ? await import("./LiveProductionRoute") : await loadNotFoundRoute()),
   staff: loadStaffRoute,
 };
 

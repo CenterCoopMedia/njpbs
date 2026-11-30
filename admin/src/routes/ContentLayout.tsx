@@ -1,12 +1,5 @@
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazyPage } from "../components/PageFileRecovery";
 import {
   useBeforeUnload,
   useBlocker,
@@ -40,7 +33,7 @@ import {
   type EditorSurface,
 } from "../lib/routes";
 
-const ContentTab = lazy(async () => ({
+const ContentTab = lazyPage(async () => ({
   default: (await import("../components/ContentTab")).ContentTab,
 }));
 

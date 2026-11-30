@@ -1,4 +1,5 @@
 import { liveProductionEnabled } from "../lib/live-production-access";
+import { loadPageFile, reloadOncePerBuild } from "../lib/page-file-load";
 import { BoardwalkUsageAnalytics } from "../components/BoardwalkUsageAnalytics";
 import { useToolbarNavigation } from "../components/ui/useToolbarNavigation";
 import { hasCapability } from "../../../packages/content-core/src/rbac";
@@ -281,7 +282,9 @@ function ShellLayoutContents() {
   const editorView = useEditorWorkspaceView()!;
   useToolbarNavigation(editorView.editingTarget);
   useEffect(() => {
-    void import("../cms-workspace.css");
+    // This runs as the shell mounts, before any work can be open, so a stylesheet removed by a
+    // release takes the same once-per-build reload.
+    loadPageFile(() => import("../cms-workspace.css")).catch(error => reloadOncePerBuild(error));
   }, []);
   const { principal, user, userDoc, signOut, getIdToken, navigationShares: injectedShares } = useShell();
   const { shares } = useNavigationShares(injectedShares, Boolean(getIdToken), readNavigationPreferences(userDoc)?.shared);

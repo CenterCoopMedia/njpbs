@@ -1,4 +1,5 @@
 import { HomeBandBackgroundField } from "./HomeBandBackgroundField";
+import { lazyPage } from "./PageFileRecovery";
 import { ComponentPhonePreview } from "./ComponentPhonePreview";
 import { BlockPreview } from "./BlockPreview";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
@@ -13,7 +14,7 @@ import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { outlineSummary, outlineTypeLabel } from "../lib/content-outline";
 import { dataHubFigureSection, type DataHubSectionData } from "../../../packages/content-core/src/data-hub-composition";
 import type { DataHubFigure } from "../../../packages/content-core/src/data-hub-reporting";
-import { lazy, memo, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, Suspense, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { BlockSettings, CustomHtmlEditing, InlineBlockSurface, isInlineBlockType } from "./InlineBlockSurface";
 import { HOME_COMPOSITION_REGIONS } from "../../../packages/content-core/src/home-composition-contract";
 import { LIVE_BLOG_SIDEBAR } from "../../../packages/content-core/src/live-blog-layout";
@@ -33,7 +34,7 @@ import { deferEditor } from "./DeferredEditor";
 
 export type BlockReportingSelectionHandler = (selection: { target: HTMLElement; figure: DataHubFigure | "featured" } | null) => void;
 
-const DataHubSectionFields = lazy(() => import("./DataHubSectionFields").then(module => ({ default: module.DataHubSectionFields })));
+const DataHubSectionFields = lazyPage(() => import("./DataHubSectionFields").then(module => ({ default: module.DataHubSectionFields })));
 
 export function blockCardDomId(id: string): string {
   return `block-card-${id}`;
