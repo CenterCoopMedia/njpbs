@@ -193,6 +193,17 @@ describe("Home hero editor", () => {
     expect(resolveHomeHero({ mode: "manual", items: [item] }, [show])[0].actionLabel).toBe("Watch");
   });
 
+  it("shows a failed catalog read and Refresh for a pasted Post path", async () => {
+    const failing = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(published);
+    render(<HomeHeroEditor value={{ mode: "manual", presentation: "editorial", items: [{ itemId: "pasted", title: "Pasted", summary: "", href: "/posts/older-show/" }] }}
+      onChange={() => undefined} loadSources={failing} />);
+    const shown = () => screen.queryAllByRole("button", { name: "Refresh published stories" }).filter(button => !button.closest("details:not([open])"));
+    await waitFor(() => expect(shown()).toHaveLength(1));
+    await waitFor(() => expect(shown()[0].parentElement).toHaveTextContent("The published story catalog could not be loaded."));
+    fireEvent.click(shown()[0]);
+    await waitFor(() => expect(failing).toHaveBeenCalledTimes(2));
+  });
+
   it("updates the default button guidance when a PBS URL is pasted without binding a provider", () => {
     const changed = vi.fn();
     function ManualHarness() {

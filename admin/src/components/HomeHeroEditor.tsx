@@ -113,8 +113,8 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
   const hasBoundItems = items.some(item => Boolean(item.sourceId));
   // A pasted site path can name a Post whose kind sets the default button text.
   // Accepted limitation (coordinator ruling, Nov. 30, 2026): a pasted path to a Post
-  // outside the bounded preview catalog, or a failed read, shows the read default in
-  // this placeholder only. The public hero resolves every admitted Post.
+  // outside the bounded preview catalog shows the read default in this placeholder
+  // only. The public hero resolves every admitted Post.
   const needsCatalog = hasBoundItems || items.some(item => item.href.trim().startsWith("/"));
   useEffect(() => {
     if (needsCatalog) void loadCatalog();
@@ -322,7 +322,7 @@ export function HomeHeroEditor({ value, onChange, onDraftError, error, selection
         {activeItem ? <HeroSlidePreview item={activeItem} loadMedia={media.loadMedia} catalog={catalog} loaded={loaded} unverified={unverifiedIds.includes(activeItem.sourceId ?? "")} /> : null}
       </div>
     </> : null}
-    {hasBoundItems ? <><Button disabled={loading} onClick={() => void loadCatalog()}>Refresh published stories</Button>{catalogError ? <p role="alert">{catalogError}</p> : null}</> : null}
+    {needsCatalog ? <><Button disabled={loading} onClick={() => void loadCatalog()}>Refresh published stories</Button>{catalogError ? <p role="alert">{catalogError}</p> : null}</> : null}
     {notice ? <p role="status">{notice}</p> : null}
     {validation ? <p role="alert">{validation}</p> : null}
   </fieldset>;
