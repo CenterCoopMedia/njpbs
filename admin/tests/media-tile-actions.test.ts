@@ -109,6 +109,17 @@ describe("media tile actions", () => {
     expect(lockedMenuActions(mediaTileActions(image({ quickLook: true, openFullSize: true })), true).map((action) => action.id)).toEqual(["open"]);
   });
 
+  it("Download follows the open actions, with the web copy beside the original where one exists", () => {
+    expect(labels(image({ openFullSize: true, download: { webCopy: false } }))).toEqual([
+      "Open details", "Open full size", "Download", "Select", "Copy link", "Delete from library",
+    ]);
+    expect(visible(video({ download: { webCopy: true } })).slice(1, 3)).toMatchObject([
+      { id: "download", label: "Download original", group: "open" }, { id: "download-web", label: "Download web copy", group: "open" },
+    ]);
+    expect(mediaTileActions(image()).map((action) => action.id)).not.toContain("download");
+    expect(lockedMenuActions(mediaTileActions(image({ download: { webCopy: true } })), true).map((action) => action.id)).toEqual(["open"]);
+  });
+
   it("the images selection offers Edit tags only when the role can edit", () => {
     const shown = (canEdit: boolean) => mediaSelectionActions({ surface: "images", count: 4, canEdit })
       .filter((action) => !action.hidden).map((action) => action.label);

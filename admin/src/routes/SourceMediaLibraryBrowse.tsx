@@ -18,6 +18,8 @@ interface SourceMediaLibraryBrowseProps {
   searchAll?: ReactNode;
   searchError: string;
   linkError: string;
+  /** A list item's Download that failed, with the reason. */
+  downloadFailed: { name: string; message: string } | null;
   deletedName: string;
   originals: ComponentProps<typeof VideoOriginalNotices>;
   related: ReactNode;
@@ -53,6 +55,7 @@ export function SourceMediaLibraryBrowse({
   searchAll,
   searchError,
   linkError,
+  downloadFailed,
   deletedName,
   originals,
   related,
@@ -86,6 +89,7 @@ export function SourceMediaLibraryBrowse({
         {searchError ? <p role="alert">{searchError}</p> : null}
         <VideoOriginalNotices {...originals} />
         {linkError ? <InlineMessage tone="warning" title="Media link">{linkError}</InlineMessage> : null}
+        {downloadFailed ? <InlineMessage tone="error" title={`${downloadFailed.name} could not be downloaded`}>{downloadFailed.message}</InlineMessage> : null}
         {related}
         {deletedName ? <InlineMessage tone="success" title="Video deleted from library">{deletedName} was moved to the video recycle bin.</InlineMessage> : null}
         {bulkNotice}

@@ -1,4 +1,5 @@
 import { originalStatusLabel } from "../../lib/video-original";
+import { mediaTileDownload } from "../../lib/media-download";
 import { useId, type HTMLAttributes, type ReactNode } from "react";
 import type { MediaAssetSummary } from "../../lib/functions";
 import type { MediaCardField, VideoMediaCardField } from "../../lib/media-display";
@@ -33,6 +34,8 @@ interface MediaTileCommonProps extends Omit<HTMLAttributes<HTMLDivElement>, "chi
   quickLook?: boolean;
   showUploaderFilter?: boolean;
   openFullSize?: boolean;
+  /** The host handles Download and Download web copy. */
+  download?: boolean;
   onSelectChange: (checked: boolean, modifiers: { shiftKey: boolean }) => void;
   onAction: (id: MediaTileActionId) => void;
   /** The current multi-selection's actions for this selected card's visible More button. */
@@ -137,6 +140,7 @@ export function MediaTile(props: MediaTileProps) {
     quickLook = false,
     showUploaderFilter = true,
     openFullSize = false,
+    download = false,
     selectionMenu,
     opened = false,
     selected,
@@ -156,6 +160,7 @@ export function MediaTile(props: MediaTileProps) {
     canDelete,
     quickLook,
     openFullSize,
+    download: download ? mediaTileDownload(props) : undefined,
     copyFileAddress: props.surface === "images" && props.asset.kind === "image" && Boolean(props.asset.url),
     uploader: surface === "video" && showUploaderFilter ? props.asset.uploadedBy : undefined,
   });

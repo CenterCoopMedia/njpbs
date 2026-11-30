@@ -960,7 +960,7 @@ describe("private video library", () => {
     fireEvent.click(download);
     fireEvent.click(screen.getByRole("menuitem", { name: /^Original/ }));
     expect(confirm).toHaveBeenCalledWith(
-      "This video requires an on-screen credit. Check the Credit field for details.\n\nContinue with the download?",
+      "This video requires an on-screen credit: On-screen credit: NJ PBS archive\n\nContinue with the download?",
     );
     expect(vi.mocked(createSourceMediaRead).mock.calls.some(([, , , action]) => action === "download")).toBe(false);
 
@@ -2736,12 +2736,42 @@ describe("video library grid", () => {
     fireEvent.keyDown(withUid, { key: "F10", shiftKey: true });
     const menu = screen.getByRole("menu", { name: "News update" });
     expect(within(menu).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-      "Open and play", "Quick Look", "Select", "Show videos uploaded by Alex Rivera",
+      "Open and play", "Quick Look", "Download", "Select", "Show videos uploaded by Alex Rivera",
     ]);
     expect(requestCounts()).toEqual(calls);
     fireEvent.click(within(menu).getByRole("menuitem", { name: "Show videos uploaded by Alex Rivera" }));
     await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "", limit: 24, createdBy: "alex" , posters: true }));
     expect(vi.mocked(listSourceMedia).mock.calls.length).toBe(calls.list + 1);
+  });
+
+  it("Download in a video's menu asks about the credit, then saves the file the item view saves", async () => {
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [
+      { ...asset, credit: "County pool camera", viewingCopy: { state: "ready", sizeBytes: 1024 } },
+    ], nextCursor: null, hasMore: false, total: 1 });
+    const saved: string[][] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { saved.push([this.href, this.download]); });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    renderLibrary();
+    const open = await screen.findByRole("button", { name: card("News update") });
+    const choose = (label: string) => {
+      fireEvent.keyDown(open, { key: "F10", shiftKey: true });
+      fireEvent.click(within(screen.getByRole("menu", { name: "News update" })).getByRole("menuitem", { name: label }));
+    };
+
+    choose("Download original");
+    const downloadReads = () => vi.mocked(createSourceMediaRead).mock.calls.filter(call => call[3].startsWith("download"));
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    // The list has no Credit field, so the prompt states the credit itself.
+    expect(confirm.mock.calls[0][0]).toContain("County pool camera");
+    expect(downloadReads()).toEqual([]);
+
+    choose("Download web copy");
+    await waitFor(() => expect(saved).toEqual([["https://media.example.test/download_web", "news.mp4"]]));
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(downloadReads()).toEqual([["staff-token", source.id, "video-1", "download_web"]]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    click.mockRestore();
+    confirm.mockRestore();
   });
 
   it("a hover card shows duration, rights, preview state, uploader and tags from the page", async () => {
@@ -2910,7 +2940,7 @@ describe("video library list", () => {
     fireEvent.keyDown(within(first).getByRole("button", { name: card("News update") }), { key: "F10", shiftKey: true });
     const menu = screen.getByRole("menu", { name: "News update" });
     expect(within(menu).getAllByRole("menuitem").map(item => item.textContent)).toEqual([
-      "Open and play", "Quick Look", "Deselect", "Show videos uploaded by Alex Rivera",
+      "Open and play", "Quick Look", "Download original", "Download web copy", "Deselect", "Show videos uploaded by Alex Rivera",
     ]);
     fireEvent.keyDown(menu, { key: "Escape" });
     expect(requestCounts()).toEqual(calls);
