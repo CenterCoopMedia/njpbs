@@ -72,6 +72,8 @@ describe("Posts browsing in Boardwalk", () => {
     expect(archive.getByRole("combobox", { name: "Post columns" })).toHaveValue("1");
     fireEvent.click(archive.getByRole("button", { name: "Add Browse posts" }));
     fireEvent.click(archive.getByRole("button", { name: "Move up, Browse posts" }));
+    fireEvent.click(archive.getByRole("button", { name: "Add Browse by byline" }));
+    fireEvent.click(archive.getByRole("button", { name: "Remove section, Browse by byline" }));
     fireEvent.change(archive.getByRole("combobox", { name: "Post columns" }), { target: { value: "2" } });
     open("Schools · 1 subject");
     fireEvent.change(await screen.findByRole("textbox", { name: "Group name" }), { target: { value: "Education" } });
