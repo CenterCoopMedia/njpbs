@@ -8,8 +8,8 @@ import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
  * When a live Function that the source no longer exports is in the project, Firebase
  * asks before it deletes it and, without a terminal, stops before any change. The
  * release then names each export: Firebase considers only those, deploys every one
- * of them, and leaves the other live Functions in place. Retirement stays with the
- * receipt-scoped path (docs/cms/functions-deploy.md).
+ * of them, and leaves the other live Functions in place. The functions-retirement step
+ * of deploy-cms.mjs deletes those afterwards.
  * No call uses --force: it would delete live indexes and Functions that the source does not name.
  *
  * `deploy(args)` runs one `npx --no-install <args>` and returns { ok, log, error }.

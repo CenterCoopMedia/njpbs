@@ -2,13 +2,13 @@
 // Deploys the CMS of the checked-out commit: node scripts/deploy-cms.mjs <development|production> [step ...]
 // Every step runs, also after a failed one. The run ends with the list of failed steps.
 import { spawn } from "node:child_process";
-import { chownSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chownSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deployFirebase } from "./lib/cms-firebase-deploy.mjs";
-import { after, blockedBy } from "./lib/cms-deploy-order.mjs";
+import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
 
@@ -225,6 +225,33 @@ const steps = {
     if (dev) return console.log("The dev Admin stays behind Access");
     await node(["scripts/configure-admin-public-shell.mjs"], { env: { CLOUDFLARE_API_TOKEN: env.CMS_ADMIN_ACCESS_API_TOKEN } });
   },
+  // A Function that left the source stays live after the deploy, and the drift check after the release fails on it.
+  // This runs after the new CMS API and Admin are live, so no caller of this commit's predecessor loses a handler.
+  // functions-retirement.mjs plans and deletes the Functions that this deploy made at a commit that exported them
+  // and that this commit no longer exports; it leaves every Function it cannot prove it owns.
+  async "functions-retirement"() {
+    const { GoogleAuth } = require("google-auth-library");
+    const { registryExports } = await import("./lib/release-drift.mjs");
+    const { applyFunctionRetirements, planFunctionRetirements, stampedPriorNames } = await import("./lib/functions-retirement.mjs");
+    const { retirementProvider } = await import("./retire-cms-functions.mjs");
+    const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
+    const scope = { projectId: project, region: "us-central1", codebase: JSON.parse(readFileSync(target.firebaseConfig, "utf8")).functions.codebase };
+    const provider = retirementProvider(scope, async () => ({ access_token: (await client.getAccessToken()).token }));
+    const exportsAt = commit => run("git", ["show", `${commit}:config/release-surfaces.json`], { capture: true })
+      .then(text => registryExports(JSON.parse(text)), () => null);
+    const functions = await provider.listFunctions();
+    // The attempt that made the plan: this workflow run, or this commit and run 0 outside GitHub.
+    const context = { scope, targetNames: Object.keys(await functionSource()), sourceSha: sha, trustedWorkflowSha: env.GITHUB_SHA || sha,
+      runId: env.GITHUB_RUN_ID || "0", runAttempt: env.GITHUB_RUN_ATTEMPT || 1 };
+    const plan = planFunctionRetirements({ ...context, priorNames: await stampedPriorNames(functions, exportsAt, scope), functions, jobs: await provider.listSchedules() });
+    const names = plan.entries.map(entry => entry.name);
+    console.log(`Retiring Functions: ${names.join(", ") || "none"}`);
+    // The plan is this run's only record; no receipt can change under it.
+    await applyFunctionRetirements(plan, context, { ...provider, assertAttempt: async () => {} });
+    const line = `Removed Functions: ${names.join(", ") || "none"}`;
+    console.log(line);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
+  },
   async smoke() {
     const faults = [];
     for (const args of [["scripts/smoke-cms-functions.mjs", "--live-only", "--index", "functions/index.js"], ["scripts/smoke-signed-in-preview.mjs", environment, "--wait"]]) {
@@ -288,6 +315,8 @@ for (const name of Object.keys(steps).filter(step => !only.length || only.includ
   const blocked = blockedBy(name, report.filter(row => row.error).map(row => row.name), dev);
   try {
     if (blocked.length) throw new Error(`Not run: ${blocked.join(", ")} failed`);
+    const missing = missingInRun(name, report.filter(row => !row.error).map(row => row.name));
+    if (missing.length) throw new Error(`Not run: ${missing.join(", ")} did not succeed in this run`);
     // Each step ends in the same state when it runs again, so a lost connection repeats it. The smoke reports what it meets.
     if (name === "smoke") await steps[name]();
     else await repeatNetworkFault(name, () => { tail = log = ""; return steps[name](); }, { text: error => `${tail}\n${faultText(error)}` });

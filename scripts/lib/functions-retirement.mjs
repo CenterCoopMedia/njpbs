@@ -121,6 +121,30 @@ function refuseGroupReach(regional, names) {
   for (const live of regional) if (names.some(name => live.startsWith(`${name}-`))) refuse("delete_reaches_unplanned_function");
 }
 
+// The predecessor exports of a deploy without a component receipt (scripts/deploy-cms.mjs): each live Function in the
+// scope's region names the Functions commit that deployed it in CMS_ADMIN_BUILD_REVISION, and that commit's exports
+// (exportsAt(sha) -> Set|null) say whether it was an export there. A rerun after a stopped retirement finds the same
+// names. A stamp whose exports cannot be read refuses: the Function would otherwise stay live unnoticed. Only this
+// codebase's Firebase-deployed Functions count, the ones inventoryRows can select.
+// The stamp, not a component receipt, is this path's predecessor: deploy-cms.mjs writes no receipt (coordinator
+// ruling, Nov. 30, 2026, #754).
+export async function stampedPriorNames(functions, exportsAt, rawScope) {
+  const scope = requireRetirementScope(rawScope), prefix = `projects/${scope.projectId}/locations/${scope.region}/functions/`;
+  const prior = new Set(), exportsBy = new Map(), unread = [];
+  for (const fn of functions) {
+    const stamp = fn?.serviceConfig?.environmentVariables?.CMS_ADMIN_BUILD_REVISION;
+    if (!fn?.name?.startsWith(prefix) || typeof stamp !== "string" || !/^[0-9a-f]{40}$/.test(stamp)
+      || (fn.labels?.["firebase-functions-codebase"] ?? "default") !== scope.codebase
+      || !String(fn.labels?.["deployment-tool"] ?? "").startsWith("cli-firebase")) continue;
+    if (!exportsBy.has(stamp)) exportsBy.set(stamp, await exportsAt(stamp));
+    const name = fn.name.slice(prefix.length), exports = exportsBy.get(stamp);
+    if (!exports) unread.push(name);
+    else if (exports.has(name)) prior.add(name);
+  }
+  if (unread.length) refuse(`predecessor_unread: ${unread.sort().join(", ")}`);
+  return [...prior].sort();
+}
+
 export function planFunctionRetirements({ scope: rawScope, targetNames, priorNames = [], functions, jobs = [], pendingPlan = null, ...attempt }) {
   const scope = requireRetirementScope(rawScope), targets = names(targetNames), origin = attemptIdentity(attempt);
   if (pendingPlan) validateRetirementPlan(pendingPlan, { ...pendingPlan, scope });
@@ -199,13 +223,9 @@ export async function applyFunctionRetirements(plan, context, io, selectedNames)
     await io.assertAttempt();
     const fn = (await census()).get(entry.name);
     await readJob(entry);
-    if (fn) {
-      if (fn.platform !== entry.platform || functionIdentity(fn) !== entry.fingerprint) refuse("function_identity_changed");
-      await io.assertAttempt();
-      // A lost response is settled only by actual absence of this exact target.
-      try { await io.deleteFunction(entry.name, plan.scope); } catch { /* readback below owns settlement */ }
-      if ((await census()).has(entry.name)) refuse("function_absence_unverified");
-    }
+    if (fn && (fn.platform !== entry.platform || functionIdentity(fn) !== entry.fingerprint)) refuse("function_identity_changed");
+    // The Scheduler job goes before its Function: a run that stops in between leaves the Function live, so a deploy
+    // without a receipt (stampedPriorNames) finds both again.
     if (await readJob(entry)) {
       await io.assertAttempt();
       // Re-read ownership immediately before deleting the retained schedule.
@@ -214,6 +234,12 @@ export async function applyFunctionRetirements(plan, context, io, selectedNames)
         try { await io.deleteSchedule(entry.scheduler.name, plan.scope); } catch { /* absence must still be proved */ }
       }
       if (await readJob(entry)) refuse("scheduler_absence_unverified");
+    }
+    if (fn) {
+      await io.assertAttempt();
+      // A lost response is settled only by actual absence of this exact target.
+      try { await io.deleteFunction(entry.name, plan.scope); } catch { /* readback below owns settlement */ }
+      if ((await census()).has(entry.name)) refuse("function_absence_unverified");
     }
   }
   const remaining = await census();

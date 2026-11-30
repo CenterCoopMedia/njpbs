@@ -4,9 +4,20 @@
 export const after = { render: ["install"], "functions-build": ["install", "render"], seed: ["install"], firebase: ["install", "functions-build", "seed"],
   "event-grants": ["firebase"], "cms-api": ["render", "install", "firebase"], renderer: ["install", "render", "firebase"],
   studio: ["install", "firebase"], "admin-build": ["install", "render"], "admin-deploy": ["admin-build", "firebase", "cms-api"], "admin-shell": ["install", "admin-deploy"],
+  "functions-retirement": ["firebase", "cms-api", "admin-deploy"],
   smoke: ["firebase", "cms-api", "renderer", "admin-deploy", "seed"] };
 
 /** The failed steps that stop `name` from running. The smoke always runs: it reports what it meets. */
 export function blockedBy(name, failed, dev) {
   return dev || name === "smoke" ? [] : (after[name] ?? []).filter(step => failed.includes(step));
+}
+
+// A step that deletes runs only after these steps succeeded in the same run, also on development and when selected alone:
+// otherwise its targets (a fresh clone lacks the generated cloud wake exports) or the live Functions may not be this
+// commit's, or the previous CMS API or Admin (admin-deploy alone uploads an older build) still calls a handler it deletes.
+const needsInRun = { "functions-retirement": ["functions-build", "firebase", "cms-api", "admin-build", "admin-deploy"] };
+
+/** The steps that had to succeed earlier in this run for `name`, and did not. `done` names this run's successful steps. */
+export function missingInRun(name, done) {
+  return (needsInRun[name] ?? []).filter(step => !done.includes(step));
 }
