@@ -191,13 +191,9 @@ describe("deploy credential environments", () => {
     expect(job.steps[check].env.CMS_PREVIEW_SMOKE_CREDENTIAL).toBe("${{ secrets.CMS_PREVIEW_SMOKE_CREDENTIAL }}");
   });
 
-  it("places schedule App jobs in their dedicated main-only environment", () => {
-    for (const id of ["bake", "deferred-merge"]) expect(workflow("schedule-bake").jobs[id].environment).toBe("schedule-bake");
-  });
-
   it("defines only the approved environments and exact deployment branches", () => {
     expect(Object.fromEntries(Object.entries(environmentPolicy()).map(([name, policy]) => [name, policy.branches]))).toEqual({
-      production: ["main"], "schedule-bake": ["main"], "publisher-image": ["main"], development: ["main"],
+      production: ["main"], "publisher-image": ["main"], development: ["main"],
     });
     expect(environmentPolicy()["publisher-image"].secrets).toEqual(["CLOUDFLARE_PUBLISHER_IMAGE_TOKEN"]);
     assertConfiguredAdmission(workflow("publisher-image").jobs.image, "publisher-image");
@@ -230,10 +226,6 @@ describe("deploy credential environments", () => {
           for (const secret of secretNames([definition.env, job], environment)) {
             // GITHUB_TOKEN is created by GitHub for each job; it is not migrated.
             if (secret === "GITHUB_TOKEN") continue;
-            if (secret === "SCHEDULE_BAKE_APP_PRIVATE_KEY") {
-              expect(["schedule-bake.yml/bake", "schedule-bake.yml/deferred-merge"]).toContain(context);
-              expect(environment, context).toBe("schedule-bake");
-            }
             // The promote App key shares the production and development environments
             // with deploy jobs; only the two promotion jobs may read it.
             if (secret === "CCM_PROMOTE_APP_PRIVATE_KEY") {

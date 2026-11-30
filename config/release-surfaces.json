@@ -20,8 +20,7 @@
     ".github/workflows/recovered-service-source.yml",
     ".github/workflows/release-drift.yml",
     ".github/workflows/recovered-services-deploy.yml.disabled",
-    ".github/workflows/report-relay-check.yml",
-    ".github/workflows/schedule-bake.yml"
+    ".github/workflows/report-relay-check.yml"
   ],
   "wrangler": [
     "admin/wrangler.dev.jsonc",
@@ -1243,7 +1242,6 @@
     {"id":"workflow-cms-deploy-script","kind":"deploy","sources":[".github/workflows/cms-deploy.yml","scripts/deploy-cms.mjs"],"states":["refused","running","all_steps_done","steps_failed"]},
     {"id":"workflow-dev-publish","kind":"deploy","sources":[".github/workflows/cms-dev-publish.yml"],"states":["enabled_preparing","frozen_built","uploading","uncertain","reconciling","settled"]},
     {"id":"workflow-ci","kind":"deploy","sources":[".github/workflows/ci.yml"],"states":["policy","consumers","fallback_all","reused","success","failure","metadata_only"]},
-    {"id":"workflow-schedule","kind":"deploy","sources":[".github/scripts/merge-schedule-pr.sh",".github/workflows/schedule-bake.yml"],"states":["unchanged","pr_open","ci_pending","admitted","behind","merged","failed_or_deferred"]},
     {"id":"cms-content-ops","kind":"app","sources":["cms-api/src/content-ops-route.ts","cms-api/src/content-ops.ts"],"states":["validated","dry_run","lease_held","media_copied","saved","confirmed","committed_unconfirmed","refused_or_lost"]},
     {"id":"install-dev-history","kind":"deploy","sources":["scripts/lib/dev-publication-history.cjs"],"states":["reserved","ready","retired","superseded","committed_verified"]},
     {"id":"cms-renderer-rollout","kind":"deploy","sources":["scripts/lib/cms-component-receipt.mjs"],"states":["pending","progressing","completed_unconverged","confirmed","reverted","replaced","unavailable"]},
