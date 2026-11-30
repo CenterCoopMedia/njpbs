@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   LAUNCH_OPTIONS,
   openAuthenticatedCmsBrowser,
+  parseAppCheckDebugToken,
   parseBrowserCredential,
   readBrowserCredential,
   serveDebugBrowser,
@@ -19,6 +20,7 @@ const credential = {
   email: "dev@example.org",
   password: "private-fixture-password",
 };
+const appCheckDebugToken = "8c0f5a1e-2b3d-4c5e-9f60-1a2b3c4d5e6f";
 
 function fakeBrowser() {
   const browser = new EventEmitter();
@@ -35,7 +37,7 @@ function fakeBrowser() {
     evaluate: vi.fn(() => "a".repeat(40)),
   };
   page.locator = vi.fn((selector) => selector === "body" ? { ariaSnapshot } : page);
-  const context = { newPage: vi.fn(async () => page) };
+  const context = { newPage: vi.fn(async () => page), addInitScript: vi.fn(async () => {}) };
   browser.newContext = vi.fn(async () => context);
   browser.close = vi.fn(async () => browser.emit("disconnected"));
   browser.version = () => "156.0.8078.73";
@@ -177,6 +179,71 @@ describe("CMS debug browser", () => {
     await session.browser.close();
   });
 
+  it("accepts only a version 4 UUID as the App Check debug token", () => {
+    expect(parseAppCheckDebugToken(`${appCheckDebugToken}\n`)).toBe(appCheckDebugToken);
+    for (const input of ["", "not-a-token", `${appCheckDebugToken}x`, "8c0f5a1e-2b3d-1c5e-9f60-1a2b3c4d5e6f", undefined]) {
+      expect(() => parseAppCheckDebugToken(input)).toThrow("invalid_app_check_debug_token");
+    }
+  });
+
+  it("gives the App Check debug token to the Boardwalk origin only, before the first page", async () => {
+    const fake = fakeBrowser();
+    const session = await openAuthenticatedCmsBrowser({ ...fake, credential, appCheckDebugToken });
+    expect(session.appCheck).toBe("debug_token");
+    expect(fake.context.addInitScript.mock.invocationCallOrder[0])
+      .toBeLessThan(fake.context.newPage.mock.invocationCallOrder[0]);
+    const [script, argument] = fake.context.addInitScript.mock.calls[0];
+    const methods = ["debug", "info", "log", "warn", "error"];
+    const originals = Object.fromEntries(methods.map((method) => [method, console[method]]));
+    try {
+      for (const [origin, expected] of [["https://example.org", undefined], ["https://admin.njpbs.org", appCheckDebugToken]]) {
+        delete globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN;
+        vi.stubGlobal("location", { origin });
+        script(argument);
+        expect(globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN).toBe(expected);
+      }
+      // The Firebase SDK logs "App Check debug token: <token>. ..." when App Check starts.
+      const logged = [];
+      const inner = Object.fromEntries(methods.map((method) => [method, (...args) => logged.push([method, ...args])]));
+      Object.assign(console, inner);
+      script(argument);
+      for (const method of methods) {
+        console[method](`App Check debug token: ${appCheckDebugToken}. You will need to add it.`);
+        console[method]("ordinary message", { detail: 1 });
+      }
+      expect(logged).toEqual(methods.map((method) => [method, "ordinary message", { detail: 1 }]));
+    } finally {
+      vi.unstubAllGlobals();
+      delete globalThis.FIREBASE_APPCHECK_DEBUG_TOKEN;
+      Object.assign(console, originals);
+    }
+    await session.browser.close();
+  });
+
+  it("adds no init script without an App Check debug token", async () => {
+    const fake = fakeBrowser();
+    const session = await openAuthenticatedCmsBrowser({ ...fake, credential });
+    expect(session.appCheck).toBe("browser");
+    expect(fake.context.addInitScript).not.toHaveBeenCalled();
+    await session.browser.close();
+  });
+
+  it("asks MCP to redact the App Check debug token and never reports it", async () => {
+    const fake = fakeBrowser();
+    const signals = new EventEmitter();
+    const connection = { connect: vi.fn(async () => {}), close: vi.fn(async () => {}) };
+    const createConnection = vi.fn(async () => connection);
+    const reports = [];
+    await serveDebugBrowser({
+      ...fake, credential, appCheckDebugToken, signals, input: new EventEmitter(), createConnection,
+      createTransport: () => ({}),
+      onReady: (report) => { reports.push(report); signals.emit("SIGTERM"); },
+    });
+    expect(createConnection.mock.calls[0][0].secrets).toEqual({ APP_CHECK_DEBUG_TOKEN: appCheckDebugToken });
+    expect(reports).toMatchObject([{ ready: true, appCheck: "debug_token" }]);
+    expect(JSON.stringify(reports)).not.toContain(appCheckDebugToken);
+  });
+
   it("serves the authenticated context only over stdio and closes on signal", async () => {
     const fake = fakeBrowser();
     const signals = new EventEmitter();
@@ -223,6 +290,7 @@ describe("CMS debug browser", () => {
         ready: true,
         loadedBuild: "a".repeat(40),
         signIn: true,
+        appCheck: "browser",
         transport: "stdio",
       },
     ]);
@@ -392,6 +460,44 @@ printf 'separate streams\\n'
         expect(refused.status).not.toBe(0);
         expect(refused.stdout).toBe("");
         expect(await readFile(calls, "utf8")).toBe("read");
+      }
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+
+  it("sends the App Check debug token on its own pipe when its entry is configured", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "cms-browser-appcheck-"));
+    try {
+      await writeFile(join(directory, "pass"), `#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == show && "$2" == -- ]]
+case "$3" in
+  example/service/credential) printf '%s' '{"email":"editor@example.org","password":"synthetic-test-password"}' ;;
+  example/service/appcheck) printf '%s\\n' '${appCheckDebugToken}' ;;
+  *) exit 8 ;;
+esac
+`, { mode: 0o755 });
+      await writeFile(join(directory, "node"), `#!/usr/bin/env bash
+set -euo pipefail
+[[ "$(cat <&3)" == '{"email":"editor@example.org","password":"synthetic-test-password"}' ]]
+if [[ -n "\${CMS_DEBUG_BROWSER_APPCHECK_REF:-}" ]]; then
+  [[ "$(cat <&4)" == '${appCheckDebugToken}' ]]
+  printf 'token pipe\\n'
+else
+  [[ ! -e /dev/fd/4 ]]
+  printf 'no token pipe\\n'
+fi
+`, { mode: 0o755 });
+      const run = extra => spawnSync("bash", ["scripts/cms-debug-browser.sh"], {
+        cwd: fileURLToPath(new URL("../../", import.meta.url)), input: "", encoding: "utf8",
+        env: { PATH: `${directory}:/usr/bin:/bin`, CMS_DEBUG_BROWSER_CREDENTIAL_REF: "example/service/credential", ...extra },
+      });
+      const withToken = run({ CMS_DEBUG_BROWSER_APPCHECK_REF: "example/service/appcheck" });
+      expect(withToken.status, withToken.stderr).toBe(0);
+      expect(withToken.stdout).toBe("token pipe\n");
+      for (const extra of [{}, { CMS_DEBUG_BROWSER_APPCHECK_REF: "" }, { CMS_DEBUG_BROWSER_APPCHECK_REF: "REPLACE_ME" }]) {
+        const without = run(extra);
+        expect(without.status, without.stderr).toBe(0);
+        expect(without.stdout).toBe("no token pipe\n");
       }
     } finally { await rm(directory, { recursive: true, force: true }); }
   });

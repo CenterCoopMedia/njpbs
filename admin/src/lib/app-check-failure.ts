@@ -1,18 +1,20 @@
 // A refused App Check token (401 or 403), a reCAPTCHA error, or a check that never finishes loading
-// almost always means the browser kept reCAPTCHA from running: strict tracking protection, an ad or
-// privacy blocker, or a network filter. Staff can fix that themselves, so say how. Other statuses
-// are a service problem, and a network failure keeps its own message.
+// means App Check refused this browser. For staff the usual cause is strict tracking protection,
+// an ad or privacy blocker, or a network filter that keeps reCAPTCHA from running, so say how to
+// fix that. reCAPTCHA also refuses automated browsers; the message names App Check so an agent can
+// tell this refusal from other failures. Other statuses are a service problem, and a network
+// failure keeps its own message.
 export const BLOCKED_SECURITY_CHECK_MESSAGE =
-  "Your browser blocked Boardwalk's security check. Allow it for admin.njpbs.org in your browser's " +
-  "tracking protection or ad blocker, then reload Boardwalk.";
+  "Boardwalk's security check (App Check) refused this browser. If tracking protection or an ad " +
+  "blocker is on for admin.njpbs.org, allow the check there, then reload Boardwalk.";
 export const UNAVAILABLE_SECURITY_CHECK_MESSAGE =
-  "Boardwalk's security check is not responding. Try again in a few minutes.";
+  "Boardwalk's security check (App Check) is not responding. Try again in a few minutes.";
 
 // The reCAPTCHA script can be blocked without any error: the token request then never settles.
 // A stalled service looks the same from here, so the message covers both.
 export const SECURITY_CHECK_TIMEOUT_MS = 20_000;
 export const STALLED_SECURITY_CHECK_MESSAGE =
-  "Boardwalk's security check did not finish. If your browser's tracking protection or ad blocker " +
+  "Boardwalk's security check (App Check) did not finish. If your browser's tracking protection or ad blocker " +
   "is on for admin.njpbs.org, allow the check there and reload Boardwalk. Otherwise try again in a few minutes.";
 
 export function appCheckFailure(error: unknown): unknown {
