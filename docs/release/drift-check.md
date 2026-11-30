@@ -24,7 +24,9 @@ Each check names the failure it stops.
    Functions commit exports. Firebase asks before it deletes one, and the
    non-interactive deploy stops (production run 1, Nov. 25, 2026). Names each
    Function. A Function with its own registry row (`live`, provider `function`)
-   is not a leftover.
+   is not a leftover. The deploy's `functions-removal` step deletes the same
+   list once the new Functions are live ([CMS deploy](../cms/deploy.md)), so a
+   release that removes an export leaves no leftover.
 2. Smoke fixture: the record in `CMS_PREVIEW_SMOKE_TARGET` is missing or not a
    draft. The preview smoke then waits for a control that never comes (run 2,
    31 minutes). Prints the state, not the record ID.

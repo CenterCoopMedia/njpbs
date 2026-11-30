@@ -14,6 +14,7 @@ failed steps and the provider's error, and exits 1 when the list is not empty.
 | functions-build | Builds the Functions contracts and writes the runtime parameters |
 | seed | Adds missing page images, media categories and desks |
 | firebase | Rules, indexes and Functions in one `firebase deploy`. Unchanged Functions are skipped. A repeat after the provider's per-minute limit or a lost connection deploys only what is left |
+| functions-removal | Deletes the live Functions that neither this commit nor the live Functions commit exports, the drift check's leftovers (check 1 in [the drift check](../release/drift-check.md)), with their Scheduler jobs. Runs only when the live Functions carry this commit's Functions revision, then reads back that each is gone. Prints `Removed Functions: <names>` or `Removed Functions: none` in the log and the run summary. A Function with its own `live` row in `config/release-surfaces.json` stays |
 | event-grants | Lets a new event trigger's identity call its Function |
 | cms-api | Deploys the CMS API Worker |
 | renderer | Deploys the preview renderer when its source changed, and waits until it reports ready. The image is built and pushed while previews are open. After a failure the previous Worker version and previews return, or the new container finishes |

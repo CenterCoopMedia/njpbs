@@ -1,7 +1,7 @@
 // Read-only drift check of one CMS target: docs/release/drift-check.md.
 // Every check runs. A stopping check that fails ends the run with exit 1; a report line never does,
 // except with `after`, where a part that differs from the source fails too.
-// All provider calls go through `http` (fetch); nothing here writes.
+// All provider calls go through `http` (fetch); the check writes nothing (the Functions removal reuses its reads).
 import { createHash, createHmac, createSign } from "node:crypto";
 import { CLOUD_WAKE_FUNCTIONS } from "./cms-release-plan.mjs";
 
@@ -53,6 +53,7 @@ export function createReader(http) {
       project: key.project_id,
       get: (label, url) => json(label, url, { headers }),
       post: (label, url, body) => json(label, url, { method: "POST", headers, body: JSON.stringify(body) }),
+      delete: (label, url) => json(label, url, { method: "DELETE", headers }),
     };
   }
   return { call, json, cloudflare, google };
@@ -69,13 +70,14 @@ function plain(value) {
   return undefined;
 }
 
-async function liveFunctions(g, project) {
+export async function liveFunctions(g, project) {
   const functions = [];
   for (let page = ""; ;) {
     const list = await g.get("Functions list", `https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/-/functions?pageSize=500${page && `&pageToken=${page}`}`);
     if ((list.unreachable ?? []).length) unread(`Functions list: unreachable ${list.unreachable.join(", ")}`);
     for (const fn of list.functions ?? []) {
-      functions.push({ name: fn.name.split("/").at(-1), revision: fn.serviceConfig?.environmentVariables?.CMS_ADMIN_BUILD_REVISION ?? null });
+      functions.push({ name: fn.name.split("/").at(-1), resource: fn.name, scheduled: fn.labels?.["deployment-scheduled"] === "true",
+        revision: fn.serviceConfig?.environmentVariables?.CMS_ADMIN_BUILD_REVISION ?? null });
     }
     if (!list.nextPageToken) return functions;
     page = list.nextPageToken;
@@ -92,6 +94,27 @@ function liveFunctionsRevision(functions, exported) {
   const counts = new Map();
   for (const { name, revision } of functions) if (exported.has(name) && revision) counts.set(revision, (counts.get(revision) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+// The exports of functions/index.js in one commit's config/release-surfaces.json.
+export const registryExports = registry => new Set(registry.functions.find(row => row.entrypoint === "functions/index.js").exports.map(e => e.name));
+
+// The rows of config/release-surfaces.json `live` on this target. A row with `only` names the one target that has the part
+// (the edge snippet and Storage are production's).
+export const liveRows = (registry, environment) => (registry.live ?? []).filter(row => !row.only || row.only === environment);
+
+/**
+ * Check 1's leftovers: live Functions that neither the source nor the live Functions commit exports and that no
+ * `live` row of provider `function` owns. The deploy deletes exactly these after its Functions are live (#754).
+ * - functions: liveFunctions(); exported: the source's exports; exportsAt(sha) -> Set|null
+ * Returns { revision, liveExports, names }.
+ */
+export async function leftoverFunctions({ functions, exported, exportsAt, rows }) {
+  const revision = liveFunctionsRevision(functions, exported);
+  const liveExports = revision ? await exportsAt(revision) : null;
+  const outside = new Set(rows.filter(row => row.provider === "function").flatMap(row => row.names ?? []));
+  const names = [...new Set(functions.map(fn => fn.name))].filter(name => !exported.has(name) && !liveExports?.has(name) && !outside.has(name)).sort();
+  return { revision, liveExports, names };
 }
 
 async function snippetContentSha256(r, token, zone, name) {
@@ -127,8 +150,7 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     lines.push(`${differs ? (after ? "FAIL" : "diff") : "info"} ${name}: ${text}`);
   };
   const exported = source.exported;
-  // A row with `only` names the one target that has the part (the edge snippet and Storage are production's).
-  const rows = (registry.live ?? []).filter(row => !row.only || row.only === target.environment);
+  const rows = liveRows(registry, target.environment);
   const cfToken = production ? env.CLOUDFLARE_API_TOKEN : env.CLOUDFLARE_DEV_WORKER_TOKEN;
   // config-input: CLOUDFLARE_ACCOUNT_ID, CMS_DEV_CLOUDFLARE_ACCOUNT_ID, CMS_ANALYTICS_CF_ZONE_ID
   const ACCOUNT = (production ? env.CLOUDFLARE_ACCOUNT_ID : env.CMS_DEV_CLOUDFLARE_ACCOUNT_ID || env.CLOUDFLARE_ACCOUNT_ID)?.trim() ?? "";
@@ -142,10 +164,7 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
   // and the deploy stops (run 1 of Nov. 25, 2026).
   try {
     functions = await withGoogle(go => liveFunctions(go, target.projectId));
-    const revision = liveFunctionsRevision(functions, exported);
-    const liveExports = revision ? await source.exportsAt(revision) : null;
-    const outside = new Set(rows.filter(row => row.provider === "function").flatMap(row => row.names ?? []));
-    const leftovers = functions.map(fn => fn.name).filter(name => !exported.has(name) && !liveExports?.has(name) && !outside.has(name)).sort();
+    const { revision, liveExports, names: leftovers } = await leftoverFunctions({ functions, exported, exportsAt: source.exportsAt, rows });
     facts.functions = functions.map(fn => fn.name).sort();
     facts.functionsRevision = revision;
     stop(1, "leftover Functions", leftovers.length
@@ -219,7 +238,8 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     };
     const projectIam = `https://cloudresourcemanager.googleapis.com/v1/projects/${target.projectId}:testIamPermissions`;
     await step("Firebase deploy account", () => withGoogle(async go => {
-      await holds(go, "project", projectIam, ["resourcemanager.projects.getIamPolicy", "cloudfunctions.functions.list", "run.services.getIamPolicy",
+      await holds(go, "project", projectIam, ["resourcemanager.projects.getIamPolicy", "cloudfunctions.functions.list", "cloudfunctions.functions.delete",
+        "cloudscheduler.jobs.delete", "run.services.getIamPolicy",
         "run.services.setIamPolicy", "datastore.entities.get", "datastore.entities.update"]);
       for (const secret of ["CMS_MEDIA_R2_ACCESS_KEY_ID", "CMS_MEDIA_R2_SECRET_ACCESS_KEY"]) {
         await holds(go, secret, `https://secretmanager.googleapis.com/v1/projects/${target.projectId}/secrets/${secret}:testIamPermissions`, ["secretmanager.versions.access"]);

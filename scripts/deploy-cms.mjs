@@ -2,7 +2,7 @@
 // Deploys the CMS of the checked-out commit: node scripts/deploy-cms.mjs <development|production> [step ...]
 // Every step runs, also after a failed one. The run ends with the list of failed steps.
 import { spawn } from "node:child_process";
-import { chownSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chownSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -132,6 +132,20 @@ const steps = {
     await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported: Object.keys(await functionSource()),
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
+  },
+  // A Function that left the source stays live after the deploy, and the drift check after the release fails on it.
+  // This deletes the drift check's leftovers and records them in the run's summary (docs/cms/deploy.md).
+  async "functions-removal"() {
+    const { registryExports } = await import("./lib/release-drift.mjs");
+    const { removeLeftoverFunctions } = await import("./lib/remove-leftover-functions.mjs");
+    const exportsAt = async commit => registryExports(JSON.parse(await run("git", ["show", `${commit}:config/release-surfaces.json`], { capture: true })));
+    const removed = await removeLeftoverFunctions({ project, environment, functionsSha, account, http: fetch,
+      registry: JSON.parse(readFileSync("config/release-surfaces.json", "utf8")),
+      // The built exports too: a Function this commit just deployed is never deleted.
+      exported: new Set([...await exportsAt(sha), ...Object.keys(await functionSource())]),
+      exportsAt: commit => exportsAt(commit).catch(() => null),
+      wait: ms => new Promise(done => setTimeout(done, ms)) });
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `Removed Functions: ${removed.length ? removed.join(", ") : "none"}\n`);
   },
   // Firebase does not grant a new event trigger's identity the right to call it; its events would be dropped.
   async "event-grants"() {
