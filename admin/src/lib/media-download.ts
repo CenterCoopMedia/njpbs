@@ -94,10 +94,9 @@ export async function downloadSourceVideo(
   action: VideoDownloadAction,
   { isCurrent = () => true, onStart }: { isCurrent?: () => boolean; onStart?: () => void } = {},
 ): Promise<"saved" | "cancelled" | "expired" | "stale"> {
+  const creditConfirmed = (credit: string) => window.confirm(`This video requires an on-screen credit: ${credit}\n\nContinue with the download?`);
   let acknowledgedCredit = asset.credit?.trim();
-  if (acknowledgedCredit && !window.confirm(
-    "This video requires an on-screen credit. Check the Credit field for details.\n\nContinue with the download?",
-  )) return "cancelled";
+  if (acknowledgedCredit && !creditConfirmed(acknowledgedCredit)) return "cancelled";
   onStart?.();
   for (let attempt = 0; attempt < 2; attempt++) {
     const requestedAt = Date.now();
@@ -106,9 +105,7 @@ export async function downloadSourceVideo(
     const result = await createVersionedSourceMediaRead(token, asset, action);
     if (!isCurrent()) return "stale";
     const currentCredit = result.credit?.trim();
-    if (currentCredit && currentCredit !== acknowledgedCredit && !window.confirm(
-      `This video requires an on-screen credit: ${currentCredit}\n\nContinue with the download?`,
-    )) return "cancelled";
+    if (currentCredit && currentCredit !== acknowledgedCredit && !creditConfirmed(currentCredit)) return "cancelled";
     acknowledgedCredit = currentCredit;
     // Source links last five minutes. Use elapsed time to tolerate client clock skew.
     if (Date.now() - requestedAt >= 299_000) continue;

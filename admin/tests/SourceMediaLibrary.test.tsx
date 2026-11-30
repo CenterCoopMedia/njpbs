@@ -960,7 +960,7 @@ describe("private video library", () => {
     fireEvent.click(download);
     fireEvent.click(screen.getByRole("menuitem", { name: /^Original/ }));
     expect(confirm).toHaveBeenCalledWith(
-      "This video requires an on-screen credit. Check the Credit field for details.\n\nContinue with the download?",
+      "This video requires an on-screen credit: On-screen credit: NJ PBS archive\n\nContinue with the download?",
     );
     expect(vi.mocked(createSourceMediaRead).mock.calls.some(([, , , action]) => action === "download")).toBe(false);
 
@@ -2761,6 +2761,8 @@ describe("video library grid", () => {
     choose("Download original");
     const downloadReads = () => vi.mocked(createSourceMediaRead).mock.calls.filter(call => call[3].startsWith("download"));
     await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    // The list has no Credit field, so the prompt states the credit itself.
+    expect(confirm.mock.calls[0][0]).toContain("County pool camera");
     expect(downloadReads()).toEqual([]);
 
     choose("Download web copy");
