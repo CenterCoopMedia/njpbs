@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import fs from "node:fs";
 import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -236,7 +237,7 @@ describe("CMS debug browser", () => {
     const reports = [];
     await serveDebugBrowser({
       ...fake, credential, appCheckDebugToken, signals, input: new EventEmitter(), createConnection,
-      createTransport: () => ({}),
+      createTransport: () => ({ send: vi.fn() }),
       onReady: (report) => { reports.push(report); signals.emit("SIGTERM"); },
     });
     expect(createConnection.mock.calls[0][0].secrets).toEqual({ APP_CHECK_DEBUG_TOKEN: appCheckDebugToken });
@@ -257,7 +258,7 @@ describe("CMS debug browser", () => {
       outputMode = (await stat(config.outputDir)).mode & 0o777;
       return connection;
     });
-    const transport = { kind: "stdio" };
+    const transport = { kind: "stdio", send: vi.fn() };
     const reports = [];
     await serveDebugBrowser({
       ...fake,
@@ -270,6 +271,10 @@ describe("CMS debug browser", () => {
         reports.push(report);
         signals.emit("SIGTERM");
       },
+    });
+    expect(fake.chromium.launch).toHaveBeenCalledWith({
+      ...LAUNCH_OPTIONS,
+      tracesDir: join(createConnection.mock.calls[0][0].outputDir, "traces"),
     });
     expect(createConnection).toHaveBeenCalledWith(
       {
@@ -500,5 +505,83 @@ fi
         expect(without.stdout).toBe("no token pipe\n");
       }
     } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+});
+
+describe("served MCP output", () => {
+  it("redacts credentials in messages and in written text files", async () => {
+    const fake = fakeBrowser();
+    const signals = new EventEmitter();
+    const sent = [];
+    const transport = { send: vi.fn(async (message) => { sent.push(message); }) };
+    const directory = await mkdtemp(join(tmpdir(), "cms-browser-redact-"));
+    const logFile = join(directory, "console.log");
+    const binary = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x74, 0x6f, 0x6b, 0x65, 0x6e]);
+    const connection = {
+      connect: vi.fn(async (served) => {
+        await fs.promises.appendFile(join(directory, "trace.network"),
+          Buffer.from('{"name":"refresh_token","value":"fake-trace-value"}'));
+        await fs.promises.writeFile(join(directory, "frame.png"), binary);
+        // Playwright MCP writes its files through the fs module object, as here.
+        await fs.promises.writeFile(logFile, "refresh with token=fake-logged-value\nrefresh_token=fake-form-value&grant_type=refresh_token");
+        await served.send({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: [
+          "#2 [POST] https://cms.example.org/api/read?token=fake-query-value&view=1",
+          "  Request headers",
+          "    authorization: Bearer fake-bearer-value",
+          "    cookie: session=fake-cookie-value",
+          "    x-firebase-appcheck: fake-appcheck-value",
+          "    content-type: application/json",
+          "  Response headers",
+          "    set-cookie: sid=fake-set-cookie-value; HttpOnly",
+          '{"idToken":"eyJmYWtl.eyJ2YWx1ZQ.c2ln","note":"kept"}',
+          JSON.stringify(JSON.stringify({ stsTokenManager: { refreshToken: "fake-stored-value" } })),
+          JSON.stringify(JSON.stringify({ payload: JSON.stringify({ url: "https://cms.example.org/?token=fake-url-value",
+            refreshToken: "fake-nested-value" }), note: "kept" })),
+          JSON.stringify({ password: 'prefix"fake-quoted-value', note: "kept" }),
+          "[LOG] refreshToken: fake-labelled-value @ https://cms.example.org/app.js:3",
+          'retry with token="fake-log-quoted-value"',
+          "GET https://cms.example.org/a?password=prefix\\fake-tail-value&v=1",
+          '{"k":"refreshToken","v":{"s":"fake-protocol-value"}},{"k":"uid","v":{"s":"kept-uid"}}',
+          '{"pairingCode":"fake-pairing-value","status":"ok"}',
+          "verify at https://cms.example.org/pair?code=fake-code-value&x=1",
+          '{"code":"session_expired"}',
+          '{"code":"FAKE-ENROLL","name":"code","value":"FAKE-HAR-CODE"}',
+          '{"code":"fakelowercode","name":"code","value":"fakelowerhar"}',
+          "GET https://cms.example.org/pair?x=1&%63ode=FAKE-ENCODED",
+          '{"name":"refresh_token","value":"fake-har-value"},{"name":"grant_type","value":"refresh_token"}',
+        ].join("\n") }] } });
+      }),
+      close: vi.fn(async () => {}),
+    };
+    try {
+      await serveDebugBrowser({
+        ...fake, credential, signals, input: new EventEmitter(),
+        createConnection: vi.fn(async () => connection),
+        createTransport: () => transport,
+        onReady: () => signals.emit("SIGTERM"),
+      });
+      const text = sent[0].result.content[0].text;
+      const written = await readFile(logFile, "utf8");
+      expect(text).not.toMatch(/fake-|FAKE-|fakelower|eyJ/);
+      expect(written).not.toContain("fake-");
+      expect(written).toBe("refresh with token=[redacted]\nrefresh_token=[redacted]&grant_type=refresh_token");
+      for (const line of ["/api/read?token=[redacted]&view=1", "authorization: [redacted]", "cookie: [redacted]",
+        "x-firebase-appcheck: [redacted]", "set-cookie: [redacted]", "content-type: application/json",
+        '"note":"kept"', '\\"refreshToken\\":\\"[redacted]\\"', "[LOG] refreshToken: [redacted]",
+        "retry with token=[redacted]", "a?password=[redacted]&v=1", '{"k":"uid","v":{"s":"kept-uid"}}',
+        '{"pairingCode":"[redacted]","status":"ok"}', "pair?code=[redacted]&x=1", '{"code":"session_expired"}', '{"code":"[redacted]","name":"code","value":"[redacted]"}',
+        "&%63ode=[redacted]", '{"name":"grant_type","value":"refresh_token"}']) {
+        expect(text).toContain(line);
+      }
+      // Trace files arrive as buffers: text is redacted, binary data is kept.
+      expect(await readFile(join(directory, "trace.network"), "utf8"))
+        .toBe('{"name":"refresh_token","value":"[redacted]"}');
+      expect(await readFile(join(directory, "frame.png"))).toEqual(binary);
+      // Writes are plain again after the session closes.
+      await fs.promises.writeFile(logFile, "token=fixture");
+      expect(await readFile(logFile, "utf8")).toBe("token=fixture");
+    } finally {
+      await rm(directory, { recursive: true });
+    }
   });
 });
