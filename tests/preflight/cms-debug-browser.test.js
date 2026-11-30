@@ -527,6 +527,8 @@ describe("served MCP output", () => {
           "    set-cookie: sid=fake-set-cookie-value; HttpOnly",
           '{"idToken":"eyJmYWtl.eyJ2YWx1ZQ.c2ln","note":"kept"}',
           JSON.stringify(JSON.stringify({ stsTokenManager: { refreshToken: "fake-stored-value" } })),
+          JSON.stringify(JSON.stringify({ payload: JSON.stringify({ refreshToken: "fake-nested-value" }), note: "kept" })),
+          JSON.stringify({ password: 'prefix"fake-quoted-value', note: "kept" }),
         ].join("\n") }] } });
       }),
       close: vi.fn(async () => {}),

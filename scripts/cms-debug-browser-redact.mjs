@@ -8,6 +8,19 @@ import fs from 'node:fs';
 
 const SENSITIVE_NAME = /authori[sz]ation|cookie|token|secret|passw(?:or)?d|session|appcheck|api[-_]?key|jwt|assertion|signature|credential|oobcode|^(?:key|sig|code|auth)$/i;
 const MASK = '[redacted]';
+const LITERAL = String.raw`"(?:[^"\\\n]|\\.)*"`;
+const JSON_STRING_FIELD = new RegExp(`(${LITERAL})(\\s*:\\s*)(${LITERAL})|(${LITERAL})`, 'g');
+
+const decodeLiteral = literal => {
+  try { return JSON.parse(literal); } catch { return undefined; }
+};
+
+function redactLiteral(literal) {
+  const text = decodeLiteral(literal);
+  if (typeof text !== 'string') return literal;
+  const redacted = redactText(text);
+  return redacted === text ? literal : JSON.stringify(redacted);
+}
 
 const sensitive = name => {
   let decoded = name;
@@ -23,9 +36,12 @@ export function redactText(text) {
     // URL query and fragment parameters, form bodies, cookie strings and log text.
     .replace(/(^|[?&#;\s][ \t]*)([^=&#;\s"'<>]+)=([^&#;\s"'<>]*)/gm,
       (pair, sep, name) => sensitive(name) ? sep + name + '=' + MASK : pair)
-    // JSON string fields, also when the JSON is itself inside a JSON string.
-    .replace(/(\\*")([A-Za-z0-9_$.-]+)\1(\s*:\s*)\1((?:(?!\1)[^\n])*)\1/g,
-      (pair, quote, name, colon) => sensitive(name) ? quote + name + quote + colon + quote + MASK + quote : pair)
+    // JSON string fields. A string that itself holds JSON or other text, such
+    // as a serialized evaluate result, is decoded and redacted the same way.
+    .replace(JSON_STRING_FIELD, (pair, key, colon, value, lone) => {
+      if (lone) return redactLiteral(lone);
+      return sensitive(decodeLiteral(key) ?? '') ? key + colon + JSON.stringify(MASK) : key + colon + redactLiteral(value);
+    })
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, MASK);
