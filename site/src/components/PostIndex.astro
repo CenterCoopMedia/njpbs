@@ -77,7 +77,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
     <header class="post-index__head">
       <p class="post-index__kicker">Latest from NJ PBS</p>
       <h1 data-post-index-title>Posts</h1>
-      <p class="post-index__intro">
+      <p class="post-index__intro" data-post-index-intro>
         News, announcements and stories from NJ PBS, newest first.
       </p>
       <a class="post-index__clear" href="/posts/" data-post-index-clear hidden>
@@ -255,16 +255,18 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
       const title = root.querySelector<HTMLElement>("[data-post-index-title]");
       const count = root.querySelector<HTMLElement>("[data-post-index-count]");
       const clear = root.querySelector<HTMLElement>("[data-post-index-clear]");
+      const intro = root.querySelector<HTMLElement>("[data-post-index-intro]");
       const empty = root.querySelector<HTMLElement>("[data-post-index-empty]");
       if (title) {
         title.textContent =
           filter === "category"
-            ? `Posts in “${rawValue}”`
+            ? rawValue
             : filter === "tag"
               ? `Posts tagged “${rawValue}”`
               : `Posts by ${rawValue}`;
       }
       if (count) count.textContent = `${visible} ${visible === 1 ? "Post" : "Posts"}`;
+      if (intro) intro.hidden = true;
       if (clear) clear.hidden = false;
       if (empty) empty.hidden = visible !== 0;
     }
@@ -303,6 +305,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
     line-height: 1.6;
   }
 
+  .post-index__intro[hidden],
   .post-index__clear[hidden] { display: none; }
   .post-index__bylines > summary { min-height: var(--target-comfortable); align-content: center; cursor: pointer; color: var(--color-link); }
 

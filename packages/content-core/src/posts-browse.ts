@@ -16,7 +16,7 @@ export interface PostArchiveLayout {
   readonly sections: readonly PostArchiveSection[];
   readonly columns: 1 | 2;
 }
-export const DEFAULT_POST_ARCHIVE_LAYOUT: PostArchiveLayout = { sections: ["bylines", "posts"], columns: 1 };
+export const DEFAULT_POST_ARCHIVE_LAYOUT: PostArchiveLayout = { sections: ["posts"], columns: 1 };
 export interface PostsBrowseConfig {
   readonly groups: readonly PostsBrowseGroup[];
   readonly archiveLayout?: PostArchiveLayout;
