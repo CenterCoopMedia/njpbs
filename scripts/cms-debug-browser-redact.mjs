@@ -30,18 +30,19 @@ const sensitive = name => {
 
 export function redactText(text) {
   return text
-    // Header lines, as Playwright MCP renders them: "name: value".
-    .replace(/^([ \t]*(?:[-*][ \t]+)?)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
-      (line, lead, name, colon) => sensitive(name) ? lead + name + colon + MASK : line)
-    // URL query and fragment parameters, form bodies, cookie strings and log text.
-    .replace(/(^|[?&#;\s][ \t]*)([^=&#;\s"'<>]+)=([^&#;\s"'<>]*)/gm,
-      (pair, sep, name) => sensitive(name) ? sep + name + '=' + MASK : pair)
-    // JSON string fields. A string that itself holds JSON or other text, such
-    // as a serialized evaluate result, is decoded and redacted the same way.
+    // JSON string fields first, while their escapes are intact. A string that
+    // itself holds JSON or other text, such as a serialized evaluate result,
+    // is decoded and redacted the same way.
     .replace(JSON_STRING_FIELD, (pair, key, colon, value, lone) => {
       if (lone) return redactLiteral(lone);
       return sensitive(decodeLiteral(key) ?? '') ? key + colon + JSON.stringify(MASK) : key + colon + redactLiteral(value);
     })
+    // Header lines, as Playwright MCP renders them: "name: value".
+    .replace(/^([ \t]*(?:[-*][ \t]+)?)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
+      (line, lead, name, colon) => sensitive(name) ? lead + name + colon + MASK : line)
+    // URL query and fragment parameters, form bodies, cookie strings and log text.
+    .replace(/(^|[?&#;\s][ \t]*)([^=&#;\s"'<>\\]+)=([^&#;\s"'<>\\]*)/gm,
+      (pair, sep, name) => sensitive(name) ? sep + name + '=' + MASK : pair)
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, MASK);
