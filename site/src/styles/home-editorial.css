@@ -49,6 +49,12 @@
   pointer-events: none;
 }
 .home-editorial__media img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* "Show the whole image": the art takes its own row above the copy, so text never
+   covers a chart. The image's inline style fits it on the chosen palette color. */
+.home-editorial__lead-link--fit { align-content: start; padding-top: 0; }
+.home-editorial__lead-link--fit .home-editorial__media { position: relative; z-index: auto; inset: auto; height: var(--home-lead-min-height); }
+.home-editorial__lead-link--fit .home-editorial__media::after,
+.home-editorial__lead-link--fit .home-editorial__copy::before { content: none; }
 .home-editorial__copy {
   position: relative;
   min-width: 0;
@@ -94,6 +100,9 @@
 .home-editorial__headline-media { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
 .home-editorial__headline-media img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .home-editorial__headline-media::after { content: ""; position: absolute; inset: 0; background: var(--color-home-story-scrim); }
+/* A fitted graphic sits above the headline, unscrimmed, as on the fitted lead. */
+.home-editorial__headline--fit .home-editorial__headline-media { position: relative; inset: auto; z-index: auto; display: block; aspect-ratio: 16 / 9; margin-bottom: var(--space-3); }
+.home-editorial__headline--fit .home-editorial__headline-media::after { content: none; }
 .home-editorial__headline h3 { margin: 0; font-size: var(--home-headline-size); font-weight: 700; line-height: 1.22; overflow-wrap: anywhere; }
 .home-editorial__headline .home-editorial__action { margin-top: var(--space-1); }
 .home-editorial__lead-link:hover h1,

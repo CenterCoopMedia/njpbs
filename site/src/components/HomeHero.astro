@@ -1,6 +1,7 @@
 ---
 import { contentLink } from "../../../packages/content-core/src/content-link.ts";
 import { cmsImageSources } from "../../../packages/content-core/src/cms-image-variants.ts";
+import { leadImagePlacementStyle } from "../../../packages/content-core/src/lead-image-placement.ts";
 import { getEntry } from "astro:content";
 import { COVERAGE_LABELS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import { isCoverageLabelsBuildData } from "../../../packages/content-core/src/coverage-labels";
@@ -60,7 +61,10 @@ const editorialMarkup = config?.presentation === "editorial"
             decoding="async" data-home-hero-image data-fallback-src={item.image?.fallbackUrl ?? background.url}
             data-spotlight-fallback={item.image?.fallbackUrl}
             data-fallback-position={fallbackPosition}
-            style={`object-position: ${item.image ? "center" : fallbackPosition};`} />
+            style={item.image ? leadImagePlacementStyle(item.image.placement) : `object-position: ${fallbackPosition};`} />
+          {/* The carousel draws every story image as a dimmed backdrop under its copy, so "show the
+             whole image" keeps the whole shape here; the editorial presentation gives a fitted
+             chart its own unobscured row (#771). */}
         </div>
       ))}
     </div>

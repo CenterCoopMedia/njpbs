@@ -27,7 +27,7 @@ export function adaptHomeStationPosts(snapshot: StationPostSnapshot, selection: 
     const selectedImage = postCardImage({ ...value,
       assets: homeSourceObject(value.assets) ? value.assets : undefined });
     const leadImage = selectedImage && homeSourceObject(selectedImage.image)
-      ? homeSourceImage({ ...selectedImage.image, alt: selectedImage.alt }) : undefined;
+      ? homeSourceImage({ ...selectedImage.image, alt: selectedImage.alt, placement: selectedImage.placement }) : undefined;
     const image = leadImage ?? (homeSourceObject(value.heroBackgroundImage)
       ? homeSourceImage({ url: value.heroBackgroundImage.url, alt: "" }) : undefined);
     const summary = homeSourceText(value.summary, 10000) ? value.summary

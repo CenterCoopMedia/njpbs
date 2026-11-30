@@ -1,0 +1,7 @@
+{
+  "date": "2026-11-30",
+  "kind": "new",
+  "title": "See and adjust how a Post's lead image is cropped",
+  "body": "A Post's lead image now shows a preview of each place the site crops it: the homepage top story on desktop and phone, homepage story cards and Posts list cards. Move the focus point to keep the important part in every crop, or choose Show the whole image for charts and graphics and pick a background color.",
+  "prs": []
+}

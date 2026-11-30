@@ -7,6 +7,7 @@ import { escapeHtml } from "./content-model";
 import { formatEditorialDate } from "./editorial-date-format";
 import { homeHeroHref, type HomeHeroCard, type HomeHeroConfig } from "./home-hero";
 import { homeLinkAttributes } from "./home-section-render";
+import { leadImagePlacementStyle } from "./lead-image-placement.ts";
 import { renderPostBranding } from "./post-branding.ts";
 import { spotlightFallbackImage, spotlightImageAttributes } from "./spotlight-image.mjs";
 
@@ -38,14 +39,22 @@ function headline(card: HomeHeroCard, supporting = false, coverageLabels?: Cover
   const outside = card.contentLinkMode === "custom" ? contentLink(card, card.href).newTab : external(card.href);
   const date = formatEditorialDate(card.displayDate);
   const image = supporting && card.image && homeHeroHref(card.image.url) && !spotlightFallbackImage(card.image.url) ? card.image : undefined;
-  return `<li><a class="home-editorial__headline${image ? " home-editorial__headline--image" : ""}"${homeLinkAttributes(card.href, outside, contentLink(card, card.href).rel)}>
-    ${image ? `<span class="home-editorial__headline-media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "(max-width: 1023px) calc(100vw - 48px), 30vw")} alt="" width="${dimension(image.width, 640)}" height="${dimension(image.height, 360)}" loading="lazy" decoding="async" fetchpriority="low" draggable="false" data-home-story-image /></span>` : ""}
+  const fit = image?.placement?.mode === "fit" ? " home-editorial__headline--fit" : "";
+  return `<li><a class="home-editorial__headline${image ? " home-editorial__headline--image" : ""}${fit}"${homeLinkAttributes(card.href, outside, contentLink(card, card.href).rel)}>
+    ${image ? `<span class="home-editorial__headline-media" aria-hidden="true"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "(max-width: 1023px) calc(100vw - 48px), 30vw")} alt="" width="${dimension(image.width, 640)}" height="${dimension(image.height, 360)}" loading="lazy" decoding="async" fetchpriority="low" draggable="false" data-home-story-image${image.placement ? ` style="${leadImagePlacementStyle(image.placement)}"` : ""} /></span>` : ""}
     ${renderPostBranding(card.spotlightNews, "card", resolveCoverageLabel(card.coverageLabelId, coverageLabels), false)}
     ${date ? `<time class="home-editorial__date" datetime="${escapeHtml(card.displayDate!)}">${escapeHtml(date)}</time>` : ""}
     <h3>${escapeHtml(card.title)}</h3>
     ${card.byline ? `<span class="home-editorial__byline">By ${escapeHtml(card.byline)}</span>` : ""}
     <span class="home-editorial__action">${escapeHtml(card.actionLabel?.trim() || "Read the story")} <span aria-hidden="true">→</span></span>${outside ? externalNotice : ""}
   </a></li>`;
+}
+
+/** A story image takes its Post's placement; fallback art keeps its configured position. */
+function leadArt(image: HomeHeroCard["image"], fallbackPosition: string): { style: string; linkClass: string } {
+  if (!image) return { style: `object-position: ${fallbackPosition};`, linkClass: "" };
+  return { style: leadImagePlacementStyle(image.placement),
+    linkClass: image.placement?.mode === "fit" ? " home-editorial__lead-link--fit" : "" };
 }
 
 /** All resolved selections stay visible: lead, bounded supports, then overflow. */
@@ -67,15 +76,15 @@ export function renderHomeEditorialHero(
     ? options.fallbackPosition ?? "center" : "center";
   const fallbackPosition = options.fallbackImage && fallback === options.fallbackImage
     ? configuredPosition : "right";
-  const position = hasImage ? "center" : fallbackPosition;
+  const art = leadArt(hasImage ? lead.image : undefined, fallbackPosition);
   const date = formatEditorialDate(lead.displayDate);
   const outside = lead.contentLinkMode === "custom" ? contentLink(lead, lead.href).newTab : external(lead.href);
   return `<section class="home-editorial${supports.length ? "" : " home-editorial--solo"}" aria-labelledby="hero-h" data-home-hero data-home-hero-presentation="editorial">
     <div class="home-editorial__opening">
       ${supports.length ? `<p class="home-editorial__label">${heading(options.leadHeading, "Top story")}</p>` : ""}
       <article class="home-editorial__lead">
-        <a class="home-editorial__lead-link"${homeLinkAttributes(lead.href, outside, contentLink(lead, lead.href).rel)}>
-          <span class="home-editorial__media"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "(max-width: 1023px) calc(100vw - 48px), 65vw")} alt="${escapeHtml(hasImage ? image.alt ?? "" : "")}" width="${dimension(image.width, DEFAULT_IMAGE.width)}" height="${dimension(image.height, DEFAULT_IMAGE.height)}" loading="eager" fetchpriority="high" decoding="async" draggable="false" data-home-hero-image data-fallback-src="${escapeHtml(image.fallbackUrl ?? fallback.url)}" data-fallback-position="${fallbackPosition}"${spotlightImageAttributes(image.url, image.fallbackUrl)} style="object-position: ${position};" /></span>
+        <a class="home-editorial__lead-link${art.linkClass}"${homeLinkAttributes(lead.href, outside, contentLink(lead, lead.href).rel)}>
+          <span class="home-editorial__media"><img src="${escapeHtml(image.url)}"${cmsImageSourceAttributes(image, "(max-width: 1023px) calc(100vw - 48px), 65vw")} alt="${escapeHtml(hasImage ? image.alt ?? "" : "")}" width="${dimension(image.width, DEFAULT_IMAGE.width)}" height="${dimension(image.height, DEFAULT_IMAGE.height)}" loading="eager" fetchpriority="high" decoding="async" draggable="false" data-home-hero-image data-fallback-src="${escapeHtml(image.fallbackUrl ?? fallback.url)}" data-fallback-position="${fallbackPosition}"${spotlightImageAttributes(image.url, image.fallbackUrl)} style="${art.style}" /></span>
           <div class="home-editorial__copy">
             ${renderPostBranding(lead.spotlightNews, "headline", resolveCoverageLabel(lead.coverageLabelId, options.coverageLabels), false)}
             ${date ? `<time class="home-editorial__date" datetime="${escapeHtml(lead.displayDate!)}">${escapeHtml(date)}</time>` : ""}

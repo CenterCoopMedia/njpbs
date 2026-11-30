@@ -1,5 +1,6 @@
 import { contentLink, contentLinkMetadata, type ContentLinkMetadata } from "./content-link.ts";
 import { cmsImageThumbnails, type CmsImageThumbnail } from "./cms-image-variants.ts";
+import { isLeadImagePlacement, type LeadImagePlacement } from "./lead-image-placement.ts";
 import { isCoverageLabelId } from "./coverage-label-id.ts";
 import { isCalendarDay } from "./editorial-dates.ts";
 import { parsePublishInstant } from "./publish-instant.ts";
@@ -69,7 +70,7 @@ export interface HomeHeroCard extends ContentLinkMetadata {
   spotlightNews?: boolean;
   coverageLabelId?: string;
   displayDate?: string;
-  image?: { url: string; width?: number; height?: number; alt?: string; fallbackUrl?: string; thumbnails?: CmsImageThumbnail[] };
+  image?: { url: string; width?: number; height?: number; alt?: string; fallbackUrl?: string; thumbnails?: CmsImageThumbnail[]; placement?: LeadImagePlacement };
 }
 export interface HomeHeroCatalogItem extends HomeHeroCard {
   source: HomeHeroSource | "cms_pages";
@@ -300,7 +301,8 @@ export function readHomeHeroCatalog(value: unknown): HomeHeroCatalogItem[] {
         image = { url, alt: text(raw.alt, "source image description", 1000) ?? "",
           ...(Number.isSafeInteger(raw.width) && Number(raw.width) > 0 ? { width: Number(raw.width) } : {}),
           ...(Number.isSafeInteger(raw.height) && Number(raw.height) > 0 ? { height: Number(raw.height) } : {}),
-          ...(thumbnails.length ? { thumbnails } : {}) };
+          ...(thumbnails.length ? { thumbnails } : {}),
+          ...(item.source === "cms_posts" && isLeadImagePlacement(raw.placement) ? { placement: raw.placement } : {}) };
       }
     }
     return { id, title, summary, href, source: item.source as HomeHeroCatalogItem["source"],

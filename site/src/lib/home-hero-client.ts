@@ -21,7 +21,8 @@ function mountHomeHero(hero: HTMLElement): void {
       }
       const fallback = image.dataset.fallbackSrc;
       if (fallback && image.getAttribute("src") !== fallback) {
-        image.style.objectPosition = image.dataset.fallbackPosition ?? "center";
+        // Fallback art takes its own position, never the story image's focal or fit placement.
+        image.style.cssText = `object-position: ${image.dataset.fallbackPosition ?? "center"};`;
         image.src = fallback;
       }
       else image.hidden = true;
