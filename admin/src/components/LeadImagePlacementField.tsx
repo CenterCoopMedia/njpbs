@@ -79,6 +79,22 @@ function Frame({ label, children }: { label: string; children: ReactNode }) {
   return <figure className="lead-image-frame"><figcaption>{label}</figcaption>{children}</figure>;
 }
 
+/** Fonts and images settle after the first render and change text-sized frames, so keep measuring. */
+export function watchFrameRatio(root: HTMLElement, selector: string, onRatio: (ratio: number) => void): (() => void) | undefined {
+  const element = root.querySelector(selector);
+  if (!element) return undefined;
+  const measure = () => {
+    const box = element.getBoundingClientRect();
+    if (box.width > 0 && box.height > 0) onRatio(box.width / box.height);
+  };
+  measure();
+  const Observer = root.ownerDocument.defaultView?.ResizeObserver;
+  if (!Observer) return undefined;
+  const observer = new Observer(measure);
+  observer.observe(element);
+  return () => observer.disconnect();
+}
+
 /** Until a frame is measured, the crop window matches the image and crops nothing. */
 function sourceRatio(image: LeadImagePreview | null): number {
   return image?.width && image.height ? image.width / image.height : 1;
@@ -125,10 +141,8 @@ export function LeadImagePlacementField({ assetId, value, onChange, loadMedia, t
   const frameMedia = frames.map(frame => `${frame.id}:${frame.media}`).join("|");
   const measures = useMemo(() => Object.fromEntries(frameMedia.split("|").filter(Boolean).map(entry => {
     const [id, selector] = entry.split(":");
-    return [id, (root: HTMLElement) => {
-      const box = root.querySelector(selector)?.getBoundingClientRect();
-      if (box && box.width > 0 && box.height > 0) setRatios(current => current[id] === box.width / box.height ? current : { ...current, [id]: box.width / box.height });
-    }];
+    return [id, (root: HTMLElement) => watchFrameRatio(root, selector, ratio =>
+      setRatios(current => current[id] === ratio ? current : { ...current, [id]: ratio }))];
   })), [frameMedia]);
   const ratio = ratios[windowFrame] ?? sourceRatio(image);
   const setFocal = ({ x, y }: { x: number; y: number }) => onChange(x === 0.5 && y === 0.5 ? undefined : { mode: "focal", x, y });

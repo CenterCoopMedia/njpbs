@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { LeadImagePlacementField, leadImagePreviewFrames } from "../src/components/LeadImagePlacementField";
+import { LeadImagePlacementField, leadImagePreviewFrames, watchFrameRatio } from "../src/components/LeadImagePlacementField";
 import { PostLeadMediaEditor } from "../src/components/PostLeadMediaEditor";
 
 afterEach(cleanup);
@@ -73,6 +73,27 @@ describe("lead image crop preview and placement (#771)", () => {
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     fireEvent.click(screen.getByLabelText("Show the whole image (charts and graphics)"));
     expect(onChange).toHaveBeenLastCalledWith({ mode: "fit", background: "paper" });
+  });
+
+  it("measures a frame again when its layout settles", () => {
+    const root = document.createElement("div");
+    root.innerHTML = '<span class="home-editorial__media"></span>';
+    document.body.append(root);
+    const media = root.querySelector(".home-editorial__media")!;
+    let box = { width: 400, height: 400 };
+    media.getBoundingClientRect = () => ({ ...box, x: 0, y: 0, top: 0, left: 0, right: box.width, bottom: box.height, toJSON() {} }) as DOMRect;
+    const observed: ResizeObserverCallback[] = [];
+    const disconnect = vi.fn();
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: ResizeObserverCallback) { observed.push(callback); } observe() {} disconnect = disconnect; });
+    const ratios: number[] = [];
+    const stop = watchFrameRatio(root, ".home-editorial__media", ratio => ratios.push(ratio));
+    box = { width: 800, height: 400 };
+    observed[0]([], {} as ResizeObserver);
+    expect(ratios).toEqual([1, 2]);
+    stop?.();
+    expect(disconnect).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+    root.remove();
   });
 
   it("keeps live-blog update images without crop controls", () => {
