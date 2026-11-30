@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { isRouteErrorResponse, useNavigate, useRouteError } from "react-router";
 import { Button, Panel } from "../components/ui/Primitives";
 import { dashboardPath } from "../lib/routes";
@@ -34,8 +34,10 @@ export function RouteErrorBoundary() {
   const navigate = useNavigate();
   const detail = describe(error);
   // The crashed surface is already gone, so a reload loses nothing more. The boundary can stay
-  // mounted while the route error changes, so decide again for each error.
-  useEffect(() => {
+  // mounted while the route error changes, so decide again for each error. Decide in the commit,
+  // as PageFileBoundary does in componentDidCatch: a passive effect runs in a later task, so the
+  // panel can be on screen before the reload has started.
+  useLayoutEffect(() => {
     reloadOncePerBuild(error);
   }, [error]);
 
