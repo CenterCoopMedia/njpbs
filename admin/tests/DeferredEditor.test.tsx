@@ -66,7 +66,7 @@ it("shares successful preloading with the first editor paint without another req
   expect(load).toHaveBeenCalledOnce();
 });
 
-it("asks for a save and a reload, not a retry, when a release removed the editor file", async () => {
+it("offers a save and reload next to the retry when the editor file may have been removed by a release", async () => {
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   const reload = vi.spyOn(pageReload, "now").mockImplementation(() => {});
   const load = vi.fn(() => Promise.reject(new TypeError("Failed to fetch dynamically imported module: https://cms.example/assets/PageOutline-old.js")));
@@ -74,8 +74,8 @@ it("asks for a save and a reload, not a retry, when a release removed the editor
   try {
     render(<Editor />);
     const alert = await screen.findByRole("alert");
-    expect(alert).toHaveTextContent("Save your changes, then reload the page.");
-    expect(screen.queryByRole("button", { name: "Retry outline" })).toBeNull();
+    expect(alert).toHaveTextContent("save your changes, then reload the page.");
+    expect(screen.getByRole("button", { name: "Retry outline" })).toBeVisible();
     expect(reload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Reload page" }));
     expect(reload).toHaveBeenCalledOnce();

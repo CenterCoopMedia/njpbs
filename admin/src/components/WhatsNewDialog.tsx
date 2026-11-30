@@ -1,6 +1,5 @@
 import "./WhatsNewDialog.css";
-import { loadPageFile, PageFileLoadError } from "../lib/page-file-load";
-import { PageFileMessage } from "./PageFileRecovery";
+import { loadPageFile, PageFileLoadError, pageReload } from "../lib/page-file-load";
 import { useEffect, useRef, useState } from "react";
 import type { WhatsNewNote } from "../data/whats-new";
 import { ROUTE_PATHS } from "../lib/routes";
@@ -131,12 +130,16 @@ export function WhatsNewDialog({ userId, menuItem = false, initiallyOpen = false
           </a>
           {state.status === "loading" || state.status === "idle" ? (
             <LoadingIndicator label="Loading what's new" />
-          ) : state.status === "error" && state.error instanceof PageFileLoadError && state.error.missingAfterRelease ? (
-            <PageFileMessage error={state.error} />
           ) : state.status === "error" ? (
+            // A dropped connection and a file removed by a release fail with the same browser
+            // error, so keep the retry and add the reload that the second case needs.
             <InlineMessage tone="error" title="The notes could not load">
               <p>Check your connection, then try again.</p>
               <Button onClick={fetchNotes}>Try again</Button>
+              {state.error instanceof PageFileLoadError && state.error.missingAfterRelease ? <>
+                <p>If Boardwalk was updated while this page was open, reload the page.</p>
+                <Button onClick={() => pageReload.now()}>Reload page</Button>
+              </> : null}
             </InlineMessage>
           ) : notes.length === 0 ? (
             <p>No changes in the last three weeks.</p>

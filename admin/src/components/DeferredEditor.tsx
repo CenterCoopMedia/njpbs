@@ -18,8 +18,10 @@ class DeferredEditorBoundary extends Component<{
     if (!this.state.failed) return this.props.children;
     return <div role="alert" tabIndex={-1} ref={this.alert}>
       <p>{this.props.label} could not open. Your document is still open.</p>
-      {this.state.updated ? <><p>Boardwalk was updated while this page was open. Save your changes, then reload the page.</p><Button onClick={() => pageReload.now()}>Reload page</Button></>
-        : this.state.retried ? <p>Save your changes before reloading to try again.</p> : <Button onClick={() => { this.props.retry(); this.setState({ failed: false, retried: true }); }}>Retry {this.props.label.toLowerCase()}</Button>}
+      {this.state.retried ? <p>Save your changes before reloading to try again.</p> : <Button onClick={() => { this.props.retry(); this.setState({ failed: false, retried: true }); }}>Retry {this.props.label.toLowerCase()}</Button>}
+      {/* A dropped connection and a file removed by a release fail with the same browser error,
+          so the retry stays and the reload the second case needs is added. */}
+      {this.state.updated ? <><p>If Boardwalk was updated while this page was open, save your changes, then reload the page.</p><Button onClick={() => pageReload.now()}>Reload page</Button></> : null}
     </div>;
   }
 }
