@@ -536,6 +536,7 @@ describe("served MCP output", () => {
           JSON.stringify({ password: 'prefix"fake-quoted-value', note: "kept" }),
           "[LOG] refreshToken: fake-labelled-value @ https://cms.example.org/app.js:3",
           'retry with token="fake-log-quoted-value"',
+          "GET https://cms.example.org/a?password=prefix\\fake-tail-value&v=1",
           '{"name":"refresh_token","value":"fake-har-value"},{"name":"grant_type","value":"refresh_token"}',
         ].join("\n") }] } });
       }),
@@ -556,7 +557,7 @@ describe("served MCP output", () => {
       for (const line of ["/api/read?token=[redacted]&view=1", "authorization: [redacted]", "cookie: [redacted]",
         "x-firebase-appcheck: [redacted]", "set-cookie: [redacted]", "content-type: application/json",
         '"note":"kept"', '\\"refreshToken\\":\\"[redacted]\\"', "[LOG] refreshToken: [redacted]",
-        "retry with token=[redacted]", '{"name":"grant_type","value":"refresh_token"}']) {
+        "retry with token=[redacted]", "a?password=[redacted]&v=1", '{"name":"grant_type","value":"refresh_token"}']) {
         expect(text).toContain(line);
       }
       // Writes are plain again after the session closes.
