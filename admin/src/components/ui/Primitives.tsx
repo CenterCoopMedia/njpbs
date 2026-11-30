@@ -97,7 +97,13 @@ export function AsyncActionButton({
         aria-label={pending ? pendingName : name}
         aria-busy={pending || undefined}
         aria-disabled={pending || undefined}
-        className={classes("async-action-button", icon && iconPresentation ? "button-compact" : undefined, className)}
+        className={classes(
+          "async-action-button",
+          icon && iconPresentation ? "button-compact" : undefined,
+          // Menu items keep the empty slot so their labels align with iconed items.
+          !icon && variant !== "menu" && variant !== "menu-danger" ? "async-action-button-plain" : undefined,
+          className,
+        )}
         disabled={pending ? false : disabled}
         {...props}
         size={size}

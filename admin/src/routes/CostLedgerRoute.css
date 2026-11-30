@@ -866,21 +866,6 @@
 .cost-ledger-month-review .cost-ledger-month-actions {
   flex-direction: row;
 }
-.cost-ledger-month-review .async-action-button {
-  position: relative;
-  padding-inline: calc(
-    var(--cms-control-padding-inline) + var(--cms-icon-control-size) +
-      var(--cms-control-label-gap)
-  );
-}
-.cost-ledger-month-review .async-action-icon-slot {
-  display: none;
-}
-.cost-ledger-month-review [aria-busy="true"] .async-action-icon-slot {
-  display: inline-flex;
-  position: absolute;
-  inset-inline-start: var(--cms-control-padding-inline);
-}
 @media (max-width: 32rem) {
   .cost-ledger-month-review .cost-ledger-month-actions {
     flex-direction: column;

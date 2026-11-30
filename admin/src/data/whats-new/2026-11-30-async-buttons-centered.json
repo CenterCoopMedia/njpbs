@@ -1,0 +1,8 @@
+{
+  "date": "2026-11-30",
+  "kind": "fixed",
+  "title": "Button labels are centered",
+  "body": "Buttons that show a progress indicator while they work, such as Resolve report, now center their label when idle. Before, the label sat a little right of center.",
+  "prs": [],
+  "order": 1796059256883
+}

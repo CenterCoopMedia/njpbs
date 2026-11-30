@@ -306,6 +306,13 @@
   justify-content: center;
 }
 
+/* A button with no icon shows the slot only for the busy indicator. While idle, half the
+   slot and gap pads each side, so the label is centered and the width does not change. */
+.async-action-button-plain:not([aria-busy="true"]) .async-action-icon-slot { display: none; }
+.async-action-button-plain:not([aria-busy="true"]) .async-action-label {
+  padding-inline: calc((var(--cms-icon-control-size) + var(--cms-control-label-gap)) / 2);
+}
+
 .async-action-icon-slot > .button-compact-icon { display: block; width: var(--cms-icon-control-size); height: var(--cms-icon-control-size); }
 .async-action-icon-slot > .activity-indicator { max-width: 100%; max-height: 100%; }
 
