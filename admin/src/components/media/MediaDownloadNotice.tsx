@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { InlineMessage } from "../ui/Primitives";
 import { MULTIPLE_DOWNLOADS_NOTE, type DownloadFailure } from "../../lib/media-download";
 
@@ -6,7 +6,11 @@ interface DownloadState { count: number; running: boolean; failed: readonly Down
 
 function MediaDownloadNotice({ state }: { state: DownloadState | null }) {
   if (!state) return null;
-  if (state.running) return <InlineMessage title={`Downloading ${state.count} files`}>{MULTIPLE_DOWNLOADS_NOTE}</InlineMessage>;
+  // Focus stays on the control that started the set, so the note is announced.
+  if (state.running) return state.count > 1
+    ? <InlineMessage role="status" title={`Downloading ${state.count} files`}>{MULTIPLE_DOWNLOADS_NOTE}</InlineMessage>
+    : null;
+  if (!state.failed.length) return null;
   if (state.count === 1) {
     const [failure] = state.failed;
     return <InlineMessage tone="error" title={`${failure.name} could not be downloaded`}>{failure.message}</InlineMessage>;
@@ -19,19 +23,33 @@ function MediaDownloadNotice({ state }: { state: DownloadState | null }) {
 /**
  * A media list's downloads, from an item's menu or the selection. run() takes the number of
  * files and the download; a set shows the multiple-downloads note when its download calls
- * start(), and any failures stay listed until the next download.
+ * start(). Downloads that overlap share one tally, so a later one never clears an earlier
+ * one's failures; the tally starts over with the next download after all have finished.
  */
 export function useMediaDownloads() {
+  const tally = useRef({ active: 0, count: 0, started: false, failed: [] as DownloadFailure[] });
   const [state, setState] = useState<DownloadState | null>(null);
+  function show() {
+    const { active, count, started, failed } = tally.current;
+    setState({ count, running: active > 0 && started, failed: [...failed] });
+  }
   async function run(count: number, download: (start: () => Promise<void>) => Promise<readonly DownloadFailure[]>) {
-    setState(null);
-    const failed = await download(async () => {
-      if (count < 2) return;
-      setState({ count, running: true, failed: [] });
-      // Let the note paint before the browser's first download prompt.
-      await new Promise(resolve => requestAnimationFrame(resolve));
-    });
-    setState(failed.length ? { count, running: false, failed } : null);
+    if (tally.current.active === 0) tally.current = { active: 0, count: 0, started: false, failed: [] };
+    tally.current.active += 1;
+    tally.current.count += count;
+    show();
+    try {
+      const failed = await download(async () => {
+        tally.current.started = true;
+        show();
+        // Let the note paint before the browser's first download prompt.
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      });
+      tally.current.failed.push(...failed);
+    } finally {
+      tally.current.active -= 1;
+      show();
+    }
   }
   return { notice: <MediaDownloadNotice state={state} />, run };
 }

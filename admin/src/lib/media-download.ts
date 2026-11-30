@@ -108,7 +108,10 @@ export async function downloadSourceVideo(
     creditAcknowledged?: boolean;
   } = {},
 ): Promise<"saved" | "cancelled" | "expired" | "stale"> {
-  const creditConfirmed = (credit: string) => window.confirm(`This video requires an on-screen credit: ${credit}\n\nContinue with the download?`);
+  // In a selection the prompt names the video, since several are saving.
+  const creditConfirmed = (credit: string) => window.confirm(
+    `${creditAcknowledged ? asset.name : "This video"} requires an on-screen credit: ${credit}\n\nContinue with the download?`,
+  );
   let acknowledgedCredit = asset.credit?.trim();
   if (acknowledgedCredit && !creditAcknowledged && !creditConfirmed(acknowledgedCredit)) return "cancelled";
   onStart?.();
@@ -133,7 +136,11 @@ export function videoDownloadFailure(cause: unknown, action: VideoDownloadAction
   return originalAccessMessage(cause) ?? `${action === "download_web" ? "The web copy" : "The original file"} could not be downloaded. Try again.`;
 }
 
-/** A list's video download: the failure to show, or null when it saved or the person declined. */
+/**
+ * A list's video download: the failure to show, or null when it saved or the person declined
+ * one video's prompt. In a selection, a declined changed credit is listed, so the person can
+ * tell which video did not save.
+ */
 export async function saveSourceVideo(
   asset: SourceMediaAssetSummary,
   getIdToken: MediaToken,
@@ -142,7 +149,9 @@ export async function saveSourceVideo(
 ): Promise<DownloadFailure | null> {
   try {
     const result = await downloadSourceVideo(asset, getIdToken, action, { creditAcknowledged });
-    return result === "expired" ? { name: asset.name, message: "The download link expired. Try again." } : null;
+    if (result === "expired") return { name: asset.name, message: "The download link expired. Try again." };
+    if (result === "cancelled" && creditAcknowledged) return { name: asset.name, message: "Not downloaded. Its on-screen credit changed and was not accepted." };
+    return null;
   } catch (cause) {
     return { name: asset.name, message: cause instanceof SourceMediaFileChangedError ? cause.message : videoDownloadFailure(cause, action) };
   }
@@ -156,6 +165,11 @@ export async function downloadMediaSet(assets: readonly MediaAssetSummary[], get
   await start();
   const failed: DownloadFailure[] = [];
   for (const asset of assets) {
+    // A built-in site image has no stored file to save; its own Download opens it instead.
+    if (asset.source === "site_seed") {
+      failed.push({ name: asset.name, message: "Built-in site images open in a new tab. Use Download in its own menu." });
+      continue;
+    }
     try {
       await downloadMediaAsset(asset, getIdToken, imageDownloadVariant(asset));
     } catch {
