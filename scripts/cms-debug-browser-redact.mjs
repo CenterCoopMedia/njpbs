@@ -6,15 +6,21 @@
 // without a new entry.
 import fs from 'node:fs';
 
-const SENSITIVE_NAME = /authori[sz]ation|cookie|token|secret|passw(?:or)?d|session|appcheck|api[-_]?key|jwt|assertion|signature|credential|oobcode|^(?:key|sig|code|auth)$/i;
+const SENSITIVE_NAME = /authori[sz]ation|cookie|token|secret|passw(?:or)?d|session|appcheck|api[-_]?key|jwt|assertion|signature|credential|oobcode|pairing/i;
+// Short generic names are credentials only as URL and form parameters; in JSON
+// a "code" is usually an application error code.
+const PARAMETER_NAME = /^(?:key|sig|code|auth)$/i;
 const MASK = '[redacted]';
 const LITERAL = String.raw`"(?:[^"\\\n]|\\.)*"`;
 const JSON_STRING_FIELD = new RegExp(`(${LITERAL})(\\s*:\\s*)(${LITERAL})|(${LITERAL})`, 'g');
-// HAR and similar records name a field in one property and hold it in another.
+// HAR records and Playwright's trace protocol name a field in one property
+// and hold it in another: {"name":"x","value":"y"} or {"k":"x","v":{"s":"y"}}.
+const RECORD_VALUE = `(?:${LITERAL}|\\{\\s*"s"\\s*:\\s*${LITERAL}\\s*\\})`;
 const NAME_VALUE_RECORDS = [
-  new RegExp(`("name"\\s*:\\s*)(${LITERAL})(\\s*,\\s*"value"\\s*:\\s*)(${LITERAL})`, 'g'),
-  new RegExp(`("value"\\s*:\\s*)(${LITERAL})(\\s*,\\s*"name"\\s*:\\s*)(${LITERAL})`, 'g'),
+  new RegExp(`("(?:name|k)"\\s*:\\s*)(${LITERAL})(\\s*,\\s*"(?:value|v)"\\s*:\\s*)(${RECORD_VALUE})`, 'g'),
+  new RegExp(`("(?:value|v)"\\s*:\\s*)(${RECORD_VALUE})(\\s*,\\s*"(?:name|k)"\\s*:\\s*)(${LITERAL})`, 'g'),
 ];
+const maskRecordValue = value => value.startsWith('{') ? `{"s":${JSON.stringify(MASK)}}` : JSON.stringify(MASK);
 
 const decodeLiteral = literal => {
   try { return JSON.parse(literal); } catch { return undefined; }
@@ -36,10 +42,10 @@ const sensitive = name => {
 export function redactText(text) {
   const [nameFirst, valueFirst] = NAME_VALUE_RECORDS;
   return text
-    .replace(nameFirst, (record, lead, name, middle) =>
-      sensitive(decodeLiteral(name) ?? '') ? lead + name + middle + JSON.stringify(MASK) : record)
+    .replace(nameFirst, (record, lead, name, middle, value) =>
+      sensitive(decodeLiteral(name) ?? '') ? lead + name + middle + maskRecordValue(value) : record)
     .replace(valueFirst, (record, lead, value, middle, name) =>
-      sensitive(decodeLiteral(name) ?? '') ? lead + JSON.stringify(MASK) + middle + name : record)
+      sensitive(decodeLiteral(name) ?? '') ? lead + maskRecordValue(value) + middle + name : record)
     // JSON string fields first, while their escapes are intact. A string that
     // itself holds JSON or other text, such as a serialized evaluate result,
     // is decoded and redacted the same way.
@@ -52,8 +58,8 @@ export function redactText(text) {
     .replace(/^([ \t]*(?:[-*][ \t]+)?(?:\[[^\]\n]*\][ \t]*)*)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
       (line, lead, name, colon) => sensitive(name) ? lead + name + colon + MASK : line)
     // URL query and fragment parameters, form bodies, cookie strings and log text.
-    .replace(/(^|[?&#;\s][ \t]*)([^=&#;\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm,
-      (pair, sep, name) => sensitive(name) ? sep + name + '=' + MASK : pair)
+    .replace(/(^|[?&#;\s][ \t]*)([^=&#;?/:\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm,
+      (pair, sep, name) => sensitive(name) || PARAMETER_NAME.test(name) ? sep + name + '=' + MASK : pair)
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, MASK);
