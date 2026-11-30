@@ -192,3 +192,32 @@ it("says Watch for full show and video-led Posts on every hero selection, and ke
   expect(manual([bound("full-show", { actionLabel: "See the full show" }), bound("story", { actionLabel: "Watch the clip" })]))
     .toEqual(["See the full show", "Watch the clip"]);
 });
+
+it("says Watch for Posts that open with a video, as published full shows do", async () => {
+  const { projectCmsPost } = await import("../src/lib/cms-posts-projection");
+  const prose = (id: string, order: number, layout?: object) => ({ id, type: "prose", order, visible: true, ...(layout ? { layout } : {}),
+    data: { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }] } } });
+  const embed = (id: string, order: number, url: string, layout?: object) => ({ id, type: "embed", order, visible: true, ...(layout ? { layout } : {}), data: { url, caption: "Caption" } });
+  const leadImage = { kind: "image", data: { assetId: "lead-image", alt: "Lead image" } };
+  // Block structure copied from live Posts: full shows carry an image lead, the show category and
+  // tag, and a two-column row with the YouTube embed first. News stories often end with a clip.
+  const row = { rowId: "row", column: 0 };
+  const shapes: Record<string, { blocks: object[]; extra?: object }> = {
+    "full-show": { blocks: [{ id: "row", type: "row", order: 0, visible: true, data: { columns: [6, 6] } },
+      embed("show-video", 1, "https://youtu.be/dQw4w9WgXcQ", row), prose("show-notes", 2, { ...row, column: 1 })],
+    extra: { categories: ["NJ PBS News with Rob Nelson", "programming"], tags: ["home", "nj pbs news with rob nelson"] } },
+    "video-first": { blocks: [{ id: "clip", type: "video", order: 0, visible: true, data: { sourceId: "video-library", assetId: "abc123", title: "Clip" } }, prose("text", 1)] },
+    "embed-first": { blocks: [embed("clip", 0, "https://www.youtube.com/watch?v=dQw4w9WgXcQ"), prose("text", 1)] },
+    "clip-after-text": { blocks: [prose("text", 0), embed("clip", 1, "https://youtu.be/dQw4w9WgXcQ")] },
+    "link-first": { blocks: [embed("link", 0, "https://interactives.apelections.org/results"), prose("text", 1)] },
+    "hidden-video-first": { blocks: [{ id: "clip", type: "video", order: 0, visible: false, data: { sourceId: "video-library", assetId: "abc123", title: "Clip" } }, prose("text", 1)] },
+  };
+  const posts = Object.entries(shapes).map(([id, shape], index) => projectCmsPost({ id, status: "published", publiclyVisible: true,
+    publishAt: `2026-11-${20 + index}T12:00:00.000Z`, published: { sourceVersion: 1, publishedAt: `2026-11-${20 + index}T12:00:00.000Z`, blocks: shape.blocks,
+      metadata: { type: "post", title: id, date: `2026-11-${20 + index}`, slug: id, categories: ["news"], tags: ["home"], leadMedia: leadImage, ...shape.extra } } },
+  { now: new Date("2026-11-30T13:00:00.000Z") })!);
+  const labels = Object.fromEntries(resolveHomeHeroItems({ mode: "tag", source: "cms_posts", value: "home", limit: 10 }, undefined, posts)
+    .map(card => [card.id, card.actionLabel ?? "Read the story"]));
+  expect(labels).toEqual({ "full-show": "Watch", "video-first": "Watch", "embed-first": "Watch",
+    "clip-after-text": "Read the story", "link-first": "Read the story", "hidden-video-first": "Read the story" });
+});

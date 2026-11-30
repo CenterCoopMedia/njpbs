@@ -4,6 +4,7 @@ import { resolveDisplayDate } from "../../../packages/content-core/src/editorial
 import { storyCreditsByline } from "../../../packages/content-core/src/story-credits";
 import { SPOTLIGHT_PUBLICATION_LABEL } from "../../../packages/content-core/src/post-branding";
 import { readPostLeadMedia } from "../../../packages/content-core/src/post-lead-media";
+import { parseBlocks } from "../../../packages/content-core/src/content-model";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { postShelfCard, type ContentShelfSources } from "../components/ContentShelfPicker";
 import type { ContextType } from "react";
@@ -29,7 +30,9 @@ export async function loadBoundHomeHeroCatalog(snapshot: HomeSourceSnapshot, ite
       const record = result.record;
       if (record.deleted === true || record.publiclyVisible === false) return [];
       const copied = postShelfCard(record);
-      const metadata = (record.published as { metadata: Record<string, unknown> }).metadata;
+      const published = record.published as { metadata: Record<string, unknown>; blocks?: unknown };
+      const metadata = published.metadata;
+      const parsedBlocks = parseBlocks(published.blocks, { complete: false });
       let image: HomeHeroCatalogItem["image"];
       if (copied.imageAssetId) {
         if (!loadMedia) throw new Error("Source artwork unavailable");
@@ -44,7 +47,8 @@ export async function loadBoundHomeHeroCatalog(snapshot: HomeSourceSnapshot, ite
       return readHomeHeroCatalog([{ id, source: "cms_posts", title: copied.title, summary: copied.summary, href: copied.href,
         categories: Array.isArray(metadata.categories) ? metadata.categories : [], tags,
         ...(metadata.showInHomeHero === true ? { showInHomeHero: true } : {}),
-        ...(homeHeroPostIsVideo({ tags: tags.filter((tag): tag is string => typeof tag === "string"), leadMedia: readPostLeadMedia(metadata, true) }) ? { video: true } : {}),
+        ...(homeHeroPostIsVideo({ tags: tags.filter((tag): tag is string => typeof tag === "string"), leadMedia: readPostLeadMedia(metadata, true),
+          blocks: parsedBlocks.ok ? parsedBlocks.blocks : [] }) ? { video: true } : {}),
         eyebrow: metadata.spotlightNews === true ? SPOTLIGHT_PUBLICATION_LABEL : "NJ PBS",
         ...(postCoverageLabelId(metadata) ? { coverageLabelId: postCoverageLabelId(metadata) } : {}),
         ...(metadata.spotlightNews === true ? { spotlightNews: true } : {}), ...(displayDate ? { displayDate } : {}),
