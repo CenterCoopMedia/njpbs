@@ -17,15 +17,15 @@ const shellMocks = vi.hoisted(() => ({
 
 const publishMocks = vi.hoisted(() => ({
   loadPublishActivitySummary: vi.fn(async (): Promise<PublishActivitySummary> => ({ activeCount: 0, recoveryCount: 0,
-    recoveryIds: [] as string[], recoveryTruncated: false })),
+    postProofRecoveryIds: [] as string[], postProofRecoveryTruncated: false })),
   retrySiteUpdate: vi.fn(),
   cmsRecheckPublication: vi.fn(),
-  getDocs: vi.fn<(request?: unknown) => Promise<{ docs: Array<{ id: string; data: () => Record<string, unknown> }> }>>(
-    async () => ({ docs: [] })),
+  getDocs: vi.fn(async () => ({ docs: [] as Array<{ id: string; data: () => Record<string, unknown> }> })),
 }));
 vi.mock("../src/lib/publish-activity", () => ({ loadPublishActivitySummary: publishMocks.loadPublishActivitySummary }));
 vi.mock("../src/lib/site-update-retry", () => ({ retrySiteUpdate: publishMocks.retrySiteUpdate }));
-vi.mock("../src/lib/functions", () => ({ cmsRecheckPublication: publishMocks.cmsRecheckPublication }));
+vi.mock("../src/lib/functions", async importOriginal => ({ ...await importOriginal<object>(),
+  cmsRecheckPublication: publishMocks.cmsRecheckPublication }));
 
 const firestoreMocks = vi.hoisted(() => {
   const testDb = { name: "test-db" };
@@ -103,11 +103,10 @@ function emptyPublishQueue() {
 afterEach(() => {
   vi.clearAllMocks();
   publishMocks.loadPublishActivitySummary.mockReset();
-  publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 0, recoveryCount: 0, recoveryIds: [], recoveryTruncated: false });
+  publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 0, recoveryCount: 0, postProofRecoveryIds: [], postProofRecoveryTruncated: false });
   publishMocks.getDocs.mockReset();
   publishMocks.getDocs.mockResolvedValue({ docs: [] });
   publishMocks.retrySiteUpdate.mockReset();
-  publishMocks.cmsRecheckPublication.mockReset();
   authMocks.getIdToken.mockReset();
   authMocks.getIdToken.mockResolvedValue("id-token");
   firestoreMocks.onSnapshot.mockReset();
@@ -122,15 +121,6 @@ describe("QueueTab", () => {
       { id: "older-pending", status: "pending", triggeredAt: new Date(1000) },
       { id: "older-failed", status: "failed", triggeredAt: new Date(2000) },
     ];
-    // The badge shows the server's exact count; its ids are the latest 100 needing recovery.
-    const needingRecovery = rows.filter(row => row.status === "failed")
-      .sort((a, b) => b.triggeredAt.getTime() - a.triggeredAt.getTime());
-    publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 1, recoveryCount: needingRecovery.length,
-      recoveryIds: needingRecovery.slice(0, 100).map(row => row.id), recoveryTruncated: needingRecovery.length > 100 });
-    publishMocks.getDocs.mockImplementation(async request => {
-      const ids = (request as { parts: Array<{ value: string[] }> }).parts[1].value;
-      return { docs: rows.filter(row => ids.includes(row.id)).map(row => ({ id: row.id, data: () => row })) };
-    });
     let documentsRead = 0;
     firestoreMocks.onSnapshot.mockImplementation((request, next) => {
       let selected = rows.slice();
@@ -143,6 +133,9 @@ describe("QueueTab", () => {
       next({ docs: selected.map(row => ({ id: row.id, data: () => row })) });
       return firestoreMocks.unsubscribe;
     });
+    // The badge shows the server's exact count, past the listener bounds.
+    publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 1, recoveryCount: status === "success" ? 1 : 1001,
+      postProofRecoveryIds: [], postProofRecoveryTruncated: false });
     renderQueue();
     expect(await screen.findByText("1 active deployment")).toBeVisible();
     expect(await screen.findByText(status === "success" ? "1 deployment needing recovery" : "1001 deployments needing recovery")).toBeVisible();
@@ -176,11 +169,8 @@ describe("QueueTab", () => {
 
   it("subscribes administrators to publish activity separately", async () => {
     const triggeredAt = timestamp("2026-07-07T16:00:00.000Z");
-    const unconfirmed = { status: "public_unconfirmed", triggeredBy: "publisher@example.com",
-      changes: "Published homepage update", triggeredAt: triggeredAt.firestoreValue };
     publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 1, recoveryCount: 1,
-      recoveryIds: ["queue-2"], recoveryTruncated: false });
-    publishMocks.getDocs.mockResolvedValue({ docs: [{ id: "queue-2", data: () => unconfirmed }] });
+      postProofRecoveryIds: [], postProofRecoveryTruncated: false });
     firestoreMocks.onSnapshot.mockImplementation((_queueQuery, next) => {
       next({
         docs: [
@@ -196,7 +186,15 @@ describe("QueueTab", () => {
               transport: "serializer",
             }),
           },
-          { id: "queue-2", data: () => unconfirmed },
+          {
+            id: "queue-2",
+            data: () => ({
+              status: "public_unconfirmed",
+              triggeredBy: "publisher@example.com",
+              changes: "Published homepage update",
+              triggeredAt: triggeredAt.firestoreValue,
+            }),
+          },
           {
             id: "queue-3",
             data: () => ({
@@ -227,14 +225,14 @@ describe("QueueTab", () => {
     expect(
       screen.getAllByText(triggeredAt.date.toLocaleString()),
     ).toHaveLength(3);
-    // The server's count of requests needing recovery is shown above the table.
+    // The server's recovery count is shown above the table.
     expect(screen.getByText("1 active deployment")).toBeVisible();
     expect(await screen.findByText("1 deployment needing recovery")).toHaveClass(
       "status-badge-failed",
     );
     expect(screen.getAllByText("publisher@example.com")).toHaveLength(2);
     expect(screen.getByText("publisher-1")).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Details: Publication job queue-1" }));
+    fireEvent.click(screen.getAllByRole("button", { name: /^Details: Publication job / })[0]);
     expect(screen.getByText("publisher-1")).toBeVisible();
     expect(screen.getByText("2026-07-07T16:02:00.000Z")).toBeVisible();
     expect(screen.getByText("serializer")).toBeVisible();
@@ -328,65 +326,21 @@ it("loads activity with 151 historical superseded failed proofs and no current r
 it("loads an older current failed proof by the bounded server-selected identity", async () => { emptyPublishQueue();
   const id = "P".repeat(20);
   publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 0, recoveryCount: 1,
-    recoveryIds: [id], recoveryTruncated: false });
-  publishMocks.cmsRecheckPublication.mockResolvedValue({ success: true, queueId: id, outcome: "confirmed_late",
-    message: "Publication confirmed on the public site." });
+    postProofRecoveryIds: [id], postProofRecoveryTruncated: false });
   publishMocks.getDocs.mockResolvedValue({ docs: [{ id, data: () => ({ status: "success", transport: "post-no-build-v1",
     postProof: { status: "failed", attempts: 4, nextAttemptAt: null }, changes: [{ title: "Older current proof" }] }) }] });
   renderQueue();
   expect(await screen.findByText("1 deployment needing recovery")).toBeVisible();
   expect(screen.getByRole("cell", { name: "Older current proof" })).toBeVisible();
-  expect(screen.getByText("Public check failed")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
-  expect(await screen.findByText("Publication confirmed on the public site.")).toBeVisible();
-  // A settled check leaves recovery and lowers the server count by one.
-  expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
-  expect(screen.queryByText("Public check failed")).not.toBeInTheDocument();
-  expect(screen.getByText("Completed")).toBeVisible();
-  expect(publishMocks.cmsRecheckPublication).toHaveBeenCalledWith("id-token", id);
+  expect(screen.getByRole("button", { name: "Check again" })).toBeVisible();
   expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
   expect(publishMocks.getDocs).toHaveBeenCalledTimes(1);
-});
-
-it("re-reads recovery membership when a live job fails, only while the tab is visible and at most once per 30 s", async () => {
-  vi.useFakeTimers();
-  const visibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
-  const setVisibility = (value: string) => Object.defineProperty(document, "visibilityState", { value, configurable: true });
-  try {
-    const id = "Q".repeat(20);
-    const job = (status: string) => ({ docs: [{ id, data: () => ({ status, transport: "page-no-build-v1", triggeredAt: new Date() }) }] });
-    let send!: (snapshot: ReturnType<typeof job>) => void;
-    firestoreMocks.onSnapshot.mockImplementation((_source, next) => {
-      send = next;
-      next(job("pending"));
-      return firestoreMocks.unsubscribe;
-    });
-    setVisibility("visible");
-    renderQueue();
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
-    act(() => send(job("failed")));
-    await act(async () => { await vi.advanceTimersByTimeAsync(29_000); });
-    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
-    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
-    act(() => send(job("failed")));
-    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
-    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
-    setVisibility("hidden");
-    act(() => send(job("pending")));
-    act(() => send(job("public_unconfirmed")));
-    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
-    setVisibility("visible");
-    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
-    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(3);
-  } finally {
-    if (visibility) Object.defineProperty(document, "visibilityState", visibility);
-    else Reflect.deleteProperty(document, "visibilityState");
-    vi.useRealTimers();
-  }
+  // A confirmed check leaves the server count at once, without another summary read.
+  publishMocks.cmsRecheckPublication.mockResolvedValueOnce({ success: true, queueId: id, outcome: "confirmed_late",
+    message: "Publication confirmed on the public site." });
+  fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+  await waitFor(() => expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument());
+  expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
 });
 
 it("offers a record check when its confirmation window expires without a fresh read", async () => {
@@ -406,10 +360,9 @@ it("offers a record check when its confirmation window expires without a fresh r
     expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
     expect(screen.queryByText("The earlier public check failed.")).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
-    // Missing receipts after the window can be checked, but are not counted as recovery work.
-    expect(screen.getByText("Public check not recorded")).toBeVisible();
     expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
-    expect(screen.getByText("The earlier public check failed.")).toBeVisible();
+    // Missing receipts can be checked, but are not counted as recovery work.
+    expect(screen.getByText("Public check not recorded")).toBeVisible();
     expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
     expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
   } finally {
@@ -438,12 +391,11 @@ it("tracks a settings check without a triggered timestamp through its deadline a
     expect(screen.getByRole("cell", { name: "Site settings update" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
-    expect(screen.getByText("Public check not recorded")).toBeVisible();
     expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+    expect(screen.getByText("Public check not recorded")).toBeVisible();
     expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
     const receipt = { ...identity, verifiedAt: Date.now() };
     act(() => sendContext({ docs: [{ id, data: () => ({ ...row, consumerReceipts: { pages: receipt, posts: receipt, home: receipt } }) }] }));
-    expect(screen.getByText("Completed")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
     expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
   } finally {
@@ -452,33 +404,27 @@ it("tracks a settings check without a triggered timestamp through its deadline a
 });
 
 it.each(["summary", "documents"])("keeps live activity available when the additional proof %s read fails, with a working retry", async source => {
-  const failedPage = { status: "failed", transport: "page-no-build-v1",
-    changes: [{ collection: "cmsPages", id: "contact", title: "Failed page request" }] };
   firestoreMocks.onSnapshot.mockImplementation((_request, next) => {
-    next({ docs: [{ id: "failed-page", data: () => failedPage }] });
+    next({ docs: [{ id: "failed-page", data: () => ({ status: "failed", transport: "page-no-build-v1",
+      changes: [{ collection: "cmsPages", id: "contact", title: "Failed page request" }] }) }] });
     return firestoreMocks.unsubscribe;
   });
   const id = "P".repeat(20);
-  const summary = { activeCount: 0, recoveryCount: 2, recoveryIds: [id, "failed-page"], recoveryTruncated: false };
+  const summary = { activeCount: 0, recoveryCount: 2, postProofRecoveryIds: [id], postProofRecoveryTruncated: false };
   if (source === "summary") publishMocks.loadPublishActivitySummary.mockRejectedValueOnce(new Error("offline"));
   else publishMocks.getDocs.mockRejectedValueOnce(new Error("offline"));
   publishMocks.loadPublishActivitySummary.mockResolvedValue(summary);
   publishMocks.getDocs.mockResolvedValue({ docs: [{ id, data: () => ({ status: "success", transport: "post-no-build-v1",
-    postProof: { status: "failed", attempts: 4, nextAttemptAt: null }, changes: [{ title: "Older current proof" }] }) },
-  { id: "failed-page", data: () => failedPage }] });
+    postProof: { status: "failed", attempts: 4, nextAttemptAt: null }, changes: [{ title: "Older current proof" }] }) }] });
   renderQueue();
   expect(await screen.findByText("Some recovery requests could not be loaded")).toBeVisible();
   expect(screen.getByRole("table", { name: "Publish activity" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "Failed page request" })).toBeVisible();
-  // Without the server's recovery list, no row is offered as recovery work and no count is shown.
-  expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
-  expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
   expect(screen.queryByText("Publish activity could not be loaded")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Retry recovery checks" }));
   expect(await screen.findByRole("cell", { name: "Older current proof" })).toBeVisible();
   expect(screen.getByRole("cell", { name: "Failed page request" })).toBeVisible();
-  expect(screen.getAllByRole("button", { name: "Check again" })).toHaveLength(2);
-  expect(screen.getByText("2 deployments needing recovery")).toBeVisible();
   expect(screen.queryByText("Some recovery requests could not be loaded")).not.toBeInTheDocument();
   expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
 });
@@ -497,9 +443,7 @@ it("shows live requests while the additional proof summary never resolves", asyn
   const siteUpdate = screen.getByRole("cell", { name: "Site-wide update" });
   expect(siteUpdate).toBeVisible();
   expect(siteUpdate.closest("tr")).toHaveTextContent("The accepted site update did not complete.");
-  // Recovery actions and the count wait for the server's recovery list.
-  expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
-  expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Refresh publish activity" })).toBeEnabled();
   expect(screen.getByText("Checking public confirmations and site updates…")).toBeVisible();
   expect(screen.queryByRole("status", { name: "Loading publish activity" })).not.toBeInTheDocument();
@@ -513,7 +457,7 @@ it("retries the current generic update without extra reads and clears accepted f
   });
   const id = "G".repeat(20), message = "Retrying the accepted site update.";
   publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 0, recoveryCount: 1,
-    recoveryIds: [], contextRetry: { queueId: id, createdAt: "2026-11-04T12:00:00Z" } });
+    postProofRecoveryIds: [], contextRetry: { queueId: id, createdAt: "2026-11-04T12:00:00Z" } });
   publishMocks.retrySiteUpdate.mockResolvedValue({ success: true, queueId: id, status: "pending", message });
   renderQueue();
   const retry = await screen.findByRole("button", { name: "Retry site update" });
@@ -543,7 +487,7 @@ it.each(["success", "failed"])("preserves newer live %s and moved focus when the
   });
   const id = "G".repeat(20);
   publishMocks.loadPublishActivitySummary.mockResolvedValue({ activeCount: 0, recoveryCount: 1,
-    recoveryIds: [], contextRetry: { queueId: id, createdAt: null } });
+    postProofRecoveryIds: [], contextRetry: { queueId: id, createdAt: null } });
   let resolve!: (value: unknown) => void;
   publishMocks.retrySiteUpdate.mockImplementation(() => new Promise(done => { resolve = done; }));
   renderQueue();

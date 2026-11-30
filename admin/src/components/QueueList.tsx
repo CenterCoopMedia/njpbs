@@ -23,8 +23,7 @@ export interface QueueItem {
   completedAt?: Date | null;
   error?: string | null;
   transport?: string | null;
-  /** Set only from the server's recovery list (PublishActivitySummary.recoveryIds). */
-  needsRecovery?: boolean;
+  proofRecovery?: boolean;
   automaticSiteUpdate?: boolean;
   contextRetry?: boolean;
   proofExhausted?: boolean;
@@ -251,7 +250,7 @@ export function QueueList({ items, onCheckAgain, onRetrySiteUpdate }: { items: Q
             // A site update without a recorded public check can be checked, but it
             // is not recovery work (#790).
             const checkable = status === "not_recorded";
-            const recoverable = item.needsRecovery === true ||
+            const recoverable = ["failed", "public_unconfirmed"].includes(status) || item.proofRecovery === true ||
               item.contextRecheck === true && status === "superseded" && !item.recheckOutcome;
             const change = Array.isArray(item.changes) ? item.changes[0] : null;
             const recordPath = detailRecheck && typeof change?.id === "string" ? item.transport === "page-no-build-v1"
@@ -262,11 +261,10 @@ export function QueueList({ items, onCheckAgain, onRetrySiteUpdate }: { items: Q
                 <td data-label="Result">
                   <StatusBadge
                     className={publicationStatusClass(status)}
-                    tone={item.needsRecovery && item.proofExhausted ? "failed" : publicationStatusTone(status)}
+                    tone={item.proofRecovery ? "failed" : publicationStatusTone(status)}
                   >
-                    {item.needsRecovery && item.proofExhausted ? "Public check failed" : publicationStatusLabel(status, item.automaticSiteUpdate)}
+                    {item.proofRecovery ? "Public check failed" : publicationStatusLabel(status, item.automaticSiteUpdate)}
                   </StatusBadge>
-
                   {onCheckAgain && supported && (recoverable || checkable || item.recheckMessage) ? (
                     <PublicationRecheckAction onCheck={() => onCheckAgain(item.id)} available={recoverable || checkable}
                       recordedResult={item.recheckMessage ? { message: item.recheckMessage, failed: item.recheckOutcome === "failed" } : undefined} />

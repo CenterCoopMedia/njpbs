@@ -32,7 +32,7 @@ export function BrowsingWorkflowSpecimen({ records, recordPage, jobs }: {
   return <MemoryRouter initialEntries={[entry]}>
     {family === "queue" ? <QueueSurface
       publishItems={state === "empty" ? [] : jobs}
-      publishRecoveryCount={state === "empty" ? 0 : jobs.filter(job => job.needsRecovery).length}
+      publishRecoveryCount={state === "empty" ? 0 : jobs.filter(job => job.status === "failed").length}
       publishLoading={state === "loading"} publishError={failed && !publishRetried ? "The local fixture could not load publish activity." : null}
       onPublishRefresh={() => setPublishRetried(true)}
     /> : <ContentBrowseWorkspace

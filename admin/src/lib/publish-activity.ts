@@ -7,13 +7,13 @@ interface SiteUpdateRecovery {
   lastPublicCheck?: Pick<PublicationRecheckResult, "outcome" | "message">;
 }
 
-// recoveryCount and recoveryIds come from the server's one definition of a
-// request that needs recovery (functions/list-content.js).
+// recoveryCount is the server's one count of requests that need recovery
+// (functions/list-content.js); Home and Publish activity both show it.
 export interface PublishActivitySummary {
   activeCount: number;
   recoveryCount: number;
-  recoveryIds?: string[];
-  recoveryTruncated?: boolean;
+  postProofRecoveryIds?: string[];
+  postProofRecoveryTruncated?: boolean;
   contextRecheckIds?: string[];
   contextRetry?: SiteUpdateRecovery | null;
 }
@@ -26,8 +26,8 @@ export async function loadPublishActivitySummary(
     success: true;
     activeCount: number;
     recoveryCount: number;
-    recoveryIds?: string[];
-    recoveryTruncated?: boolean;
+    postProofRecoveryIds?: string[];
+    postProofRecoveryTruncated?: boolean;
     contextRecheckIds?: string[];
     contextRetry?: SiteUpdateRecovery | null;
   }>("cmsListContent", idToken, { view: "publish_activity", ...(includePostProofRecovery ? { includePostProofRecovery: true } : {}) });
@@ -37,9 +37,9 @@ export async function loadPublishActivitySummary(
     || body.activeCount < 0
     || !Number.isSafeInteger(body.recoveryCount)
     || body.recoveryCount < 0
-    || includePostProofRecovery && body.recoveryIds !== undefined &&
-      (!Array.isArray(body.recoveryIds) || body.recoveryIds.length > 200 ||
-        body.recoveryIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9]{20}$/.test(id)))
+    || includePostProofRecovery && body.postProofRecoveryIds !== undefined &&
+      (!Array.isArray(body.postProofRecoveryIds) || body.postProofRecoveryIds.length > 100 ||
+        body.postProofRecoveryIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9]{20}$/.test(id)))
     || includePostProofRecovery && body.contextRecheckIds !== undefined &&
       (!Array.isArray(body.contextRecheckIds) || body.contextRecheckIds.length > 100 ||
         body.contextRecheckIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9]{20}$/.test(id)))
@@ -53,7 +53,7 @@ export async function loadPublishActivitySummary(
     throw new Error("Publish activity is unavailable.");
   }
   return { activeCount: body.activeCount, recoveryCount: body.recoveryCount,
-    ...(includePostProofRecovery ? { recoveryIds: body.recoveryIds ?? [],
-      recoveryTruncated: body.recoveryTruncated === true, contextRetry: body.contextRetry ?? null,
+    ...(includePostProofRecovery ? { postProofRecoveryIds: body.postProofRecoveryIds ?? [],
+      postProofRecoveryTruncated: body.postProofRecoveryTruncated === true, contextRetry: body.contextRetry ?? null,
       ...(body.contextRecheckIds ? { contextRecheckIds: body.contextRecheckIds } : {}) } : {}) };
 }

@@ -22,8 +22,6 @@ import type { QueueItem } from "./QueueList";
 import { QueueSurface } from "./QueueSurface";
 import { PUBLISH_ATTENTION_LIMIT, PUBLISH_HISTORY_LIMIT, PUBLISH_RECOVERY_LIMIT } from "../lib/listener-limits";
 
-const RECOVERY_REREAD_MS = 30_000;
-
 function valueToDate(value: unknown): Date | null {
   if (value instanceof Date) return value;
   if (
@@ -111,19 +109,19 @@ function queueItemFromDoc(id: string, data: DocumentData, settingsAccess: boolea
 }
 
 async function readRecoveryQueueItems(summary: PublishActivitySummary, settingsAccess: boolean, isCurrent: () => boolean) {
-  const ids = [...new Set(summary.recoveryIds)];
+  const ids = [...new Set(summary.postProofRecoveryIds)];
   const items: QueueItem[] = [];
   for (let offset = 0; offset < ids.length; offset += 30) {
     const batch = new Set(ids.slice(offset, offset + 30));
     const rows = await getDocs(query(collection(db, "cmsPublishQueue"), where(documentId(), "in", [...batch])));
     if (!isCurrent()) return [];
-    items.push(...rows.docs.map(row => ({ ...queueItemFromDoc(row.id, row.data(), settingsAccess), needsRecovery: true })));
+    items.push(...rows.docs.map(row => ({ ...queueItemFromDoc(row.id, row.data(), settingsAccess), proofRecovery: batch.has(row.id) })));
   }
   if (summary.contextRetry) {
     const { queueId, createdAt, lastPublicCheck } = summary.contextRetry;
     const status = lastPublicCheck?.outcome === "confirmed_late" ? "success" : lastPublicCheck?.outcome === "superseded" ? "superseded" : "failed";
     items.push({ id: queueId, status, contextRecheck: settingsAccess, transport: "public-context-no-build-v1",
-      automaticSiteUpdate: true, contextRetry: status === "failed", needsRecovery: ids.includes(queueId), timestamp: valueToDate(createdAt),
+      automaticSiteUpdate: true, contextRetry: status === "failed", timestamp: valueToDate(createdAt),
       triggeredBy: "Automatic site update", changes: ["Site-wide update"], error: "The accepted site update did not complete.",
       ...(lastPublicCheck ? { recheckMessage: lastPublicCheck.message, recheckOutcome: lastPublicCheck.outcome } : {}) });
   }
@@ -144,7 +142,7 @@ export function QueueTab() {
   const [publishRecoveryCount, setPublishRecoveryCount] = useState<number | null>(null);
   const [siteUpdateResult, setSiteUpdateResult] = useState<SiteUpdateRetryResult & { focusOnAccept: boolean } | null>(null);
   const siteUpdateObservation = useRef<{ queueId: string; changed: boolean } | null>(null);
-  const recoveryItems = useRef<QueueItem[]>([]);
+  const proofRecoveryItems = useRef<QueueItem[]>([]);
 
   useEffect(() => {
     setSiteUpdateResult(null);
@@ -166,26 +164,8 @@ export function QueueTab() {
     ];
     let current = true;
     let checkTimer: number | undefined;
-    recoveryItems.current = [];
+    proofRecoveryItems.current = [];
     setPublishRecoveryCount(null);
-    // Recovery membership is a full queue scan on the server, read on opening or
-    // explicit refresh. A live job that moves into a failed state after that read
-    // starts one more read, only while the tab is visible and at most once per 30 s.
-    const seen = new Map<string, string>();
-    let lastRecoveryRead = 0, rereadPending = false, rereadTimer: number | undefined;
-    function requestRecoveryReread() {
-      rereadPending = true;
-      if (document.visibilityState !== "visible" || rereadTimer !== undefined) return;
-      rereadTimer = window.setTimeout(() => {
-        rereadTimer = undefined;
-        if (!current || !rereadPending) return;
-        if (document.visibilityState !== "visible") return;
-        rereadPending = false;
-        void readRecovery(false);
-      }, Math.max(0, lastRecoveryRead + RECOVERY_REREAD_MS - Date.now()));
-    }
-    const onVisibility = () => { if (rereadPending) requestRecoveryReread(); };
-    document.addEventListener("visibilitychange", onVisibility);
     function updateItems() {
       if (!current) return;
       window.clearTimeout(checkTimer);
@@ -196,14 +176,8 @@ export function QueueTab() {
         return;
       }
       if (reads.some(read => read.items === null)) return;
-      const serverItems = new Map(recoveryItems.current.map(item => [item.id, item]));
-      const items = new Map([...serverItems, ...reads.flatMap(read => read.items!.map(item => [item.id, item] as const))]);
-      for (const item of items.values()) {
-        const state = `${item.status}|${item.proofExhausted === true}`, before = seen.get(item.id);
-        seen.set(item.id, state);
-        if (before !== undefined && before !== state &&
-            (item.status === "failed" || item.status === "public_unconfirmed" || item.proofExhausted)) requestRecoveryReread();
-      }
+      const proofItems = new Map(proofRecoveryItems.current.map(item => [item.id, item]));
+      const items = new Map([...proofItems, ...reads.flatMap(read => read.items!.map(item => [item.id, item] as const))]);
       const now = Date.now();
       const nextCheck = Math.min(...[...items.values()].map(item => item.contextCheckDueAt ?? Infinity).filter(at => at > now));
       if (Number.isFinite(nextCheck)) checkTimer = window.setTimeout(updateItems, nextCheck - now);
@@ -214,8 +188,8 @@ export function QueueTab() {
         const status = item.status === "checking" && (item.contextCheckDueAt ?? Infinity) <= now ? "not_recorded" : item.status;
         return { ...item, status,
           ...(status === "checking" ? { recheckMessage: undefined, recheckOutcome: undefined } : {}),
-          needsRecovery: serverItems.get(item.id)?.needsRecovery === true,
-          contextRetry: serverItems.get(item.id)?.contextRetry === true,
+          proofRecovery: proofItems.get(item.id)?.proofRecovery === true && item.proofExhausted === true,
+          contextRetry: proofItems.get(item.id)?.contextRetry === true,
         };
       }).sort((a, b) => (b.timestamp?.getTime() ?? 0) - (a.timestamp?.getTime() ?? 0)));
       setPublishLoading(false);
@@ -235,15 +209,18 @@ export function QueueTab() {
       read.error = error.message;
       updateItems();
     }));
-    async function readRecovery(first: boolean) {
-      lastRecoveryRead = Date.now();
+    // Recovery membership is a bounded current-only server read on opening or
+    // explicit refresh. Live history snapshots never repeat the queue scan. An
+    // older proof that exhausts while the tab is open appears on refresh, as the
+    // Home count does (coordinator ruling, Nov. 30, 2026, #785).
+    void (async () => {
       try {
         const summary = await loadPublishActivitySummary(await getIdToken(), true);
         if (!current) return;
         const items = await readRecoveryQueueItems(summary, settingsAccess, () => current);
         if (!current) return;
-        recoveryItems.current = items;
-        const contextIds = first ? summary.contextRecheckIds ?? [] : [];
+        proofRecoveryItems.current = items;
+        const contextIds = summary.contextRecheckIds ?? [];
         for (let offset = 0; offset < contextIds.length; offset += 30) {
           const source = query(collection(db, "cmsPublishQueue"),
             where(documentId(), "in", contextIds.slice(offset, offset + 30)));
@@ -264,16 +241,20 @@ export function QueueTab() {
       } catch {
         if (!current) return;
         setPublishRecoveryLoading(false);
-        // A failed later read keeps the earlier membership; the next change retries.
-        if (first) setPublishRecoveryError("Recent and failed requests are still shown. Try again to include older public checks and site updates.");
+        setPublishRecoveryError("Recent and failed requests are still shown. Try again to include older public checks and site updates.");
       }
-    }
-    void readRecovery(true);
-    return () => {
-      current = false; window.clearTimeout(checkTimer); window.clearTimeout(rereadTimer);
-      document.removeEventListener("visibilitychange", onVisibility); stops.forEach(stop => stop());
-    };
+    })();
+    return () => { current = false; window.clearTimeout(checkTimer); stops.forEach(stop => stop()); };
   }, [getIdToken, publishAttempt, settingsAccess]);
+
+  // The server count is read on opening or refresh. A request settled here
+  // leaves it at once instead of waiting for the next refresh.
+  function settleRecoveryCount(queueId: string) {
+    const item = publishItems.find(row => row.id === queueId);
+    if (item && (["failed", "public_unconfirmed"].includes(item.status ?? "") || item.proofRecovery)) {
+      setPublishRecoveryCount(count => count === null ? null : Math.max(0, count - 1));
+    }
+  }
 
   return <QueueSurface
     publishItems={publishItems}
@@ -287,10 +268,8 @@ export function QueueTab() {
       siteUpdateObservation.current = observed;
       try {
         const result = await retrySiteUpdate(await getIdToken(), queueId);
-        if (recoveryItems.current.some(item => item.id === queueId && item.needsRecovery)) {
-          setPublishRecoveryCount(count => count === null ? null : Math.max(0, count - 1));
-        }
-        recoveryItems.current = recoveryItems.current.filter(item => item.id !== queueId);
+        settleRecoveryCount(queueId);
+        proofRecoveryItems.current = proofRecoveryItems.current.filter(item => item.id !== queueId);
         setPublishItems(items => items.map(item => item.id === queueId ? {
           ...item, ...(observed.changed ? {} : { status: "pending" }), contextRetry: false,
         } : item));
@@ -304,14 +283,12 @@ export function QueueTab() {
       const result = await cmsRecheckPublication(await getIdToken(), queueId);
       if (result.outcome !== "failed") {
         const settled = (item: QueueItem): QueueItem => item.id !== queueId ? item : {
-          ...item, needsRecovery: false, proofExhausted: false,
+          ...item, proofRecovery: false, proofExhausted: false,
           recheckMessage: result.message, recheckOutcome: result.outcome,
           status: result.outcome === "superseded" && item.status !== "success" ? "superseded" : "success",
         };
-        if (recoveryItems.current.some(item => item.id === queueId && item.needsRecovery)) {
-          setPublishRecoveryCount(count => count === null ? null : Math.max(0, count - 1));
-        }
-        recoveryItems.current = recoveryItems.current.map(settled);
+        settleRecoveryCount(queueId);
+        proofRecoveryItems.current = proofRecoveryItems.current.map(settled);
         setPublishItems(items => items.map(settled));
       }
       return result;
