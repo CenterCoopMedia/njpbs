@@ -267,6 +267,20 @@ it("lists failed requests and exhausted proofs as one recovery set, newest first
   expect(result.recoveryIds).toEqual(["F0000000000000000001", "F0000000000000000002", queueId]);
   expect(result.contextRecheckIds).toContain("L0000000000000000001");
 });
+it("keeps an older exhausted proof listed when 101 newer failed requests need recovery", async () => {
+  await seedProofFailure();
+  const batch = firestore.batch();
+  for (let index = 0; index < 101; index++) {
+    batch.set(firestore.doc(`cmsPublishQueue/K${String(index).padStart(19, "0")}`), { status: "failed",
+      transport: "page-no-build-v1", triggeredAt: Timestamp.fromMillis(10_000 + index) });
+  }
+  await batch.commit();
+  const result = (await summary()).body;
+  expect(result.recoveryCount).toBe(102);
+  expect(result.recoveryIds).toHaveLength(101);
+  expect(result.recoveryIds.at(-1)).toBe(queueId);
+  expect(result.recoveryTruncated).toBe(true);
+});
 it("bounds current recovery identities at 100 while retaining the full count", async () => {
   await seedProofFailure();
   const batch = firestore.batch();

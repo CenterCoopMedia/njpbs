@@ -348,7 +348,48 @@ it("loads an older current failed proof by the bounded server-selected identity"
   expect(publishMocks.getDocs).toHaveBeenCalledTimes(1);
 });
 
-it("completes a record update without a recorded check when its confirmation window expires without a fresh read", async () => {
+it("re-reads recovery membership when a live job fails, only while the tab is visible and at most once per 30 s", async () => {
+  vi.useFakeTimers();
+  const visibility = Object.getOwnPropertyDescriptor(document, "visibilityState");
+  const setVisibility = (value: string) => Object.defineProperty(document, "visibilityState", { value, configurable: true });
+  try {
+    const id = "Q".repeat(20);
+    const job = (status: string) => ({ docs: [{ id, data: () => ({ status, transport: "page-no-build-v1", triggeredAt: new Date() }) }] });
+    let send!: (snapshot: ReturnType<typeof job>) => void;
+    firestoreMocks.onSnapshot.mockImplementation((_source, next) => {
+      send = next;
+      next(job("pending"));
+      return firestoreMocks.unsubscribe;
+    });
+    setVisibility("visible");
+    renderQueue();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
+    act(() => send(job("failed")));
+    await act(async () => { await vi.advanceTimersByTimeAsync(29_000); });
+    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
+    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
+    act(() => send(job("failed")));
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
+    setVisibility("hidden");
+    act(() => send(job("pending")));
+    act(() => send(job("public_unconfirmed")));
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(2);
+    setVisibility("visible");
+    act(() => { document.dispatchEvent(new Event("visibilitychange")); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(3);
+  } finally {
+    if (visibility) Object.defineProperty(document, "visibilityState", visibility);
+    else Reflect.deleteProperty(document, "visibilityState");
+    vi.useRealTimers();
+  }
+});
+
+it("offers a record check when its confirmation window expires without a fresh read", async () => {
   vi.useFakeTimers();
   try {
     const id = "R".repeat(20);
@@ -365,11 +406,10 @@ it("completes a record update without a recorded check when its confirmation win
     expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
     expect(screen.queryByText("The earlier public check failed.")).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
-    // Missing receipts after the window are not recovery work.
-    expect(screen.getByText("Completed")).toBeVisible();
-    expect(screen.getByText("The public check for this update was not recorded.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
-    expect(screen.queryByText("The earlier public check failed.")).not.toBeInTheDocument();
+    // Missing receipts after the window can be checked, but are not counted as recovery work.
+    expect(screen.getByText("Public check not recorded")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+    expect(screen.getByText("The earlier public check failed.")).toBeVisible();
     expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
     expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
   } finally {
@@ -398,13 +438,12 @@ it("tracks a settings check without a triggered timestamp through its deadline a
     expect(screen.getByRole("cell", { name: "Site settings update" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
-    expect(screen.getByText("Completed")).toBeVisible();
-    expect(screen.getByText("The public check for this update was not recorded.")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
+    expect(screen.getByText("Public check not recorded")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled();
+    expect(screen.queryByText(/deployment.*needing recovery/)).not.toBeInTheDocument();
     const receipt = { ...identity, verifiedAt: Date.now() };
     act(() => sendContext({ docs: [{ id, data: () => ({ ...row, consumerReceipts: { pages: receipt, posts: receipt, home: receipt } }) }] }));
     expect(screen.getByText("Completed")).toBeVisible();
-    expect(screen.queryByText("The public check for this update was not recorded.")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
     expect(publishMocks.loadPublishActivitySummary).toHaveBeenCalledTimes(1);
   } finally {

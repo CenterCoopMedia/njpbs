@@ -388,7 +388,7 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
       "triggeredAt", "createdAt", ...recheckFields).get();
   const time = queue => (queue.triggeredAt ?? queue.createdAt)?.toMillis?.() ?? 0;
   let activeCount = 0;
-  const recovery = [];
+  const requests = [];
   for (const doc of snapshot.docs) {
     const queue = doc.data();
     const status = queue?.status;
@@ -396,13 +396,16 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
       activeCount += 1;
     } else if ((status === "failed" || status === "public_unconfirmed") &&
         !["confirmed_late", "superseded"].includes(currentContextCheck(queue)?.outcome)) {
-      recovery.push({ id: doc.id, time: time(queue) });
+      requests.push({ id: doc.id, time: time(queue) });
     }
   }
   const proofIds = new Set(await require("./lib/no-build-post-proof-state")
     .currentPostProofRecoveryIds(firestore, snapshot.docs));
-  for (const doc of snapshot.docs) if (proofIds.has(doc.id)) recovery.push({ id: doc.id, time: time(doc.data()) });
-  recovery.sort((left, right) => right.time - left.time || left.id.localeCompare(right.id));
+  const proofs = snapshot.docs.filter(doc => proofIds.has(doc.id)).map(doc => ({ id: doc.id, time: time(doc.data()) }));
+  // Requests and proofs keep separate 100-row lists, so newer failed requests
+  // cannot push an older exhausted proof out of reach.
+  const newest = rows => rows.sort((left, right) => right.time - left.time || left.id.localeCompare(right.id)).slice(0, 100);
+  const recoveryCount = requests.length + proofs.length;
   const contextRetry = includePostProofRecovery ? await require("./lib/generic-context-retry").genericContextRetry(firestore) : null;
   // Rows without triggeredAt use the existing bounded recovery lookup.
   const contextRechecks = includePostProofRecovery ? snapshot.docs.flatMap(row => {
@@ -421,8 +424,9 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
     return hasCheck || ["failed", "public_unconfirmed"].includes(queue.status) || queue.status === "success" && missing
       ? [{ id: row.id, time: queue.createdAt?.toMillis?.() ?? 0 }] : [];
   }).sort((left, right) => right.time - left.time || left.id.localeCompare(right.id)).slice(0, 100).map(row => row.id) : [];
-  return { activeCount, recoveryCount: recovery.length, ...(includePostProofRecovery ? {
-    recoveryIds: recovery.slice(0, 100).map(row => row.id), recoveryTruncated: recovery.length > 100, contextRetry,
+  return { activeCount, recoveryCount, ...(includePostProofRecovery ? {
+    recoveryIds: [...newest(requests), ...newest(proofs)].map(row => row.id),
+    recoveryTruncated: requests.length > 100 || proofs.length > 100, contextRetry,
     ...(contextRechecks.length ? { contextRecheckIds: contextRechecks } : {}) } : {}) };
 }
 

@@ -25,8 +25,6 @@ export interface QueueItem {
   transport?: string | null;
   /** Set only from the server's recovery list (PublishActivitySummary.recoveryIds). */
   needsRecovery?: boolean;
-  /** A completed legacy site update whose public check receipts were never recorded. */
-  checkNotRecorded?: boolean;
   automaticSiteUpdate?: boolean;
   contextRetry?: boolean;
   proofExhausted?: boolean;
@@ -53,6 +51,8 @@ function publicationStatusLabel(status: string, automaticSiteUpdate = false): st
       return "Completed";
     case "public_unconfirmed":
       return "Needs confirmation";
+    case "not_recorded":
+      return "Public check not recorded";
     case "pending":
       return automaticSiteUpdate ? "Site update queued" : "Queued";
     case "failed":
@@ -248,6 +248,9 @@ export function QueueList({ items, onCheckAgain, onRetrySiteUpdate }: { items: Q
             const detailsId = `publication-details-${item.id}`;
             const detailRecheck = ["page-no-build-v1", "post-no-build-v1"].includes(item.transport ?? "");
             const supported = detailRecheck || item.contextRecheck === true;
+            // A site update without a recorded public check can be checked, but it
+            // is not recovery work (#790).
+            const checkable = status === "not_recorded";
             const recoverable = item.needsRecovery === true ||
               item.contextRecheck === true && status === "superseded" && !item.recheckOutcome;
             const change = Array.isArray(item.changes) ? item.changes[0] : null;
@@ -263,11 +266,9 @@ export function QueueList({ items, onCheckAgain, onRetrySiteUpdate }: { items: Q
                   >
                     {item.needsRecovery && item.proofExhausted ? "Public check failed" : publicationStatusLabel(status, item.automaticSiteUpdate)}
                   </StatusBadge>
-                  {item.checkNotRecorded ? (
-                    <span className="published-version-note">The public check for this update was not recorded.</span>
-                  ) : null}
-                  {onCheckAgain && supported && (recoverable || item.recheckMessage) ? (
-                    <PublicationRecheckAction onCheck={() => onCheckAgain(item.id)} available={recoverable}
+
+                  {onCheckAgain && supported && (recoverable || checkable || item.recheckMessage) ? (
+                    <PublicationRecheckAction onCheck={() => onCheckAgain(item.id)} available={recoverable || checkable}
                       recordedResult={item.recheckMessage ? { message: item.recheckMessage, failed: item.recheckOutcome === "failed" } : undefined} />
                   ) : null}
                   {onCheckAgain && recoverable && recordPath ? <a className="publication-recheck-record" href={recordPath}>Open record</a> : null}

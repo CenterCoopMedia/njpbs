@@ -22,6 +22,8 @@ import type { QueueItem } from "./QueueList";
 import { QueueSurface } from "./QueueSurface";
 import { PUBLISH_ATTENTION_LIMIT, PUBLISH_HISTORY_LIMIT, PUBLISH_RECOVERY_LIMIT } from "../lib/listener-limits";
 
+const RECOVERY_REREAD_MS = 30_000;
+
 function valueToDate(value: unknown): Date | null {
   if (value instanceof Date) return value;
   if (
@@ -166,6 +168,24 @@ export function QueueTab() {
     let checkTimer: number | undefined;
     recoveryItems.current = [];
     setPublishRecoveryCount(null);
+    // Recovery membership is a full queue scan on the server, read on opening or
+    // explicit refresh. A live job that moves into a failed state after that read
+    // starts one more read, only while the tab is visible and at most once per 30 s.
+    const seen = new Map<string, string>();
+    let lastRecoveryRead = 0, rereadPending = false, rereadTimer: number | undefined;
+    function requestRecoveryReread() {
+      rereadPending = true;
+      if (document.visibilityState !== "visible" || rereadTimer !== undefined) return;
+      rereadTimer = window.setTimeout(() => {
+        rereadTimer = undefined;
+        if (!current || !rereadPending) return;
+        if (document.visibilityState !== "visible") return;
+        rereadPending = false;
+        void readRecovery(false);
+      }, Math.max(0, lastRecoveryRead + RECOVERY_REREAD_MS - Date.now()));
+    }
+    const onVisibility = () => { if (rereadPending) requestRecoveryReread(); };
+    document.addEventListener("visibilitychange", onVisibility);
     function updateItems() {
       if (!current) return;
       window.clearTimeout(checkTimer);
@@ -178,16 +198,22 @@ export function QueueTab() {
       if (reads.some(read => read.items === null)) return;
       const serverItems = new Map(recoveryItems.current.map(item => [item.id, item]));
       const items = new Map([...serverItems, ...reads.flatMap(read => read.items!.map(item => [item.id, item] as const))]);
+      for (const item of items.values()) {
+        const state = `${item.status}|${item.proofExhausted === true}`, before = seen.get(item.id);
+        seen.set(item.id, state);
+        if (before !== undefined && before !== state &&
+            (item.status === "failed" || item.status === "public_unconfirmed" || item.proofExhausted)) requestRecoveryReread();
+      }
       const now = Date.now();
       const nextCheck = Math.min(...[...items.values()].map(item => item.contextCheckDueAt ?? Infinity).filter(at => at > now));
       if (Number.isFinite(nextCheck)) checkTimer = window.setTimeout(updateItems, nextCheck - now);
       setPublishItems([...items.values()].map(item => {
         // A legacy site update whose receipts are still missing after its check
-        // window completed without a recorded public check. It is not recovery work.
-        const unrecorded = item.status === "checking" && (item.contextCheckDueAt ?? Infinity) <= now;
-        const status = unrecorded ? "success" : item.status;
-        return { ...item, status, checkNotRecorded: unrecorded,
-          ...(status === "checking" || unrecorded ? { recheckMessage: undefined, recheckOutcome: undefined } : {}),
+        // window has no recorded public check. Check again stays available, but it
+        // is not counted as recovery work (#790 tracks the missing receipts).
+        const status = item.status === "checking" && (item.contextCheckDueAt ?? Infinity) <= now ? "not_recorded" : item.status;
+        return { ...item, status,
+          ...(status === "checking" ? { recheckMessage: undefined, recheckOutcome: undefined } : {}),
           needsRecovery: serverItems.get(item.id)?.needsRecovery === true,
           contextRetry: serverItems.get(item.id)?.contextRetry === true,
         };
@@ -209,16 +235,15 @@ export function QueueTab() {
       read.error = error.message;
       updateItems();
     }));
-    // Recovery membership is a bounded current-only server read on opening or
-    // explicit refresh. Live history snapshots never repeat the queue scan.
-    void (async () => {
+    async function readRecovery(first: boolean) {
+      lastRecoveryRead = Date.now();
       try {
         const summary = await loadPublishActivitySummary(await getIdToken(), true);
         if (!current) return;
         const items = await readRecoveryQueueItems(summary, settingsAccess, () => current);
         if (!current) return;
         recoveryItems.current = items;
-        const contextIds = summary.contextRecheckIds ?? [];
+        const contextIds = first ? summary.contextRecheckIds ?? [] : [];
         for (let offset = 0; offset < contextIds.length; offset += 30) {
           const source = query(collection(db, "cmsPublishQueue"),
             where(documentId(), "in", contextIds.slice(offset, offset + 30)));
@@ -239,10 +264,15 @@ export function QueueTab() {
       } catch {
         if (!current) return;
         setPublishRecoveryLoading(false);
-        setPublishRecoveryError("Recent and failed requests are still shown. Try again to include older public checks and site updates.");
+        // A failed later read keeps the earlier membership; the next change retries.
+        if (first) setPublishRecoveryError("Recent and failed requests are still shown. Try again to include older public checks and site updates.");
       }
-    })();
-    return () => { current = false; window.clearTimeout(checkTimer); stops.forEach(stop => stop()); };
+    }
+    void readRecovery(true);
+    return () => {
+      current = false; window.clearTimeout(checkTimer); window.clearTimeout(rereadTimer);
+      document.removeEventListener("visibilitychange", onVisibility); stops.forEach(stop => stop());
+    };
   }, [getIdToken, publishAttempt, settingsAccess]);
 
   return <QueueSurface

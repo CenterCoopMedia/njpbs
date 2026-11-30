@@ -38,7 +38,7 @@ export async function loadPublishActivitySummary(
     || !Number.isSafeInteger(body.recoveryCount)
     || body.recoveryCount < 0
     || includePostProofRecovery && body.recoveryIds !== undefined &&
-      (!Array.isArray(body.recoveryIds) || body.recoveryIds.length > 100 ||
+      (!Array.isArray(body.recoveryIds) || body.recoveryIds.length > 200 ||
         body.recoveryIds.some(id => typeof id !== "string" || !/^[A-Za-z0-9]{20}$/.test(id)))
     || includePostProofRecovery && body.contextRecheckIds !== undefined &&
       (!Array.isArray(body.contextRecheckIds) || body.contextRecheckIds.length > 100 ||

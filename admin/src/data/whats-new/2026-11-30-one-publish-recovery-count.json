@@ -2,6 +2,6 @@
   "date": "2026-11-30",
   "kind": "fixed",
   "title": "Home and Publish activity agree on what needs recovery",
-  "body": "Home and Publish activity now show the same number of publications that need recovery, and only those rows offer Check again. Site updates whose public check was not recorded now show as completed with a note instead of needing confirmation.",
+  "body": "Home and Publish activity now show the same number of publications that need recovery. A site update whose public check was not recorded shows \"Public check not recorded\" and still offers Check again, but it is not counted as needing recovery.",
   "prs": []
 }
