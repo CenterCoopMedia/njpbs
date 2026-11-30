@@ -516,8 +516,12 @@ describe("served MCP output", () => {
     const transport = { send: vi.fn(async (message) => { sent.push(message); }) };
     const directory = await mkdtemp(join(tmpdir(), "cms-browser-redact-"));
     const logFile = join(directory, "console.log");
+    const binary = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x74, 0x6f, 0x6b, 0x65, 0x6e]);
     const connection = {
       connect: vi.fn(async (served) => {
+        await fs.promises.appendFile(join(directory, "trace.network"),
+          Buffer.from('{"name":"refresh_token","value":"fake-trace-value"}'));
+        await fs.promises.writeFile(join(directory, "frame.png"), binary);
         // Playwright MCP writes its files through the fs module object, as here.
         await fs.promises.writeFile(logFile, "refresh with token=fake-logged-value\nrefresh_token=fake-form-value&grant_type=refresh_token");
         await served.send({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text: [
@@ -560,6 +564,10 @@ describe("served MCP output", () => {
         "retry with token=[redacted]", "a?password=[redacted]&v=1", '{"name":"grant_type","value":"refresh_token"}']) {
         expect(text).toContain(line);
       }
+      // Trace files arrive as buffers: text is redacted, binary data is kept.
+      expect(await readFile(join(directory, "trace.network"), "utf8"))
+        .toBe('{"name":"refresh_token","value":"[redacted]"}');
+      expect(await readFile(join(directory, "frame.png"))).toEqual(binary);
       // Writes are plain again after the session closes.
       await fs.promises.writeFile(logFile, "token=fixture");
       expect(await readFile(logFile, "utf8")).toBe("token=fixture");

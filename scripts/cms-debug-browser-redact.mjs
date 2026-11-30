@@ -75,18 +75,28 @@ export function redactingTransport(transport) {
   return transport;
 }
 
-// Redact every string this process writes to a file until the returned
-// function is called. The serving process writes only MCP output files, and
-// the client can read those directly. Binary writes (screenshots, PDFs,
-// response bodies with a binary type) are unchanged. Trace and HAR files are
-// written as buffers and stay raw by decision: staff debugging needs complete
-// performance traces. They stay in the session's private 0700 output
-// directory, and MCP prints only their paths.
+// Redact every text write this process makes until the returned function is
+// called. The serving process writes only MCP output files (network reads,
+// snapshots, console logs, traces), and the client can read those directly.
+// Trace files arrive as buffers, so a buffer that decodes as UTF-8 text (HAR,
+// JSON, trace events) is redacted too. Binary data (screenshots, video, PDFs)
+// is not valid UTF-8 or holds NUL bytes, and is written unchanged.
+const utf8 = new TextDecoder('utf-8', { fatal: true });
+
+function redactWrite(data) {
+  if (typeof data === 'string') return redactText(data);
+  if (!(data instanceof Uint8Array) || data.includes(0)) return data;
+  let text;
+  try { text = utf8.decode(data); } catch { return data; }
+  const redacted = redactText(text);
+  return redacted === text ? data : Buffer.from(redacted);
+}
+
 export function redactWrittenText() {
   const targets = [[fs, 'writeFileSync'], [fs, 'appendFileSync'], [fs.promises, 'writeFile'], [fs.promises, 'appendFile']];
   const originals = targets.map(([owner, name]) => owner[name]);
   targets.forEach(([owner, name], index) => {
-    owner[name] = (file, data, ...rest) => originals[index].call(owner, file, typeof data === 'string' ? redactText(data) : data, ...rest);
+    owner[name] = (file, data, ...rest) => originals[index].call(owner, file, redactWrite(data), ...rest);
   });
   return () => targets.forEach(([owner, name], index) => { owner[name] = originals[index]; });
 }
