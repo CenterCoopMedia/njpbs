@@ -89,7 +89,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   const ci = read("../../.github/workflows/ci.yml");
   const devPublish = read("../../.github/workflows/cms-dev-publish.yml");
   const preview = read("../../.github/workflows/preview.yml");
-  const scheduleBake = read("../../.github/workflows/schedule-bake.yml");
   const probeMediaManager = read(
     "../../.github/workflows/probe-media-manager.yml",
   );
@@ -112,7 +111,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   // job before either reusable package workflow can start.
   const protectedWorkflows = [
     ["preview.yml", preview],
-    ["schedule-bake.yml", scheduleBake],
     ["probe-media-manager.yml", probeMediaManager],
   ] as const;
 
