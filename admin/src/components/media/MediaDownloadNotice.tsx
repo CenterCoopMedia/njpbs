@@ -4,11 +4,20 @@ import { MULTIPLE_DOWNLOADS_NOTE, type DownloadFailure } from "../../lib/media-d
 
 interface DownloadState { count: number; running: boolean; failed: readonly DownloadFailure[] }
 
+// Focus stays on the control that started the set, so the note is announced from a status
+// region that is always mounted; a region inserted with its text is not reliably read.
 function MediaDownloadNotice({ state }: { state: DownloadState | null }) {
+  const running = Boolean(state?.running && state.count > 1);
+  return <>
+    <p className="sr-only" role="status">{running ? `Downloading ${state!.count} files. ${MULTIPLE_DOWNLOADS_NOTE}` : ""}</p>
+    <VisibleNotice state={state} />
+  </>;
+}
+
+function VisibleNotice({ state }: { state: DownloadState | null }) {
   if (!state) return null;
-  // Focus stays on the control that started the set, so the note is announced.
   if (state.running) return state.count > 1
-    ? <InlineMessage role="status" title={`Downloading ${state.count} files`}>{MULTIPLE_DOWNLOADS_NOTE}</InlineMessage>
+    ? <InlineMessage title={`Downloading ${state.count} files`}>{MULTIPLE_DOWNLOADS_NOTE}</InlineMessage>
     : null;
   if (!state.failed.length) return null;
   if (state.count === 1) {

@@ -4756,7 +4756,7 @@ describe("MediaRoute images grid", () => {
     expect(mocks.download.mock.calls.map(call => call[1])).toEqual(["asset-one", "asset-two"]);
     // The note was on screen when the first file saved, and it clears when the set ends.
     expect(saved).toEqual(["https://files.example.test/asset-one"]);
-    expect(notes).toEqual(["Downloading 3 filesYour browser may ask to allow multiple downloads."]);
+    expect(notes).toEqual(["Downloading 3 files. Your browser may ask to allow multiple downloads."]);
     expect(screen.queryByText("Your browser may ask to allow multiple downloads.")).toBeNull();
     click.mockRestore();
   });

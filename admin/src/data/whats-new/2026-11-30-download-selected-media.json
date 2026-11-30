@@ -2,6 +2,6 @@
   "date": "2026-11-30",
   "kind": "improved",
   "title": "Download several media items at once",
-  "body": "Select images, files, audio or videos and choose Download in the selection bar. Each file saves under its usual name, one after another, and your browser may ask once to allow multiple downloads. Videos download as originals, and one question lists every on-screen credit in the set first.",
+  "body": "Select images, files, audio or videos and choose Download in the selection bar. Each file saves under its usual name, one after another, and your browser may ask once to allow multiple downloads. Built-in site images are listed instead; download those from their own menu. Videos download as originals, and one question lists every on-screen credit in the set first.",
   "prs": []
 }
