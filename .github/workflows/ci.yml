@@ -73,6 +73,7 @@ jobs:
           NODE
       - uses: actions/checkout@v7
         with:
+          # The classifier refuses a shallow checkout and checks stacked-PR bases against origin/<base>.
           fetch-depth: 0
       # Classify with base-branch code before PR code can change the checkout or runner
       # environment. Manual runs read the classifier from the default branch.

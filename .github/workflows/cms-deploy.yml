@@ -50,6 +50,7 @@ jobs:
         run: '[[ "$DEPLOY_SHA" =~ ^[a-f0-9]{40}$ ]]'
       - uses: actions/checkout@v7
         with:
+          # inputs.ref must be an ancestor of this commit; deploy-cms reads files at the live publisher and Functions revisions.
           fetch-depth: 0
           persist-credentials: false
       - name: Require a commit on main

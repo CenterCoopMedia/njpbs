@@ -290,7 +290,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The rollout replay reads two historical commits named in its fixture.
+          # The Functions graph test reads two historical before/after commit pairs by SHA.
           fetch-depth: 0
       - uses: actions/setup-node@v7
         with:
