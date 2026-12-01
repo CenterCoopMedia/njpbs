@@ -19,6 +19,7 @@ import { HomePreviewFrame } from "./HomePreviewFrame";
 import blockStyles from "../../../packages/content-core/src/component-blocks.css?inline";
 
 const DataHubSectionPreview = lazyPage(() => import("./DataHubSectionPreview"));
+const InlineDataFigure = lazyPage(() => import("./InlineDataFigure").then(module => ({ default: module.InlineDataFigure })));
 function text(value: unknown): string { return typeof value === "string" ? value : ""; }
 function items(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];
@@ -44,9 +45,10 @@ function Thumbnail({ assetId, caption, alt, loadMedia, showPageSeedAssets }: {
   const asset = useResolvedMediaAsset(assetId, loadMedia);
   const seed = showPageSeedAssets ? pageSeedAsset(assetId) : null;
   const image = asset ? mediaImageSources(asset, 480) : { src: seed?.sourceUrl };
-  const fallback = <span className="block-preview-empty">{assetId ? "Image preview unavailable" : "Choose an image"}</span>;
+  const description = alt && alt !== caption ? alt : "";
+  const fallback = <span className="block-preview-empty">{!assetId ? "Choose an image" : description ? `Image preview unavailable: ${description}` : "Image preview unavailable"}</span>;
   return <figure className="block-preview-image">
-    {image.src ? <AssetImage {...image} alt={alt && alt !== caption ? alt : ""} loading="lazy" decoding="async" fallback={fallback} /> : fallback}
+    {image.src ? <AssetImage {...image} alt={description} loading="lazy" decoding="async" fallback={fallback} /> : fallback}
     {caption ? <figcaption>{caption}</figcaption> : null}
   </figure>;
 }
@@ -89,7 +91,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
   if (block.type === "support_appeal") return <SupportAppealPreview block={block} loadMedia={loadMedia} generatedHeadingLevel={generatedHeadingLevel} />;
   if (editorFrame && block.type === "video") return <div className="block-preview"><VideoResourcePreview block={block} onInspect={onInspect} onMediaPickerDirtyChange={onMediaPickerDirtyChange} /></div>;
   if (editorFrame === "page" && ["content_shelf", "home_newscast", "embed", "newsletter_signup"].includes(block.type)) return <div className="block-preview"><SectionSourcePreview block={block} /></div>;
-  const image = (assetId: unknown, caption?: string, alt?: string) => <Thumbnail assetId={text(assetId)} caption={caption} alt={alt} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} />;
+  const image = (assetId: unknown, caption?: string, alt?: string) => <Thumbnail assetId={text(assetId)} caption={caption} alt={complete ? alt : undefined} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} />;
   let content: ReactNode;
   switch (block.type) {
     case "document_list": content = <>
@@ -198,7 +200,9 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
           <p>{text(step.text)}</p>
           {text(step.assetId) ? image(step.assetId, text(step.caption), text(step.alt)) : null}
           {video ? <p>Video: {text(video.title) || "Untitled video"}{text(video.caption) ? ` · ${text(video.caption)}` : ""}</p> : null}
-          {step.figure ? <p>Data figure</p> : null}
+          {step.figure && typeof step.figure === "object" ? <Suspense fallback={<p>Loading data figure…</p>}><InlineDataFigure readOnly onChange={() => {}}
+            block={{ ...block, id: `${block.id}-step-${index}`, type: "data_figure", data: { ...step.figure as Record<string, unknown> } }}
+            generatedHeadingLevel={generatedHeadingLevel + 1} /></Suspense> : null}
         </li>;
       })}</ol></> : <p>{outlineSummary(block)}</p>;
       break;

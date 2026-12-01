@@ -96,6 +96,22 @@ describe("block preview", () => {
     expect(screen.getAllByRole("img")).toHaveLength(1);
   });
 
+  it("keeps an image description readable when the image cannot load", async () => {
+    const request = deferred();
+    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const block: AdminBlock = { id: "image", type: "image", order: 0, visible: true, data: { assetId: "missing-asset", alt: "Voters in line", caption: "Trenton" } };
+    render(<BlockPreview block={block} loadMedia={loader} complete />);
+    await act(async () => request.resolve(result([])));
+    expect(screen.getByText("Image preview unavailable: Voters in line")).toBeInTheDocument();
+  });
+
+  it("renders a scroll story step's data figure in a read-only document", async () => {
+    const figure = { datasetId: "turnout", version: { mode: "latestApproved" }, display: "expanded" };
+    const block: AdminBlock = { id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [{ text: "Turnout rose", assetId: "", alt: "", caption: "", figure }] } };
+    render(<BlockPreview block={block} complete />);
+    expect(await screen.findByRole("region", { name: "Data figure" })).toBeInTheDocument();
+  });
+
   it("shows every scroll story passage in a read-only document", () => {
     const steps = ["First passage", "Second passage"].map(text => ({ text, assetId: "", alt: "", caption: "" }));
     const block: AdminBlock = { id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [...steps,
