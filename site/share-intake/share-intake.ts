@@ -1,10 +1,9 @@
-import { MIN_DWELL_MS, passesDwell } from "../src/lib/report-form";
+import { SHARE_TURNSTILE_ACTION } from "../src/lib/share-form";
 import { allowedTurnstileHostname, hashIp, verifyTurnstile } from "../worker/report-intake";
 import type { ExpiredReservation, LimitAction, LimitResult } from "./rate-limit";
 
 export const MAX_BODY_BYTES = 8 * 1024;
 export const MAX_FILE_BYTES = 500 * 1024 * 1024;
-export const REQUIRED_DWELL_MS = MIN_DWELL_MS;
 const DEFAULT_ORIGIN = "https://njpbs.org";
 const ROUTES = { "/config": "ugcGetConfig", "/start": "ugcStartSubmission", "/complete": "ugcCompleteSubmission" } as const;
 
@@ -219,14 +218,15 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
   const ipHash = await hashIp(ip, env.IP_HASH_SALT);
 
   if (path === "/start") {
-    if (Boolean(body.website) || !passesDwell(body.timeElapsed as number)) return json({ ok: true }, 200, responseHeaders);
+    // Honeypot only: the client sets timeElapsed, so the server does not trust it.
+    if (body.website) return json({ ok: true }, 200, responseHeaders);
     const size = (body.file as { size?: unknown } | null)?.size;
     if (!validId(body.requestId) || !Number.isSafeInteger(size) || (size as number) <= 0) {
       return json({ error: "invalid" }, 400, responseHeaders);
     }
     if ((size as number) > MAX_FILE_BYTES) return json({ error: "too_large" }, 413, responseHeaders);
     const token = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
-    if (!await verifyTurnstile(token, env.TURNSTILE_SECRET, ip, hostname, deps)) {
+    if (!await verifyTurnstile(token, env.TURNSTILE_SECRET, ip, hostname, SHARE_TURNSTILE_ACTION, deps)) {
       return json({ error: "turnstile" }, 403, responseHeaders);
     }
 

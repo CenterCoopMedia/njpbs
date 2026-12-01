@@ -17,6 +17,7 @@ import {
   type HandleDeps,
   type ReportKV,
 } from "../worker/report-intake";
+import { REPORT_TURNSTILE_ACTION } from "../src/lib/report-form";
 
 const SITEVERIFY = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const INTAKE = "https://intake.example/njpbs-report";
@@ -41,12 +42,14 @@ function makeDeps(opts: {
   intakeOk?: boolean;
   now?: number;
   turnstileHostname?: string | null;
+  turnstileAction?: string | null;
 } = {}) {
   const {
     turnstile = true,
     intakeOk = true,
     now = 1_000_000_000,
     turnstileHostname = "njpbs.org",
+    turnstileAction = REPORT_TURNSTILE_ACTION,
   } = opts;
   const fetch = vi.fn(async (
     input: string,
@@ -54,8 +57,9 @@ function makeDeps(opts: {
   ) => {
     if (input === SITEVERIFY) {
       // null models a response that omits the field entirely, not one that sends null.
-      const verdict: { success: boolean; hostname?: string } = { success: turnstile };
+      const verdict: { success: boolean; hostname?: string; action?: string } = { success: turnstile };
       if (turnstileHostname !== null) verdict.hostname = turnstileHostname;
+      if (turnstileAction !== null) verdict.action = turnstileAction;
       return { ok: true, status: 200, json: async () => verdict };
     }
     if (input === INTAKE) {
@@ -102,21 +106,31 @@ function post(body: unknown, ip = "203.0.113.5"): Request {
 
 describe("verifyTurnstile", () => {
   const HOST = "njpbs.org";
+  const ACTION = REPORT_TURNSTILE_ACTION;
+
+  it("rejects a token solved on the share form or with no action", async () => {
+    // Both forms share one sitekey and secret, and both solve on njpbs.org, so only
+    // the action tells a share token from a report token.
+    for (const action of ["share-submission", null]) {
+      const { deps } = makeDeps({ turnstileAction: action });
+      expect(await verifyTurnstile("tok", "secret", "", HOST, ACTION, deps)).toBe(false);
+    }
+  });
 
   it("returns false without a token and never calls siteverify", async () => {
     const { deps, fetch } = makeDeps();
-    expect(await verifyTurnstile("", "secret", "1.2.3.4", HOST, deps)).toBe(false);
+    expect(await verifyTurnstile("", "secret", "1.2.3.4", HOST, ACTION, deps)).toBe(false);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("passes on a successful verdict and fails on an unsuccessful one", async () => {
-    expect(await verifyTurnstile("tok", "secret", "", HOST, makeDeps({ turnstile: true }).deps)).toBe(true);
-    expect(await verifyTurnstile("tok", "secret", "", HOST, makeDeps({ turnstile: false }).deps)).toBe(false);
+    expect(await verifyTurnstile("tok", "secret", "", HOST, ACTION, makeDeps({ turnstile: true }).deps)).toBe(true);
+    expect(await verifyTurnstile("tok", "secret", "", HOST, ACTION, makeDeps({ turnstile: false }).deps)).toBe(false);
   });
 
   it("fails closed when siteverify errors", async () => {
     const deps: HandleDeps = { fetch: vi.fn(async () => Promise.reject(new Error("net"))), now: () => 0 };
-    expect(await verifyTurnstile("tok", "secret", "", HOST, deps)).toBe(false);
+    expect(await verifyTurnstile("tok", "secret", "", HOST, ACTION, deps)).toBe(false);
   });
 
   it("rejects a token solved on another hostname", async () => {
@@ -124,12 +138,12 @@ describe("verifyTurnstile", () => {
     // another permitted host can pass the success check. Without this bind the
     // verdict alone would admit it.
     const { deps } = makeDeps({ turnstileHostname: "someone-elses-site.example" });
-    expect(await verifyTurnstile("tok", "secret", "", HOST, deps)).toBe(false);
+    expect(await verifyTurnstile("tok", "secret", "", HOST, ACTION, deps)).toBe(false);
   });
 
   it("rejects a verdict that omits the hostname", async () => {
     const { deps } = makeDeps({ turnstileHostname: null });
-    expect(await verifyTurnstile("tok", "secret", "", HOST, deps)).toBe(false);
+    expect(await verifyTurnstile("tok", "secret", "", HOST, ACTION, deps)).toBe(false);
   });
 
   it("does not accept a subdomain or a suffix match of the allowed host", async () => {
@@ -138,7 +152,7 @@ describe("verifyTurnstile", () => {
     // and it is registrable by anyone.
     for (const host of ["www.njpbs.org", "evil-njpbs.org", "njpbs.org.attacker.example"]) {
       const { deps } = makeDeps({ turnstileHostname: host });
-      expect(await verifyTurnstile("tok", "secret", "", HOST, deps)).toBe(false);
+      expect(await verifyTurnstile("tok", "secret", "", HOST, ACTION, deps)).toBe(false);
     }
   });
 });
@@ -276,12 +290,23 @@ describe("handleReport", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("silently drops a submit faster than the dwell", async () => {
-    const { deps, fetch } = makeDeps();
-    const res = await handleReport(post({ ...validBody, timeElapsed: 500 }), makeEnv(), deps);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true });
-    expect(fetch).not.toHaveBeenCalled();
+  it("does not drop a report on the client-supplied dwell time", async () => {
+    // The client sets timeElapsed, so a bot can send any value; Turnstile is the
+    // server-side control. A missing or short value still reaches siteverify and the
+    // intake instead of being silently discarded.
+    for (const timeElapsed of [500, undefined]) {
+      const { deps, fetch } = makeDeps();
+      const res = await handleReport(post({ ...validBody, timeElapsed }), makeEnv(), deps);
+      expect(res.status).toBe(200);
+      expect(fetch).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it("rejects a token solved on the share form and does not forward", async () => {
+    const { deps, fetch } = makeDeps({ turnstileAction: "share-submission" });
+    const res = await handleReport(post(validBody), makeEnv(), deps);
+    expect(res.status).toBe(403);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an unknown category and a too-short description without spending a verify call", async () => {

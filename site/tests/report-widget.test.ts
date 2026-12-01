@@ -13,6 +13,7 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MIN_DWELL_MS,
   passesDwell,
+  REPORT_TURNSTILE_ACTION,
 } from "../src/lib/report-form";
 
 // These source-level assertions pin the island-to-controller wiring and the
@@ -49,6 +50,7 @@ function runReportScript() {
     MAX_DESCRIPTION_LENGTH,
     MIN_DWELL_MS,
     passesDwell,
+    REPORT_TURNSTILE_ACTION,
     getConsoleLogs,
     initConsoleCapture: vi.fn(),
     createModalDialog,
@@ -448,6 +450,10 @@ describe("report dialog shipped lifecycle", () => {
 
     trigger.click();
     expect(order).toEqual(["visible", "turnstile:true:true"]);
+    expect(window.turnstile?.render).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ action: REPORT_TURNSTILE_ACTION }),
+    );
     expect(document.activeElement).toBe(description);
 
     description.value = "The schedule page has a broken link.";

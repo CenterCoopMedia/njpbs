@@ -14,8 +14,9 @@ intake must acknowledge durable acceptance; an unreachable intake returns 502.
 1. Handle CORS/OPTIONS and the supported report method, then enforce body byte
    limits and parse the request. Unsupported method is 405; invalid/oversized
    input is 400/413.
-2. Silently accept/discard honeypot-filled or under-three-second submissions
-   with no downstream call; then validate category and minimum report text.
+2. Silently accept/discard honeypot-filled submissions with no downstream call.
+   The client-supplied dwell time is not checked (a caller can set any value);
+   the widget keeps its own dwell gate. Then validate category and minimum report text.
    These 200/400 results occur even on a misconfigured deployment, so they are
    not configuration-health proof.
 3. Validate origin/intake and required `IP_HASH_SALT`, `TURNSTILE_SECRET` and
@@ -26,8 +27,9 @@ intake must acknowledge durable acceptance; an unreachable intake returns 502.
    calls. The code skips that limiter when KV is absent; deployment must provide
    the required binding rather than treating that fallback as production proof.
 5. Verify Turnstile and require the returned solving hostname to match
-   `ALLOWED_ORIGIN`. Missing hostname refuses. Do not claim action binding unless
-   the widget and verifier actually supply/check a report-specific action.
+   `ALLOWED_ORIGIN` and the returned action to equal `report-problem`, the action
+   the widget renders with. A missing hostname or action refuses, and a token
+   solved on the share form (action `share-submission`) refuses.
 6. Forward only normalized report and salted truncated IP hash. Use the intake
    Bearer and, where required, Access service token. Neither reaches the browser.
 

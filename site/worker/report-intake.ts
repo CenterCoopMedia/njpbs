@@ -16,7 +16,7 @@ import {
   buildReportPayload,
   isDescriptionLongEnough,
   isValidCategory,
-  passesDwell,
+  REPORT_TURNSTILE_ACTION,
 } from "../src/lib/report-form";
 import type { ConsoleEntry } from "../src/lib/console-capture";
 
@@ -135,14 +135,16 @@ export function allowedTurnstileHostname(env: Env): string | null {
 // refused at CORS today. A suffix match would buy no legitimate caller anything and
 // would admit an attacker-registered evil-njpbs.org.
 //
-// The sibling half of this check, binding the token's `action`, is not here: it needs
-// the widget to render a report-specific action first, and enforcing a value the
-// widget does not send yet would reject every real submit. See issue #315.
+// The report and share forms share one sitekey and secret, so hostname alone cannot
+// tell their tokens apart. Each widget renders its own action and each Worker
+// requires siteverify to return that action, so a token solved on one form cannot be
+// spent on the other. A missing action fails closed like a missing hostname.
 export async function verifyTurnstile(
   token: string,
   secret: string,
   ip: string,
   expectedHostname: string,
+  expectedAction: string,
   deps: HandleDeps,
 ): Promise<boolean> {
   if (!token) return false;
@@ -164,11 +166,12 @@ export async function verifyTurnstile(
   const data = (await res.json().catch(() => null)) as {
     success?: boolean;
     hostname?: string;
+    action?: string;
   } | null;
   if (!data || !data.success) return false;
-  // A response that omits hostname is uncertainty, not permission, so it fails closed
-  // like every other unknown above.
-  return data.hostname === expectedHostname;
+  // A response that omits hostname or action is uncertainty, not permission, so it
+  // fails closed like every other unknown above.
+  return data.hostname === expectedHostname && data.action === expectedAction;
 }
 
 // Fixed one-hour-window counter per IP hash. KV lacks atomic increment, but for a
@@ -252,16 +255,14 @@ function json(
   });
 }
 
-// A record shows automated intent (honeypot filled) or a submit faster than a
-// person could manage (dwell under the minimum). We answer with the same success
-// a real report gets and forward nothing, so the client cannot tell it was
-// dropped or learn how to get past the gate. Mirrors CJS2026's fake 200.
+// A filled honeypot shows automated intent. We answer with the same success a real
+// report gets and forward nothing, so the client cannot tell it was dropped. Mirrors
+// CJS2026's fake 200. The dwell time is not checked here: the client sets it, so a
+// bot can send any value, and a check would only drop real reports whose timer field
+// is missing. The widget keeps its dwell gate; Turnstile is the server-side control.
 function looksAutomated(body: Record<string, unknown>): boolean {
   const honeypot = body.website;
-  const honeypotFilled =
-    typeof honeypot === "string" ? honeypot.trim().length > 0 : Boolean(honeypot);
-  const timeElapsed = typeof body.timeElapsed === "number" ? body.timeElapsed : Number.NaN;
-  return honeypotFilled || !passesDwell(timeElapsed);
+  return typeof honeypot === "string" ? honeypot.trim().length > 0 : Boolean(honeypot);
 }
 
 export async function handleReport(
@@ -383,6 +384,7 @@ export async function handleReport(
     env.TURNSTILE_SECRET,
     ip,
     expectedHostname,
+    REPORT_TURNSTILE_ACTION,
     deps,
   );
   if (!verified) {

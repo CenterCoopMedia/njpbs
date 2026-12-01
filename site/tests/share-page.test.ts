@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildShareStartRequest, MIN_DWELL_MS, parseShareConfig, photoDimensionsAllowed, shareErrorMessage, validateShareFields } from "../src/lib/share-form";
+import { buildShareStartRequest, MIN_DWELL_MS, parseShareConfig, SHARE_TURNSTILE_ACTION, photoDimensionsAllowed, shareErrorMessage, validateShareFields } from "../src/lib/share-form";
 import { SHARE_UPLOAD_ORIGIN } from "../../packages/content-core/src/share-upload-origin";
 
 const root = process.cwd();
@@ -26,7 +26,7 @@ function mountPage() {
   </section>`;
   const script = island.match(/<script>([\s\S]*?)<\/script>/)?.[1] || "";
   const compiled = ts.transpileModule(script, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText.replace(/import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["'];\s*/g, "");
-  const dependencies = { buildShareStartRequest, MIN_DWELL_MS, parseShareConfig, photoDimensionsAllowed, shareErrorMessage, validateShareFields, SHARE_UPLOAD_ORIGIN };
+  const dependencies = { buildShareStartRequest, MIN_DWELL_MS, parseShareConfig, SHARE_TURNSTILE_ACTION, photoDimensionsAllowed, shareErrorMessage, validateShareFields, SHARE_UPLOAD_ORIGIN };
   new Function(...Object.keys(dependencies), compiled)(...Object.values(dependencies));
 }
 
@@ -91,6 +91,7 @@ async function readyForm(start: (body: Record<string, unknown>) => Response | Pr
   document.querySelector<HTMLInputElement>("[data-share-age]")!.checked = true;
   clock = 4_000;
   await vi.waitFor(() => expect(turnstileCallback).toBeTypeOf("function"));
+  expect(window.turnstile.render).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: SHARE_TURNSTILE_ACTION }));
   return { fetch, requests, statuses, refreshFocus, failTurnstile: () => turnstileError(), submit: () => document.querySelector<HTMLFormElement>("[data-share-form]")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })) };
 }
 

@@ -24,6 +24,10 @@ export const CATEGORY_IDS: readonly CategoryId[] = CATEGORIES.map((c) => c.id);
 export const MIN_DESCRIPTION_LENGTH = 10;
 export const MAX_DESCRIPTION_LENGTH = 2000;
 export const MIN_DWELL_MS = 3000;
+// The Turnstile action the report widget renders with. The Worker requires
+// siteverify to return this exact action, so a token solved on another form that
+// shares the sitekey (the share form) cannot be replayed here.
+export const REPORT_TURNSTILE_ACTION = "report-problem";
 export const MAX_CONSOLE_ENTRIES = 50;
 // Bounds for the auto-collected context. These matter at the edge, where a direct
 // POST is untrusted: without them a caller with a valid token could forward a

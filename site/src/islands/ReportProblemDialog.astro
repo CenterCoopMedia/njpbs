@@ -169,6 +169,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
     MAX_DESCRIPTION_LENGTH,
     MIN_DWELL_MS,
     passesDwell,
+    REPORT_TURNSTILE_ACTION,
   } from "../lib/report-form";
   import { getConsoleLogs, initConsoleCapture } from "../lib/console-capture";
   import { createModalDialog } from "../lib/dialog";
@@ -339,6 +340,7 @@ if (reportRequired && (!endpoint || !turnstileSitekey)) {
         if (!window.turnstile || turnstileRendered) return;
         turnstileWidgetId = window.turnstile.render(turnstileMount, {
           sitekey,
+          action: REPORT_TURNSTILE_ACTION,
           callback: (token: string) => {
             turnstileToken = token;
             if (turnstileStatusActive) {

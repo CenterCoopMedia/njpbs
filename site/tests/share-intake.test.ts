@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, vi } from "vitest";
+import { SHARE_TURNSTILE_ACTION } from "../src/lib/share-form";
 import { handleShareIntake, type Env, type HandleDeps, type LimitNamespace, type LimitStub } from "../share-intake/share-intake";
 import { applyLimit, DAY_MS, FORM_BYTES_PER_DAY, HOUR_MS, initializeLimiter, STARTS_SCHEMA, UPLOAD_LEASE_MS, type SqlStore } from "../share-intake/rate-limit";
 
@@ -54,9 +55,9 @@ function makeEnv(limiter: LimitNamespace, overrides: Partial<Env> = {}): Env {
   };
 }
 
-function makeDeps(options: { hostname?: string; startStatus?: number; completeStatus?: number; completeError?: string } = {}) {
+function makeDeps(options: { hostname?: string; action?: string; startStatus?: number; completeStatus?: number; completeError?: string } = {}) {
   const fetch = vi.fn(async (url: string, _init?: RequestInit) => {
-    if (url.includes("siteverify")) return Response.json({ success: true, hostname: options.hostname ?? "njpbs.org" });
+    if (url.includes("siteverify")) return Response.json({ success: true, hostname: options.hostname ?? "njpbs.org", action: options.action ?? SHARE_TURNSTILE_ACTION });
     if (url.endsWith("ugcGetConfig")) return Response.json({ open: false, texts: { closed: "This form is not open yet." } });
     if (url.endsWith("ugcStartSubmission")) return Response.json(
       options.startStatus ? { error: "closed" } : { submissionId: "sub-1", uploadUrl: "https://upload.example/", uploadHeaders: {}, expiresAt: NOW + UPLOAD_LEASE_MS },
@@ -117,24 +118,24 @@ describe("share intake routes", () => {
     close();
   });
 
-  it("silently drops a honeypot or short dwell without verification or rate writes", async () => {
+  it("silently drops a honeypot without verification or rate writes", async () => {
     const { sql, close } = makeSql();
     const env = makeEnv(makeLimiter(sql));
     const { deps, fetch } = makeDeps();
-    for (const body of [{ ...startBody, website: "spam" }, { ...startBody, timeElapsed: 1000 }, { ...startBody, timeElapsed: undefined, startedAt: NOW - 5000 }]) {
-      const res = await handleShareIntake(req("/start", "POST", body), env, deps);
-      expect(await res.json()).toEqual({ ok: true });
-    }
+    const res = await handleShareIntake(req("/start", "POST", { ...startBody, website: "spam" }), env, deps);
+    expect(await res.json()).toEqual({ ok: true });
     expect(fetch).not.toHaveBeenCalled();
     expect([...sql.exec<{ count: number }>("SELECT COUNT(*) AS count FROM starts")][0].count).toBe(0);
     close();
   });
 
-  it("accepts elapsed dwell even when the client clock is ahead", async () => {
+  it("does not drop a start on the client-supplied dwell time", async () => {
+    // The client sets timeElapsed, so the server does not trust it; Turnstile is the
+    // server-side control.
     const { sql, close } = makeSql();
     const env = makeEnv(makeLimiter(sql));
     const { deps } = makeDeps();
-    const response = await handleShareIntake(req("/start", "POST", { ...startBody, startedAt: NOW + 60_000 }), env, deps);
+    const response = await handleShareIntake(req("/start", "POST", { ...startBody, timeElapsed: 500 }), env, deps);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ submissionId: "sub-1" });
     close();
@@ -151,6 +152,9 @@ describe("share intake routes", () => {
     const foreign = makeDeps({ hostname: "other.example" });
     expect((await handleShareIntake(req("/start", "POST", startBody), env, foreign.deps)).status).toBe(403);
     expect(foreign.fetch).toHaveBeenCalledTimes(1);
+    const reportToken = makeDeps({ action: "report-problem" });
+    expect((await handleShareIntake(req("/start", "POST", startBody), env, reportToken.deps)).status).toBe(403);
+    expect(reportToken.fetch).toHaveBeenCalledTimes(1);
     close();
   });
 

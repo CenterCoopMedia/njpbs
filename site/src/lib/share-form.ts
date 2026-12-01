@@ -1,5 +1,7 @@
 /** Browser-side mirror of the UGC intake contract. The server remains authoritative. */
 export const MIN_DWELL_MS = 3_000;
+// The Turnstile action the share widget renders with; the share Worker requires it.
+export const SHARE_TURNSTILE_ACTION = "share-submission";
 export const MIN_MESSAGE_LENGTH = 10;
 export const MAX_MESSAGE_LENGTH = 2_000;
 export const MAX_NAME_LENGTH = 300;
