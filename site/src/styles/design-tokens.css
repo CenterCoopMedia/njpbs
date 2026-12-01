@@ -121,6 +121,8 @@
   --color-surface-panel: var(--bg-1);
   --color-surface-elevated: var(--bg-2);
   --color-surface-current: var(--bg-now);
+  /* Cards, images, embeds and FAQ blocks sit flat on the page. */
+  --surface-raised: transparent;
   --color-text-on-surface: var(--text);
   --color-text-muted: var(--text-dim);
   --color-text-quiet: var(--text-quiet);

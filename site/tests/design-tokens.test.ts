@@ -39,3 +39,21 @@ describe("the concept 4 token contract", () => {
     );
   });
 });
+
+describe("shared stylesheet token references", () => {
+  // #288: --surface-raised was used by cards, images, embeds and FAQ blocks
+  // with no definition, so those backgrounds fell back to nothing by accident.
+  const stylesheets = [
+    "../src/styles/public-site.css",
+    "../../packages/content-core/src/component-blocks.css",
+  ];
+
+  it.each(stylesheets)("%s uses only defined tokens", (path) => {
+    const css = readFileSync(new URL(path, import.meta.url), "utf8");
+    const defined = new Set([...(TOKENS + css).matchAll(/(--[\w-]+)\s*:/g)].map((m) => m[1]));
+    const undefinedRefs = [...css.matchAll(/var\(\s*(--[\w-]+)\s*\)/g)]
+      .map((m) => m[1])
+      .filter((name) => !defined.has(name));
+    expect([...new Set(undefinedRefs)]).toEqual([]);
+  });
+});
