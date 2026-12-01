@@ -391,6 +391,12 @@ describe('isolated published-content seed', () => {
     await expect(verifyPublished({ firestore: dev, manifest })).resolves.toMatchObject({ verified: true });
     await dev.doc('media_assets_public/image-1').update({ credit: 'Dev-only credit' });
     await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('1 differ');
+    // Redaction keeps a near-limit credit inside the contract, and a storage URL credit is omitted.
+    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(290)} a@b.co` });
+    const long = (await exportSeed()).records.find(record => record.id === 'image-1').projection.credit;
+    expect(long).toBe(`${'x'.repeat(290)} [redacted]`.slice(0, 300));
+    await source.doc('media_assets_public/image-1').update({ credit: 's3://bucket/key' });
+    expect((await exportSeed()).records.find(record => record.id === 'image-1').projection).not.toHaveProperty('credit');
   });
   it.each([
     'http://njpbs.org/brand/spotlight/contact.jpg',
