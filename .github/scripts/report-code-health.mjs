@@ -27,15 +27,18 @@ function sourceSizes(cwd) {
   return sizes;
 }
 
-// The whole source lines a finding flags, trimmed, and the nearest nonblank line
-// above and below them: code that moves keeps its lines and their neighbors.
-function sourceLines(lines, line, endLine = line) {
+// The whole source lines a finding flags, trimmed, and the nearest line above and
+// below with a word character: code that moves keeps its lines and their neighbors.
+// Lines of bare punctuation, such as a closing brace, are skipped as too common.
+const word = (text) => /\w/.test(text);
+
+export function sourceLines(lines, line, endLine = line) {
   if (!line) return { source: null, before: null, after: null };
   const trimmed = lines.map((text) => text.trim());
   return {
     source: trimmed.slice(line - 1, endLine).join("\n"),
-    before: trimmed.slice(0, line - 1).findLast(Boolean) ?? null,
-    after: trimmed.slice(endLine).find(Boolean) ?? null,
+    before: trimmed.slice(0, line - 1).findLast(word) ?? null,
+    after: trimmed.slice(endLine).find(word) ?? null,
   };
 }
 
@@ -157,9 +160,10 @@ function unmatched(baseline, current, key) {
 // moved with its surrounding code, as when a file is split. A finding whose neighbors
 // differ after the move, as on the edge of the moved code, is reported as new.
 function addedDiagnostics(baseline, current, key, changed) {
-  // A finding whose source lines also match keeps its own baseline entry, so a
-  // like finding that moved away leaves its entry for the move match.
-  const exact = unmatched(baseline, current, (finding, head) => JSON.stringify([key(finding, head), finding.source ?? null]));
+  // A finding whose source lines and neighbors also match keeps its own baseline entry,
+  // so a like finding that moved away leaves its entry for the move match.
+  const exact = unmatched(baseline, current, (finding, head) =>
+    JSON.stringify([key(finding, head), finding.source ?? null, finding.before ?? null, finding.after ?? null]));
   const { removed, added } = unmatched(exact.removed, exact.added, key);
   const moved = ({ rule, message, source, before, after }) =>
     JSON.stringify([rule, message, source ?? null, before ?? null, after ?? null]);

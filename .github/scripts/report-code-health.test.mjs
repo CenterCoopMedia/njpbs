@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { compare } from "./report-code-health.mjs";
+import { compare, sourceLines } from "./report-code-health.mjs";
 
 test("reports only added lint errors and type errors", () => {
   const lint = { file: "admin/src/old.ts", line: 5, rule: "no-undef", severity: 2, message: "old" };
@@ -108,6 +108,25 @@ test("a finding that stays keeps its own baseline entry when a like finding move
     types: { findings: [] },
   };
   assert.deepEqual(compare({ lint: [first, second], types: { findings: [] } }, head, changes), { lint: [], types: [] });
+});
+
+test("identical lines in different code keep their own baseline entries when one moves", () => {
+  const like = { file: "admin/src/a.ts", rule: "no-undef", severity: 2, message: "'missing' is not defined.",
+    source: "use(missing);" };
+  const moving = { ...like, line: 2, before: "function first() {", after: "return 1;" };
+  const staying = { ...like, line: 6, before: "function second() {", after: "return 2;" };
+  const changes = new Map([
+    ["admin/src/a.ts", { from: like.file, hunks: [{ oldStart: 1, oldCount: 4, newStart: 0, newCount: 0 }] }],
+    ["admin/src/first.ts", { from: null, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 4 }] }],
+  ]);
+  const head = { lint: [{ ...staying, line: 2 }, { ...moving, file: "admin/src/first.ts" }], types: { findings: [] } };
+  assert.deepEqual(compare({ lint: [moving, staying], types: { findings: [] } }, head, changes), { lint: [], types: [] });
+});
+
+test("a finding's neighbors skip blank and punctuation-only lines", () => {
+  const lines = ["if (ready) {", "", "  f(x);", "  }", "});", "save();"];
+  assert.deepEqual(sourceLines(lines, 3), { source: "f(x);", before: "if (ready) {", after: "save();" });
+  assert.deepEqual(sourceLines(lines, 1), { source: "if (ready) {", before: null, after: "f(x);" });
 });
 
 test("the report exits nonzero for a new lint or type error and saves the findings", (t) => {
