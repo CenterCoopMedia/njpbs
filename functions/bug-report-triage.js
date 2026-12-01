@@ -677,6 +677,7 @@ async function failedReporterEmails(firestore, reportId) {
     .map((entry) => ({
       id: entry.id,
       eventType: entry.eventType ?? null,
+      eventStatus: entry.eventStatus ?? null,
       state: entry.state,
       lastError: entry.lastError ?? null,
       updatedAt: timestampIso(entry.updatedAt),

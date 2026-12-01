@@ -374,7 +374,8 @@ function FailedReportEmails({ emails, version, onResend }: {
       {emails.length > 0 ? (
         <ul className="report-failed-emails">
           {emails.map((email) => {
-            const label = EMAIL_EVENT_LABELS[email.eventType ?? ""] ?? "Report email";
+            const kind = EMAIL_EVENT_LABELS[email.eventType ?? ""] ?? "Report email";
+            const label = email.eventStatus ? `${kind} (${STATUS_LABELS[email.eventStatus]})` : kind;
             const state = email.state === "unknown"
               ? "Delivery uncertain. It may have arrived, so sending again can send a second copy."
               : "Not delivered.";

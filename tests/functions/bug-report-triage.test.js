@@ -977,6 +977,7 @@ describe("atomic administrator triage", () => {
     expect(detail.body.failedEmails).toEqual([{
       id: `${stored.id}--email--received`,
       eventType: "report_received",
+      eventStatus: null,
       state: "terminal_failed",
       lastError: "terminal (400)",
       updatedAt: failedAt.toISOString(),

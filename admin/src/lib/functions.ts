@@ -30,6 +30,7 @@ import type {
   BugReportNudge,
   BugReportRecord,
   BugReportSeverity,
+  BugReportStatus,
   BugReportSummary,
   SharedBugReport,
 } from "./functions-report-types";
@@ -661,6 +662,8 @@ export function cmsResolveBugReport(
 export interface BugReportFailedEmail {
   id: string;
   eventType: string | null;
+  /** The report status the email announces, for status emails. */
+  eventStatus: BugReportStatus | null;
   state: "retryable_failed" | "unknown" | "terminal_failed";
   lastError: string | null;
   updatedAt: string | null;
