@@ -211,8 +211,9 @@ function publicMediaFields(value) {
   const url = assertPublicMediaUrl(value.url);
   if (value.mimeType === 'application/pdf' && !publicAssetHosts.production.media.includes(new URL(url).hostname)) fail('Public PDF URL must use the media host');
   // The public projection decides which media carry a credit and how it is normalized.
-  // Redaction can lengthen or empty it, so the result is cut back to the contract's 300 characters.
-  const credit = sanitize(mediaContract.mediaProjection(value).credit ?? '').trim().slice(0, 300).trim();
+  // Redaction can lengthen or empty it, so the result is cut back to the contract's 300 characters,
+  // without a high surrogate left alone at the cut.
+  const credit = sanitize(mediaContract.mediaProjection(value).credit ?? '').trim().slice(0, 300).replace(/[\uD800-\uDBFF]$/, '').trim();
   return { url, altText: typeof value.altText === 'string' ? sanitize(value.altText) : '', ...(credit ? { credit } : {}),
     mimeType: value.mimeType, width: value.width ?? null, height: value.height ?? null };
 }

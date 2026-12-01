@@ -395,6 +395,11 @@ describe('isolated published-content seed', () => {
     await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(290)} a@b.co` });
     const long = (await exportSeed()).records.find(record => record.id === 'image-1').projection.credit;
     expect(long).toBe(`${'x'.repeat(290)} [redacted]`.slice(0, 300));
+    // A cut inside an emoji drops its first half rather than storing a lone surrogate.
+    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(288)} a@b.co📷` });
+    const emoji = (await exportSeed()).records.find(record => record.id === 'image-1').projection.credit;
+    expect(emoji).toBe(`${'x'.repeat(288)} [redacted]`);
+    expect(emoji.isWellFormed()).toBe(true);
     await source.doc('media_assets_public/image-1').update({ credit: 's3://bucket/key' });
     expect((await exportSeed()).records.find(record => record.id === 'image-1').projection).not.toHaveProperty('credit');
   });
