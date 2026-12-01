@@ -4588,6 +4588,37 @@ describe("MediaRoute images grid", () => {
     expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
   });
 
+  it("keeps an item selected again while its batch was paused when the batch resumes", async () => {
+    const serve = fakeMediaBatch();
+    let held = true;
+    mocks.batch.mockImplementation(async (request: BatchRequest) => {
+      if (request.action === "advance" && held) { held = false; throw new HttpError(409, "A file replacement is in progress."); }
+      return serve(request);
+    });
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    const select = () => fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    select();
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
+    const results = await screen.findByRole("dialog", { name: "Item batch results" });
+    await within(results).findByText(/waiting for another change to finish/);
+    fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
+    select();
+    expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
+    select();
+    const latest = screen.getByRole("button", { name: "Latest batch" });
+    await waitFor(() => expect(latest).toBeEnabled());
+    fireEvent.click(latest);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume batch" }));
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
+    fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
+    expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
+  });
+
   it("does not report unsaved image changes after the batch starts", async () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });

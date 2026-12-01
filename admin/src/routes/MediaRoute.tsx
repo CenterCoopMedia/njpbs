@@ -1214,6 +1214,14 @@ export function MediaLibrarySurface({
       setRecentTagsVersion(version => version + 1);
     }
   }, [shownBatch, userId]);
+  // An item cleared from the selection leaves the record, so selecting it again keeps it when
+  // a resumed batch later saves it.
+  useEffect(() => {
+    const recorded = submittedBatch.current;
+    if (!recorded) return;
+    const selected = new Set(imageSelection.items.map(asset => asset.id));
+    for (const id of [...recorded.tags.keys()]) if (!selected.has(id)) recorded.tags.delete(id);
+  }, [imageSelection]);
   function closeMediaBatch() {
     if (mediaBatch.takeRefresh()) {
       invalidateMediaLists();
