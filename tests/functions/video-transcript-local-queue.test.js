@@ -371,4 +371,19 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
     expect((await jobRef(job.id).get()).data()).toMatchObject({ active: true, provider: 'local', phase: 'pending' });
     expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).where('provider', '==', 'elevenlabs').get()).size).toBe(0);
   });
+
+  it('settles an ElevenLabs fallback once its requester becomes a Viewer, instead of retrying admission', async () => {
+    await seed('elevenlabs');
+    const job = (await enqueue('elevenlabs', { paidFallbackEnabled: true })).job;
+    const identity = credentials.credentialIdentity(actor, { scope: 'organization', provider: 'elevenlabs' });
+    await firestore.collection(credentials.CREDENTIAL_COLLECTION).doc(identity.id).set({ ...identity, enabled: true, revision: 1 });
+    await worker.routeLocalFallback({ firestore, source, ref: jobRef(job.id), fallbackEnabled: true, now: now + 2 * 86400000 });
+    await firestore.collection('users').doc(actor.uid).set({ active: true, accessTier: 'viewer' });
+    expect(await fallback.routePaidFallback({ firestore, source, ref: jobRef(job.id),
+      settings: { enabled: true, amazonFallbackEnabled: true, bucket: 'renditions', accountId: '123456789012' },
+      admit: byok.admit, now: now + 2 * 86400000 })).toBe(false);
+    const settled = (await jobRef(job.id).get()).data();
+    expect(settled).toMatchObject({ active: false, phase: 'needs_reconciliation', errorCode: 'byok_admission_invalid' });
+    expect((await firestore.collection(jobs.TRANSCRIPT_JOBS).where('provider', '==', 'elevenlabs').get()).size).toBe(0);
+  });
 });

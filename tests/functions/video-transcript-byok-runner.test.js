@@ -369,6 +369,14 @@ describe('injected BYOK runner',()=>{
   expect(s.row()).not.toHaveProperty('spoolReceipt');
   expect(s.counts).toEqual({ posts: 1, exports: 0 });
  });
+ it('recovers already submitted output after its requester becomes a Viewer', async () => {
+  const s = await completedProviderFixture();
+  expect(await s.run()).toEqual({ outcome: 'recovery_pending' });
+  s.rows.get('users/staff').accessTier = 'viewer';
+  s.advance(721000);
+  expect(await s.run()).toEqual({ outcome: 'ready' });
+  expect(s.counts.posts).toBe(1);
+ });
  it.each(['attempt', 'credential', 'requester', 'source', 'billing'])('refuses provider recovery after a changed %s', async changed => {
   const s = await completedProviderFixture();
   expect(await s.run()).toEqual({ outcome: 'recovery_pending' });

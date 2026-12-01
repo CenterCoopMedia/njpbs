@@ -137,8 +137,9 @@ function createByokRunner({
       // Key rotation prevents a new submission; it must not discard an already
       // paid result. Publication still requires current source and staff access.
       if (stage === "publication") return true;
-      // A level change after admission stops work that has not been submitted.
-      if (!(await hasTranscriptAuthority(tx, firestore, job.requestedBy))) return false;
+      // A level change after admission stops work that has not been submitted; recovery
+      // of already submitted work keeps the checks below.
+      if (stage !== "provider_recovery" && !(await hasTranscriptAuthority(tx, firestore, job.requestedBy))) return false;
       const expected = credentialIdentity(
         { uid: job.requestedBy },
         { scope: job.identity.credentialScope, provider: jobs.PROVIDER },
