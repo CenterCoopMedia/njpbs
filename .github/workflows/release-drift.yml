@@ -89,6 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The drift check reads the live revision and logs its commits up to origin/main.
           fetch-depth: 0
           persist-credentials: false
       # The checker runs from this main checkout; the source commit is only read through git.

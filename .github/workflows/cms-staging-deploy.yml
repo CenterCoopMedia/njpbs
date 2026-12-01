@@ -152,6 +152,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.deploy_ref }}
+          # The source must be on main; the compatibility check reads and diffs the live publisher commit.
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
@@ -520,6 +521,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.deploy_ref }}
+          # The main-ancestry check reads origin/main from this checkout; the job does not fetch it again.
           fetch-depth: 0
           persist-credentials: false
       - name: Check out trusted release source gate
@@ -643,6 +645,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
+          # The source must be on main; the Functions plan reads the baseline and live Functions commits.
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
@@ -987,6 +990,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
+          # The source must be on main; the CMS API plan reads the commit of its prior receipt.
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
@@ -1289,6 +1293,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
+          # The source must be on main (merge-base --is-ancestor against origin/main).
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
@@ -1815,6 +1820,7 @@ jobs:
         if: (inputs.target == 'development' || vars.CMS_PREVIEW_CLOUD_ENABLED == 'true')
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
+          # The main-ancestry check reads origin/main from this checkout; the job does not fetch it again.
           fetch-depth: 0
           persist-credentials: false
       - name: Check out trusted release source gate
@@ -2205,6 +2211,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
+          # The contract check reads the baseline source and the prior Admin and Functions commits.
           fetch-depth: 0
           persist-credentials: false
       - name: Check out current metered-API scanner
@@ -2372,6 +2379,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
+          # The contract check reads the baseline source and the prior Admin and Functions commits.
           fetch-depth: 0
           persist-credentials: false
       - name: Check out current metered-API scanner

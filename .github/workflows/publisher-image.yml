@@ -62,6 +62,7 @@ jobs:
         with:
           ref: ${{ inputs.sha }}
           path: source
+          # The image verify step checks the source against origin/main from this checkout.
           fetch-depth: 0
           persist-credentials: false
       - name: Require exact main source and successful CI

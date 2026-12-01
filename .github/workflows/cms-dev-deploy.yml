@@ -99,6 +99,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.deploy_ref || github.sha }}
+          # The source must be on main; the contract check reads the prior Admin and Functions commits.
           fetch-depth: 0
           persist-credentials: false
       - name: Check out trusted dev source gates
