@@ -387,11 +387,13 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
     if (!lines.some(embedsLine)) return [piece];
     const result = [];
     let segment = [];
-    // Blank lines inside a segment stay as breaks; those next to an embed go.
-    function flushLines() {
-      const first = segment.findIndex(line => line.length);
-      const kept = first < 0 ? [] : segment.slice(first, segment.findLastIndex(line => line.length) + 1);
-      if (kept.length) {
+    let afterEmbed = false;
+    // Only blank lines that touch an embed go; every other break stays.
+    function flushLines(beforeEmbed) {
+      let kept = segment;
+      if (afterEmbed) kept = kept.slice(Math.max(0, kept.findIndex(line => line.length)));
+      if (beforeEmbed) kept = kept.slice(0, kept.findLastIndex(line => line.length) + 1);
+      if (kept.some(line => line.length)) {
         result.push({ type: "paragraph", content: kept.flatMap((line, index) => index ? [{ type: "hardBreak" }, ...line] : line) });
       }
       segment = [];
@@ -399,12 +401,13 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
     for (const line of lines) {
       const url = embedsLine(line);
       if (url) {
-        flushLines();
+        flushLines(true);
+        afterEmbed = true;
         const converted = embed(textOrigins.get(line[0]), url, true);
         result.push(...(converted.length ? converted : [{ type: "paragraph", content: line }]));
       } else segment.push(line);
     }
-    flushLines();
+    flushLines(false);
     return result;
   }
   const content = paragraphs(children(fragment).flatMap(node => convert(node)));
