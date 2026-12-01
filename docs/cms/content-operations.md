@@ -107,9 +107,11 @@ open. Give that link to the person who sent the staff request.
 
 A preview needs no editing lease and changes no record. The CMS accepts it only
 from preview staff: the automation account's staff profile email must match its
-verified sign-in email. It answers HTTP 409 when the version is no longer
-available, and 503 with `preview-renderer-updating` while the renderer
-updates; try again later in both cases. See
+verified sign-in email. HTTP 409 means that version can no longer be
+previewed: read the current record, review its changes again and request a
+preview of its current saved version. HTTP 503 with
+`preview-renderer-updating` means the renderer is updating; try the same
+request again later. See
 [Addressed saved previews](cloud-preview-renderer.md#addressed-saved-previews).
 
 ## Records that stay in Boardwalk
