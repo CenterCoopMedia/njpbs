@@ -37,6 +37,16 @@ describe("workflow policy", () => {
     }
   });
 
+  it("pins CMS deployment actions to full commits", () => {
+    for (const name of ["cms-deploy", "cms-staging-deploy"]) {
+      const actions = [...readRepo(`.github/workflows/${name}.yml`).matchAll(/^ +(?:- )?uses: +([^\s#]+)/gm)]
+        .map(([, action]) => action)
+        .filter(action => !action.startsWith("./"));
+      assert.ok(actions.length > 0, `Expected external actions in ${name}`);
+      for (const action of actions) assert.match(action, /@[0-9a-f]{40}$/, `${name}: ${action}`);
+    }
+  });
+
   it("uses supported sandboxed system Chrome for accessibility", () => {
     const site = readRepo(".github/workflows/ci.yml");
     const floor = site.indexOf("- name: Verify hosted Chrome security floor");

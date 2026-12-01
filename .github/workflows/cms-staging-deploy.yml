@@ -149,13 +149,13 @@ jobs:
     # Measured Nov. 2026: 106 s, 83 s, 98 s (45191230409, 44613342087, dev 45310500950).
     timeout-minutes: 20 # Runaway guard: 3x max rounds to 19m; retain 20m floor (#2657).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.deploy_ref }}
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .release-gate
@@ -176,7 +176,7 @@ jobs:
           git fetch origin main:refs/remotes/origin/main
           node "$RUNNER_TEMP/release-gate"/.github/scripts/require-release-source.mjs
       - name: Check out current Admin status gate
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .admin-status-gate
@@ -193,7 +193,7 @@ jobs:
           CMS_CORRELATED_DISPATCH_INPUTS: ${{ inputs.release_dispatch_id && toJSON(inputs) || '' }}
         run: node "$RUNNER_TEMP/release-gate"/.github/scripts/require-cms-release-sources.mjs
       - name: Retain separate release and trusted workflow identities
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cms-release-source-identities
           path: ${{ runner.temp }}/cms-release-sources.json
@@ -271,7 +271,7 @@ jobs:
       - name: Metered-API source scan (before any scanned code runs)
         run: node "$RUNNER_TEMP/admin-status-gate"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"
       - name: Check out trusted configuration renderer
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .configuration-render-gate
@@ -324,7 +324,7 @@ jobs:
             echo "Admin status gate checkout retained a credential" >&2
             exit 1
           fi
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -449,7 +449,7 @@ jobs:
           node "$RUNNER_TEMP/studio-source/agents/vmix/build-windows.mjs" --source-sha "$DEPLOY_SHA" --output "$RUNNER_TEMP/studio-connector"
       - name: Retain the Studio connector package for deployment
         if: env.CMS_TARGET_STUDIO_BUCKET != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cms-studio-connector
           path: ${{ runner.temp }}/studio-connector/
@@ -491,7 +491,7 @@ jobs:
             exit 1
           fi
       - name: Upload admin artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: cms-staging-admin
           path: admin/dist/
@@ -517,13 +517,13 @@ jobs:
     # Measured Nov. 2026: 117 s, 116 s, 119 s (45191230409, 44613342087, dev 45310500950).
     timeout-minutes: 12 # About 4-5m expected, with cold-install headroom (#4334).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.deploy_ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Check out trusted release source gate
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .release-gate
@@ -551,7 +551,7 @@ jobs:
       - name: Metered-API source scan for current release gate
         working-directory: ${{ runner.temp }}/release-gate
         run: node .github/scripts/metered-api-scan.mjs
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -640,13 +640,13 @@ jobs:
             echo "::error::GitHub dropped job output ${dropped# } because it contains a masked value; fix the value and dispatch a new run"
             exit 1
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .release-gate
@@ -666,7 +666,7 @@ jobs:
           git fetch origin main:refs/remotes/origin/main
           node "$RUNNER_TEMP/release-gate"/.github/scripts/require-release-source.mjs
       - name: Check out the exact CMS smoke gate source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .cms-smoke-gate
@@ -677,7 +677,7 @@ jobs:
           mv .cms-smoke-gate "$RUNNER_TEMP/cms-smoke-gate"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/cms-smoke-gate/node_modules"
       - name: Check out trusted singleton contract source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .cms-contract-source
@@ -694,7 +694,7 @@ jobs:
       - name: Metered-API source scan (before any scanned code runs)
         run: node "$RUNNER_TEMP/cms-smoke-gate"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"
       - name: Check out trusted configuration renderer
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .configuration-render-gate
@@ -712,7 +712,7 @@ jobs:
       - name: Metered-API source scan for current CMS smoke gate
         working-directory: ${{ runner.temp }}/cms-smoke-gate
         run: node .github/scripts/metered-api-scan.mjs
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -938,7 +938,7 @@ jobs:
         run: rm -f "$RUNNER_TEMP/firebase-auth-config.json"
       - name: Download the exact-source Studio connector package
         if: env.CMS_TARGET_STUDIO_BUCKET != ''
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: cms-studio-connector
           path: ${{ runner.temp }}/studio-connector/
@@ -984,13 +984,13 @@ jobs:
     # Measured Nov. 2026: 68 s, 53 s, 67 s (45191230409, 44613342087, dev 45310500950).
     timeout-minutes: 30 # Runaway guard: 22m retry windows + 3x successful max (8m); #2657.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .release-gate
@@ -1029,7 +1029,7 @@ jobs:
             echo "::error::cms-api still contains the retired unauthenticated settings probe. Deploy a reviewed Worker that authenticates settings requests."
             exit 1
           fi
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -1232,7 +1232,7 @@ jobs:
         run: node scripts/production-reader-deployment.mjs complete cmsApi "$RUNNER_TEMP/production-reader-deployment-receipt.json"
       - name: Retain original production reader deployment identities
         if: inputs.install_reader_bridge
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: production-reader-deployment-receipt
           path: ${{ runner.temp }}/production-reader-deployment-receipt.json
@@ -1286,13 +1286,13 @@ jobs:
         # Before any receipt write or preview pause: a rerun keeps the attempt-1 binding (CenterCoopMedia/njpbs#561).
         if: needs.firebase-preflight.outputs.reader_binding != ''
         run: '[ "$GITHUB_RUN_ATTEMPT" = 1 ] || { echo "::error::A bound run cannot be rerun; dispatch a new run"; exit 1; }'
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
           fetch-depth: 0
           persist-credentials: true
       - name: Check out trusted release source gate
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .release-gate
@@ -1324,7 +1324,7 @@ jobs:
         run: node "$RUNNER_TEMP/release-gate/scripts/render-development-config.mjs" "${CMS_TARGET_RENDER_SCOPE:?}" --root "$GITHUB_WORKSPACE"
       - name: Metered-API source scan (before any scanned code runs)
         run: node "$RUNNER_TEMP/release-gate"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -1655,7 +1655,7 @@ jobs:
           node scripts/component-runner.mjs functions deploy
       - name: Check out the trusted post-deploy IAM checker
         if: needs.firebase-preflight.outputs.functions_mutated == 'true'
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .cms-iam-gate
@@ -1811,7 +1811,7 @@ jobs:
     # Measured Nov. 2026: 303 s, 290 s (45191230409, 44613342087).
     timeout-minutes: 60 # Runaway guard: 3x max rounds to 48m; preserve 55m waits plus setup (#2657).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         if: (inputs.target == 'development' || vars.CMS_PREVIEW_CLOUD_ENABLED == 'true')
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
@@ -1819,7 +1819,7 @@ jobs:
           persist-credentials: false
       - name: Check out trusted release source gate
         if: (inputs.target == 'development' || vars.CMS_PREVIEW_CLOUD_ENABLED == 'true')
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .release-gate
@@ -1853,7 +1853,7 @@ jobs:
       - name: Render deployment resource configuration
         if: (inputs.target == 'development' || vars.CMS_PREVIEW_CLOUD_ENABLED == 'true')
         run: node "$RUNNER_TEMP/release-gate/scripts/render-development-config.mjs" "${CMS_TARGET_RENDER_SCOPE:?}" --root "$GITHUB_WORKSPACE"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         if: (inputs.target == 'development' || vars.CMS_PREVIEW_CLOUD_ENABLED == 'true')
         with:
           node-version: "22.23.5"
@@ -1926,12 +1926,12 @@ jobs:
     # Measured Nov. 2026: 266 s, 218 s, 119 s (45191230409, 44613342087, dev 45310500950).
     timeout-minutes: 120 # Runaway guard: the 110m preview smoke step plus the other steps, measured at most 266 s.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
           persist-credentials: false
       - name: Check out the exact CMS smoke gate source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .cms-smoke-gate
@@ -1949,7 +1949,7 @@ jobs:
       - name: Metered-API source scan (before any scanned code runs)
         run: node "$RUNNER_TEMP/cms-smoke-gate"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"
       - name: Check out trusted configuration renderer
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .configuration-render-gate
@@ -1967,7 +1967,7 @@ jobs:
       - name: Metered-API source scan for current CMS smoke gate
         working-directory: ${{ runner.temp }}/cms-smoke-gate
         run: node .github/scripts/metered-api-scan.mjs
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -2038,12 +2038,12 @@ jobs:
             echo "::error::GitHub dropped job output ${dropped# } because it contains a masked value; fix the value and dispatch a new run"
             exit 1
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
           persist-credentials: false
       - name: Check out current metered-API scanner
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .metered-api-gate
@@ -2060,7 +2060,7 @@ jobs:
           CMS_TRUSTED_WORKFLOW_SHA: ${{ github.sha }}
         run: node "$RUNNER_TEMP/metered-api-gate"/.github/scripts/require-cms-release-sources.mjs
       - name: Check out trusted configuration renderer
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .configuration-render-gate
@@ -2077,7 +2077,7 @@ jobs:
           node "$RUNNER_TEMP/configuration-render-gate/scripts/render-development-config.mjs" "${CMS_TARGET_RENDER_SCOPE:?}" --root "$GITHUB_WORKSPACE"
       - name: Metered-API source scan (before any scanned code runs)
         run: node "$RUNNER_TEMP/metered-api-gate"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -2108,7 +2108,7 @@ jobs:
           : "${RENDERER_TARGET_SHA:?Expected renderer source SHA is required before Admin upload}"
           node scripts/component-runner.mjs renderer confirm --source-sha "$RENDERER_TARGET_SHA"
       - name: Download admin artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: cms-staging-admin
           path: admin/dist
@@ -2132,7 +2132,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/check-admin-pages-security.mjs predeploy
       - name: Download the sanitized singleton contract summary
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: cms-public-contract-before-upload
           path: ${{ runner.temp }}/cms-contract-proof
@@ -2202,13 +2202,13 @@ jobs:
       proof_run_attempt: ${{ steps.admin_digest.outputs.run_attempt }}
       independent: ${{ steps.public_contract.outputs.independent }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Check out current metered-API scanner
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .metered-api-gate
@@ -2227,7 +2227,7 @@ jobs:
       - name: Metered-API source scan (before any scanned code runs)
         run: node "$RUNNER_TEMP/metered-api-gate"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"
       - name: Check out trusted singleton contract source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .cms-contract-source
@@ -2238,7 +2238,7 @@ jobs:
           mv .cms-contract-source "$RUNNER_TEMP/cms-contract-source"
       - name: Metered-API source scan for the singleton checker
         run: node "$RUNNER_TEMP/metered-api-gate"/.github/scripts/metered-api-scan.mjs --target-root "$RUNNER_TEMP/cms-contract-source"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -2247,7 +2247,7 @@ jobs:
           npm ci --ignore-scripts
           npm --prefix site ci --ignore-scripts --no-audit --no-fund
       - name: Download admin artifact
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: cms-staging-admin
           path: admin/dist
@@ -2260,7 +2260,7 @@ jobs:
           echo "run_id=$GITHUB_RUN_ID" >> "$GITHUB_OUTPUT"
           echo "run_attempt=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
       - name: Download the sanitized singleton contract summary
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: cms-public-contract-preflight
           path: ${{ runner.temp }}/cms-contract-proof
@@ -2369,13 +2369,13 @@ jobs:
             echo "::error::GitHub dropped job output ${dropped# } because it contains a masked value; fix the value and dispatch a new run"
             exit 1
           fi
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ needs.admin-build.outputs.deploy_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Check out current metered-API scanner
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .metered-api-gate
@@ -2394,7 +2394,7 @@ jobs:
       - name: Metered-API source scan (before any scanned code runs)
         run: node "$RUNNER_TEMP/metered-api-gate"/.github/scripts/metered-api-scan.mjs --target-root "$GITHUB_WORKSPACE"
       - name: Check out trusted singleton contract source
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ github.sha }}
           path: .cms-contract-source
@@ -2405,7 +2405,7 @@ jobs:
           mv .cms-contract-source "$RUNNER_TEMP/cms-contract-source"
       - name: Metered-API source scan for the singleton checker
         run: node "$RUNNER_TEMP/metered-api-gate"/.github/scripts/metered-api-scan.mjs --target-root "$RUNNER_TEMP/cms-contract-source"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -2414,7 +2414,7 @@ jobs:
           npm ci --ignore-scripts
           npm --prefix site ci --ignore-scripts --no-audit --no-fund
       - name: Download the sanitized singleton contract summary
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: cms-public-contract-before-upload
           path: ${{ runner.temp }}/cms-contract-proof
