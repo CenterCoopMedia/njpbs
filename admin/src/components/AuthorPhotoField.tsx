@@ -217,7 +217,7 @@ export function AuthorPhotoField({
       if (lockedRef.current) {
         resetChooser();
         setChoiceError(
-          "The profile was saving or changing while the photo uploaded, so the photo was not added. It is in the media library. Choose it again when the save finishes.",
+          "The profile was saving or changing while the photo uploaded, so the photo was not added. It is in the media library. Choose it again once the profile can be edited.",
         );
         return;
       }
