@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Image search results arrive sooner",
+  "body": "Image search no longer loads the whole library in the background for Related results while you type, so keyword results arrive about a third of a second sooner. Related results starts its search by meaning the first time you open it and keeps it for the rest of your session.",
+  "prs": []
+}
