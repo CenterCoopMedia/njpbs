@@ -245,7 +245,11 @@ export function useSourceMediaBulkEditing({ source, userId, records, pageTags = 
   const [saving, setSaving] = useState(false);
   const recovery = useMetadataBatch(userId, source.canEditMetadata, getIdToken, {
     endpoint: "cmsSourceMediaMetadataBatch", scope: { sourceId: source.id }, noun: "video",
-    onAdvanced: () => invalidateVideoSearchCorpus(source.id),
+    // A lost advance found settled outside a run refreshes the list now; a run's refresh waits for its results to close.
+    onAdvanced: (recovered) => {
+      invalidateVideoSearchCorpus(source.id);
+      if (recovered && !batchOpen && recovery.takeRefresh()) onRefresh();
+    },
   });
   const [batchOpenScope, setBatchOpenScope] = useState<string>();
   const batchOpen = batchOpenScope === scope && source.canEditMetadata;

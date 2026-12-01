@@ -342,19 +342,53 @@ describe("image batch review adapter", () => {
     view.unmount();
     await act(async () => { dropResponse(); });
     expect(onAdvanced).toHaveBeenCalledTimes(1);
-    // The remount inspect answers before the cut-off advance commits, so nothing settles yet.
+    expect(onAdvanced).toHaveBeenLastCalledWith(false);
+    // The remount inspect answers before the cut-off advance commits, so nothing settles yet,
+    // and the mounted session checks again on its own.
+    vi.useFakeTimers();
     render(<Probe onStart={value => { recovery = value; }} />);
     await settle();
     await settle();
     expect(recovery!.batch?.items[0].status).toBe("pending");
     expect(onAdvanced).toHaveBeenCalledTimes(1);
     commit();
-    await act(async () => { await recovery!.run({ action: "inspect" }); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
     expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance", "inspect", "inspect"]);
     expect(recovery!.batch?.items[0].status).toBe("saved");
     expect(onAdvanced).toHaveBeenCalledTimes(2);
-    await act(async () => { await recovery!.run({ action: "inspect" }); });
+    expect(onAdvanced).toHaveBeenLastCalledWith(true);
+    expect(recovery!.takeRefresh()).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(sendBatch).toHaveBeenCalledTimes(5);
     expect(onAdvanced).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops checking a lost advance once the server can no longer commit it", async () => {
+    const respond = sendBatch.getMockImplementation()!;
+    let dropResponse!: () => void;
+    sendBatch.mockImplementation(async request => request.action !== "advance" ? respond(request)
+      : new Promise((_resolve, reject) => { dropResponse = () => reject(new DOMException("The operation was aborted.", "AbortError")); }));
+    const onAdvanced = vi.fn();
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    function Probe() {
+      recovery = useMetadataBatch("staff-never-settled", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item", onAdvanced });
+      return null;
+    }
+    const view = render(<Probe />);
+    await settle();
+    void recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
+    await settle();
+    await settle();
+    view.unmount();
+    await act(async () => { dropResponse(); });
+    vi.useFakeTimers();
+    render(<Probe />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    const checks = sendBatch.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(sendBatch).toHaveBeenCalledTimes(checks);
+    expect(recovery!.batch?.items[0].status).toBe("pending");
+    expect(onAdvanced).toHaveBeenCalledTimes(1);
   });
 
   it("holds an item the server refuses for now and saves the rest of the batch", async () => {

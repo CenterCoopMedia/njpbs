@@ -162,8 +162,8 @@ const reloadMediaDocument = () => pageReload.now();
 
 type ImageViewerSession = { order: readonly MediaAssetSummary[]; id: string; userId: string; queryKey: string; permalinkId?: string };
 
-// Each finished batch item leaves the selection once per session, so reopening an old receipt,
-// even after the route remounts, keeps a newer selection.
+// Each finished batch item leaves the selection once per session, when a receipt first shows it,
+// so an old receipt shown again, even after the route remounts, keeps a newer selection.
 let reconciledBatch: { key: string; ids: Set<string> } | undefined;
 function reconciledBatchItems(userId: string, operationKey: number) {
   const key = JSON.stringify([userId, operationKey]);
@@ -336,11 +336,17 @@ export function MediaLibrarySurface({
   const [bulkReviewDirty, setBulkReviewDirty] = useState(false);
   const canBatchEdit = can(principal, "media.manage");
   // Saved items change list rows and the meaning search corpus, even if the route closes
-  // mid-batch; a mounted meaning search restarts on its next revision.
+  // mid-batch; a mounted meaning search restarts on its next revision. A run's list restart
+  // waits for its results to close; a lost advance found settled later restarts the list now.
   const [meaningRevision, setMeaningRevision] = useState(0);
   const mediaBatch = useMetadataBatch(userId, canBatchEdit, getIdToken, {
     endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item",
-    onAdvanced: () => { invalidateMediaLists(); clearMediaMeaningSession(); setMeaningRevision(revision => revision + 1); },
+    onAdvanced: (recovered) => {
+      invalidateMediaLists();
+      clearMediaMeaningSession();
+      setMeaningRevision(revision => revision + 1);
+      if (recovered && !batchOpen && mediaBatch.takeRefresh()) restartList();
+    },
   });
   const [batchOpen, setBatchOpen] = useState(false);
   const submittedBatch = useRef<{ operationKey: number; tags: Map<string, string[]> }>();
@@ -1195,27 +1201,28 @@ export function MediaLibrarySurface({
       setBatchOpen(true);
     } });
   }
-  function closeMediaBatch() {
-    const batch = mediaBatch.batch;
-    if (batch) {
-      // Tags come from this tab's start; a receipt recovered after a lost response still clears
-      // its finished items from the selection so their old versions are not sent again.
-      const recorded = submittedBatch.current?.operationKey === batch.operationKey ? submittedBatch.current.tags : undefined;
-      const reconciled = reconciledBatchItems(userId, batch.operationKey);
-      const completed = new Set<string>();
-      const savedTags: string[] = [];
-      for (const item of batch.items) {
-        if ((item.status !== "saved" && item.status !== "unchanged") || reconciled.has(item.assetId)) continue;
-        reconciled.add(item.assetId);
-        completed.add(item.assetId);
-        if (item.status === "saved") savedTags.push(...recorded?.get(item.assetId) ?? []);
-      }
-      if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
-      if (savedTags.length) {
-        recordRecentTags("images", savedTags, userId);
-        setRecentTagsVersion(version => version + 1);
-      }
+  // Tags come from this tab's start; a receipt recovered after a lost response still clears
+  // its finished items from the selection so their old versions are not sent again.
+  const shownBatch = mediaBatch.batch;
+  useEffect(() => {
+    if (!shownBatch) return;
+    const recorded = submittedBatch.current?.operationKey === shownBatch.operationKey ? submittedBatch.current.tags : undefined;
+    const reconciled = reconciledBatchItems(userId, shownBatch.operationKey);
+    const completed = new Set<string>();
+    const savedTags: string[] = [];
+    for (const item of shownBatch.items) {
+      if ((item.status !== "saved" && item.status !== "unchanged") || reconciled.has(item.assetId)) continue;
+      reconciled.add(item.assetId);
+      completed.add(item.assetId);
+      if (item.status === "saved") savedTags.push(...recorded?.get(item.assetId) ?? []);
     }
+    if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
+    if (savedTags.length) {
+      recordRecentTags("images", savedTags, userId);
+      setRecentTagsVersion(version => version + 1);
+    }
+  }, [shownBatch, userId]);
+  function closeMediaBatch() {
     if (mediaBatch.takeRefresh()) {
       invalidateMediaLists();
       restartList();

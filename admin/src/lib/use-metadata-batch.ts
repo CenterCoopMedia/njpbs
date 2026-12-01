@@ -27,8 +27,11 @@ type Command =
 type Activity = "checking" | "saving" | "canceling";
 type BatchView = { scope: string; batch?: MetadataBatch | null; activity?: Activity; error?: string; pausing?: boolean };
 // The advance each scope lost its response to. The server may commit it after the client refreshed,
-// so an inspect that shows the item settled refreshes again and only then forgets it.
-const unsettledAdvances = new Map<string, { operationKey: number; assetId: string }>();
+// so an inspect that shows the item settled refreshes again and only then forgets it. A mounted
+// session re-inspects until then; after the longest batch function timeout (60 s) it cannot commit.
+const unsettledAdvances = new Map<string, { operationKey: number; assetId: string; lostAt: number }>();
+const ADVANCE_SETTLE_MS = 90_000;
+const SETTLE_CHECK_MS = 5_000;
 
 type Session = { scope: string; controller: AbortController; busy?: boolean; stop?: () => void; refreshNeeded?: boolean };
 
@@ -37,7 +40,8 @@ export interface MetadataBatchTarget {
   endpoint: "cmsSourceMediaMetadataBatch" | "cmsMediaMetadataBatch";
   scope: { sourceId?: string };
   noun: string;
-  onAdvanced?: () => void;
+  /** Saved items changed. `recovered` marks an earlier lost advance found settled outside a run. */
+  onAdvanced?: (recovered: boolean) => void;
 }
 
 export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: () => Promise<string>, target: MetadataBatchTarget) {
@@ -50,6 +54,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
   const getToken = useRef(getIdToken);
   getToken.current = getIdToken;
   const [view, setView] = useState<BatchView>();
+  const runRef = useRef<(command: Command) => Promise<void>>();
 
   const run = useCallback(async (command: Command) => {
     const owner = session.current;
@@ -90,7 +95,10 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
           && batch?.items.some(item => item.assetId === unsettled?.assetId && item.status === "pending");
         if (unsettled && !stillPending) {
           unsettledAdvances.delete(scope);
-          onAdvanced.current?.();
+          owner.refreshNeeded = true;
+          onAdvanced.current?.(true);
+        } else if (unsettled && Date.now() - unsettled.lostAt > ADVANCE_SETTLE_MS) {
+          unsettledAdvances.delete(scope);
         }
         return;
       }
@@ -149,14 +157,20 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
         : "The batch status could not be confirmed. Check the latest results before continuing.";
       update({ error: message });
     } finally {
-      if (advanced) onAdvanced.current?.();
-      if (inFlight) unsettledAdvances.set(scope, inFlight);
+      if (advanced) onAdvanced.current?.(false);
+      if (inFlight) unsettledAdvances.set(scope, { ...inFlight, lostAt: Date.now() });
+      const unsettled = unsettledAdvances.get(scope);
+      if (unsettled && !signal.aborted && Date.now() - unsettled.lostAt <= ADVANCE_SETTLE_MS) {
+        const timer = window.setTimeout(() => void runRef.current?.({ action: "inspect" }), SETTLE_CHECK_MS);
+        signal.addEventListener("abort", () => window.clearTimeout(timer), { once: true });
+      }
       signal.removeEventListener("abort", stop);
       owner.busy = false;
       owner.stop = undefined;
       update({ activity: undefined, pausing: false });
     }
   }, [endpoint, noun, scope, sourceId]);
+  runRef.current = run;
 
   useEffect(() => {
     if (!userId || !canEdit) return;

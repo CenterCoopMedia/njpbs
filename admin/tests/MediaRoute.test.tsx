@@ -4552,6 +4552,29 @@ describe("MediaRoute images grid", () => {
     expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
   });
 
+  it("keeps an item reselected after a remount when the old receipt is shown again", async () => {
+    const first = renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
+    first.unmount();
+
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    const latest = await screen.findByRole("button", { name: "Latest batch" });
+    await waitFor(() => expect(latest).toBeEnabled());
+    fireEvent.click(latest);
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
+    fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
+    expect(within(screen.getByRole("group", { name: "Media selection" })).getByText(/1 selected/)).toBeInTheDocument();
+  });
+
   it("does not report unsaved image changes after the batch starts", async () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
