@@ -1316,7 +1316,8 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
           ? (sent.blocks as AdminBlock[])
           : [];
         // An edit composed while the save was in flight is still unsaved now that it has landed,
-        // and so is a field draft that has not converted into the record yet.
+        // and so is a field draft that has not converted into the record yet. The workspace draft
+        // holds records only, so a field draft does not survive a surface switch (#850).
         const editedDuringSave = !recordsEqual(recordRef.current, sent) ||
           Object.keys(draftErrorsRef.current).length > 0;
         landed = true;
