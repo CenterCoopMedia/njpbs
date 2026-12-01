@@ -68,7 +68,7 @@ if (required && !sitekey) {
 </section>
 
 <script>
-  import { buildShareStartRequest, MIN_DWELL_MS, parseShareConfig, photoDimensionsAllowed, shareErrorMessage, validateShareFields, type ShareFields, type ShareField, type ShareConfig } from "../lib/share-form";
+  import { buildShareStartRequest, MIN_DWELL_MS, parseShareConfig, SHARE_TURNSTILE_ACTION, photoDimensionsAllowed, shareErrorMessage, validateShareFields, type ShareFields, type ShareField, type ShareConfig } from "../lib/share-form";
   import { SHARE_UPLOAD_ORIGIN } from "../../../packages/content-core/src/share-upload-origin";
 
   const root = document.querySelector<HTMLElement>("[data-share]");
@@ -160,6 +160,7 @@ if (required && !sitekey) {
         if (!window.turnstile || widgetId !== undefined) return;
         widgetId = window.turnstile.render(turnstileMount, {
           sitekey,
+          action: SHARE_TURNSTILE_ACTION,
           callback: (value: string) => { token = value; tokenReady?.(value); setError("turnstile", undefined); },
           "expired-callback": () => { token = ""; tokenFailed?.(); setError("turnstile", "Complete the spam check again."); },
           "error-callback": () => { token = ""; tokenFailed?.(); setError("turnstile", "The spam check failed. Try again."); },

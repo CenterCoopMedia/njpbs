@@ -2,7 +2,7 @@
 
 `njpbs-share-intake` is the public edge for the `/share/` form. At launch it
 serves `https://intake.njpbs.org` through a Worker custom domain. It checks
-Turnstile, the honeypot, dwell time, and rate limits before it calls the private
+Turnstile, the honeypot and rate limits before it calls the private
 UGC Functions. File bytes go directly to a signed quarantine upload URL.
 
 ## Routes
@@ -10,8 +10,10 @@ UGC Functions. File bytes go directly to a signed quarantine upload URL.
 - `GET /config` calls `ugcGetConfig` and caches a successful JSON response for
   at most 60 seconds.
 - `POST /start` checks the form gates, reserves capacity, then calls
-  `ugcStartSubmission`. A filled `website` field or a dwell under three seconds
-  gets `200 {"ok":true}` without a Function call.
+  `ugcStartSubmission`. A filled `website` field gets `200 {"ok":true}` without
+  a Function call. The client-supplied dwell time is not checked here; the form
+  keeps its own dwell gate. Turnstile must return the hostname from
+  `ALLOWED_ORIGIN` and the action `share-submission`.
 - `POST /complete` requires the accepted request ID, client IP hash and
   submission ID to match one reservation. It consumes completion admission
   before it calls `ugcCompleteSubmission`. It releases the upload slot after
