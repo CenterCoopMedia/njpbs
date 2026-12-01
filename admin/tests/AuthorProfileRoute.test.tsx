@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Link, MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
+import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
+
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthorProfileRoute } from "../src/routes/AuthorProfileRoute";
@@ -551,6 +553,25 @@ describe("author profile route", () => {
     fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
     fireEvent.click(await screen.findByRole("button", { name: "Leave without the photo" }));
     expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+  });
+
+  it("asks before sign-out while a photo is still uploading", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    mocks.uploadAuthorPhoto.mockImplementationOnce(() => new Promise(() => undefined));
+    const signOut = vi.fn();
+    function SignOut() {
+      const requestExit = useExitGuard();
+      return <button type="button" onClick={() => requestExit(signOut)}>Sign out</button>;
+    }
+    render(<MemoryRouter><ExitGuardProvider><SignOut /><AuthorProfileRoute /></ExitGuardProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    await chooseAndConfirmPhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(signOut).not.toHaveBeenCalled();
   });
 
   it("holds a photo that finishes during a save conflict instead of saving over it", async () => {

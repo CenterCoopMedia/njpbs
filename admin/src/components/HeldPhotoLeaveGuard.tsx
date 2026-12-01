@@ -1,17 +1,19 @@
-import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useContext, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
+import { useRegisterExitGuard } from "../routes/ExitGuard";
 
 // A photo that uploads, or waits while a save or conflict is open, is added
 // later (#858). Leaving the profile drops it, so every exit asks first: the
-// profile's own buttons through guard(), and route links through the blocker.
+// profile's own buttons through guard(), route links through the blocker, and
+// sign-out through the shell's exit guard.
 const TITLE = "Leave before the photo is added?";
 const DESCRIPTION = "Your new photo is not added yet. If you leave now, it is not added.";
 const CONFIRM = "Leave without the photo";
 
 function HeldPhotoRouteGuard({ confirmed }: { confirmed: MutableRefObject<boolean> }) {
   // A query change can open another profile (authorId), so it counts as leaving too.
-  // An exit the person already confirmed may change the URL without asking again.
+  // The exit the person just confirmed may change the URL without asking again.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => !confirmed.current &&
     (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   if (blocker.state !== "blocked") return null;
@@ -34,10 +36,11 @@ export function useHeldPhotoGuard(): {
   const dataRouter = useContext(UNSAFE_DataRouterContext);
   const [held, setHeld] = useState(false);
   const [pendingExit, setPendingExit] = useState<(() => void) | null>(null);
+  // True only while a confirmed exit runs. Its own URL change happens then;
+  // an exit that leaves the editor open does not unlock later navigation.
   const confirmed = useRef(false);
-  useEffect(() => {
-    if (!held) confirmed.current = false;
-  }, [held]);
+  const hasUnsavedWork = useCallback(() => true, []);
+  useRegisterExitGuard(held ? { saving: false, hasUnsavedWork } : null);
   const guard = useCallback((exit: () => void) => {
     if (held) setPendingExit(() => exit);
     else exit();
@@ -52,9 +55,13 @@ export function useHeldPhotoGuard(): {
           confirmLabel={CONFIRM}
           onCancel={() => setPendingExit(null)}
           onConfirm={() => {
-            confirmed.current = true;
             setPendingExit(null);
-            pendingExit();
+            confirmed.current = true;
+            try {
+              pendingExit();
+            } finally {
+              confirmed.current = false;
+            }
           }}
         />
       ) : null}

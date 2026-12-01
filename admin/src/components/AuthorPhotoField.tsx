@@ -137,6 +137,7 @@ export function AuthorPhotoField({
   const latest = useRef({ value, onChange, onUploaded, onHeldChange, disabled, locked });
   latest.current = { value, onChange, onUploaded, onHeldChange, disabled, locked };
   const [heldPhoto, setHeldPhoto] = useState<AuthorPhotoFormValue | null>(null);
+  const [attaching, setAttaching] = useState(false);
 
   const applyPhoto = useCallback(async (photo: AuthorPhotoFormValue): Promise<void> => {
     const current = latest.current;
@@ -158,7 +159,9 @@ export function AuthorPhotoField({
       return;
     }
     // The chooser is closed by now, so the failure shows as a field error.
-    applyPhoto(heldPhoto).catch((failure: unknown) => {
+    // The photo stays pending, and leaving still asks, until it is attached.
+    setAttaching(true);
+    applyPhoto(heldPhoto).finally(() => setAttaching(false)).catch((failure: unknown) => {
       setChoiceError(
         failure instanceof Error && failure.message
           ? failure.message
@@ -168,7 +171,7 @@ export function AuthorPhotoField({
   }, [applyPhoto, heldPhoto, locked, disabled]);
 
   // Leaving while a photo uploads or is held drops it, so the editor asks first.
-  const pending = uploading || heldPhoto !== null;
+  const pending = uploading || attaching || heldPhoto !== null;
   useEffect(() => {
     latest.current.onHeldChange?.(pending);
     if (!pending) return;
