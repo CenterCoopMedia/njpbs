@@ -453,7 +453,9 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       let savedView: string | null = null;
       try { savedView = window.localStorage.getItem(SCHEDULE_VIEW_KEY); }
       catch { /* Storage is blocked; the list view stays. */ }
-      setScheduleView(root, savedView);
+      // The grid is built from the page data on first use; refreshing the now
+      // line builds it and marks the airing program.
+      if (setScheduleView(root, savedView) === "grid") refreshNowLine();
       scrollScheduleGrid(root, "now");
       viewToggle.hidden = false;
     }
@@ -487,6 +489,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
       const viewOption = target.closest<HTMLElement>("[data-schedule-view-option]");
       if (viewOption) {
         const view = setScheduleView(root, viewOption.dataset.scheduleViewOption);
+        refreshNowLine();
         try { window.localStorage.setItem(SCHEDULE_VIEW_KEY, view); }
         catch { /* The choice still works for this visit. */ }
         scrollScheduleGrid(root, "now");

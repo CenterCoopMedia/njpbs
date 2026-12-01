@@ -1,8 +1,17 @@
 import {
+  PRIMETIME_END_MINUTE,
+  PRIMETIME_START_MINUTE,
+  buildScheduleHourMarks,
+  buildScheduleRows,
   easternStartMinute,
   formatScheduleDateLabel,
   formatScheduleTime,
+  scheduleDayLengthMinutes,
+  scheduleGridProgramName,
+  scheduleLocalHourMinute,
 } from "./schedule-timeline.ts";
+import { readNowNextDays } from "./schedule-now-next-dom.ts";
+import type { ScheduleDay } from "../../../packages/content-core/src/schedule-now-next.ts";
 import {
   resolveScheduleClock,
   scheduleDateKey,
@@ -202,11 +211,121 @@ export function setScheduleView(root: HTMLElement, view: string | null | undefin
   return next;
 }
 
+const scheduleGridDays = new WeakMap<HTMLElement, readonly ScheduleDay[] | null>();
+
+/**
+ * Builds the grid for the shown day from the now-next JSON already on the page,
+ * once per panel and only in the grid view, so the server sends no grid blocks.
+ * Rows come from the same entries and helper as the list, so block N opens list
+ * row N.
+ */
+export function buildScheduleGrid(root: HTMLElement): boolean {
+  if (root.dataset.scheduleView !== "grid") return false;
+  const panel = root.querySelector<HTMLElement>("[data-schedule-panel-host] [data-schedule-day-panel]");
+  const grid = panel?.querySelector<HTMLElement>("[data-schedule-grid]");
+  const date = panel?.dataset.scheduleDate;
+  if (!grid || !date || grid.hidden) return false;
+  if (grid.dataset.scheduleGridBuilt === "true") return true;
+
+  if (!scheduleGridDays.has(root)) {
+    const nowNext = root.querySelector<HTMLElement>("[data-now-next]");
+    scheduleGridDays.set(root, nowNext ? readNowNextDays(nowNext) : null);
+  }
+  const day = scheduleGridDays.get(root)?.find((candidate) => candidate.date === date);
+  if (!day) return false;
+
+  const doc = root.ownerDocument;
+  // Positions go through CSSOM, which a strict style-src policy still allows.
+  const element = (
+    tag: string,
+    className: string,
+    attributes: Record<string, string> = {},
+    position?: { start: number; span?: number },
+  ) => {
+    const node = doc.createElement(tag);
+    if (className) node.className = className;
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    if (position) {
+      node.style.setProperty("--schedule-grid-start", String(position.start));
+      if (position.span !== undefined) node.style.setProperty("--schedule-grid-span", String(position.span));
+    }
+    return node;
+  };
+  const dayLength = scheduleDayLengthMinutes(date);
+  const primeStart = scheduleLocalHourMinute(date, PRIMETIME_START_MINUTE / 60);
+  const primeEnd = scheduleLocalHourMinute(date, PRIMETIME_END_MINUTE / 60);
+
+  // Half-hour labels follow the DST-aware hour marks, so a 23- or 25-hour day lines up.
+  const times = element("div", "schedule-grid__times", { "aria-hidden": "true" });
+  for (const mark of buildScheduleHourMarks(date)) {
+    for (const [minute, label] of [
+      [mark.minute, mark.label],
+      [mark.minute + 30, mark.label.replace(":00", ":30")],
+    ] as const) {
+      if (minute >= dayLength) continue;
+      const span = element("span", "", {}, { start: minute });
+      span.textContent = label;
+      times.append(span);
+    }
+  }
+
+  const channel = element("div", "schedule-grid__channel", { "aria-hidden": "true" });
+  const channelName = doc.createElement("strong");
+  channelName.textContent = "NJ PBS";
+  const callsign = doc.createElement("span");
+  callsign.textContent = "WNJT";
+  channel.append(channelName, callsign);
+
+  const primetime = element("div", "schedule-grid__primetime", {
+    "data-schedule-grid-primetime": "",
+    "aria-hidden": "true",
+  }, { start: primeStart, span: primeEnd - primeStart });
+
+  const row = element("ol", "schedule-grid__row", { "aria-label": "NJ PBS broadcast, WNJT" });
+  buildScheduleRows(day.entries).forEach(({ listing, startMinute, durationMinutes }, index) => {
+    const slot = element("li", "schedule-grid__slot", {}, { start: startMinute, span: durationMinutes });
+    const name = scheduleGridProgramName(listing);
+    const block = element(
+      "button",
+      durationMinutes < 15 ? "schedule-grid__program schedule-grid__program--short" : "schedule-grid__program",
+      {
+        type: "button",
+        "data-schedule-grid-program": String(index),
+        "data-schedule-grid-start": String(startMinute),
+        "data-schedule-grid-end": String(startMinute + durationMinutes),
+        "aria-label": name,
+        title: name,
+      },
+    );
+    const title = doc.createElement("strong");
+    title.textContent = listing.title;
+    const time = doc.createElement("time");
+    time.dateTime = listing.startsAt;
+    time.textContent = formatScheduleTime(listing.startsAt);
+    block.append(title, time);
+    slot.append(block);
+    row.append(slot);
+  });
+
+  const nowLine = element("div", "schedule-grid__now-line", {
+    "data-schedule-grid-now-line": "",
+    "aria-hidden": "true",
+  });
+  nowLine.hidden = true;
+  const track = element("div", "schedule-grid__track");
+  track.append(times, channel, primetime, row, nowLine);
+  grid.style.setProperty("--schedule-grid-minutes", String(dayLength));
+  grid.replaceChildren(track);
+  grid.dataset.scheduleGridBuilt = "true";
+  return true;
+}
+
 /**
  * Moves the "now" line on the grid and marks the airing program with
  * aria-current="time". Clears both on any other day.
  */
 export function updateScheduleGridNow(root: HTMLElement, activeDate: string, at: Date): boolean {
+  buildScheduleGrid(root);
   const grid = root.querySelector<HTMLElement>("[data-schedule-panel-host] [data-schedule-grid]");
   const line = grid?.querySelector<HTMLElement>("[data-schedule-grid-now-line]");
   if (!grid || !line) return false;

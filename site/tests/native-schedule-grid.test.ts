@@ -36,16 +36,24 @@ function runScheduleScript(at: Date): void {
   new Function(...Object.keys(dependencies), compiled)(...Object.values(dependencies));
 }
 
-// Mirrors ScheduleDayPanel output for three fixture airings: the list button
-// carries the details, the grid block points at it by index.
+const escapeAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+
+// Mirrors the page for the fixture day: the list buttons carry the details,
+// the now-next JSON carries the entries, and the grid starts as an empty
+// region that the script fills.
 function mount(): HTMLElement {
-  const listings = fixtureDay.entries.filter((entry) =>
-    ["Nature", "NOVA", "Kerry: Tides of Time"].includes(entry.title) &&
-    entry.startsAt >= "2026-11-15T18",
-  );
-  const rows = buildScheduleRows(listings);
+  const rows = buildScheduleRows(fixtureDay.entries);
+  const nowNextData = JSON.stringify([{
+    date: fixtureDay.date,
+    callsign: fixtureDay.callsign,
+    entries: fixtureDay.entries.map(({ title, episodeTitle, startsAt, endsAt }) => ({
+      title, episodeTitle, startsAt, endsAt,
+    })),
+  }]).replace(/</g, "\\u003c");
   document.body.innerHTML = `
     <div data-native-schedule data-schedule-active-date="2026-11-15">
+      <section data-now-next></section>
+      <script type="application/json" data-now-next-data>${nowNextData}</script>
       <div data-schedule-view-toggle role="group" aria-label="Schedule view" hidden>
         <button type="button" data-schedule-view-option="list" aria-pressed="true">List</button>
         <button type="button" data-schedule-view-option="grid" aria-pressed="false">Grid</button>
@@ -55,21 +63,12 @@ function mount(): HTMLElement {
           <div data-schedule-timeline>
             ${rows.map(({ listing }) => `
               <button type="button" data-program-details
-                data-program-title="${listing.title}"
+                data-program-title="${escapeAttribute(listing.title)}"
                 data-program-time="${listing.startsAt}"
-                data-program-description="${listing.description ?? "About"}">${listing.title}</button>`).join("")}
+                data-program-description="${escapeAttribute(listing.description ?? "About")}">${listing.title}</button>`).join("")}
             <div data-schedule-now-line hidden><span data-schedule-now-label></span></div>
           </div>
-          <div data-schedule-grid role="region" aria-label="NJ PBS schedule grid">
-            <ol>
-              ${rows.map(({ listing, startMinute, durationMinutes }, index) => `
-                <li><button type="button" data-schedule-grid-program="${index}"
-                  data-schedule-grid-start="${startMinute}"
-                  data-schedule-grid-end="${startMinute + durationMinutes}"
-                  aria-label="${scheduleGridProgramName(listing)}">${listing.title}</button></li>`).join("")}
-            </ol>
-            <div data-schedule-grid-now-line hidden></div>
-          </div>
+          <div data-schedule-grid role="region" aria-label="NJ PBS schedule grid"></div>
         </section>
       </div>
       <dialog data-program-dialog aria-labelledby="schedule-dialog-title">
@@ -113,9 +112,10 @@ describe("schedule grid blocks", () => {
     expect(rows).toHaveLength(fixtureDay.entries.length);
   });
 
-  it("renders blocks as buttons in a labeled region, hidden from no-JavaScript readers", () => {
+  it("ships an empty labeled region, hidden from no-JavaScript readers", () => {
     expect(panelSource).toMatch(/data-schedule-grid\s+role="region"\s+aria-label=/);
-    expect(panelSource).toContain("aria-label={scheduleGridProgramName(listing)}");
+    // Blocks are built in the browser; the server sends no grid blocks.
+    expect(panelSource).not.toContain("data-schedule-grid-program");
     expect(source).toMatch(/data-schedule-view-toggle hidden>/);
     // Only the grid view hides the list; without the script nothing sets it.
     expect(source).toMatch(
@@ -136,6 +136,33 @@ describe("schedule view toggle", () => {
     expect(root.querySelector<HTMLElement>("[data-schedule-timeline]")!.hidden).toBe(false);
     expect(root.querySelector<HTMLElement>("[data-schedule-now-line]")!.hidden).toBe(false);
     expect(window.localStorage.getItem(VIEW_KEY)).toBeNull();
+    expect(root.querySelector("[data-schedule-grid]")!.children).toHaveLength(0);
+  });
+
+  it("builds the grid from the page data in time order, each block opening its list row", () => {
+    const root = mount();
+    runScheduleScript(DURING_NATURE);
+    root.querySelector<HTMLButtonElement>('[data-schedule-view-option="grid"]')!.click();
+
+    const blocks = Array.from(root.querySelectorAll<HTMLElement>("[data-schedule-grid-program]"));
+    expect(blocks).toHaveLength(fixtureDay.entries.length);
+    expect(blocks.slice(0, 4).map((block) => block.getAttribute("aria-label"))).toEqual([
+      "The Caverns Sessions, 12:00 a.m. to 12:30 a.m.",
+      "The Caverns Sessions, 12:30 a.m. to 1:00 a.m.",
+      "Songs at the Center, 1:00 a.m. to 1:30 a.m.",
+      "Songs at the Center, 1:30 a.m. to 2:00 a.m.",
+    ]);
+    expect(blocks.at(-1)!.getAttribute("aria-label")).toBe("NOVA, 11:00 p.m. to 12:00 a.m.");
+    expect(blocks.every((block) => block.tagName === "BUTTON")).toBe(true);
+    const starts = blocks.map((block) => Number(block.dataset.scheduleGridStart));
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    for (const block of blocks) {
+      expect(dom.resolveProgramDetailsSource(block)!.dataset.programTitle)
+        .toBe(block.querySelector("strong")!.textContent);
+    }
+    // A second toggle or now-line refresh does not build twice.
+    root.querySelector<HTMLButtonElement>('[data-schedule-view-option="grid"]')!.click();
+    expect(root.querySelectorAll("[data-schedule-grid-program]")).toHaveLength(blocks.length);
   });
 
   it("switches to the grid and back, and remembers the choice", () => {
@@ -165,6 +192,7 @@ describe("schedule view toggle", () => {
 
 describe("schedule grid now", () => {
   it("marks only the airing program and shows the now line on that day", () => {
+    window.localStorage.setItem(VIEW_KEY, "grid");
     const root = mount();
     runScheduleScript(DURING_NATURE);
 
@@ -179,7 +207,9 @@ describe("schedule grid now", () => {
 
   it("clears the mark and the line on another day", () => {
     const root = mount();
+    dom.setScheduleView(root, "grid");
     dom.updateScheduleGridNow(root, "2026-11-15", DURING_NATURE);
+    expect(root.querySelector('[aria-current="time"]')).not.toBeNull();
     dom.updateScheduleGridNow(root, "2026-11-16", DURING_NATURE);
 
     expect(root.querySelector('[aria-current="time"]')).toBeNull();
@@ -187,6 +217,7 @@ describe("schedule grid now", () => {
   });
 
   it("opens the shared program dialog from a grid block", () => {
+    window.localStorage.setItem(VIEW_KEY, "grid");
     const root = mount();
     runScheduleScript(DURING_NATURE);
     const block = root.querySelector<HTMLButtonElement>('[aria-label="NOVA, 7:00 p.m. to 8:00 p.m."]')!;

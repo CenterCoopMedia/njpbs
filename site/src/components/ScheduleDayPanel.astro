@@ -12,7 +12,6 @@ import {
   formatScheduleRange,
   formatScheduleTime,
   scheduleDayLengthMinutes,
-  scheduleGridProgramName,
   scheduleLocalHourMinute,
   scheduleRowHeightPx,
 } from "../lib/schedule-timeline";
@@ -41,13 +40,6 @@ const primetimeStartMinute =
   scheduleLocalHourMinute(broadcastDay.date, PRIMETIME_START_MINUTE / 60);
 const primetimeEndMinute =
   scheduleLocalHourMinute(broadcastDay.date, PRIMETIME_END_MINUTE / 60);
-
-// The grid view reuses the list rows. Half-hour labels follow the same
-// DST-aware hour marks, so a 23- or 25-hour day still lines up.
-const halfHourMarks = hourMarks.flatMap((mark) => [
-  mark,
-  { ...mark, minute: mark.minute + 30, label: mark.label.replace(":00", ":30") },
-]).filter((mark) => mark.minute < dayLengthMinutes);
 
 const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
   `${durationMinutes} min`,
@@ -170,58 +162,8 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
     data-schedule-grid
     role="region"
     aria-label={`NJ PBS schedule grid for ${dateLabel}. Scroll sideways for more times.`}
-    style={`--schedule-grid-minutes:${dayLengthMinutes}`}
     hidden={!hasListings}
-  >
-    <div class="schedule-grid__track">
-      <div class="schedule-grid__times" aria-hidden="true">
-        {
-          halfHourMarks.map((mark) => (
-            <span style={`--schedule-grid-start:${mark.minute}`}>{mark.label}</span>
-          ))
-        }
-      </div>
-      <div class="schedule-grid__channel" aria-hidden="true">
-        <strong>NJ PBS</strong>
-        <span>WNJT</span>
-      </div>
-      <div
-        class="schedule-grid__primetime"
-        data-schedule-grid-primetime
-        aria-hidden="true"
-        style={`--schedule-grid-start:${primetimeStartMinute};--schedule-grid-span:${primetimeEndMinute - primetimeStartMinute}`}
-      ></div>
-      <ol class="schedule-grid__row" aria-label="NJ PBS broadcast, WNJT">
-        {
-          rows.map(({ listing, startMinute, durationMinutes }, index) => (
-            <li
-              class="schedule-grid__slot"
-              style={`--schedule-grid-start:${startMinute};--schedule-grid-span:${durationMinutes}`}
-            >
-              <button
-                class:list={["schedule-grid__program", { "schedule-grid__program--short": durationMinutes < 15 }]}
-                type="button"
-                data-schedule-grid-program={index}
-                data-schedule-grid-start={startMinute}
-                data-schedule-grid-end={startMinute + durationMinutes}
-                aria-label={scheduleGridProgramName(listing)}
-                title={scheduleGridProgramName(listing)}
-              >
-                <strong>{listing.title}</strong>
-                <time datetime={listing.startsAt}>{formatScheduleTime(listing.startsAt)}</time>
-              </button>
-            </li>
-          ))
-        }
-      </ol>
-      <div
-        class="schedule-grid__now-line"
-        data-schedule-grid-now-line
-        aria-hidden="true"
-        hidden
-      ></div>
-    </div>
-  </div>
+  ></div>
 
   <div
     class="schedule-empty-state"

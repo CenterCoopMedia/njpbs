@@ -6,8 +6,8 @@ const MINUTE_MS = 60_000;
 export const PRIMETIME_START_MINUTE = 20 * 60;
 export const PRIMETIME_END_MINUTE = 23 * 60;
 
-export interface ScheduleTimelineRow {
-  readonly listing: ScheduleListing;
+export interface ScheduleTimelineRow<L = ScheduleListing> {
+  readonly listing: L;
   readonly startMinute: number;
   readonly durationMinutes: number;
 }
@@ -172,9 +172,11 @@ export function scheduleRowHeightPx(
   return Math.max(0, Math.min(preferredHeight, availableHeight));
 }
 
-export function buildScheduleRows(
-  listings: readonly ScheduleListing[],
-): readonly ScheduleTimelineRow[] {
+export function buildScheduleRows<
+  L extends Pick<ScheduleListing, "startsAt" | "endsAt"> = ScheduleListing,
+>(
+  listings: readonly L[],
+): readonly ScheduleTimelineRow<L>[] {
   const midnights = new Map<string, number>();
   return listings.flatMap((listing) => {
     const startMinute = elapsedEasternMinute(listing.startsAt, midnights);
