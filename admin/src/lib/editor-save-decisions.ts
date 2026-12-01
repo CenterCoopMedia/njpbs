@@ -46,6 +46,8 @@ export function readOnlyNotice(input: {
   restoring: boolean;
   changingLifecycle: boolean;
   noun: "page" | "record" | "post";
+  /** Why this person may view but not change the document, from viewOnlyReason. */
+  viewOnly?: string | null;
 }): ReadOnlyNotice | null {
   if (input.restoring) {
     return {
@@ -60,11 +62,23 @@ export function readOnlyNotice(input: {
     };
   }
   const reason = frozenReason(input.status);
-  if (!reason) return null;
-  return {
-    title: `This ${input.noun} is ${String(input.status)}`,
-    message: reason,
-  };
+  if (reason) {
+    return {
+      title: `This ${input.noun} is ${String(input.status)}`,
+      message: reason,
+    };
+  }
+  return input.viewOnly ? { title: `You can view this ${input.noun}`, message: input.viewOnly } : null;
+}
+
+/**
+ * Why a person may open but not change a document, or null when they may change it. A Viewer,
+ * or a Contributor on another person's record, gets the same inert canvas as frozen content:
+ * fields cannot change, so no draft or leave prompt starts, and no editing lease is claimed.
+ */
+export function viewOnlyReason(canSave: boolean, decision: SaveDecision): string | null {
+  if (!canSave) return "Your access level lets you view content but not change it.";
+  return decision.allowed ? null : decision.reason;
 }
 
 /**

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Content you cannot change opens read-only",
+  "body": "When your access level lets you view a Post, Page or record but not change it, such as another person's draft, the editor opens read-only. A notice explains why, so nothing you type is left unsaved.",
+  "prs": []
+}

@@ -2393,6 +2393,25 @@ describe("EditorWorkspace RBAC gate", () => {
     expect(transitionContent).not.toHaveBeenCalled();
   });
 
+  it("opens another person's draft read-only for a contributor", async () => {
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          loadRecord={async () => ({
+            status: "ready",
+            record: { id: "post-2", type: "post", title: "Their draft", status: "draft", createdBy: "someone-else", version: 1 },
+          })}
+          principal={siteWideContributor}
+          saveRecord={vi.fn()}
+          surface={{ kind: "record", record: "post", id: "post-2" }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findAllByText("You can view this post")).not.toHaveLength(0);
+    expect(screen.getByRole("textbox", { name: "Post title" })).toBeDisabled();
+  });
+
   it.each(["published", "scheduled"] as const)(
     "keeps a %s legacy-seeded page read-only for a contributor",
     async (status) => {
@@ -2425,11 +2444,15 @@ describe("EditorWorkspace RBAC gate", () => {
         name: "Save page",
       });
       expect(saveButton).toBeDisabled();
+      // A scheduled page states its frozen status; otherwise each pane's read-only notice
+      // repeats the Save reason.
+      const notice = status === "scheduled" ? "This page is scheduled" : "You can view this page";
+      expect(screen.getAllByText(notice)).toHaveLength(2);
       expect(
         screen.getAllByText(
           /publish access is required to create this page from its legacy content/i,
         ),
-      ).toHaveLength(2);
+      ).toHaveLength(status === "scheduled" ? 2 : 4);
       fireEvent.click(saveButton);
       expect(savePage).not.toHaveBeenCalled();
     },
@@ -2453,11 +2476,12 @@ describe("EditorWorkspace RBAC gate", () => {
 
     const saveButton = await screen.findByRole("button", { name: "Save page" });
     expect(saveButton).toBeDisabled();
+    expect(screen.getAllByText("You can view this page")).toHaveLength(2);
     expect(
       screen.getAllByText(
         /unpublish access is required to create this archived page from its legacy content/i,
       ),
-    ).toHaveLength(2);
+    ).toHaveLength(4);
     fireEvent.click(saveButton);
     expect(savePage).not.toHaveBeenCalled();
   });

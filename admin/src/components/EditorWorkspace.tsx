@@ -78,6 +78,7 @@ import {
 import type { ExitSaveOutcome } from "../lib/exit-save";
 import {
   readOnlyNotice,
+  viewOnlyReason,
   pageLifecycleResource,
   pageSaveDecision,
   recordLifecycleResource,
@@ -2478,6 +2479,7 @@ function EditorWorkspaceContent({
         ? ({ allowed: true } as const)
         : recordSaveDecision(principal, initial);
     const canSaveRecord = canSaveInActiveEditor && saveDecision.allowed;
+    const recordViewOnly = viewOnlyReason(canSave, saveDecision);
     const recordSaveDisabledReason = saveDecision.allowed
       ? editorLockSaveDisabledReason
       : saveDecision.reason;
@@ -3015,7 +3017,8 @@ function EditorWorkspaceContent({
             changingElectionSources ||
             changingLifecycle ||
             recordStatus === "approved" ||
-            recordStatus === "scheduled"
+            recordStatus === "scheduled" ||
+            recordViewOnly !== null
           }
           readOnlyNotice={
             changingElectionSources ? { title: "Updating the election source connection", message: "Manual editing resumes when the connection change finishes." } : readOnlyNotice({
@@ -3023,6 +3026,7 @@ function EditorWorkspaceContent({
               restoring,
               changingLifecycle,
               noun: recordSurface.record === "post" ? "post" : "record",
+              viewOnly: recordViewOnly,
             }) ?? undefined
           }
           saveLabel="Save draft"
@@ -3074,6 +3078,7 @@ function EditorWorkspaceContent({
     const metadataDraft = pageMetadataDraftFor(pageSurface);
     const saveDecision = pageSaveDecision(principal, pageSurface.pageId, content);
     const canSavePage = canSaveInActiveEditor && saveDecision.allowed;
+    const pageViewOnly = viewOnlyReason(canSave, saveDecision);
     const pageSaveDisabledReason = saveDecision.allowed
       ? editorLockSaveDisabledReason
       : saveDecision.reason;
@@ -3274,7 +3279,7 @@ function EditorWorkspaceContent({
       }
     }
     const pageEditorReadOnly = convertingHome || enablingScheduleCopy || restoring || changingLifecycle ||
-      content.pageStatus === "approved" || content.pageStatus === "scheduled";
+      content.pageStatus === "approved" || content.pageStatus === "scheduled" || pageViewOnly !== null;
     const sharedEditorControls: PageEditorSharedControls = {
       allowIncomplete: autosaveDraft,
       loadMedia,
@@ -3343,7 +3348,7 @@ function EditorWorkspaceContent({
       readOnly: changingElectionSources || pageEditorReadOnly,
       readOnlyNotice: changingElectionSources
         ? { title: "Updating the election source connection", message: "Manual editing resumes when the connection change finishes." }
-        : readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page" }) ?? undefined,
+        : readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page", viewOnly: pageViewOnly }) ?? undefined,
     };
     const metadataEditor: PageMetadataEditorControls = {
       ref: pageMetadataEditorRef,
@@ -3419,7 +3424,7 @@ function EditorWorkspaceContent({
       onDraftChange: (metadata) =>
         trackPageMetadataDraft(pageSurface, metadata),
       readOnly: pageEditorReadOnly,
-      readOnlyNotice: readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page" }) ?? undefined,
+      readOnlyNotice: readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page", viewOnly: pageViewOnly }) ?? undefined,
     };
 
     const lifecycle: PageWorkspaceLifecycle | null = content.expectedAbsent ? null : {
