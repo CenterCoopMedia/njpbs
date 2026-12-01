@@ -1,6 +1,7 @@
 import { useToolbarNavigation } from "./ui/useToolbarNavigation";
 import { ControlSizingProvider } from "../context/ControlSizingContext";
 import { EditorInlineWriting } from "../context/EditorInlineWriting";
+import { EditorReadOnly } from "./EditorReadOnlyBoundary";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { useEditorTextHistory } from "../context/EditorTextHistory";
 import { useOverlayOwner } from "./ComponentEditorDialog";
@@ -164,6 +165,8 @@ export function RichTextEditor({
   minimumHeadingLevel = 1,
 }: RichTextEditorProps) {
   const inlineWriting = useContext(EditorInlineWriting);
+  // A read-only boundary's `disabled` does not reach a contenteditable surface.
+  const readOnly = useContext(EditorReadOnly) || inlineWriting.readOnly;
   const workspaceView = useEditorWorkspaceView();
   const textHistory = useEditorTextHistory();
   const workspaceFormatting = Boolean(inlineWriting.inline && workspaceView?.kind === "post");
@@ -210,6 +213,7 @@ export function RichTextEditor({
 
   const editor = useEditor({
     shouldRerenderOnTransaction: true,
+    editable: !readOnly,
     // Placeholder is an editor-only affordance (a view decoration, not a schema node), so it
     // is composed here rather than in the shared richTextExtensions() that mirrors the
     // renderer's schema.
@@ -396,9 +400,9 @@ export function RichTextEditor({
 
   useEffect(() => {
     if (!editor) return;
-    editor.setEditable(!inlineWriting.readOnly, false);
+    editor.setEditable(!readOnly, false);
     textHistory?.update(editor);
-  }, [editor, inlineWriting.readOnly, textHistory]);
+  }, [editor, readOnly, textHistory]);
 
   useEffect(() => {
     if (!editor || !workspaceView?.kind || !textHistory) return;
@@ -696,7 +700,7 @@ export function RichTextEditor({
         }
       }}
     >
-      {workspaceFormatting ? active && workspaceView?.formattingTarget ? createPortal(<ControlSizingProvider size="compact"><fieldset className="editor-contextual-formatting" disabled={inlineWriting.readOnly}>{toolbarSurface}</fieldset></ControlSizingProvider>, workspaceView.formattingTarget) : null : pinned ? toolbarSurface : active ? createPortal(toolbarSurface, overlayOwner ?? document.body) : null}
+      {workspaceFormatting ? active && workspaceView?.formattingTarget ? createPortal(<ControlSizingProvider size="compact"><fieldset className="editor-contextual-formatting" disabled={readOnly}>{toolbarSurface}</fieldset></ControlSizingProvider>, workspaceView.formattingTarget) : null : pinned ? toolbarSurface : active ? createPortal(toolbarSurface, overlayOwner ?? document.body) : null}
 
       <EditorContent editor={editor} />
     </div>

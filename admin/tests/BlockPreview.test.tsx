@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BlockPreview } from "../src/components/BlockPreview";
@@ -57,6 +57,70 @@ describe("block preview", () => {
     expect(view.container.querySelectorAll(".block-preview-rich p")).toHaveLength(2);
     expect(view.container.querySelector("a, img, iframe, [contenteditable]")).toBeNull();
     expect(view.container.querySelector(".block-preview-content")).toHaveAttribute("inert");
+  });
+
+  it("shows every item to assistive technology in a read-only document", () => {
+    const entries = ["One", "Two", "Three", "Four", "Five"].map(title => ({ title, outlet: "NJ PBS" }));
+    const block: AdminBlock = { id: "coverage", type: "coverage_list", order: 0, visible: true, data: { entries } };
+    const view = render(<BlockPreview block={block} />);
+    expect(view.container.querySelectorAll("li")).toHaveLength(3);
+    expect(view.getByText("Edit to view all items")).toBeInTheDocument();
+    expect(view.container.querySelector(".block-preview-content")).toHaveAttribute("inert");
+
+    // The document can turn read-only while the preview stays mounted.
+    view.rerender(<BlockPreview block={block} complete />);
+    expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(entries.map(entry => `${entry.title} · NJ PBS`));
+    expect(view.container.querySelector("[inert], [aria-hidden]")).toBeNull();
+    expect(screen.queryByText("Edit to view all items")).toBeNull();
+  });
+
+  it("shows every row and column of a data table in a read-only document", () => {
+    const csv = ["A,B,C,D,E", "1,2,3,4,5", "6,7,8,9,10", "11,12,13,14,15"].join("\n");
+    const block: AdminBlock = { id: "table", type: "data_table", order: 0, visible: true, data: { title: "Counts", csv } };
+    render(<BlockPreview block={block} complete />);
+    expect(screen.getAllByRole("columnheader")).toHaveLength(5);
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+  });
+
+  it("reads gallery image descriptions beside their captions", async () => {
+    const request = deferred();
+    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const block: AdminBlock = { id: "gallery", type: "image_gallery", order: 0, visible: true, data: { images: [
+      { assetId: shelfImage.id, alt: "Anchor at the news desk", caption: "Election night" },
+      { assetId: shelfImage.id, alt: "Same text", caption: "Same text" },
+    ] } };
+    render(<BlockPreview block={block} loadMedia={loader} complete />);
+    await act(async () => request.resolve(result([shelfImage])));
+    expect(screen.getByRole("img", { name: "Anchor at the news desk" })).toBeInTheDocument();
+    expect(screen.getByText("Election night")).toBeInTheDocument();
+    // A description that repeats the caption is not read twice.
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+  });
+
+  it("keeps an image description readable when the image cannot load", async () => {
+    const request = deferred();
+    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const block: AdminBlock = { id: "image", type: "image", order: 0, visible: true, data: { assetId: "missing-asset", alt: "Voters in line", caption: "Trenton" } };
+    render(<BlockPreview block={block} loadMedia={loader} complete />);
+    await act(async () => request.resolve(result([])));
+    expect(screen.getByText("Image preview unavailable: Voters in line")).toBeInTheDocument();
+  });
+
+  it("renders a scroll story step's data figure in a read-only document", async () => {
+    const figure = { datasetId: "turnout", version: { mode: "latestApproved" }, display: "expanded" };
+    const block: AdminBlock = { id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [{ text: "Turnout rose", assetId: "", alt: "", caption: "", figure }] } };
+    render(<BlockPreview block={block} complete />);
+    expect(await screen.findByRole("region", { name: "Data figure" })).toBeInTheDocument();
+  });
+
+  it("shows every scroll story passage in a read-only document", () => {
+    const steps = ["First passage", "Second passage"].map(text => ({ text, assetId: "", alt: "", caption: "" }));
+    const block: AdminBlock = { id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [...steps,
+      { text: "Third passage", assetId: "", alt: "", caption: "", video: { sourceId: "", assetId: "video-1", title: "Flood walk", caption: "Hoboken", public: true } }] } };
+    expect(render(<BlockPreview block={block} />).container).toHaveTextContent("3 story steps");
+    cleanup();
+    render(<BlockPreview block={block} complete />);
+    expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(["First passage", "Second passage", "Third passageVideo: Flood walk · Hoboken"]);
   });
 
   it("uses the authoritative asset URL and clears it when loader authority changes", async () => {

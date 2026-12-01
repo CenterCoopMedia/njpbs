@@ -278,7 +278,21 @@ describe("RecordForm", () => {
     const searchTitle = screen.getByLabelText("Search title");
     const fieldBoundary = searchTitle.closest("fieldset");
     expect(fieldBoundary).toBeDisabled();
-    expect(fieldBoundary).toHaveAttribute("inert");
+    // Disabled, not inert: assistive technology still reads approved content.
+    expect(searchTitle.closest("[inert]")).toBeNull();
+    expect(searchTitle).toBeDisabled();
+  });
+
+  it("exposes an approved Post's title and every block item to assistive technology", () => {
+    const entries = ["One", "Two", "Three", "Four"].map(title => ({ title: `Report ${title}`, outlet: "NJ PBS", url: "" }));
+    const view = render(<RecordForm kind="post" readOnly canSave onSave={() => {}} initial={{ title: "Approved update",
+      blocks: [{ id: "coverage", type: "coverage_list", order: 0, visible: true, data: { entries } }] }} />);
+    const title = screen.getByLabelText(/^Post title/, { selector: "input" });
+    expect(title).toHaveValue("Approved update");
+    expect(title).toBeDisabled();
+    expect(document.querySelector("[inert]")).toBeNull();
+    const items = within(view.container).getAllByRole("listitem").map(item => item.textContent ?? "");
+    for (const entry of entries) expect(items.some(text => text.includes(entry.title))).toBe(true);
   });
 
   it("keeps locked Post image summaries and their saved metadata inspectable", async () => {

@@ -6,6 +6,7 @@ import type { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { fieldPathKey, readFieldValue } from "../lib/field-path";
 import type { BylineAuthorOption } from "../lib/functions";
 import { ROUTE_PATHS } from "../lib/routes";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 import { FieldRenderer } from "./FieldRenderer";
 import { Icon } from "./ui/Icon";
 import { InfoTooltip } from "./ui/InfoTooltip";
@@ -20,7 +21,6 @@ interface RecordFieldGroupOptions {
   canManageSettings: boolean;
   editorView: ReturnType<typeof useEditorWorkspaceView>;
   interactionLocked: boolean;
-  toggleReadonlyBoundary: (element: HTMLFieldSetElement | null) => void;
   renderEditorField: (field: EditorField) => ReactNode;
   bylineAuthors?: readonly BylineAuthorOption[];
   formId: string;
@@ -36,7 +36,6 @@ export function renderRecordFieldGroup({
   canManageSettings,
   editorView,
   interactionLocked,
-  toggleReadonlyBoundary,
   renderEditorField,
   bylineAuthors,
   formId,
@@ -59,7 +58,7 @@ export function renderRecordFieldGroup({
   if (headless && kind === "post" && group.id === "hero-image") return (
     <div className="record-field-group" data-field-group={group.id} role="group" aria-label={group.label} key={group.id}>
       <div className="record-field-group-fields">{groupFields.map(field => !editorView?.kind && field.key.startsWith("heroBackground")
-        ? <fieldset key={fieldPathKey(field)} className="editor-readonly-boundary" disabled={interactionLocked} ref={toggleReadonlyBoundary}>{renderEditorField(field)}</fieldset>
+        ? <EditorReadOnlyBoundary key={fieldPathKey(field)} readOnly={interactionLocked}>{renderEditorField(field)}</EditorReadOnlyBoundary>
         : renderEditorField(field))}</div>
     </div>
   );
@@ -70,7 +69,6 @@ export function renderRecordFieldGroup({
       aria-label={group.label}
       disabled={headless ? interactionLocked : undefined}
       key={group.id}
-      ref={headless ? toggleReadonlyBoundary : undefined}
     >
       <legend className={headless ? "sr-only" : undefined}>
         {group.label}
@@ -103,7 +101,6 @@ interface RecordSectionFieldsetOptions {
   sectionIsEditable: boolean;
   headless: boolean;
   interactionLocked: boolean;
-  toggleReadonlyBoundary: (element: HTMLFieldSetElement | null) => void;
   record: Record<string, unknown>;
   changeField: (field: EditorField, value: unknown) => void;
   kind: EditorDocumentKind;
@@ -118,7 +115,6 @@ export function renderRecordSectionFieldset({
   sectionIsEditable,
   headless,
   interactionLocked,
-  toggleReadonlyBoundary,
   record,
   changeField,
   kind,
@@ -133,7 +129,6 @@ export function renderRecordSectionFieldset({
       disabled={headless ? interactionLocked : undefined}
       key="section"
       aria-label="Content area"
-      ref={headless ? toggleReadonlyBoundary : undefined}
     >
       <legend className={headless ? "sr-only" : undefined}>
         Content area

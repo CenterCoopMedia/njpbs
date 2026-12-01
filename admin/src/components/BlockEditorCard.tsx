@@ -4,6 +4,7 @@ import { ComponentPhonePreview } from "./ComponentPhonePreview";
 import { BlockPreview } from "./BlockPreview";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { EditorFrameHeader } from "./EditorFrameHeader";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 import { RetainedEditorHost } from "./RetainedEditorHost";
 import { EditorOverlayOwner } from "./EditorOverlayOwner";
 import { EditorInlineWriting } from "../context/EditorInlineWriting";
@@ -263,7 +264,7 @@ export const BlockCard = memo(function BlockCard({
       actions={<ControlSizingProvider size={view?.kind ? "compact" : "legacy"}>{view?.kind ? requiredHomeRegion && !arrangeHomeSection ? <span className="editor-fixed-tag"><Icon name="lock" />Fixed</span> : null : placementControls}<ActionControl action="settings" graphic={<Icon name="pencil" />} label="Edit" accessibleName={`Edit ${resolvedEditName}`} ref={editButton} disabled={readOnly} aria-haspopup={view?.kind ? undefined : "dialog"} aria-expanded={view?.kind ? undefined : open}
         onClick={beginEditing} />{view?.kind ? <Menu variant="ghost" label={`${actionName} actions`} items={menuItems} disabled={readOnly} tooltip={`${actionName} actions`} /> : null}</ControlSizingProvider>}
     />
-    {writingInline ? <div className="post-inline-writing" ref={setCanvasTarget} /> : <BlockPreview resolvedDataFigureLabel={resolvedFigureLabel ?? undefined} editorFrame={view?.kind ?? undefined} onInspect={beginEditing} onMediaPickerDirtyChange={onMediaPickerDirtyChange} block={block} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} generatedHeadingLevel={generatedHeadingLevel} />}
+    {writingInline ? <div className="post-inline-writing" ref={setCanvasTarget} /> : <BlockPreview complete={readOnly} resolvedDataFigureLabel={resolvedFigureLabel ?? undefined} editorFrame={view?.kind ?? undefined} onInspect={beginEditing} onMediaPickerDirtyChange={onMediaPickerDirtyChange} block={block} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} generatedHeadingLevel={generatedHeadingLevel} />}
     {errors?.length ? <p className="error-text">{errors.length} {errors.length === 1 ? "field needs" : "fields need"} attention. Open this content to correct it.</p> : null}
     <ComponentEditorDialog variant="content" open={open} onClose={close} title={resolvedEditName} disabled={readOnly}
       description={location ?? regionLabel ?? "Page content"} settings={<div ref={setDialogSettingsTarget} />}
@@ -273,7 +274,7 @@ export const BlockCard = memo(function BlockCard({
     <EditorOverlayOwner.Provider value={writingInline || (view?.kind && !view.phone) ? null : fieldsTarget?.closest<HTMLDialogElement>("dialog") ?? null}>
       <EditorInlineWriting.Provider value={{ inline: writingInline, readOnly }}>
         <RetainedEditorHost target={fieldsTarget} overlayOwner={view?.kind && !view.phone ? null : undefined}>
-          {renderFields ? <fieldset data-editor-block={block.id} className="editor-readonly-boundary editor-retained-content-fields" disabled={readOnly} ref={element => element?.toggleAttribute("inert", readOnly)}>
+          {renderFields ? <EditorReadOnlyBoundary data-editor-block={block.id} className="editor-retained-content-fields" readOnly={readOnly}>
             <legend className="sr-only">{displayType} fields</legend>
       {arrangeHomeSection && ["home-newsletter", "home-passport-copy", "home-donor"].includes(block.section ?? "") ?
         <HomeBandBackgroundField block={block} readOnly={readOnly} onChange={changeData}
@@ -299,7 +300,7 @@ export const BlockCard = memo(function BlockCard({
         mediaCategories={mediaCategories} defaultUploadCategory={defaultUploadCategory}
         canUploadCategory={canUploadCategory} onMediaPickerDirtyChange={onMediaPickerDirtyChange} /> : null}
       </Suspense>
-          </fieldset> : null}
+          </EditorReadOnlyBoundary> : null}
         </RetainedEditorHost>
         <RetainedEditorHost target={settingsTarget}>{settings}</RetainedEditorHost>
       </EditorInlineWriting.Provider>
