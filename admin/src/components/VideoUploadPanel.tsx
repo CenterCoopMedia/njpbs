@@ -8,7 +8,7 @@ import { MediaUploadTagInput } from "./media/MediaTagInput";
 import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "../lib/media-tags";
 import { UploadTray, type UploadTrayRow } from "./media/UploadTray";
 import { useRecordVideoUpload } from "./media/VideoUploadResults";
-import { startVideoUpload, cancelVideoUpload, transferVideo, UploadFileMismatchError, VideoUploadValidationError, type VideoUploadMetadata, type VideoUploadResult, type VideoUploadSession } from "../lib/source-media-upload";
+import { startVideoUpload, findVideoUploadSession, cancelVideoUpload, transferVideo, UploadFileMismatchError, VideoUploadValidationError, type VideoUploadMetadata, type VideoUploadResult, type VideoUploadSession } from "../lib/source-media-upload";
 import { clearRejectedUploads, registerVideoUpload, routeChosenFiles, uploadRouterSnapshot } from "../lib/upload-router";
 import { UNSUPPORTED_UPLOAD_MESSAGE, UNIVERSAL_UPLOAD_ACCEPT, videoUploadCompletionMessage } from "../lib/upload-destination";
 import { HttpError, RequestNotDispatchedError } from "../lib/functions";
@@ -508,7 +508,7 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
         return true;
       }
       if (!session && row.startRequested) {
-        session = (await startVideoUpload(getIdToken, sourceId, row,
+        session = (await findVideoUploadSession(getIdToken, sourceId, row,
           metadataFor(row),
           { requestId: row.id })).upload;
         store(rows.current.map(item => item.id === row.id ? { ...item, session } : item));

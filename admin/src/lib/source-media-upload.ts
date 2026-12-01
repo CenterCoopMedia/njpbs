@@ -157,16 +157,33 @@ function videoMimeType(file: Pick<File, "name">): string {
   return inferred;
 }
 
-export function startVideoUpload(token: string | null | (() => Promise<string>), sourceId: string, file: Pick<File, "name" | "size" | "lastModified">, metadata: VideoUploadMetadata,
-  options: { requestId?: string; signal?: AbortSignal; replacement?: { assetId: string; expectedVersion: number; confirmed: true } } = {}) {
+type StartVideoUploadArgs = [token: string | null | (() => Promise<string>), sourceId: string, file: Pick<File, "name" | "size" | "lastModified">, metadata: VideoUploadMetadata,
+  options?: { requestId?: string; signal?: AbortSignal; replacement?: { assetId: string; expectedVersion: number; confirmed: true } }];
+
+/** Starts a person's video upload and records it in Boardwalk usage. */
+export function startVideoUpload(...args: StartVideoUploadArgs) {
+  checkVideoSize(args[2]);
+  return measureUsage(VIDEO_START_ACTIONS, args[4]?.signal, () => requestVideoUploadStart(...args));
+}
+
+/** Finds the session of an upload whose start response was lost, so it can be canceled. Records no usage. */
+export function findVideoUploadSession(...args: StartVideoUploadArgs) {
+  return requestVideoUploadStart(...args);
+}
+
+function checkVideoSize(file: Pick<File, "size">) {
   if (file.size > MAX_VIDEO_FILE_BYTES) throw new VideoUploadValidationError("Browser uploads support videos up to 250 GiB. Ask an administrator to import larger files.");
-  return measureUsage(VIDEO_START_ACTIONS, options.signal, () => controlRequest(async signal => {
+}
+
+function requestVideoUploadStart(...[token, sourceId, file, metadata, options = {}]: StartVideoUploadArgs) {
+  checkVideoSize(file);
+  return controlRequest(async signal => {
     const idToken = typeof token === "function" ? await token() : token;
     signal.throwIfAborted();
     return postFunction<{ success: true; upload: VideoUploadSession }>("cmsStartSourceMediaUpload", idToken,
       { sourceId, ...(options.requestId === undefined ? {} : { requestId: options.requestId }), originalName: file.name, mimeType: videoMimeType(file), sizeBytes: file.size, lastModified: file.lastModified,
         ...(options.replacement ? { replacement: options.replacement } : { metadata }) }, {}, { appCheck: true, signal });
-  }, options.signal));
+  }, options.signal);
 }
 
 export function cancelVideoUpload(token: string | null | (() => Promise<string>), sourceId: string, session: VideoUploadSession) {
