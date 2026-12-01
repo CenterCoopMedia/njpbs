@@ -9,6 +9,8 @@
 // `thumbnailJob` holds the lease and failure count for one original, named by its
 // content hash. A replacement carries the old map over, but its new hash makes
 // that map void, so the new original starts with no lease and no failures.
+const { randomUUID } = require("node:crypto");
+const { FieldPath } = require("firebase-admin/firestore");
 const { MAX_IMAGE_PIXELS } = require("./media-contract");
 const { addMediaThumbnails, thumbnailWidths } = require("./media-thumbnails");
 
@@ -71,23 +73,31 @@ async function settleThumbnailJob(firestore, ref, record, { now, outOfBounds = f
 }
 
 // Equality filters keep archived, purged and non-image records out of the pages,
-// and paging steps past assets that are leased or waiting out a backoff.
-async function* retryableImages(firestore) {
-  let query = firestore.collection("media_assets").where("thumbnailStatus", "==", "retryable")
-    .where("lifecycle", "==", "active").where("kind", "==", "image").limit(PAGE_SIZE);
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const snapshot = await query.get();
-    yield* snapshot.docs;
-    if (snapshot.docs.length < PAGE_SIZE) return;
-    query = query.startAfter(snapshot.docs.at(-1));
+// and paging steps past assets that are leased or waiting out a backoff. Each
+// tick starts at a random asset id and wraps around, so images that keep failing
+// at the front of the id order cannot hide the images after them.
+async function* retryableImages(firestore, start) {
+  const base = firestore.collection("media_assets").where("thumbnailStatus", "==", "retryable")
+    .where("lifecycle", "==", "active").where("kind", "==", "image")
+    .orderBy(FieldPath.documentId()).limit(PAGE_SIZE);
+  let pages = 0;
+  for (const [cursor, end] of [[start, null], [null, start]]) {
+    let query = cursor === null ? base : base.startAfter(cursor);
+    while (pages++ < MAX_PAGES) {
+      const snapshot = await query.get();
+      const docs = end === null ? snapshot.docs : snapshot.docs.filter(doc => doc.id <= end);
+      yield* docs;
+      if (snapshot.docs.length < PAGE_SIZE || docs.length < snapshot.docs.length) break;
+      query = base.startAfter(snapshot.docs.at(-1).id);
+    }
   }
 }
 
 async function processThumbnailTick({ firestore, storageFactory, publicOrigin, log, now = Date.now,
-  limit = ASSETS_PER_TICK, maxInputPixels = MAX_IMAGE_PIXELS }) {
+  limit = ASSETS_PER_TICK, maxInputPixels = MAX_IMAGE_PIXELS, start = randomUUID() }) {
   const results = [];
   let storage;
-  for await (const snapshot of retryableImages(firestore)) {
+  for await (const snapshot of retryableImages(firestore, start)) {
     if (results.length >= limit) break;
     if (jobState(snapshot.data()).leaseUntil > now()) continue;
     const record = await claimThumbnailJob(firestore, snapshot.ref, now());

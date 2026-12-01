@@ -24,8 +24,9 @@ function store(buffers) {
   }, putFinal: async (value) => { writes.push(value.key); return { created: true }; }, deleteFinal: async () => {} };
 }
 
+// Start the scan before every fixture id unless a test sets the start.
 const tick = (firestore, storage, options = {}) => processThumbnailTick({ firestore, storageFactory: async () => storage,
-  publicOrigin: "https://media.njpbs.org", log: quiet, now: () => NOW, ...options });
+  publicOrigin: "https://media.njpbs.org", log: quiet, now: () => NOW, start: "", ...options });
 const jobFor = (record, failures, leaseUntil) => ({ contentHash: record.contentHash, failures, leaseUntil });
 
 describe("background thumbnail job", () => {
@@ -123,6 +124,20 @@ describe("background thumbnail job", () => {
     expect(await tick(firestore, storage, { maxInputPixels: 1_000_000 }))
       .toEqual([{ assetId: "huge", state: "unavailable" }]);
     expect(storage.writes).toEqual([]);
+  });
+
+  it("starts the scan at a given id and wraps around to the ids before it", async () => {
+    const firestore = memoryMediaStore();
+    const media = firestore.collection("media_assets");
+    const buffers = new Map();
+    for (const id of ["a-early", "m-middle", "z-late"]) {
+      const record = asset(id, { width: 600, height: 300 });
+      await media.doc(id).set(record);
+      buffers.set(record.storageKey, await image(600, 300));
+    }
+    const storage = store(buffers);
+    expect((await tick(firestore, storage, { start: "m", limit: 3 })).map(result => result.assetId))
+      .toEqual(["m-middle", "z-late", "a-early"]);
   });
 
   it("skips leased, settled, archived and non-image assets", async () => {
