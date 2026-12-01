@@ -1129,6 +1129,35 @@ describe("Admin reads of Site files", () => {
     }
   });
 
+  it("selects the gates of every file that reads a changed path, through code but not through tests", () => {
+    const root = checkout({
+      "tests/functions/contract.test.ts": "const entry = `export * from './admin/src/components/Settings.tsx';`;\n",
+      "admin/src/components/Settings.tsx": 'import { Field } from "./ui/Primitives";\n',
+      "admin/src/components/ui/Primitives.tsx": "export const Field = 1;\n",
+      "site/tests/inventory.test.ts": 'const listed = ["tests/functions/contract.test.ts"];\n' +
+        'const adminWorkflow = path => path.startsWith("admin/");\n',
+      "tests/preflight/admin-boundary.test.js": 'const sources = walk(join(import.meta.dirname, "../../admin/src/"));\n',
+      "admin/src/dev/Specimen.tsx": "export {};\n",
+      "admin/src/lib/notes.ts": "// Mirrors `site/src/lib/unread.ts`; not a read.\nexport {};\n",
+      "site/src/lib/unread.ts": "export {};\n",
+      "docs/guide.md": "# Guide\n",
+    });
+    const primitives = classifyChangedPaths(["admin/src/components/ui/Primitives.tsx"], { root }).gates;
+    // site/tests/inventory.test.ts names the Firebase test, but a test is a
+    // leaf, and its "admin/" prefix comparison is not a read.
+    assert.deepEqual(primitives, gates(false, false, true, true));
+    // A relative directory read with a trailing slash is still a read.
+    assert.deepEqual(classifyChangedPaths(["admin/src/dev/Specimen.tsx"], { root }).gates, gates(false, false, true, true));
+    assert.deepEqual(classifyChangedPaths(["site/src/lib/unread.ts"], { root }).gates, gates(false, true, false, false));
+    assert.deepEqual(classifyChangedPaths(["docs/guide.md"], { root }).gates, gates(true, false, false, false));
+  });
+
+  it("selects Firebase for the Admin components its contract tests render in this checkout", () => {
+    // #854 changed only Admin; tests/functions/cms-public-contract.test.ts renders it.
+    assert.equal(classifyChangedPaths(["admin/src/components/ui/Primitives.tsx"], { root: repositoryDirectory }).gates.firebase, true);
+    assert.deepEqual(classifyChangedPaths(["docs/decisions/README.md", "README.md"], { root: repositoryDirectory }).gates, gates(true, false, false, false));
+  });
+
   it("selects Admin for the Site files Admin reads in this checkout", () => {
     for (const path of [
       "site/src/data/njpbs-data-hub-v16.html",
