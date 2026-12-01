@@ -161,6 +161,12 @@ const steps = {
       page = list.nextPageToken || undefined;
     }
   },
+  // Media discovery reads stay 503 until its checkpoint is ready. The Firebase step deployed the indexes and every
+  // writer; a ready checkpoint is one read, and an absent or interrupted one is built and its indexes probed.
+  async "media-discovery"() {
+    if (!account) throw new Error("The media discovery repair reads FIREBASE_SERVICE_ACCOUNT");
+    await node(["scripts/backfill-media-discovery.mjs", "--apply", "--project", project, "--source-sha", functionsSha], { input: account });
+  },
   async "cms-api"() {
     await requireOneEdgeSecret();
     let config = [];
