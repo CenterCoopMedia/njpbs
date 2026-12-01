@@ -251,8 +251,9 @@ describe("CI path classifier", () => {
 
   it("runs both synthetic politics preview inputs through Site and Admin", () => {
     for (const path of ["admin/tests/fixtures/resources/nj-politics.json", "admin/tests/fixtures/resources/nj-election-2026.json"]) {
-      assert.deepEqual(classifyPath(path), gates(false, true, true, false));
-      assert.equal(classifyChangedPaths([path]).gates.site, true);
+      const selection = classifyChangedPaths([path], { root: repositoryDirectory }).gates;
+      assert.equal(selection.site, true, path);
+      assert.equal(selection.admin, true, path);
     }
   });
 
@@ -272,9 +273,9 @@ describe("CI path classifier", () => {
       );
       assert.ok(paths.length > 0, `${pattern} does not match a repository file`);
       for (const path of paths) {
-        const selection = classifyPath(path);
-        assert.equal(selection?.site, true, `${path} must run Site`);
-        assert.equal(selection?.admin, true, `${path} must run Admin`);
+        const selection = classifyChangedPaths([path], { root: repositoryDirectory }).gates;
+        assert.equal(selection.site, true, `${path} must run Site`);
+        assert.equal(selection.admin, true, `${path} must run Admin`);
       }
     }
   });
@@ -1138,6 +1139,13 @@ describe("Admin reads of Site files", () => {
         'const adminWorkflow = path => path.startsWith("admin/");\n',
       "tests/preflight/admin-boundary.test.js": 'const sources = walk(join(import.meta.dirname, "../../admin/src/"));\n',
       "admin/src/dev/Specimen.tsx": "export {};\n",
+      "site/src/lib/preview-build.ts": 'build({ entryPoints: [path.join(repoRoot, "admin/dev-preview/entry.tsx")] });\n',
+      "admin/dev-preview/entry.tsx": 'import { Route } from "../src/routes/Route";\n',
+      "admin/src/routes/Route.tsx": 'import { Shell } from "./Shell";\n',
+      "admin/src/routes/Shell.tsx": "export const Shell = 1;\n",
+      "site/tests/classifier.test.ts": 'expect(classifyPath("admin/src/App.tsx")).toBeTruthy();\n',
+      "admin/src/App.tsx": 'import { Ledger } from "./routes/Ledger";\n',
+      "admin/src/routes/Ledger.tsx": "export const Ledger = 1;\n",
       "admin/src/lib/notes.ts": "// Mirrors `site/src/lib/unread.ts`; not a read.\nexport {};\n",
       "site/src/lib/unread.ts": "export {};\n",
       "docs/guide.md": "# Guide\n",
@@ -1146,6 +1154,12 @@ describe("Admin reads of Site files", () => {
     // site/tests/inventory.test.ts names the Firebase test, but a test is a
     // leaf, and its "admin/" prefix comparison is not a read.
     assert.deepEqual(primitives, gates(false, false, true, true));
+    // Site bundles a repository-root entry point, so Admin code it imports runs
+    // Site. (Firebase comes from the admin/src/ boundary scan above.)
+    assert.deepEqual(classifyChangedPaths(["admin/src/routes/Shell.tsx"], { root }).gates, gates(false, true, true, true));
+    // A test that names App.tsx reads its text: only a change to App.tsx itself runs Site.
+    assert.deepEqual(classifyChangedPaths(["admin/src/routes/Ledger.tsx"], { root }).gates, gates(false, false, true, true));
+    assert.deepEqual(classifyChangedPaths(["admin/src/App.tsx"], { root }).gates, gates(false, true, true, true));
     // A relative directory read with a trailing slash is still a read.
     assert.deepEqual(classifyChangedPaths(["admin/src/dev/Specimen.tsx"], { root }).gates, gates(false, false, true, true));
     assert.deepEqual(classifyChangedPaths(["site/src/lib/unread.ts"], { root }).gates, gates(false, true, false, false));
