@@ -253,6 +253,11 @@ async function requirePrincipal(req, options = {}) {
 // effect. Reading both users/{uid} and the access-tier activation receipt puts a
 // concurrent deactivation, demotion, session watermark, or tier shutdown in the
 // transaction's conflict set, so a retry cannot retain request-start grants.
+/**
+ * @param {any} req
+ * @param {any} user
+ * @param {{ firestore?: any, transaction?: any }} [options]
+ */
 async function requireCurrentPrincipalInTransaction(req, user, { firestore = db, transaction } = {}) {
   if (!transaction || typeof transaction.get !== "function") {
     throw new TypeError("A Firestore transaction is required to resolve current access");
@@ -262,6 +267,11 @@ async function requireCurrentPrincipalInTransaction(req, user, { firestore = db,
   return (await principalStateFromProfile(req, user, firestore, profile, transaction)).principal;
 }
 
+/**
+ * @param {any} req
+ * @param {any} user
+ * @param {{ firestore?: any, transaction?: any }} [options]
+ */
 async function requireCurrentAdminInTransaction(req, user, { firestore = db, transaction } = {}) {
   if (!transaction || typeof transaction.get !== "function") {
     throw new TypeError("A Firestore transaction is required to resolve current access");

@@ -612,9 +612,7 @@ function createCmsPublishHandler(deps = {}) {
           },
         );
         if (!currentDecision.allowed) {
-          const error = new Error("Publish access required");
-          error.status = 403;
-          throw error;
+          throw Object.assign(new Error("Publish access required"), { status: 403 });
         }
         return principal;
       };
