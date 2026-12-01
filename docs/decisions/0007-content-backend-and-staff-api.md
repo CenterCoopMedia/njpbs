@@ -21,5 +21,7 @@ traffic before it reaches Functions.
 
 - A hosted CMS product. Not chosen: the content model, approval rules and
   publication checks are specific to this site.
-- Capability and App Check verification in the Worker. Not chosen: Functions
-  already load the principal and its grants for each operation.
+- Capability checks in the Worker. Not chosen: Functions already load the
+  principal and its grants for each operation.
+- App Check verification in the Worker. Not chosen: only some endpoints require
+  it, and each of those Functions verifies it.

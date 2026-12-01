@@ -30,5 +30,4 @@ published page reproducible and verifiable.
 ## Options considered
 
 - Rebuild and deploy the whole site for each publish. Replaced by this decision
-  for admitted content; unadmitted content and some home-section changes still
-  build.
+  for admitted content.
