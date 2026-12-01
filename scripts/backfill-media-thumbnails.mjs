@@ -51,13 +51,14 @@ function needsAnimationFlag(id, asset) {
   return validImageRecord(id, asset) && asset.animated !== true && asset.animated !== false;
 }
 
-// A retryable original above the web-copy budget gets its thumbnails from the
-// background job (functions/media-thumbnail-jobs.js), which renders up to the
-// upload bound. This script renders within the web-copy budget only, and still
-// records the animation flag for that original.
+// An original above the web-copy budget gets its thumbnails from the background
+// job (functions/lib/media-thumbnail-job.js), which renders up to the upload
+// bound. This script renders within the web-copy budget only, so it leaves such
+// an original's thumbnails alone while the job owns it or after the job failed,
+// and still records its animation flag.
 function needsThumbnailsHere(id, asset) {
   return needsThumbnails(id, asset) &&
-    !(asset.thumbnailStatus === "retryable" && asset.width * asset.height > MAX_WEB_COPY_PIXELS);
+    !(["retryable", "failed"].includes(asset.thumbnailStatus) && asset.width * asset.height > MAX_WEB_COPY_PIXELS);
 }
 
 function needsBackfill(id, asset) {

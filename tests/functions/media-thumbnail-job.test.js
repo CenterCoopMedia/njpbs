@@ -6,7 +6,7 @@ import thumbnails from "../../functions/lib/media-thumbnails.js";
 import job from "../../functions/lib/media-thumbnail-job.js";
 
 const { addMediaThumbnails } = thumbnails;
-const { processThumbnailTick, LEASE_MS, MAX_BACKOFF_MS } = job;
+const { processThumbnailTick, LEASE_MS, MAX_ATTEMPTS } = job;
 const NOW = Date.parse("2026-12-01T22:00:00Z");
 const quiet = { warn() {} };
 const image = (width, height) => sharp({ create: { width, height, channels: 3, background: "green" } }).png().toBuffer();
@@ -24,10 +24,10 @@ function store(buffers) {
   }, putFinal: async (value) => { writes.push(value.key); return { created: true }; }, deleteFinal: async () => {} };
 }
 
-// Start the scan before every fixture id unless a test sets the start.
 const tick = (firestore, storage, options = {}) => processThumbnailTick({ firestore, storageFactory: async () => storage,
-  publicOrigin: "https://media.njpbs.org", log: quiet, now: () => NOW, start: "", ...options });
-const jobFor = (record, failures, leaseUntil) => ({ contentHash: record.contentHash, failures, leaseUntil });
+  publicOrigin: "https://media.njpbs.org", log: quiet, now: () => NOW, ...options });
+const pendingJob = (record, attempts, leaseUntil) =>
+  ({ state: "pending", contentHash: record.contentHash, attempts, leaseUntil, lastError: "Error" });
 
 describe("background thumbnail job", () => {
   it("leaves an image above the request budget retryable, then renders it in the background", async () => {
@@ -49,20 +49,23 @@ describe("background thumbnail job", () => {
     expect(stored.thumbnails.map(entry => entry.width)).toEqual([480, 960, 1600]);
   });
 
-  it("keeps an asset retryable through storage failures, waiting longer after each one", async () => {
+  it("retries a storage failure after 1, 2, 4 and 8 minutes, then moves the asset to failed", async () => {
     const firestore = memoryMediaStore();
     const ref = firestore.collection("media_assets").doc("flaky");
     const record = asset("flaky");
     await ref.set(record);
     const storage = store(new Map());
     let at = NOW;
-    for (const [failures, wait] of [[1, 60_000], [2, 120_000], [3, 240_000], [8, MAX_BACKOFF_MS]]) {
-      if (failures === 8) await ref.update({ thumbnailJob: jobFor(record, 7, 0) });
+    for (const [attempts, wait] of [[1, 60_000], [2, 120_000], [3, 240_000], [4, 480_000]]) {
       expect(await tick(firestore, storage, { now: () => at })).toEqual([{ assetId: "flaky", state: "retryable" }]);
-      expect((await ref.get()).data().thumbnailJob).toEqual(jobFor(record, failures, at + wait));
+      expect((await ref.get()).data().thumbnailJob).toEqual(pendingJob(record, attempts, at + wait));
       expect(await tick(firestore, storage, { now: () => at + wait - 1 })).toEqual([]);
       at += wait;
     }
+    expect(await tick(firestore, storage, { now: () => at })).toEqual([{ assetId: "flaky", state: "failed" }]);
+    expect((await ref.get()).data()).toMatchObject({ thumbnailStatus: "failed",
+      thumbnailJob: { state: "failed", contentHash: record.contentHash, attempts: MAX_ATTEMPTS, lastError: "Error" } });
+    expect(await tick(firestore, storage, { now: () => at + 3_600_000 })).toEqual([]);
   });
 
   it("gives a replacement original its own lease and failure count", async () => {
@@ -71,13 +74,13 @@ describe("background thumbnail job", () => {
     const old = asset("replaced-old");
     const record = asset("replaced");
     // A replacement spreads the stored record, including the old original's job.
-    await ref.set({ ...record, thumbnailJob: jobFor(old, 4, NOW + MAX_BACKOFF_MS) });
+    await ref.set({ ...record, thumbnailJob: pendingJob(old, 4, NOW + 480_000) });
     const storage = store(new Map([[record.storageKey, await image(600, 300)]]));
     await ref.update({ width: 600, height: 300 });
     expect(await tick(firestore, storage)).toEqual([{ assetId: "replaced", state: "ready" }]);
   });
 
-  it("reaches active images behind archived, purged, non-image and leased records", async () => {
+  it("reaches active images behind archived, purged and waiting records", async () => {
     const firestore = memoryMediaStore();
     const media = firestore.collection("media_assets");
     for (let index = 0; index < 30; index++) {
@@ -87,7 +90,7 @@ describe("background thumbnail job", () => {
     for (let index = 0; index < 25; index++) {
       const id = `b-${String(index).padStart(2, "0")}`;
       const record = asset(id);
-      await media.doc(id).set({ ...record, thumbnailJob: jobFor(record, 1, NOW + 60_000) });
+      await media.doc(id).set({ ...record, thumbnailJob: pendingJob(record, 1, NOW + 60_000) });
     }
     const record = asset("z-active", { width: 600, height: 300 });
     await media.doc("z-active").set(record);
@@ -126,26 +129,14 @@ describe("background thumbnail job", () => {
     expect(storage.writes).toEqual([]);
   });
 
-  it("starts the scan at a given id and wraps around to the ids before it", async () => {
-    const firestore = memoryMediaStore();
-    const media = firestore.collection("media_assets");
-    const buffers = new Map();
-    for (const id of ["a-early", "m-middle", "z-late"]) {
-      const record = asset(id, { width: 600, height: 300 });
-      await media.doc(id).set(record);
-      buffers.set(record.storageKey, await image(600, 300));
-    }
-    const storage = store(buffers);
-    expect((await tick(firestore, storage, { start: "m", limit: 3 })).map(result => result.assetId))
-      .toEqual(["m-middle", "z-late", "a-early"]);
-  });
-
   it("skips leased, settled, archived and non-image assets", async () => {
     const firestore = memoryMediaStore();
     const media = firestore.collection("media_assets");
     const leased = asset("leased");
-    await media.doc("leased").set({ ...leased, thumbnailJob: jobFor(leased, 0, NOW + LEASE_MS) });
+    await media.doc("leased").set({ ...leased, thumbnailJob: { state: "leased", contentHash: leased.contentHash,
+      attempts: 0, leaseUntil: NOW + LEASE_MS } });
     await media.doc("ready").set(asset("ready", { thumbnailStatus: "ready" }));
+    await media.doc("failed").set(asset("failed", { thumbnailStatus: "failed" }));
     await media.doc("archived").set(asset("archived", { lifecycle: "archived" }));
     await media.doc("document").set(asset("document", { kind: "document" }));
     await media.doc("legacy").set(asset("legacy", { thumbnailStatus: undefined }));
