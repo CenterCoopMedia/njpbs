@@ -1106,4 +1106,23 @@ describe("staff profiles admin route", () => {
     expect(screen.getByRole("button", { name: "Open profile for Raven Santana" })).toBeInTheDocument();
     expect(mocks.cmsCreateAuthorProfile).toHaveBeenCalledTimes(1);
   });
+  it("keeps a roster failure while the open profile saves", async () => {
+    mocks.cmsListAuthorProfiles.mockResolvedValueOnce({
+      apiVersion: 1, success: true, profiles: [adminProfile()], linkableUsers: [], nextCursor: "au_9",
+    });
+    renderRoute("admin");
+    await screen.findByRole("heading", { name: "Staff profiles" });
+    mocks.cmsListAuthorProfiles.mockRejectedValueOnce(new HttpError(500, "Staff profiles could not be read"));
+    fireEvent.click(screen.getByRole("button", { name: "Load more staff profiles" }));
+    await screen.findByText("Staff profiles could not be read");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    mocks.cmsAdminUpdateAuthorProfile.mockResolvedValueOnce({
+      apiVersion: 1, success: true, profile: adminProfile({ jobTitle: "Senior director", version: 8 }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByText(/Profile saved/)).toBeInTheDocument();
+    expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
+  });
 });

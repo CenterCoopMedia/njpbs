@@ -60,7 +60,7 @@ type ProfileRequest =
   | "create" | "save" | "withdraw" | "publish" | "link" | "archive" | "restore" | "delete" | "load-more";
 
 // A failed request, named for the profile it belongs to. It shows beside the roster
-// or in the open editor until the admin dismisses it or starts another request.
+// or in the open editor until the admin dismisses it or retries in the same place.
 interface RequestFailure {
   where: "roster" | "editor";
   subject: string;
@@ -109,7 +109,15 @@ function AuthorProfilesSurface() {
   // One request at a time for the whole roster (#917). Every action waits while one
   // runs, so a reply always lands in the editor that sent it.
   const [request, setRequest] = useState<ProfileRequest | null>(null);
-  const [failure, setFailure] = useState<RequestFailure | null>(null);
+  const [failures, setFailures] = useState<
+    Partial<Record<RequestFailure["where"], RequestFailure>>
+  >({});
+  // Whether the request that ended last failed. A Back held behind it is dropped then.
+  const [lastRequestFailed, setLastRequestFailed] = useState(false);
+  const showFailure = (failure: RequestFailure) =>
+    setFailures((current) => ({ ...current, [failure.where]: failure }));
+  const clearFailure = (where: RequestFailure["where"]) =>
+    setFailures((current) => ({ ...current, [where]: undefined }));
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
@@ -134,7 +142,7 @@ function AuthorProfilesSurface() {
     setFieldErrors({});
     setFormErrors([]);
     // A roster failure, such as a page that did not load, stays on screen.
-    setFailure((current) => (current?.where === "editor" ? null : current));
+    clearFailure("editor");
     setNotice(null);
     setConflict(false);
     setConfirmingWithdraw(false);
@@ -195,12 +203,13 @@ function AuthorProfilesSurface() {
   const busy = request !== null;
   // A Back or Forward pressed during a request waits for it. It goes ahead after a
   // success and is dropped after a failure or conflict, so it stays on screen.
-  const heldPhoto = useHeldPhotoGuard(busy, failure !== null || conflict);
+  const heldPhoto = useHeldPhotoGuard(busy, lastRequestFailed);
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
 
   // Runs one request for the roster. It refuses to start while another runs, clears
-  // the last failure and notice, and records a failure for the admin to dismiss.
+  // the last failure in the same place and the notice, and records a failure for the
+  // admin to dismiss.
   async function runRequest(
     kind: ProfileRequest,
     onFailure: Omit<RequestFailure, "message"> & {
@@ -211,13 +220,15 @@ function AuthorProfilesSurface() {
   ): Promise<void> {
     if (request) return;
     setRequest(kind);
-    setFailure(null);
+    clearFailure(onFailure.where);
+    setLastRequestFailed(false);
     setNotice(null);
     try {
       await work();
     } catch (error) {
+      setLastRequestFailed(true);
       if (onFailure.isConflict?.(error)) setConflict(true);
-      else setFailure({
+      else showFailure({
         where: onFailure.where,
         subject: onFailure.subject,
         message: errorMessage(error, onFailure.fallback),
@@ -279,7 +290,8 @@ function AuthorProfilesSurface() {
       } catch (error) {
         // Keep the new profile in the list; load more skips it if a later page has it.
         setProfiles((current) => [response.profile, ...current]);
-        setFailure({
+        setLastRequestFailed(true);
+        showFailure({
           where: "roster",
           subject: "Staff profiles",
           message: errorMessage(error, "The staff profile list could not be refreshed. Reload the page to see the new profile in the list."),
@@ -460,11 +472,12 @@ function AuthorProfilesSurface() {
   }
 
   function failureMessage(where: RequestFailure["where"]) {
-    if (failure?.where !== where) return null;
+    const failure = failures[where];
+    if (!failure) return null;
     return (
       <InlineMessage tone="error" title={failure.subject}>
         {failure.message}{" "}
-        <Button onClick={() => setFailure(null)} variant="ghost">
+        <Button onClick={() => clearFailure(where)} variant="ghost">
           Dismiss
         </Button>
       </InlineMessage>
