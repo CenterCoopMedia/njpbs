@@ -5,25 +5,40 @@
 // only within the web-copy budget. This job renders every image still marked
 // retryable, up to the upload bound, so a large original or a failed request-time
 // attempt gets thumbnails without holding an editor's request.
+//
+// `thumbnailJob` holds the lease and failure count for one original, named by its
+// content hash. A replacement carries the old map over, but its new hash makes
+// that map void, so the new original starts with no lease and no failures.
 const { MAX_IMAGE_PIXELS } = require("./media-contract");
 const { addMediaThumbnails, thumbnailWidths } = require("./media-thumbnails");
 
 const LEASE_MS = 5 * 60 * 1000;
-const MAX_FAILURES = 5;
+const MAX_BACKOFF_MS = 60 * 60 * 1000;
 // Each tick renders a few assets one after another and leaves the rest for the next.
 const ASSETS_PER_TICK = 3;
+const PAGE_SIZE = 20;
+const MAX_PAGES = 5;
 
-const leaseUntil = (document) => Number(document.thumbnailLeaseUntil ?? 0);
+function jobState(document) {
+  const job = document.thumbnailJob;
+  return job && job.contentHash === document.contentHash
+    ? { leaseUntil: Number(job.leaseUntil ?? 0), failures: Number(job.failures ?? 0) }
+    : { leaseUntil: 0, failures: 0 };
+}
+
+// The wait after the nth unclassified failure: 1, 2, 4 ... minutes, at most an hour.
+const backoffMs = (failures) => Math.min(60 * 1000 * 2 ** (failures - 1), MAX_BACKOFF_MS);
 
 async function claimThumbnailJob(firestore, ref, now) {
   return firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     const current = snapshot.exists ? snapshot.data() : null;
     if (!current || current.kind !== "image" || current.lifecycle !== "active" ||
-        current.thumbnailStatus !== "retryable" || leaseUntil(current) > now) {
+        current.thumbnailStatus !== "retryable" || jobState(current).leaseUntil > now) {
       return null;
     }
-    transaction.update(ref, { thumbnailLeaseUntil: now + LEASE_MS });
+    transaction.update(ref, { thumbnailJob: { contentHash: current.contentHash,
+      failures: jobState(current).failures, leaseUntil: now + LEASE_MS } });
     return { ...current, id: ref.id };
   });
 }
@@ -31,42 +46,50 @@ async function claimThumbnailJob(firestore, ref, now) {
 const hasEveryWidth = (document) => Array.isArray(document.thumbnails) && thumbnailWidths(document.width)
   .every(width => document.thumbnails.some(thumbnail => thumbnail.width === width));
 
-// Release the claim. Thumbnails already attached make the asset ready. Otherwise
-// an unclassified failure (storage, persistence) leaves it retryable, and after
-// MAX_FAILURES attempts it stops, as an image failure does at once. A replaced
-// asset keeps its new state.
-async function settleThumbnailJob(firestore, ref, record, { outOfBounds = false } = {}) {
+// Release the claim. Thumbnails already attached make the asset ready, and a
+// record outside the decode bound is unavailable. Any other failure (storage,
+// persistence) stays retryable and waits longer after each attempt, so an
+// outage delays thumbnails without abandoning them. A replaced asset keeps the
+// state its replacement set.
+async function settleThumbnailJob(firestore, ref, record, { now, outOfBounds = false }) {
   await firestore.runTransaction(async (transaction) => {
     const snapshot = await transaction.get(ref);
     const current = snapshot.exists ? snapshot.data() : null;
-    if (!current) return;
-    if (current.thumbnailStatus !== "retryable" || current.contentHash !== record.contentHash) {
-      transaction.update(ref, { thumbnailLeaseUntil: 0 });
-      return;
-    }
+    if (!current || current.thumbnailStatus !== "retryable" || current.contentHash !== record.contentHash) return;
     if (outOfBounds) {
-      transaction.update(ref, { thumbnailStatus: "unavailable", thumbnailLeaseUntil: 0 });
+      transaction.update(ref, { thumbnailStatus: "unavailable" });
       return;
     }
     if (hasEveryWidth(current)) {
-      transaction.update(ref, { thumbnailStatus: "ready", thumbnailLeaseUntil: 0 });
+      transaction.update(ref, { thumbnailStatus: "ready" });
       return;
     }
-    const failures = Number(current.thumbnailFailures ?? 0) + 1;
-    transaction.update(ref, { thumbnailFailures: failures, thumbnailLeaseUntil: 0,
-      ...(failures >= MAX_FAILURES ? { thumbnailStatus: "unavailable" } : {}) });
+    const failures = jobState(current).failures + 1;
+    transaction.update(ref, { thumbnailJob: { contentHash: current.contentHash, failures,
+      leaseUntil: now + backoffMs(failures) } });
   });
+}
+
+// Equality filters keep archived, purged and non-image records out of the pages,
+// and paging steps past assets that are leased or waiting out a backoff.
+async function* retryableImages(firestore) {
+  let query = firestore.collection("media_assets").where("thumbnailStatus", "==", "retryable")
+    .where("lifecycle", "==", "active").where("kind", "==", "image").limit(PAGE_SIZE);
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const snapshot = await query.get();
+    yield* snapshot.docs;
+    if (snapshot.docs.length < PAGE_SIZE) return;
+    query = query.startAfter(snapshot.docs.at(-1));
+  }
 }
 
 async function processThumbnailTick({ firestore, storageFactory, publicOrigin, log, now = Date.now,
   limit = ASSETS_PER_TICK, maxInputPixels = MAX_IMAGE_PIXELS }) {
-  const due = await firestore.collection("media_assets").where("thumbnailStatus", "==", "retryable")
-    .limit(limit * 4).get();
   const results = [];
   let storage;
-  for (const snapshot of due.docs) {
+  for await (const snapshot of retryableImages(firestore)) {
     if (results.length >= limit) break;
-    if (leaseUntil(snapshot.data()) > now()) continue;
+    if (jobState(snapshot.data()).leaseUntil > now()) continue;
     const record = await claimThumbnailJob(firestore, snapshot.ref, now());
     if (!record) continue;
     // Upload validation admits nothing above this bound; a record that claims more
@@ -82,11 +105,11 @@ async function processThumbnailTick({ firestore, storageFactory, publicOrigin, l
         log.warn("Background thumbnail attempt failed", { assetId: record.id, error: error?.name || "Error" });
       }
     }
-    await settleThumbnailJob(firestore, snapshot.ref, record, { outOfBounds });
+    await settleThumbnailJob(firestore, snapshot.ref, record, { now: now(), outOfBounds });
     const settled = (await snapshot.ref.get()).data();
     results.push({ assetId: record.id, state: settled?.thumbnailStatus ?? "missing" });
   }
   return results;
 }
 
-module.exports = { processThumbnailTick, claimThumbnailJob, settleThumbnailJob, LEASE_MS, MAX_FAILURES };
+module.exports = { processThumbnailTick, claimThumbnailJob, settleThumbnailJob, LEASE_MS, MAX_BACKOFF_MS };

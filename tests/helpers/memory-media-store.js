@@ -23,7 +23,7 @@ export function memoryMediaStore() {
         return query(cursor, count, [...filters, [field, value]]);
       },
       limit(value) { return query(cursor, value, filters); },
-      startAfter(value) { return query(value, count, filters); },
+      startAfter(value) { return query(value?.id ?? value, count, filters); },
       async get() {
         const ids = [...records.keys()].sort().filter((id) => cursor === null || id > cursor)
           .filter((id) => filters.every(([field, value]) => records.get(id)?.[field] === value)).slice(0, count);
