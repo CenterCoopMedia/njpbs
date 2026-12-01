@@ -33,7 +33,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const args = process.argv.slice(2); checkPacket(args);
     const { runDevPublicReleasePauseOperator } = await import("./lib/dev-public-release-pause-operator.mjs");
     writePauseResult(await runDevPublicReleasePauseOperator(args));
-  })().catch(() => {
+  })().catch(error => {
+    // The mark of functions/lib/operator-refusal.js, read without loading it before the source check.
+    if (error instanceof Error && Object.getOwnPropertyDescriptor(error, Symbol.for("njpbs.operator-refusal"))?.value === true) {
+      process.stderr.write(`${error.message}\n`);
+    }
     process.stderr.write("Development public pause/drain was not confirmed; preserve the packet and use --readback with the original attempt\n");
     process.exitCode = 1;
   });

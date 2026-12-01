@@ -232,6 +232,14 @@ it.each([
   expect((await db.doc("system/cmsPublicationRuntime").get()).data()).toEqual(didPause ? pausedRuntime : oldRuntime);
   expect((await db.doc("system/publicDeployment/releaseWriter/fence").get()).exists).toBe(false);
 });
+it("names the settle command for an unsettled development refresh before pausing", async () => {
+  const queueId = "0123456789abcdef0123", queue = { status: "pending", transport: "github", triggeredBy: "dev-code-refresh",
+    claim: null, environment: "development", projectId: "njpbs-site-dev", runtime: { owner: "cloudflare", release: oldRuntime.commitSha } };
+  await db.doc(`cmsPublishQueue/${queueId}`).set(queue);
+  await expect(apply()).rejects.toThrow(`Development refresh queue ${queueId} is not settled. If its run has ended, settle it with scripts/settle-dev-killed-refresh.mjs`);
+  expect((await db.doc(`cmsPublishQueue/${queueId}`).get()).data()).toEqual(queue);
+  expect(await read()).toMatchObject({ pauseCommitted: false, drainCommitted: false });
+});
 it("lets the original accepted owner finish after pause, then completes the same attempt", async () => {
   await acceptNativeContext();
   const ref = db.doc(`cmsPublishQueue/${nativeOperationId}`), before = (await ref.get()).data();

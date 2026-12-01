@@ -26,6 +26,15 @@ const recoveryIssue = attempt => attempt.environment === "production" ? PRODUCTI
 const same = (a, b) => p.publicReleaseDigest(a) === p.publicReleaseDigest(b);
 const claimed = value => typeof value?.claim === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value.claim);
 const refuse = () => { throw new p.PublicReleaseProtocolError(); };
+// A development refresh run that ended before its fail step leaves its row and batch reserved (#595).
+function refuseUnsettledRefresh(queueId) {
+  if (!/^[a-f0-9]{20}$/.test(queueId)) refuse();
+  const error = new p.PublicReleaseProtocolError();
+  error.code = "dev-refresh-unsettled";
+  error.message = `Development refresh queue ${queueId} is not settled. If its run has ended, settle it with ` +
+    `scripts/settle-dev-killed-refresh.mjs (its header maps queue ${queueId} to the run ID); otherwise wait for the run.`;
+  throw error;
+}
 function parsePublicReleasePauseAttempt(value) {
   p.exact(value, ["schemaVersion", "operationId", "environment", "projectId", "oldRuntime", "legacyPointerDigest"]);
   const old = runtime.parseCmsPublicationRuntimeControl(value.oldRuntime);
@@ -303,6 +312,7 @@ async function drain(firestore, transaction, attempt, beforePause = false, initi
         if (!owner || owner.mode === "static" || owner.operationId !== row.id) refuse();
       }
       if (beforePause && originalQueue && value.status !== "success") continue;
+      if (key === "queues" && value.triggeredBy === "dev-code-refresh" && !terminal.includes(value.status)) refuseUnsettledRefresh(row.id);
       if (!terminal.includes(value.status) || !unclaimed(value) || value.status === "failed" && value.nextAttemptAt != null) refuse();
       if (key === "batches" && value.status === "retired") {
         const validators = require("./public-deployment");
