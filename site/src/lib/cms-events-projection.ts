@@ -43,6 +43,8 @@ function httpsUrl(value: unknown, field: string): string | null {
 
 /** Only immutable, admitted snapshots reach the public route. */
 export function projectCmsEvent(doc: CmsEventDoc, options: { now: Date; assets: ReadonlyMap<string, PublicAsset> }): CmsEventBuildData | null {
+  // Other record kinds share cmsPosts; see projectCmsPost.
+  if (typeof doc.type === "string" && doc.type !== "event") return null;
   if (doc.deleted || !isPublishable({ status: doc.status as never, publishAt: doc.publishAt as never, publiclyVisible: doc.publiclyVisible as never, published: doc.published, deleted: doc.deleted as never }, options.now)) return null;
   if (!doc.published || typeof doc.published !== "object" || Array.isArray(doc.published)) throw new Error(`event ${doc.id} has no published metadata`);
   const snapshot = doc.published as Record<string, unknown>;

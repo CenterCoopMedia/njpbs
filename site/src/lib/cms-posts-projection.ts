@@ -395,6 +395,9 @@ export function projectCmsPost(
     complete?: boolean;
   },
 ): (CmsPostBuildData & { spotlightNews: boolean }) | null {
+  // Other record kinds share cmsPosts. Approved sponsor and newsletter cards are
+  // public without a published snapshot, so skip them before that check.
+  if (typeof doc.type === "string" && doc.type !== "post") return null;
   if (
     doc.deleted ||
     !isPublishable(

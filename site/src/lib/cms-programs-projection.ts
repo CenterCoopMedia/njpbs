@@ -67,6 +67,8 @@ export function projectCmsProgram(
   doc: CmsProgramDoc,
   options: { now: Date; assets?: ReadonlyMap<string, { url?: unknown; mimeType?: unknown; width?: unknown; height?: unknown }> },
 ): CmsProgramBuildData | null {
+  // Other record kinds share cmsPosts; see projectCmsPost.
+  if (typeof doc.type === "string" && doc.type !== "program") return null;
   if (
     doc.deleted ||
     !isPublishable(
