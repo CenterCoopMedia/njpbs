@@ -319,7 +319,8 @@ function AuthorProfilesSurface() {
       setProfiles((current) =>
         current.filter((entry) => entry.authorId !== selected.authorId),
       );
-      closeProfile();
+      // The draft is gone, so its editor and any pending photo close with it.
+      heldPhoto.leaveNow(closeProfile);
     } catch (error) {
       if (isVersionConflict(error)) setConflict(true);
       else

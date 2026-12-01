@@ -62,6 +62,8 @@ function HeldPhotoRouteGuard({ held, busy, confirmed }: {
 export function useHeldPhotoGuard(busy = false): {
   onPhotoHeldChange: (held: boolean) => void;
   guard: (exit: () => void) => void;
+  /** Runs the page's own cleanup move without asking, such as after a deleted draft. */
+  leaveNow: (exit: () => void) => void;
   dialog: ReactNode;
 } {
   const dataRouter = useContext(UNSAFE_DataRouterContext);
@@ -98,5 +100,13 @@ export function useHeldPhotoGuard(busy = false): {
       ) : null}
     </>
   );
-  return { onPhotoHeldChange: setHeld, guard, dialog };
+  const leaveNow = useCallback((exit: () => void) => {
+    confirmed.current = true;
+    try {
+      exit();
+    } finally {
+      confirmed.current = false;
+    }
+  }, []);
+  return { onPhotoHeldChange: setHeld, guard, leaveNow, dialog };
 }
