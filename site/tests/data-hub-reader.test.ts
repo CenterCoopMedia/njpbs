@@ -842,6 +842,46 @@ describe("Data Hub reader and downloads", () => {
     expect(record.metric.methodNote).toContain("previously 45");
   });
 
+  it("shows 2024–25 chronic absenteeism by grade, K–12, beside the 14.4% statewide rate", async () => {
+    const { doc, csv, exportText } = mount();
+    // NJDOE 2024–25 SPR district/state detail file, sheet ChronicAbsenteeismGrade, State rows.
+    const grades = ["Kindergarten", ...Array.from({ length: 12 }, (_, i) => `Grade ${i + 1}`)];
+    const rates = ["17.8", "14.3", "12.7", "11.6", "11.2", "11.3", "12.1", "13.3", "14.2", "14.3", "15.7", "17.0", "21.0"];
+    const fileURL = "https://www.nj.gov/education/sprreports/download/DataFiles/2024-2025/Database_DistrictStateDetail.xlsx";
+    const card = doc.querySelector("#metric-schoolabsence")!;
+    const bars = [...card.querySelectorAll(".absence-grade-svg rect title")].map(node => node.textContent);
+    expect(bars).toEqual(grades.map((g, i) => `${g}: ${rates[i]}% chronically absent in 2024–25`));
+    expect([...card.querySelectorAll(".absence-grade-svg rect")].every(rect => rect.getAttribute("x") === "128")).toBe(true);
+    expect(card.querySelector(".absence-grade-svg")!.textContent).toContain("K–12 statewide rate: 14.4%");
+    expect(card.textContent).not.toMatch(/Pre-K\b.*%|29\.9/);
+    const table = card.querySelector(".absence-grade-table")!;
+    expect([...table.querySelectorAll("tbody tr")].map(row => [row.querySelector("th")!.textContent, row.querySelector("td")!.textContent]))
+      .toEqual(grades.map((g, i) => [g, rates[i] + "%"]));
+    expect(table.querySelector("tfoot")!.textContent).toBe("All students, grades K–1214.4%");
+    expect(card.querySelector(`.absence-grade a[href="${fileURL}"]`)).not.toBeNull();
+    expect(card.textContent).toContain("45 to 90 days");
+    const [header, ...rows] = await csv("schoolabsence");
+    const gradeRows = rows.filter(row => row[0] === "grade_rate");
+    expect(gradeRows.map(row => [row[1], row[2], row[3]])).toEqual(grades.map((g, i) => [g, rates[i], "%"]));
+    expect(gradeRows.every(row => row[header.indexOf("source_url")] === fileURL && row[4] === "2024–25 school year")).toBe(true);
+    const benchmark = rows.find(row => row[0] === "grade_benchmark")!;
+    expect([benchmark[1], benchmark[2], benchmark[header.indexOf("source_url")]]).toEqual(["All students, grades K–12", "14.4", fileURL]);
+    const svg = await exportText("schoolabsence", "svg");
+    expect(svg).toContain("K–12 statewide rate: 14.4%");
+    expect(svg).toContain("Grade 12: 21.0%");
+    expect(svg).toContain("Database_DistrictStateDetail.xlsx");
+    const outerDesc = svg.match(/<desc id="abs-exp-desc">([^<]*)<\/desc>/)?.[1] ?? "";
+    expect(outerDesc).toContain("Kindergarten 17.8 percent");
+    expect(outerDesc).toContain("Grade 12 21.0 percent");
+    expect(outerDesc).toContain("14.4 percent for all students in grades K–12");
+    const page = await exportText("schoolabsence", "html");
+    expect(page).toContain("Show grade rates as a table");
+    expect(page).toContain(fileURL);
+    const record = JSON.parse(await exportText("schoolabsence", "json"));
+    expect(record.metric.gradeRates.map((r: { rate: number }) => r.rate.toFixed(1))).toEqual(rates);
+    expect(record.metric.methodNote).toContain("rates only, without student counts");
+  });
+
   it("renders matched Jan–Jul 2026 NJ SNAP year-over-year data from the single DFD Table 5", async () => {
     const { doc, csv, exportText } = mount();
     const url="https://www.nj.gov/humanservices/dfd/news/reports/pdf/cps/2026/CPS_July2026.pdf";

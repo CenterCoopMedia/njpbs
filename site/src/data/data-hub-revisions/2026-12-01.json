@@ -2449,7 +2449,7 @@
       "historyKind": "annual_selected",
       "chartKind": "numeric_summary",
       "comparisons": [],
-      "chartTitle": "Published rates and a change in inclusion rules",
+      "chartTitle": "Chronic absenteeism by grade, 2024–25",
       "historyChartNote": "Historical rates use different student-inclusion rules. The 2024–25 change must not be treated as a like-for-like trend.",
       "id": "schoolabsence",
       "category": "Schools",
@@ -2504,7 +2504,7 @@
           "sourceUrl": "https://www.nj.gov/education/safety/sandp/attendance/docs/Reporting_Student_Attendance_and_Determining_Chronic_Absenteeism_Rates.pdf"
         }
       ],
-      "methodNote": "Chronic absenteeism means absence for at least 10% of counted membership days. Locally excused and unexcused absences count; State-excused absences do not. Starting in 2024–25, students need at least 90 days present or absent for inclusion, previously 45, and qualifying student records are included regardless of end-of-year active status. These inclusion changes prevent a like-for-like comparison with the published 14.9% for 2023–24 and 10.6% for 2018–19. No percentage-point change or national benchmark is presented.",
+      "methodNote": "Chronic absenteeism means absence for at least 10% of counted membership days. Locally excused and unexcused absences count; State-excused absences do not. Starting in 2024–25, students need at least 90 days present or absent for inclusion, previously 45, and qualifying student records are included regardless of end-of-year active status. These inclusion changes prevent a like-for-like comparison with the published 14.9% for 2023–24 and 10.6% for 2018–19. No percentage-point change or national benchmark is presented. Grade rates are 2024–25 statewide rates for kindergarten through grade 12 from the NJDOE state detail file; Pre-K is not included. The state file reports rates only, without student counts.",
       "historySource": "NJ Department of Education, May 7, 2026 School Performance Data release",
       "historySourceUrl": "https://www.nj.gov/education/news/2026/SchoolPerformanceDataShowsGainsInKeyMetricsOfCollegeAndCareerReadiness.pdf",
       "methodologyUrl": "https://www.nj.gov/education/safety/sandp/attendance/docs/Reporting_Student_Attendance_and_Determining_Chronic_Absenteeism_Rates.pdf",
@@ -2512,7 +2512,83 @@
       "exportNotes": [
         "From 2024–25, minimum membership changed from 45 to 90 days; qualifying inactive records are included. Historical rates are not directly comparable.",
         "Locally excused and unexcused absences count; State-excused absences are excluded."
-      ]
+      ],
+      "gradeRates": [
+        {
+          "grade": "K",
+          "label": "Kindergarten",
+          "rate": 17.8
+        },
+        {
+          "grade": "1",
+          "label": "Grade 1",
+          "rate": 14.3
+        },
+        {
+          "grade": "2",
+          "label": "Grade 2",
+          "rate": 12.7
+        },
+        {
+          "grade": "3",
+          "label": "Grade 3",
+          "rate": 11.6
+        },
+        {
+          "grade": "4",
+          "label": "Grade 4",
+          "rate": 11.2
+        },
+        {
+          "grade": "5",
+          "label": "Grade 5",
+          "rate": 11.3
+        },
+        {
+          "grade": "6",
+          "label": "Grade 6",
+          "rate": 12.1
+        },
+        {
+          "grade": "7",
+          "label": "Grade 7",
+          "rate": 13.3
+        },
+        {
+          "grade": "8",
+          "label": "Grade 8",
+          "rate": 14.2
+        },
+        {
+          "grade": "9",
+          "label": "Grade 9",
+          "rate": 14.3
+        },
+        {
+          "grade": "10",
+          "label": "Grade 10",
+          "rate": 15.7
+        },
+        {
+          "grade": "11",
+          "label": "Grade 11",
+          "rate": 17.0
+        },
+        {
+          "grade": "12",
+          "label": "Grade 12",
+          "rate": 21.0
+        }
+      ],
+      "gradeSource": {
+        "name": "NJ Department of Education, 2024–25 School Performance Reports, district and state detail file",
+        "url": "https://www.nj.gov/education/sprreports/download/DataFiles/2024-2025/Database_DistrictStateDetail.xlsx",
+        "gradeSheet": "ChronicAbsenteeismGrade",
+        "statewideSheet": "ChronicAbsenteeismTrends",
+        "layoutUrl": "https://www.nj.gov/education/sprreports/download/DataFiles/2024-2025/Database_DistrictLayout.xlsx",
+        "downloadUrl": "https://www.nj.gov/education/spr/download/",
+        "checked": "2026-12-01"
+      }
     },
     {
       "checked": "2026-11-09",
