@@ -30,7 +30,6 @@ const refuse = () => { throw new p.PublicReleaseProtocolError(); };
 function refuseUnsettledRefresh(queueId) {
   if (!/^[a-f0-9]{20}$/.test(queueId)) refuse();
   const error = new p.PublicReleaseProtocolError();
-  error.code = "dev-refresh-unsettled";
   error.message = `Development refresh queue ${queueId} is not settled. If its run has ended, settle it with ` +
     `scripts/settle-dev-killed-refresh.mjs (its header maps queue ${queueId} to the run ID); otherwise wait for the run.`;
   throw error;
