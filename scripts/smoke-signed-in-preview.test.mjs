@@ -306,6 +306,12 @@ test("names the missing wait and where the preview tab settled", async () => {
     tab: [{ event: "opened" }, { event: "navigated", place: "about:blank" }, { event: "console", type: "error" },
       { event: "page_error", name: "TypeError" }, { event: "request_failed", place: "other", failed: "net::ERR_ABORTED" }, { event: "closed" }],
   });
+  // Closing the browser after the receipt does not change it.
+  const settledBrowser = fixtureBrowser(settings, { sessionStatus: 403 });
+  const refused = await checkSignedInPreview(settledBrowser, settings);
+  const before = JSON.stringify(refused.tab);
+  settledBrowser.emit("disconnected");
+  assert.equal(JSON.stringify(refused.tab), before);
   // A full history still ends with the tab's close.
   const noisy = (await check({ tabClosed: true, tabNoise: 40, noDocument: true })).tab;
   assert.deepEqual([noisy.length, noisy.at(-2), noisy.at(-1)], [25, { event: "console", type: "warning" }, { event: "closed" }]);

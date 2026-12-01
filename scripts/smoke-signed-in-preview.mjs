@@ -210,7 +210,8 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     const tab = await describePopup(popup, { admin, preview });
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
-      popup: tab, ...(saw.tab ? { tab: saw.tab } : {}) };
+      // A copy: closing the browser afterward fires the tab's close and disconnect into the live list.
+      popup: tab, ...(saw.tab ? { tab: [...saw.tab] } : {}) };
   } finally {
     clearInterval(watchTab);
     clearInterval(notes);
