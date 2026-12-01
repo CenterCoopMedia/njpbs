@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { InlineMessage } from "../src/components/ui/Primitives";
 import { politeAnnouncer } from "../src/lib/polite-announcer";
@@ -34,6 +34,35 @@ describe("polite announcer (#720)", () => {
     view.rerender(<InlineMessage tone="success">Upload finished.</InlineMessage>);
     expect(spoken()).toBe("Upload finished.");
     view.unmount();
+    expect(spoken()).toBe("");
+  });
+
+  it("keeps every result that arrives in the same render", () => {
+    render(
+      <>
+        <InlineMessage tone="success">2 files uploaded.</InlineMessage>
+        <InlineMessage tone="warning">1 file was already in the library.</InlineMessage>
+      </>,
+    );
+    expect(spoken()).toBe("2 files uploaded. 1 file was already in the library.");
+  });
+
+  it("announces inside an open dialog through a region that exists before its text", async () => {
+    render(
+      <dialog open>
+        <InlineMessage tone="success">Report filed.</InlineMessage>
+      </dialog>,
+    );
+    const region = document.querySelector("dialog > [data-polite-announcer]");
+    expect(region).not.toBeNull();
+    expect(region).toBeEmptyDOMElement();
+    expect(politeAnnouncer()).toBeEmptyDOMElement();
+    await waitFor(() => expect(region?.textContent).toBe("Report filed."));
+  });
+
+  it("leaves a message with its own live role to that role", () => {
+    render(<InlineMessage tone="warning" role="alert">Someone else saved this Post.</InlineMessage>);
+    expect(screen.getByRole("alert")).toHaveTextContent("Someone else saved this Post.");
     expect(spoken()).toBe("");
   });
 

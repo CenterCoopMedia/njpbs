@@ -371,7 +371,9 @@ export function InlineMessage({
   // through the shared region, which exists before the message mounts (#720). A warning that is
   // not announced at all is a warning a screen-reader user never learns about, which defeats the
   // point of raising it before the mistake lands.
-  const polite = tone === "success" || tone === "warning";
+  // A caller that gives the message its own live role announces it that way instead.
+  const polite = (tone === "success" || tone === "warning") &&
+    props.role === undefined && props["aria-live"] === undefined;
   const copyRef = useRef<HTMLDivElement>(null);
   const announced = useRef("");
   const withdraw = useRef<(() => void) | null>(null);
@@ -382,7 +384,7 @@ export function InlineMessage({
     if (!text || text === announced.current) return;
     announced.current = text;
     withdraw.current?.();
-    withdraw.current = announcePolitely(text);
+    withdraw.current = announcePolitely(text, copyRef.current);
   });
 
   useEffect(() => () => {

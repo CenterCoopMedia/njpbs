@@ -1,7 +1,9 @@
-import { politeAnnouncer } from "../../src/lib/polite-announcer";
-
-// What the polite announcer is speaking now (#720). The test setup leaves the announcer out of
-// text queries and text matchers, so read its text directly.
+// What the polite announcers are speaking now (#720). The test setup leaves announcer regions out
+// of text queries and text matchers, so read their announcements directly.
 export function spoken(): string {
-  return (politeAnnouncer().textContent ?? "").replace(/\s+/g, " ").trim();
+  return [...document.querySelectorAll("[data-polite-announcer] > *")]
+    .map((announcement) => announcement.textContent ?? "")
+    .join(" ")
+    .replace(/\s+/g, " ")
+    .trim();
 }

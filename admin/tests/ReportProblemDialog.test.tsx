@@ -53,7 +53,7 @@ describe("ReportProblemDialog", () => {
     fireEvent.change(screen.getByLabelText("Tell us what happened"), { target: { value: "The guide did not open." } });
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     expect(await screen.findByText("Report received")).toBeVisible();
-    expect(spoken()).toContain("No confirmation email or updates will be sent.");
+    await waitFor(() => expect(spoken()).toContain("No confirmation email or updates will be sent."));
     expect(screen.queryByRole("link", { name: "Open this report" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close problem report" })).toHaveFocus();
   });
@@ -88,7 +88,7 @@ describe("ReportProblemDialog", () => {
 
     expect(await screen.findByText("Report received")).toBeVisible();
     expect(screen.getByText(`br_${"a".repeat(32)}`)).toBeVisible();
-    expect(spoken()).toMatch(/email/i);
+    await waitFor(() => expect(spoken()).toMatch(/email/i));
     expect(screen.getByRole("link", { name: "Open this report" })).toBeVisible();
     expect(getIdToken).toHaveBeenCalledTimes(1);
     expect(mocks.cmsSubmitBugReport).toHaveBeenCalledWith(
