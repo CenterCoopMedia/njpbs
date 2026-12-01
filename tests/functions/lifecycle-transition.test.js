@@ -526,6 +526,25 @@ describe("cmsTransitionContent", () => {
     });
   });
 
+  it("records an approval in the version history and the admin audit", async () => {
+    await db.collection("cmsPosts").doc("record-1").set(spanishEditionDraft());
+
+    const approved = await transition(db, {
+      collection: "cmsPosts",
+      id: "record-1",
+      baseVersion: 3,
+      action: "approve",
+    });
+    expect(approved.statusCode).toBe(200);
+    expect(approved.body.document).toMatchObject({ status: "approved", version: 4 });
+    expect(await rows(db, "cmsVersionHistory")).toEqual([
+      expect.objectContaining({ action: "approve" }),
+    ]);
+    expect(await rows(db, "admin_logs")).toEqual([
+      expect.objectContaining({ action: "cms.approve", after: { status: "approved", version: 4 } }),
+    ]);
+  });
+
   it("refuses approval of an ordinary Post draft and refuses a contributor before the scope check", async () => {
     const before = publishedRecord({
       status: "draft",
