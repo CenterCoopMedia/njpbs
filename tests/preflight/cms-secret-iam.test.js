@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -38,57 +38,70 @@ const policies = Object.fromEntries([...requirements].map(([name, accounts]) => 
   { role: "roles/secretmanager.secretAccessor", members: [...accounts].map(account => `serviceAccount:${account}`) },
 ] }]));
 writeFileSync(join(fixture, "policies.json"), JSON.stringify(policies));
-writeFileSync(join(fixture, "gcloud"), `#!/usr/bin/env node
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-fs.appendFileSync(process.env.IAM_CALLS, JSON.stringify(args)+'\\n');
-if (args[0] === 'auth') console.log(args[1] === 'print-access-token' ? 'fixture-metadata-token' : process.env.IAM_MODE === 'wrong-deployer' ? 'other@example.com' : '${deploy}');
-else if (args[0] === 'projects' && args[1] === 'describe') console.log('123456789');
-else if (args[0] === 'projects' && args[1] === 'get-iam-policy') {
-  console.log(JSON.stringify({bindings: [
-    {role:'roles/eventarc.eventReceiver', members:process.env.IAM_MODE === 'missing-event' ? [] : ${JSON.stringify([...new Set(events.map(event => `serviceAccount:${event.account}`))])}},
-    {role:'roles/run.invoker', members:(process.env.IAM_MODE?.startsWith('service-') || process.env.IAM_MODE?.startsWith('first-')) ? [] : ${JSON.stringify([...new Set(events.map(event => `serviceAccount:${event.account}`))])}}
-  ]}));
-}
-else if (args[0] === 'functions' && args[1] === 'describe') {
-  if (args.includes('--format=value(eventTrigger.serviceAccountEmail)')) {
-    console.log(process.env.IAM_MODE === 'first-account-drift' ? 'other@njpbs-site.iam.gserviceaccount.com' :
-      ${JSON.stringify(Object.fromEntries(events.map(event => [event.name, event.account])))}[args[2]]);
-    process.exit(0);
+// The checker spawns once per scenario; its gcloud calls answer in that process.
+// execFileSync("gcloud", ...) keeps its contract: stdout on exit 0, otherwise
+// a child error with status, stdout and stderr for the provider retry rule.
+writeFileSync(join(fixture, "providers.mjs"), `
+import childProcess from 'node:child_process';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+function gcloud(args) {
+  fs.appendFileSync(process.env.IAM_CALLS, JSON.stringify(args)+'\\n');
+  if (args[0] === 'auth') return args[1] === 'print-access-token' ? 'fixture-metadata-token' : process.env.IAM_MODE === 'wrong-deployer' ? 'other@example.com' : '${deploy}';
+  if (args[0] === 'projects' && args[1] === 'describe') return '123456789';
+  if (args[0] === 'projects' && args[1] === 'get-iam-policy') {
+    return JSON.stringify({bindings: [
+      {role:'roles/eventarc.eventReceiver', members:process.env.IAM_MODE === 'missing-event' ? [] : ${JSON.stringify([...new Set(events.map(event => `serviceAccount:${event.account}`))])}},
+      {role:'roles/run.invoker', members:(process.env.IAM_MODE?.startsWith('service-') || process.env.IAM_MODE?.startsWith('first-')) ? [] : ${JSON.stringify([...new Set(events.map(event => `serviceAccount:${event.account}`))])}}
+    ]});
   }
-  const project = process.env.IAM_MODE === 'service-wrong-project' ? 'other-project' : 'njpbs-site';
-  console.log('projects/'+project+'/locations/us-central1/services/'+args[2].toLowerCase());
-}
-else if (args[0] === 'run' && args[1] === 'services' && args[2] === 'get-iam-policy') {
-  if (process.env.IAM_MODE === 'service-read-exhausted' ||
-      process.env.IAM_MODE === 'service-read-transient' && fs.readFileSync(process.env.IAM_CALLS, 'utf8').split('\\n').filter(line => line.includes('get-iam-policy') && line.includes('services')).length === 1) process.exit(7);
-  const account = ${JSON.stringify(Object.fromEntries(events.map(event => [event.name.toLowerCase(), event.account])))}[args[3]];
-  console.log(JSON.stringify({bindings:[{role:'roles/run.invoker', members:
-    args[3] === 'ondatasetrefresh' && process.env.IAM_MODE?.startsWith('first-') && process.env.IAM_MODE !== 'first-granted'
-      ? [] : ['serviceAccount:'+account]}]}));
-}
-else if (args[0] === 'run' && args[1] === 'services' && args[2] === 'add-iam-policy-binding') {
-  if (process.env.IAM_MODE === 'first-grant-denied') process.exit(1);
-  console.log(JSON.stringify({bindings:[{role:'roles/run.invoker', members:[args[4].slice('--member='.length)]}]}));
-}
-else if (args[0] === 'secrets' && args[1] === 'get-iam-policy') {
-  const secret = args[2];
-  if (secret === process.env.IAM_SECRET && process.env.IAM_MODE === 'unreadable') process.exit(1);
-  if (secret === process.env.IAM_SECRET && process.env.IAM_MODE === 'malformed') { console.log('{'); process.exit(0); }
-  const policy = JSON.parse(fs.readFileSync(process.env.IAM_POLICIES))[secret];
-  if (!policy) process.exit(2);
-  if (secret === process.env.IAM_SECRET) {
-    const index = process.env.IAM_ROLE === 'runtime' ? 1 : 0;
-    if (process.env.IAM_MODE === 'viewer') policy.bindings[0].role = 'roles/secretmanager.viewer';
-    if (process.env.IAM_MODE === 'missing') policy.bindings.splice(index, 1);
-    if (process.env.IAM_MODE === 'conditional') policy.bindings[index].condition = {expression:'true'};
-    if (process.env.IAM_MODE === 'wrong-runtime') policy.bindings[1].members = ['serviceAccount:${deploy}'];
+  if (args[0] === 'functions' && args[1] === 'describe') {
+    if (args.includes('--format=value(eventTrigger.serviceAccountEmail)')) {
+      return process.env.IAM_MODE === 'first-account-drift' ? 'other@njpbs-site.iam.gserviceaccount.com' :
+        ${JSON.stringify(Object.fromEntries(events.map(event => [event.name, event.account])))}[args[2]];
+    }
+    const project = process.env.IAM_MODE === 'service-wrong-project' ? 'other-project' : 'njpbs-site';
+    return 'projects/'+project+'/locations/us-central1/services/'+args[2].toLowerCase();
   }
-  console.log(JSON.stringify(policy));
-} else process.exit(9);
-`);
-chmodSync(join(fixture, "gcloud"), 0o700);
-writeFileSync(join(fixture, "inventory-network.mjs"), `
+  if (args[0] === 'run' && args[1] === 'services' && args[2] === 'get-iam-policy') {
+    if (process.env.IAM_MODE === 'service-read-exhausted' ||
+        process.env.IAM_MODE === 'service-read-transient' && fs.readFileSync(process.env.IAM_CALLS, 'utf8').split('\\n').filter(line => line.includes('get-iam-policy') && line.includes('services')).length === 1) return 7;
+    const account = ${JSON.stringify(Object.fromEntries(events.map(event => [event.name.toLowerCase(), event.account])))}[args[3]];
+    return JSON.stringify({bindings:[{role:'roles/run.invoker', members:
+      args[3] === 'ondatasetrefresh' && process.env.IAM_MODE?.startsWith('first-') && process.env.IAM_MODE !== 'first-granted'
+        ? [] : ['serviceAccount:'+account]}]});
+  }
+  if (args[0] === 'run' && args[1] === 'services' && args[2] === 'add-iam-policy-binding') {
+    if (process.env.IAM_MODE === 'first-grant-denied') return 1;
+    return JSON.stringify({bindings:[{role:'roles/run.invoker', members:[args[4].slice('--member='.length)]}]});
+  }
+  if (args[0] === 'secrets' && args[1] === 'get-iam-policy') {
+    const secret = args[2];
+    if (secret === process.env.IAM_SECRET && process.env.IAM_MODE === 'unreadable') return 1;
+    if (secret === process.env.IAM_SECRET && process.env.IAM_MODE === 'malformed') return '{';
+    const policy = JSON.parse(fs.readFileSync(process.env.IAM_POLICIES))[secret];
+    if (!policy) return 2;
+    if (secret === process.env.IAM_SECRET) {
+      const index = process.env.IAM_ROLE === 'runtime' ? 1 : 0;
+      if (process.env.IAM_MODE === 'viewer') policy.bindings[0].role = 'roles/secretmanager.viewer';
+      if (process.env.IAM_MODE === 'missing') policy.bindings.splice(index, 1);
+      if (process.env.IAM_MODE === 'conditional') policy.bindings[index].condition = {expression:'true'};
+      if (process.env.IAM_MODE === 'wrong-runtime') policy.bindings[1].members = ['serviceAccount:${deploy}'];
+    }
+    return JSON.stringify(policy);
+  }
+  return 9;
+}
+const execFileSync = childProcess.execFileSync;
+childProcess.execFileSync = (file, args, options) => {
+  if (file !== 'gcloud') return execFileSync(file, args, options);
+  const answer = gcloud(args);
+  if (typeof answer === 'number') {
+    throw Object.assign(new Error('Command failed: gcloud ' + args.join(' ')), { status: answer, stdout: '', stderr: '' });
+  }
+  return answer + '\\n';
+};
+syncBuiltinESMExports();
   Atomics.wait = () => "timed-out"; // Provider retries do not wait in the fixture.
   globalThis.fetch = async (input, init) => {
     const url = new URL(input);
@@ -122,9 +135,9 @@ function run(mode = "valid", secret = "CUEZ_STORYDESK_API_KEY", role = "deploy",
   const calls = join(fixture, `calls-${++invocation}.jsonl`);
   const result = spawnSync(process.execPath, [checker, ...args], {
     cwd: fixture, encoding: "utf8", env: {
-      FIREBASE_DEPLOY_SERVICE_ACCOUNT: deploy, PATH: `${fixture}:${process.env.PATH}`, IAM_CALLS: calls,
+      FIREBASE_DEPLOY_SERVICE_ACCOUNT: deploy, PATH: process.env.PATH, IAM_CALLS: calls,
       IAM_POLICIES: join(fixture, "policies.json"), IAM_MODE: mode, IAM_SECRET: secret, IAM_ROLE: role,
-      NODE_OPTIONS: `--import=${join(fixture, "inventory-network.mjs")}`,
+      NODE_OPTIONS: `--import=${join(fixture, "providers.mjs")}`,
       DEPLOY_SHA: fixtureSha, GOOGLE_APPLICATION_CREDENTIALS: join(fixture, "credential.json"),
       CLOUD_PUBLICATION_WAKE_ENVIRONMENT: "production", CLOUD_PUBLICATION_WAKE_ENABLED: "false", ...overrides,
     },
@@ -417,7 +430,8 @@ describe("deployed Functions secret IAM", () => {
     const checker = join(root, "scripts/check-cms-secret-iam.mjs");
     const calls = join(fixture, "historical-calls.jsonl");
     const result = spawnSync(process.execPath, [checker, fixture], { encoding: "utf8", env: {
-      FIREBASE_DEPLOY_SERVICE_ACCOUNT: deploy, PATH: `${fixture}:${process.env.PATH}`, IAM_CALLS: calls, IAM_POLICIES: join(fixture, "policies.json"),
+      FIREBASE_DEPLOY_SERVICE_ACCOUNT: deploy, PATH: process.env.PATH, IAM_CALLS: calls, IAM_POLICIES: join(fixture, "policies.json"),
+      NODE_OPTIONS: `--import=${join(fixture, "providers.mjs")}`,
     } });
     expect(result.status, result.stderr).toBe(0);
   });
