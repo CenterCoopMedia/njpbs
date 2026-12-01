@@ -333,6 +333,8 @@ export function MediaLibrarySurface({
   });
   const [batchOpen, setBatchOpen] = useState(false);
   const submittedBatch = useRef<{ operationKey: number; tags: Map<string, string[]> }>();
+  // Each finished item leaves the selection once, so reopening an old receipt keeps a newer selection.
+  const reconciledBatch = useRef<{ operationKey: number; ids: Set<string> }>();
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
   const [imageViewer, setImageViewer] = useState<ImageViewerSession | null>(null);
   const [pendingViewerOpen, setPendingViewerOpen] = useState<ImageViewerSession | null>(null);
@@ -1190,13 +1192,17 @@ export function MediaLibrarySurface({
       // Tags come from this tab's start; a receipt recovered after a lost response still clears
       // its finished items from the selection so their old versions are not sent again.
       const recorded = submittedBatch.current?.operationKey === batch.operationKey ? submittedBatch.current.tags : undefined;
+      if (reconciledBatch.current?.operationKey !== batch.operationKey) {
+        reconciledBatch.current = { operationKey: batch.operationKey, ids: new Set() };
+      }
+      const reconciled = reconciledBatch.current.ids;
       const completed = new Set<string>();
       const savedTags: string[] = [];
       for (const item of batch.items) {
-        if (item.status !== "saved" && item.status !== "unchanged") continue;
+        if ((item.status !== "saved" && item.status !== "unchanged") || reconciled.has(item.assetId)) continue;
+        reconciled.add(item.assetId);
         completed.add(item.assetId);
         if (item.status === "saved") savedTags.push(...recorded?.get(item.assetId) ?? []);
-        recorded?.delete(item.assetId);
       }
       if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
       if (savedTags.length) {
