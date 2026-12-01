@@ -61,3 +61,35 @@ export function announcePolitely(text: string, source?: Element | null): () => v
     node.remove();
   };
 }
+
+const BLOCKS = new Set(["P", "DIV", "LI", "UL", "OL", "DL", "DT", "DD", "H1", "H2", "H3", "H4", "H5", "H6", "BR"]);
+
+// The words a screen reader should hear for a message: each block or list item as its own
+// sentence, without button labels or hidden content. textContent would run adjacent blocks
+// together and read action labels as part of the result.
+export function spokenText(parts: Array<string | Element | null | undefined>): string {
+  const sentences: string[] = [];
+  let current = "";
+  const flush = () => {
+    const sentence = current.replace(/\s+/g, " ").trim();
+    if (sentence) sentences.push(/[.!?:;]$/.test(sentence) ? sentence : `${sentence}.`);
+    current = "";
+  };
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      current += node.textContent ?? "";
+      return;
+    }
+    if (!(node instanceof Element) || node.matches('button, [hidden], [aria-hidden="true"]')) return;
+    const block = BLOCKS.has(node.tagName);
+    if (block) flush();
+    node.childNodes.forEach(walk);
+    if (block) flush();
+  };
+  for (const part of parts) {
+    if (typeof part === "string") current += ` ${part}`;
+    else if (part) walk(part);
+    flush();
+  }
+  return sentences.join(" ");
+}

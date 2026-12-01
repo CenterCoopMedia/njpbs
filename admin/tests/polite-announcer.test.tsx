@@ -13,7 +13,7 @@ describe("polite announcer (#720)", () => {
     render(<InlineMessage tone="success" title="Saved">Draft saved.</InlineMessage>);
 
     expect(politeAnnouncer()).toBe(region);
-    expect(spoken()).toBe("Saved Draft saved.");
+    expect(spoken()).toBe("Saved. Draft saved.");
     expect(screen.getByText("Draft saved.").closest(".inline-message")).not.toHaveAttribute("role");
   });
 
@@ -102,6 +102,38 @@ describe("polite announcer (#720)", () => {
     render(<InlineMessage tone="warning" role="alert">Someone else saved this Post.</InlineMessage>);
     expect(screen.getByRole("alert")).toHaveTextContent("Someone else saved this Post.");
     expect(spoken()).toBe("");
+  });
+
+  it("withdraws a result when the same message stops being a success or warning", () => {
+    const view = render(<InlineMessage tone="warning">Update failed. Retrying.</InlineMessage>);
+    expect(spoken()).toBe("Update failed. Retrying.");
+    view.rerender(<InlineMessage tone="info">Update in progress.</InlineMessage>);
+    expect(spoken()).toBe("");
+  });
+
+  it("does not announce a result from a hidden or inert section", () => {
+    render(
+      <>
+        <section hidden><InlineMessage tone="success">Site updated.</InlineMessage></section>
+        <section {...{ inert: "" }}><InlineMessage tone="warning">Check the schedule.</InlineMessage></section>
+      </>,
+    );
+    expect(spoken()).toBe("");
+  });
+
+  it("speaks each block and list item as its own sentence, without button labels", () => {
+    render(
+      <InlineMessage tone="success" title="Upload finished">
+        <ul>
+          <li>desk-interview.wav uploaded <button type="button">View asset</button></li>
+          <li>studio-b.wav uploaded <button type="button">View asset</button></li>
+        </ul>
+        <p>Add alt text before you publish</p>
+      </InlineMessage>,
+    );
+    expect(spoken()).toBe(
+      "Upload finished. desk-interview.wav uploaded. studio-b.wav uploaded. Add alt text before you publish.",
+    );
   });
 
   it("keeps errors on their own alert and info messages silent", () => {

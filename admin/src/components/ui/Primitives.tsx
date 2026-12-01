@@ -11,7 +11,7 @@ import { useControlSize, type ControlSize } from "../../context/ControlSizingCon
 import { useControlPresentation } from "../../context/ControlPresentationContext";
 import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./LoadingIndicator";
-import { announcePolitely } from "../../lib/polite-announcer";
+import { announcePolitely, spokenText } from "../../lib/polite-announcer";
 
 function classes(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(" ");
@@ -379,12 +379,14 @@ export function InlineMessage({
   const withdraw = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!polite) return;
-    const text = [title, copyRef.current?.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-    if (!text || text === announced.current) return;
+    const copy = copyRef.current;
+    // A message that is no longer a polite result, or sits in a hidden or inert section, has
+    // nothing to say; withdraw what it said before.
+    const text = polite && copy && !copy.closest("[hidden], [inert]") ? spokenText([title, copy]) : "";
+    if (text === announced.current) return;
     announced.current = text;
     withdraw.current?.();
-    withdraw.current = announcePolitely(text, copyRef.current);
+    withdraw.current = text ? announcePolitely(text, copy) : null;
   });
 
   useEffect(() => () => {
