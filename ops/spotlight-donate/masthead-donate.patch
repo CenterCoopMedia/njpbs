@@ -1,0 +1,9 @@
+--- a/helpers/spotlight-masthead.php
++++ b/helpers/spotlight-masthead.php
+@@ -18,5 +18 @@
+-				/*
+-				if ( function_exists('get_field') && !empty(get_field('donate_header', 'options')) ) {
+-					echo '<a href="' . get_field('donate_header', 'options') . '" class="site-button donate top_nav" target="_blank">' . spotlight_svg('heart') . ' <span class="svg-txt">DONATE</span></a>';
+-				}
+-					*/
++				echo '<a href="https://donor360.pbs.org/donation/?campaign=nj-spotlight-donation-page&amp;station_id=63b643e1-1a13-4dd9-9bab-ff6f7527715f" class="site-button donate top_nav" target="_blank" rel="noopener">' . spotlight_svg('heart') . ' <span class="svg-txt">DONATE</span></a>';
