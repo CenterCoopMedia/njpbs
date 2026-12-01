@@ -61,7 +61,7 @@ describe("signup embed loading", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.innerHTML = "";
-    sessionStorage.clear();
+    history.replaceState(null, "", "/newsletters/");
     delete (window as { njpbsShowSignupForm?: () => void }).njpbsShowSignupForm;
   });
 
@@ -91,10 +91,11 @@ describe("signup embed loading", () => {
 
     first.retry.click();
     expect(reload).toHaveBeenCalledOnce();
+    expect(location.hash).toBe("#signup-retry");
 
     const second = mount();
     expect(second.show).toHaveBeenCalledOnce();
     expect(second.status.textContent).toBe("Loading the sign-up form…");
-    expect(sessionStorage.getItem("njpbs-signup-retry")).toBeNull();
+    expect(location.hash).toBe("");
   });
 });

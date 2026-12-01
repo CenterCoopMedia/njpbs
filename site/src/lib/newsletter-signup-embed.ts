@@ -3,8 +3,9 @@ type SignupWindow = Window & typeof globalThis & { njpbsShowSignupForm?: () => v
 // Wisepops can take several seconds to answer on slow connections.
 export const SIGNUP_LOAD_TIMEOUT_MS = 15_000;
 // The Wisepops loader runs once per page, so Try again reloads the page and
-// reopens the form there. This session flag carries that request.
-const RETRY_KEY = "njpbs-signup-retry";
+// reopens the form there. The URL hash carries that request, so it works when
+// storage is blocked.
+const RETRY_HASH = "#signup-retry";
 
 export function initNewsletterSignupEmbed(document: Document): void {
   const windowRef: SignupWindow | null = document.defaultView;
@@ -50,23 +51,15 @@ export function initNewsletterSignupEmbed(document: Document): void {
 
   button.addEventListener("click", () => showForm(true));
   retry.addEventListener("click", () => {
-    try {
-      windowRef.sessionStorage.setItem(RETRY_KEY, "1");
-    } catch {
-      // Without session storage the reload still loads the form when tools are allowed.
-    }
+    windowRef.history.replaceState(windowRef.history.state, "", RETRY_HASH);
     windowRef.location.reload();
   });
 
-  let retried = false;
-  try {
-    retried = windowRef.sessionStorage.getItem(RETRY_KEY) === "1";
-    windowRef.sessionStorage.removeItem(RETRY_KEY);
-  } catch {
-    retried = false;
-  }
-  if (retried) showForm(true);
-  else if (document.querySelector("script[data-njpbs-wisepops]")) waitForForm(false);
+  if (windowRef.location.hash === RETRY_HASH) {
+    const { pathname, search } = windowRef.location;
+    windowRef.history.replaceState(windowRef.history.state, "", pathname + search);
+    showForm(true);
+  } else if (document.querySelector("script[data-njpbs-wisepops]")) waitForForm(false);
 
   if (!windowRef.ResizeObserver) return;
   new windowRef.ResizeObserver(([entry]) => {
