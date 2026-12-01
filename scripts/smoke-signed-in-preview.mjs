@@ -77,6 +77,8 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     page = await context.newPage();
     page.setDefaultTimeout(0);
     hang.limit(stageMs);
+    // Admin's scripts load and run before domcontentloaded, so their failures are watched from the start.
+    const signInStop = watchSignInStop(page, admin, saw);
     const entry = await hang.over(page.goto(`${admin}/`, { waitUntil: "domcontentloaded" }));
     if (entry?.status() !== 200 || new URL(page.url()).origin !== admin) throw new Error();
 
@@ -84,7 +86,6 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     // The sign-in wait ends on the Account menu, on the sign-in service's refusal, or on what Admin shows
     // instead of the workspace. Dec. 1, 2026: a dev release smoke waited 31 min on a screen it did not watch.
     const refusedSignIn = refusal(page, /\/accounts:signInWithPassword$/);
-    const signInStop = watchSignInStop(page, admin, saw);
     await hang.over(Promise.race([signInStop.stopped, submitCmsSignIn(page, async () => credential, () => Promise.race([
       refusedSignIn, signInStop.stopped, page.getByRole("button", { name: /^Account menu for / }).waitFor({ state: "visible" })]))]));
     signInStop.disarm();

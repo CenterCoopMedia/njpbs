@@ -108,9 +108,10 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
     url: () => location,
     async goto(url) {
       location = url;
-      if (adminLoadFailure) setTimeout(() => page.emit("requestfailed", { url: () => `${settings.admin}/assets/index-abc.js`,
-        method: () => "GET", resourceType: () => "script", failure: () => ({ errorText: "net::ERR_TIMED_OUT" }) }), 5);
-      if (scriptError) setTimeout(() => page.emit("pageerror", new TypeError("x is undefined")), 5);
+      // Admin's module scripts load and run before domcontentloaded, so goto returns after their failures.
+      if (adminLoadFailure) page.emit("requestfailed", { url: () => `${settings.admin}/assets/index-abc.js`,
+        method: () => "GET", resourceType: () => "script", failure: () => ({ errorText: "net::ERR_TIMED_OUT" }) });
+      if (scriptError) page.emit("pageerror", new TypeError("x is undefined"));
       return { status: () => 200 };
     },
     waitForResponse: predicate => wait(page, "response", predicate),
