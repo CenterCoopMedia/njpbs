@@ -74,4 +74,4 @@ function createImagePurgeEntry(assetId, stored, queuedAt, eligibleAt = purgeAfte
 }
 
 module.exports = { MEDIA_RETENTION_MS, MEDIA_PURGE_CONTROL_PATH, isImmediatePurgeDelegate,
-  purgeAfterFor, mediaPurgeRef, createImagePurgeEntry };
+  purgeAfterFor, mediaPurgeRef, createImagePurgeEntry, derivedThumbnailKeys };

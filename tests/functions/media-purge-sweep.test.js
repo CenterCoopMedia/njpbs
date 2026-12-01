@@ -614,6 +614,13 @@ describe("immediate image purge", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("purges an entry queued before thumbnail keys were derived", async () => {
+    const entry = (await entryRef().get()).data();
+    const attached = new Set([key, thumbnailKey]);
+    await entryRef().update({ objects: entry.objects.filter(object => object.store !== "public" || attached.has(object.key)) });
+    expect(await request()).toEqual({ status: 200, body: { success: true, outcome: "purged" } });
+  });
+
   it("removes the confirmed objects and verifies only their public delivery before retention is due", async () => {
     expect((await fetchImpl(`${origin}/${key}`)).status).toBe(200);
     expect(await request()).toEqual({ status: 200, body: { success: true, outcome: "purged" } });

@@ -1,7 +1,6 @@
 "use strict";
 
 const { randomUUID } = require("node:crypto");
-const { isDeepStrictEqual } = require("node:util");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
@@ -11,7 +10,8 @@ const { hasGlobalCapability } = require("./lib/rbac");
 const { principalFromStoredUserDoc } = require("./lib/principal");
 const { JsonRequestError, requestHeader, validateBoundedJsonRequest } = require("./lib/http-json");
 const { isMediaAssetId, parseMediaIfMatch } = require("./lib/media-library");
-const { MEDIA_PURGE_CONTROL_PATH, createImagePurgeEntry, isImmediatePurgeDelegate, mediaPurgeRef } = require("./lib/media-bin");
+const { MEDIA_PURGE_CONTROL_PATH, createImagePurgeEntry, derivedThumbnailKeys, isImmediatePurgeDelegate,
+  mediaPurgeRef } = require("./lib/media-bin");
 const { claimEntry, executeClaim } = require("./lib/media-purge-executor");
 const { createMediaCacheRetirement } = require("./lib/media-purge-cache");
 const { REAL_DELETES_ENABLED, PURGE_SERVICE_ACCOUNT, PURGE_WRITE_SECRETS, defaultStorage,
@@ -41,7 +41,16 @@ function assertConfirmedImage({ asset, entry, assetId, version, cache }) {
   } catch {
     throw new PurgeRequestError(409, "The stored image files could not be verified.");
   }
-  if (!isDeepStrictEqual(entry.objects, expected.objects) || entry.masterKey !== expected.masterKey) {
+  // The entry may name only this image's files, and must name its original, its
+  // attached thumbnails and its master. Derived thumbnail keys of widths never
+  // attached are optional, so an entry queued before they were derived still verifies.
+  const name = (object) => `${object.store}\n${object.key}`;
+  const allowed = new Set(expected.objects.map(name));
+  const attached = new Set((asset.thumbnails ?? []).map(item => item.storageKey));
+  const optional = new Set(derivedThumbnailKeys(assetId, asset).filter(key => !attached.has(key)).map(key => name({ store: "public", key })));
+  const listed = Array.isArray(entry.objects) ? entry.objects.map(name) : null;
+  if (!listed || new Set(listed).size !== listed.length || listed.some(item => !allowed.has(item)) ||
+      [...allowed].some(item => !optional.has(item) && !listed.includes(item)) || entry.masterKey !== expected.masterKey) {
     throw new PurgeRequestError(409, "The stored image files could not be verified.");
   }
 }
