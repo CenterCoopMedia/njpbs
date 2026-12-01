@@ -142,6 +142,7 @@ it("scopes recovery to the media manager and validates the bulk write surface", 
   expect((await request(start([entry("first"), entry("first")]))).code).toBe(400);
   expect((await request(start([entry("first", { name: "New name" })]))).code).toBe(400);
   expect((await request(start([entry("first", { credit: "x".repeat(301) })]))).code).toBe(400);
+  expect((await request(start([entry("first", { credit: "   ", tags: ["Interview"] })]))).code).toBe(400);
   expect((await request(start(Array.from({ length: 101 }, (_, index) => entry(`image-${index}`))))).code).toBe(400);
   expect((await request(start([entry("first")]))).code).toBe(200);
   expect((await request(inspect, { actor: otherEditor })).data.batch).toBeNull();
