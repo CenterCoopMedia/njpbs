@@ -1,4 +1,4 @@
-# Legacy njpbs.org 410/301 map (#260, ADR 0010 M7)
+# Legacy njpbs.org 410/301 map (#260)
 
 WNET ran njpbs.org before the domain transferred to MSU on 2026-06-29. The old
 site left thousands of indexed paths that do not exist on the Astro site. This

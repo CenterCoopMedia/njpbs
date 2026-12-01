@@ -3,7 +3,7 @@ import { posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const ADR =
-  "ADR 0015 (docs/decisions/0015-two-identity-system-boundary.md)";
+  "ADR 0008 (docs/decisions/0008-staff-identity.md)";
 
 export const STAFF_IDENTITY = Object.freeze([
   "packages/content-core/src/rbac.ts",
