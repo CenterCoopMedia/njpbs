@@ -37,15 +37,15 @@ function authorizedOwners(principal, kind, audioReadAdmitted = false) {
 }
 
 // Live labels are deliberately excluded from stored grams. A term matches inside one value of
-// the search text, as itself or as its singular stem, and both contain the stem. When no label
-// contains the stem, the value that holds it is stored, so any gram of the stem selects every
-// match. Use the longest such stem; otherwise read every candidate through the browse term.
+// the search text through one of its forms, and every form starts with the term's root. When no
+// label contains the root, the value that holds it is stored, so any gram of the root selects
+// every match. Use the longest such root; otherwise read every candidate through the browse term.
 function searchCandidateTerm(q, categoryLabels) {
   const labels = Object.values(categoryLabels).map((label) => label.toLocaleLowerCase("en-US"));
-  const stem = mediaSearchTerms(q).map((term) => term.stem)
+  const root = mediaSearchTerms(q).map((term) => term.root)
     .filter((candidate) => candidate.length >= 3 && !labels.some((label) => label.includes(candidate)))
     .sort((left, right) => right.length - left.length)[0];
-  return stem ? discoveryTerm(stem.slice(0, 3)) : null;
+  return root ? discoveryTerm(root.slice(0, 3)) : null;
 }
 
 function ownerChunkSize(kinds) {

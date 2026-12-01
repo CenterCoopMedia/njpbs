@@ -21,7 +21,18 @@ describe("media keyword search", () => {
     expect(score("news room", asset({ tags: ["newsroom"] }))).toBeGreaterThan(0);
     const harbor = asset({ categories: ["c1"] });
     expect(mediaSearchScore(harbor, mediaSearchTerms("harbor"), mediaSearchText(harbor, { c1: "Harbor" }))).toBeGreaterThan(0);
-    expect(mediaSearchTerms("Stories boxes glass ties").map(({ stem }) => stem)).toEqual(["stor", "box", "glass", "ties"]);
+    expect(mediaSearchTerms("Stories churches glass campus ties").map(({ forms }) => forms)).toEqual([
+      ["stories", "story", "storie"], ["churches", "church", "churche"], ["glass"], ["campus"], ["ties"]]);
+    expect(mediaSearchTerms("cities movies").map(({ root }) => root)).toEqual(["cit", "mov"]);
+    expect(score("cities", asset({ tags: ["city council"] }))).toBeGreaterThan(0);
+    expect(score("movies", asset({ name: "Movie night" }))).toBeGreaterThan(0);
+  });
+
+  it("never turns a short word into a different word", () => {
+    // Nearly every record says New Jersey; "news" must not match it as a plural of "new".
+    expect(mediaSearchTerms("news").map(({ forms }) => forms)).toEqual([["news"]]);
+    expect(score("news", asset({ name: "New Jersey portrait" }))).toBe(0);
+    expect(score("news", asset({ name: "NJ PBS News desk" }))).toBeGreaterThan(0);
   });
 
   it("ranks name above tags above alt text above description, and word starts above inner matches", () => {
@@ -33,6 +44,9 @@ describe("media keyword search", () => {
     expect([name, tag, alt, description, filename]).toEqual([...[name, tag, alt, description, filename]].sort((a, b) => b - a));
     expect(new Set([name, tag, alt, description, filename]).size).toBe(5);
     expect(score("dio", asset({ name: "Studio" }))).toBeLessThan(score("stu", asset({ name: "Studio" })));
+    // The field decides the order; a word start only breaks ties inside a field.
+    expect(score("studio", asset({ name: "Westudio" }))).toBeGreaterThan(score("studio", asset({ tags: ["studio"] })));
+    expect(score("studio", asset({ tags: ["westudio"] }))).toBeGreaterThan(score("studio", asset({ altText: "studio" })));
     expect(score("news room", asset({ tags: ["newsroom"] }))).toBeGreaterThan(score("news room", asset({ tags: ["news"], description: "a room" })));
   });
 });
