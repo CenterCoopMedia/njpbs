@@ -3,7 +3,6 @@ import { createHomeNewscastBlock } from "../../packages/content-core/src/home-ne
 import { adaptLatestHomeNewscast, HOME_NEWSCAST_ASSETS_URL } from "../../packages/content-core/src/home-newscast-source";
 import { createHomeNewscastPacket } from "../../packages/content-core/src/home-newscast-published";
 import newscastFixture from "../tests/fixtures/home-sources/newscast-documented-schema.json";
-import { newsletterSignupUrl } from "../../packages/content-core/src/launch-fallback";
 import newsletterCopy from "../tests/fixtures/home-sources/newsletter-public-copy.json";
 import assert from "node:assert/strict";
 import { PUBLIC_PAGE_HTML_MAX_BYTES } from "../../workers/src/no-build-page-worker";
@@ -224,11 +223,11 @@ for (const page of PUBLIC_PAGES) {
     assert.ok(authoredBlock > html.indexOf(authorLink), "Staff preview puts the saved block below the roster");
     assert.ok(html.includes(staffPage.edited.blocks[0].data.content.content[0].content[0].text));
   }
-  // Both header renderings use the published action, except on Kids pages.
+  // Both header renderings use the published action, except on Kids pages; the Home newsletter band links there too.
   const { newsletterLabel, newsletterHref } = chromeSnapshot.values;
   const expectedActions = page.id === "kids" ? 0 : 2;
   assert.equal(html.split(newsletterLabel).length - 1, expectedActions, `${page.id} newsletter label count`);
-  assert.equal(html.split(newsletterHref).length - 1, expectedActions, `${page.id} newsletter link count`);
+  assert.equal(html.split(newsletterHref).length - 1, expectedActions + (page.id === "home" ? 1 : 0), `${page.id} newsletter link count`);
   assert.ok(!html.includes("Subscribe to the newsletter"), `${page.id} rendered the default newsletter action`);
   const htmlBytes = Buffer.byteLength(html);
   assert.ok(htmlBytes <= PUBLIC_PAGE_HTML_MAX_BYTES,
@@ -454,7 +453,7 @@ assert.ok(emptyNewsletterPreview.includes('data-home-section="home-newsletter"')
 assert.ok(emptyNewsletterPreview.includes('id="newsletter-saved-heading">Get the NJ PBS email newsletter</h2>'));
 assert.ok(emptyNewsletterPreview.includes("Station news and programming updates, delivered to your inbox."));
 assert.ok(emptyNewsletterPreview.includes('src="/brand/newsletter/abstract-blue-folds.webp"'));
-assert.ok(emptyNewsletterPreview.includes(`href="${escapeHtml(newsletterSignupUrl)}"`));
+assert.ok(emptyNewsletterPreview.includes(`href="${escapeHtml(chromeSnapshot.values.newsletterHref)}"`));
 assert.ok(emptyNewsletterPreview.includes("Sign up by email<span class=\"sr-only\"> (opens in new tab)</span></a>"));
 assert.doesNotMatch(emptyNewsletterPreview, /Choose a newsletter for this block|standard newsletter band appears|data-cms-draft-placeholder/);
 assert.doesNotMatch(emptyNewsletterPreview, /id="newsletter-band-heading"/);

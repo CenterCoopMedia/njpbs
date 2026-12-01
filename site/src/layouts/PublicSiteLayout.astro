@@ -28,8 +28,7 @@ import {
 import { getCollection, getEntry } from "astro:content";
 import { donateUrl } from "../data/launch-fallback";
 import { resolveSiteNavigation } from "../../../packages/content-core/src/site-navigation";
-import { PUBLIC_SITE_CHROME_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
-import { resolvePublicSiteChromeNewsletter } from "../../../packages/content-core/src/public-site-chrome";
+import { publicSiteNewsletter } from "../lib/public-site-newsletter";
 // Shared streaming design system (rails, cards, buttons, bands, prose). Imported
 // here so every page rendered through this shell — homepage and inner pages —
 // draws from one vocabulary instead of each redefining it.
@@ -209,11 +208,7 @@ const primaryNav = navigation.header;
 
 // One resolved newsletter action feeds both header renderings. Kids pages keep
 // their code-owned exclusion whatever the setting says.
-const newsletter = resolvePublicSiteChromeNewsletter(
-  cmsRender
-    ? cmsRender.content.settings.find((setting) => setting.settingId === PUBLIC_SITE_CHROME_SETTINGS_ID)
-    : (await getEntry("cmsPublicSiteChrome", PUBLIC_SITE_CHROME_SETTINGS_ID))?.data,
-);
+const newsletter = await publicSiteNewsletter(cmsRender);
 const showNewsletter = !isKidsRoute && newsletter.enabled;
 const footerCols = navigation.footer;
 

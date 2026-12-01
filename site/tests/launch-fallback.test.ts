@@ -10,7 +10,6 @@ import {
   launchCompliancePageSlugs,
   launchFallbackPages,
   launchFallbackRoutePages,
-  newsletterSignupUrl,
   launchPrimaryNav,
   launchUtilityLinks,
   pbsLivestreamEmbedUrl,
@@ -88,17 +87,12 @@ describe("launchUtilityLinks", () => {
     );
   });
 
-  it("keeps the public newsletter signup on the approved hosted form", () => {
-    expect(newsletterSignupUrl).toBe(
-      "https://njpbs.bluelena.io/f/1",
-    );
-  });
 });
 
 describe("public homepage section order", () => {
   it("replaces Start here with the newsletter band below the hero", () => {
     const source = readSource("../src/components/CinematicHomePage.astro");
-    const newsletter = source.indexOf("renderStandardHomeNewsletter()");
+    const newsletter = source.indexOf("renderStandardHomeNewsletter(");
     const featured = source.indexOf("{content.before_featured");
 
     expect(source).not.toContain("renderHomeStart");

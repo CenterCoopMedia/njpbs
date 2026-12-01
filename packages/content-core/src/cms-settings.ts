@@ -202,7 +202,7 @@ export interface PublicSiteChromeSettingsValues {
 export const DEFAULT_PUBLIC_SITE_CHROME_SETTINGS = Object.freeze({
   newsletterEnabled: true,
   newsletterLabel: "Subscribe to the newsletter",
-  newsletterHref: "https://njpbs.bluelena.io/f/1",
+  newsletterHref: "/newsletters/",
   newsletterOpensInNewTab: false,
 }) satisfies Readonly<PublicSiteChromeSettingsValues>;
 
