@@ -45,6 +45,11 @@ function invocation(argv) {
 // A cache miss downloads an emulator jar from Google's storage once, and one refused download fails the run.
 // Firebase skips a jar already in the cache; a lost connection or a 5xx repeats under the deploy's network rule.
 const DOWNLOADED_EMULATORS = new Set(["database", "firestore", "pubsub", "storage", "ui"]);
+/** The emulators this run starts: the requested ones, or every enabled one in the config. */
+export function emulatorsToFetch(requested, config) {
+  return requested.mode === "exec" ? requested.only.split(",")
+    : Object.entries(config.emulators ?? {}).filter(([, value]) => typeof value === "object" && value?.enabled !== false).map(([name]) => name);
+}
 export async function fetchEmulators(names, { download, wait } = {}) {
   download ??= createRequire(import.meta.url)(join(repoRoot, "node_modules/firebase-tools/lib/emulator/downloadableEmulators.js")).downloadIfNecessary;
   for (const name of names.filter(item => DOWNLOADED_EMULATORS.has(item))) {
@@ -70,7 +75,7 @@ async function run() {
     ? join(repoRoot, `.firebase-emulator-${process.pid}-${randomUUID()}.json`)
     : null;
   const configPath = generatedConfigPath ?? sourceConfigPath;
-  await fetchEmulators(requested.mode === "exec" ? requested.only.split(",") : Object.keys(resolvedConfig.emulators ?? {}));
+  await fetchEmulators(emulatorsToFetch(requested, resolvedConfig));
 
   try {
     if (generatedConfigPath) {
