@@ -323,7 +323,7 @@ describe("profile photo field", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("drops an upload that finishes while a save or lifecycle response will replace the form", async () => {
+  async function startHeldUpload() {
     let finish: (value: MediaAssetSummary) => void = () => undefined;
     const onUpload = vi.fn(
       () => new Promise<MediaAssetSummary>((resolve) => { finish = resolve; }),
@@ -334,24 +334,45 @@ describe("profile photo field", () => {
     fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
     fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
     await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(1));
-
-    view.rerender(
+    const rerender = (props: { locked?: boolean; disabled?: boolean; onChange?: typeof onChange }) => view.rerender(
       <AuthorPhotoField
-        disabled
-        locked
+        disabled={props.disabled}
+        locked={props.locked}
         idPrefix="test"
-        onChange={onChange}
+        onChange={props.onChange ?? onChange}
         onUpload={onUpload as never}
         subject="self"
         value={null}
       />,
     );
-    finish(asset());
+    return { finish, onChange, rerender };
+  }
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /saving or changing while the photo uploaded/,
+  it("holds an upload that finishes during a save and adds it through the latest form callback", async () => {
+    const { finish, onChange, rerender } = await startHeldUpload();
+    rerender({ locked: true, disabled: true });
+    finish(asset());
+    expect(await screen.findByText(/will be added when the save finishes/)).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+
+    // The save response replaced the form; the photo goes through the new callback.
+    const afterSave = vi.fn();
+    rerender({ onChange: afterSave });
+    await waitFor(() =>
+      expect(afterSave).toHaveBeenCalledWith(expect.objectContaining({ assetId: "asset-2" })),
     );
     expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByText(/will be added when the save finishes/)).toBeNull();
+  });
+
+  it("does not add an upload to a profile that is archived when the upload or save ends", async () => {
+    const held = await startHeldUpload();
+    held.rerender({ locked: true, disabled: true });
+    held.finish(asset());
+    await screen.findByText(/will be added when the save finishes/);
+    held.rerender({ disabled: true });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/archived, so the photo was not added/);
+    expect(held.onChange).not.toHaveBeenCalled();
   });
 
   it("chooses an existing profile image without uploading another copy", async () => {

@@ -1,6 +1,6 @@
 import { InfoTooltip } from "./ui/InfoTooltip";
 import { mediaDisplayUrl, mediaImageSources } from "../lib/media-image";
-import { useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useMediaCategories } from "../lib/use-media-categories";
 import { AsyncActionButton, Button, InlineMessage, TextInput } from "./ui/Primitives";
 import {
@@ -67,10 +67,13 @@ export interface AuthorPhotoFieldProps {
   disabled?: boolean;
   /**
    * True while a save or lifecycle response will replace the profile form, or
-   * the profile is archived. An upload that finishes then is not added, because
-   * that response would silently drop it.
+   * a save conflict is open. An upload that finishes then is held and added
+   * afterward, because the response would otherwise replace it and a conflict
+   * must be settled before anything else is saved.
    */
   locked?: boolean;
+  /** Called with true while a photo uploads or a finished photo waits for the save to end. */
+  onHeldChange?: (held: boolean) => void;
   idPrefix: string;
   error?: string;
   /** Whose photograph this is, so the copy reads right on the admin surface. */
@@ -92,6 +95,9 @@ function describeSize(value: AuthorPhotoFormValue): string | null {
   return `${value.width} by ${value.height} pixels`;
 }
 
+const ARCHIVED_PHOTO_MESSAGE =
+  "This profile is archived, so the photo was not added. It is in the media library. Restore the profile, then choose it again.";
+
 export function AuthorPhotoField({
   value,
   onChange,
@@ -101,6 +107,7 @@ export function AuthorPhotoField({
   mediaCategories,
   disabled = false,
   locked = false,
+  onHeldChange,
   idPrefix,
   error,
   subject,
@@ -125,9 +132,59 @@ export function AuthorPhotoField({
   const [choiceError, setChoiceError] = useState<string | null>(null);
   const [rightsNotice, setRightsNotice] = useState<string | null>(null);
 
-  // An upload can finish while a save, archive or restore is in flight.
-  const lockedRef = useRef(locked);
-  lockedRef.current = locked;
+  // An upload finishes after other edits and saves, so it applies the photo
+  // through the latest form value and callbacks, never those of its start.
+  const latest = useRef({ value, onChange, onUploaded, onHeldChange, disabled, locked });
+  latest.current = { value, onChange, onUploaded, onHeldChange, disabled, locked };
+  const [heldPhoto, setHeldPhoto] = useState<AuthorPhotoFormValue | null>(null);
+  const [attaching, setAttaching] = useState(false);
+
+  const applyPhoto = useCallback(async (photo: AuthorPhotoFormValue): Promise<void> => {
+    const current = latest.current;
+    // Reselecting the current image keeps its crop.
+    const next = photo.assetId === current.value?.assetId
+      ? { ...photo, focalX: current.value.focalX, focalY: current.value.focalY }
+      : photo;
+    if (current.onUploaded) await current.onUploaded(next);
+    else current.onChange(next);
+  }, []);
+
+  // A held photo is added once the save or lifecycle response has arrived.
+  // An archived profile cannot take it.
+  useEffect(() => {
+    if (!heldPhoto || locked) return;
+    setHeldPhoto(null);
+    if (disabled) {
+      setChoiceError(ARCHIVED_PHOTO_MESSAGE);
+      return;
+    }
+    // The chooser is closed by now, so the failure shows as a field error.
+    // The photo stays pending, and leaving still asks, until it is attached.
+    setAttaching(true);
+    applyPhoto(heldPhoto).finally(() => setAttaching(false)).catch((failure: unknown) => {
+      setChoiceError(
+        failure instanceof Error && failure.message
+          ? failure.message
+          : "That photo could not be used. Try again.",
+      );
+    });
+  }, [applyPhoto, heldPhoto, locked, disabled]);
+
+  // Leaving while a photo uploads or is held drops it, so the editor asks first.
+  const pending = uploading || attaching || heldPhoto !== null;
+  useEffect(() => {
+    latest.current.onHeldChange?.(pending);
+    if (!pending) return;
+    const preventUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventUnload);
+    return () => {
+      window.removeEventListener("beforeunload", preventUnload);
+      latest.current.onHeldChange?.(false);
+    };
+  }, [pending]);
 
   const id = (name: string) => `${idPrefix}-photo-${name}`;
   const who = subject === "self" ? "your" : `${subjectName ?? "this person"}'s`;
@@ -214,13 +271,6 @@ export function AuthorPhotoField({
         ? await onUpload(file, { rightsBasis: basis, credit })
         : selectedAsset;
       if (!asset) return;
-      if (lockedRef.current) {
-        resetChooser();
-        setChoiceError(
-          "The profile was saving or changing while the photo uploaded, so the photo was not added. It is in the media library. Choose it again once the profile can be edited.",
-        );
-        return;
-      }
       const storedBasis = authorPhotoRightsBasisForLicense(asset.license);
       if (file && storedBasis === null) {
         // The upload matched a library file without a profile-photo license.
@@ -255,15 +305,17 @@ export function AuthorPhotoField({
         basis,
         credit.trim(),
       );
-      const nextPhoto = asset.id === value?.assetId
-        ? {
-            ...selectedPhoto,
-            focalX: value.focalX,
-            focalY: value.focalY,
-          }
-        : selectedPhoto;
-      if (onUploaded) await onUploaded(nextPhoto);
-      else onChange(nextPhoto);
+      if (latest.current.locked) {
+        resetChooser();
+        setHeldPhoto(selectedPhoto);
+        return;
+      }
+      if (latest.current.disabled) {
+        resetChooser();
+        setChoiceError(ARCHIVED_PHOTO_MESSAGE);
+        return;
+      }
+      await applyPhoto(selectedPhoto);
       resetChooser();
     } catch (uploadFailure) {
       setUploadError(
@@ -395,6 +447,12 @@ export function AuthorPhotoField({
               </p>
 
             </div>
+          ) : null}
+
+          {heldPhoto ? (
+            <p className="field-hint" role="status">
+              The photo is uploaded and will be added when the save finishes. Keep this profile open until then.
+            </p>
           ) : null}
 
           {choiceError ? (

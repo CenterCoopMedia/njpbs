@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState, } from "react
 import { useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { AuthorProfileFields, AuthorProfilePreview } from "../components/AuthorProfileFields";
+import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { AuthorPageControls } from "../components/AuthorPageControls";
 import { useAuthorPagePosts } from "../lib/author-page-posts";
 import { AuthorAvatar } from "../components/ui/AuthorAvatar";
@@ -206,14 +207,15 @@ function AuthorProfilesSurface() {
     setConflict(false);
   }
 
+  // While a save or profile action is in flight, the open profile stays open,
+  // so its reply always lands in its own editor.
+  const profileBusy = saving || withdrawing || lifecycleAction !== null;
+  const heldPhoto = useHeldPhotoGuard(profileBusy);
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
 
-  async function createProfile(
-    event: FormEvent<HTMLFormElement>,): Promise<void> {
-    event.preventDefault();
-
-  const displayName = createName.trim();
+  async function createProfile(): Promise<void> {
+    const displayName = createName.trim();
     if (!displayName) {
       setCreateError("Enter the staff member's public name.");
       return;
@@ -317,7 +319,8 @@ function AuthorProfilesSurface() {
       setProfiles((current) =>
         current.filter((entry) => entry.authorId !== selected.authorId),
       );
-      closeProfile();
+      // The draft is gone, so its editor and any pending photo close with it.
+      heldPhoto.leaveNow(closeProfile);
     } catch (error) {
       if (isVersionConflict(error)) setConflict(true);
       else
@@ -479,7 +482,7 @@ function AuthorProfilesSurface() {
         <Button onClick={() => void load()} variant="secondary">
           Try again
         </Button>
-        {linkedAuthorId ? <Button onClick={closeProfile}>Browse staff profiles</Button> : null}
+        {linkedAuthorId ? <Button disabled={profileBusy} onClick={() => heldPhoto.guard(closeProfile)}>Browse staff profiles</Button> : null}
       </div>
     );
   }
@@ -494,7 +497,14 @@ function AuthorProfilesSurface() {
           </div>
         </div>
 
-        <form className="author-profile-create" onSubmit={createProfile}>
+        <form
+          className="author-profile-create"
+          onSubmit={(event) => {
+            event.preventDefault();
+            // Creating reloads the roster and opens the new profile, which closes this one.
+            heldPhoto.guard(() => void createProfile());
+          }}
+        >
           <div className="author-profile-field">
             <div className="editor-field-label-row"><label htmlFor="new-author-profile-name">
               New staff profile name
@@ -512,6 +522,7 @@ function AuthorProfilesSurface() {
           </div>
           <AsyncActionButton
             label="Create staff profile"
+            disabled={profileBusy}
             pending={creating}
             pendingAnnouncement="Creating the staff profile."
             pendingLabel="Creating…"
@@ -577,7 +588,7 @@ function AuthorProfilesSurface() {
                       </StatusBadge>
                     </td>
                     <td data-label="Actions">
-                      <Button onClick={() => open(entry)} variant="secondary">
+                      <Button disabled={profileBusy} onClick={() => heldPhoto.guard(() => open(entry))} variant="secondary">
                         {`Open profile for ${entry.displayName}`}
                       </Button>
                     </td>
@@ -630,7 +641,7 @@ function AuthorProfilesSurface() {
               Your copy is out of date, so nothing was saved. Reload the list
               and open the profile again to see the current text.
               <div className="author-profile-conflict-actions">
-                <Button onClick={() => void load()} variant="secondary">
+                <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                   Reload staff profiles
                 </Button>
               </div>
@@ -644,7 +655,7 @@ function AuthorProfilesSurface() {
             >
             <AuthorProfileFields
               key={selected.authorId}
-              disabled={saving || selected.lifecycle === "archived"}
+              disabled={saving || creating || selected.lifecycle === "archived"}
               errors={fieldErrors}
               idPrefix={`admin-profile-${selected.authorId}`}
               loadPhotoMedia={loadPhotoMedia}
@@ -654,12 +665,14 @@ function AuthorProfilesSurface() {
                 setActionError(null);
               }}
               onPhotoUpload={uploadPhoto}
-              photoLocked={saving || withdrawing || selected.lifecycle === "archived" || lifecycleAction !== null}
+              photoLocked={saving || withdrawing || lifecycleAction !== null || conflict}
+              onPhotoHeldChange={heldPhoto.onPhotoHeldChange}
               photoProfileIsPublished={selected.visibility === "published"}
               photoSubject="other"
               photoSubjectName={selected.displayName}
               values={values}
             />
+            {heldPhoto.dialog}
 
             <AuthorPageControls
               disabled={saving || selected.lifecycle === "archived" || lifecycleAction !== null}
@@ -707,7 +720,7 @@ function AuthorProfilesSurface() {
                 {dirty ? "Unsaved changes" : "No unsaved changes"}
               </span>
               <div className="author-profile-actions">
-                <Button onClick={closeProfile} variant="ghost">
+                <Button disabled={profileBusy} onClick={() => heldPhoto.guard(closeProfile)} variant="ghost">
                   Close this profile
                 </Button>
                 <AsyncActionButton

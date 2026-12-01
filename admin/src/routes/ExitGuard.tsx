@@ -34,6 +34,8 @@ export interface ExitGuardContract {
   // work from this session is still unsaved. Absent when the surface has no save of its own to
   // offer. Only "saved" lets an exit through.
   save?: () => Promise<ExitSaveOutcome>;
+  // Wording for a surface whose work is not ordinary unsaved edits.
+  prompt?: { title: string; description: string; confirmLabel: string };
 }
 
 interface ExitGuardValue {
@@ -47,6 +49,8 @@ interface PendingExit {
   proceed: () => void;
   // "save-hold" is silent and released when the save settles; "confirm" is the prompt.
   mode: "save-hold" | "confirm";
+  // The wording shown when the question opened. It stays while the person answers.
+  prompt?: ExitGuardContract["prompt"];
 }
 
 export function ExitGuardProvider({ children }: { children: ReactNode }) {
@@ -73,7 +77,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       proceed();
       return;
     }
-    setPending({ proceed, mode: "confirm" });
+    setPending({ proceed, mode: "confirm", prompt: current.prompt });
   }, []);
 
   // Release a held exit once the save it was waiting on settles, then ask the question again
@@ -94,6 +98,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       {children}
       {pending?.mode === "confirm" ? (
         <LeaveGuardDialog
+          {...pending.prompt}
           onSave={contract?.save}
           onConfirm={() => {
             const { proceed } = pending;
@@ -130,7 +135,7 @@ export function useExitGuard(): (proceed: () => void) => void {
 export function useRegisterExitGuard(contract: ExitGuardContract | null): void {
   const value = useContext(ExitGuardContext);
   const register = value?.register;
-  const { saving = false, hasUnsavedWork, save } = contract ?? {};
+  const { saving = false, hasUnsavedWork, save, prompt } = contract ?? {};
 
   useEffect(() => {
     if (!register) return;
@@ -138,7 +143,7 @@ export function useRegisterExitGuard(contract: ExitGuardContract | null): void {
       register(null);
       return;
     }
-    register({ saving, hasUnsavedWork, save });
+    register({ saving, hasUnsavedWork, save, prompt });
     return () => register(null);
-  }, [register, saving, hasUnsavedWork, save]);
+  }, [register, saving, hasUnsavedWork, save, prompt]);
 }

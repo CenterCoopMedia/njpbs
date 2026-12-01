@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { Link, MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
+import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
+
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthorProfileRoute } from "../src/routes/AuthorProfileRoute";
@@ -530,6 +532,85 @@ describe("author profile route", () => {
     expect(
       screen.queryByText("Someone else changed this profile"),
     ).not.toBeInTheDocument();
+  });
+
+  it("asks before a route link leaves while a photo is still uploading", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    mocks.uploadAuthorPhoto.mockImplementationOnce(() => new Promise(() => undefined));
+    const router = createMemoryRouter([
+      { path: "/profile", element: <><Link to="/elsewhere">Elsewhere</Link><AuthorProfileRoute /></> },
+      { path: "/elsewhere", element: <p>Elsewhere page</p> },
+    ], { initialEntries: ["/profile"] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    await chooseAndConfirmPhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(router.state.location.pathname).toBe("/profile");
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave without the photo" }));
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
+  });
+
+  it("asks before sign-out while a photo is still uploading", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    mocks.uploadAuthorPhoto.mockImplementationOnce(() => new Promise(() => undefined));
+    const signOut = vi.fn();
+    function SignOut() {
+      const requestExit = useExitGuard();
+      return <button type="button" onClick={() => requestExit(signOut)}>Sign out</button>;
+    }
+    render(<MemoryRouter><ExitGuardProvider><SignOut /><AuthorProfileRoute /></ExitGuardProvider></MemoryRouter>);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    await chooseAndConfirmPhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(await screen.findByText("Leave before the photo is added?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(signOut).not.toHaveBeenCalled();
+  });
+
+  it("holds a photo that finishes during a save conflict instead of saving over it", async () => {
+    await renderLoaded();
+    let finishUpload: (value: unknown) => void = () => undefined;
+    mocks.uploadAuthorPhoto.mockImplementationOnce(() => new Promise((resolve) => { finishUpload = resolve; }));
+    mocks.cmsUpdateAuthorProfile.mockRejectedValueOnce(
+      new HttpError(409, "Profile was changed by someone else"),
+    );
+    await chooseAndConfirmPhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await screen.findByText("Someone else changed this profile");
+
+    finishUpload({
+      success: true,
+      asset: uploadedAsset("asset-uploaded", "https://media.njpbs.org/cms-media/staff-profile/asset-uploaded/new.png"),
+    });
+    expect(await screen.findByText(/will be added when the save finishes/)).toBeInTheDocument();
+    // The conflict stays, and the photo does not save over the other person's version.
+    expect(screen.getByText("Someone else changed this profile")).toBeInTheDocument();
+    expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1);
+
+    // Leaving would drop the held photo, so the browser and the reload both ask first.
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    const loads = mocks.cmsGetAuthorProfile.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Load the saved version" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(mocks.cmsGetAuthorProfile).toHaveBeenCalledTimes(loads);
+    expect(screen.getByText(/will be added when the save finishes/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Load the saved version" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave without the photo" }));
+    await waitFor(() => expect(mocks.cmsGetAuthorProfile).toHaveBeenCalledTimes(loads + 1));
   });
 
   it("keeps new publication paused without assuming existing public pages were removed", async () => {

@@ -9,6 +9,7 @@ import { hasCapability } from "../../../packages/content-core/src/rbac";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { useAuth } from "../context/AuthContext";
 import { AuthorProfileFields, AuthorProfilePreview } from "../components/AuthorProfileFields";
+import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { AuthorPageControls } from "../components/AuthorPageControls";
 import { useAuthorPagePosts } from "../lib/author-page-posts";
@@ -143,6 +144,7 @@ function EditableAuthorProfileRoute() {
     };
   }, []);
   const [loadState, setLoadState] = useState<LoadState>("loading");
+  const heldPhoto = useHeldPhotoGuard();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [profile, setProfile] = useState<SelfAuthorProfile | null>(null);
   const [values, setValues] = useState<AuthorProfileFormValues>(
@@ -535,7 +537,7 @@ function EditableAuthorProfileRoute() {
             Your copy is out of date, so it was not saved. Load the saved version
             to see the current text, or keep your version and save over it.
             <div className="author-profile-conflict-actions">
-              <Button onClick={() => void load()} variant="secondary">
+              <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                 Load the saved version
               </Button>
               <Button onClick={() => void submit(true)} variant="secondary">
@@ -553,11 +555,13 @@ function EditableAuthorProfileRoute() {
           onChange={updateValues}
           onPhotoUpload={uploadPhoto}
           onPhotoUploaded={saveUploadedPhoto}
-          photoLocked={saving || visibilityPending}
+          photoLocked={saving || visibilityPending || conflict !== null}
+          onPhotoHeldChange={heldPhoto.onPhotoHeldChange}
           photoProfileIsPublished={profile.visibility === "published"}
           photoSubject="self"
           values={values}
         />
+        {heldPhoto.dialog}
 
         <AuthorPageControls
           disabled={saving}
@@ -679,7 +683,7 @@ function EditableAuthorProfileRoute() {
               Load the saved version to see where it stands, or try the same change
               again against the saved version.
               <div className="author-profile-conflict-actions">
-                <Button onClick={() => void load()} variant="secondary">
+                <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                   Load the saved version
                 </Button>
                 <Button
