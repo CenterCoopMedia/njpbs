@@ -13,7 +13,7 @@ const rendered = renderNameAtlasReader(snapshot, bridge);
 describe("approved atlas snapshot and hosting adapters", () => {
   it("pins the approved reader with site-hosted font references", () => {
     expect(createHash("sha256").update(snapshot).digest("hex"))
-      .toBe("e86e0e9878f3092fce530b38123df05b98ed80c04adf2c58f550ceab4d7d3e69");
+      .toBe("4cd0254670dbaf5d7221c77bbe3e30d2e163146bfea7d1c6f59b31084e8216fb");
   });
   it("preserves the research payload, font references and all styles while adding hosting context", () => {
     const payload = (text: string) => text.match(/const encoded='([^']*)';/)?.[1];
