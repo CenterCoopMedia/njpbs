@@ -1,5 +1,6 @@
 // Collects report-only Content-Security-Policy violations. Pages that are not
-// child-directed send them with sendBeacon (site/src/lib/csp-violation-reports.ts):
+// child-directed send them with sendBeacon
+// (packages/content-core/src/csp-violation-script.ts):
 // a text/plain JSON array of { directive, blocked, page, disposition }, so no CORS
 // preflight. Each distinct violation in a request becomes one JSON log line in
 // Workers Logs with its count; nothing is stored. Only the directive, the blocked

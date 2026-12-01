@@ -37,7 +37,7 @@ is allowed.
 
 Keep script and connection hosts limited to the public page's required services.
 Inline script hashes must match the emitted bytes, including the staff-edit hint
-script. Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no
+script and the CSP violation listener. Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no
 private account identifier belongs in the source policy.
 
 Images can use the approved media origins and data URIs. The current site needs
@@ -52,13 +52,17 @@ geolocation. The document permission must permit delegation to that frame.
 ## Violation reports and the switch to enforcement
 
 Pages that are not child-directed send violations to `https://report.njpbs.org/csp`
-from a first-party listener for the `securitypolicyviolation` event
-([csp-violation-reports.ts](../site/src/lib/csp-violation-reports.ts)).
-`PublicSiteLayout` renders it behind the same child-directed gate as analytics
-and the report dialog, so the security headers name no `report-uri`, `report-to`
-or `Reporting-Endpoints`: a header would make browsers report from child-directed
-pages too. A page view sends at most 20 violations, in a `sendBeacon` batch;
-violations before the listener loads are not sent. The report Worker
+from an inline listener for the `securitypolicyviolation` event
+([csp-violation-script.ts](../packages/content-core/src/csp-violation-script.ts)).
+`Base.astro` emits it first in `<head>`, so it sees the head's own scripts, and
+only when `PublicSiteLayout` passes `cspReports`: the same child-directed gate as
+analytics and the report dialog. The security headers therefore name no
+`report-uri`, `report-to` or `Reporting-Endpoints`: a header would make browsers
+report from child-directed pages too. Both policies allow the listener by hash,
+so it keeps running after enforcement. It sends only from `njpbs.org` and
+`www.njpbs.org`, never from previews or development, and at most 20 violations
+per page view in a `sendBeacon` batch.
+The report Worker
 ([csp-report.ts](../site/worker/csp-report.ts)) writes one Workers Logs line per
 distinct violation in a request with the event `csp-violation`, the effective
 directive, the blocked origin (or a keyword such as `inline`), the page host and

@@ -5,6 +5,7 @@ import { CONSOLE_CREDIT_TAG } from "../../scripts/console-credit.mjs";
 import { DEFAULT_LOCALE, hreflangAlternates } from "../lib/hreflang";
 import "../styles/design-tokens.css";
 import { readerTextSizeEnabled } from "../lib/reader-text-size-policy";
+import { CSP_VIOLATION_SCRIPT } from "../../../packages/content-core/src/csp-violation-script";
 
 interface Props {
   title: string;
@@ -28,6 +29,8 @@ interface Props {
   translations?: readonly string[];
   language?: "en" | "es";
   editionPaths?: Record<"en" | "es", string>;
+  /** Send CSP violations (csp-violation-script.ts). Off on child-directed pages. */
+  cspReports?: boolean;
 }
 
 const {
@@ -43,6 +46,7 @@ const {
   translations = [],
   language = DEFAULT_LOCALE,
   editionPaths,
+  cspReports = false,
 } = Astro.props;
 
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, Astro.site);
@@ -73,6 +77,7 @@ const alternates = editionPaths ? [
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    {cspReports && <script is:inline set:html={CSP_VIOLATION_SCRIPT} />}
 
     <!-- Low-bandwidth signal — runs before first paint so CSS can react.
          Sets html[data-saver] when the user is on a constrained connection, from

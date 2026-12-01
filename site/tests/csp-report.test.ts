@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
+import { Window } from "happy-dom";
 import { describe, expect, it } from "vitest";
 import headers from "../public/_headers?raw";
 import { CSP_REPORT_PATH, handleCspReport, MAX_CSP_LOG_LINES, MAX_CSP_REPORT_BYTES } from "../worker/csp-report";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
-import { CSP_REPORT_URL, MAX_PAGE_CSP_REPORTS, installCspViolationReports } from "../src/lib/csp-violation-reports";
+import { CSP_VIOLATION_SCRIPT, CSP_VIOLATION_SCRIPT_HASH } from "../../packages/content-core/src/csp-violation-script";
 
 const post = (body: string) =>
   new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body });
@@ -13,46 +15,53 @@ async function collect(request: Request) {
   return { status: res.status, logged: lines.map((line) => JSON.parse(line)) };
 }
 
-// A window with the parts the listener uses; events are dispatched by the test.
-function fakeWindow() {
-  const document = new EventTarget();
-  const win = Object.assign(new EventTarget(), {
-    document,
-    location: { origin: "https://njpbs.org", pathname: "/news/" },
-    setTimeout: () => 0,
-    clearTimeout: () => {},
-  });
+// A page on `host` running the inline script; beacons are recorded, not sent.
+function page(host: string) {
+  const window = new Window({ url: `https://${host}/news/?q=private` });
   const sent: { url: string; body: unknown }[] = [];
-  installCspViolationReports(win as unknown as Window, (url, body) => sent.push({ url, body: JSON.parse(body) }));
-  const violate = (blockedURI: string) => document.dispatchEvent(Object.assign(new Event("securitypolicyviolation"),
+  Object.defineProperty(window.navigator, "sendBeacon", { value: (url: string, body: string) => sent.push({ url, body: JSON.parse(body) }) });
+  window.eval(CSP_VIOLATION_SCRIPT);
+  const violate = (blockedURI: string) => window.document.dispatchEvent(Object.assign(new window.Event("securitypolicyviolation"),
     { effectiveDirective: "script-src-elem", blockedURI, disposition: "report" }));
-  const leave = () => win.dispatchEvent(new Event("pagehide"));
-  return { sent, violate, leave };
+  const leave = () => window.dispatchEvent(new window.Event("pagehide"));
+  return { window, sent, violate, leave };
 }
 
 describe("CSP violation reports from the page", () => {
-  it("sends the directive, the blocked origin and the page path, without query or sample", () => {
-    const page = fakeWindow();
-    page.violate("https://cdn.example.com/x.js?token=secret");
-    page.violate("inline");
-    page.leave();
-    expect(page.sent).toEqual([{ url: CSP_REPORT_URL, body: [
+  it("sends the directive, the blocked origin and the page path, without query or sample", async () => {
+    const view = page("njpbs.org");
+    view.violate("https://cdn.example.com/x.js?token=secret");
+    view.violate("inline");
+    view.leave();
+    expect(view.sent).toEqual([{ url: `https://report.njpbs.org${CSP_REPORT_PATH}`, body: [
       { directive: "script-src-elem", blocked: "https://cdn.example.com", page: "https://njpbs.org/news/", disposition: "report" },
       { directive: "script-src-elem", blocked: "inline", page: "https://njpbs.org/news/", disposition: "report" },
     ] }]);
+    await view.window.happyDOM.close();
   });
 
-  it("sends at most a fixed number of violations per page view", () => {
-    const page = fakeWindow();
-    for (let i = 0; i < MAX_PAGE_CSP_REPORTS + 5; i++) page.violate("inline");
-    page.leave();
-    page.violate("inline");
-    page.leave();
-    expect(page.sent.flatMap((beacon) => beacon.body as unknown[])).toHaveLength(MAX_PAGE_CSP_REPORTS);
+  it("sends at most 20 violations per page view", async () => {
+    const view = page("www.njpbs.org");
+    for (let i = 0; i < 25; i++) view.violate("inline");
+    view.leave();
+    view.violate("inline");
+    view.leave();
+    expect(view.sent.flatMap((beacon) => beacon.body as unknown[])).toHaveLength(20);
+    await view.window.happyDOM.close();
   });
 
-  it("is the collector's endpoint, and no security header asks browsers to report", () => {
-    expect(new URL(CSP_REPORT_URL).pathname).toBe(CSP_REPORT_PATH);
+  it.each(["preview.njpbs.org", "dev-public.example.org", "localhost"])("sends nothing from %s", async (host) => {
+    const view = page(host);
+    view.violate("inline");
+    view.leave();
+    expect(view.sent).toEqual([]);
+    await view.window.happyDOM.close();
+  });
+
+  it("is allowed by hash in both policies, which ask browsers for no reports", () => {
+    expect(`sha256-${createHash("sha256").update(CSP_VIOLATION_SCRIPT).digest("base64")}`).toBe(CSP_VIOLATION_SCRIPT_HASH);
+    const policies = [headers, SECURITY_HEADER_BASELINE["content-security-policy-report-only"]];
+    for (const policy of policies) expect(policy).toContain(`'${CSP_VIOLATION_SCRIPT_HASH}'`);
     // Header reporting would also run on child-directed pages, outside the layout gate.
     expect(headers).not.toMatch(/report-uri|report-to|reporting-endpoints/i);
     expect(JSON.stringify(SECURITY_HEADER_BASELINE)).not.toMatch(/report-uri|report-to|reporting-endpoints/i);
