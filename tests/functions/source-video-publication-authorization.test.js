@@ -48,9 +48,11 @@ function readyAsset() {
   return asset;
 }
 
-// Storage SDK boundaries retain the public objects, so denial proves no public copy exists.
-function stores() {
+// Storage SDK boundaries retain public objects, distinguishing pre-copy denial
+// from a post-write refusal that must leave durable cleanup ownership.
+function stores(beforePublicCopy = async () => {}) {
   const objects = new Map();
+  let firstRequest = true;
   const s3 = { async send(command) {
     if (command.constructor.name !== "GetObjectCommand") throw new Error("Unexpected private storage request");
     const size = command.input.VersionId === "web-v1" ? 16 : 8;
@@ -58,6 +60,10 @@ function stores() {
   } };
   const r2 = { async send(command) {
     const key = command.input.Key;
+    if (firstRequest) {
+      firstRequest = false;
+      await beforePublicCopy();
+    }
     if (command.constructor.name === "HeadObjectCommand") {
       if (objects.has(key)) return objects.get(key);
       const error = new Error("Not found");
@@ -72,13 +78,15 @@ function stores() {
       CacheControl: command.input.CacheControl, bytes });
     return {};
   } };
-  return { s3, r2, objects };
+  // Run a hook before the first public storage request of the next call.
+  const rearm = hook => { firstRequest = true; beforePublicCopy = hook; };
+  return { s3, r2, objects, rearm };
 }
 
 // Stored profiles carry only an access level, which has no section scope. Section-scope
 // cases build the scoped Principal directly; the rest resolve it from the stored profile.
 async function setup({ sections = ["watch"], content = {}, collection = "cmsPosts", id = postId,
-  profile } = {}) {
+  profile, beforePublicCopy } = {}) {
   await put(`users/${uid}`, profile ?? { active: true });
   await put("system/staffAccessActivation", { schema: 1, state: "active", cleanScan: true });
   await put("sections/watch", { label: "Watch" });
@@ -89,13 +97,15 @@ async function setup({ sections = ["watch"], content = {}, collection = "cmsPost
   });
   await put(`mediaSourceAssets/${assetId}`, readyAsset());
   paths.add(`cmsPublicVideos/${assetId}`);
-  const storage = stores();
+  paths.add(`cmsPublicVideoWithdrawals/${assetId}`);
+  const storage = stores(beforePublicCopy);
   const handler = createCmsPublishSourceVideoHandler({
     firestore: db,
     // Auth-token verification is the boundary; user and grant resolution use the real database.
-    requirePrincipalFn: async () => ({ uid, principal: profile
+    requirePrincipalFn: async () => ({ uid, emailVerified: true, authTime: 100, principal: profile
       ? await principals.registeredPrincipalFromUserDoc(db, uid, (await db.doc(`users/${uid}`).get()).data())
       : { id: uid, grants: [{ role: "editor", sections, registeredMediaSections: sections }] } }),
+    ...(profile ? {} : { currentPrincipalFn: async ({ actor }) => actor.principal }),
     registryFn: () => new Map([[source.id, source]]),
     awsConfigFn: () => ({ renditionBucket: "private-renditions", renditionExpectedBucketOwner: source.expectedBucketOwner }),
     s3ClientFn: () => storage.s3,
@@ -121,6 +131,14 @@ async function call(handler, requestBody) {
 async function expectNoPublicCopy(storage) {
   expect(storage.objects.size).toBe(0);
   expect((await db.doc(`cmsPublicVideos/${assetId}`).get()).exists).toBe(false);
+}
+
+async function expectDurableCleanup(storage) {
+  expect(storage.objects.size).toBe(2);
+  expect((await db.doc(`cmsPublicVideos/${assetId}`).get()).exists).toBe(false);
+  const request = (await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).data();
+  expect(new Set(request.urls.map(url => new URL(url).pathname.slice(1))))
+    .toEqual(new Set(storage.objects.keys()));
 }
 
 beforeAll(() => {
@@ -283,5 +301,60 @@ describe("public video content authorization (#2822)", () => {
     expect(result.body).toMatchObject({ success: true, media: { mimeType: "video/mp4", width: 1280, height: 720 } });
     expect(storage.objects.size).toBe(2);
     expect((await db.doc(`cmsPublicVideos/${assetId}`).get()).data()).toMatchObject({ publishedBy: uid, assetId });
+    expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
+  });
+
+  it.each([
+    ["account deactivation", () => db.doc(`users/${uid}`).update({ active: false }), 403],
+    ["publisher demotion", () => db.doc(`users/${uid}`).update({ accessTier: "editor" }), 403],
+    ["access-tier withdrawal", () => db.doc("system/staffAccessActivation").update({ state: "inactive" }), 403],
+    ["session revocation", () => db.doc(`users/${uid}`).update({ tokensValidAfter: 100 }), 401],
+  ])("retains cleanup ownership when %s races the public copy", async (_name, revoke, status) => {
+    const { handler, storage } = await setup({ profile: STORED_PUBLISHER, beforePublicCopy: revoke });
+    expect((await call(handler, body)).status).toBe(status);
+    await expectDurableCleanup(storage);
+  });
+
+  it("restores cleanup ownership when its row disappears during the public copy", async () => {
+    const { handler, storage } = await setup({
+      profile: STORED_PUBLISHER,
+      beforePublicCopy: () => db.doc(`cmsPublicVideoWithdrawals/${assetId}`).delete(),
+    });
+    expect((await call(handler, body)).status).toBe(503);
+    await expectDurableCleanup(storage);
+  });
+
+  it.each([
+    ["moves outside the publisher scope", undefined,
+      () => db.doc(`cmsPosts/${postId}`).update({ section: "news" })],
+    ["removes the selected video", STORED_PUBLISHER,
+      () => db.doc(`cmsPosts/${postId}`).update({ blocks: [] })],
+    ["hides the selected video", STORED_PUBLISHER,
+      () => db.doc(`cmsPosts/${postId}`).update({ blocks: [{ ...video, visible: false }] })],
+  ])("retains cleanup ownership when content %s during the public copy", async (_name, profile, change) => {
+    const { handler, storage } = await setup({ profile, beforePublicCopy: change });
+    expect((await call(handler, body)).status).toBe(403);
+    await expectDurableCleanup(storage);
+  });
+
+  it("keeps a content withdrawal of the live copy queued during a successful re-publish", async () => {
+    const row = db.doc(`cmsPublicVideoWithdrawals/${assetId}`);
+    const { handler, storage } = await setup({ profile: STORED_PUBLISHER });
+    expect((await call(handler, body)).status).toBe(200);
+    const { media } = (await db.doc(`cmsPublicVideos/${assetId}`).get()).data();
+    storage.rearm(() => row.set({ revision: "content-withdrawal", urls: [media.url, media.posterUrl],
+      nextAttemptAt: 0 }));
+    expect((await call(handler, body)).status).toBe(200);
+    expect((await row.get()).data().urls).toEqual([media.url, media.posterUrl]);
+  });
+
+  it("does not queue the live copy for withdrawal when a re-publish is refused", async () => {
+    const { handler, storage } = await setup({ profile: STORED_PUBLISHER });
+    expect((await call(handler, body)).status).toBe(200);
+    const live = (await db.doc(`cmsPublicVideos/${assetId}`).get()).data();
+    storage.rearm(() => db.doc(`users/${uid}`).update({ active: false }));
+    expect((await call(handler, body)).status).toBe(403);
+    expect((await db.doc(`cmsPublicVideos/${assetId}`).get()).data()).toEqual(live);
+    expect((await db.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 "use strict";
+const { randomUUID } = require("node:crypto");
 const { liveBlogVideoBlocks } = require("./lib/live-blog");
 
 // cmsPublishSourceVideo (#2751): copy one video-library viewing copy and its poster to
@@ -12,7 +13,7 @@ const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
-const { requirePrincipal } = require("./lib/auth");
+const { requirePrincipal, sessionPredatesWatermark } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { can, hasCapability } = require("./lib/rbac");
 const { contentResource, mayAnswerAbsentRecordRead } = require("./lib/content-authorization");
@@ -26,7 +27,13 @@ const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credenti
 const { runtimeAwsConfig, runtimeRegistry } = require("./lib/media-source-runtime");
 const { r2ClientConfig } = require("./lib/r2-media");
 const { acquirePublicVideoCopy, samePublicVideoSource, PublicVideoError, publishSourceVideo } = require("./lib/public-video");
-const { createPublicVideoWithdrawalHandler: withdrawalHandler, createPublicVideoWithdrawalRecoveryHandler: recoveryHandler } = require("./lib/public-video-withdrawal");
+const {
+  REQUEST_COLLECTION,
+  withdrawalRequest,
+  createPublicVideoWithdrawalHandler: withdrawalHandler,
+  createPublicVideoWithdrawalRecoveryHandler: recoveryHandler,
+} = require("./lib/public-video-withdrawal");
+const { registeredPrincipalFromUserDoc } = require("./lib/principal");
 const { leadVideoBlocks } = require("./lib/post-lead-media");
 const { blockVideoSelections, VIDEO_BLOCK_SOURCE_ID } = require("./lib/video-block");
 const { FUNCTION_SERVICE_ACCOUNT, respondWithError } = require("./source-media");
@@ -70,6 +77,83 @@ function defaultR2() {
   return { client: new S3Client(r2ClientConfig({ endpoint, accessKeyId, secretAccessKey })), bucket };
 }
 
+function visibleContentUsesVideo(content, request) {
+  const blocks = Array.isArray(content.blocks)
+    ? content.blocks.filter((block) => block && typeof block === "object")
+    : [];
+  return visibleLayoutBlocks([
+    ...leadVideoBlocks(content.leadMedia),
+    ...liveBlogVideoBlocks(content.type === "post" ? content.liveBlog : undefined),
+    ...blocks,
+  ]).flatMap(blockVideoSelections)
+    .some(data => data.sourceId === request.sourceId && data.assetId === request.assetId);
+}
+
+function requireVideoPublishCapability(principal) {
+  if (!hasCapability(principal, "content.publish")) {
+    throw new PublicVideoError("You do not have permission to publish videos", 403);
+  }
+}
+
+function authorizeVideoPublication(principal, request, content) {
+  requireVideoPublishCapability(principal);
+  if (!request.collection) {
+    if (!can(principal, "content.publish", {})) {
+      throw new SourceMediaValidationError("Request must be {sourceId: \"video-library\", assetId, collection, id}");
+    }
+    return;
+  }
+  if (!content || content.deleted === true) {
+    if (!mayAnswerAbsentRecordRead(principal)) {
+      throw new PublicVideoError(CONTENT_DENIAL, 403);
+    }
+    throw new PublicVideoError("Content not found", 404);
+  }
+  const resource = contentResource({ collection: request.collection, documentId: request.id, stored: content });
+  if (!can(principal, "content.publish", resource)) {
+    throw new PublicVideoError(CONTENT_DENIAL, 403);
+  }
+  // The addressed record must actually use this video; an allowed record is not a
+  // permit to expose unrelated library items. Hidden rows follow the publish contract.
+  if (!visibleContentUsesVideo(content, request)) {
+    throw new PublicVideoError("This video is not visible in the saved content", 403);
+  }
+}
+
+async function currentPublicationPrincipal({ firestore, transaction, actor }) {
+  const snapshot = await transaction.get(firestore.collection("users").doc(actor.uid));
+  const profile = snapshot.exists ? snapshot.data() : null;
+  if (sessionPredatesWatermark(actor.authTime, profile)) {
+    throw new PublicVideoError("This session was revoked. Sign in again", 401);
+  }
+  if (actor.emailVerified !== true) return { id: actor.uid, grants: [] };
+  return registeredPrincipalFromUserDoc(firestore, actor.uid, profile, transaction);
+}
+
+// Release only the URLs this copy queued in beforeCopy. A content withdrawal
+// queues only URLs that were already public, which beforeCopy never owns.
+function releaseWithdrawalOwnership(transaction, requestRef, snapshot, protectedUrls) {
+  if (!protectedUrls.length) return true;
+  const request = snapshot.data();
+  if (!Array.isArray(request?.urls) || !protectedUrls.every(url => request.urls.includes(url))) {
+    // Restore durable intent in a committed transaction before the caller
+    // reports failure; throwing here would roll the repair back too.
+    transaction.set(requestRef, withdrawalRequest(
+      Array.isArray(request?.urls) ? request : null,
+      protectedUrls,
+      Date.now(),
+    ));
+    return false;
+  }
+  const remaining = request.urls.filter(url => !protectedUrls.includes(url));
+  if (remaining.length) {
+    transaction.set(requestRef, { ...request, revision: randomUUID(), urls: remaining });
+  } else {
+    transaction.delete(requestRef);
+  }
+  return true;
+}
+
 function createCmsPublishSourceVideoHandler(deps = {}) {
   const firestore = deps.firestore ?? db;
   const requirePrincipalFn = deps.requirePrincipalFn ?? requirePrincipal;
@@ -86,6 +170,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       region: config.region,
     }),
   }));
+  const currentPrincipalFn = deps.currentPrincipalFn ?? currentPublicationPrincipal;
   const log = deps.log ?? logger;
   return async (req, res) => {
     try {
@@ -97,36 +182,16 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       validateBoundedJsonRequest(req, MAX_JSON_BYTES);
       const request = parseRequest(req.body);
       const actor = await requirePrincipalFn(req);
-      if (!hasCapability(actor.principal, "content.publish")) {
-        throw new PublicVideoError("You do not have permission to publish videos", 403);
-      }
+      requireVideoPublishCapability(actor.principal);
       // Functions deploy before Admin. Its old two-field request cannot establish
       // section scope, so only site-wide publishers can use that compatibility path.
-      if (!request.collection && !can(actor.principal, "content.publish", {})) {
-        throw new SourceMediaValidationError("Request must be {sourceId: \"video-library\", assetId, collection, id}");
-      }
+      if (!request.collection) authorizeVideoPublication(actor.principal, request, null);
       const source = registryFn().get(request.sourceId);
       await authorizeFn({ firestore, actor, source, operation: "read" });
       if (request.collection) {
         const contentSnapshot = await firestore.collection(request.collection).doc(request.id).get();
         const content = contentSnapshot.exists ? contentSnapshot.data() : null;
-        if (!content || content.deleted === true) {
-          if (!mayAnswerAbsentRecordRead(actor.principal)) {
-            throw new PublicVideoError(CONTENT_DENIAL, 403);
-          }
-          throw new PublicVideoError("Content not found", 404);
-        }
-        const resource = contentResource({ collection: request.collection, documentId: request.id, stored: content });
-        if (!can(actor.principal, "content.publish", resource)) {
-          throw new PublicVideoError(CONTENT_DENIAL, 403);
-        }
-        // The addressed record must actually use this video; an allowed record is not a
-        // permit to expose unrelated library items. Hidden rows follow the publish contract.
-        const blocks = Array.isArray(content.blocks) ? content.blocks.filter((block) => block && typeof block === "object") : [];
-        if (!visibleLayoutBlocks([...leadVideoBlocks(content.leadMedia), ...liveBlogVideoBlocks(content.type === "post" ? content.liveBlog : undefined), ...blocks])
-          .flatMap(blockVideoSelections).some(data => data.sourceId === request.sourceId && data.assetId === request.assetId)) {
-          throw new PublicVideoError("This video is not visible in the saved content", 403);
-        }
+        authorizeVideoPublication(actor.principal, request, content);
       }
       const snapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
       const asset = snapshot.exists ? parseSourceMediaAsset(snapshot.id, snapshot.data()) : null;
@@ -137,6 +202,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       const r2 = r2Fn();
       const copy = await acquirePublicVideoCopy({ firestore, assetId: asset.id, asset });
       let result;
+      let ownedUrls = [];
       try {
         result = await publishSourceVideo({
           firestore,
@@ -150,16 +216,60 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
           actorUid: actor.uid,
           pendingWithdrawalUrls: copy.pendingWithdrawalUrls,
           publicGeneration: copy.publicGeneration,
-          writeRecord: record => firestore.runTransaction(async tx => {
+          beforeCopy: media => firestore.runTransaction(async tx => {
             const copyRef = firestore.collection("cmsPublicVideos").doc(asset.id);
-            const [currentAsset, currentCopy] = await tx.getAll(
-              firestore.collection("mediaSourceAssets").doc(asset.id), copyRef);
-            const current = currentAsset.data();
-            if (currentCopy.data()?.operation?.id !== copy.operationId || !samePublicVideoSource(current, asset)) {
-              throw new PublicVideoError("The video changed while its public copy was being prepared. Publish again shortly.");
+            const requestRef = firestore.collection(REQUEST_COLLECTION).doc(asset.id);
+            const [currentCopy, currentRequest] = await tx.getAll(copyRef, requestRef);
+            if (currentCopy.data()?.operation?.id !== copy.operationId) {
+              throw new PublicVideoError("The public video copy changed while it was being prepared.");
             }
-            tx.set(copyRef, record);
+            // Own cleanup before the first public byte. A failed or refused copy
+            // leaves these exact URLs for scheduled withdrawal and cache purge.
+            // A same-generation re-publish reuses the live record's URLs. This copy
+            // neither exposes them nor may release a content withdrawal queued for them.
+            const live = copy.previous && copy.previous.revoked !== true
+              ? [copy.previous.media?.url, copy.previous.media?.posterUrl]
+              : [];
+            ownedUrls = [media.url, media.posterUrl].filter(url => !live.includes(url));
+            if (ownedUrls.length) {
+              tx.set(requestRef, withdrawalRequest(currentRequest.data(), ownedUrls, Date.now()));
+            }
           }),
+          writeRecord: async record => {
+            const recorded = await firestore.runTransaction(async tx => {
+              const copyRef = firestore.collection("cmsPublicVideos").doc(asset.id);
+              const requestRef = firestore.collection(REQUEST_COLLECTION).doc(asset.id);
+              const contentRef = request.collection
+                ? firestore.collection(request.collection).doc(request.id)
+                : null;
+              const refs = [
+                firestore.collection("mediaSourceAssets").doc(asset.id),
+                copyRef,
+                requestRef,
+                ...(contentRef ? [contentRef] : []),
+              ];
+              const [currentAsset, currentCopy, currentRequest, currentContent] = await tx.getAll(...refs);
+              const current = currentAsset.data();
+              if (currentCopy.data()?.operation?.id !== copy.operationId || !samePublicVideoSource(current, asset)) {
+                throw new PublicVideoError("The video changed while its public copy was being prepared. Publish again shortly.");
+              }
+              const principal = await currentPrincipalFn({ firestore, transaction: tx, actor });
+              authorizeVideoPublication(
+                principal,
+                request,
+                contentRef && currentContent.exists ? currentContent.data() : null,
+              );
+              if (!releaseWithdrawalOwnership(tx, requestRef, currentRequest, ownedUrls)) return false;
+              tx.set(copyRef, record);
+              return true;
+            });
+            if (!recorded) {
+              throw new PublicVideoError(
+                "The public video cleanup owner changed while its copy was being prepared.",
+                503,
+              );
+            }
+          },
         });
       } catch (error) {
         await copy.release();

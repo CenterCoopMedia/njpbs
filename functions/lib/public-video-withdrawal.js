@@ -57,9 +57,14 @@ async function claimWithdrawal({
   maxUrls = Infinity,
 }) {
   const ref = firestore.collection(PUBLIC_VIDEO_COLLECTION).doc(assetId);
+  const requestRef = firestore.collection(REQUEST_COLLECTION).doc(assetId);
   return firestore.runTransaction(async (tx) => {
-    const snapshot = await tx.get(ref);
+    const [snapshot, requestSnapshot] = await tx.getAll(ref, requestRef);
     const record = snapshot.data() ?? {};
+    // Claim only URLs still requested. A copy that succeeded after this request
+    // was read released its URLs from the row; the captured list is stale.
+    const requested = requestSnapshot.data()?.urls ?? [];
+    const claimed = urls.filter((url) => requested.includes(url));
     if (record.operation?.expiresAt > now) {
       throw new PublicVideoError(
         "This video's public copy is changing. Withdrawal will retry.",
@@ -67,7 +72,7 @@ async function claimWithdrawal({
       );
     }
     const candidates = new Set([
-      ...urls,
+      ...claimed,
       ...(record.pendingWithdrawalUrls ?? []),
       ...(record.operation?.kind === "withdraw" ? record.operation.urls : []),
     ]);
