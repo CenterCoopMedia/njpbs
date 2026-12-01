@@ -895,3 +895,10 @@
 .data-hub .metro-cpi-data th:first-child{text-align:left}
 .data-hub .metro-cpi-data td,.data-hub .metro-cpi-data th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 @media(max-width:730px){.data-hub .metro-cpi-svg{min-width:760px;width:760px}.data-hub .metro-cpi-toggle button{flex:1;min-width:145px}}
+.data-hub .absence-grade{margin:0 0 var(--space-6)}
+.data-hub .absence-grade h4{font-size:1.13rem;margin:0;padding:0 0 .5rem;font-weight:740}
+.data-hub .absence-grade-svg{display:block;width:100%;max-width:500px;height:auto}
+.data-hub .absence-grade-details{margin:var(--space-3) 0}
+.data-hub .absence-grade-table{min-width:0}
+.data-hub .absence-grade-table th,.data-hub .absence-grade-table td{white-space:normal}
+.data-hub .absence-grade-table td{text-align:right}
