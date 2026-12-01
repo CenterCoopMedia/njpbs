@@ -347,39 +347,53 @@ function FailedReportEmails({ emails, version, onResend }: {
 }) {
   const [pending, setPending] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  async function resend(emailId: string) {
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus();
+  }, [notice]);
+  async function resend(emailId: string, label: string) {
     setPending(emailId);
     setFailure(null);
+    setNotice(null);
     try {
       await onResend(emailId, version);
+      setNotice(`${label} queued to send again.`);
     } catch (error) {
       setFailure(error instanceof Error ? error.message : "The email could not be queued. Try again.");
     } finally {
       setPending(null);
     }
   }
+  if (emails.length === 0 && !notice) return null;
   return (
     <section aria-labelledby="report-failed-emails-title">
-      <h3 id="report-failed-emails-title">Emails to the reporter that did not arrive</h3>
+      <h3 id="report-failed-emails-title">Reporter emails to check</h3>
+      {notice ? <p className="field-hint" ref={noticeRef} role="status" tabIndex={-1}>{notice}</p> : null}
       {failure ? <InlineMessage tone="error">{failure}</InlineMessage> : null}
-      <ul className="report-failed-emails">
-        {emails.map((email) => {
-          const label = EMAIL_EVENT_LABELS[email.eventType ?? ""] ?? "Report email";
-          return (
-            <li key={email.id}>
-              <span>{label}{email.lastError ? ` · ${email.lastError}` : ""}{email.updatedAt ? ` · ${dateLabel(email.updatedAt)}` : ""}</span>
-              <AsyncActionButton
-                aria-label={`Send again: ${label}`}
-                disabled={pending !== null && pending !== email.id}
-                label="Send again"
-                pending={pending === email.id}
-                pendingLabel="Queuing email"
-                onClick={() => void resend(email.id)}
-              />
-            </li>
-          );
-        })}
-      </ul>
+      {emails.length > 0 ? (
+        <ul className="report-failed-emails">
+          {emails.map((email) => {
+            const label = EMAIL_EVENT_LABELS[email.eventType ?? ""] ?? "Report email";
+            const state = email.state === "unknown"
+              ? "Delivery uncertain. It may have arrived, so sending again can send a second copy."
+              : "Not delivered.";
+            return (
+              <li key={email.id}>
+                <span>{label}: {state}{email.lastError ? ` (${email.lastError})` : ""}{email.updatedAt ? ` · ${dateLabel(email.updatedAt)}` : ""}</span>
+                <AsyncActionButton
+                  aria-label={`Send again: ${label}`}
+                  disabled={pending !== null && pending !== email.id}
+                  label="Send again"
+                  pending={pending === email.id}
+                  pendingLabel="Queuing email"
+                  onClick={() => void resend(email.id, label)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
     </section>
   );
 }
@@ -427,7 +441,7 @@ function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScre
           }} />
         ))
         : null}
-      {!report.shared && onResendEmail && failedEmails.length > 0
+      {!report.shared && onResendEmail
         ? <FailedReportEmails emails={failedEmails} version={report.version} onResend={onResendEmail} />
         : null}
       {!report.shared && report.nudge && onNudge ? <ReportNudge state={report.nudge} label={report.tryingToDo || report.id} action={nudgeAction} onNudge={() => onNudge(report.id)} /> : null}

@@ -296,6 +296,7 @@ async function applyAdminAction({
   const next = structuredClone(record);
   const action = body.action;
   let auditAction;
+  let resentEmail = null;
 
   if (action === "acknowledge") {
     if (next.acknowledgedAt) {
@@ -400,6 +401,7 @@ async function applyAdminAction({
       updatedAt: new Date(nowIso),
     });
     auditAction = "bug_report.email_retry";
+    resentEmail = { id: emailId, eventType: email.eventType ?? null, state: email.state };
   } else if (action === "retry_notification") {
     if (!RETRYABLE_DELIVERY_STATES.has(next.deliveryStatus)) {
       throw new BugReportTriageError(409, "This report notification is not ready to retry");
@@ -432,7 +434,7 @@ async function applyAdminAction({
     auditAction = `bug_report.github_${job.operation}`;
   }
 
-  return { next, auditAction };
+  return { next, auditAction, resentEmail };
 }
 
 async function commitAdminAction({
@@ -515,7 +517,9 @@ async function commitAdminAction({
         action: changed.auditAction,
         target: `bug_reports/${validated.reportId}`,
         before: actionAuditSummary(stored),
-        after: actionAuditSummary(next),
+        after: changed.resentEmail
+          ? { ...actionAuditSummary(next), resentEmail: changed.resentEmail }
+          : actionAuditSummary(next),
         source,
       }),
     );

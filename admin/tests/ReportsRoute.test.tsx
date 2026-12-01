@@ -172,9 +172,13 @@ describe("ReportsRoute", () => {
       return { report };
     });
     renderRoute("admin", `/reports/${ID}`);
-    await screen.findByRole("heading", { name: "Emails to the reporter that did not arrive" });
+    await screen.findByRole("heading", { name: "Reporter emails to check" });
+    expect(screen.getByText(/Report received confirmation: Not delivered/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Send again: Report received confirmation" }));
-    await waitFor(() => expect(screen.queryByRole("heading", { name: "Emails to the reporter that did not arrive" })).toBeNull());
+    const queued = await screen.findByText("Report received confirmation queued to send again.");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Send again/ })).toBeNull());
+    expect(queued).toHaveTextContent("Report received confirmation queued to send again.");
+    expect(queued).toHaveFocus();
     expect(mocks.cmsResendBugReportEmail.mock.calls).toEqual([[expect.any(String), {
       reportId: ID, baseVersion: report.version, mutationId: expect.any(String), emailId: failedEmail.id,
     }]]);

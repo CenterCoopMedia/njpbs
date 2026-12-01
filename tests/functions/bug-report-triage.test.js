@@ -1003,7 +1003,12 @@ describe("atomic administrator triage", () => {
     });
     expect((await outbox.doc(`${other.id}--email--received`).get()).data().state).toBe("terminal_failed");
     expect(await rows("admin_logs")).toEqual([
-      expect.objectContaining({ action: "bug_report.email_retry" }),
+      expect.objectContaining({
+        action: "bug_report.email_retry",
+        after: expect.objectContaining({
+          resentEmail: { id: `${stored.id}--email--received`, eventType: "report_received", state: "terminal_failed" },
+        }),
+      }),
     ]);
     expect((await resend(`${stored.id}--email--received`, 2, "77777777-7777-4777-8777-777777777777")).statusCode).toBe(409);
   });
