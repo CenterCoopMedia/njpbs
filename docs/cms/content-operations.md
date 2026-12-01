@@ -86,6 +86,32 @@ composition, and editing outside the operations listed here. For an action
 that your account lacks permission to perform, send the staff request to an
 authorized editor.
 
+## Create a saved Preview
+
+The content operations endpoint does not create previews. To let staff review
+a saved draft before publication, send the same request the Boardwalk Preview
+action sends to the gateway's `POST /cmsPreview`, with the same token:
+
+```json
+{ "collection": "cmsPosts", "pageId": "<record id>", "persistent": false, "sourceVersion": 5 }
+```
+
+Use the `version` from the `apply` response as `sourceVersion`, so the preview
+shows exactly the saved version. The reply (HTTP 202) carries a `queueId` and a
+`status` of `pending` or `building`. Repeat requests for the same version reuse
+the accepted job. Send `POST /cmsPreviewStatus` with `{ "queueId": "…" }` until
+`status` is `ready`, `failed` or `expired`, and wait a few seconds between
+checks. `cmsPreview` requests share a budget of five per account, refilling one
+each minute; status checks use the read budget. A ready reply has a private `previewUrl` that only signed-in staff can
+open. Give that link to the person who sent the staff request.
+
+A preview needs no editing lease and changes no record. The CMS accepts it only
+from preview staff: the automation account's staff profile email must match its
+verified sign-in email. It answers HTTP 409 when the version is no longer
+available, and 503 with `preview-renderer-updating` while the renderer
+updates; try again later in both cases. See
+[Addressed saved previews](cloud-preview-renderer.md#addressed-saved-previews).
+
 ## Records that stay in Boardwalk
 
 Schema 1 refuses Home, the data hub and every Page with a named composition
