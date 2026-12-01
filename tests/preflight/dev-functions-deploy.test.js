@@ -107,6 +107,8 @@ describe("dev Functions deployment boundary", () => {
   it("uses correct API field masks and force only after the held full-codebase guard", async () => fixture(async options => {
     const calls = [], deploys = [];
     await deployDevFunctions({ ...options, request: async request => {
+      // The base image policy check after the deploy reads the plain inventory.
+      if (request.params?.fields === undefined) return { data: { functions: [{ name: "projects/njpbs-site-dev/locations/us-central1/functions/health", state: "ACTIVE", buildConfig: { onDeployUpdatePolicy: {} } }] } };
       calls.push(request);
       const v2 = request.url.includes("/v2/");
       expect(request.params.fields.includes("environment")).toBe(v2);

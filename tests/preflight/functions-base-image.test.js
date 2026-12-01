@@ -1,23 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { assertOnDeployBaseImage, pinOnDeployBaseImage } from "../../scripts/lib/functions-base-image.mjs";
+import { POLICY_UPDATES_PER_MINUTE, pinOnDeployBaseImage } from "../../scripts/lib/functions-base-image.mjs";
 
-const fn = (name, buildConfig) => ({ name: `projects/p/locations/us-central1/functions/${name}`, buildConfig });
+const API = "https://cloudfunctions.googleapis.com/v2";
+const parent = "projects/p/locations/us-central1";
+const fn = (name, buildConfig, state = "ACTIVE") => ({ name: `${parent}/functions/${name}`, state, buildConfig });
 
-// A fake Cloud Functions v2 API: PATCH starts an operation that finishes on the
-// second read, and the function then reports the on-deploy policy.
-function fakeApi({ fail = [] } = {}) {
+// A fake Cloud Functions v2 API. A PATCH puts the function into DEPLOYING; the next
+// inventory read finishes every rebuild, adding the policy unless `keepsAutomatic`.
+function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [] } = {}) {
+  const live = new Map(functions.map((value) => [value.name, structuredClone(value)]));
   const calls = [];
-  const reads = new Map();
-  const send = async (options) => {
+  const waits = [];
+  let lostOne = !loseFirstPatchAnswer;
+  const request = async (options) => {
     calls.push(options);
-    if (options.method === "PATCH") return { name: `operations/${options.url.split("/").at(-1)}`, done: false };
-    const op = options.url.split("/").at(-1);
-    reads.set(op, (reads.get(op) ?? 0) + 1);
-    if (reads.get(op) < 2) return { name: `operations/${op}`, done: false };
-    return fail.includes(op) ? { name: `operations/${op}`, done: true, error: { code: 13 } } : { name: `operations/${op}`, done: true, response: {} };
+    if (options.method === "PATCH") {
+      const name = options.url.slice(`${API}/`.length);
+      live.get(name).state = "DEPLOYING";
+      if (!lostOne) { lostOne = true; throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }); }
+      return { data: { name: "operations/op", done: false } };
+    }
+    if (options.url === `${API}/${parent}/functions`) {
+      const data = { functions: [...live.values()].map((value) => structuredClone(value)) };
+      for (const value of live.values()) {
+        if (value.state !== "DEPLOYING") continue;
+        value.state = "ACTIVE";
+        if (!keepsAutomatic.includes(value.name.split("/").at(-1))) value.buildConfig = { onDeployUpdatePolicy: {} };
+      }
+      return { data };
+    }
+    return { data: structuredClone(live.get(options.url.slice(`${API}/`.length))) };
   };
-  return { calls, send };
+  return { calls, waits, request, wait: async (ms) => { waits.push(ms); } };
 }
+
+const patches = (calls) => calls.filter((call) => call.method === "PATCH");
 
 describe("on-deploy base image updates after a Functions deploy", () => {
   const functions = [
@@ -28,36 +45,46 @@ describe("on-deploy base image updates after a Functions deploy", () => {
   ];
   const names = ["automatic", "unset", "pinned"];
 
-  it("sets every deployed function without the on-deploy policy and waits for each rebuild", async () => {
-    const { calls, send } = fakeApi();
-    expect(await pinOnDeployBaseImage(names, functions, send, async () => {})).toBe(2);
-    const patches = calls.filter((call) => call.method === "PATCH");
-    expect(patches.map((call) => call.url)).toEqual([
-      "https://cloudfunctions.googleapis.com/v2/projects/p/locations/us-central1/functions/automatic",
-      "https://cloudfunctions.googleapis.com/v2/projects/p/locations/us-central1/functions/unset",
-    ]);
-    for (const patch of patches) {
-      expect(patch.params).toEqual({ updateMask: "buildConfig.onDeployUpdatePolicy" });
-      expect(patch.data).toEqual({ buildConfig: { onDeployUpdatePolicy: {} } });
+  it("sets every deployed function without the policy, waits out the rebuild and returns the inventory", async () => {
+    const api = fakeApi(functions);
+    const live = await pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait });
+    expect(patches(api.calls).map((call) => call.url)).toEqual([`${API}/${parent}/functions/automatic`, `${API}/${parent}/functions/unset`]);
+    for (const call of patches(api.calls)) {
+      expect(call.params).toEqual({ updateMask: "buildConfig.onDeployUpdatePolicy" });
+      expect(call.data).toEqual({ buildConfig: { onDeployUpdatePolicy: {} } });
     }
-    expect(calls.filter((call) => call.method === "GET")).toHaveLength(4);
+    expect(live.filter((value) => names.includes(value.name.split("/").at(-1))).every((value) =>
+      value.state === "ACTIVE" && value.buildConfig.onDeployUpdatePolicy)).toBe(true);
+    expect(live.find((value) => value.name.endsWith("/otherCodebase")).buildConfig).toEqual({ automaticUpdatePolicy: {} });
   });
 
-  it("makes no call when every deployed function is already pinned", async () => {
-    const { calls, send } = fakeApi();
-    expect(await pinOnDeployBaseImage(["pinned"], functions, send, async () => {})).toBe(0);
-    expect(calls).toEqual([]);
+  it("makes no change when every deployed function already has the policy", async () => {
+    const api = fakeApi(functions);
+    await pinOnDeployBaseImage({ names: ["pinned"], parent, request: api.request, wait: api.wait });
+    expect(patches(api.calls)).toEqual([]);
+    expect(api.waits).toEqual([]);
   });
 
-  it("fails the deploy when a rebuild operation ends with an error", async () => {
-    const { send } = fakeApi({ fail: ["unset"] });
-    await expect(pinOnDeployBaseImage(names, functions, send, async () => {}))
-      .rejects.toThrow("Could not set on-deploy base image updates: unset");
+  it("stays inside the provider's per-minute write quota", async () => {
+    const many = Array.from({ length: POLICY_UPDATES_PER_MINUTE + 1 }, (_, index) => fn(`f${index}`, {}));
+    const api = fakeApi(many);
+    const order = [];
+    const request = async (options) => { if (options.method === "PATCH") order.push("patch"); return api.request(options); };
+    const wait = async (ms) => { if (ms === 60_000) order.push("minute"); };
+    await pinOnDeployBaseImage({ names: many.map((value) => value.name.split("/").at(-1)), parent, request, wait });
+    expect(order.indexOf("minute")).toBe(POLICY_UPDATES_PER_MINUTE);
+    expect(order.filter((step) => step === "minute")).toHaveLength(1);
   });
 
-  it("names each deployed function left without the on-deploy policy", () => {
-    expect(() => assertOnDeployBaseImage(names, functions))
-      .toThrow("Functions are not on on-deploy base image updates: automatic, unset");
-    expect(() => assertOnDeployBaseImage(["pinned"], functions)).not.toThrow();
+  it("does not send a change again when a lost answer hid an accepted one", async () => {
+    const api = fakeApi(functions, { loseFirstPatchAnswer: true });
+    await pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait });
+    expect(patches(api.calls).map((call) => call.url.split("/").at(-1))).toEqual(["automatic", "unset"]);
+  });
+
+  it("fails and names a function still without the policy after its rebuild", async () => {
+    const api = fakeApi(functions, { keepsAutomatic: ["unset"] });
+    await expect(pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait }))
+      .rejects.toThrow("Functions are not on on-deploy base image updates: unset");
   });
 });

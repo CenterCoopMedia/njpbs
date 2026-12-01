@@ -132,6 +132,11 @@ const steps = {
     await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported: Object.keys(await functionSource()),
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
+    const { pinOnDeployBaseImage } = await import("./lib/functions-base-image.mjs");
+    const { GoogleAuth } = require("google-auth-library");
+    const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
+    await pinOnDeployBaseImage({ names: Object.keys(await functionSource()), parent: `projects/${project}/locations/us-central1`,
+      request: options => client.request(options) });
   },
   // Firebase does not grant a new event trigger's identity the right to call it; its events would be dropped.
   async "event-grants"() {

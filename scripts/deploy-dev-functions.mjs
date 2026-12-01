@@ -13,6 +13,7 @@ import { failureText, faultCause } from "./lib/provider-call.mjs";
 import { assertOnDeployBaseImage, pinOnDeployBaseImage } from "./lib/functions-base-image.mjs";
 
 const projectId = "njpbs-site-dev";
+const devParent = `projects/${projectId}/locations/us-central1`;
 const codebase = "dev";
 const devInventory = inventory => inventory.filter(fn => fn.labels?.["firebase-functions-codebase"] === codebase);
 const functionName = fn => fn.name.split("/").at(-1);
@@ -34,14 +35,6 @@ async function readDevFunctions(root, request) {
         timeout: 15000, retry: false })).data;
     } catch (error) { throw new Error("Could not read live Functions deployment inventory", faultCause(error)); }
   }, { includeMetadata: true });
-}
-
-async function pinDevBaseImage(names, live, root, request) {
-  const send = async (options) => {
-    try { return (await request({ ...options, timeout: 15000, retry: false })).data; }
-    catch (error) { throw new Error("Could not set on-deploy base image updates", faultCause(error)); }
-  };
-  if (await pinOnDeployBaseImage(names, live, send)) assertOnDeployBaseImage(names, devInventory(await readDevFunctions(root, request)));
 }
 
 function sameDevSourceInputs(root, sourceSha, baseline, inputFingerprint, live) {
@@ -122,7 +115,7 @@ export async function deployDevFunctions({ env = process.env, root = new URL("..
   await beforeDeploy();
   if (!targets.length) {
     console.log("Dev Functions deploy: 0 ms (no targets)");
-    await pinDevBaseImage(names, live, root, request);
+    await pinOnDeployBaseImage({ names, parent: devParent, request: (options) => request({ ...options, timeout: 15000 }) });
     return;
   }
   const filter = targets.length === names.length ? "functions:dev" : targets.map(name => `functions:dev:${name}`).join(",");
@@ -132,7 +125,7 @@ export async function deployDevFunctions({ env = process.env, root = new URL("..
       "--config", "firebase.dev.json", "--only", filter, "--force", "--non-interactive"], { stdio: "inherit" });
   } catch (error) { throw new Error("Dev Functions deployment did not complete", faultCause(error)); }
   console.log(`Dev Functions deploy: ${Math.round(performance.now() - started)} ms`);
-  await pinDevBaseImage(names, devInventory(await readDevFunctions(root, request)), root, request);
+  await pinOnDeployBaseImage({ names, parent: devParent, request: (options) => request({ ...options, timeout: 15000 }) });
   await afterDeploy(names);
 }
 

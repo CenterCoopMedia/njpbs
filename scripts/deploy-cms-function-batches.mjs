@@ -8,7 +8,7 @@ import { stripVTControlCharacters } from "node:util";
 import { CLOUD_WAKE_FUNCTIONS, explicitCloudWakeDecision } from "./lib/cms-release-plan.mjs";
 import { assertNoFunctionDeletions, loadFunctionDeployManifest, readFunctionsDeployInventory, requestDeploymentInventory } from "./lib/functions-deploy-inventory.mjs";
 import { cmsTarget } from "./lib/cms-target.mjs";
-import { emptyScheduleUrls, lastProviderLine, permanentFailure, permanentFailureLine, providerCall } from "./lib/provider-call.mjs";
+import { emptyScheduleUrls, lastProviderLine, permanentFailure, permanentFailureLine } from "./lib/provider-call.mjs";
 import { assertOnDeployBaseImage, pinOnDeployBaseImage } from "./lib/functions-base-image.mjs";
 
 const PROJECT = cmsTarget().projectId;
@@ -231,16 +231,6 @@ export async function deployFunctionTargets(names, launch = spawn, project = PRO
   }
 }
 
-async function sendFunctionsApi(client, options) {
-  try {
-    return (await providerCall("function base image policy", () => client.request({ ...options, retry: false }))).data;
-  } catch (error) {
-    // Provider errors can contain response bodies and authorization headers.
-    const status = error?.response?.status ?? error?.status;
-    throw new ComponentReceiptError(`Could not set on-deploy base image updates (${Number.isInteger(status) ? `HTTP ${status}` : "HTTP unavailable"})`);
-  }
-}
-
 export async function main({ retireCloudWake, verifyOnly = false } = {}) {
   const require = createRequire(import.meta.url);
   const readerPath = fileURLToPath(new URL("../functions/lib/cloud-publication-wake-deployment.js", import.meta.url));
@@ -276,11 +266,8 @@ export async function main({ retireCloudWake, verifyOnly = false } = {}) {
     console.log(`Deploying ${selected.length} functions in one Firebase invocation`);
     await deployFunctionTargets(selected, spawn, project, { manifest, request });
   }
-  let functions = await listPages(request, functionsUrl, "functions");
-  if (!verifyOnly) {
-    const send = (options) => sendFunctionsApi(client, options);
-    if (await pinOnDeployBaseImage(readyNames, functions, send)) functions = await listPages(request, functionsUrl, "functions");
-  }
+  const functions = verifyOnly ? await listPages(request, functionsUrl, "functions")
+    : await pinOnDeployBaseImage({ names: readyNames, parent, request: (options) => client.request(options) });
   assertOnDeployBaseImage(readyNames, functions);
   assertCloudWakeRetired(retired, functions);
   assertFunctionsReady(readyNames, functions);
