@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest";
 import { AssignmentPanel } from "../src/components/AssignmentPanel";
 import { HttpError } from "../src/lib/functions";
+import { spoken } from "./helpers/announcement";
 
 const staff = [
   { id: "editor-1", label: "Alex Editor (alex@example.com)" },
@@ -45,8 +46,8 @@ describe("AssignmentPanel", () => {
     await act(async () => {
       resolveAssignment({ id: "a-1", assignee: "editor-2", version: 4 });
     });
-    expect((await screen.findByText("Assignment updated")).closest('[role="status"]'))
-      .toHaveTextContent("Assignment updated");
+    expect(await screen.findByText("Assignment updated")).toBeInTheDocument();
+    expect(spoken()).toContain("Assignment updated");
   });
 
   it("stages and explicitly commits a versioned assignment", async () => {
@@ -77,8 +78,8 @@ describe("AssignmentPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Update assignment" }));
 
-    expect((await screen.findByText("Assignment updated")).closest('[role="status"]'))
-      .toHaveTextContent("Assignment updated");
+    expect(await screen.findByText("Assignment updated")).toBeInTheDocument();
+    expect(spoken()).toContain("Assignment updated");
     expect(assignRecord).toHaveBeenCalledWith({
       id: "a-1",
       baseVersion: 3,

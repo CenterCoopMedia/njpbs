@@ -6,7 +6,12 @@ import { afterAll, beforeEach, vi } from "vitest";
 
 // findBy and waitFor give up after 1 s by default. On a shared CI host a heavy
 // editor render can take longer, so allow 5 s before reporting a missing element.
-configure({ asyncUtilTimeout: 5_000 });
+// The polite announcer repeats a visible result's text for screen readers (#720). Text queries
+// look for what is on the page, so they skip that copy; tests/polite-announcer.test.tsx covers it.
+configure({
+  asyncUtilTimeout: 5_000,
+  defaultIgnore: "script, style, [data-polite-announcer], [data-polite-announcer] *",
+});
 
 // Each test opens a fresh browser store. Remounts within a test still share it, including
 // drafts written when the previous editor unmounted.

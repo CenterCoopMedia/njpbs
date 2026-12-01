@@ -12,6 +12,7 @@ import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { HttpError, type TransitionContentRequest } from "../src/lib/functions";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
+import { spoken } from "./helpers/announcement";
 
 describe("LifecycleActionsPanel", () => {
   it("preserves other record kinds' workflow status and revision facts", () => {
@@ -376,11 +377,8 @@ describe("LifecycleActionsPanel", () => {
         document: { id: "post-1", status: "approved", version: 6 },
       });
     });
-    expect(
-      (await screen.findByText("Content approved")).closest(
-        '[role="status"]',
-      ),
-    ).toHaveTextContent("Content approved");
+    expect(await screen.findByText("Content approved")).toBeInTheDocument();
+    expect(spoken()).toContain("Content approved");
   });
 
   it("locks confirmation fields while a lifecycle action is pending", () => {
@@ -747,10 +745,8 @@ describe("LifecycleActionsPanel", () => {
 
     await waitFor(() => expect(publish).toHaveBeenCalledWith(6, expect.any(Function)));
     expect(changed).toHaveBeenCalledWith({ id: "contact", status: "published", version: 7 });
-    expect(screen.getByRole("status")).toHaveTextContent("Publication started");
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Contact is not confirmed on the public site yet; check again shortly.",
-    );
+    expect(spoken()).toContain("Publication started");
+    expect(spoken()).toContain("Contact is not confirmed on the public site yet; check again shortly.",);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -867,9 +863,7 @@ describe("LifecycleActionsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
 
     await waitFor(() => expect(publish).toHaveBeenCalledWith(6, expect.any(Function)));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Contact is confirmed on the public site; no public build was needed.",
-    );
+    expect(spoken()).toContain("Contact is confirmed on the public site; no public build was needed.",);
   });
 
   it("reports an exact runtime publication with an already queued build", async () => {
@@ -905,9 +899,7 @@ describe("LifecycleActionsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
 
     await waitFor(() => expect(publish).toHaveBeenCalledWith(6, expect.any(Function)));
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Contact is confirmed on the public site; an existing site build is still queued.",
-    );
+    expect(spoken()).toContain("Contact is confirmed on the public site; an existing site build is still queued.",);
   });
 
   it("schedules the exact approved version for a chosen New York time", async () => {
@@ -948,7 +940,7 @@ describe("LifecycleActionsPanel", () => {
       "2030-09-01T14:30:00.000Z",
       expect.any(Function),
     ));
-    expect(screen.getByRole("status")).toHaveTextContent("Publication scheduled");
+    expect(spoken()).toContain("Publication scheduled");
   });
 
   it("keeps immediate publication available when scheduling is not supported", () => {
@@ -1136,8 +1128,8 @@ describe("LifecycleActionsPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
 
-    expect((await screen.findByText("Removal requested")).closest('[role="status"]'))
-      .toHaveTextContent("Removal requested");
+    expect(await screen.findByText("Removal requested")).toBeInTheDocument();
+    expect(spoken()).toContain("Removal requested");
     expect(transition).toHaveBeenCalledWith({
       collection: "cmsPages",
       id: "watch",

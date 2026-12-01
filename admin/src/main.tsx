@@ -6,6 +6,7 @@ import { ContentQuickActionsProvider } from "./context/ContentQuickActionsContex
 import { installPointerFocusTracking } from "./lib/input-modality";
 import { initConsoleCapture } from "./lib/console-capture";
 import { publishPerfProbe } from "./lib/perf-receipts";
+import { politeAnnouncer } from "./lib/polite-announcer";
 import "./styles.css";
 
 // The receipt module marks bootstrap when it is evaluated, which is before any instrumented
@@ -21,6 +22,8 @@ if (!root) {
 }
 
 installPointerFocusTracking();
+// Results announce through this region, so it must exist before the first one arrives.
+politeAnnouncer();
 
 createRoot(root).render(
   <StrictMode>

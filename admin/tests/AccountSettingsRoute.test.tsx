@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountSettingsRoute } from "../src/routes/AccountSettingsRoute";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
+import { spoken } from "./helpers/announcement";
 
 const storeMocks = vi.hoisted(() => ({
   saveControlPresentation: vi.fn(),
@@ -96,11 +97,8 @@ describe("account settings route", () => {
         "icons",
       );
     });
-    expect(
-      (await screen.findByText("Display preference saved.")).closest(
-        '[role="status"]',
-      ),
-    ).toHaveTextContent("Display preference saved.");
+    expect(await screen.findByText("Display preference saved.")).toBeInTheDocument();
+    expect(spoken()).toContain("Display preference saved.");
     expect(screen.getByRole("button", { name: "Save display preference" })).toBeDisabled();
   });
 
@@ -191,11 +189,8 @@ describe("account settings route", () => {
     );
     resolveSave();
 
-    expect(
-      (await screen.findByText("Display preference saved.")).closest(
-        '[role="status"]',
-      ),
-    ).toHaveTextContent("Display preference saved.");
+    expect(await screen.findByText("Display preference saved.")).toBeInTheDocument();
+    expect(spoken()).toContain("Display preference saved.");
     expect(screen.getByRole("radio", { name: "Text labels" })).toBeChecked();
   });
 
