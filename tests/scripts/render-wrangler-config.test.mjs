@@ -13,7 +13,7 @@ const baseEnv = { PATH: dirname(process.execPath) + ":/usr/bin:/bin" };
 const inputs = {
   RATE_LIMIT_KV_NAMESPACE_ID: "b".repeat(32),
   CRAWL_RATE_LIMIT_NAMESPACE_ID: "123456",
-  REPORT_INTAKE_URL: "https://intake.fixture.test/api/report",
+  REPORT_INTAKE_URL: "https://intake.fixture.test/api/njpbs/report",
 };
 const generated = dir => readdirSync(dir).filter(name => name.startsWith(".wrangler-rendered-"));
 function render(template, env = {}, extra = []) {
@@ -32,10 +32,10 @@ it("refuses missing, empty, template and malformed inputs before creating output
     RATE_LIMIT_KV_NAMESPACE_ID: [undefined, "", "template-value", "REPLACE_ME", "${NAMESPACE}", "0".repeat(32),
       "1", "a".repeat(31), "A".repeat(32)],
     CRAWL_RATE_LIMIT_NAMESPACE_ID: [undefined, "", "REPLACE_ME", "0", "-1", "1.5", "0123", kv],
-    REPORT_INTAKE_URL: [undefined, "", "https://intake.example.org/api/report", "http://intake.fixture.test/api/report",
-      "https://user:pass@intake.fixture.test/api/report", "https://intake.fixture.test:8443/api/report",
-      "https://intake.fixture.test/api/report?canary=hidden", "https://intake.fixture.test/api/report#hidden",
-      "https://intake.fixture.test/elsewhere", "https://placeholder.fixture.test/api/report"],
+    REPORT_INTAKE_URL: [undefined, "", "https://intake.example.org/api/njpbs/report", "http://intake.fixture.test/api/njpbs/report",
+      "https://user:pass@intake.fixture.test/api/njpbs/report", "https://intake.fixture.test:8443/api/njpbs/report",
+      "https://intake.fixture.test/api/njpbs/report?canary=hidden", "https://intake.fixture.test/api/njpbs/report#hidden",
+      "https://intake.fixture.test/elsewhere", "https://intake.fixture.test/api/report", "https://placeholder.fixture.test/api/njpbs/report"],
   };
   for (const [name, values] of Object.entries(cases)) {
     writeFileSync(template, JSON.stringify({ vars: { input: "${" + name + "}" } }));
