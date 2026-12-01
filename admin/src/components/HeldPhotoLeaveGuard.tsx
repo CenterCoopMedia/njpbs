@@ -18,7 +18,11 @@ function HeldPhotoRouteGuard({ held, busy, confirmed }: {
 }) {
   // A query change can open another profile (authorId), so it counts as leaving too.
   // The exit the person just confirmed may change the URL without asking again.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => (held || busy) && !confirmed.current &&
+  // A profile action in flight holds only Back and Forward, which could open
+  // another profile; the page's own moves, such as clearing a deleted draft's
+  // authorId, go through.
+  const blocker = useBlocker(({ currentLocation, nextLocation, historyAction }) =>
+    (held || (busy && historyAction === "POP")) && !confirmed.current &&
     (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   const blocked = blocker.state === "blocked";
   // Once the photo question is asked, it stays open until the person answers,
