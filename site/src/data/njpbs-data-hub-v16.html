@@ -2380,7 +2380,7 @@
    });
    s+=v7Line(bx,top-12,bx,bottom+4,C.highlight,2.5,'stroke-dasharray="6 4"');
    s+=v7Text(bx,top-20,`K–12 statewide rate: ${m.value.toFixed(1)}%`,15,700,'middle',C.ink);
-   const id=`absence-grade-${instance}`,desc=`2024–25 share of New Jersey public-school students chronically absent, by grade: ${rows.map(r=>`${r.label} ${r.rate.toFixed(1)} percent`).join(', ')}. Dashed reference line: ${m.value.toFixed(1)} percent for all students in grades K–12. Zero-based scale.`;
+   const id=`absence-grade-${instance}`,desc=absGradeDesc(m,rows);
    return `<svg class="absence-grade-svg" xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}-title ${id}-desc"><title id="${id}-title">Chronic absenteeism by grade, 2024–25, with the K–12 statewide rate</title><desc id="${id}-desc">${escape(desc)}</desc>${s}</svg>`;
   }
   function absGradeHTML(m,instance='page'){
@@ -2388,6 +2388,7 @@
    const g=m.gradeSource,hi=rows.reduce((a,b)=>b.rate>a.rate?b:a),lo=rows.reduce((a,b)=>b.rate<a.rate?b:a);
    return `<div class="absence-grade"><h4>Chronic absenteeism by grade, 2024–25</h4><p class="v10-table-note">Each bar is the statewide share of students in that grade who were chronically absent. The dashed line is the ${m.value.toFixed(1)}% rate for all students in grades K–12, not a grade. Rates were highest in ${hi.label.toLowerCase()} (${hi.rate.toFixed(1)}%) and lowest in ${lo.label.toLowerCase()} (${lo.rate.toFixed(1)}%). Pre-kindergarten is not included.</p><div class="absence-grade-plot">${absChartSVG(m,instance)}</div><details class="absence-grade-details"><summary>Show grade rates as a table</summary><div class="v10-table-wrap"><table class="v10-reference-table absence-grade-table"><caption>Students chronically absent by grade, New Jersey, 2024–25</caption><thead><tr><th scope="col">Grade</th><th scope="col">Chronically absent</th></tr></thead><tbody>${rows.map(r=>`<tr><th scope="row">${escape(r.label)}</th><td>${r.rate.toFixed(1)}%</td></tr>`).join('')}</tbody><tfoot><tr><th scope="row">All students, grades K–12</th><td>${m.value.toFixed(1)}%</td></tr></tfoot></table></div></details><p class="v10-table-note">Source: ${sourceAnchor(g.url,'NJDOE 2024–25 School Performance Reports, district and state detail file (XLSX)')}, sheets ${escape(g.gradeSheet)} and ${escape(g.statewideSheet)} · ${sourceAnchor(g.layoutUrl,'file layout')} · ${sourceAnchor(g.downloadUrl,'NJDOE download page')}. The state file reports rates only, without student counts.</p></div>`;
   }
+  function absGradeDesc(m,rows){return `2024–25 share of New Jersey public-school students chronically absent, by grade: ${rows.map(r=>`${r.label} ${r.rate.toFixed(1)} percent`).join(', ')}. Dashed reference line: ${m.value.toFixed(1)} percent for all students in grades K–12. Zero-based scale.`;}
   function absExportSVG(m){
    const plot=absChartSVG(m,'export');
    if(!plot)return v10NumSVG(m,'chart');
@@ -2398,7 +2399,7 @@
    let y=plotY+plotH+40;const lines=notes.map(t=>{const out=v7Text(72,y,t,19,450,'start',C.ink);y+=28;return out;}).join('');
    const rule=v7Line(72,y-8,1128,y-8,C.grid,1);y+=20;const footer=foot.map(t=>{const out=v7Text(72,y,t,16,450,'start',C.secondary);y+=24;return out;}).join('');
    const H=y+40;
-   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="abs-exp-title abs-exp-desc"><title id="abs-exp-title">${escape(m.title)} by grade, 2024–25 · K–12 rate ${m.value.toFixed(1)}%</title><desc id="abs-exp-desc">${escape(m.methodNote)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/>${v7Text(72,82,'NJ students chronically absent, by grade',44,780,'start',C.ink)}${v7Text(72,155,m.value.toFixed(1)+'%',64,830,'start',C.ink)}${v7Text(72,196,'All students, grades K–12 · 2024–25 school year',24,500,'start',C.secondary)}${nested}${lines}${rule}${footer}${v7Text(72,H-18,`Published on NJ PBS · source checked ${dateLabel(m.gradeSource.checked||m.checked)}`,16,450,'start',C.secondary)}</svg>`;
+   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="abs-exp-title abs-exp-desc"><title id="abs-exp-title">${escape(m.title)} by grade, 2024–25 · K–12 rate ${m.value.toFixed(1)}%</title><desc id="abs-exp-desc">${escape(absGradeDesc(m,absRows(m))+' '+m.methodNote)}</desc><rect width="${W}" height="${H}" fill="${C.bg}"/>${v7Text(72,82,'NJ students chronically absent, by grade',44,780,'start',C.ink)}${v7Text(72,155,m.value.toFixed(1)+'%',64,830,'start',C.ink)}${v7Text(72,196,'All students, grades K–12 · 2024–25 school year',24,500,'start',C.secondary)}${nested}${lines}${rule}${footer}${v7Text(72,H-18,`Published on NJ PBS · source checked ${dateLabel(m.gradeSource.checked||m.checked)}`,16,450,'start',C.secondary)}</svg>`;
   }
 
   const V10_TEXT_IDS = new Set(['medianrent','voterregistration','propertytax','statebudget','industryjobs','familycare','uninsured','inflationmetro','schoolabsence','graduation','snap']);

@@ -870,6 +870,10 @@ describe("Data Hub reader and downloads", () => {
     expect(svg).toContain("K–12 statewide rate: 14.4%");
     expect(svg).toContain("Grade 12: 21.0%");
     expect(svg).toContain("Database_DistrictStateDetail.xlsx");
+    const outerDesc = svg.match(/<desc id="abs-exp-desc">([^<]*)<\/desc>/)?.[1] ?? "";
+    expect(outerDesc).toContain("Kindergarten 17.8 percent");
+    expect(outerDesc).toContain("Grade 12 21.0 percent");
+    expect(outerDesc).toContain("14.4 percent for all students in grades K–12");
     const page = await exportText("schoolabsence", "html");
     expect(page).toContain("Show grade rates as a table");
     expect(page).toContain(fileURL);
