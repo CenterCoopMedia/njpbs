@@ -238,8 +238,11 @@ it("names the settle command for an unsettled development refresh before pausing
   await db.doc(`cmsPublishQueue/${queueId}`).set(queue);
   await db.doc(`system/publicDeployment/buildBatches/cms-${queueId}`).set({ status: "reserved", generation: 2, commitSha: oldRuntime.commitSha });
   await db.doc("system/publicDeployment").update({ lastReservedGeneration: 2 });
-  await expect(apply()).rejects.toThrow(`Development refresh queue ${queueId} is not settled. If its run has ended, settle it with scripts/settle-dev-killed-refresh.mjs`);
+  await expect(apply()).rejects.toThrow(`Development refresh queue ${queueId} is not settled and its batch was never leased. If its run has ended, settle it with scripts/settle-dev-killed-refresh.mjs`);
   expect((await db.doc(`cmsPublishQueue/${queueId}`).get()).data()).toEqual(queue);
+  expect(await read()).toMatchObject({ pauseCommitted: false, drainCommitted: false });
+  await db.doc(`system/publicDeployment/buildBatches/cms-${queueId}/candidates/worker`).set({ versionId: "candidate" });
+  await expect(apply()).rejects.toThrow(`Development refresh queue ${queueId} is not settled and its batch has a candidate or lease. Reconcile it with .github/workflows/cms-dev-publish.yml, action reconcile, queue_id ${queueId}.`);
   expect(await read()).toMatchObject({ pauseCommitted: false, drainCommitted: false });
 });
 it("lets the original accepted owner finish after pause, then completes the same attempt", async () => {

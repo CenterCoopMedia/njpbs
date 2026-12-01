@@ -27,11 +27,17 @@ const same = (a, b) => p.publicReleaseDigest(a) === p.publicReleaseDigest(b);
 const claimed = value => typeof value?.claim === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(value.claim);
 const refuse = () => { throw new p.PublicReleaseProtocolError(); };
 // A development refresh run that ended before its fail step leaves its row and batch reserved (#595).
-function refuseUnsettledRefresh(queueId) {
+// A reserved batch without a candidate is the settle command's state; a candidate or lease has the reconcile owner.
+async function refuseUnsettledRefresh(firestore, transaction, queueId) {
   if (!/^[a-f0-9]{20}$/.test(queueId)) refuse();
+  const batch = firestore.doc(`system/publicDeployment/buildBatches/cms-${queueId}`);
+  const [reserved, candidate] = await Promise.all([transaction.get(batch), transaction.get(batch.collection("candidates").doc("worker"))]);
   const error = new p.PublicReleaseProtocolError();
-  error.message = `Development refresh queue ${queueId} is not settled. If its run has ended, settle it with ` +
-    `scripts/settle-dev-killed-refresh.mjs (its header maps queue ${queueId} to the run ID); otherwise wait for the run.`;
+  error.message = reserved.data()?.status === "reserved" && !candidate.exists
+    ? `Development refresh queue ${queueId} is not settled and its batch was never leased. If its run has ended, settle it with ` +
+      `scripts/settle-dev-killed-refresh.mjs (its header maps queue ${queueId} to the run ID). Wait for a run that is still active.`
+    : `Development refresh queue ${queueId} is not settled and its batch has a candidate or lease. Reconcile it with ` +
+      `.github/workflows/cms-dev-publish.yml, action reconcile, queue_id ${queueId}. Wait for a run that is still active.`;
   throw error;
 }
 function parsePublicReleasePauseAttempt(value) {
@@ -114,7 +120,7 @@ async function pause(firestore, attempt) {
     // Its reserved batch also fails the pointer check, so name it first.
     const refresh = await transaction.get(firestore.collection("cmsPublishQueue")
       .where("triggeredBy", "==", "dev-code-refresh").where("status", "==", "pending").limit(1));
-    if (!refresh.empty) refuseUnsettledRefresh(refresh.docs[0].id);
+    if (!refresh.empty) await refuseUnsettledRefresh(firestore, transaction, refresh.docs[0].id);
     requireOld(s, attempt);
     if (s.failed.exists || s.drained.exists || s.writerRow.exists || s.bootstrap.exists || !same(s.pins.data(), attempt.oldRuntime) ||
         s.fence.exists && admission.parseBootstrapAdmissionFence(s.fence.data()).status !== "open") refuse();
@@ -315,7 +321,7 @@ async function drain(firestore, transaction, attempt, beforePause = false, initi
         if (!owner || owner.mode === "static" || owner.operationId !== row.id) refuse();
       }
       if (beforePause && originalQueue && value.status !== "success") continue;
-      if (key === "queues" && value.triggeredBy === "dev-code-refresh" && !terminal.includes(value.status)) refuseUnsettledRefresh(row.id);
+      if (key === "queues" && value.triggeredBy === "dev-code-refresh" && !terminal.includes(value.status)) await refuseUnsettledRefresh(firestore, transaction, row.id);
       if (!terminal.includes(value.status) || !unclaimed(value) || value.status === "failed" && value.nextAttemptAt != null) refuse();
       if (key === "batches" && value.status === "retired") {
         const validators = require("./public-deployment");
