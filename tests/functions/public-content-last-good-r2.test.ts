@@ -25,7 +25,7 @@ beforeAll(async () => {
       await retained.store(request, response);
       return await retained.read(request, 7) ?? new Response('Missing retained copy', { status: 404 });
     } };` }, bundle: true, format: "esm", platform: "browser", write: false });
-  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "last-good" }, "last-good-r2"), { config: { name: "last-good-r2", type: "worker",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "last-good" }, { type: "worker", workerName: "last-good-r2" }), { config: { name: "last-good-r2", type: "worker",
     compatibilityDate: "2026-07-10", manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: compiled.outputFiles[0].text },
     } }, env: { CONTENT: { type: "r2", name: "last-good" } } } }] });
@@ -69,7 +69,7 @@ it("retains Page and Post responses through waitUntil, including Astro trailers,
           : { kind: 'post', receipt, published: fixture };
       } }).fetch(request);
     } };` }, bundle: true, format: "esm", platform: "browser", write: false });
-  const serving = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "last-good-serving" }, "last-good-serving"), { config: { name: "last-good-serving", type: "worker",
+  const serving = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "last-good-serving" }, { type: "worker", workerName: "last-good-serving" }), { config: { name: "last-good-serving", type: "worker",
     compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: compiled.outputFiles[0].text },
     } }, env: { CONTENT: { type: "r2", name: "last-good-serving" } } } }] });

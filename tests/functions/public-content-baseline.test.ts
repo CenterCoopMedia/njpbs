@@ -36,7 +36,7 @@ beforeAll(async () => {
       target: publicationTarget('production'), rendererSha: '${rendererSha}', store: env.BASELINE,
       fetchAsset: request => env.ASSETS.fetch(request) })(request); } };` },
     bundle: true, format: "esm", platform: "browser", write: false });
-  runtime = new Miniflare({ workers: [asyncR2Worker({ BASELINE: "baseline" }, "content-baseline"), { config: { name: "content-baseline", type: "worker", compatibilityDate: "2026-07-10",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ BASELINE: "baseline" }, { type: "worker", workerName: "content-baseline" }), { config: { name: "content-baseline", type: "worker", compatibilityDate: "2026-07-10",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm",
       contents: compiled.outputFiles[0].text } } },
     env: { BASELINE: { type: "r2", name: "baseline" }, ASSETS: { type: "fetcher", handler: request =>

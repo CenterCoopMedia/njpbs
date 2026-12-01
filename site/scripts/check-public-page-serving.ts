@@ -87,7 +87,7 @@ const authority = `import { WorkerEntrypoint } from 'cloudflare:workers';
   export default {fetch(request) { const path=new URL(request.url).pathname;
     if(path==='/counts') return Response.json({pageCalls,postCalls});
     mode=path.slice(1);calls=0;pageCalls=0;postCalls=0;return new Response(null,{status:204});}};`;
-const runtime = new Miniflare({ workers: [asyncR2Worker({ DURABLE_POST_WITHDRAWALS: "withdrawals" }, "page-serving"),
+const runtime = new Miniflare({ workers: [asyncR2Worker({ DURABLE_POST_WITHDRAWALS: "withdrawals" }, { type: "worker", worker: "page-serving" }),
   { config: { name: "page-serving", type: "worker", compatibilityDate: "2026-07-09",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
     env: { PUBLICATION_ENVIRONMENT: { type: "text", value: "development" },
@@ -209,7 +209,7 @@ try {
   }
   await service.fetch('https://fixture.invalid/republish');
   assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status,200);
-  assert.equal(JSON.parse(await(await withdrawalBucket.get(withdrawalKey)).text()).withdrawals[0].revision,6);
+  assert.equal(JSON.parse(await(await withdrawalBucket.get(withdrawalKey))!.text()).withdrawals[0].revision,6);
   await service.fetch('https://fixture.invalid/outage');
   assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status,410);
   console.log(JSON.stringify({ event: 'public-page-serving-contract', rendererSha, pages: pageIds, network: 'denied' }));

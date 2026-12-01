@@ -60,7 +60,7 @@ beforeAll(async () => {
       return await posts.fetch(request) ?? new Response('Ordinary page');
     } }
   ` }, bundle: true, write: false, platform: "browser", format: "esm" });
-  runtime = new Miniflare({ workers: [asyncR2Worker({ WITHDRAWALS: "withdrawals" }, "durable-reader"), { config: { name: "durable-reader", type: "worker",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ WITHDRAWALS: "withdrawals" }, { type: "worker", workerName: "durable-reader" }), { config: { name: "durable-reader", type: "worker",
     compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
     env: { WITHDRAWALS: { type: "r2", name: "withdrawals" } } } }] });

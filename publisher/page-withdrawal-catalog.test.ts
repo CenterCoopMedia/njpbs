@@ -55,7 +55,7 @@ beforeAll(async () => {
     }};`;
   const bundle = await build({ stdin: { contents, resolveDir: process.cwd(), loader: "ts" },
     bundle: true, write: false, platform: "browser", format: "esm" });
-  runtime = new Miniflare({ workers: [asyncR2Worker({ WITHDRAWALS: "withdrawals" }, "page-withdrawal-reader"), { config: { name: "page-withdrawal-reader", type: "worker", compatibilityDate: "2026-07-09",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ WITHDRAWALS: "withdrawals" }, { type: "worker", worker: "page-withdrawal-reader" }), { config: { name: "page-withdrawal-reader", type: "worker", compatibilityDate: "2026-07-09",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
     env: { WITHDRAWALS: { type: "r2", name: "withdrawals" } } },
     dev: { outboundService: { type: "fetcher", handler: () => new Response(null, { status: 502 }) } } }] });

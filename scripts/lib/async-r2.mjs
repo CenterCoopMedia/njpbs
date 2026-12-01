@@ -47,11 +47,14 @@ export default { async fetch(request, bindings) {
 
 /** The first entry of a Miniflare's workers. `buckets` maps each binding name
  * to its R2 bucket name, the same names the test's other workers bind. `forward`
- * names the test's own worker, which receives every other dispatchFetch. */
-/** @param {Record<string, string>} buckets @param {string} [forward] */
+ * is a service binding to the test's own worker, which receives every other
+ * dispatchFetch. The caller writes it in its own Miniflare's form: the root
+ * install takes `workerName`, the publisher and public-post-runtime installs
+ * take `worker`, and each rejects the other. */
+/** @param {Record<string, string>} buckets @param {Record<string, unknown>} [forward] */
 export function asyncR2Worker(buckets, forward) {
   const bindings = Object.fromEntries(Object.entries(buckets).map(([binding, name]) => [binding, { type: "r2", name }]));
-  if (forward) bindings.ASYNC_R2_NEXT = { type: "worker", workerName: forward };
+  if (forward) bindings.ASYNC_R2_NEXT = forward;
   return { config: { name: ASYNC_R2_WORKER, type: "worker", compatibilityDate: "2026-07-09",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: source } } }, env: bindings } };
 }

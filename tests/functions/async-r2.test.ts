@@ -53,7 +53,7 @@ it("streams fresh real R2 bytes and plain metadata, retaining conditional writes
 }, 30_000);
 
 it("shares the bucket with the test's own worker, which still receives every other request", async () => {
-  const runtime = new Miniflare({ workers: [asyncR2Worker({ STORE: "shared-files" }, "reader"), { config: { name: "reader", type: "worker", compatibilityDate: "2026-07-09",
+  const runtime = new Miniflare({ workers: [asyncR2Worker({ STORE: "shared-files" }, { type: "worker", workerName: "reader" }), { config: { name: "reader", type: "worker", compatibilityDate: "2026-07-09",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm",
       contents: "export default { async fetch(request, env) { const object = await env.FILES.get(new URL(request.url).pathname.slice(1)); return new Response(object ? object.body : 'missing'); } }" } } },
     env: { FILES: { type: "r2", name: "shared-files" } } } }] });
