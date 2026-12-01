@@ -36,9 +36,10 @@ import { routedBatchNotice, UNSUPPORTED_UPLOAD_MESSAGE, videoUploadCompletionMes
 import type { VideoUploadResult } from "../lib/source-media-upload";
 import { clearRejectedUploads, currentLibraryEpoch, finishLibraryUpload, finishVideoUpload, registerLibraryUpload, routeChosenFiles, subscribeUploadRouter, uploadRouterSnapshot } from "../lib/upload-router";
 import {
-  closedUploadsFinished,
+  closedUploadsWaiting,
   closeRoutedLibrary as closeRoutedLibraryUpload,
   hasUnsavedUploadWork,
+  markClosedUploadsHandled,
   routedLibraryDraftStore,
   routedLibraryFiles,
   setRoutedLibraryFiles,
@@ -874,18 +875,19 @@ export function MediaLibrarySurface({
   const cardsLocked = dirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || batchOpen || activeImageViewer !== null;
   const quickLookLocked = inspectorDirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || activeImageViewer !== null;
   const selectionBusy = bulkSession !== null || batchOpen;
-  // An upload that finishes after its form closed has no host to reload this list. The reload
-  // returns to page one, so it waits until no asset is open and the cards are free. The list
-  // shows its loading state meanwhile, so no asset can open over a page the reload replaces.
-  const closedUploads = useSyncExternalStore(subscribeUploadBatches, closedUploadsFinished);
-  const seenClosedUploads = useRef(closedUploads);
+  // An upload that finishes after its form closed has no host to reload this list. The cache
+  // is cleared and the list reloads to page one only here, while no asset is open and the cards
+  // are free, so no list request can drop an open asset. The list shows its loading state until
+  // the request returns, so no asset can open over a page the reload replaces.
+  const closedUploadReloadWaiting = useSyncExternalStore(subscribeUploadBatches, closedUploadsWaiting);
   const closedUploadReloadHeld = cardsLocked || replaceBusy || Boolean(location.selectedId);
   useEffect(() => {
-    if (closedUploads === seenClosedUploads.current || closedUploadReloadHeld) return;
-    seenClosedUploads.current = closedUploads;
+    if (!closedUploadReloadWaiting || closedUploadReloadHeld) return;
+    markClosedUploadsHandled();
+    invalidateMediaLists();
     setState({ status: "loading" });
     restartList();
-  }, [closedUploads, closedUploadReloadHeld, restartList]);
+  }, [closedUploadReloadWaiting, closedUploadReloadHeld, restartList]);
   const allowBulkTransition = metadataDirty && !bulkSession && !metadataSaving && !uploadDirty && !showUpload ? "edit-tags" as const : undefined;
   function changeImageSelection(next: MediaSelection<MediaAssetSummary>) {
     if (cardsLocked) return;

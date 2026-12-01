@@ -50,7 +50,7 @@ let routedLibrary: RoutedLibrary | null = null;
 let ownerCounter = 0;
 let routedClaims = 0;
 let routedFormOpen = false;
-let closedUploads = 0;
+let closedUploadPending = false;
 
 function emit() {
   for (const listener of listeners) listener();
@@ -114,7 +114,7 @@ export function publishUploadQueue(owner: string, queue: readonly UploadBatchQue
 }
 
 export function updateUploadRow(owner: string, id: string, patch: Partial<Omit<UploadBatchRow, "owner" | "id">>) {
-  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) closedUploads += 1;
+  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) closedUploadPending = true;
   let changed = false;
   rows = rows.map((row) => {
     if (row.owner !== owner || row.id !== id) return row;
@@ -159,9 +159,18 @@ export function uploadOwnerMounted(owner: string): boolean {
   return owners.get(owner)?.mounted === true;
 }
 
-/** Counts uploads that finished after their form closed, so a mounted list knows to reload. */
-export function closedUploadsFinished(): number {
-  return closedUploads;
+/**
+ * An upload finished after its form closed, and no Images list has reloaded for it yet. The
+ * list reloads only when no asset is open, because a reload can drop the open asset's page.
+ */
+export function closedUploadsWaiting(): boolean {
+  return closedUploadPending;
+}
+
+export function markClosedUploadsHandled() {
+  if (!closedUploadPending) return;
+  closedUploadPending = false;
+  emit();
 }
 
 export function hasActiveUploads(): boolean {
@@ -255,5 +264,6 @@ export function resetUploadBatches() {
   rows = [];
   routedLibrary = null;
   routedFormOpen = false;
+  closedUploadPending = false;
   emit();
 }

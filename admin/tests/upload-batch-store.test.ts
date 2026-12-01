@@ -3,9 +3,10 @@ import {
   attachUploadOwner,
   clearUploadRow,
   closeRoutedLibrary,
-  closedUploadsFinished,
+  closedUploadsWaiting,
   hasActiveUploads,
   hasUnsavedUploadWork,
+  markClosedUploadsHandled,
   newUploadOwner,
   publishUploadQueue,
   resetUploadBatches,
@@ -125,15 +126,17 @@ describe("upload batch store", () => {
     expect(hasUnsavedUploadWork()).toBe(false);
   });
 
-  it("counts uploads that finish after their form closed", () => {
+  it("records an upload that finishes after its form closed until a list handles it", () => {
     const owner = newUploadOwner();
     const detach = attachUploadOwner(owner);
     publishUploadQueue(owner, queue("uploading", "uploading"));
     updateUploadRow(owner, "item-0", { status: "succeeded" });
-    expect(closedUploadsFinished()).toBe(0);
+    expect(closedUploadsWaiting()).toBe(false);
     detach();
     updateUploadRow(owner, "item-1", { status: "succeeded" });
-    expect(closedUploadsFinished()).toBe(1);
+    expect(closedUploadsWaiting()).toBe(true);
+    markClosedUploadsHandled();
+    expect(closedUploadsWaiting()).toBe(false);
   });
 
   it("ends a routed session when its form closes clean, unless the form opens again at once", async () => {

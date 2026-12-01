@@ -27,7 +27,6 @@ import {
   validateMediaUploadFile,
 } from "../lib/media-upload";
 import { splitUploadFiles, UNIVERSAL_UPLOAD_ACCEPT, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../lib/upload-destination";
-import { invalidateMediaLists } from "../lib/media-session-cache";
 import { routeChosenFiles } from "../lib/upload-router";
 import {
   attachUploadOwner,
@@ -810,8 +809,6 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(next);
-      // The store update tells a mounted Images list to reload, so the cache goes first.
-      if (!mounted.current) invalidateMediaLists();
       updateUploadRow(owner, item.id, {
         status: "succeeded",
         message: response.reusedDuplicate ? reusedUploadMessage(item.file.name, response.asset.name) : undefined,
