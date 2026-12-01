@@ -1,6 +1,5 @@
 "use strict";
 
-const { isDeepStrictEqual } = require("node:util");
 const { FieldPath } = require("firebase-admin/firestore");
 const { hasCapability } = require("./rbac");
 const { isAudioReadAdmitted, mayUseMedia } = require("./media-access");
@@ -14,7 +13,7 @@ const {
 const { hasMetadataBounds } = require("./media-browse-metadata");
 const {
   MEDIA_DISCOVERY_SCHEMA, MEDIA_DISCOVERY_STATE, BROWSE_TERM, OVERFLOW_TERM,
-  discoveryTerm, deriveMediaDiscovery,
+  discoveryTerm, isCurrentMediaDiscovery,
 } = require("./media-discovery");
 const {
   CURSOR_COLLECTION, CURSOR_LIFETIME_MS, MediaDiscoveryError, discoveryDigest, readCursor, writeCursor,
@@ -182,7 +181,7 @@ async function readIndexedMedia(firestore, user, query, categoryLabels, summaryF
     const data = document.data();
     after = position(document, query.sort);
     const summary = mediaAssetSummary(document.id, data);
-    if (!summary || !isDeepStrictEqual(data.mediaDiscovery, deriveMediaDiscovery(document.id, data))) {
+    if (!summary || !isCurrentMediaDiscovery(document.id, data)) {
       throw new MediaDiscoveryError(503, "Media search index needs repair.");
     }
     if (!mayUseMedia(

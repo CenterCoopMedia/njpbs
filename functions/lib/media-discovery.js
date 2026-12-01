@@ -2,11 +2,21 @@
 
 const { bumpPublicContextRevision } = require("./public-context-revision");
 const { FieldValue } = require("firebase-admin/firestore");
+const { isDeepStrictEqual } = require("node:util");
 const { mediaAssetSummary, mediaSearchText } = require("./media-library");
 
 const MEDIA_DISCOVERY_SCHEMA = 1;
 const MEDIA_DISCOVERY_STATE = "system/mediaDiscovery";
 const MAX_DISCOVERY_TERMS = 512;
+// Every term writes one entry in each composite index that contains mediaDiscovery.terms
+// (firestore.indexes.json; a test keeps this count in step). Firestore rejects a write whose
+// composite entries are too large: by this estimate a 3.69 MB upload failed in production
+// while a 2.97 MB one succeeded. Terms past the budget fall back to the overflow term, which
+// every search reads and filters on the full text. The budget sits just under the largest
+// proven write: a record within it derives exactly the earlier 512-term list, so a reader
+// from before this budget only meets a shortened list on a record near the failure limit.
+const DISCOVERY_TERM_INDEXES = 32;
+const DISCOVERY_INDEX_BYTE_BUDGET = 2_900_000;
 const OVERFLOW_TERM = "overflow";
 const BROWSE_TERM = "browse";
 const LEGACY_ACTIVE_MEDIA_ADMISSION_LIMIT = 500;
@@ -19,15 +29,31 @@ function discoveryTerm(text) {
     text.charCodeAt(i).toString(16).padStart(4, "0")).join("");
 }
 
-function discoveryTerms(text) {
+function discoveryTerms(text, limit = MAX_DISCOVERY_TERMS) {
   const terms = new Set();
   for (let i = 0; i <= text.length - 3; i++) {
     terms.add(discoveryTerm(text.slice(i, i + 3)));
-    if (terms.size > MAX_DISCOVERY_TERMS) {
-      return [...terms].slice(0, MAX_DISCOVERY_TERMS).concat(OVERFLOW_TERM);
+    if (terms.size > limit) {
+      return [...terms].slice(0, limit).concat(OVERFLOW_TERM);
     }
   }
   return [...terms];
+}
+
+// Firestore storage sizes: a string is its UTF-8 bytes plus one, a number eight bytes,
+// a document name its path strings plus 16, and each index entry carries 32 more. This
+// takes the widest term index shape for every index.
+function indexStringBytes(value) {
+  return Buffer.byteLength(value, "utf8") + 1;
+}
+
+function discoveryTermLimit(id, summary, nameKey) {
+  const documentName = indexStringBytes("media_assets") + indexStringBytes(id) + 16;
+  const entry = documentName * 2 + 32 + 8 + 1 + 8 + indexStringBytes(discoveryTerm("abc")) +
+    indexStringBytes(nameKey) + indexStringBytes(summary.kind) + indexStringBytes(summary.category);
+  const terms = Math.floor(DISCOVERY_INDEX_BYTE_BUDGET / (entry * DISCOVERY_TERM_INDEXES));
+  // Leave room for the browse and overflow terms.
+  return Math.max(1, Math.min(MAX_DISCOVERY_TERMS, terms - 2));
 }
 
 function dateKey(value) {
@@ -35,7 +61,7 @@ function dateKey(value) {
   return value === null ? Number.MAX_SAFE_INTEGER : Date.parse(value);
 }
 
-function deriveMediaDiscovery(id, record) {
+function deriveMediaDiscovery(id, record, { legacyTermLimit = false } = {}) {
   if (record.lifecycle !== "active") {
     return { schema: MEDIA_DISCOVERY_SCHEMA, eligible: false, terms: [] };
   }
@@ -53,8 +79,17 @@ function deriveMediaDiscovery(id, record) {
     createdAtKey: dateKey(summary.createdAt),
     updatedAtKey: dateKey(summary.updatedAt),
     sizeBytesKey: summary.sizeBytes,
-    terms: [BROWSE_TERM, ...discoveryTerms(mediaSearchText(summary).toWellFormed())],
+    terms: [BROWSE_TERM, ...discoveryTerms(mediaSearchText(summary).toWellFormed(),
+      legacyTermLimit ? MAX_DISCOVERY_TERMS : discoveryTermLimit(id, summary, nameKey))],
   };
+}
+
+// Records written before the byte budget keep their 512-term entries until their next
+// write, so readers accept either derivation. Both share the same leading terms.
+function isCurrentMediaDiscovery(id, record) {
+  const stored = record.mediaDiscovery;
+  return isDeepStrictEqual(stored, deriveMediaDiscovery(id, record)) ||
+    isDeepStrictEqual(stored, deriveMediaDiscovery(id, record, { legacyTermLimit: true }));
 }
 
 function withMediaDiscovery(id, record) {
@@ -144,6 +179,7 @@ module.exports = {
   MEDIA_DISCOVERY_SCHEMA,
   MEDIA_DISCOVERY_STATE,
   MAX_DISCOVERY_TERMS,
+  DISCOVERY_TERM_INDEXES,
   OVERFLOW_TERM,
   BROWSE_TERM,
   LEGACY_ACTIVE_MEDIA_ADMISSION_LIMIT,
@@ -151,6 +187,7 @@ module.exports = {
   discoveryTerm,
   discoveryTerms,
   deriveMediaDiscovery,
+  isCurrentMediaDiscovery,
   withMediaDiscovery,
   bumpMediaDiscoveryRevision,
   prepareMediaAdmissionRelease,

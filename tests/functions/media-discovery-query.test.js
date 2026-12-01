@@ -14,6 +14,8 @@ const {
   OVERFLOW_TERM,
   discoveryTerm,
   discoveryTerms,
+  deriveMediaDiscovery,
+  DISCOVERY_TERM_INDEXES,
 } = discovery;
 const {
   readIndexedMedia,
@@ -427,6 +429,33 @@ describe("private indexed discovery", () => {
     const direct = await listApi.readMediaAssetSummariesByIds(db, ["one", "missing"]);
     expect(direct.records.map(row => row.id)).toEqual(["one"]);
     expect(direct.records[0]).not.toHaveProperty("mediaDiscovery");
+  });
+
+  it("bounds terms by composite index bytes and still reads 512-term records", async () => {
+    const termIndexes = JSON.parse(readFileSync(new URL("../../firestore.indexes.json", import.meta.url), "utf8"))
+      .indexes.filter(index => index.collectionGroup === "media_assets" &&
+        index.fields.some(field => field.fieldPath === "mediaDiscovery.terms"));
+    expect(termIndexes).toHaveLength(DISCOVERY_TERM_INDEXES);
+    const words = Array.from({ length: 250 }, (_, i) => (i * 7919 + 104729).toString(36));
+    // Production ids are UUIDs; the id is part of every index entry.
+    const id = "0f8e4c3a-2b1d-4e5f-9a6b-7c8d9e0f1a2b";
+    const rich = asset(1, { description: words.join(" ") });
+    const current = deriveMediaDiscovery(id, rich);
+    const legacy = deriveMediaDiscovery(id, rich, { legacyTermLimit: true });
+    expect(current.terms.at(-1)).toBe(OVERFLOW_TERM);
+    expect(current.terms.length).toBeLessThan(legacy.terms.length);
+    expect(legacy.terms.slice(0, current.terms.length - 1)).toEqual(current.terms.slice(0, -1));
+    const search = body({ q: words.at(-1) });
+    await put("plain", 2);
+    // A record written under the 512-term cap stays readable until its next write.
+    await db.collection("media_assets").doc(id).set({ ...rich, mediaDiscovery: legacy });
+    expect((await page(search)).records.map(row => row.id)).toEqual([id]);
+    await db.collection("media_assets").doc(id).set(withMediaDiscovery(id, rich));
+    expect((await page(search)).records.map(row => row.id)).toEqual([id]);
+    await db.collection("media_assets").doc(id).set({
+      ...rich, mediaDiscovery: { ...legacy, terms: legacy.terms.filter((_, i) => i !== 1) },
+    });
+    await expect(page(search)).rejects.toThrow("Media search index needs repair.");
   });
 
   it("uses explicit UTF-8 ordering, normalized legacy dates and bounded fragments", async () => {
