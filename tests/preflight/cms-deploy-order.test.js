@@ -24,6 +24,11 @@ describe("CMS deploy step order", () => {
     expect(blockedBy("functions-retirement", ["admin-deploy"], false)).toEqual(["admin-deploy"]);
     expect(missingInRun("cms-api", [])).toEqual([]);
   });
+  // Media discovery reads answer 503 until the checkpoint is ready; the Admin must not go live before it.
+  it("repairs media discovery after the Firebase deploy and before the production Admin", () => {
+    expect(blockedBy("media-discovery", ["firebase"], false)).toEqual(["firebase"]);
+    expect(blockedBy("admin-deploy", ["media-discovery"], false)).toEqual(["media-discovery"]);
+  });
   it("always runs the smoke", () => {
     expect(blockedBy("smoke", ["firebase", "renderer"], false)).toEqual([]);
   });
