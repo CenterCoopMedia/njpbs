@@ -461,6 +461,9 @@ function readGraph(root) {
       // A glob or template expression can read any path that starts with its static text.
       const dynamic = reference.search(/[*{[$]/);
       if (dynamic !== -1) reference = reference.slice(0, dynamic);
+      // A static path ending in "/" is a prefix comparison such as
+      // startsWith("admin/"); directory reads name the directory without it.
+      else if (reference.endsWith("/")) continue;
       // Relative paths resolve from the file, from its package root for
       // working-directory reads, and from the repository root for generated
       // entry points. Other paths resolve from the repository root.

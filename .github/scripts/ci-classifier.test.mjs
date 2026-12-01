@@ -1134,13 +1134,15 @@ describe("Admin reads of Site files", () => {
       "tests/functions/contract.test.ts": "const entry = `export * from './admin/src/components/Settings.tsx';`;\n",
       "admin/src/components/Settings.tsx": 'import { Field } from "./ui/Primitives";\n',
       "admin/src/components/ui/Primitives.tsx": "export const Field = 1;\n",
-      "site/tests/inventory.test.ts": 'const listed = ["tests/functions/contract.test.ts"];\n',
+      "site/tests/inventory.test.ts": 'const listed = ["tests/functions/contract.test.ts"];\n' +
+        'const adminWorkflow = path => path.startsWith("admin/");\n',
       "admin/src/lib/notes.ts": "// Mirrors `site/src/lib/unread.ts`; not a read.\nexport {};\n",
       "site/src/lib/unread.ts": "export {};\n",
       "docs/guide.md": "# Guide\n",
     });
     const primitives = classifyChangedPaths(["admin/src/components/ui/Primitives.tsx"], { root }).gates;
-    // site/tests/inventory.test.ts names the Firebase test, but a test is a leaf.
+    // site/tests/inventory.test.ts names the Firebase test, but a test is a
+    // leaf, and its "admin/" prefix comparison is not a read.
     assert.deepEqual(primitives, gates(false, false, true, true));
     assert.deepEqual(classifyChangedPaths(["site/src/lib/unread.ts"], { root }).gates, gates(false, true, false, false));
     assert.deepEqual(classifyChangedPaths(["docs/guide.md"], { root }).gates, gates(true, false, false, false));
