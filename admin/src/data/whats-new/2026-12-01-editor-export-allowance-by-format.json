@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Editor exports count by format",
+  "body": "The daily editor export allowance now counts each export by what it costs to convert. A broadcast export counts its length, an Avid export counts twice its length and a ProRes export counts four times its length. If an export does not fit, the message says how many seconds it needs and how many remain.",
+  "prs": []
+}

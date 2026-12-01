@@ -24,7 +24,7 @@ const { previewProcessorConfig } = require("./video-previews");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { executionName, executionArn } = require("./lib/video-preview-processor");
-const { CLIP_JOBS, CLIP_TTL_MS, SOURCE_EXPORT_MAX_DURATION_SECONDS, problem, parseClipRequest, clipSettings,
+const { CLIP_JOBS, CLIP_TTL_MS, SOURCE_EXPORT_MAX_DURATION_SECONDS, problem, parseClipRequest, clipSettings, editorAllowanceSeconds,
   OUTPUT_FRAME_RATES, EDITOR_FORMATS, jobScope, jobFormat, validateClipResolution, clipIdentity, sameClipSource, clipFileVersion, clipSummary,
   encodeClipHistoryCursor, validateClipOutput, validateClipRange } = require("./lib/video-clip-contract");
 const { createOriginalStorage } = require("./lib/source-originals");
@@ -67,14 +67,14 @@ function workflowFailure(result, job) {
 function clipConfig() { return ENABLED.value() === "true" ? previewProcessorConfig() : null; }
 function editorExportsEnabled() { return EDITOR_EXPORTS_ENABLED.value() === "true"; }
 function originalCopiesEnabled() { return ORIGINAL_COPIES_ENABLED.value() === "true"; }
-function quotaProblem(scope, unit, limit, used, now) {
+function quotaProblem(scope, unit, limit, used, now, needed) {
   const resetAt = new Date(now);
   resetAt.setUTCHours(24, 0, 0, 0);
   const remaining = Math.max(0, limit - used);
   const owner = scope === "person" ? "Your" : "The station's";
   const message = unit === "exports"
     ? `${owner} daily allowance of ${limit} video exports has been reached. ${remaining} exports remain.`
-    : `This export exceeds ${scope === "person" ? "your" : "the station's"} remaining daily editor export duration. ${remaining} seconds remain of ${limit} seconds.`;
+    : `This export needs ${needed} seconds of ${scope === "person" ? "your" : "the station's"} daily editor export allowance. ProRes and Avid exports count more than their length because they cost more to convert. ${remaining} seconds remain of ${limit} seconds.`;
   return Object.assign(problem(429, `${message} Resets at 00:00 UTC on ${resetAt.toISOString().slice(0, 10)}.`), {
     code: "clip_export_quota", quota: { scope, unit, limit, remaining, resetAt: resetAt.toISOString() },
   });
@@ -165,13 +165,12 @@ async function requestClip({ firestore, actor, source, request, originalStorage,
     const dayLimit = daySnapshot.data() ?? {};
     const globalCount = dayLimit.count ?? 0;
     const globalEditorSeconds = dayLimit.editorSeconds ?? 0;
-    const editorSeconds = jobFormat(request) === "web_mp4" ? 0 : Math.ceil(
-      scope === "source" ? web.durationSeconds : (request.outMs - request.inMs) / 1000,
-    );
+    const editorSeconds = editorAllowanceSeconds(jobFormat(request),
+      scope === "source" ? web.durationSeconds : (request.outMs - request.inMs) / 1000);
     if (userCount >= USER_CLIP_EXPORTS_PER_DAY) throw quotaProblem("person", "exports", USER_CLIP_EXPORTS_PER_DAY, userCount, now);
     if (globalCount >= GLOBAL_CLIP_EXPORTS_PER_DAY) throw quotaProblem("station", "exports", GLOBAL_CLIP_EXPORTS_PER_DAY, globalCount, now);
-    if (userEditorSeconds + editorSeconds > USER_EDITOR_SECONDS_PER_DAY) throw quotaProblem("person", "seconds", USER_EDITOR_SECONDS_PER_DAY, userEditorSeconds, now);
-    if (globalEditorSeconds + editorSeconds > GLOBAL_EDITOR_SECONDS_PER_DAY) throw quotaProblem("station", "seconds", GLOBAL_EDITOR_SECONDS_PER_DAY, globalEditorSeconds, now);
+    if (userEditorSeconds + editorSeconds > USER_EDITOR_SECONDS_PER_DAY) throw quotaProblem("person", "seconds", USER_EDITOR_SECONDS_PER_DAY, userEditorSeconds, now, editorSeconds);
+    if (globalEditorSeconds + editorSeconds > GLOBAL_EDITOR_SECONDS_PER_DAY) throw quotaProblem("station", "seconds", GLOBAL_EDITOR_SECONDS_PER_DAY, globalEditorSeconds, now, editorSeconds);
     if (originalStorage && jobFormat(request) !== "web_mp4") {
       if (!checkedOriginal) return { originalCheck: asset };
       if (asset.objectKey !== checkedOriginal.objectKey || asset.objectVersionId !== checkedOriginal.objectVersionId ||
