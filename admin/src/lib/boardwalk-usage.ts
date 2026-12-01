@@ -170,25 +170,32 @@ export function startUsageAnalytics({ enabled, send, pathname, page = document, 
   };
   actionSink = sink;
   // Count a search, never its text, when a search box goes from empty to a query (typed or pasted)
-  // or its query is replaced. This does not depend on when a box applies its search.
-  // Backspacing to one character counts again. A Clear button or Escape can reset a controlled box
-  // without an input event, so beforeinput records the box's real value just before each edit.
+  // or its whole query is replaced. Edits inside one query count once. This does not depend on
+  // when a box applies its search. Backspacing to one character counts again. A Clear button or
+  // Escape can reset a controlled box without an input event, so beforeinput records the box's
+  // real value and whether the edit replaces all of it.
   const lastQuery = new WeakMap<HTMLInputElement, string>();
+  const replacing = new WeakMap<HTMLInputElement, boolean>();
   function searchBox(event: Event) {
     const target = event.target;
     return target instanceof HTMLInputElement && target.type === "search" ? target : null;
   }
   function beforeSearch(event: Event) {
     const box = searchBox(event);
-    if (box) lastQuery.set(box, box.value.trim());
+    if (!box) return;
+    lastQuery.set(box, box.value.trim());
+    replacing.set(box, box.value.length > 0 && box.selectionStart === 0 && box.selectionEnd === box.value.length);
   }
   function searched(event: Event) {
     const box = searchBox(event);
     if (!box) return;
     const query = box.value.trim();
     const last = lastQuery.get(box) ?? "";
+    const wholeReplaced = replacing.get(box);
     lastQuery.set(box, query);
-    const replaced = !query.startsWith(last) && !last.startsWith(query);
+    replacing.delete(box);
+    // Without a beforeinput, a query that neither extends nor shortens the last one was replaced.
+    const replaced = wholeReplaced ?? (!query.startsWith(last) && !last.startsWith(query));
     if (query && (!last || query.length === 1 || replaced)) sink("search");
   }
   page.addEventListener("beforeinput", beforeSearch, true);

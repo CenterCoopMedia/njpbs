@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError, RequestNotDispatchedError } from "../src/lib/functions";
 import { VideoUploadPanel } from "../src/components/VideoUploadPanel";
 import { SUCCESS_NOTICE_TIMEOUT_MS } from "../src/components/ui/SuccessNoticeRegion";
-import { startVideoUpload, transferVideo, cancelVideoUpload } from "../src/lib/source-media-upload";
+import { startVideoUpload, findVideoUploadSession, transferVideo, cancelVideoUpload } from "../src/lib/source-media-upload";
 import { installTestLockManager } from "./helpers/web-locks";
 import { finishVideoUpload, resetUploadRouter, routeChosenFiles, uploadRouterSnapshot } from "../src/lib/upload-router";
 vi.mock("../src/lib/source-media-upload", () => ({
   UploadFileMismatchError: class extends Error {}, VideoUploadValidationError: class extends Error {},
-  startVideoUpload: vi.fn(), transferVideo: vi.fn(), cancelVideoUpload: vi.fn(),
+  startVideoUpload: vi.fn(), findVideoUploadSession: vi.fn(), transferVideo: vi.fn(), cancelVideoUpload: vi.fn(),
 }));
 const session = { sessionId: "session", assetId: "asset", partSize: 4, totalParts: 1, expiresAt: "2026-09-15T00:00:00Z", version: 1 };
 const props = { sourceId: "video-library", userId: "staff", getIdToken: async () => "token", onUploaded: vi.fn() };
@@ -17,6 +17,7 @@ beforeEach(() => {
   vi.resetAllMocks(); localStorage.clear();
   installTestLockManager();
   vi.mocked(startVideoUpload).mockImplementation(async (_token, _source, file) => ({ success: true, upload: { ...session, sessionId: file.name } }));
+  vi.mocked(findVideoUploadSession).mockImplementation(async (_token, _source, file) => ({ success: true, upload: { ...session, sessionId: file.name } }));
   vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
     onPhase("uploading");
     return new Promise((_resolve, reject) => { signal.addEventListener("abort", () => reject(new DOMException("Paused", "AbortError"))); });
@@ -617,9 +618,12 @@ describe("video upload panel", () => {
       .toEqual([expect.objectContaining({ name: "uncertain.mp4", startRequested: true })]);
     fireEvent.click(screen.getByRole("button", { name: "Cancel uncertain.mp4" }));
     await waitFor(() => expect(screen.queryByText("uncertain.mp4")).not.toBeInTheDocument());
-    expect(startVideoUpload).toHaveBeenCalledTimes(3);
+    // The cancel lookup is not an upload start, so it is not counted in usage.
+    expect(startVideoUpload).toHaveBeenCalledTimes(2);
     expect(vi.mocked(startVideoUpload).mock.calls.map(call => call[3]))
-      .toEqual(Array.from({ length: 3 }, () => ({ name: "Uncertain interview", rightsStatus: "pending" })));
+      .toEqual(Array.from({ length: 2 }, () => ({ name: "Uncertain interview", rightsStatus: "pending" })));
+    expect(findVideoUploadSession).toHaveBeenCalledWith(expect.any(Function), "video-library",
+      expect.anything(), { name: "Uncertain interview", rightsStatus: "pending" }, expect.anything());
     expect(cancelVideoUpload).toHaveBeenCalledOnce();
   });
   it("can discard an expired transfer without deleting a video", async () => {
@@ -680,9 +684,10 @@ describe("video upload panel", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel uncertain.mp4" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Cancel uncertain.mp4" }));
     await waitFor(() => expect(cancelVideoUpload).toHaveBeenCalledOnce());
-    expect(startVideoUpload).toHaveBeenCalledWith(expect.any(Function), "video-library",
+    expect(findVideoUploadSession).toHaveBeenCalledWith(expect.any(Function), "video-library",
       expect.objectContaining({ name: "uncertain.mp4", size: 4, lastModified: 42 }),
       { name: "uncertain", rightsStatus: "pending" }, { requestId: "local-row-1" });
+    expect(startVideoUpload).not.toHaveBeenCalled();
     expect(screen.queryByText("uncertain.mp4")).not.toBeInTheDocument();
     expect(localStorage.getItem("boardwalk-video-transfers:staff:video-library")).toBe("[]");
   });
@@ -699,9 +704,10 @@ describe("video upload panel", () => {
     fireEvent.click(within(first.container).getByRole("button", { name: "Start upload uncertain.mp4" }));
     await waitFor(() => expect(startVideoUpload).toHaveBeenCalledOnce());
     fireEvent.click(within(first.container).getByRole("button", { name: "Cancel uncertain.mp4" }));
-    await waitFor(() => expect(startVideoUpload).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(findVideoUploadSession).toHaveBeenCalledOnce());
+    expect(startVideoUpload).toHaveBeenCalledOnce();
     expect(vi.mocked(startVideoUpload).mock.calls[0][4]?.requestId)
-      .toBe(vi.mocked(startVideoUpload).mock.calls[1][4]?.requestId);
+      .toBe(vi.mocked(findVideoUploadSession).mock.calls[0][4]?.requestId);
     await waitFor(() => expect(within(first.container).queryByText("uncertain.mp4")).not.toBeInTheDocument());
     first.unmount();
     const second = render(<VideoUploadPanel {...props} />);
@@ -728,7 +734,7 @@ describe("video upload panel", () => {
     await waitFor(() => expect(cancelVideoUpload).toHaveBeenCalledOnce());
     expect(within(second.container).getByRole("button", { name: "Upload media" })).toBeDisabled();
     expect(vi.mocked(startVideoUpload).mock.calls[0][4]?.requestId)
-      .toBe(vi.mocked(startVideoUpload).mock.calls[1][4]?.requestId);
+      .toBe(vi.mocked(findVideoUploadSession).mock.calls[0][4]?.requestId);
     resolveCancel({ success: true, canceled: true });
     await waitFor(() => expect(within(second.container).getByRole("button", { name: "Upload media" })).toBeEnabled());
     expect(within(second.container).queryByText("stalled.mp4")).not.toBeInTheDocument();
