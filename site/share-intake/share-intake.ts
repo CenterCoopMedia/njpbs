@@ -219,7 +219,7 @@ export async function handleShareIntake(request: Request, env: Env, deps: Handle
 
   if (path === "/start") {
     // Honeypot only: the client sets timeElapsed, so the server does not trust it.
-    if (Boolean(body.website)) return json({ ok: true }, 200, responseHeaders);
+    if (body.website) return json({ ok: true }, 200, responseHeaders);
     const size = (body.file as { size?: unknown } | null)?.size;
     if (!validId(body.requestId) || !Number.isSafeInteger(size) || (size as number) <= 0) {
       return json({ error: "invalid" }, 400, responseHeaders);
