@@ -130,9 +130,11 @@ async function currentPublicationPrincipal({ firestore, transaction, actor }) {
   return registeredPrincipalFromUserDoc(firestore, actor.uid, profile, transaction);
 }
 
-function releaseWithdrawalOwnership(transaction, requestRef, snapshot, media) {
+// Release only the URLs this copy queued in beforeCopy. A content withdrawal
+// queues only URLs that were already public, which beforeCopy never owns.
+function releaseWithdrawalOwnership(transaction, requestRef, snapshot, protectedUrls) {
+  if (!protectedUrls.length) return true;
   const request = snapshot.data();
-  const protectedUrls = [media.url, media.posterUrl];
   if (!Array.isArray(request?.urls) || !protectedUrls.every(url => request.urls.includes(url))) {
     // Restore durable intent in a committed transaction before the caller
     // reports failure; throwing here would roll the repair back too.
@@ -200,6 +202,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
       const r2 = r2Fn();
       const copy = await acquirePublicVideoCopy({ firestore, assetId: asset.id, asset });
       let result;
+      let ownedUrls = [];
       try {
         result = await publishSourceVideo({
           firestore,
@@ -222,9 +225,15 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
             }
             // Own cleanup before the first public byte. A failed or refused copy
             // leaves these exact URLs for scheduled withdrawal and cache purge.
-            tx.set(requestRef, withdrawalRequest(
-              currentRequest.data(), [media.url, media.posterUrl], Date.now(),
-            ));
+            // A same-generation re-publish reuses the live record's URLs. This copy
+            // neither exposes them nor may release a content withdrawal queued for them.
+            const live = copy.previous && copy.previous.revoked !== true
+              ? [copy.previous.media?.url, copy.previous.media?.posterUrl]
+              : [];
+            ownedUrls = [media.url, media.posterUrl].filter(url => !live.includes(url));
+            if (ownedUrls.length) {
+              tx.set(requestRef, withdrawalRequest(currentRequest.data(), ownedUrls, Date.now()));
+            }
           }),
           writeRecord: async record => {
             const recorded = await firestore.runTransaction(async tx => {
@@ -250,7 +259,7 @@ function createCmsPublishSourceVideoHandler(deps = {}) {
                 request,
                 contentRef && currentContent.exists ? currentContent.data() : null,
               );
-              if (!releaseWithdrawalOwnership(tx, requestRef, currentRequest, record.media)) return false;
+              if (!releaseWithdrawalOwnership(tx, requestRef, currentRequest, ownedUrls)) return false;
               tx.set(copyRef, record);
               return true;
             });
