@@ -377,9 +377,9 @@ describe("RecordForm page writing portal", () => {
     view.rerender(<Workspace readOnly />);
     expect(writing.getByRole("textbox", { name: /^Page title/ })).toBeDisabled();
     expect(writing.getByLabelText(/^Page summary/)).toBeDisabled();
-    expect(writing.getByRole("textbox", { name: /^Page title/ }).closest("fieldset")).toHaveAttribute(
-      "inert",
-    );
+    // Disabled, not inert: assistive technology still reads the locked fields.
+    expect(writing.getByRole("textbox", { name: /^Page title/ }).closest("fieldset")).toBeDisabled();
+    expect(writing.getByRole("textbox", { name: /^Page title/ }).closest("[inert]")).toBeNull();
   });
 });
 
@@ -429,7 +429,7 @@ describe("Page title save and lifecycle through the workspace", () => {
     actions.remove();
   });
 
-  it("makes portaled Page title and summary inert for a reviewed lifecycle", async () => {
+  it("makes portaled Page title and summary read-only, not inert, for a reviewed lifecycle", async () => {
     renderPageWorkspace("contact", "genericPage", {
       metadata: { title: "Contact NJ PBS", description: "Reach the station." },
       version: 1,
@@ -440,6 +440,7 @@ describe("Page title save and lifecycle through the workspace", () => {
     const title = within(writing).getByRole("textbox", { name: /^Page title/ });
     expect(title).toBeDisabled();
     expect(within(writing).getByLabelText(/^Page summary/)).toBeDisabled();
-    expect(title.closest("fieldset")).toHaveAttribute("inert");
+    expect(title.closest("fieldset")).toBeDisabled();
+    expect(title.closest("[inert]")).toBeNull();
   });
 });
