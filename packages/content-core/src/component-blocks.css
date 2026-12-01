@@ -292,7 +292,9 @@ section.support-appeal--dark .support-appeal__button { border-color: var(--color
 .newsletter-signup__frequency { font-weight: 700; }
 .newsletter-signup__card .btn { display: inline-flex; min-height: 44px; align-items: center; margin-top: 1rem; }
 
-.newsletter-signup-embed { min-block-size: 12rem; }
+/* The provider form is about 47rem wide. The box keeps it centered under the hero. */
+.newsletter-signup-embed { min-block-size: 12rem; max-inline-size: 47rem; margin-inline: auto; }
+.newsletter-signup-embed [hidden] { display: none; }
 .newsletter-signup-embed :is([data-signup-prompt] p, [data-signup-status]) { margin-block: 0 .75rem; }
 .newsletter-signup-embed [data-signup-status]:empty { margin: 0; }
 .newsletter-signup-embed :is([data-signup-status], [data-signup-target]):focus-visible {
