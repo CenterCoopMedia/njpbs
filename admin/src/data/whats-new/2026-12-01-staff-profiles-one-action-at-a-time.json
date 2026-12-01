@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "fixed",
+  "title": "Staff profiles do one action at a time",
+  "body": "While a staff profile is being created, saved, published, linked, archived, restored, withdrawn or deleted, the other buttons on Staff profiles wait until it finishes. If an action fails, the message names the profile and stays until you dismiss it, even if you pressed Back while it ran.",
+  "prs": []
+}

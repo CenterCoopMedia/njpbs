@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within, } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, RouterProvider, Routes, createMemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ROLE_CAPABILITIES } from "../../packages/content-core/src/rbac";
 import { AuthorProfilesRoute } from "../src/routes/AuthorProfilesRoute";
@@ -972,5 +972,164 @@ describe("staff profiles admin route", () => {
     expect(
       await screen.findByText("No staff profiles yet"),
     ).toBeInTheDocument();
+  });
+  // #917: one request at a time for the roster. These are the overlaps the #910
+  // review found: a create during a profile action, and a Back queued behind a
+  // withdraw that then fails.
+  it("holds every other action while a create or profile action runs", async () => {
+    await renderWithProfiles([adminProfile({ visibility: "private", slug: null, publishedAt: null, publicPath: null })]);
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    await screen.findByRole("heading", { name: "Editing the profile for Sam Morgan" });
+
+    let finishPublish: (value: unknown) => void = () => undefined;
+    mocks.cmsAdminUpdateAuthorProfile.mockImplementationOnce(() => new Promise((resolve) => { finishPublish = resolve; }));
+    fireEvent.click(screen.getByRole("button", { name: "Publish profile in CMS" }));
+    await waitFor(() => expect(mocks.cmsAdminUpdateAuthorProfile).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    expect(screen.getByRole("button", { name: "Create staff profile" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Open profile for Sam Morgan" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Close this profile" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Archive profile" })).toBeDisabled();
+    expect(screen.getByLabelText("Job title")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    expect(mocks.cmsCreateAuthorProfile).not.toHaveBeenCalled();
+
+    finishPublish({ apiVersion: 1, success: true, profile: adminProfile({ version: 8 }) });
+    expect(await screen.findByText(/Profile published in the CMS/)).toBeInTheDocument();
+
+    // Now the create runs, and the open profile's actions wait for it.
+    let finishCreate: (value: unknown) => void = () => undefined;
+    mocks.cmsCreateAuthorProfile.mockImplementationOnce(() => new Promise((resolve) => { finishCreate = resolve; }));
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    await waitFor(() => expect(mocks.cmsCreateAuthorProfile).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole("button", { name: "Withdraw published profile" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Archive profile" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Close this profile" })).toBeDisabled();
+    expect(screen.getByLabelText("Job title")).toBeDisabled();
+    expect(mocks.cmsAdminUpdateAuthorProfile).toHaveBeenCalledTimes(1);
+
+    finishCreate({
+      apiVersion: 1,
+      success: true,
+      profile: adminProfile({ authorId: "au_new", displayName: "Raven Santana", uid: null, visibility: "private", slug: null }),
+    });
+    expect(await screen.findByRole("heading", { name: "Editing the profile for Raven Santana" })).toBeInTheDocument();
+  });
+
+  it("keeps a failed withdraw on screen when Back was pressed while it ran", async () => {
+    mocks.cmsListAuthorProfiles.mockResolvedValue({
+      apiVersion: 1, success: true, profiles: [adminProfile()], linkableUsers: [], nextCursor: null,
+    });
+    const router = createMemoryRouter(
+      [{
+        path: "/staff-profiles",
+        element: (
+          <ShellProvider value={shellFor("admin")}>
+            <AuthorProfilesRoute />
+          </ShellProvider>
+        ),
+      }],
+      { initialEntries: ["/staff-profiles", "/staff-profiles?authorId=au_9"], initialIndex: 1 },
+    );
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Editing the profile for Sam Morgan" });
+
+    let failWithdraw: (error: unknown) => void = () => undefined;
+    mocks.cmsAdminUpdateAuthorProfile.mockImplementationOnce(() => new Promise((_, reject) => { failWithdraw = reject; }));
+    fireEvent.click(screen.getByRole("button", { name: "Withdraw published profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, withdraw it" }));
+    await waitFor(() => expect(mocks.cmsAdminUpdateAuthorProfile).toHaveBeenCalledTimes(1));
+
+    void router.navigate(-1);
+    expect(await screen.findByText(/Finishing the profile action before leaving/)).toBeInTheDocument();
+
+    failWithdraw(new HttpError(500, "The CMS is not answering"));
+    const failure = await screen.findByText("The CMS is not answering");
+    expect(screen.getByText("Profile for Sam Morgan")).toBeInTheDocument();
+    // The held Back is dropped, so the editor and its failure stay.
+    await waitFor(() => expect(screen.queryByText(/Finishing the profile action/)).not.toBeInTheDocument());
+    expect(router.state.location.search).toBe("?authorId=au_9");
+    expect(failure).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByText("The CMS is not answering")).not.toBeInTheDocument();
+  });
+  it("holds Back during a create with no profile open and keeps its failure", async () => {
+    mocks.cmsListAuthorProfiles.mockResolvedValue({
+      apiVersion: 1, success: true, profiles: [adminProfile()], linkableUsers: [], nextCursor: null,
+    });
+    const router = createMemoryRouter(
+      [
+        { path: "/", element: <p>Newsroom home</p> },
+        {
+          path: "/staff-profiles",
+          element: (
+            <ShellProvider value={shellFor("admin")}>
+              <AuthorProfilesRoute />
+            </ShellProvider>
+          ),
+        },
+      ],
+      { initialEntries: ["/", "/staff-profiles"], initialIndex: 1 },
+    );
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Staff profiles" });
+
+    let failCreate: (error: unknown) => void = () => undefined;
+    mocks.cmsCreateAuthorProfile.mockImplementationOnce(() => new Promise((_, reject) => { failCreate = reject; }));
+    fireEvent.change(screen.getByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    await waitFor(() => expect(mocks.cmsCreateAuthorProfile).toHaveBeenCalledTimes(1));
+
+    void router.navigate(-1);
+    expect(await screen.findByText(/Finishing the profile action before leaving/)).toBeInTheDocument();
+    failCreate(new HttpError(500, "The CMS is not answering"));
+    expect(await screen.findByText("The CMS is not answering")).toBeInTheDocument();
+    expect(screen.getByText("New profile for Raven Santana")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/staff-profiles");
+  });
+  it("opens a created profile even when the roster refresh fails", async () => {
+    await renderWithProfiles();
+    mocks.cmsCreateAuthorProfile.mockResolvedValueOnce({
+      apiVersion: 1,
+      success: true,
+      profile: adminProfile({ authorId: "au_new", displayName: "Raven Santana", uid: null, visibility: "private", slug: null }),
+    });
+    mocks.cmsListAuthorProfiles.mockRejectedValueOnce(new HttpError(500, "Staff profiles could not be read"));
+    fireEvent.change(screen.getByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+
+    expect(await screen.findByRole("heading", { name: "Editing the profile for Raven Santana" })).toBeInTheDocument();
+    expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
+    expect(screen.getByLabelText("New staff profile name")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Open profile for Raven Santana" })).toBeInTheDocument();
+    expect(mocks.cmsCreateAuthorProfile).toHaveBeenCalledTimes(1);
+  });
+  it("keeps a roster failure while the open profile saves", async () => {
+    mocks.cmsListAuthorProfiles.mockResolvedValueOnce({
+      apiVersion: 1, success: true, profiles: [adminProfile()], linkableUsers: [], nextCursor: "au_9",
+    });
+    renderRoute("admin");
+    await screen.findByRole("heading", { name: "Staff profiles" });
+    mocks.cmsListAuthorProfiles.mockRejectedValueOnce(new HttpError(500, "Staff profiles could not be read"));
+    fireEvent.click(screen.getByRole("button", { name: "Load more staff profiles" }));
+    await screen.findByText("Staff profiles could not be read");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open profile for Sam Morgan" }));
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    mocks.cmsAdminUpdateAuthorProfile.mockResolvedValueOnce({
+      apiVersion: 1, success: true, profile: adminProfile({ jobTitle: "Senior director", version: 8 }),
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(await screen.findByText(/Profile saved/)).toBeInTheDocument();
+    expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
+
+    // A failed create shows beside it; neither replaces the other.
+    mocks.cmsCreateAuthorProfile.mockRejectedValueOnce(new HttpError(500, "The CMS is not answering"));
+    fireEvent.change(screen.getByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    expect(await screen.findByText("The CMS is not answering")).toBeInTheDocument();
+    expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
   });
 });
