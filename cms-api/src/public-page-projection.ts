@@ -300,7 +300,7 @@ export function selectedBlock(block: PageBlock): Record<string, unknown> {
       data = {};
       break;
     default: {
-      const exhaustive: never = block;
+      block satisfies never;
       throw new PublicContentRpcError("Invalid projection");
     }
   }
