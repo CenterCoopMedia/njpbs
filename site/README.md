@@ -143,18 +143,25 @@ retain the comparison selected on the Data Hub.
 The route `/data/figures/<id>/embed/?view=chart&revision=2026-11-09` selects a
 saved source snapshot in `src/data/data-hub-revisions/`. Missing figures,
 revisions and unsupported views return 404. `view=number` selects the headline
-number. A source build renders these documents with the same code as the dialog
-preview; it does not use a second chart renderer. The existing Data Hub build
-flag controls route emission.
+number. These documents come from the same code as the dialog preview; there is
+no second chart renderer. A build renders the current snapshot and reads the
+stored pages of every earlier snapshot from `src/data/data-hub-embed-pages/`, so
+build time does not grow with each data update. The existing Data Hub build flag
+controls route emission.
 
 When publishing new data, retain every saved JSON snapshot, add the new dated
 snapshot, and update the reader's source payload and `asOf` date together. Each
 date identifies one immutable source snapshot. Never change an existing dated
-file. The public Worker maps revision/view query parameters to the emitted
-documents and applies the frame and privacy headers only to this route family.
-The legacy redirect classifier passes this family through its WordPress embed
-rule; a release must include the classifier's edge artifact as well as the
-public Worker and site assets.
+file. Then run `node scripts/store-data-hub-embed-pages.mjs` in `site/` and
+commit its output; the build refuses a superseded snapshot without stored pages.
+Run the same command, outside a data update, when a reader fix must reach the
+dated embeds already published elsewhere (security, accessibility or brand);
+between runs, those embeds keep the markup they were stored with. The public
+Worker maps revision/view query parameters to the emitted documents and applies
+the frame and privacy headers only to this route family. The legacy redirect
+classifier passes this family through its WordPress embed rule; a release must
+include the classifier's edge artifact as well as the public Worker and site
+assets.
 
 ## Browser checks
 

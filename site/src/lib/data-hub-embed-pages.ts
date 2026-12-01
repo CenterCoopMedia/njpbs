@@ -47,23 +47,46 @@ async function renderSnapshot(snapshot: Snapshot, revision: string | undefined):
   }
 }
 
+const stored = import.meta.glob<FigureEmbedPage[]>("../data/data-hub-embed-pages/*.json", { eager: true, import: "default" });
+
+function currentSnapshot(): Snapshot {
+  const current: Snapshot = JSON.parse(reader.match(/<script id="source-data" type="application\/json">([\s\S]*?)<\/script>/i)![1]);
+  const published = snapshots[`../data/data-hub-revisions/${current.asOf}.json`];
+  if (JSON.stringify(published) !== JSON.stringify(current)) {
+    throw new Error("Save the updated Data Hub source under a new snapshot date before publishing embed code.");
+  }
+  return current;
+}
+
+function savedSnapshots(): [revision: string, snapshot: Snapshot][] {
+  return Object.entries(snapshots).sort(([left], [right]) => left.localeCompare(right))
+    .map(([path, snapshot]) => [path.split("/").at(-1)!.slice(0, -5), snapshot]);
+}
+
+/** Render every superseded snapshot. Only scripts/store-data-hub-embed-pages.mjs calls this; builds read its stored output. */
+export async function renderSupersededSnapshots(): Promise<Record<string, FigureEmbedPage[]>> {
+  const current = JSON.stringify(currentSnapshot());
+  const result: Record<string, FigureEmbedPage[]> = {};
+  for (const [revision, snapshot] of savedSnapshots()) {
+    if (JSON.stringify(snapshot) !== current) result[revision] = await renderSnapshot(snapshot, revision);
+  }
+  return result;
+}
+
 let pages: Promise<FigureEmbedPage[]> | undefined;
 export function dataHubEmbedPages(env: Record<string, string | undefined>): Promise<FigureEmbedPage[]> {
   if (!dataHubPageEnabled(env)) return Promise.resolve([]);
   return pages ??= (async () => {
-    const current: Snapshot = JSON.parse(reader.match(/<script id="source-data" type="application\/json">([\s\S]*?)<\/script>/i)![1]);
-    const published = snapshots[`../data/data-hub-revisions/${current.asOf}.json`];
-    if (JSON.stringify(published) !== JSON.stringify(current)) {
-      throw new Error("Save the updated Data Hub source under a new snapshot date before publishing embed code.");
-    }
+    const current = currentSnapshot();
     const latest = await renderSnapshot(current, undefined);
     const result = [...latest];
-    for (const [path, snapshot] of Object.entries(snapshots).sort(([left], [right]) => left.localeCompare(right))) {
-      const revision = path.split("/").at(-1)!.slice(0, -5);
+    for (const [revision, snapshot] of savedSnapshots()) {
       if (JSON.stringify(snapshot) === JSON.stringify(current)) {
         result.push(...latest.map(page => ({ ...page, snapshot: `${revision}/${page.snapshot ?? "chart"}` })));
       } else {
-        result.push(...await renderSnapshot(snapshot, revision));
+        const saved = stored[`../data/data-hub-embed-pages/${revision}.json`];
+        if (!saved) throw new Error(`Data Hub snapshot ${revision} has no stored embed pages. Run node scripts/store-data-hub-embed-pages.mjs in site/.`);
+        result.push(...saved);
       }
     }
     return result;
