@@ -147,6 +147,9 @@ function unmatched(baseline, current, key) {
 // A finding matches its baseline by position in its own file first. A baseline finding
 // on a line this change removed, and a finding on a line it added with the same rule,
 // message and source lines, are one finding that moved, as when a file is split.
+// Known limit (accepted Dec. 1, 2026, PR #890): a change that removes a flagged line
+// in one file and adds the identical line with the same error elsewhere reads as a
+// move, so that new error is not reported. The report is a review signal, not a gate.
 function addedDiagnostics(baseline, current, key, changed) {
   // A finding whose source lines also match keeps its own baseline entry, so a
   // like finding that moved away leaves its entry for the move match.
