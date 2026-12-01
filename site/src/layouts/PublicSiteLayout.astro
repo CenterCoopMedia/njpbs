@@ -247,6 +247,7 @@ const legalLinks: LayoutLink[] = [
 ---
 
 <Base
+  cspReports={!isKidsRoute}
   title={`${seoTitle ?? title} — NJ PBS${preview ? " preview" : ""}`}
   description={seoDescription ?? description}
   ogTitle={socialTitle}

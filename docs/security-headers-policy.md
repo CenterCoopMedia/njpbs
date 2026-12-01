@@ -37,7 +37,7 @@ is allowed.
 
 Keep script and connection hosts limited to the public page's required services.
 Inline script hashes must match the emitted bytes, including the staff-edit hint
-script. Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no
+script and the CSP violation listener. Upload connections use the configured `PUBLIC_SHARE_UPLOAD_ORIGIN`; no
 private account identifier belongs in the source policy.
 
 Images can use the approved media origins and data URIs. The current site needs
@@ -49,6 +49,42 @@ Geolocation is permitted only for the PBS livestream frame through its explicit
 iframe permission. On-demand frames retain encrypted-media permission without
 geolocation. The document permission must permit delegation to that frame.
 
-Before changing report-only policy to enforcement, collect violations, exercise
-the player, schedule, forms and supported embeds, and add only required observed
-hosts. Keep reporting enabled when enforcement starts.
+## Violation reports and the switch to enforcement
+
+Pages that are not child-directed send violations to `https://report.njpbs.org/csp`
+from an inline listener for the `securitypolicyviolation` event
+([csp-violation-script.ts](../packages/content-core/src/csp-violation-script.ts)).
+`Base.astro` emits it first in `<head>`, so it sees the head's own scripts, and
+only when `PublicSiteLayout` passes `cspReports`: the same child-directed gate as
+analytics and the report dialog. The security headers therefore name no
+`report-uri`, `report-to` or `Reporting-Endpoints`: a header would make browsers
+report from child-directed pages too. Both policies allow the listener by hash,
+so it keeps running after enforcement. It sends only from `njpbs.org` and
+`www.njpbs.org`, never from previews or development, and at most 20 violations
+per page view in a `sendBeacon` batch.
+The report Worker
+([csp-report.ts](../site/worker/csp-report.ts)) writes one Workers Logs line per
+distinct violation in a request with the event `csp-violation`, the effective
+directive, the blocked origin (or a keyword such as `inline`), the page host and
+path, the disposition and a `count`. One request logs at most 20 such lines; the
+rest are counted in one `csp-violation-overflow` line. It stores nothing and logs
+no query, full URL or script sample.
+
+Steps to enforce:
+
+1. Deploy the report Worker and then the site, and confirm a test violation
+   appears in Workers Logs for `njpbs-report`.
+2. Let real traffic report. Exercise the player, schedule,
+   forms and supported embeds in that window.
+3. Group the `csp-violation` lines by directive and blocked origin. Add each host
+   that a working feature needs to the policy. Remove the feature or its host
+   instead when the feature is not needed.
+4. Repeat until a week of traffic gives no new violation from site features
+   (browser extensions report too; ignore their origins).
+5. Rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in
+   both definitions in one change: `site/public/_headers` (static responses) and
+   `SECURITY_HEADER_BASELINE` in `packages/content-core/src/public-security-headers.ts`
+   (Worker-generated Pages and Posts). Update the parity expectations in
+   `tests/public-worker.test.ts`. The listener keeps reporting after enforcement
+   starts. Confirm the enforced header on a static
+   page and on a generated Page and Post response.
