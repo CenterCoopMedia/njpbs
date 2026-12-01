@@ -67,6 +67,9 @@ describe("content operations requests", () => {
     ["an unknown field", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "remove", id: "a" }], force: true }, /unknown field/],
     ["publish with operations", { mode: "publish", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "remove", id: "a" }], expectDigest: "a".repeat(64) }, /no operations/],
     ["apply without a digest", { mode: "apply", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "remove", id: "a" }] }, /dry-run digest/],
+    ["a live update on a Page", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "addLiveUpdate", headline: "Update" }] }, /no live updates/],
+    ["a correction with no note", { mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 1, ops: [{ op: "correctLiveUpdate", id: "entry-1", correction: " " }] }, /correction note/],
+    ["an edit that changes nothing", { mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 1, ops: [{ op: "editLiveUpdate", id: "entry-1" }] }, /changes headline, body or keyUpdate/],
     ["credits on a Page", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "setCredits", credits: [] }] }, /no credits/],
     ["an unknown operation", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "replaceBlock", id: "a" }] }, /not supported/],
     ["too many operations", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: Array(101).fill({ op: "remove", id: "a" }) }, /at most 100/],
@@ -129,6 +132,44 @@ describe("content operations requests", () => {
       ops: [{ op: "remove", id: "a" }] }, fetcher);
     expect(response.status).toBe(409);
     expect(calls.map(call => call.url)).toEqual([`${FUNCTIONS_ORIGIN}/cmsGetContent`]);
+  });
+
+  it("refuses a live update on a Post without a live blog, or one the Post does not have, before any save", async () => {
+    for (const [document, op, status, error] of [
+      [{ version: 3, type: "post" }, { op: "addLiveUpdate", headline: "Update" }, 409, /no live blog/],
+      [{ version: 3, type: "post", liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [] } },
+        { op: "editLiveUpdate", id: "entry-9", headline: "Update" }, 400, /live update entry-9 is not on the Post/],
+      [{ version: 3, type: "post", liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [
+        { id: "entry-1", headline: "Draft", body: { type: "doc", content: [] }, credits: [], keyUpdate: false }] } },
+      { op: "correctLiveUpdate", id: "entry-1", correction: "Fixed." }, 400, /not public yet/],
+      [{ version: 3, type: "post", liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [
+        { id: "entry-1", headline: "Old", body: { type: "doc", content: [] }, credits: [], keyUpdate: false, withdrawal: "Wrong race." }] } },
+      { op: "editLiveUpdate", id: "entry-1", headline: "New" }, 400, /is withdrawn/],
+    ] as const) {
+      const { calls, fetcher } = upstream({ cmsGetContent: () => [200, { found: true, document }] });
+      const response = await run({ mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 3, ops: [op] }, fetcher);
+      expect(response.status).toBe(status);
+      expect((await response.json() as { error: string }).error).toMatch(error);
+      expect(calls.map(call => call.url)).toEqual([`${FUNCTIONS_ORIGIN}/cmsGetContent`]);
+    }
+  });
+
+  it("lists added and changed live updates in the dry-run changes", async () => {
+    const { fetcher } = upstream({
+      cmsGetContent: () => [200, { found: true, document: { version: 3, type: "post", credits: [], liveBlog: { schemaVersion: 1,
+        coverageState: "ongoing", updates: [{ id: "entry-1", headline: "Polls close", body: { type: "doc", content: [] }, credits: [], keyUpdate: false }] },
+      published: { metadata: { liveBlog: { updates: [{ id: "entry-1" }] } } } } }],
+      cmsSaveContent: () => [200, { success: true, dryRun: true, document: {} }],
+    });
+    const response = await run({ mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 3, ops: [
+      { op: "correctLiveUpdate", id: "entry-1", headline: "Polls closed", correction: "The headline was wrong." },
+      { op: "addLiveUpdate", headline: "Results" },
+    ] }, fetcher);
+    expect(response.status).toBe(200);
+    expect((await response.json() as { changes: unknown[] }).changes).toEqual([
+      { path: "/liveBlog/updates/tmp-2", change: "added", type: "live_update" },
+      { path: "/liveBlog/updates/entry-1", change: "fields", type: "live_update", fields: ["correction", "headline"] },
+    ]);
   });
 
   it("refuses a row width change through setData, which skips the layout rules", async () => {
