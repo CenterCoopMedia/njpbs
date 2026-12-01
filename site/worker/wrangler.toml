@@ -40,3 +40,8 @@ INTAKE_URL = "${REPORT_INTAKE_URL}"
 #   CF_ACCESS_CLIENT_SECRET  Access service-token secret
 # The configured intake host may be protected by Cloudflare Access; the worker sends
 # the service token on the CF-Access-Client-* headers so the forward is admitted.
+
+# CSP violation reports are console.log lines (site/worker/csp-report.ts); Workers
+# Logs keeps them for review.
+[observability]
+enabled = true

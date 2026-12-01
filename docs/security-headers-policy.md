@@ -49,6 +49,27 @@ Geolocation is permitted only for the PBS livestream frame through its explicit
 iframe permission. On-demand frames retain encrypted-media permission without
 geolocation. The document permission must permit delegation to that frame.
 
-Before changing report-only policy to enforcement, collect violations, exercise
-the player, schedule, forms and supported embeds, and add only required observed
-hosts. Keep reporting enabled when enforcement starts.
+## Violation reports and the switch to enforcement
+
+The report-only policy sends each violation to `https://report.njpbs.org/csp`
+through `report-to csp` (with the matching `Reporting-Endpoints` header) and
+through `report-uri` for browsers without the Reporting API. The report Worker
+([csp-report.ts](../site/worker/csp-report.ts)) writes one Workers Logs line per
+violation with the event `csp-violation`, the effective directive, the blocked
+origin (or a keyword such as `inline`), the page host and path, and the
+disposition. It stores nothing and logs no query, full URL or script sample.
+
+Steps to enforce:
+
+1. Deploy the report Worker and then the site headers, and confirm a test
+   violation appears in Workers Logs for `njpbs-report`.
+2. Let real traffic report. Exercise the player, schedule,
+   forms and supported embeds in that window.
+3. Group the `csp-violation` lines by directive and blocked origin. Add each host
+   that a working feature needs to the policy. Remove the feature or its host
+   instead when the feature is not needed.
+4. Repeat until a week of traffic gives no new violation from site features
+   (browser extensions report too; ignore their origins).
+5. Rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in
+   `site/public/_headers`. Keep `report-uri` and `report-to` so violations stay
+   visible after enforcement starts.

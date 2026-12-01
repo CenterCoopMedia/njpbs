@@ -203,7 +203,7 @@ export async function checkRateLimit(
 // Content-Length (a chunked upload): the reader is cancelled after at most one
 // chunk over the limit, so an unbounded payload is never fully held in memory.
 // A genuine stream error propagates, so the caller treats it as an invalid body.
-async function readCappedText(
+export async function readCappedText(
   request: Request,
   maxBytes: number,
 ): Promise<{ text: string } | { tooLarge: true }> {
