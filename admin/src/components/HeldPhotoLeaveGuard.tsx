@@ -8,7 +8,7 @@ import { useRegisterExitGuard } from "../routes/ExitGuard";
 // profile's own buttons through guard(), route links through the blocker, and
 // sign-out through the shell's exit guard.
 const TITLE = "Leave before the photo is added?";
-const DESCRIPTION = "Your new photo is not added yet. If you leave now, it is not added.";
+const DESCRIPTION = "Your new photo is not added yet. If you leave now, it may not be added. Check the profile after you leave.";
 const CONFIRM = "Leave without the photo";
 
 function HeldPhotoRouteGuard({ confirmed }: { confirmed: MutableRefObject<boolean> }) {
