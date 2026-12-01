@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "fixed",
+  "title": "A profile photo upload that ends during a save is no longer lost silently",
+  "body": "A new profile photo can finish uploading while the profile is being saved, archived, restored or published. Boardwalk now says the photo was not added and that it is in the media library, so you can choose it again. Before, the save could drop the photo without notice.",
+  "prs": []
+}

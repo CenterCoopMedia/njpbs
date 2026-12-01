@@ -65,6 +65,12 @@ export interface AuthorPhotoFieldProps {
   loadMedia?: MediaPickerLoader;
   mediaCategories?: readonly MediaCategoryDefinition[];
   disabled?: boolean;
+  /**
+   * True while a save or lifecycle response will replace the profile form, or
+   * the profile is archived. An upload that finishes then is not added, because
+   * that response would silently drop it.
+   */
+  locked?: boolean;
   idPrefix: string;
   error?: string;
   /** Whose photograph this is, so the copy reads right on the admin surface. */
@@ -94,6 +100,7 @@ export function AuthorPhotoField({
   loadMedia,
   mediaCategories,
   disabled = false,
+  locked = false,
   idPrefix,
   error,
   subject,
@@ -117,6 +124,10 @@ export function AuthorPhotoField({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [choiceError, setChoiceError] = useState<string | null>(null);
   const [rightsNotice, setRightsNotice] = useState<string | null>(null);
+
+  // An upload can finish while a save, archive or restore is in flight.
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
 
   const id = (name: string) => `${idPrefix}-photo-${name}`;
   const who = subject === "self" ? "your" : `${subjectName ?? "this person"}'s`;
@@ -203,6 +214,13 @@ export function AuthorPhotoField({
         ? await onUpload(file, { rightsBasis: basis, credit })
         : selectedAsset;
       if (!asset) return;
+      if (lockedRef.current) {
+        resetChooser();
+        setChoiceError(
+          "The profile was saving or changing while the photo uploaded, so the photo was not added. It is in the media library. Choose it again when the save finishes.",
+        );
+        return;
+      }
       const storedBasis = authorPhotoRightsBasisForLicense(asset.license);
       if (file && storedBasis === null) {
         // The upload matched a library file without a profile-photo license.
