@@ -139,8 +139,9 @@ import { ImageViewer } from "../components/media/ImageViewer";
 import { MediaBulkInspector } from "../components/media/MediaBulkInspector";
 import { QuickLook } from "../components/media/QuickLook";
 import { quickLookImage } from "../lib/media-quick-look";
-import { SourceMediaBulkEditor } from "../components/SourceMediaBulkEditor";
-import { MAX_BULK_IMAGES, type BulkMetadataDraft, type BulkResult, type ImageBulkPatch } from "../lib/source-media-bulk";
+import { MetadataBatchDialog, SourceMediaBulkEditor, batchStart } from "../components/SourceMediaBulkEditor";
+import { MAX_BULK_IMAGES, type BulkMetadataDraft, type ImageBulkPatch } from "../lib/source-media-bulk";
+import { useMetadataBatch, type BatchEntry } from "../lib/use-metadata-batch";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import {
   mediaImagesPath,
@@ -324,6 +325,10 @@ export function MediaLibrarySurface({
   const [pendingBulkOpen, setPendingBulkOpen] = useState<readonly MediaAssetSummary[] | null>(null);
   const [bulkInspectorDirty, setBulkInspectorDirty] = useState(false);
   const [bulkReviewDirty, setBulkReviewDirty] = useState(false);
+  const canBatchEdit = can(principal, "media.manage");
+  const mediaBatch = useMetadataBatch(userId, canBatchEdit, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item" });
+  const [batchOpen, setBatchOpen] = useState(false);
+  const submittedBatch = useRef<{ operationKey: number; tags: Map<string, string[]> }>();
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
   const [imageViewer, setImageViewer] = useState<ImageViewerSession | null>(null);
   const [pendingViewerOpen, setPendingViewerOpen] = useState<ImageViewerSession | null>(null);
@@ -439,8 +444,10 @@ export function MediaLibrarySurface({
     }
   }, [blocker.state, location.selectedId, pendingCursorPaging]);
   useEffect(() => {
-    if (blocker.state === "blocked" && bulkSession?.reviewing && !bulkSaving && !bulkReviewDirty) blocker.proceed();
-  }, [blocker, bulkReviewDirty, bulkSaving, bulkSession]);
+    // A move held while the batch started goes on once the review hands off to the batch dialog.
+    const reviewSettled = bulkSession?.reviewing ? !bulkReviewDirty : batchOpen && !bulkSession;
+    if (blocker.state === "blocked" && reviewSettled && !bulkSaving) blocker.proceed();
+  }, [batchOpen, blocker, bulkReviewDirty, bulkSaving, bulkSession]);
 
   useBeforeUnload((event) => {
     if (!dirty && !replaceBusy && !videoTransferActive) return;
@@ -841,9 +848,9 @@ export function MediaLibrarySurface({
   }, [imageViewer, userId, queryKey, location.selectedId, permalinkId]);
   // Selecting from a card waits while details or an upload hold unsaved work or while a
   // metadata write is in flight.
-  const cardsLocked = dirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || activeImageViewer !== null;
+  const cardsLocked = dirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || batchOpen || activeImageViewer !== null;
   const quickLookLocked = inspectorDirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || activeImageViewer !== null;
-  const selectionBusy = bulkSession !== null;
+  const selectionBusy = bulkSession !== null || batchOpen;
   const allowBulkTransition = metadataDirty && !bulkSession && !metadataSaving && !uploadDirty && !showUpload ? "edit-tags" as const : undefined;
   function changeImageSelection(next: MediaSelection<MediaAssetSummary>) {
     if (cardsLocked) return;
@@ -1139,6 +1146,11 @@ export function MediaLibrarySurface({
       void downloads.run(assets.length, start => downloadMediaSet(assets, getIdToken, start));
     }
     if (id === "edit-tags" && canEditSelection && selectedImages.length > 0 && selectedImages.length <= MAX_BULK_IMAGES && !bulkSession && !metadataSaving && !showUpload) {
+      // An unfinished batch is resumed or canceled before another starts.
+      if (mediaBatch.batch?.status === "active") {
+        inspectMediaBatch();
+        return;
+      }
       const assets = [...selectedImages];
       if (location.selectedId) {
         setPendingBulkOpen(assets);
@@ -1149,23 +1161,50 @@ export function MediaLibrarySurface({
     }
   }
 
-  function closeBulkSession(results?: BulkResult<MediaAssetSummary, ImageBulkPatch>[]) {
+  function closeBulkSession() {
     setBulkSession(null);
     setBulkInspectorDirty(false);
     setBulkReviewDirty(false);
-    if (results) {
-      const completed = new Set(results.filter(row => row.status === "saved" || row.status === "unchanged").map(row => row.asset.id));
-      setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
-      const savedTags = results.filter(row => row.status === "saved").flatMap(row => row.changes.tags ?? []);
+    requestAnimationFrame(returnFocus);
+  }
+  function inspectMediaBatch() {
+    setBatchOpen(true);
+    void mediaBatch.run({ action: "inspect" });
+  }
+  function startMediaBatch(operationKey: number, entries: BatchEntry<ImageBulkPatch>[]) {
+    return mediaBatch.run({ action: "start", operationKey, entries, onStarted(batch) {
+      submittedBatch.current = { operationKey: batch.operationKey, tags: new Map(entries.map(entry => [entry.assetId, entry.changes.tags ?? []])) };
+      setBulkSession(null);
+      setBulkInspectorDirty(false);
+      setBulkReviewDirty(false);
+      setBatchOpen(true);
+    } });
+  }
+  function closeMediaBatch() {
+    const batch = mediaBatch.batch;
+    const recorded = submittedBatch.current;
+    if (batch && recorded?.operationKey === batch.operationKey) {
+      const completed = new Set<string>();
+      const savedTags: string[] = [];
+      for (const item of batch.items) {
+        if (item.status !== "saved" && item.status !== "unchanged") continue;
+        const tags = recorded.tags.get(item.assetId);
+        if (!tags) continue;
+        if (item.status === "saved") savedTags.push(...tags);
+        completed.add(item.assetId);
+        recorded.tags.delete(item.assetId);
+      }
+      if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
       if (savedTags.length) {
         recordRecentTags("images", savedTags, userId);
         setRecentTagsVersion(version => version + 1);
       }
-      if (results.some(row => row.status !== "pending")) {
-        invalidateMediaLists();
-        restartList();
-      }
     }
+    if (mediaBatch.takeRefresh()) {
+      invalidateMediaLists();
+      restartList();
+    }
+    setBatchOpen(false);
     requestAnimationFrame(returnFocus);
   }
 
@@ -1424,6 +1463,9 @@ export function MediaLibrarySurface({
             setRelatedSelection({ context: selectionContext, asset });
             selectAsset(asset.id);
           }} /> : null}
+          {canBatchEdit && (mediaBatch.batch || mediaBatch.error) ? <div>
+            <Button disabled={cardsLocked || Boolean(mediaBatch.activity)} onClick={inspectMediaBatch}>{mediaBatch.batch ? "Latest batch" : "Check batch"}</Button>
+          </div> : null}
           <MediaLibraryResults
             result={result}
             loading={state.status === "loading"}
@@ -1688,7 +1730,7 @@ export function MediaLibrarySurface({
         surface="images"
         assets={[...bulkSession.assets]}
         canEdit={asset => canManageMediaMetadata(principal, asset.category)}
-        getIdToken={getIdToken}
+        batch={batchStart(mediaBatch, startMediaBatch)}
         initialDraft={bulkSession.draft}
         onBackToEditing={() => setBulkSession(previous => previous ? { ...previous, reviewing: false, focusRequest: previous.focusRequest + 1 } : null)}
         onClose={closeBulkSession}
@@ -1703,6 +1745,7 @@ export function MediaLibrarySurface({
           if (blocker.state === "blocked") blocker.proceed();
         }}
       /> : null}
+      {batchOpen && canBatchEdit ? <MetadataBatchDialog recovery={mediaBatch} noun="item" onClose={closeMediaBatch} /> : null}
     </section>
   );
 }

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Resume bulk image, document and audio edits",
+  "body": "Bulk edits in the image, document and audio libraries now keep their progress if the page closes or the connection drops. Choose Latest batch above the results to see which edits saved, then resume the pending items or cancel them. Saved edits stay in place.",
+  "prs": []
+}

@@ -1,36 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HttpError, postFunction } from "./functions";
 import { BULK_SAVE_INTERVAL_MS, type MetadataPatch } from "./source-media-bulk";
-import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
 
-export type VideoBatchEntry<P = MetadataPatch> = { assetId: string; expectedVersion: number; changes: P };
-type VideoBatchItem = {
+export type BatchEntry<P = MetadataPatch> = { assetId: string; expectedVersion: number; changes: P };
+type BatchItem = {
   assetId: string;
   name?: string;
   originalName?: string;
   status: "pending" | "saved" | "unchanged" | "stale" | "unavailable" | "canceled";
 };
-export type VideoMetadataBatch = {
+export type MetadataBatch = {
   operationKey: number;
   status: "active" | "completed" | "canceled";
-  items: VideoBatchItem[];
+  items: BatchItem[];
 };
 type BatchRequest =
   | { action: "inspect" }
-  | { action: "start"; operationKey: number; entries: VideoBatchEntry[] }
+  | { action: "start"; operationKey: number; entries: BatchEntry<object>[] }
   | { action: "advance"; operationKey: number; assetId: string }
   | { action: "cancel"; operationKey: number };
 type Command =
   | Exclude<BatchRequest, { action: "advance" | "start" }>
   | { action: "resume"; operationKey: number }
-  | (Extract<BatchRequest, { action: "start" }> & { onStarted: (batch: VideoMetadataBatch) => void });
+  | (Extract<BatchRequest, { action: "start" }> & { onStarted: (batch: MetadataBatch) => void });
 
 type Activity = "checking" | "saving" | "canceling";
-type BatchView = { scope: string; batch?: VideoMetadataBatch | null; activity?: Activity; error?: string; pausing?: boolean };
+type BatchView = { scope: string; batch?: MetadataBatch | null; activity?: Activity; error?: string; pausing?: boolean };
 type Session = { scope: string; controller: AbortController; busy?: boolean; stop?: () => void; refreshNeeded?: boolean };
 
-export function useVideoMetadataBatch(userId: string, sourceId: string, canEdit: boolean, getIdToken: () => Promise<string>) {
-  const scope = JSON.stringify([userId, sourceId, canEdit]);
+/** Where a library's batch lives: its endpoint, the request scope it adds and its item noun. */
+export interface MetadataBatchTarget {
+  endpoint: "cmsSourceMediaMetadataBatch" | "cmsMediaMetadataBatch";
+  scope: { sourceId?: string };
+  noun: string;
+  onAdvanced?: () => void;
+}
+
+export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: () => Promise<string>, target: MetadataBatchTarget) {
+  const { endpoint, noun } = target;
+  const sourceId = target.scope.sourceId;
+  const onAdvanced = useRef(target.onAdvanced);
+  onAdvanced.current = target.onAdvanced;
+  const scope = JSON.stringify([userId, endpoint, sourceId, canEdit]);
   const session = useRef<Session>();
   const getToken = useRef(getIdToken);
   getToken.current = getIdToken;
@@ -59,8 +70,8 @@ export function useVideoMetadataBatch(userId: string, sourceId: string, canEdit:
       const token = await getToken.current();
       const send = async (request: BatchRequest) => {
         signal.throwIfAborted();
-        const { batch } = await postFunction<{ batch: VideoMetadataBatch | null }>(
-          "cmsSourceMediaMetadataBatch", token, { sourceId, ...request }, {}, { appCheck: true, signal },
+        const { batch } = await postFunction<{ batch: MetadataBatch | null }>(
+          endpoint, token, { ...(sourceId ? { sourceId } : {}), ...request }, {}, { appCheck: true, signal },
         );
         signal.throwIfAborted();
         update({ batch });
@@ -77,7 +88,7 @@ export function useVideoMetadataBatch(userId: string, sourceId: string, canEdit:
         ? await send({ action: "start", operationKey, entries: command.entries })
         : await send({ action: "inspect" });
       if (!batch || batch.operationKey !== operationKey) {
-        update({ error: "The latest video batch changed. Check its results before continuing." });
+        update({ error: `The latest ${noun} batch changed. Check its results before continuing.` });
         return;
       }
       if (command.action === "start") {
@@ -98,7 +109,7 @@ export function useVideoMetadataBatch(userId: string, sourceId: string, canEdit:
         owner.refreshNeeded = true;
         batch = await send({ action: "advance", operationKey, assetId });
         if (!batch || batch.operationKey !== operationKey) {
-          throw new Error("Video batch advance returned a different operation");
+          throw new Error("Batch advance returned a different operation");
         }
       }
     } catch (error) {
@@ -107,13 +118,13 @@ export function useVideoMetadataBatch(userId: string, sourceId: string, canEdit:
         : "The batch status could not be confirmed. Check the latest results before continuing.";
       update({ error: message });
     } finally {
-      if (advanced) invalidateVideoSearchCorpus(sourceId);
+      if (advanced) onAdvanced.current?.();
       signal.removeEventListener("abort", stop);
       owner.busy = false;
       owner.stop = undefined;
       update({ activity: undefined, pausing: false });
     }
-  }, [scope, sourceId]);
+  }, [endpoint, noun, scope, sourceId]);
 
   useEffect(() => {
     if (!userId || !canEdit) return;

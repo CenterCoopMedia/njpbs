@@ -18,6 +18,7 @@ import { listSourceMedia, type SourceMediaAssetSummary } from "../src/lib/source
 import * as sourceMediaUpload from "../src/lib/source-media-upload";
 
 const mocks = vi.hoisted(() => ({
+  batch: vi.fn(),
   getIdToken: vi.fn(),
   list: vi.fn(),
   listCategories: vi.fn(),
@@ -97,7 +98,29 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   cmsDeleteMedia: mocks.remove,
   cmsListBinnedMedia: mocks.listBin,
   cmsCreateMediaDownload: mocks.download,
+  postFunction: async (...args: Parameters<typeof import("../src/lib/functions").postFunction>) => {
+    if (args[0] === "cmsMediaMetadataBatch") return mocks.batch(args[2]);
+    const actual = await vi.importActual<typeof import("../src/lib/functions")>("../src/lib/functions");
+    return actual.postFunction(...args);
+  },
 }));
+
+type BatchRequest = { action: string; operationKey?: number; assetId?: string; entries?: { assetId: string; changes: object }[] };
+// The station media batch in small: start records each item, advance saves one pending item.
+function fakeMediaBatch() {
+  let receipt: { operationKey: number; status: string; items: { assetId: string; status: string }[] } | null = null;
+  return async (request: BatchRequest) => {
+    if (request.action === "start") {
+      receipt = { operationKey: request.operationKey!, status: "active",
+        items: request.entries!.map(entry => ({ assetId: entry.assetId, status: Object.keys(entry.changes).length ? "pending" : "unchanged" })) };
+    }
+    if (receipt && request.action === "advance") {
+      const items = receipt.items.map(item => item.assetId === request.assetId && item.status === "pending" ? { ...item, status: "saved" } : item);
+      receipt = { ...receipt, items, status: items.some(item => item.status === "pending") ? "active" : "completed" };
+    }
+    return { batch: receipt && structuredClone(receipt) };
+  };
+}
 
 vi.mock("../src/lib/source-media", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/source-media")>();
@@ -332,6 +355,7 @@ beforeEach(() => {
   mocks.tileRenders = 0;
   mocks.sortControlRenders = 0;
   mocks.getIdToken.mockResolvedValue("id-token");
+  mocks.batch.mockImplementation(fakeMediaBatch());
   mocks.listCategories.mockResolvedValue({
     success: true,
     categories: [
@@ -4500,7 +4524,7 @@ describe("MediaRoute images grid", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
-  it("saves an image batch through its selected ETag and reloads the list once after results close", async () => {
+  it("saves an image batch through the server batch at its reviewed version and reloads the list once after results close", async () => {
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
@@ -4511,8 +4535,11 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
     expect(mocks.update).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
-    expect(await screen.findByRole("heading", { name: "Batch results" })).toBeInTheDocument();
-    expect(mocks.update).toHaveBeenCalledWith("id-token", asset, { tags: [] });
+    const results = await screen.findByRole("dialog", { name: "Item batch results" });
+    await within(results).findByText("1 saved · 0 pending");
+    expect(mocks.batch).toHaveBeenCalledWith({ action: "start", operationKey: 1, entries: [{ assetId: asset.id, expectedVersion: asset.version, changes: { tags: [] } }] });
+    expect(mocks.batch).toHaveBeenLastCalledWith({ action: "advance", operationKey: 1, assetId: asset.id });
+    expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.list).toHaveBeenCalledTimes(before);
 
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
@@ -4520,7 +4547,7 @@ describe("MediaRoute images grid", () => {
     expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
   });
 
-  it("does not report unsaved image changes after the batch finishes", async () => {
+  it("does not report unsaved image changes after the batch starts", async () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
@@ -4529,7 +4556,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
     fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
-    await screen.findByRole("heading", { name: "Batch results" });
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
 
     await act(async () => { await router.navigate("/media/videos"); });
     expect(router.state.location.pathname).toBe("/media/videos");
@@ -4579,9 +4606,13 @@ describe("MediaRoute images grid", () => {
     }
   });
 
-  it("does not offer leave without saving while an image batch save is in flight", async () => {
-    let finishSave: (value: unknown) => void = () => {};
-    mocks.update.mockReturnValue(new Promise(resolve => { finishSave = resolve; }));
+  it("does not offer leave without saving while an image batch is starting", async () => {
+    let finishStart: () => void = () => {};
+    const serve = fakeMediaBatch();
+    mocks.batch.mockImplementation(async (request: BatchRequest) => {
+      if (request.action === "start") await new Promise<void>(resolve => { finishStart = resolve; });
+      return serve(request);
+    });
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
@@ -4592,13 +4623,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
     await act(async () => { await router.navigate("/media/videos"); });
     expect(screen.queryByRole("button", { name: "Leave without saving" })).toBeNull();
-    await act(async () => {
-      finishSave({
-        success: true,
-        changed: true,
-        asset: { ...asset, tags: [], version: 3, etag: '"saved"' },
-      });
-    });
+    await act(async () => { finishStart(); });
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/videos"));
     expect(screen.queryByRole("button", { name: "Leave without saving" })).toBeNull();
   });
