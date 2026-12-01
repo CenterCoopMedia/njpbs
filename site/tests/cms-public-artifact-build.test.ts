@@ -316,6 +316,21 @@ describe("public artifact Firestore build read", () => {
     expect(artifact.receipt.owners).toEqual([]);
   });
 
+  // Production shape of the first approved newsletter card (Dec. 1, 2026): approval
+  // makes it public with no published snapshot, which once failed every context build.
+  it("builds with an approved public library card that has no published snapshot", async () => {
+    const newsletter = { type: "newsletter", title: "NJ PBS newsletters", summary: "Station news.",
+      signupUrl: "https://njpbs.org/newsletters/", status: "approved", publiclyVisible: true,
+      publishAt: "2026-08-14T12:00:00.000Z", version: 2 };
+    const { database } = databaseFixture({ documents: {}, posts: [{ id: "newsletter", data: newsletter }],
+      history: [{ id: "approval", data: { collection: "cmsPosts", documentId: "newsletter", action: "approve", after: newsletter } }] });
+    const read = await readPublicArtifactContentFromDatabase(database as never,
+      { buildBatchId: "build-one", commitSha: COMMIT_SHA }, new Date(CUTOFF_MILLIS + 30_000));
+    const artifact = projectPublicArtifactContent(read);
+    expect(artifact.posts).toEqual([]);
+    expect(artifact.recordCards).toMatchObject([{ id: "newsletter", kind: "newsletter", title: "NJ PBS newsletters" }]);
+  });
+
   it("exports active approved sponsor data from the fixed read and resolves its logo", async () => {
     const sponsor = { type: "sponsor", name: "Foundation", href: "https://example.org/", logoAssetId: "asset-logo", logoAlt: "Foundation logo", status: "draft", activeFrom: "2026-08-14", activeUntil: "2026-08-14" };
     const { database } = databaseFixture({
