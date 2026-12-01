@@ -10,20 +10,23 @@ import { functionsInventoryIdentity } from "./lib/cms-component-receipt.mjs";
 import { runtimeParametersMatch, selectFunctionTargets } from "./lib/cms-release-plan.mjs";
 import { servingRuntimeParameters } from "./lib/functions-configuration.mjs";
 import { failureText, faultCause } from "./lib/provider-call.mjs";
+import { assertOnDeployBaseImage, pinOnDeployBaseImage } from "./lib/functions-base-image.mjs";
 
 const projectId = "njpbs-site-dev";
+const devParent = `projects/${projectId}/locations/us-central1`;
 const codebase = "dev";
 const devInventory = inventory => inventory.filter(fn => fn.labels?.["firebase-functions-codebase"] === codebase);
 const functionName = fn => fn.name.split("/").at(-1);
 
+async function devRequest(root) {
+  try {
+    const { GoogleAuth } = createRequire(new URL("package.json", root))("google-auth-library");
+    const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
+    return options => client.request(options);
+  } catch (error) { throw new Error("Could not authenticate the dev Functions inventory read", faultCause(error)); }
+}
+
 async function readDevFunctions(root, request) {
-  if (!request) {
-    try {
-      const { GoogleAuth } = createRequire(new URL("package.json", root))("google-auth-library");
-      const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-      request = options => client.request(options);
-    } catch (error) { throw new Error("Could not authenticate the dev Functions inventory read", faultCause(error)); }
-  }
   return readFunctionsDeployInventory(projectId, async (url, pageToken) => {
     try {
       const fields = url.includes("/v1/") ? "functions(name,labels,eventTrigger),nextPageToken,unreachable" :
@@ -60,6 +63,7 @@ export function planDevFunctions(names, live, expected, sameSourceInputs) {
 
 async function verifyDeployedDevFunctions(names, expected, root, request) {
   const live = devInventory(await readDevFunctions(root, request));
+  assertOnDeployBaseImage(names, live);
   if (!isDeepStrictEqual(live.map(functionName).sort(), [...names].sort()) ||
       live.some(fn => fn.state !== "ACTIVE" || fn.buildConfig?.entryPoint !== functionName(fn))) {
     throw new Error("Deployed dev Functions do not match the exact active manifest");
@@ -93,6 +97,7 @@ export async function deployDevFunctions({ env = process.env, root = new URL("..
   const { readCloudPublicationWakeDeployment } = require("./functions/lib/cloud-publication-wake-deployment.js");
   const names = Object.keys(devFunctionManifest(readCloudPublicationWakeDeployment({ env: { GCLOUD_PROJECT: projectId } })));
   const expected = servingRuntimeParameters(parseEnv(dotenv));
+  request ??= await devRequest(root);
   if (verifyOnly) return verifyDeployedDevFunctions(names, expected, root, request);
   const manifest = loadFunctionDeployManifest(names, projectId, root);
   const planStarted = performance.now();
@@ -110,6 +115,7 @@ export async function deployDevFunctions({ env = process.env, root = new URL("..
   await beforeDeploy();
   if (!targets.length) {
     console.log("Dev Functions deploy: 0 ms (no targets)");
+    await pinOnDeployBaseImage({ names, parent: devParent, request: (options) => request({ ...options, timeout: 15000 }) });
     return;
   }
   const filter = targets.length === names.length ? "functions:dev" : targets.map(name => `functions:dev:${name}`).join(",");
@@ -119,6 +125,7 @@ export async function deployDevFunctions({ env = process.env, root = new URL("..
       "--config", "firebase.dev.json", "--only", filter, "--force", "--non-interactive"], { stdio: "inherit" });
   } catch (error) { throw new Error("Dev Functions deployment did not complete", faultCause(error)); }
   console.log(`Dev Functions deploy: ${Math.round(performance.now() - started)} ms`);
+  await pinOnDeployBaseImage({ names, parent: devParent, request: (options) => request({ ...options, timeout: 15000 }) });
   await afterDeploy(names);
 }
 

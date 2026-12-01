@@ -47,7 +47,7 @@ export const RECEIPT_INPUT_PATHS = Object.freeze({
     "firebase.json",
     ".firebaserc",
     "scripts/deploy-cms-function-batches.mjs",
-    "scripts/lib/functions-deploy-inventory.mjs", "scripts/lib/provider-call.mjs",
+    "scripts/lib/functions-deploy-inventory.mjs", "scripts/lib/provider-call.mjs", "scripts/lib/functions-base-image.mjs",
     "scripts/smoke-cms-functions.mjs",
     "scripts/resolve-media-purge.sh",
     "scripts/resolve-cost-ledger-pulls.sh",

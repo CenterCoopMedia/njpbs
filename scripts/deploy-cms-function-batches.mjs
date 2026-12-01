@@ -9,6 +9,7 @@ import { CLOUD_WAKE_FUNCTIONS, explicitCloudWakeDecision } from "./lib/cms-relea
 import { assertNoFunctionDeletions, loadFunctionDeployManifest, readFunctionsDeployInventory, requestDeploymentInventory } from "./lib/functions-deploy-inventory.mjs";
 import { cmsTarget } from "./lib/cms-target.mjs";
 import { emptyScheduleUrls, lastProviderLine, permanentFailure, permanentFailureLine } from "./lib/provider-call.mjs";
+import { assertOnDeployBaseImage, pinOnDeployBaseImage } from "./lib/functions-base-image.mjs";
 
 const PROJECT = cmsTarget().projectId;
 const REGION = "us-central1";
@@ -265,7 +266,9 @@ export async function main({ retireCloudWake, verifyOnly = false } = {}) {
     console.log(`Deploying ${selected.length} functions in one Firebase invocation`);
     await deployFunctionTargets(selected, spawn, project, { manifest, request });
   }
-  const functions = await listPages(request, functionsUrl, "functions");
+  const functions = verifyOnly ? await listPages(request, functionsUrl, "functions")
+    : await pinOnDeployBaseImage({ names: readyNames, parent, request: (options) => client.request(options) });
+  assertOnDeployBaseImage(readyNames, functions);
   assertCloudWakeRetired(retired, functions);
   assertFunctionsReady(readyNames, functions);
   if (deployment.enabled) assertCloudWakeSettings(functions);
