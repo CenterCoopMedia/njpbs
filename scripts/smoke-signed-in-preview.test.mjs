@@ -143,7 +143,7 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
           // Chromium exiting closes Admin's page before it reports the disconnect.
           await new Promise(resolve => setTimeout(resolve, 5));
           page.emit("close");
-          browser.emit("disconnected");
+          setTimeout(() => browser.emit("disconnected"), 50);
           return;
         }
         if (tabClosed) {
