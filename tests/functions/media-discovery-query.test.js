@@ -375,19 +375,32 @@ describe("private indexed discovery", () => {
     expect((await exhaust(body({ q: "harbor studies" }))).rows).toEqual([]);
   });
 
-  it("reports a bounded empty slice as unfinished and verifies descriptive category/kind filters", async () => {
+  it("ranks the complete candidate set on the first page and verifies descriptive category/kind filters", async () => {
     await seed(151);
     await put("asset-00150", 150, { name: "Zebra needle", categories: ["news", "events"] });
     const first = await page(body({ q: "z" }));
-    expect(first.records).toEqual([]);
-    expect(first.nextCursor).toEqual(expect.any(String));
-    expect(first.total).toBeNull();
-    const last = await page(body({ q: "z", cursor: first.nextCursor, categories: [] }));
-    expect(last.records.map(row => row.id)).toEqual(["asset-00150"]);
-    expect(last.nextCursor).toBeNull();
-    expect(last.total).toBe(1);
+    expect(first.records.map(row => row.id)).toEqual(["asset-00150"]);
+    expect(first.nextCursor).toBeNull();
+    expect(first.total).toBe(1);
     expect((await exhaust(body({ q: "needle", categories: ["events"], kinds: ["image"] }))).rows.map(row => row.id)).toEqual(["asset-00150"]);
     expect((await exhaust(body({ q: "needle", kinds: ["document"] }))).rows).toEqual([]);
+  });
+
+  it("matches every term in any order and plural stems, and ranks by field", async () => {
+    await put("name", 1, { name: "Studio portrait" });
+    await put("tag", 2, { tags: ["studios"] });
+    await put("description", 3, { description: "Taken in the studio" });
+    await put("joined", 4, { tags: ["newsroom"] });
+    await put("spaced", 5, { altText: "The news room at night" });
+    const ids = async (q, extra = {}) => (await exhaust(body({ q, sort: "updatedAt", direction: "desc", ...extra }))).rows.map(row => row.id);
+    expect(await ids("studio")).toEqual(["name", "tag", "description"]);
+    expect(await ids("studios")).toEqual(["name", "tag", "description"]);
+    expect(await ids("studio", { sort: "sizeBytes", direction: "desc" })).toEqual(["description", "tag", "name"]);
+    expect(await ids("portrait studio")).toEqual(["name"]);
+    expect(await ids("newsroom")).toEqual(["joined"]);
+    expect(await ids("news room")).toEqual(["joined", "spaced"]);
+    expect(await ids("studio night")).toEqual([]);
+    expect((await exhaust(body({ q: "harbor studio" }), editor, { news: "News", events: "Harbor" })).rows).toHaveLength(3);
   });
 
   it("puts the exact ID first, replays immutable cursors and rejects changed caller/query/access/labels/revision", async () => {
@@ -462,7 +475,9 @@ describe("private indexed discovery", () => {
     expect(comparePositions(["z", "a"], ["é", "b"], "asc")).toBeLessThan(0);
     expect(discoveryTerm("😀a")).toBe("d83dde000061");
     expect(discoveryTerms("abc" + Array.from({ length: 900 }, (_, i) => `word${i}`).join(" ")).length).toBeLessThanOrEqual(513);
-    expect(searchCandidateTerm("river crossing", { news: "River" })).not.toBeNull();
+    expect(searchCandidateTerm("river crossings", { news: "River" })).toBe(discoveryTerm("cro"));
+    expect(searchCandidateTerm("news room", { news: "News" })).toBe(discoveryTerm("roo"));
+    expect(searchCandidateTerm("news", { news: "News" })).toBeNull();
     expect(searchCandidateTerm("é", {})).toBeNull();
     const record = withMediaDiscovery("legacy", asset(1, { createdAt: Timestamp.fromMillis(10), updatedAt: null }));
     expect(record.mediaDiscovery.createdAtKey).toBe(10);

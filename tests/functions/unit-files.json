@@ -68,6 +68,7 @@
   "tests/functions/media-master-cleanup-unit.test.js",
   "tests/functions/media-public-credit-backfill-unit.test.js",
   "tests/functions/media-purge-storage.test.js",
+  "tests/functions/media-search-rank.test.js",
   "tests/functions/media-tab-counts.test.js",
   "tests/functions/media-thumbnails-backfill-unit.test.js",
   "tests/functions/media-thumbnails.test.js",
