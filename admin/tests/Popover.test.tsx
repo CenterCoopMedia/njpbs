@@ -15,8 +15,7 @@ function setViewport(width: number) {
   });
 }
 
-function Harness({ dismissibleSheet, label = "Display", onClose }: {
-  dismissibleSheet?: boolean;
+function Harness({ label = "Display", onClose }: {
   label?: string;
   onClose?: () => void;
 }) {
@@ -30,7 +29,6 @@ function Harness({ dismissibleSheet, label = "Display", onClose }: {
       <button type="button">Outside</button>
       <Popover
         anchorRef={anchorRef}
-        dismissibleSheet={dismissibleSheet}
         label={label}
         onOpenChange={(next) => {
           setOpen(next);
@@ -62,6 +60,7 @@ describe("Popover", () => {
     const panel = screen.getByRole("dialog", { name: "Display" });
     expect(panel).toHaveAttribute("aria-modal", "false");
     expect(panel).not.toHaveClass("ui-popover-sheet");
+    expect(screen.queryByRole("button", { name: "Close Display" })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveFocus();
     fireEvent.blur(screen.getByRole("combobox", { name: "Sort by" }), {
       relatedTarget: screen.getByRole("button", { name: "Reset to default" }),
@@ -118,7 +117,7 @@ describe("Popover", () => {
     vi.stubGlobal("CloseWatcher", function () {
       return Object.assign(closeRequests, { destroy });
     });
-    render(<Harness dismissibleSheet />);
+    render(<Harness />);
     const trigger = screen.getByRole("button", { name: "Display" });
     fireEvent.click(trigger);
     const firstControl = screen.getByRole("combobox", { name: "Sort by" });
