@@ -51,7 +51,8 @@ test("adds Access headers on one origin and refuses to forward them on redirects
 
 function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, headingVisible = true,
   sessionFailure, noDocument = false, progress = "building", later, job, reader = false, jobStatus = 200, hasProgress = true,
-  noPopup = false, editorAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false, tabClosed = false, tabNoise = 0, browserExit = false } = {}) {
+  noPopup = false, editorAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false, tabClosed = false, tabNoise = 0, browserExit = false,
+  authScreen, signInAlert, adminLoadFailure = false, scriptError = false, stuckOn } = {}) {
   const context = new EventEmitter();
   const page = new EventEmitter();
   const frame = { url: () => popupUrl };
@@ -68,6 +69,7 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
   });
   let popupUrl = "about:blank";
   const popup = Object.assign(new EventEmitter(), {
+    setDefaultTimeout(value) { assert.equal(value, 0); },
     mainFrame: () => frame,
     url: () => popupUrl,
     locator(selector) {
@@ -94,24 +96,45 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
 
   let location;
   let password = "";
+  // Admin replaces the sign-in screen only after the click; a page that fails to load never shows the form.
+  let submitted;
+  const clicked = new Promise(resolve => { submitted = resolve; });
+  const never = () => new Promise(() => {});
+  let heading = null;
+  const first = (nodes) => ({ evaluateAll: async read => read(nodes()) });
+  const shown = () => heading ? [{ textContent: heading }] : [];
+  const alerts = () => heading && signInAlert ? [{ textContent: signInAlert }] : [];
   Object.assign(page, {
     url: () => location,
     async goto(url) {
       location = url;
+      if (adminLoadFailure) setTimeout(() => page.emit("requestfailed", { url: () => `${settings.admin}/assets/index-abc.js`,
+        method: () => "GET", resourceType: () => "script", failure: () => ({ errorText: "net::ERR_TIMED_OUT" }) }), 5);
+      if (scriptError) setTimeout(() => page.emit("pageerror", new TypeError("x is undefined")), 5);
       return { status: () => 200 };
     },
     waitForResponse: predicate => wait(page, "response", predicate),
     // The lock message class from the dev editor, Nov. 26, 2026.
-    locator: selector => selector === "body"
+    setDefaultTimeout(value) { assert.equal(value, 0); },
+    locator: selector => selector === "main.auth-screen" ? { getByRole: role => (assert.equal(role, "alert"), {
+        first: () => ({ waitFor: () => signInAlert ? clicked.then(() => { heading = "Sign in to Boardwalk"; }) : never() }) }) }
+      : selector === "main.auth-screen h1" ? { ...first(shown), filter({ hasNotText }) {
+        assert.equal(hasNotText.test("Sign in to Boardwalk") && hasNotText.test("Preparing your workspace"), true);
+        return { first: () => ({ waitFor: () => authScreen ? clicked.then(() => { heading = authScreen; }) : never() }) };
+      } }
+      : selector === "h1" ? first(shown)
+      : selector === "body"
       ? { async ariaSnapshot() { assert.equal(password, ""); } }
       : selector.includes(".editor-lock-message-readonly") ? { first: () => ({ waitFor: () => locked ? Promise.resolve()
         : lockedAfterPreview ? new Promise(resolve => setTimeout(resolve, 5)) : new Promise(() => {}) }) }
       : { getByRole: () => ({ async click() {
         assert.equal(password, credential.password);
+        if (stuckOn) heading = stuckOn;
+        submitted();
         if (signInStatus) page.emit("response", response("https://identity.example.test/v1/accounts:signInWithPassword", signInStatus, "POST", false));
       } }) },
     getByLabel: label => label === "Email" ? { async fill() {} } : {
-      async waitFor() {},
+      waitFor: () => adminLoadFailure || scriptError ? never() : Promise.resolve(),
       async elementHandle() {
         return { async fill(value) { password = value; }, async evaluate() { return true; }, async dispose() {} };
       },
@@ -121,6 +144,7 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
     getByRole: (role, options) => role === "group" ? {
       evaluateAll: async read => read(disabledReason ? [{ getAttribute: () => `Preview unavailable: ${disabledReason}` }] : []),
     } : role === "alert" ? {
+      ...first(alerts),
       filter({ hasText }) {
         assert.equal(hasText.test("Allow pop-ups for this CMS, then select Preview again. Your edits have not changed."), true);
         assert.equal(hasText.test("This draft has no preview yet."), false);
@@ -132,7 +156,7 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
       isDisabled: async () => Boolean(disabledReason),
       // The dev editor for an archived post shows Save draft and Restore to draft and no Preview; a locked one shows neither.
       count: async () => name === "Restore to draft" ? Number(archived) : name === "Preview" && (archived || locked) ? 0 : 1,
-      waitFor: () => (signInStatus && name !== "Preview") || (editorError && name === "Preview") ||
+      waitFor: () => ((signInStatus || authScreen || signInAlert || stuckOn) && name !== "Preview") || (editorError && name === "Preview") ||
         ((archived || locked) && name === "Preview") || (locked && name === "Save draft") ? new Promise(() => {}) : Promise.resolve(),
       async click() {
         assert.equal(name, "Preview");
@@ -180,8 +204,10 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
         if (documentStatus !== 200) context.emit("response", response(artifact, 200, "GET", true));
       },
   });
-  Object.assign(context, { newPage: async () => page, waitForEvent: (event, options) => wait(context, event, options?.predicate),
-    setDefaultTimeout(value) { assert.equal(value, 0); } });
+  Object.assign(context, { newPage: async () => page, waitForEvent: (event, options) => {
+    assert.equal(options.timeout, 0);
+    return wait(context, event, options.predicate);
+  } });
   const browser = Object.assign(new EventEmitter(), { newContext: async () => context });
   return browser;
 }
@@ -213,6 +239,33 @@ test("ends on a refused sign-in and an editor that cannot load its record", asyn
   for (const editorError of ["You do not have permission to edit this record.", "Deleted records cannot be edited here."]) {
     assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings, { editorError }), settings), { ok: false, code: "editor_unavailable" });
   }
+});
+
+test("ends the sign-in wait on what Admin shows instead of the workspace", async () => {
+  // Dec. 1, 2026: a dev release smoke waited 31 minutes in staff_sign_in_failed with nothing to name.
+  // Screens and messages from App.tsx (SignedOutView, ErrorView, UnverifiableAccountView, accountActionError).
+  const settings = previewSmokeSettings("production", env);
+  const network = "Account action failedCheck your internet connection, then try again.";
+  for (const [input, receipt] of [
+    [{ adminLoadFailure: true }, { reason: "admin_load_failed" }],
+    [{ scriptError: true }, { reason: "admin_script_error" }],
+    [{ signInAlert: network }, { reason: "sign_in_alert", screen: "Sign in to Boardwalk", alert: network }],
+    [{ authScreen: "We couldn't open the CMS" }, { reason: "account_error", screen: "We couldn't open the CMS" }],
+    [{ authScreen: "This account cannot be used" }, { reason: "account_unverifiable", screen: "This account cannot be used" }],
+    [{ authScreen: "A screen added later" }, { reason: "unlisted", screen: "A screen added later" }],
+  ]) {
+    assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings, input), settings), { ok: false, code: "staff_sign_in_failed", ...receipt });
+  }
+});
+
+test("names the sign-in screen in the minute note", async () => {
+  const settings = previewSmokeSettings("production", env);
+  const notes = [];
+  // A workspace checklist that never finishes: only the backstop ends it, and the note and receipt name the screen.
+  const browser = fixtureBrowser(settings, { stuckOn: "Preparing your workspace" });
+  const result = await checkSignedInPreview(browser, settings, { stageMs: 80, noteMs: 20, note: text => notes.push(text) });
+  assert.deepEqual(result, { ok: false, code: "staff_sign_in_failed", screen: "Preparing your workspace" });
+  assert.equal(notes.includes('Still waiting: staff_sign_in_failed, {"screen":"Preparing your workspace"}'), true);
 });
 
 test("ends at once on a loaded editor with no Preview control", async () => {
