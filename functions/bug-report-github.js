@@ -133,9 +133,12 @@ function renderGithubIssue(record, origin = ADMIN_ORIGIN) {
   const affected = record.affectedRecord
     ? `${titleCase(record.affectedRecord.kind)} ${record.affectedRecord.id}`
     : "None";
-  const evidence = record.evidence?.screenshot
-    ? `Private screenshot available in the [CMS report](${cmsReportUrl(record.id, origin)}).`
-    : "No screenshot supplied.";
+  const screenshotCount = record.evidence?.screenshot
+    ? 1 + (record.evidence.additionalScreenshots?.length ?? 0)
+    : 0;
+  const evidence = screenshotCount === 0
+    ? "No screenshot supplied."
+    : `${screenshotCount === 1 ? "Private screenshot" : `${screenshotCount} private screenshots`} available in the [CMS report](${cmsReportUrl(record.id, origin)}).`;
   const title = bounded(`CMS report ${record.id}: ${record.happened}`, 200)
     .replaceAll("@", "＠").replaceAll("#", "№");
   const body = [

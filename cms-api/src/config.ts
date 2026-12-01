@@ -161,9 +161,10 @@ export const ENDPOINTS = Object.freeze({
   cmsGetUgcSubmissionPreview: { contentType: "json", maxBytes: 4 * KIB, rateClass: "read" },
   cmsRejectUgcSubmission: { contentType: "json", maxBytes: 4 * KIB, rateClass: "metadata" },
   cmsImportUgcSubmission: { contentType: "json", maxBytes: 4 * KIB, rateClass: "upload" },
+  // Matches functions/bug-report.js: up to MAX_SCREENSHOTS (3) files of 5 MiB each.
   cmsSubmitBugReport: {
     contentType: "multipart",
-    maxBytes: 5 * MIB + 128 * KIB,
+    maxBytes: 3 * 5 * MIB + 128 * KIB,
     rateClass: "report",
   },
   cmsListBugReports: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },

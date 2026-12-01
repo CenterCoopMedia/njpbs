@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Attach up to three screenshots to a problem report",
+  "body": "Report a problem now accepts up to three screenshots. Choose them together or one at a time, and select Remove to take one off before you send. Each screenshot can be up to 5 MiB.",
+  "prs": []
+}

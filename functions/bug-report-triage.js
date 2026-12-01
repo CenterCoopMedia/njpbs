@@ -25,7 +25,9 @@ const {
   BUG_REPORT_COLLECTIONS,
   BUG_REPORT_STATUSES,
   BugReportContractError,
+  MAX_SCREENSHOTS,
   canTransitionBugReportStatus,
+  evidenceDocumentId,
   isBugReportId,
   normalizeActionableResolution,
   redactReportText,
@@ -757,11 +759,15 @@ function createCmsGetBugReportEvidenceHandler(deps = {}) {
     try {
       requireJsonPost(req);
       const reportId = validateReportId(req.body.reportId);
+      const number = req.body.screenshot ?? 1;
+      if (!Number.isInteger(number) || number < 1 || number > MAX_SCREENSHOTS) {
+        throw new BugReportTriageError(400, "Screenshot number is invalid");
+      }
       const user = requireApprovedPrincipal(await requirePrincipalFn(req));
       const admin = await isAdminFn(user.uid, user.emailVerified, user.authTime);
       const [reportSnapshot, evidenceSnapshot] = await Promise.all([
         firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(reportId).get(),
-        firestore.collection(BUG_REPORT_COLLECTIONS.evidence).doc(reportId).get(),
+        firestore.collection(BUG_REPORT_COLLECTIONS.evidence).doc(evidenceDocumentId(reportId, number)).get(),
       ]);
       if (!reportSnapshot.exists || !evidenceSnapshot.exists) {
         throw new BugReportTriageError(404, "Screenshot evidence is not available");

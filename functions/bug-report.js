@@ -14,6 +14,8 @@ const {
   BugReportContractError,
   composeBugReport,
   mintBugReportId,
+  MAX_SCREENSHOTS,
+  evidenceDocumentId,
   reportForReporter,
   shouldEmailBugReport,
 } = require("./lib/bug-report-contract");
@@ -94,7 +96,7 @@ function validateMultipartRequest(req) {
   }
   if (
     req.rawBody.length >
-    MAX_SCREENSHOT_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES
+    MAX_SCREENSHOTS * MAX_SCREENSHOT_UPLOAD_BYTES + MAX_MULTIPART_OVERHEAD_BYTES
   ) {
     throw new BugReportRequestError("The report request is too large", 413);
   }
@@ -111,10 +113,10 @@ function parseMultipartReport(req, { allowAdminBuildRevision = false } = {}) {
         headers: req.headers,
         limits: {
           fileSize: MAX_SCREENSHOT_UPLOAD_BYTES,
-          files: 1,
+          files: MAX_SCREENSHOTS,
           fields: allowedFields.size,
           fieldSize: MAX_REPORT_FIELD_BYTES,
-          parts: allowedFields.size + 2,
+          parts: allowedFields.size + MAX_SCREENSHOTS + 1,
         },
       });
     } catch {
@@ -123,7 +125,7 @@ function parseMultipartReport(req, { allowAdminBuildRevision = false } = {}) {
     }
 
     const fields = {};
-    let screenshot = null;
+    const screenshots = [];
     let failure = null;
     const fail = (error) => {
       if (!failure) failure = error;
@@ -145,21 +147,18 @@ function parseMultipartReport(req, { allowAdminBuildRevision = false } = {}) {
       fields[name] = value;
     });
     parser.on("file", (name, stream, info) => {
-      if (name !== "screenshot" || screenshot !== null) {
-        fail(
-          new BugReportRequestError(
-            "Use at most one file in the screenshot field",
-          ),
-        );
+      if (name !== "screenshot") {
+        fail(new BugReportRequestError("Send files only in the screenshot field"));
         stream.resume();
         return;
       }
       const chunks = [];
       let size = 0;
-      screenshot = {
+      const screenshot = {
         mimeType: String(info.mimeType ?? "").toLocaleLowerCase("en-US"),
         buffer: null,
       };
+      screenshots.push(screenshot);
       stream.on("limit", () => {
         fail(new BugReportRequestError("The screenshot is too large", 413));
       });
@@ -172,7 +171,7 @@ function parseMultipartReport(req, { allowAdminBuildRevision = false } = {}) {
       });
     });
     parser.on("filesLimit", () => {
-      fail(new BugReportRequestError("Only one screenshot is allowed"));
+      fail(new BugReportRequestError(`Attach at most ${MAX_SCREENSHOTS} screenshots`));
     });
     parser.on("fieldsLimit", () => {
       fail(new BugReportRequestError("The report has too many fields"));
@@ -188,14 +187,12 @@ function parseMultipartReport(req, { allowAdminBuildRevision = false } = {}) {
         reject(failure);
         return;
       }
-      if (
-        screenshot &&
-        (!Buffer.isBuffer(screenshot.buffer) || screenshot.buffer.length === 0)
-      ) {
+      if (screenshots.some((screenshot) =>
+        !Buffer.isBuffer(screenshot.buffer) || screenshot.buffer.length === 0)) {
         reject(new BugReportRequestError("The screenshot must not be empty"));
         return;
       }
-      resolve({ fields, screenshot });
+      resolve({ fields, screenshots });
     });
     parser.end(req.rawBody);
   });
@@ -378,7 +375,7 @@ function nextReportQuota(snapshot, now, maximum) {
 async function persistBugReport({
   firestore,
   record,
-  screenshot,
+  screenshots = [],
   now,
   source,
   nativeIntake,
@@ -390,9 +387,6 @@ async function persistBugReport({
   const rateRef = firestore
     .collection(BUG_REPORT_COLLECTIONS.rateLimits)
     .doc(record.reporter.uid);
-  const evidenceRef = firestore
-    .collection(BUG_REPORT_COLLECTIONS.evidence)
-    .doc(record.id);
   const outboxRef = firestore
     .collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
     .doc(`${record.id}--telegram`);
@@ -466,20 +460,21 @@ async function persistBugReport({
       value: nextReportQuota(await transaction.get(quota.ref), now, quota.maximum) });
 
     const expiresAt = new Date(now.getTime() + EVIDENCE_RETENTION_MS);
-    const evidenceSummary = screenshot
-      ? {
-          id: record.id,
-          mimeType: screenshot.mimeType,
-          sizeBytes: screenshot.sizeBytes,
-          width: screenshot.width,
-          height: screenshot.height,
-          sha256: screenshot.sha256,
-          expiresAt: expiresAt.toISOString(),
-        }
-      : null;
+    const evidenceSummaries = screenshots.map((screenshot, index) => ({
+      id: evidenceDocumentId(record.id, index + 1),
+      mimeType: screenshot.mimeType,
+      sizeBytes: screenshot.sizeBytes,
+      width: screenshot.width,
+      height: screenshot.height,
+      sha256: screenshot.sha256,
+      expiresAt: expiresAt.toISOString(),
+    }));
     const storedRecord = {
       ...record,
-      evidence: { screenshot: evidenceSummary },
+      evidence: {
+        screenshot: evidenceSummaries[0] ?? null,
+        additionalScreenshots: evidenceSummaries.slice(1),
+      },
       deliveryStatus: queueDelivery ? "pending" : "not_queued",
       ...(automatic ? { automatic: {
         fingerprint: automatic, repeatCount: 1, firstSeenAt: now.toISOString(),
@@ -488,9 +483,10 @@ async function persistBugReport({
     };
 
     transaction.create(reportRef, storedRecord);
-    if (screenshot) {
-      transaction.create(evidenceRef, {
-        id: record.id,
+    for (const [index, screenshot] of screenshots.entries()) {
+      const id = evidenceDocumentId(record.id, index + 1);
+      transaction.create(firestore.collection(BUG_REPORT_COLLECTIONS.evidence).doc(id), {
+        id,
         reportId: record.id,
         reporterUid: record.reporter.uid,
         mimeType: screenshot.mimeType,
@@ -539,7 +535,7 @@ async function persistBugReport({
           id: record.id,
           severity: record.severity,
           area: record.area,
-          screenshotIncluded: Boolean(screenshot),
+          screenshotCount: screenshots.length,
           version: record.version,
         },
         source,
@@ -611,7 +607,7 @@ function createCmsSubmitBugReportHandler(deps = {}) {
       if (!actor.email || actor.emailVerified !== true) {
         throw new ForbiddenError("A verified CMS staff email is required");
       }
-      const { fields, screenshot: upload } = await parseMultipartFn(req);
+      const { fields, screenshots: uploads } = await parseMultipartFn(req);
       const { report, clientRequestId } = parseReportFields(fields);
       const reportId = deterministicReportId(actor.uid, clientRequestId);
       const existing = await firestore.collection(BUG_REPORT_COLLECTIONS.reports).doc(reportId).get();
@@ -627,7 +623,8 @@ function createCmsSubmitBugReportHandler(deps = {}) {
         });
         return;
       }
-      const screenshot = await normalizeScreenshotFn(upload);
+      const screenshots = [];
+      for (const upload of uploads) screenshots.push(await normalizeScreenshotFn(upload));
       const now = nowFn();
       const { buildRevision, deploymentEnvironment } = await runtimeContext();
       const requestId = requestHeader(req, "x-njpbs-request-id");
@@ -642,7 +639,7 @@ function createCmsSubmitBugReportHandler(deps = {}) {
       const result = await persistBugReport({
         firestore,
         record,
-        screenshot,
+        screenshots,
         now,
         source: { ip: clientIp(req), requestId },
       });

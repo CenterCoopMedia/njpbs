@@ -401,10 +401,20 @@ function FailedReportEmails({ emails, version, onResend }: {
   );
 }
 
-function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onClose, failedEmails = [], onResendEmail }: {
+// The first screenshot, then any others. Reports filed before more than one was allowed have one.
+function screenshotSummaries(report: BugReportRecord) {
+  return report.evidence.screenshot ? [report.evidence.screenshot, ...(report.evidence.additionalScreenshots ?? [])] : [];
+}
+
+function screenshotCount(report: BugReportRecord) {
+  return screenshotSummaries(report).length;
+}
+
+function ReportDetail({ report, error, screenshots, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onClose, failedEmails = [], onResendEmail }: {
   report: BugReportRecord | SharedBugReport;
   error: string | null;
-  screenshot: string | null;
+  /** One entry per screenshot; null marks one that could not be loaded. */
+  screenshots: (string | null)[] | null;
   screenshotPending: boolean;
   onLoadScreenshot: () => void;
   onNudge?: (reportId: string) => Promise<void>;
@@ -460,8 +470,18 @@ function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScre
       <section aria-labelledby="reporter-text-title"><h3 id="reporter-text-title">Reporter text</h3><ReportText report={report} /></section>
       {report.evidence.screenshot ? (
         <section aria-labelledby="report-screenshot-title" className="report-screenshot">
-          <h3 id="report-screenshot-title">Screenshot</h3>
-          {screenshot ? <img alt="Screenshot supplied with this problem report" src={screenshot} width={report.evidence.screenshot.width} height={report.evidence.screenshot.height} /> : <AsyncActionButton label="Show private screenshot" pending={screenshotPending} pendingLabel="Loading screenshot" onClick={onLoadScreenshot} />}
+          <h3 id="report-screenshot-title">{screenshotCount(report) === 1 ? "Screenshot" : `Screenshots (${screenshotCount(report)})`}</h3>
+          {screenshots ? screenshots.map((source, index) => source === null ? (
+            <p key={index}>Screenshot {index + 1} could not be loaded.</p>
+          ) : (
+            <img
+              alt={screenshots.length === 1 ? "Screenshot supplied with this problem report" : `Screenshot ${index + 1} of ${screenshots.length} supplied with this problem report`}
+              height={screenshotSummaries(report)[index]?.height}
+              key={index}
+              src={source}
+              width={screenshotSummaries(report)[index]?.width}
+            />
+          )) : <AsyncActionButton label={screenshotCount(report) === 1 ? "Show private screenshot" : "Show private screenshots"} pending={screenshotPending} pendingLabel="Loading screenshots" onClick={onLoadScreenshot} />}
           <p>Private evidence expires after {dateLabel(report.evidence.screenshot.expiresAt)}.</p>
         </section>
       ) : null}
@@ -552,7 +572,7 @@ function ConnectedReports() {
   const detailPendingRef = useRef(false);
   const lastReadAttemptRef = useRef(0);
   const viewedReportIdRef = useRef<string | null>(null);
-  const [screenshot, setScreenshot] = useState<string | null>(null);
+  const [screenshots, setScreenshots] = useState<(string | null)[] | null>(null);
   const [screenshotPending, setScreenshotPending] = useState(false);
   const selectedReportIdRef = useRef(selectedReportId);
   const selectedIssueNumberRef = useRef(selectedIssueNumber);
@@ -580,7 +600,7 @@ function ConnectedReports() {
     setReport(null);
     setCanAdministerReport(false);
     setIssue(null);
-    setScreenshot(null);
+    setScreenshots(null);
     setScreenshotPending(false);
     setSharedReportsActive(false);
     nudgeSnapshotsRef.current.clear();
@@ -651,7 +671,7 @@ function ConnectedReports() {
       setCanAdministerReport(false);
       ++screenshotRequestRef.current;
       setScreenshotPending(false);
-      setScreenshot(null);
+      setScreenshots(null);
       setScreenshotError(null);
     }
     setReport((previous) => previous?.id === requestedReportId ? previous : null);
@@ -682,7 +702,7 @@ function ConnectedReports() {
         setReports((previous) => previous.filter((item) => item.id !== requestedReportId));
         setIssues((previous) => previous.filter((item) => item.number !== requestedIssueNumber));
         ++screenshotRequestRef.current;
-        setScreenshot(null);
+        setScreenshots(null);
         setScreenshotPending(false);
       }
       setDetailError(loadError instanceof Error ? loadError.message : "The selected item could not be loaded.");
@@ -744,9 +764,19 @@ function ConnectedReports() {
     setScreenshotError(null);
     try {
       const token = await getIdToken();
-      const response = await cmsGetBugReportEvidence(token, requestedId);
+      const numbers = screenshotSummaries(report).map((_, index) => index + 1);
+      // Each screenshot expires on its own, so show every one that loads.
+      const results = await Promise.allSettled(numbers.map((number) => cmsGetBugReportEvidence(token, requestedId, number)));
       if (requestNumber !== screenshotRequestRef.current || selectedReportIdRef.current !== requestedId) return;
-      setScreenshot(`data:${response.mimeType};base64,${response.base64}`);
+      const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+      if (failures.length === results.length) throw failures[0];
+      if (failures.some((failure) => failure instanceof HttpError && [401, 403].includes(failure.status))) {
+        clearPrivateView();
+        return;
+      }
+      setScreenshots(results.map((result) => result.status === "fulfilled"
+        ? `data:${result.value.mimeType};base64,${result.value.base64}`
+        : null));
     } catch (loadError) {
       if (requestNumber !== screenshotRequestRef.current || selectedReportIdRef.current !== requestedId) return;
       if (loadError instanceof HttpError && [401, 403].includes(loadError.status)) clearPrivateView();
@@ -919,7 +949,7 @@ function ConnectedReports() {
             key={report.id}
             report={report}
             error={error}
-            screenshot={screenshot}
+            screenshots={screenshots}
             screenshotPending={screenshotPending}
             onLoadScreenshot={() => void loadScreenshot()}
             onNudge={sharedReportsActive ? nudgeReport : undefined}

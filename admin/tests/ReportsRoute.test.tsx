@@ -619,3 +619,30 @@ it.each([401, 403, 404])("clears a retained report when refresh refuses access w
   expect(screen.queryByRole("heading", { name: "Update the homepage lead" })).not.toBeInTheDocument();
   expect(screen.queryByAltText("Screenshot supplied with this problem report")).not.toBeInTheDocument();
 });
+
+it("loads and shows every screenshot on a report with more than one", async () => {
+  const summary = report.evidence.screenshot!;
+  const withTwo = { ...report, evidence: { screenshot: summary, additionalScreenshots: [{ ...summary, id: `${ID}--2`, width: 20, height: 12 }] } };
+  mocks.cmsGetBugReport.mockResolvedValue({ success: true, report: withTwo, audit: [], auditTruncated: false, canAdminister: false });
+  renderRoute("editor", `/reports/${ID}`);
+  expect(await screen.findByRole("heading", { name: "Screenshots (2)" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Show private screenshots" }));
+  expect(await screen.findByAltText("Screenshot 2 of 2 supplied with this problem report")).toHaveAttribute("width", "20");
+  expect(screen.getByAltText("Screenshot 1 of 2 supplied with this problem report")).toBeVisible();
+  expect(mocks.cmsGetBugReportEvidence.mock.calls.map((call) => call.slice(1))).toEqual([[ID, 1], [ID, 2]]);
+});
+
+it("shows the screenshots that load when another one has expired", async () => {
+  const summary = report.evidence.screenshot!;
+  const withTwo = { ...report, evidence: { screenshot: summary, additionalScreenshots: [{ ...summary, id: `${ID}--2` }] } };
+  mocks.cmsGetBugReport.mockResolvedValue({ success: true, report: withTwo, audit: [], auditTruncated: false, canAdminister: false });
+  mocks.cmsGetBugReportEvidence.mockImplementation(async (_token: string, _id: string, number: number) => {
+    if (number === 2) throw new HttpError(404, "Screenshot evidence is not available");
+    return { success: true, mimeType: "image/webp", base64: "cHJpdmF0ZQ==", width: 10, height: 10 };
+  });
+  renderRoute("editor", `/reports/${ID}`);
+  fireEvent.click(await screen.findByRole("button", { name: "Show private screenshots" }));
+  expect(await screen.findByAltText("Screenshot 1 of 2 supplied with this problem report")).toBeVisible();
+  expect(screen.getByText("Screenshot 2 could not be loaded.")).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Update the homepage lead" })).toBeVisible();
+});

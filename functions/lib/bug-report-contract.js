@@ -13,6 +13,14 @@ const { normalizePremiereReportContext } = require("./premiere-report-contract")
 const BUG_REPORT_API_VERSION = 1;
 const ADMIN_ORIGIN = "https://admin.njpbs.org";
 
+// A report holds at most this many screenshots. Screenshot n (1-based) is stored
+// in the evidence collection at the report ID, then at `<report ID>--<n>`.
+const MAX_SCREENSHOTS = 3;
+
+function evidenceDocumentId(reportId, number) {
+  return number === 1 ? reportId : `${reportId}--${number}`;
+}
+
 const BUG_REPORT_COLLECTIONS = Object.freeze({
   reports: "bug_reports",
   evidence: "bugReportEvidence",
@@ -937,6 +945,8 @@ function shouldEmailBugReport(record) {
 }
 
 module.exports = {
+  MAX_SCREENSHOTS,
+  evidenceDocumentId,
   ADMIN_ORIGIN,
   BUG_REPORT_API_VERSION,
   BUG_REPORT_AREAS,
