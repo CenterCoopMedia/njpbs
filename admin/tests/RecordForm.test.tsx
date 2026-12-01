@@ -2034,6 +2034,51 @@ describe("RecordForm draft settling across save shapes (#579)", () => {
     });
     expect(screen.queryByText("Saved.")).toBeNull();
   });
+
+  it("confirms a save when an update during the request leaves the same content (#568)", async () => {
+    const onSaved = vi.fn();
+    let release!: (value: { id: string }) => void;
+    render(
+      <RecordForm
+        kind="staff"
+        canSave
+        initial={{ role: "Reporter", bio: filledBio }}
+        onSave={() => new Promise<{ id: string }>((resolve) => (release = resolve))}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana Vannozzi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    // A new record object with the sent content, as when a late default settles unchanged.
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana V." } });
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Briana Vannozzi" } });
+    await act(async () => {
+      release({ id: "staff-minted" });
+    });
+    expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ id: "staff-minted" }));
+  });
+
+  it("keeps an unfinished date typed during the request unsaved (#568)", async () => {
+    const onSaved = vi.fn();
+    let release!: (value: { id: string }) => void;
+    render(
+      <RecordForm
+        kind="event"
+        canSave
+        initial={{ title: "Newsroom open house", startsAt: "2026-08-01T21:00:00.000Z", description: filledBio }}
+        onSave={() => new Promise<{ id: string }>((resolve) => (release = resolve))}
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const starts = screen.getByLabelText(/^Starts/) as HTMLInputElement;
+    fireEvent.change(starts, { target: { value: "0202-09-01T13:00" } });
+    await act(async () => {
+      release({ id: "event-minted" });
+    });
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(starts.value).toBe("0202-09-01T13:00");
+  });
 });
 
 describe("RecordForm byline reconciliation (#1040)", () => {
