@@ -67,16 +67,6 @@ const SITE_TESTED_DOCUMENTATION_PATHS = new Set([
   "site/snippets/legacy-redirects/README.md",
 ]);
 
-const SITE_CONSUMED_ADMIN_FILES = new Set([
-  "admin/tests/fixtures/resources/nj-politics.json",
-  "admin/tests/fixtures/resources/nj-election-2026.json",
-  "admin/src/routes/ShellContext.tsx",
-  "admin/src/lib/politics-resource.ts",
-  "admin/src/lib/election-directory.ts",
-  "admin/src/lib/guide-preview-source.ts",
-  "admin/src/styles.css",
-]);
-
 const POLICY_ONLY_WORKFLOWS = new Set([
   ".github/workflows/probe-media-manager.yml",
 ]);
@@ -204,17 +194,6 @@ function isDocsGatePath(path) {
   );
 }
 
-function isSiteConsumedAdminPath(path) {
-  return (
-    SITE_CONSUMED_ADMIN_FILES.has(path) ||
-    path.startsWith("admin/dev-preview/") ||
-    /^admin\/src\/routes\/(?:PoliticsResourceRoute|ElectionsPanel)\.[^/]*$/.test(
-      path,
-    ) ||
-    path.startsWith("admin/src/design-system/")
-  );
-}
-
 function classifyWorkflow(path) {
   if (POLICY_ONLY_WORKFLOWS.has(path)) return selected();
   if (path === ".github/workflows/ci.yml") return { ...ALL_GATES };
@@ -257,11 +236,6 @@ export function classifyPath(value) {
   if (path === "admin/public/brand/njpbs-horizontal-white.svg") return selected("admin", "firebase");
   if (SITE_TESTED_DOCUMENTATION_PATHS.has(path)) {
     return selected("docs", "site");
-  }
-  if (isSiteConsumedAdminPath(path)) {
-    const result = selected("site", "admin");
-    if (isDocsGatePath(path)) result.docs = true;
-    return result;
   }
   if (isDocsOnlyPath(path)) return selected("docs");
 
@@ -407,7 +381,7 @@ export function classifyPath(value) {
 // imports, ?raw and ?inline imports, CSS url(), globs, fixture reads and
 // generated entry points. Scan the checkout for those references as text (no
 // checked-out code runs). A changed path then selects every gate that
-// classifyPath gives to a file that reads it, directly or through other code.
+// classifyPath gives to a file that reads it, directly or through imports.
 const READ_SOURCE = /\.(?:[cm]?[jt]sx?|css|html|astro)$/;
 const UNSCANNED_DIRECTORIES = new Set(["node_modules", "dist", "coverage", "test-results", "playwright-report"]);
 const PATH_LITERAL = /["'`(]\s*((?:\.\.?\/|[\w-]+\/)[^"'`)\s]*)/g;
@@ -446,12 +420,16 @@ function existingRead(root, target) {
 }
 
 /**
- * Map each read in the checkout to the files that read it. `exact` holds
- * existing files; `prefixes` holds directories, globs, templates and deleted
- * paths, each matching every path that starts with its text.
+ * Map each read in the checkout to the files that read it. `imports` holds
+ * existing files that code can load: relative paths (module specifiers) and,
+ * outside tests, repository-root paths (bundle entry points). `named` holds
+ * repository-root paths in tests, which are text reads or path data;
+ * `prefixes` holds directories, globs, templates and deleted paths, each
+ * matching every path that starts with its text.
  */
 function readGraph(root) {
-  const exact = new Map();
+  const imports = new Map();
+  const named = new Map();
   const prefixes = new Map();
   for (const file of sourceFiles(root)) {
     const owner = file.split("/")[0];
@@ -478,31 +456,25 @@ function readGraph(root) {
         if (!found && (top === target || existingRead(root, top) !== `${top}/`)) continue;
         if (found === file) continue;
         // A directory read covers every path below it, like a prefix.
-        const [map, key] = !found ? [prefixes, target] : found.endsWith("/") ? [prefixes, found] : [exact, found];
+        const [map, key] = !found || found.endsWith("/")
+          ? [prefixes, found || target]
+          : [reference.startsWith(".") || !TEST_FILE.test(file) ? imports : named, found];
         if (!map.has(key)) map.set(key, new Set());
         map.get(key).add(file);
       }
     }
   }
-  return { exact, prefixes };
+  return { imports, named, prefixes };
 }
 
 
 
-/** Gates selected by the files that read `paths`, directly or transitively. */
+/** Gates selected by the files that read `paths`, directly or through imports. */
 function readerGates(graph, paths) {
   const gates = selected();
   const counted = new Set();
   const followed = new Set(paths);
-  const pending = [...paths];
-  const visit = (reader, imported) => {
-    // Follow only exact reads of non-test files: an import passes the change on
-    // to the importer's readers. A test, or a directory, glob or template read,
-    // takes in text, so it selects its own gates and stops there.
-    if (imported && !TEST_FILE.test(reader) && !followed.has(reader)) {
-      followed.add(reader);
-      pending.push(reader);
-    }
+  const count = (reader) => {
     if (counted.has(reader)) return;
     counted.add(reader);
     // A reader with no narrow classification is not filtered on its own, so
@@ -510,13 +482,27 @@ function readerGates(graph, paths) {
     const readerSelection = classifyPath(reader);
     if (readerSelection) mergeSelections(gates, readerSelection);
   };
-  while (pending.length) {
-    const path = pending.pop();
-    for (const reader of graph.exact.get(path) ?? []) visit(reader, true);
+  // Every reader of a changed path counts. A file reached through imports has
+  // unchanged text, so only its importers count, and only an imported non-test
+  // file passes the change on.
+  const follow = (path) => {
+    for (const reader of graph.imports.get(path) ?? []) {
+      count(reader);
+      if (!TEST_FILE.test(reader) && !followed.has(reader)) {
+        followed.add(reader);
+        pending.push(reader);
+      }
+    }
+  };
+  const pending = [];
+  for (const path of paths) {
+    follow(path);
+    for (const reader of graph.named.get(path) ?? []) count(reader);
     for (const [prefix, readers] of graph.prefixes) {
-      if (path.startsWith(prefix)) for (const reader of readers) visit(reader, false);
+      if (path.startsWith(prefix)) for (const reader of readers) count(reader);
     }
   }
+  while (pending.length) follow(pending.pop());
   return gates;
 }
 
@@ -524,8 +510,12 @@ function readerGates(graph, paths) {
  * Classify a diff. With `root`, a changed path also selects the gates of every
  * file in that checkout that reads it.
  */
+// One process classifies one checkout; tests reuse a checkout across calls.
+const graphs = new Map();
+
 export function classifyChangedPaths(changedPaths, { root } = {}) {
-  const graph = root === undefined ? null : readGraph(root);
+  if (root !== undefined && !graphs.has(root)) graphs.set(root, readGraph(root));
+  const graph = root === undefined ? null : graphs.get(root);
   if (!Array.isArray(changedPaths) || changedPaths.length === 0) {
     return {
       gates: { ...ALL_GATES },
