@@ -122,6 +122,11 @@ if (!title || description === undefined) {
   .public-article__body > :global(.cms-page__blocks) {
     padding-block: 0;
   }
+  /* A sign-up form that opens the page sits close under the hero.
+     The form brings its own inner spacing. */
+  :global(.public-article__body:has(> .cms-page__blocks > .cms-block--embed_anchor:first-child)) {
+    padding-block-start: var(--space-6);
+  }
   .public-article__body :global(p),
   .public-article__body :global(ul),
   .public-article__body :global(ol) {

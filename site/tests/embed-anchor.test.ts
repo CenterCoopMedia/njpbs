@@ -1,8 +1,9 @@
 import { createRequire } from "node:module";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseBlocks, type PageBlock } from "../../packages/content-core/src/content-model";
 import { renderBlock } from "../../packages/content-core/src/content-render";
 import { validateSection } from "../../packages/content-core/src/editor-admin";
+import { initNewsletterSignupEmbed, SIGNUP_LOAD_TIMEOUT_MS } from "../src/lib/newsletter-signup-embed";
 const require = createRequire(import.meta.url);
 const server = require("../../functions/lib/content-blocks.js");
 const sections = require("../../functions/lib/editor-section-contract.js");
@@ -52,5 +53,48 @@ describe("approved Page signup embeds", () => {
       expect(parseBlocks(blocks)).toEqual({ ok: false, error: "blocks[2] repeats embed anchor njpbssignup" });
       expect(server.parseBlocks(blocks)).toEqual(parseBlocks(blocks));
     }
+  });
+});
+
+describe("signup embed loading", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.body.innerHTML = "";
+    sessionStorage.clear();
+    delete (window as { njpbsShowSignupForm?: () => void }).njpbsShowSignupForm;
+  });
+
+  const mount = () => {
+    document.body.innerHTML = `<script data-njpbs-wisepops></script>${renderBlock(block)}`;
+    const show = vi.fn();
+    (window as { njpbsShowSignupForm?: () => void }).njpbsShowSignupForm = show;
+    initNewsletterSignupEmbed(document);
+    return {
+      show,
+      status: document.querySelector<HTMLElement>("[data-signup-status]")!,
+      retry: document.querySelector<HTMLButtonElement>("[data-signup-retry]")!,
+    };
+  };
+
+  it("offers Try again when the form does not appear in time, and reopens the form after the reload", () => {
+    vi.useFakeTimers();
+    const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    const first = mount();
+    expect(first.status.textContent).toBe("Loading the sign-up form…");
+    expect(first.retry.hidden).toBe(true);
+    vi.advanceTimersByTime(SIGNUP_LOAD_TIMEOUT_MS - 1);
+    expect(first.retry.hidden).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(first.status.textContent).toBe("The sign-up form could not load.");
+    expect(first.retry.hidden).toBe(false);
+
+    first.retry.click();
+    expect(reload).toHaveBeenCalledOnce();
+
+    const second = mount();
+    expect(second.show).toHaveBeenCalledOnce();
+    expect(second.status.textContent).toBe("Loading the sign-up form…");
+    expect(sessionStorage.getItem("njpbs-signup-retry")).toBeNull();
   });
 });
