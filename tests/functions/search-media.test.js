@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import searchMedia from "../../functions/search-media.js";
-import searchTokens from "../../functions/lib/source-media-search-tokens.js";
 
 const { createCmsSearchMediaHandler } = searchMedia;
 const videos = { id: "video-library", label: "Videos", access: "active_staff", prefix: "station/" };
@@ -8,9 +7,7 @@ const originals = { id: "archive-originals", label: "Archive originals", access:
 const working = { id: "archive-working", label: "Archive working files", access: "archive", prefix: "working/" };
 
 function asset(source, id, name = "county meeting", overrides = {}) {
-  const searchFields = { name, description: overrides.description ?? null, tags: overrides.tags ?? [] };
   return { id, data: () => ({
-    searchTokens: searchTokens.sourceMediaSearchTokens(searchFields),
     sourceId: source.id, name, nameSort: name, originalName: `${name}.mp4`,
     lifecycle: "active", kind: "video", mimeType: "video/mp4", sizeBytes: 1024,
     preview: "browser", rightsStatus: "pending", version: 1, tags: [],
@@ -59,17 +56,13 @@ function fixture(documents) {
           const sourceId = conditions.find(([field]) => field === "sourceId")[2];
           reads.push({ sourceId, limit, after });
           if (failedSources.has(sourceId)) throw new Error("Fixture source read failed");
-          expect(order).toEqual([["nameSort", "asc"], ["__name__", "asc"]]);
+          expect(order).toEqual([["updatedAtSort", "desc"], ["__name__", "desc"]]);
+          expect(after).toBeUndefined();
           const candidates = documents.filter(document => conditions.every(([field, op, value]) => {
-            const stored = document.data()[field];
-            if (op === "==") return stored === value;
-            if (op === "array-contains") return Array.isArray(stored) && stored.includes(value);
-            const comparison = compare(stored, value);
-            return op === ">=" ? comparison >= 0 : comparison < 0;
-          })).sort((a, b) => compare(a.data().nameSort, b.data().nameSort) || compare(a.id, b.id));
-          const next = after ? candidates.filter(document =>
-            (compare(document.data().nameSort, after[0]) || compare(document.id, after[1])) > 0) : candidates;
-          return { docs: next.slice(0, limit) };
+            expect(op).toBe("==");
+            return document.data()[field] === value;
+          })).sort((a, b) => compare(b.data().updatedAtSort, a.data().updatedAtSort) || compare(b.id, a.id));
+          return { docs: candidates.slice(0, limit) };
         },
       };
       return query;
@@ -105,42 +98,40 @@ describe("cross-source media search", () => {
       records: [{ id: "valid", sourceId: videos.id, kind: "video", name: "county meeting" }],
       sources: [{ id: videos.id, label: videos.label, fields: ["name", "tags", "description"], status: "searched" }],
     });
-    expect(reads.map(read => read.sourceId)).toEqual([videos.id]);
+    expect(reads).toEqual([{ sourceId: videos.id, limit: 5000, after: undefined }]);
     actor.approvedActive = false;
     expect(await request({ q: "county" })).toMatchObject({ code: 403, body: { error: expect.any(String) } });
     expect(reads).toHaveLength(1);
   });
 
-  it("pages ties and Unicode names in Firestore order across the authorized sources", async () => {
+  it("ranks name, then tag, then description matches across sources, newest update first on ties", async () => {
+    const { request } = fixture([
+      asset(videos, "described", "Night shot", { description: "Lights over the harbor." }),
+      asset(originals, "old-name", "Harbor at dawn", { updatedAtSort: "2026-09-01T00:00:00.000Z" }),
+      asset(working, "tagged", "Ferry crossing", { tags: ["Harbor"] }),
+      asset(videos, "new-name", "Harbor at dusk", { updatedAtSort: "2026-10-01T00:00:00.000Z" }),
+      asset(videos, "inside", "Harborside"),
+    ]);
+    const result = await request({ q: "harbors" });
+    expect(result.body.records.map(record => record.id)).toEqual(["new-name", "inside", "old-name", "tagged", "described"]);
+  });
+
+  it("pages the ranked results by position and never discloses a rejected record", async () => {
     const { request, reads } = fixture([
       asset(originals, "a"), asset(videos, "b"), asset(working, "c"),
-      asset(videos, "clip", "county\u{1F3A5}"), asset(videos, "private-use", "county\uE000"),
+      asset(originals, "hidden", "county first", { objectKey: "wrong/source.mp4" }),
+      asset(videos, "clip", "county\u{1F3A5}"),
     ]);
     const first = await request({ q: " ＣＯＵＮＴＹ ", limit: 2 });
     const second = await request({ q: "county", limit: 2, cursor: first.body.nextCursor });
-    const third = await request({ q: "county", limit: 2, cursor: second.body.nextCursor });
-    expect([first.code, second.code, third.code]).toEqual([200, 200, 200]);
+    expect([first.code, second.code]).toEqual([200, 200]);
     expect(first.body.records.map(record => record.id)).toEqual(["a", "b"]);
-    expect(second.body.records.map(record => record.id)).toEqual(["c", "private-use"]);
-    expect(third.body.records.map(record => record.id)).toEqual(["clip"]);
-    expect(third.body.nextCursor).toBeNull();
-    expect(first.body.sources.map(source => source.id)).toEqual([originals.id, working.id, videos.id]);
-    expect(reads).toHaveLength(9);
-    expect(reads.every(read => read.limit === 3)).toBe(true);
-    expect(reads.slice(3, 6).map(read => read.after)).toEqual(Array(3).fill(["county meeting", "b"]));
-  });
-
-  it("advances past a rejected boundary without disclosing it in a response or cursor", async () => {
-    const { request } = fixture([
-      asset(originals, "hidden", "county first", { objectKey: "wrong/source.mp4" }), asset(videos, "valid"),
-    ]);
-    const first = await request({ q: "county", limit: 1 });
-    expect(first.body.records).toEqual([]);
     expect(first.body.nextCursor).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(JSON.stringify(first.body)).not.toContain("hidden");
-    const next = await request({ q: "county", limit: 1, cursor: first.body.nextCursor });
-    expect(next.body.records.map(record => record.id)).toEqual(["valid"]);
-    expect(next.body.nextCursor).toBeNull();
+    expect(second.body.records.map(record => record.id)).toEqual(["c", "clip"]);
+    expect(second.body.nextCursor).toBeNull();
+    expect(JSON.stringify([first.body, second.body])).not.toContain("hidden");
+    expect(first.body.sources.map(source => source.id)).toEqual([originals.id, working.id, videos.id]);
+    expect(reads).toHaveLength(6);
   });
 
   it("retains healthy results and retries a failed source from the same continuation", async () => {
@@ -177,30 +168,16 @@ describe("cross-source media search", () => {
     expect((await request(body)).code).toBe(409);
     expect(reads).toHaveLength(3);
   });
-  it("matches whole words in the name, tags and description and filters extra words in memory", async () => {
-    const { request, reads } = fixture([
+
+  it("matches every word in any order and field, and nothing for text no record holds", async () => {
+    const { request } = fixture([
       asset(videos, "dusk", "Dusk harbor"), asset(videos, "tagged", "Ferry crossing", { tags: ["Harbor"] }),
       asset(videos, "described", "Night shot", { description: "Lights over the harbor." }),
-      asset(videos, "partial", "Harborside"), asset(originals, "archive", "Harbor archive"),
     ]);
-    const single = await request({ q: "Harbor" });
-    expect(single.body.records.map(record => record.id)).toEqual(["dusk", "tagged", "archive", "described"]);
-    expect(reads.at(-1)).toMatchObject({ sourceId: videos.id, limit: 31 });
-    const multi = await request({ q: "harbor fer", limit: 5 });
+    const multi = await request({ q: "fer harbor", limit: 5 });
     expect(multi.body.records.map(record => record.id)).toEqual(["tagged"]);
     expect(multi.body.nextCursor).toBeNull();
-    expect(reads.at(-1).limit).toBe(21);
     const none = await request({ q: "!!" });
     expect(none.body).toMatchObject({ success: true, records: [], nextCursor: null });
-  });
-
-  it("pages a sparse multi-word search from the last consumed row", async () => {
-    const names = ["a harbor", "b harbor dusk", "c harbor", "d harbor dusk"];
-    const { request } = fixture(names.map((name, index) => asset(videos, `v${index}`, name)));
-    const first = await request({ q: "harbor dusk", limit: 1 });
-    expect(first.body.records.map(record => record.id)).toEqual(["v1"]);
-    const second = await request({ q: "harbor dusk", limit: 1, cursor: first.body.nextCursor });
-    expect(second.body.records.map(record => record.id)).toEqual(["v3"]);
-    expect(second.body.nextCursor).toBeNull();
   });
 });

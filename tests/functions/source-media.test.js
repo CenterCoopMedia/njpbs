@@ -538,37 +538,39 @@ describe("source media indexed reads", () => {
     }
   });
 
-  it("uses bounded prefix conditions and a stable cursor without scanning", async () => {
+  it("ranks a search over the whole source and pages it by position", async () => {
     const calls = [];
+    const documents = [
+      { id: "described", data: () => storedAsset({ name: "Night shot", tags: [], description: "Harbor lights." }) },
+      { id: "other", data: () => storedAsset({ name: "Ferry", tags: [], description: null }) },
+      { id: "tagged", data: () => storedAsset({ name: "Crossing", tags: ["harbors"], description: null }) },
+      { id: "named", data: () => storedAsset({ name: "Harbor at dusk", tags: [], description: null }) },
+    ];
     const query = {
       where(...args) { calls.push(["where", ...args]); return this; },
       orderBy(...args) { calls.push(["orderBy", ...args]); return this; },
       startAfter(...args) { calls.push(["startAfter", ...args]); return this; },
       limit(...args) { calls.push(["limit", ...args]); return this; },
-      async get() {
-        return {
-          docs: [
-            { id: "asset-1", data: () => storedAsset() },
-            { id: "asset-2", data: () => storedAsset({ nameSort: "county report.mp4" }) },
-          ],
-        };
-      },
+      async get() { return { docs: documents }; },
     };
     const firestore = { collection: () => query };
-    const page = await readSourceMediaPage(
-      firestore,
-      source(),
-      { sourceId: "video-library", q: "county", limit: 1, cursor: null },
-      "__name__",
-    );
-    expect(calls).toContainEqual(["where", "nameSort", ">=", "county"]);
-    expect(calls).toContainEqual(["where", "nameSort", "<", "countz"]);
-    expect(calls).toContainEqual(["limit", 2]);
-    expect(page.records).toHaveLength(1);
-    expect(page.hasMore).toBe(true);
-    expect(page.nextCursor).toEqual(expect.any(String));
-    expect(page.records[0]).not.toHaveProperty("objectKey");
-    expect(page.records[0]).not.toHaveProperty("objectVersionId");
+    const first = await readSourceMediaPage(firestore, source(),
+      sourceContract.parseSourceMediaListRequest({ sourceId: "video-library", q: "Harbor", limit: 2, sort: "name_asc" }), "__name__");
+    expect(calls).toEqual([
+      ["where", "sourceId", "==", "video-library"], ["where", "lifecycle", "==", "active"],
+      ["orderBy", "updatedAtSort", "desc"], ["orderBy", "__name__", "desc"], ["limit", 5000],
+    ]);
+    expect(first.assets.map(asset => asset.id)).toEqual(["named", "tagged"]);
+    expect(first.hasMore).toBe(true);
+    expect(first.records[0]).not.toHaveProperty("objectKey");
+    const second = await readSourceMediaPage(firestore, source(), sourceContract.parseSourceMediaListRequest({
+      sourceId: "video-library", q: "Harbor", limit: 2, cursor: first.nextCursor,
+    }), "__name__");
+    expect(second.assets.map(asset => asset.id)).toEqual(["described"]);
+    expect(second.nextCursor).toBeNull();
+    expect(() => sourceContract.parseSourceMediaListRequest({
+      sourceId: "video-library", q: "dusk", limit: 2, cursor: first.nextCursor,
+    })).toThrow("Cursor is invalid");
   });
 
   it("authorizes before querying records or totals", async () => {

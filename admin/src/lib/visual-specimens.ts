@@ -64,7 +64,7 @@ export const VISUAL_SPECIMEN_IDS: readonly string[] = [
   "media-paging-numbered", // one numbered page status and reversible movement
   "media-paging-cursor", // first, previous and next with a reload boundary
   "media-paging-load-more", // count and one forward action
-  "media-video-toolbar", // video name-prefix search, one filter and locked sort
+  "media-video-toolbar", // video word search, one filter and locked sort
   "media-video-filter", // video-only structured filter properties
   "media-video-sort", // video name, update and file-size directions
   "media-video-display", // video display rows and bounded page sizes

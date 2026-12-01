@@ -37,6 +37,7 @@ const { isApprovedActiveAccount } = require("./lib/active-account");
 const { computeMediaTabCounts } = require("./lib/media-tab-counts");
 const { MEDIA_TAG_SAMPLE_SIZE, savedMediaTagSample } = require("./lib/media-tag-sample");
 const { sourceMediaQuery } = require("./lib/source-media-query");
+const { rankedSourceAssets } = require("./lib/source-media-search");
 const { hasMetadataBounds, matchesMediaMetadata } = require("./lib/media-browse-metadata");
 
 const { createOriginalStorage, refreshListedOriginals } = require("./lib/source-originals");
@@ -192,6 +193,26 @@ function createCmsListMediaSourcesHandler(deps = {}) {
 
 const MAX_FILTERED_VIDEO_CANDIDATES = 120;
 
+function matchesAssetMetadata(request, asset) {
+  const { durationSeconds, width, height } = asset.rendition?.state === "ready" ? asset.rendition.web : {};
+  return matchesMediaMetadata(request, { updatedAt: asset.updatedAt, duration: durationSeconds, width, height });
+}
+
+// A search ranks every matching video before paging (source-media-search.js). The cursor keeps
+// the position of the next result, so a later page ranks again and continues from there.
+async function readRankedSourceMediaPage(firestore, source, request, documentIdField) {
+  const ranked = await rankedSourceAssets(firestore, source, request, documentIdField,
+    (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset));
+  const offset = request.cursor?.sort ?? 0;
+  const end = offset + request.limit;
+  const assets = ranked.slice(offset, end).map(({ asset }) => asset);
+  const hasMore = ranked.length > end;
+  const nextCursor = hasMore
+    ? encodeCursor({ ...request, sourceId: source.id, order: "relevance", id: assets.at(-1).id, sort: end })
+    : null;
+  return { records: assets.map(sourceMediaAssetSummary), assets, hasMore, nextCursor };
+}
+
 async function readSourceMediaPage(firestore, source, request, documentIdField) {
   if (request.assetId) {
     const snapshot = await firestore.collection("mediaSourceAssets").doc(request.assetId).get();
@@ -200,6 +221,7 @@ async function readSourceMediaPage(firestore, source, request, documentIdField) 
       ? [asset] : [];
     return { records: assets.map(sourceMediaAssetDetail), assets, nextCursor: null, hasMore: false };
   }
+  if (request.q) return readRankedSourceMediaPage(firestore, source, request, documentIdField);
   const { query, order, sortField } = sourceMediaQuery(firestore, source.id, request, documentIdField);
   const filterMetadata = hasMetadataBounds(request);
   const candidateLimit = filterMetadata ? MAX_FILTERED_VIDEO_CANDIDATES : request.limit;
@@ -221,10 +243,7 @@ async function readSourceMediaPage(firestore, source, request, documentIdField) 
     consumed++;
     const asset = parseSourceMediaAsset(document.id, document.data());
     if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) continue;
-    if (filterMetadata) {
-      const { durationSeconds, width, height } = asset.rendition?.state === "ready" ? asset.rendition.web : {};
-      if (!matchesMediaMetadata(request, { updatedAt: asset.updatedAt, duration: durationSeconds, width, height })) continue;
-    }
+    if (filterMetadata && !matchesAssetMetadata(request, asset)) continue;
     assets.push(asset);
     if (assets.length === request.limit) break;
   }

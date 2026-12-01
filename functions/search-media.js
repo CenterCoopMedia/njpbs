@@ -8,16 +8,12 @@ const { db } = require("./lib/firebase");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
 const { MediaDiscoveryError, discoveryDigest, readCursor, writeCursor } = require("./lib/media-discovery-cursor");
 const { runtimeRegistry } = require("./lib/media-source-runtime");
-const {
-  MediaSourceAccessError, authorizeMediaSource, hasActiveArchiveCategory, objectKeyWithinSource,
-} = require("./lib/media-sources");
-const { SourceMediaValidationError, normalizeSearchPrefix, parseSourceMediaAsset } = require("./lib/source-media-contract");
-const { matchesSourceMediaSearch, sourceMediaSearchPlan } = require("./lib/source-media-search-tokens");
+const { MediaSourceAccessError, authorizeMediaSource, hasActiveArchiveCategory } = require("./lib/media-sources");
+const { SourceMediaValidationError, normalizeSearchPrefix } = require("./lib/source-media-contract");
+const { rankedSourceAssets } = require("./lib/source-media-search");
 const { safeStorageDiagnostic } = require("./lib/source-original-state");
 
 const MAX_PAGE_SIZE = 30;
-// Extra words filter in memory, so a multi-word search reads a wider window per source.
-const MAX_SCAN_ROWS = 120;
 const SEARCH_FIELDS = ["name", "tags", "description"];
 const ACCESS_DENIED = "You do not have permission to search media.";
 
@@ -58,76 +54,43 @@ async function authorizedSources(firestore, actor, registry) {
   return sources;
 }
 
-async function readSourceWindow(firestore, source, { plan, scan, after }, documentIdField) {
-  let query = firestore.collection("mediaSourceAssets")
-    .where("sourceId", "==", source.id)
-    .where("lifecycle", "==", "active")
-    .where("searchTokens", "array-contains", plan.indexed)
-    .orderBy("nameSort", "asc").orderBy(documentIdField, "asc");
-  if (after) query = query.startAfter(after.sort, after.id);
-  const { docs } = await query.limit(scan + 1).get();
-  return docs.flatMap(document => {
-    const data = document.data();
-    const sort = data.nameSort;
-    if (typeof sort !== "string") return [];
-    return [{ id: document.id, sort, data, source }];
-  });
-}
-
-function compareRows(left, right) {
-  // Firestore orders strings by UTF-8 bytes. Asset document IDs are unique across
-  // all registered sources because they share the same collection.
-  return Buffer.compare(Buffer.from(left.sort), Buffer.from(right.sort)) ||
-    Buffer.compare(Buffer.from(left.id), Buffer.from(right.id));
-}
-
-function searchRecord({ id, data, source }, plan) {
-  if (!matchesSourceMediaSearch(data.searchTokens, plan)) return null;
-  const asset = parseSourceMediaAsset(id, data);
-  if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey)) return null;
-  return { id, sourceId: source.id, kind: asset.kind, name: asset.name };
+// Search ranks every matching video of every authorized source in one read per source, so a
+// page is complete and a cursor only keeps the position of the next result. Across sources,
+// equal scores fall back to newest update, then document id.
+function compareRanked(left, right) {
+  return right.score - left.score ||
+    Buffer.compare(Buffer.from(right.asset.updatedAtSort), Buffer.from(left.asset.updatedAtSort)) ||
+    Buffer.compare(Buffer.from(left.asset.id), Buffer.from(right.asset.id));
 }
 
 async function searchVideoSources({ firestore, actor, sources, request, documentIdField, log }) {
   const { q, limit } = request;
-  const plan = sourceMediaSearchPlan(q);
-  const coverageFor = (status) => sources.map(({ id, label }) => ({ id, label, fields: SEARCH_FIELDS, status }));
-  if (!plan) return { success: true, records: [], sources: coverageFor("searched"), nextCursor: null };
   const binding = discoveryDigest({
-    scope: "registered-video-search-words", uid: actor.uid, words: plan.words,
+    scope: "registered-video-search-ranked", uid: actor.uid, q,
     sources: sources.map(source => [source.id, source.prefix]),
   });
   const continuation = request.cursor === undefined ? null : await readCursor(firestore, request.cursor, binding);
-  const scan = plan.rest.length ? Math.min(limit * 4, MAX_SCAN_ROWS) : limit;
-  const windows = await Promise.allSettled(sources.map(source =>
-    readSourceWindow(firestore, source, { plan, scan, after: continuation?.after }, documentIdField)));
-  const rows = [];
-  const coverage = windows.map((window, index) => {
+  const offset = continuation?.after?.offset ?? 0;
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new MediaDiscoveryError(409, "Return to the first page of results.");
+  const searches = await Promise.allSettled(sources.map(source =>
+    rankedSourceAssets(firestore, source, { q }, documentIdField)));
+  const ranked = [];
+  const coverage = searches.map((search, index) => {
     const { id, label } = sources[index];
-    if (window.status === "fulfilled") {
-      rows.push(...window.value);
+    if (search.status === "fulfilled") {
+      ranked.push(...search.value);
       return { id, label, fields: SEARCH_FIELDS, status: "searched" };
     }
-    log.warn("Media search source unavailable", { sourceId: id, ...safeStorageDiagnostic(window.reason) });
+    log.warn("Media search source unavailable", { sourceId: id, ...safeStorageDiagnostic(search.reason) });
     return { id, label, fields: SEARCH_FIELDS, status: "unavailable", error: "Could not search this source. Retry this page." };
   });
-  // Each source read up to scan + 1 rows, so the first scan merged rows are complete. Stop at
-  // the page size; a rejected or non-matching row still counts as consumed.
-  rows.sort(compareRows);
-  const records = [];
-  let consumed = 0;
-  while (consumed < Math.min(scan, rows.length) && records.length < limit) {
-    const record = searchRecord(rows[consumed], plan);
-    if (record) records.push(record);
-    consumed += 1;
-  }
-  // The last consumed row makes sparse pages advance. A failed source could have rows before
-  // this position, so pause on this page and let the caller retry when any source failed.
-  const complete = windows.every(window => window.status === "fulfilled");
-  const last = rows[consumed - 1];
-  const nextCursor = complete && rows.length > consumed
-    ? await writeCursor(firestore, binding, { sort: last.sort, id: last.id })
-    : null;
+  ranked.sort(compareRanked);
+  const end = offset + limit;
+  const records = ranked.slice(offset, end)
+    .map(({ asset }) => ({ id: asset.id, sourceId: asset.sourceId, kind: asset.kind, name: asset.name }));
+  // A failed source could hold results above this page, so pause here and let the caller retry.
+  const complete = searches.every(search => search.status === "fulfilled");
+  const nextCursor = complete && ranked.length > end ? await writeCursor(firestore, binding, { offset: end }) : null;
   return { success: true, records, sources: coverage, nextCursor };
 }
 

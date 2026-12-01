@@ -79,9 +79,9 @@ describe("source video navigation", () => {
     expect(() => parse({ sourceId, ...fields })).toThrow();
   });
 
-  it("preserves exact tag case and forces name order for prefix search", () => {
+  it("preserves exact tag case and orders a search by relevance", () => {
     expect(parse({ sourceId, q: " COUNTY ", tag: " County ", sort: "updated_asc" }))
-      .toMatchObject({ q: "county", tag: "County", sort: "name_asc" });
+      .toMatchObject({ q: "county", tag: "County", sort: "relevance" });
   });
 
   it("binds cursors to the source, prefix, filter and sort", () => {
@@ -120,13 +120,14 @@ describe("source video navigation", () => {
     expect(() => parse({ ...fields, cursor })).toThrow("Cursor is invalid");
   });
 
-  it.each(filters.slice(1))("combines a prefix with an indexed filter: %j", async (filter) => {
+  it.each(filters.slice(1))("combines a search with an indexed filter: %j", async (filter) => {
     const { calls, firestore } = queryRecorder();
     await sourceMedia.readSourceMediaPage(firestore, { id: sourceId }, parse({ sourceId, ...filter, q: "County", sort: "updated_desc" }), "__name__");
-    expect(calls).toContainEqual(["where", "nameSort", ">=", "county"]);
-    expect(calls).toContainEqual(["where", "nameSort", "<", "countz"]);
-    expect(calls).toContainEqual(["orderBy", "nameSort", "asc"]);
-    expect(calls).toContainEqual(["limit", 31]);
+    const [field, value] = filter.tag ? ["tags", filter.tag] : Object.entries(filter)[0];
+    expect(calls).toContainEqual(["where", field, filter.tag ? "array-contains" : "==", value]);
+    expect(calls.filter(([, name]) => name === "nameSort")).toEqual([]);
+    expect(calls).toContainEqual(["orderBy", "updatedAtSort", "desc"]);
+    expect(calls).toContainEqual(["limit", 5000]);
   });
 
   it("accepts an existing cursor only for its original unfiltered order", () => {

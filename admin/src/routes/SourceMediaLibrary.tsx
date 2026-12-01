@@ -995,8 +995,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
           : { updatedFrom: videoQuery.updatedFrom, updatedTo: videoQuery.updatedTo, minDuration: videoQuery.minDuration,
               maxDuration: videoQuery.maxDuration, aspect: videoQuery.aspect };
   const requestQuery: SourceMediaQuery = { sourceId: source.id, q: search, cursor, limit: videoQuery.limit, ...activeFilter };
-  if (search) requestQuery.sort = "name_asc";
-  else if (videoQuery.sort !== "updated_desc") requestQuery.sort = videoQuery.sort;
+  // A search orders results by best match on the server, so it sends no sort.
+  if (!search && videoQuery.sort !== "updated_desc") requestQuery.sort = videoQuery.sort;
   const queryKey = JSON.stringify(requestQuery);
   function resetPaging() { setPaging({ key: videoQueryKey, previous: [] }); }
   function writeVideoQuery(next: VideoMediaLocationQuery, replace = false) {
@@ -1714,8 +1714,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       },
       onDraftChange: (value) => { searchDraft.current = value; }, syncKey: `${userId}:${source.id}`,
       locked: metadataDirty || metadataSaving || bulk.open, id: "video-search", maxLength: 160,
-      label: "Search video names by prefix", landmarkLabel: "Video search",
-      placeholder: "Search video names", title: "Search video names by prefix · /",
+      label: "Search video names, tags and descriptions", landmarkLabel: "Video search",
+      placeholder: "Search videos", title: "Search video names, tags and descriptions · /",
     },
     filter: {
       properties: videoFilterProperties(videoQuery, {
@@ -1730,7 +1730,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     },
     sort: {
       model: { value: currentSortOption, direction: videoListSort(currentSort).direction, options: [...sortOptions],
-        locked: search ? { label: "Name A–Z while searching", reason: "Clear search to choose another sort" } : undefined },
+        locked: search ? { label: "Best match while searching", reason: "Clear search to choose another sort" } : undefined },
       onChange: ({ value, direction }) => {
         if (!search) applyDraftQuery({
           sort: value === "size_desc" && direction === "asc" ? "size_asc" : value as VideoMediaSort,

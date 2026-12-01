@@ -154,7 +154,8 @@ function normalizeSourceMediaNameSort(value) {
 }
 
 function validCursorSort(value, order) {
-  if (order === "size_desc" || order === "size_asc") {
+  // A search cursor holds the position of the next ranked result.
+  if (order === "size_desc" || order === "size_asc" || order === "relevance") {
     return Number.isSafeInteger(value) && value >= 0;
   }
   return typeof value === "string" && value.length > 0 &&
@@ -177,7 +178,7 @@ function parseCursor(value, request) {
       (decoded.rightsStatus ?? "") !== request.rightsStatus ||
       decoded.metadataUpdateRequested !== request.metadataUpdateRequested ||
       METADATA_BOUND_FIELDS.some(field => decoded[field] !== request[field]) ||
-      (decoded.order ?? (request.q ? "name_asc" : "updated_desc")) !== request.sort ||
+      (decoded.order ?? "updated_desc") !== request.sort ||
       typeof decoded.id !== "string" ||
       !ID_PATTERN.test(decoded.id) ||
       !validCursorSort(decoded.sort, request.sort)
@@ -197,7 +198,7 @@ function parseCursor(value, request) {
  * }} cursor
  */
 function encodeCursor({ sourceId, q, tag = "", createdBy = "", rightsStatus = "", metadataUpdateRequested,
-  updatedFrom, updatedTo, minDuration, maxDuration, aspect, order = q ? "name_asc" : "updated_desc", id, sort }) {
+  updatedFrom, updatedTo, minDuration, maxDuration, aspect, order = q ? "relevance" : "updated_desc", id, sort }) {
   return Buffer.from(JSON.stringify({ sourceId, q, tag, createdBy, rightsStatus, metadataUpdateRequested,
     updatedFrom, updatedTo, minDuration, maxDuration, aspect, order, id, sort }), "utf8")
     .toString("base64url");
@@ -273,8 +274,8 @@ function parseSourceMediaListRequest(value) {
       "Sort must be updated_desc, updated_asc, name_asc, size_desc, or size_asc",
     );
   }
-  // Firestore prefix bounds require the name field to be the first sort.
-  const sort = q ? "name_asc" : requestedSort;
+  // A search orders its results by how well they match.
+  const sort = q ? "relevance" : requestedSort;
   const limit = value.limit === undefined ? DEFAULT_PAGE_SIZE : value.limit;
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > MAX_PAGE_SIZE) {
     throw new SourceMediaValidationError(
