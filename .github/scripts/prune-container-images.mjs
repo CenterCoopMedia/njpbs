@@ -31,8 +31,11 @@ export function imageNames(environment, devRenderer) {
 }
 
 // Returns the references ("@sha256:..." or ":tag") of the images to keep for one
-// image name: the live image of each application that runs it, and the targets
-// of its newest rollouts. Rollouts are sorted here; the API order is not trusted.
+// image name: the live image of each application that runs it, the targets of
+// its newest rollouts, and the image each of the newest rollouts replaced (the
+// serving image when those rollouts were reverted or replaced, which the
+// application record may not name). Rollouts are sorted here; the API order is
+// not trusted.
 export function keptReferences(account, imageName, applications, keep = KEEP_ROLLOUTS) {
   const prefix = `registry.cloudflare.com/${account}/${imageName}`;
   const reference = image => (typeof image === "string" && image.startsWith(prefix) && /^[@:]/.test(image.slice(prefix.length)) ? image.slice(prefix.length) : null);
@@ -40,11 +43,13 @@ export function keptReferences(account, imageName, applications, keep = KEEP_ROL
   for (const { application, rollouts } of applications) {
     const live = reference(application.configuration?.image);
     if (live) refs.add(live);
-    const targets = [...rollouts]
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
-      .map(rollout => reference(rollout.target_configuration?.image))
-      .filter(Boolean);
+    const newest = [...rollouts].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    const targets = newest.map(rollout => reference(rollout.target_configuration?.image)).filter(Boolean);
     for (const ref of [...new Set(targets)].slice(0, keep)) refs.add(ref);
+    for (const rollout of newest.slice(0, keep)) {
+      const current = reference(rollout.current_configuration?.image);
+      if (current) refs.add(current);
+    }
   }
   return refs;
 }
@@ -168,8 +173,9 @@ export async function pruneImages({ account, token, environment, devRenderer, dr
       log(`${imageName}: skipped, ${error.message}`);
     }
   }
-  // A manifest delete leaves its layers until the registry collects them.
-  if (deleted) {
+  // A manifest delete leaves its layers until the registry collects them. Ask
+  // on every run, so a refused request is retried by the next run.
+  if (!dryRun) {
     const response = await cf.registry("/v2/gc/layers", { method: "PUT", headers: { "Content-Type": "application/json" } });
     log(response.ok ? `Deleted ${deleted} images; layer collection requested` : `Deleted ${deleted} images; layer collection refused (HTTP ${response.status})`);
     if (!response.ok) failed = true;
