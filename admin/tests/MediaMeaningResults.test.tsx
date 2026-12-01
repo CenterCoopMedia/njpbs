@@ -53,6 +53,20 @@ describe('media meaning result selection', () => {
     expect(engine.dispose).not.toHaveBeenCalled();
   });
 
+  it('shows each related match with its stored thumbnail inside the button that opens it', async () => {
+    const pictured = { ...asset, url: 'https://media.example.org/original.jpg', thumbnails: [
+      { url: 'https://media.example.org/w160.jpg', width: 160, height: 107 },
+      { url: 'https://media.example.org/w480.jpg', width: 480, height: 320 },
+    ] } as MediaAssetSummary;
+    loadCorpus.mockResolvedValue(corpus([pictured]));
+    render(<MediaMeaningResults {...props} />); await flush(); await flush(181);
+    openRelated();
+    const button = screen.getByRole('button', { name: 'Original title' });
+    const image = button.querySelector('img');
+    expect(image).toHaveAttribute('src', 'https://media.example.org/w160.jpg');
+    expect(image).toHaveAttribute('alt', '');
+  });
+
   it('keeps the closed summary to one row, so a longer status never pushes the grid down, and lets it wrap once opened', async () => {
     render(<MediaMeaningResults {...props} />); await flush();
     const section = screen.getByRole('region', { name: 'Media meaning search' });
