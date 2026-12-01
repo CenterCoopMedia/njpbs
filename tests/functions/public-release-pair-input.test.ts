@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair, pairReference, releaseSelector } from "../helpers/private-public-release-pair.js";
 import { capturedPairInput, capturedSnapshotDigest } from "../helpers/captured-public-release-pair-input.js";
@@ -26,10 +27,8 @@ const open = (value: Fixture, changes = {}) => openPublicReleasePairInput({ fire
 
 beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-input.test.ts");
-  runtime = new Miniflare({ workers: [{ config: { name: "pair-input-test", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "pair-inputs" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "pair-inputs" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`,

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { build } from "esbuild";
 
 const rendererSha = "a".repeat(40);
@@ -24,7 +25,7 @@ beforeAll(async () => {
       await retained.store(request, response);
       return await retained.read(request, 7) ?? new Response('Missing retained copy', { status: 404 });
     } };` }, bundle: true, format: "esm", platform: "browser", write: false });
-  runtime = new Miniflare({ workers: [{ config: { name: "last-good-r2", type: "worker",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "last-good" }, "last-good-r2"), { config: { name: "last-good-r2", type: "worker",
     compatibilityDate: "2026-07-10", manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: compiled.outputFiles[0].text },
     } }, env: { CONTENT: { type: "r2", name: "last-good" } } } }] });
@@ -68,12 +69,12 @@ it("retains Page and Post responses through waitUntil, including Astro trailers,
           : { kind: 'post', receipt, published: fixture };
       } }).fetch(request);
     } };` }, bundle: true, format: "esm", platform: "browser", write: false });
-  const serving = new Miniflare({ workers: [{ config: { name: "last-good-serving", type: "worker",
+  const serving = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "last-good-serving" }, "last-good-serving"), { config: { name: "last-good-serving", type: "worker",
     compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: compiled.outputFiles[0].text },
     } }, env: { CONTENT: { type: "r2", name: "last-good-serving" } } } }] });
   try {
-    const bucket = await serving.getR2Bucket("CONTENT");
+    const bucket = asyncR2Bucket(serving, "CONTENT");
     for (const [path, source] of [["/contact/", "cms-page-context"], ["/posts/shadow-fixture/", "cms-no-build"]]) {
       const fresh = await serving.dispatchFetch(`https://njpbs.org${path}`);
       expect(fresh.headers.get("x-njpbs-content-source"), path + ": " + await fresh.clone().text()).toBe(source);
@@ -98,7 +99,7 @@ it("stores verified HTML through the actual Worker R2 binding and reads it back"
   const response = await runtime.dispatchFetch("https://njpbs.org/about/");
   expect(response.status).toBe(200);
   expect(await response.text()).toBe(html);
-  const bucket = await runtime.getR2Bucket("CONTENT");
+  const bucket = asyncR2Bucket(runtime, "CONTENT");
   const objects = await bucket.list();
   expect(objects.objects).toHaveLength(1);
   const stored = await bucket.head(objects.objects[0].key);

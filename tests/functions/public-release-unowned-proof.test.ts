@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleaseCodePackFixture } from "../helpers/public-release-code-pack";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
@@ -18,16 +19,14 @@ import { readPublicReleasePairOutput, type PairReadStore } from "../../workers/s
 import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS, spotlightArchiveRedirectShard } from "../../packages/content-core/src/spotlight-archive-paths";
 
 let runtime: Miniflare, directory: string, fixture: Awaited<ReturnType<typeof publicReleasePairCompositeFixture>>;
-let staged: Awaited<ReturnType<typeof stagedPublicReleasePairCompositeFixture>>, store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let staged: Awaited<ReturnType<typeof stagedPublicReleasePairCompositeFixture>>, store: R2Bucket;
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const archiveAlias = "/2012/02/old-transit/";
 const archiveShard = `${SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS}${spotlightArchiveRedirectShard(archiveAlias)}.json`;
 const archiveMap = JSON.stringify({ [archiveAlias]: "/posts/shadow-fixture/" });
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "unowned-proof", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "unowned-proof" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT"); directory = await mkdtemp(path.join(os.tmpdir(), "unowned-proof-"));
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "unowned-proof" })] });
+  store = asyncR2Bucket(runtime, "CONTENT"); directory = await mkdtemp(path.join(os.tmpdir(), "unowned-proof-"));
   fixture = await publicReleasePairCompositeFixture({ firestore: isolatedFirestore("unowned-proof"), store, directory, content: "baseline",
     prepareArtifacts: (directory, sourceInputs) => publicReleaseCodePackFixture(directory, "b".repeat(40), sourceInputs, { [archiveShard.slice(1)]: archiveMap }) });
   // Real H/G, SDK completion/staging and R2 manifests. The closed-roster helper

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { privateReaderFixture } from "../helpers/private-pair-reader-fixture";
 import { sealedPair } from "../helpers/sealed-public-release-pair";
@@ -16,13 +17,11 @@ import { privatePairReaderInstallation, privatePairReaderCapabilities } from "..
 
 let runtime: Miniflare;
 beforeAll(() => {
-  runtime = new Miniflare({ workers: [{ config: { name: "reader-server-test", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "reader-server-test" } } } }] });
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "reader-server-test" })] });
 });
 afterAll(async () => { await runtime?.dispose(); });
 it("mounts the actual read-only reader on the container server and refuses missing seals and unknown owners", async () => {
-  const firestore = isolatedFirestore("actual-reader-server"), store = await runtime.getR2Bucket("CONTENT") as unknown as PairViewStore;
+  const firestore = isolatedFirestore("actual-reader-server"), store = asyncR2Bucket(runtime, "CONTENT") as unknown as PairViewStore;
   const fixture = await privateReaderFixture(firestore, store, [{ path: "/withdrawn/", status: 410,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }, bytes: new Uint8Array() }]);
   const base = work.publicReleasePairPath(fixture.pair.pairId), before = (await firestore.doc(`${base}/work/${fixture.staged.taskId}`).get()).data();

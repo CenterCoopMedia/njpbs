@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Miniflare } from 'miniflare';
+import { asyncR2Bucket, asyncR2Worker } from '../helpers/async-r2';
 import { isolatedFirestore } from '../helpers/emulator-firestore.js';
 import { qualifiedPairFixture } from '../helpers/qualified-public-release-pair';
 import { stageInitialCapture } from '../../scripts/lib/initial-pairs.mjs';
@@ -9,9 +10,7 @@ import work from '../../functions/lib/public-release-pair-work.js';
 
 let runtime: Miniflare;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: 'production-binding-fixture', type: 'worker', compatibilityDate: '2026-07-09',
-    manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: 'export default {fetch(){return new Response(null,{status:404})}}' } } },
-    env: { OLD: { type: 'r2', name: 'old-production-binding' }, NEW: { type: 'r2', name: 'new-production-binding' } } } }] });
+  runtime = new Miniflare({ workers: [asyncR2Worker({ OLD: 'old-production-binding', NEW: 'new-production-binding' })] });
 });
 afterAll(async () => { await runtime?.dispose(); });
 
@@ -20,7 +19,7 @@ describe.each([['OLD', '0123456789abcdef0123456789abcdef01234567'], ['NEW', 'b'.
   let reads = 0, writes = 0;
   const db = isolatedFirestore(`production-initial-${label}`);
   beforeAll(async () => {
-    bucket = await runtime.getR2Bucket(label);
+    bucket = asyncR2Bucket(runtime, label);
     // Independent provider read/write boundaries over a real local R2 store.
     store = { get: (...args: Parameters<R2Bucket['get']>) => { reads++; return bucket.get(...args); },
       put: (...args: Parameters<R2Bucket['put']>) => { writes++; return bucket.put(...args); } };

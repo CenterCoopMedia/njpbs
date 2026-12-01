@@ -48,7 +48,7 @@ it("streams fresh real R2 bytes and plain metadata, retaining conditional writes
     expect(await store.get(key)).toBeNull();
     await store.delete(["pair/second", "other/third"]);
     expect((await store.list()).objects).toEqual([]);
-    await expect(store.get(key, {})).rejects.toThrow("GET options are unsupported");
+    await expect(store.get(key, {})).rejects.toThrow("R2 GET options are unsupported");
   } finally { await runtime.dispose(); }
 }, 30_000);
 

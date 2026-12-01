@@ -1,4 +1,5 @@
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../tests/helpers/async-r2";
 import background from "../functions/lib/post-background-outputs.js";
 import context from "../functions/lib/public-context-revision.js";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
@@ -25,17 +26,14 @@ function observation(visible = false, revision = 3, verified = true): CatalogObs
       published: { sourceVersion: 7, metadata: { slug: "story" } } }]]) };
 }
 const options = () => ({ store, target, account: "unused-test-observer", commitSha: sha });
-const current = async () => JSON.parse(await (await runtime.getR2Bucket("CATALOG")).get(key).then(value => value!.text())) as WithdrawalManifest;
+const current = async () => JSON.parse(await asyncR2Bucket(runtime, "CATALOG").get(key).then(value => value!.text())) as WithdrawalManifest;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "catalog-writer", type: "worker",
-    compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js", modules: {
-      "index.js": { type: "esm", contents: "export default { fetch(){ return new Response('test'); } }" } } },
-    env: { CATALOG: { type: "r2", name: "catalog" } } } }] });
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CATALOG: "catalog" })] });
   await runtime.ready;
-  store = await runtime.getR2Bucket("CATALOG") as unknown as CatalogStore;
+  store = asyncR2Bucket(runtime, "CATALOG") as unknown as CatalogStore;
 });
 afterAll(async () => { await runtime?.dispose(); });
-beforeEach(async () => { await (await runtime.getR2Bucket("CATALOG")).delete(key); });
+beforeEach(async () => { await asyncR2Bucket(runtime, "CATALOG").delete(key); });
 
 it("stores verified absence permanently through unconfirmed and verified republishing", async () => {
   await publishWithdrawalCatalog(options(), async () => observation());
@@ -275,11 +273,11 @@ it("refuses an overflowing write and leaves the prior immutable data intact", as
     withdrawals: Array.from({ length: WITHDRAWAL_MANIFEST_POSTS }, (_, index) => ({ postId: `retained-${index}`,
       operationId, sourceVersion: 1, revision: 1, ownedSlugs: [`retained-${index}`], verifiedAt: 1234 })) } as WithdrawalManifest;
   await expect(mergeWithdrawalCatalog(previous, observation(), target.workerName)).rejects.toThrow("exceeds its limit");
-  await (await runtime.getR2Bucket("CATALOG")).put(key, encodeWithdrawalManifest(previous, target.workerName));
+  await asyncR2Bucket(runtime, "CATALOG").put(key, encodeWithdrawalManifest(previous, target.workerName));
   const beforeOverflow = (await store.get(key))!.etag;
   await expect(publishWithdrawalCatalog(options(), async () => observation())).rejects.toThrow("exceeds its limit");
   expect((await store.get(key))!.etag).toBe(beforeOverflow);
-  await (await runtime.getR2Bucket("CATALOG")).delete(key);
+  await asyncR2Bucket(runtime, "CATALOG").delete(key);
   await publishWithdrawalCatalog(options(), async () => observation());
   const before = await current();
   await expect(publishWithdrawalCatalog({ ...options(), store: undefined })).rejects.toThrow("Durable withdrawal publication");

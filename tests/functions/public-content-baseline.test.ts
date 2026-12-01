@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { build } from "esbuild";
 import { createContentBaselineAssetReader } from "../../workers/src/public-content-baseline";
 import { baselineManifestKey, baselineObjectKey } from "../../packages/content-core/src/public-content-baseline";
@@ -35,13 +36,13 @@ beforeAll(async () => {
       target: publicationTarget('production'), rendererSha: '${rendererSha}', store: env.BASELINE,
       fetchAsset: request => env.ASSETS.fetch(request) })(request); } };` },
     bundle: true, format: "esm", platform: "browser", write: false });
-  runtime = new Miniflare({ workers: [{ config: { name: "content-baseline", type: "worker", compatibilityDate: "2026-07-10",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ BASELINE: "baseline" }, "content-baseline"), { config: { name: "content-baseline", type: "worker", compatibilityDate: "2026-07-10",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm",
       contents: compiled.outputFiles[0].text } } },
     env: { BASELINE: { type: "r2", name: "baseline" }, ASSETS: { type: "fetcher", handler: request =>
       new URL(request.url).pathname === "/_publication.json" ? new WorkerResponse(currentPublication)
         : new WorkerResponse("Legacy Assets fallback") } } } }] });
-  bucket = await runtime.getR2Bucket("BASELINE");
+  bucket = asyncR2Bucket(runtime, "BASELINE");
 });
 beforeEach(async () => {
   const objects = await bucket.list();

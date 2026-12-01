@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair } from "../helpers/private-public-release-pair.js";
 import { seedCapturedPairInput } from "../helpers/captured-public-release-pair-input.js";
@@ -46,10 +47,8 @@ const client = () => {
 };
 beforeAll(async () => {
   db = isolatedFirestore("pair-storage-batch");
-  runtime = new Miniflare({ workers: [{ config: { name: "storage-batch", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "storage-batch" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "storage-batch" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`,

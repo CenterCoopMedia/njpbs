@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import staticReturn from "../../functions/lib/no-build-post-static-return.js";
 import sourceBody from "../../functions/lib/public-release-source-body.js";
 import { prepareStaticPostProof } from "../../site/scripts/prepare-static-post-proof";
@@ -24,9 +25,7 @@ const fixtureSource = JSON.parse(readFileSync(new URL("../../site/tests/fixtures
 let runtime: Miniflare, bucket: R2Bucket;
 const directories: string[] = [];
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "pair-static-source", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "pair-static-source" } } } }] }); bucket = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "pair-static-source" })] }); bucket = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => { const objects = await bucket.list(); if (objects.objects.length) await bucket.delete(objects.objects.map(object => object.key)); });
 afterEach(async () => { await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true }))); });

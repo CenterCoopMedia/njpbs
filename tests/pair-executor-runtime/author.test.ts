@@ -4,6 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import { compiledPublicReleasePairCompositeArtifacts } from "../helpers/compiled-public-release-pair-composite";
@@ -20,15 +21,13 @@ const profile = (authorId: string, slug: string) => ({ authorId, slug, previousS
   jobTitle: "Reporter", bio: "Frozen author biography.", photo: null, links: {}, pinnedPostId: null, hiddenPostIds: [],
   snapshotVersion: 3, publishedAt: "2026-10-01T12:00:00.000Z" });
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof publicReleasePairCompositeFixture>>, directory: string;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let store: R2Bucket;
 const compiledDirectory = path.resolve("site/.public-post-renderer");
 let originalSeal: Uint8Array, originalInputs: Uint8Array | undefined;
 const hash = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "compiled-author", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "compiled-author" } } } }] });
-  const firestore = isolatedFirestore("pair-compiled-author"); store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "compiled-author" })] });
+  const firestore = isolatedFirestore("pair-compiled-author"); store = asyncR2Bucket(runtime, "CONTENT");
   directory = await mkdtemp(path.join(os.tmpdir(), "pair-compiled-author-"));
   fixture = await publicReleasePairCompositeFixture({ firestore, store, directory, content: "baseline", seed: async db => {
     await db.doc("cmsSettings/public-site-chrome").set({ version: 6, published: { schemaVersion: 1, sourceVersion: 5,

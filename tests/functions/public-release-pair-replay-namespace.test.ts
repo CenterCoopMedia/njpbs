@@ -3,6 +3,7 @@ import { replayRuntimeFixture, replayNamespaceFixture } from "../helpers/public-
 import { afterEach, afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair } from "../helpers/private-public-release-pair.js";
 import protocol from "../../functions/lib/public-release-pair.js";
@@ -28,23 +29,10 @@ beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-replay-namespace.test.ts");
   runtime = new Miniflare({
     workers: [
-      {
-        config: {
-          name: "replay-search",
-          type: "worker",
-          compatibilityDate: "2026-07-09",
-          manifest: {
-            mainModule: "index.js",
-            modules: {
-              "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" },
-            },
-          },
-          env: { CONTENT: { type: "r2", name: "replay-search-bytes" } },
-        },
-      },
+      asyncR2Worker({ CONTENT: "replay-search-bytes" }),
     ],
   });
-  store = await runtime.getR2Bucket("CONTENT");
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 afterEach(async () => {
   await fixture?.close();

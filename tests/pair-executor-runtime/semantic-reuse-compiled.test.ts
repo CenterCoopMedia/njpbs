@@ -4,6 +4,7 @@ import os from "node:os";
 import { performance } from "node:perf_hooks";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import { compiledPublicReleasePairCompositeArtifacts } from "../helpers/compiled-public-release-pair-composite";
@@ -17,10 +18,8 @@ let store: R2Bucket, unchanged: Awaited<ReturnType<typeof fixture.prepareNext>>,
 const measurements: unknown[] = [];
 let completePassages: number;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "semantic-reuse-compiled", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "semantic-reuse-compiled" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT"); directory = await mkdtemp(path.join(os.tmpdir(), "semantic-reuse-compiled-"));
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "semantic-reuse-compiled" })] });
+  store = asyncR2Bucket(runtime, "CONTENT"); directory = await mkdtemp(path.join(os.tmpdir(), "semantic-reuse-compiled-"));
   const firestore = isolatedFirestore(`semantic-reuse-compiled-${Date.now()}`);
   fixture = await publicReleasePairCompositeFixture({ firestore, store, directory, prepareArtifacts: compiledPublicReleasePairCompositeArtifacts });
   // Capture real successive immutable H inputs before removing their mutable

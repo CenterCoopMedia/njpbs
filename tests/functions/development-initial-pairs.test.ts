@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Miniflare } from 'miniflare';
+import { asyncR2Bucket, asyncR2Worker } from '../helpers/async-r2';
 import { isolatedFirestore } from '../helpers/emulator-firestore.js';
 import { qualifiedPairFixture } from '../helpers/qualified-public-release-pair';
 import { initialPublicReleaseControlsFixture } from '../helpers/initial-public-release-controls';
@@ -15,10 +16,8 @@ import enrollment from '../../functions/lib/public-release-change-enrollment.js'
 const db = isolatedFirestore('development-initial-pairs-bytes');
 let runtime: Miniflare, store: R2Bucket, fixture: Awaited<ReturnType<typeof qualifiedPairFixture>>;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: 'dev-initial', type: 'worker', compatibilityDate: '2026-07-09',
-    manifest: { mainModule: 'index.js', modules: { 'index.js': { type: 'esm', contents: 'export default {fetch(){return new Response(null,{status:404})}}' } } },
-    env: { CONTENT: { type: 'r2', name: 'dev-initial' } } } }] });
-  store = await runtime.getR2Bucket('CONTENT');
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: 'dev-initial' })] });
+  store = asyncR2Bucket(runtime, 'CONTENT');
   fixture = await qualifiedPairFixture(db, store);
 }, 60_000);
 afterAll(async () => { await fixture?.close(); await runtime?.dispose(); });

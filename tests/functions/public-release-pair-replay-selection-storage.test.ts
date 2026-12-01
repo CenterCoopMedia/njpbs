@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { createHash } from "node:crypto";
 import { releasePair } from "../helpers/private-public-release-pair.js";
 import protocol from "../../functions/lib/public-release-pair.js";
@@ -50,23 +51,10 @@ async function read(digest: string, overrides = {}) {
 beforeAll(async () => {
   runtime = new Miniflare({
     workers: [
-      {
-        config: {
-          name: "pair-replay-store",
-          type: "worker",
-          compatibilityDate: "2026-07-09",
-          manifest: {
-            mainModule: "index.js",
-            modules: {
-              "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" },
-            },
-          },
-          env: { CONTENT: { type: "r2", name: "replay-selections" } },
-        },
-      },
+      asyncR2Worker({ CONTENT: "replay-selections" }),
     ],
   });
-  store = await runtime.getR2Bucket("CONTENT");
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   const objects = await store.list();

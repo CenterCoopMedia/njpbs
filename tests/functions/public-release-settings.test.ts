@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { seedSwitch } from "../helpers/public-release-switch.js";
 import p from "../../functions/lib/public-release-pair.js";
@@ -15,12 +16,10 @@ import { activateStagedPublicReleasePairPublication } from "../../site/scripts/p
 import { DEFAULT_SITE_NAVIGATION, DEFAULT_PUBLIC_SITE_CHROME_SETTINGS, DEFAULT_PUBLIC_HOMEPAGE_BANNER_SETTINGS,
   DEFAULT_NJ_DECIDES_SETTINGS } from "../../packages/content-core/src/cms-settings";
 const db = isolatedFirestore("public-release-settings.test.ts");
-let runtime: Miniflare, store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let runtime: Miniflare, store: R2Bucket;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "settings-original-retry", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "settings-original-retry" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "settings-original-retry" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 afterAll(async () => { await runtime?.dispose(); });
 const firestore = new Proxy(db, { get(owner, key) { if (key === "projectId") return "njpbs-site-dev";

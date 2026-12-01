@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { qualifiedPairFixture } from "../helpers/qualified-public-release-pair";
 import { qualifyPublicReleasePair, verifyStoredQualificationEvidence,
@@ -11,10 +12,8 @@ let runtime: Miniflare, fixture: Awaited<ReturnType<typeof qualifiedPairFixture>
 let db: ReturnType<typeof isolatedFirestore>, store: R2Bucket;
 beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-qualification-split.test.ts");
-  runtime = new Miniflare({ workers: [{ config: { name: "qualification-split", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "qualification-split" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "qualification-split" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);
   fixture = await qualifiedPairFixture(db, store, { draftSettings: 510 });
 }, 60_000);

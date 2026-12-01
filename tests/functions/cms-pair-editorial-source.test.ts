@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import work from "../../functions/lib/public-release-pair-work.js";
@@ -11,12 +12,10 @@ import { openPublicReleasePairCompositeAuthority } from "../../site/scripts/publ
 import { openPublicReleasePairRenderPlans } from "../../site/scripts/public-release-pair-render-plans";
 import { derivePairPreviewContextSource, retainPairPreviewContext } from "../../site/scripts/public-release-pair-preview-context";
 let runtime: Miniflare, sequence = 0;
-beforeAll(() => { runtime = new Miniflare({ workers: [{ config: { name: "editorial-side-source", type: "worker", compatibilityDate: "2026-07-09",
-  manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-  env: { CONTENT: { type: "r2", name: "editorial-side-source" } } } }] }); });
+beforeAll(() => { runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "editorial-side-source" })] }); });
 afterAll(async () => { await runtime?.dispose(); });
 it("retains actual frozen editorial source after mutable CMS and provider bytes disappear, preserving OLD source and NEW target", async () => {
-  const firestore = isolatedFirestore(`editorial-source-${++sequence}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "editorial-frozen-"));
+  const firestore = isolatedFirestore(`editorial-source-${++sequence}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "editorial-frozen-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory });

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import type { DocumentData } from "firebase-admin/firestore";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { qualifiedPairFixture } from "../helpers/qualified-public-release-pair";
@@ -21,10 +22,8 @@ let qualificationId = "", caseNumber = 0, requestsBeforeCase = 0;
 let restored: Array<{ path: string; value: DocumentData }> = [];
 beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-qualification.test.ts");
-  runtime = new Miniflare({ workers: [{ config: { name: "pair-qualification", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "pair-qualification" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "pair-qualification" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);
   fixture = await qualifiedPairFixture(db, store);
   const paths = ["system/publicDeployment/contexts/public", "cmsPosts/story", "system/publicDeployment/noBuildPostOwners/story", readerSealPath(fixture.pair),

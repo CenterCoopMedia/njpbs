@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { FieldValue } from "firebase-admin/firestore";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { switchedPairFixture } from "../helpers/public-release-switched-pair";
@@ -27,7 +28,7 @@ import { decodePairEvidenceFields } from "../../publisher/pair-work-reader";
 const require = createRequire(import.meta.url), family = require("../../functions/lib/public-release-family-admission.js");
 const operationId = "W".repeat(20), hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof switchedPairFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>, objectRequest: Request, staged: Awaited<ReturnType<typeof stagedPublicReleasePairCompositeFixture>>;
+let store: R2Bucket, objectRequest: Request, staged: Awaited<ReturnType<typeof stagedPublicReleasePairCompositeFixture>>;
 let owner: ReturnType<typeof publicReleaseOwnerWriteStore>, router: ReturnType<typeof createPublicReleaseRouter>;
 let recoveryStore: ReturnType<typeof publicReleaseOwnerWriteStore>;
 const puts: string[] = [];
@@ -46,10 +47,8 @@ const bucket = { get: (key: string) => store.get(key), put: (key: string, ...arg
 const authority = () => ({ pair: fixture.pair, read: async (path: string) => (await fixture.firestore.doc(path).get()).data() ?? null, ...evidence });
 
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "owner-write", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "owner-write" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "owner-write" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   const database = isolatedFirestore("owner-write-transport");
   fixture = await switchedPairFixture(database, store);
   const { firestore, pair, sourcePair } = fixture;

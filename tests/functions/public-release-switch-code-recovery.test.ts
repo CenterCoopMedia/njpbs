@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { seedSwitch, fixtureGuard, fixtureReadOwner } from "../helpers/public-release-switch.js";
 import { releasePair, pairReference } from "../helpers/private-public-release-pair.js";
@@ -11,13 +12,11 @@ import work from "../../functions/lib/public-release-pair-work.js";
 import inputs from "../../functions/lib/public-release-pair-input.js";
 import { capturePublicReleasePairInput } from "../../site/scripts/public-release-pair-input-storage";
 const db = isolatedFirestore("switch-code-recovery"), hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
-let runtime: Miniflare, store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let runtime: Miniflare, store: R2Bucket;
 const memberKey = hash(JSON.stringify(["provider", "public-code"]));
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "code-recovery", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "code-recovery" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "code-recovery" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 afterAll(async () => { await runtime?.dispose(); });
 beforeEach(async () => { await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db); });
