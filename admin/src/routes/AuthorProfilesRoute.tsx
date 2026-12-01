@@ -208,6 +208,9 @@ function AuthorProfilesSurface() {
     setConflict(false);
   }
 
+  // While a save or profile action is in flight, the open profile stays open,
+  // so its reply always lands in its own editor.
+  const profileBusy = saving || withdrawing || lifecycleAction !== null;
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
 
@@ -478,7 +481,7 @@ function AuthorProfilesSurface() {
         <Button onClick={() => void load()} variant="secondary">
           Try again
         </Button>
-        {linkedAuthorId ? <Button onClick={() => heldPhoto.guard(closeProfile)}>Browse staff profiles</Button> : null}
+        {linkedAuthorId ? <Button disabled={profileBusy} onClick={() => heldPhoto.guard(closeProfile)}>Browse staff profiles</Button> : null}
       </div>
     );
   }
@@ -518,6 +521,7 @@ function AuthorProfilesSurface() {
           </div>
           <AsyncActionButton
             label="Create staff profile"
+            disabled={profileBusy}
             pending={creating}
             pendingAnnouncement="Creating the staff profile."
             pendingLabel="Creating…"
@@ -583,7 +587,7 @@ function AuthorProfilesSurface() {
                       </StatusBadge>
                     </td>
                     <td data-label="Actions">
-                      <Button onClick={() => heldPhoto.guard(() => open(entry))} variant="secondary">
+                      <Button disabled={profileBusy} onClick={() => heldPhoto.guard(() => open(entry))} variant="secondary">
                         {`Open profile for ${entry.displayName}`}
                       </Button>
                     </td>
@@ -715,7 +719,7 @@ function AuthorProfilesSurface() {
                 {dirty ? "Unsaved changes" : "No unsaved changes"}
               </span>
               <div className="author-profile-actions">
-                <Button onClick={() => heldPhoto.guard(closeProfile)} variant="ghost">
+                <Button disabled={profileBusy} onClick={() => heldPhoto.guard(closeProfile)} variant="ghost">
                   Close this profile
                 </Button>
                 <AsyncActionButton
