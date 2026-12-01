@@ -9,8 +9,8 @@
 //
 // A modal dialog makes the rest of the page inert, so a message inside a native or custom modal
 // announces through a region inside that modal. That region is created on the modal's first
-// announcement, and everything announced to it in that frame is added one frame later, so the
-// region exists before its content changes.
+// announcement, and everything announced to it before it has rendered is added after the next
+// rendered frame, so the region exists before its content changes.
 
 const MODAL = 'dialog, [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
 const priming = new WeakMap<HTMLElement, Set<HTMLElement>>();
@@ -35,10 +35,12 @@ function primeRegion(modal: Element): HTMLElement {
   const region = createRegion(modal);
   const queued = new Set<HTMLElement>();
   priming.set(region, queued);
-  requestAnimationFrame(() => {
+  // An animation frame callback runs before that frame renders, so wait for the second one: the
+  // empty region has then been rendered before its content arrives.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
     priming.delete(region);
     if (region.isConnected) region.append(...queued);
-  });
+  }));
   return region;
 }
 

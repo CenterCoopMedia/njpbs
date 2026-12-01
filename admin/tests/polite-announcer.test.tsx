@@ -74,6 +74,18 @@ describe("polite announcer (#720)", () => {
       .toEqual(["Dataset approved.", "2 rows did not refresh."]);
   });
 
+  it("keeps a new dialog region empty through one rendered frame", async () => {
+    render(
+      <dialog open>
+        <InlineMessage tone="success">Report filed.</InlineMessage>
+      </dialog>,
+    );
+    const region = document.querySelector("dialog > [data-polite-announcer]");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(region).toBeEmptyDOMElement();
+    await waitFor(() => expect(region?.textContent).toBe("Report filed."));
+  });
+
   it("announces inside a custom modal dialog", async () => {
     render(
       <div role="dialog" aria-modal="true" aria-label="Choose media">
