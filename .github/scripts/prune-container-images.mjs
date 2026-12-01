@@ -8,8 +8,10 @@
 // - the images of the last KEEP_ROLLOUTS rollouts, so a rollback still works;
 // - every image built in the last GRACE_MS, so an image that a running
 //   release has pushed but not yet rolled out stays;
-// - every image whose build time cannot be read.
-// Delete every other image. --dry-run lists what it would delete.
+// - every image whose build time cannot be read;
+// - the image tagged --keep-tag, which this workflow run just selected.
+// Delete every other image, then ask the registry to collect unused layers.
+// --dry-run lists what it would delete.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -71,7 +73,8 @@ function client({ account, token, request = fetch }) {
       if (!response.ok || typeof body.result?.password !== "string" || !body.result.password) throw new Error(`Registry credential refused (HTTP ${response.status})`);
       authorization = `Basic ${Buffer.from(`v1:${body.result.password}`).toString("base64")}`;
     }
-    return call(`${REGISTRY}/v2/${account}/${path}`, { ...options, headers: { Authorization: authorization, ...options.headers } });
+    const url = path.startsWith("/") ? `${REGISTRY}${path}` : `${REGISTRY}/v2/${account}/${path}`;
+    return call(url, { ...options, headers: { Authorization: authorization, ...options.headers } });
   };
   return { api, registry, call };
 }
@@ -124,10 +127,10 @@ async function pool(items, size, task) {
   return results;
 }
 
-export async function pruneImages({ account, token, environment, dryRun, now = Date.now(), request = fetch, log = console.log }) {
+export async function pruneImages({ account, token, environment, dryRun, keepTag, now = Date.now(), request = fetch, log = console.log }) {
   const cf = client({ account, token, request });
   const applications = await cf.api("containers/applications");
-  let failed = false;
+  let failed = false, deleted = 0;
   for (const imageName of imageNames(environment)) {
     try {
       const running = await Promise.all(applications
@@ -136,6 +139,8 @@ export async function pruneImages({ account, token, environment, dryRun, now = D
       // Without the live image the plan could delete it. Stop for this name.
       if (!running.length) throw new Error("no container application runs this image");
       const kept = new Set();
+      const selected = keepTag && await inspect(cf, imageName, keepTag);
+      if (selected) kept.add(selected.digest);
       for (const ref of keptReferences(account, imageName, running)) {
         const image = await inspect(cf, imageName, ref.slice(1));
         if (image) kept.add(image.digest);
@@ -151,11 +156,18 @@ export async function pruneImages({ account, token, environment, dryRun, now = D
         if (dryRun) { log(`  would delete ${image.digest.slice(0, 19)} built ${new Date(image.created).toISOString().slice(0, 10)}`); continue; }
         const response = await cf.registry(`${imageName}/manifests/${image.digest}`, { method: "DELETE", headers: { Accept: MANIFEST_TYPES } });
         if (!response.ok && response.status !== 404) throw new Error(`Registry delete refused (HTTP ${response.status})`);
+        deleted++;
       }
     } catch (error) {
       failed = true;
       log(`${imageName}: skipped, ${error.message}`);
     }
+  }
+  // A manifest delete leaves its layers until the registry collects them.
+  if (deleted) {
+    const response = await cf.registry("/v2/gc/layers", { method: "PUT", headers: { "Content-Type": "application/json" } });
+    log(response.ok ? `Deleted ${deleted} images; layer collection requested` : `Deleted ${deleted} images; layer collection refused (HTTP ${response.status})`);
+    if (!response.ok) failed = true;
   }
   return !failed;
 }
@@ -165,10 +177,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const value = name => args[args.indexOf(name) + 1];
   const account = args.includes("--metadata") ? JSON.parse(readFileSync(value("--metadata"), "utf8")).variables?.CLOUDFLARE_ACCOUNT_ID : value("--account");
   if (!/^[a-f0-9]{32}$/.test(account ?? "") || !process.env.CLOUDFLARE_API_TOKEN) {
-    console.error("Usage: CLOUDFLARE_API_TOKEN=... prune-container-images.mjs --target production|development (--account <id> | --metadata <file>) [--dry-run]");
+    console.error("Usage: CLOUDFLARE_API_TOKEN=... prune-container-images.mjs --target production|development (--account <id> | --metadata <file>) [--keep-tag <tag>] [--dry-run]");
     process.exit(64);
   }
-  pruneImages({ account, token: process.env.CLOUDFLARE_API_TOKEN, environment: value("--target"), dryRun: args.includes("--dry-run") })
+  pruneImages({ account, token: process.env.CLOUDFLARE_API_TOKEN, environment: value("--target"), dryRun: args.includes("--dry-run"),
+    keepTag: args.includes("--keep-tag") ? value("--keep-tag") : undefined })
     .then(ok => { process.exitCode = ok ? 0 : 1; })
     .catch(error => { console.error(`Image prune failed: ${error.message}`); process.exitCode = 1; });
 }
