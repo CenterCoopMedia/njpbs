@@ -257,19 +257,29 @@ function AuthorProfilesSurface() {
     }, async () => {
       const token = await getIdToken();
       const response = await cmsCreateAuthorProfile(token, { displayName });
-      // The roster is ordered and paged by authorId. A freshly minted random id
-      // cannot be prepended while retaining the old cursor without risking a
-      // duplicate on the next page, so replace the first page and its cursor. The
-      // roster stays on screen meanwhile, so a Back stays held until this ends.
-      const firstPage = await cmsListAuthorProfiles(token);
-      setProfiles(firstPage.profiles);
-      setLinkableUsers(firstPage.linkableUsers ?? []);
-      setNextCursor(firstPage.nextCursor);
+      // The profile exists now, so open it before the roster refresh below. A failed
+      // refresh is reported on its own and never invites a second create.
       setCreateName("");
       open(response.profile);
       setNotice(
         "Staff profile created. It is not linked to a CMS account yet.",
       );
+      // The roster is ordered and paged by authorId. A freshly minted random id
+      // cannot be prepended while retaining the old cursor without risking a
+      // duplicate on the next page, so replace the first page and its cursor. The
+      // roster stays on screen meanwhile, so a Back stays held until this ends.
+      try {
+        const firstPage = await cmsListAuthorProfiles(token);
+        setProfiles(firstPage.profiles);
+        setLinkableUsers(firstPage.linkableUsers ?? []);
+        setNextCursor(firstPage.nextCursor);
+      } catch (error) {
+        setFailure({
+          where: "roster",
+          subject: "Staff profiles",
+          message: errorMessage(error, "The staff profile list could not be refreshed. Reload the page to see the new profile in the list."),
+        });
+      }
     });
   }
 

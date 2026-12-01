@@ -1089,4 +1089,20 @@ describe("staff profiles admin route", () => {
     expect(screen.getByText("New profile for Raven Santana")).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/staff-profiles");
   });
+  it("opens a created profile even when the roster refresh fails", async () => {
+    await renderWithProfiles();
+    mocks.cmsCreateAuthorProfile.mockResolvedValueOnce({
+      apiVersion: 1,
+      success: true,
+      profile: adminProfile({ authorId: "au_new", displayName: "Raven Santana", uid: null, visibility: "private", slug: null }),
+    });
+    mocks.cmsListAuthorProfiles.mockRejectedValueOnce(new HttpError(500, "Staff profiles could not be read"));
+    fireEvent.change(screen.getByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+
+    expect(await screen.findByRole("heading", { name: "Editing the profile for Raven Santana" })).toBeInTheDocument();
+    expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
+    expect(screen.getByLabelText("New staff profile name")).toHaveValue("");
+    expect(mocks.cmsCreateAuthorProfile).toHaveBeenCalledTimes(1);
+  });
 });
