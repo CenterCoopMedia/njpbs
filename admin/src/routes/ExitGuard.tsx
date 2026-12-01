@@ -34,6 +34,8 @@ export interface ExitGuardContract {
   // work from this session is still unsaved. Absent when the surface has no save of its own to
   // offer. Only "saved" lets an exit through.
   save?: () => Promise<ExitSaveOutcome>;
+  // Wording for a surface whose work is not ordinary unsaved edits.
+  prompt?: { title: string; description: string; confirmLabel: string };
 }
 
 interface ExitGuardValue {
@@ -94,6 +96,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       {children}
       {pending?.mode === "confirm" ? (
         <LeaveGuardDialog
+          {...contract?.prompt}
           onSave={contract?.save}
           onConfirm={() => {
             const { proceed } = pending;
@@ -130,7 +133,7 @@ export function useExitGuard(): (proceed: () => void) => void {
 export function useRegisterExitGuard(contract: ExitGuardContract | null): void {
   const value = useContext(ExitGuardContext);
   const register = value?.register;
-  const { saving = false, hasUnsavedWork, save } = contract ?? {};
+  const { saving = false, hasUnsavedWork, save, prompt } = contract ?? {};
 
   useEffect(() => {
     if (!register) return;
@@ -138,7 +141,7 @@ export function useRegisterExitGuard(contract: ExitGuardContract | null): void {
       register(null);
       return;
     }
-    register({ saving, hasUnsavedWork, save });
+    register({ saving, hasUnsavedWork, save, prompt });
     return () => register(null);
-  }, [register, saving, hasUnsavedWork, save]);
+  }, [register, saving, hasUnsavedWork, save, prompt]);
 }

@@ -570,7 +570,8 @@ describe("author profile route", () => {
     await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(await screen.findByText("Leave before the photo is added?")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     expect(signOut).not.toHaveBeenCalled();
   });
 

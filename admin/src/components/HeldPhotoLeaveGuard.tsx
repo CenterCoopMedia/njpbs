@@ -1,4 +1,4 @@
-import { useCallback, useContext, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import { useRegisterExitGuard } from "../routes/ExitGuard";
@@ -10,13 +10,18 @@ import { useRegisterExitGuard } from "../routes/ExitGuard";
 const TITLE = "Leave before the photo is added?";
 const DESCRIPTION = "Your new photo is not added yet. If you leave now, it may not be added. Check the profile after you leave.";
 const CONFIRM = "Leave without the photo";
+const PROMPT = { title: TITLE, description: DESCRIPTION, confirmLabel: CONFIRM };
 
-function HeldPhotoRouteGuard({ confirmed }: { confirmed: MutableRefObject<boolean> }) {
+function HeldPhotoRouteGuard({ held, confirmed }: { held: boolean; confirmed: MutableRefObject<boolean> }) {
   // A query change can open another profile (authorId), so it counts as leaving too.
   // The exit the person just confirmed may change the URL without asking again.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => !confirmed.current &&
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => held && !confirmed.current &&
     (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
-  if (blocker.state !== "blocked") return null;
+  // A photo that is added while the question is open leaves nothing to lose.
+  useEffect(() => {
+    if (blocker.state === "blocked" && !held) blocker.proceed();
+  }, [blocker, held]);
+  if (blocker.state !== "blocked" || !held) return null;
   return (
     <LeaveGuardDialog
       title={TITLE}
@@ -40,14 +45,14 @@ export function useHeldPhotoGuard(): {
   // an exit that leaves the editor open does not unlock later navigation.
   const confirmed = useRef(false);
   const hasUnsavedWork = useCallback(() => true, []);
-  useRegisterExitGuard(held ? { saving: false, hasUnsavedWork } : null);
+  useRegisterExitGuard(held ? { saving: false, hasUnsavedWork, prompt: PROMPT } : null);
   const guard = useCallback((exit: () => void) => {
     if (held) setPendingExit(() => exit);
     else exit();
   }, [held]);
   const dialog = (
     <>
-      {held && dataRouter ? <HeldPhotoRouteGuard confirmed={confirmed} /> : null}
+      {dataRouter ? <HeldPhotoRouteGuard held={held} confirmed={confirmed} /> : null}
       {pendingExit ? (
         <LeaveGuardDialog
           title={TITLE}
