@@ -10,11 +10,13 @@ const MEDIA_DISCOVERY_STATE = "system/mediaDiscovery";
 const MAX_DISCOVERY_TERMS = 512;
 // Every term writes one entry in each composite index that contains mediaDiscovery.terms
 // (firestore.indexes.json; a test keeps this count in step). Firestore rejects a write whose
-// composite entries are too large: a 477-term upload failed in production while a 424-term
-// one succeeded. Terms past this estimated budget fall back to the overflow term, which
-// every search reads and filters on the full text.
+// composite entries are too large: by this estimate a 3.69 MB upload failed in production
+// while a 2.97 MB one succeeded. Terms past the budget fall back to the overflow term, which
+// every search reads and filters on the full text. The budget sits just under the largest
+// proven write: a record within it derives exactly the earlier 512-term list, so a reader
+// from before this budget only meets a shortened list on a record near the failure limit.
 const DISCOVERY_TERM_INDEXES = 32;
-const DISCOVERY_INDEX_BYTE_BUDGET = 2_500_000;
+const DISCOVERY_INDEX_BYTE_BUDGET = 2_900_000;
 const OVERFLOW_TERM = "overflow";
 const BROWSE_TERM = "browse";
 const LEGACY_ACTIVE_MEDIA_ADMISSION_LIMIT = 500;
