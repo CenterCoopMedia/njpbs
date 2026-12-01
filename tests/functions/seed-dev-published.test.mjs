@@ -380,6 +380,29 @@ describe('isolated published-content seed', () => {
     expect(rendered.page.blocks).toEqual(sourceRendered.page.blocks);
     expect(rendered.page.assets).toEqual(sourceRendered.page.assets);
   });
+  it('carries image credit to dev and verify compares it', async () => {
+    await source.doc('media_assets_public/image-1').update({ credit: '  NJ PBS staff, photo@example.test  ' });
+    const manifest = await exportSeed();
+    expect(manifest.records.find(record => record.collection === 'media_assets_public' && record.id === 'image-1').projection.credit).toBe('NJ PBS staff, [redacted]');
+    expect(canonical(manifest)).not.toContain('photo@example.test');
+    expect(validateManifest(JSON.parse(canonical(manifest))).hash).toBe(manifest.hash);
+    await importPublished({ firestore: dev, manifest, copy: await copied(manifest), apply: true });
+    expect((await dev.doc('media_assets_public/image-1').get()).data().credit).toBe('NJ PBS staff, [redacted]');
+    await expect(verifyPublished({ firestore: dev, manifest })).resolves.toMatchObject({ verified: true });
+    await dev.doc('media_assets_public/image-1').update({ credit: 'Dev-only credit' });
+    await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('1 differ');
+    // Redaction keeps a near-limit credit inside the contract, and a storage URL credit is omitted.
+    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(290)} a@b.co` });
+    const long = (await exportSeed()).records.find(record => record.id === 'image-1').projection.credit;
+    expect(long).toBe(`${'x'.repeat(290)} [redacted]`.slice(0, 300));
+    // A cut inside an emoji drops its first half rather than storing a lone surrogate.
+    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(288)} a@b.co📷` });
+    const emoji = (await exportSeed()).records.find(record => record.id === 'image-1').projection.credit;
+    expect(emoji).toBe(`${'x'.repeat(288)} [redacted]`);
+    expect(emoji.isWellFormed()).toBe(true);
+    await source.doc('media_assets_public/image-1').update({ credit: 's3://bucket/key' });
+    expect((await exportSeed()).records.find(record => record.id === 'image-1').projection).not.toHaveProperty('credit');
+  });
   it.each([
     'http://njpbs.org/brand/spotlight/contact.jpg',
     'https://njpbs.org:444/brand/spotlight/contact.jpg',

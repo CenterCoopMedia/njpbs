@@ -210,7 +210,11 @@ function publicMediaFields(value) {
   if (value.mimeType.startsWith('image/') && (!Number.isSafeInteger(value.width) || value.width < 1 || !Number.isSafeInteger(value.height) || value.height < 1)) fail('Invalid public media dimensions');
   const url = assertPublicMediaUrl(value.url);
   if (value.mimeType === 'application/pdf' && !publicAssetHosts.production.media.includes(new URL(url).hostname)) fail('Public PDF URL must use the media host');
-  return { url, altText: typeof value.altText === 'string' ? sanitize(value.altText) : '',
+  // The public projection decides which media carry a credit and how it is normalized.
+  // Redaction can lengthen or empty it, so the result is cut back to the contract's 300 characters,
+  // without a high surrogate left alone at the cut.
+  const credit = sanitize(mediaContract.mediaProjection(value).credit ?? '').trim().slice(0, 300).replace(/[\uD800-\uDBFF]$/, '').trim();
+  return { url, altText: typeof value.altText === 'string' ? sanitize(value.altText) : '', ...(credit ? { credit } : {}),
     mimeType: value.mimeType, width: value.width ?? null, height: value.height ?? null };
 }
 function publicMedia(value) {
@@ -790,7 +794,8 @@ export async function verifyPublished({ firestore, manifest, source = SOURCE, de
             prior.data().seedHash !== seedHashOf(record.data)) differ.push(record.path);
       });
     }
-    // Page seed images render their url, type and size; dev keeps the backfill's alt text suggestion.
+    // Page seed images render their url, type and size. The CMS deploy backfill owns these dev
+    // records, so dev keeps its alt text and credit; import has no step that could repair them.
     const pageSeeds = manifest.records.filter(record => record.collection === 'media_assets_public' && PAGE_SEED_IDS.has(record.id));
     const seedSnapshots = pageSeeds.length ? await transaction.getAll(...pageSeeds.map(record => firestore.doc(`media_assets_public/${record.id}`))) : [];
     const staleSeeds = pageSeeds.filter((record, index) => !seedSnapshots[index].exists ||
