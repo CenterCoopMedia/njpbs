@@ -6,7 +6,8 @@ records durable delivery receipts to avoid repeating successful forwards when a
 later destination fails. It logs normalized aliases and destination indexes.
 
 Set the required `FANOUT_DESTINATIONS_JSON` Worker secret containing `default`,
-`info`, `engineering`, `programming`, and `desk` arrays. Each array must contain at least
+`info`, `engineering`, `programming`, `desk` and `admin` arrays. `admin@` and
+`support@` share the `admin` array. Each array must contain at least
 one valid recipient address. The `info` array is the complete membership for that
 alias, including any recipients shared with the default group. Other station
 aliases continue to use `default`; off-zone mail also uses `default`. A recipient
@@ -20,7 +21,7 @@ verification are configured separately.
 Binding format, with placeholder recipients:
 
 ```json
-{"default":["REPLACE_ME@example.org"],"info":["REPLACE_ME@example.org","REPLACE_ME_INFO@example.org"],"engineering":["REPLACE_ME_ENGINEERING@example.org"],"programming":["REPLACE_ME_PROGRAMMING@example.org"],"desk":["REPLACE_ME_DESK@example.org"]}
+{"default":["REPLACE_ME@example.org"],"info":["REPLACE_ME@example.org","REPLACE_ME_INFO@example.org"],"engineering":["REPLACE_ME_ENGINEERING@example.org"],"programming":["REPLACE_ME_PROGRAMMING@example.org"],"desk":["REPLACE_ME_DESK@example.org"],"admin":["REPLACE_ME_ADMIN@example.org"]}
 ```
 
 Authentication values and real recipient addresses belong in platform
