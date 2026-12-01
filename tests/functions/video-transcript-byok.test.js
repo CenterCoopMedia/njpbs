@@ -229,7 +229,8 @@ function processing(
 
 function setup() {
   const store = memoryStore();
-  store.rows.set("users/staff", { active: true });
+  store.rows.set("users/staff", { active: true, accessTier: "contributor" });
+  store.rows.set("system/staffAccessActivation", { schema: 1, state: "active", cleanScan: true });
   const key = credentials.credentialIdentity(actor, {
     scope: "organization",
     provider: "elevenlabs",
@@ -329,6 +330,14 @@ describe("BYOK admission and safe discovery", () => {
       await expect(api.admit(args)).rejects.toMatchObject({ status: 409 });
       expect([...args.rows.values()].some(row => row.budgetReservation)).toBe(false);
     }
+  });
+  it("refuses admission inside the transaction after the requester becomes a Viewer", async () => {
+    // Admission passed at the endpoint; the stored level changed before the mutation.
+    const args = setup();
+    args.rows.set("users/staff", { active: true, accessTier: "viewer" });
+    const before = new Map(args.rows);
+    await expect(api.admit(args)).rejects.toMatchObject({ status: 403 });
+    expect(args.rows).toEqual(before);
   });
   it("resolves the default transcript to its source-bound station fallback", async () => {
     const { args } = fallbackSetup();

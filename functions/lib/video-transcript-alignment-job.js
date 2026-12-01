@@ -4,6 +4,7 @@ const { enqueueVideoSearchShard } = require("./video-search-outbox");
 
 const { createHash, randomUUID } = require("node:crypto");
 const { SourceMediaValidationError } = require("./source-media-contract");
+const { assertTranscriptAuthority } = require("./media-sources");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
 const { alignmentRequest, validateAlignmentCompletion } = require("./video-transcript-alignment");
 const { sourceMatches, WORKERS, WORKER_ID } = require("./video-transcript-worker");
@@ -145,6 +146,7 @@ async function requestAlignment({ firestore, source, job, segments, config, acto
   const built = buildAlignmentSnapshot(job, segments, config);
   const id = built.request.id;
   return firestore.runTransaction(async (tx) => {
+    await assertTranscriptAuthority(tx, firestore, actor.uid);
     const transcriptRef = firestore.collection("mediaSourceTranscriptJobs").doc(job.id);
     const alignmentRef = firestore.collection(ALIGNMENT_JOBS).doc(id);
     const assetRef = firestore.collection("mediaSourceAssets").doc(job.assetId);
@@ -346,6 +348,7 @@ async function completeAlignmentJob(args) {
 
 async function cancelAlignment({ firestore, source, job, request, actor, now = Date.now(), audit = adminLogEntry }) {
   return firestore.runTransaction(async (tx) => {
+    await assertTranscriptAuthority(tx, firestore, actor.uid);
     const transcriptRef = firestore.collection("mediaSourceTranscriptJobs").doc(job.id);
     const current = (await tx.get(transcriptRef)).data();
     const asset = current ? (await tx.get(firestore.collection("mediaSourceAssets").doc(current.assetId))).data() : null;

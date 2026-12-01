@@ -37,7 +37,12 @@ async function amazon(id, at = now + 300000) {
   return jobs.claimTranscript(firestore, jobRef(id), source, at);
 }
 
-const resetQueueDatabase = () => clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`, { method: 'DELETE' }, firestore);
+// Each case starts with the requester as an active Contributor under active staff access levels.
+const resetQueueDatabase = async () => {
+  await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${firestore.projectId}/databases/(default)/documents`, { method: 'DELETE' }, firestore);
+  await Promise.all([firestore.doc(`users/${actor.uid}`).set({ active: true, accessTier: 'contributor' }),
+    firestore.doc('system/staffAccessActivation').set({ schema: 1, state: 'active', cleanScan: true })]);
+};
 // Cold emulator project initialization is setup; case resets keep their normal bound.
 beforeAll(resetQueueDatabase, 60_000);
 beforeEach(resetQueueDatabase);
@@ -97,7 +102,7 @@ describe('free local transcript queue', () => {
     expect((await queueRef.get()).data().activeIds).toHaveLength(500);
   });
 
-  it('bounds admission to five reads with a 499-job queue and rejects job 501 clearly', async () => {
+  it('bounds admission to seven reads with a 499-job queue and rejects job 501 clearly', async () => {
     const ids = Array.from({ length: 499 }, (_, i) => `older-${i}`);
     const batch = firestore.batch();
     for (const id of ids) batch.set(jobRef(id), { id, active: true, provider: 'local' });
@@ -111,7 +116,7 @@ describe('free local transcript queue', () => {
         create: (...args) => tx.create(...args), set: (...args) => tx.set(...args),
       })) };
     await enqueue('last', { firestore: measured });
-    expect(reads).toEqual(['mediaSourceAssets/last', `mediaSourceTranscriptJobs/${contract.transcriptId(asset('last'), source.bucket, request('last'))}`,
+    expect(reads).toEqual(['users/staff', 'system/staffAccessActivation', 'mediaSourceAssets/last', `mediaSourceTranscriptJobs/${contract.transcriptId(asset('last'), source.bucket, request('last'))}`,
       expect.stringMatching(/^mediaSourceTranscriptAttempts\//), 'query', queueRef.path]);
     await expect(enqueue('overflow')).rejects.toMatchObject({ status: 429, message: expect.stringContaining('500 queued or running local transcripts') });
   });
@@ -277,6 +282,7 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
   it('enforces the station 20-submission budget across staff', async () => {
     for (let i = 0; i < 21; i++) {
       await seed(`station-${i}`);
+      await firestore.doc(`users/staff-${Math.floor(i / 5)}`).set({ active: true, accessTier: 'contributor' });
       const job = (await enqueue(`station-${i}`, { actor: { uid: `staff-${Math.floor(i / 5)}` } })).job;
       const claimed = await amazon(job.id);
       if (i === 20) {
@@ -353,7 +359,7 @@ describe('paid fallback cannot spend a local batch past the existing caps', () =
   it.each(['budget', 'billing'])('returns an ElevenLabs fallback to the local queue when %s blocks it, even after a day', async reason => {
     await seed('elevenlabs');
     const job = (await enqueue('elevenlabs', { paidFallbackEnabled: true })).job;
-    await firestore.collection('users').doc(actor.uid).set({ active: true });
+    await firestore.collection('users').doc(actor.uid).set({ active: true, accessTier: 'contributor' });
     const identity = credentials.credentialIdentity(actor, { scope: 'organization', provider: 'elevenlabs' });
     await firestore.collection(credentials.CREDENTIAL_COLLECTION).doc(identity.id).set({ ...identity, enabled: true, revision: 1 });
     if (reason === 'budget') await paid.budgetRefs(firestore, actor.uid, '2026-10-22').requester.set({ consumedSubmissions: 5 });

@@ -36,7 +36,9 @@ function memoryStore() {
       web: { ...input, mimeType: "video/mp4" },
       poster: { objectKey: "outputs/asset/poster.jpg", objectVersionId: "poster-v1",
         sizeBytes: 10, mimeType: "image/jpeg" } } };
-  const rows = new Map([[`mediaSourceTranscriptJobs/${transcriptId}`, job], ["mediaSourceAssets/asset", asset]]);
+  // The requester is an active Contributor once staff access levels are active.
+  const rows = new Map([[`mediaSourceTranscriptJobs/${transcriptId}`, job], ["mediaSourceAssets/asset", asset],
+    ["users/staff", { active: true, accessTier: "contributor" }], ["system/staffAccessActivation", { schema: 1, state: "active", cleanScan: true }]]);
   let generated = 0;
   let tail = Promise.resolve();
   const ref = (collection, id = `generated-${++generated}`) => ({ path: `${collection}/${id}`, id });
@@ -119,6 +121,18 @@ describe("corrected transcript alignment jobs", () => {
       expect(res.body.alignment.state).toBe("review_required");
       expect(res.body.alignment.eligiblePassages).toBe(0);
     }
+  });
+
+  it("refuses request and cancel inside the transaction after the requester becomes a Viewer", async () => {
+    // Admission passed at the endpoint; the stored level changed before the mutation.
+    const store = memoryStore();
+    store.rows.set("users/staff", { active: true, accessTier: "viewer" });
+    const before = new Map(store.rows);
+    await expect(requestJob(store)).rejects.toMatchObject({ status: 403 });
+    await expect(alignment.cancelAlignment({ firestore: store.firestore, source, job: store.job,
+      request: { ...request, requestId: "a".repeat(64) }, actor, now, audit: (value) => value }))
+      .rejects.toMatchObject({ status: 403 });
+    expect(store.rows).toEqual(before);
   });
 
   it("accepts only the reviewed model repository and revision", () => {

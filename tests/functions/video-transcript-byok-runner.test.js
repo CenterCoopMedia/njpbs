@@ -232,7 +232,8 @@ function processing(
 
 function setup() {
   const store = memoryStore();
-  store.rows.set("users/staff", { active: true });
+  store.rows.set("users/staff", { active: true, accessTier: "contributor" });
+  store.rows.set("system/staffAccessActivation", { schema: 1, state: "active", cleanScan: true });
   const key = credentials.credentialIdentity(actor, {
     scope: "organization",
     provider: "elevenlabs",
