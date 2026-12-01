@@ -107,14 +107,14 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   },
 }));
 
-type BatchRequest = { action: string; operationKey?: number; assetId?: string; entries?: { assetId: string; expectedVersion: number; changes: object }[] };
+type BatchRequest = { action: string; operationKey?: number; assetId?: string; entries?: { assetId: string; changes: object }[] };
 // The station media batch in small: start records each item, advance saves one pending item.
 function fakeMediaBatch() {
-  let receipt: { operationKey: number; status: string; items: { assetId: string; expectedVersion: number; status: string }[] } | null = null;
+  let receipt: { operationKey: number; status: string; items: { assetId: string; status: string }[] } | null = null;
   return async (request: BatchRequest) => {
     if (request.action === "start") {
       receipt = { operationKey: request.operationKey!, status: "active",
-        items: request.entries!.map(entry => ({ assetId: entry.assetId, expectedVersion: entry.expectedVersion, status: Object.keys(entry.changes).length ? "pending" : "unchanged" })) };
+        items: request.entries!.map(entry => ({ assetId: entry.assetId, status: Object.keys(entry.changes).length ? "pending" : "unchanged" })) };
     }
     if (receipt && request.action === "advance") {
       const items = receipt.items.map(item => item.assetId === request.assetId && item.status === "pending" ? { ...item, status: "saved" } : item);
@@ -4575,22 +4575,17 @@ describe("MediaRoute images grid", () => {
     expect(within(screen.getByRole("group", { name: "Media selection" })).getByText(/1 selected/)).toBeInTheDocument();
   });
 
-  it("clears a selection an old receipt saved only while it holds the version the batch read", async () => {
-    for (const [operationKey, expectedVersion, kept] of [[98, asset.version - 1, true], [99, asset.version, false]] as const) {
-      // After a reload the receipt can answer after the list loads and the user selects.
-      let answer!: () => void;
-      mocks.batch.mockImplementation(() => new Promise(resolve => {
-        answer = () => resolve({ batch: { operationKey, status: "completed", items: [{ assetId: asset.id, expectedVersion, status: "saved" }] } });
-      }));
-      const view = renderRoute("/media/images");
-      await screen.findByRole("grid", { name: "Images" });
-      fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
-      expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
-      await act(async () => { answer(); });
-      if (kept) expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
-      else await waitFor(() => expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull());
-      view.unmount();
-    }
+  it("keeps a selection made after a reload when the old receipt answers later", async () => {
+    // A batch advance can still commit on the server while the new page lists the old version.
+    let answer!: () => void;
+    mocks.batch.mockImplementation(() => new Promise(resolve => {
+      answer = () => resolve({ batch: { operationKey: 99, status: "completed", items: [{ assetId: asset.id, expectedVersion: asset.version, status: "saved" }] } });
+    }));
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    await act(async () => { answer(); });
+    expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
   });
 
   it("does not report unsaved image changes after the batch starts", async () => {

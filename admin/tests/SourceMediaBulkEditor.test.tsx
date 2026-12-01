@@ -133,7 +133,7 @@ beforeEach(() => {
         operationKey: request.operationKey!, status: "active",
         items: request.entries!.map(entry => {
           const video = entry.assetId === first.id ? first : second;
-          return { assetId: video.id, expectedVersion: entry.expectedVersion, name: video.name, originalName: video.originalName, status: Object.keys(entry.changes).length ? "pending" : "unchanged" };
+          return { assetId: video.id, name: video.name, originalName: video.originalName, status: Object.keys(entry.changes).length ? "pending" : "unchanged" };
         }),
       };
     }
@@ -410,10 +410,10 @@ describe("image batch review adapter", () => {
     const entries = [first, second].map(asset => ({ assetId: asset.id, expectedVersion: 4, changes: { tags: ["Newark"] } }));
     await act(async () => {
       const run = recovery!.run({ action: "start", operationKey: 1, entries, onStarted: vi.fn() });
-      // Advances share the metadata rate bucket, so the next one waits the full interval.
-      await vi.advanceTimersByTimeAsync(BULK_SAVE_INTERVAL_MS - 1);
+      // Advances share the metadata rate bucket, which refills one request every 2 seconds.
+      await vi.advanceTimersByTimeAsync(1_999);
       expect(sendBatch.mock.calls.filter(call => call[0].action === "advance")).toHaveLength(1);
-      await vi.advanceTimersByTimeAsync(1);
+      await vi.advanceTimersByTimeAsync(Math.max(BULK_SAVE_INTERVAL_MS - 1_999, 0));
       await run;
     });
     vi.useRealTimers();
