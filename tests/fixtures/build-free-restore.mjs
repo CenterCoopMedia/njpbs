@@ -99,6 +99,7 @@ async function seed() {
   }
   await capture(await db.listCollections());
   await writeFile(join(directory, "expected-documents.json"), JSON.stringify(expected));
+  console.log(`Seed recorded ${expected.length} documents in expected-documents.json`);
   for (const [output, paths] of Object.entries(routes)) {
     assert.equal((await db.doc(`cmsBackgroundOutputs/${output}`).get()).data().status, "verified");
     for (const path of paths) assert.equal(await (await read(path)).text(), bytes(output, path).toString());

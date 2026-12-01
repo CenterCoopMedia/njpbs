@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -70,6 +70,8 @@ async function run() {
   }
   try {
     await phase("seed");
+    // The seed writes this inventory last. Read it now so a missing file names the seed, not verify (#549).
+    await readFile(join(directory, "expected-documents.json"));
     const exported = JSON.parse(await readFile(join(backup, "firebase-export-metadata.json"), "utf8"));
     assert(exported.firestore, "Native Firestore export must exist before restore");
     await cp(join(directory, "source-artifacts"), join(directory, "artifact-backup"), { recursive: true, errorOnExist: true });
@@ -80,6 +82,14 @@ async function run() {
     const checks = JSON.parse(await readFile(join(directory, "verified.json"), "utf8"));
     console.log(JSON.stringify({ result: "PASS", evidence: "synthetic-emulator-restore", project,
       startedAt, completedAt: new Date().toISOString(), elapsedMs: Math.round(performance.now() - start), ...checks }));
+  } catch (error) {
+    // firebase-tools writes error details to logs in its working directory, which the finally block removes.
+    console.error(`Drill directory: ${(await readdir(directory)).sort().join(", ")}`);
+    for (const log of ["firebase-debug.log", "firestore-debug.log"]) {
+      const text = await readFile(join(directory, log), "utf8").catch(() => null);
+      if (text !== null) console.error(`${log} (last 8000 characters):\n${text.slice(-8000)}`);
+    }
+    throw error;
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
