@@ -43,6 +43,8 @@ export interface AuthorProfileFieldsProps {
   photoSubject?: "self" | "other";
   photoSubjectName?: string;
   photoProfileIsPublished?: boolean;
+  /** True while the profile is archived or a lifecycle action is running. */
+  photoLocked?: boolean;
 }
 
 export function AuthorProfileFields({
@@ -58,6 +60,7 @@ export function AuthorProfileFields({
   photoSubject = "self",
   photoSubjectName,
   photoProfileIsPublished = false,
+  photoLocked = false,
 }: AuthorProfileFieldsProps) {
   function fieldId(name: string): string {
     return `${idPrefix}-${name}`;
@@ -139,6 +142,7 @@ export function AuthorProfileFields({
       {onPhotoUpload ? (
         <AuthorPhotoField
           disabled={disabled}
+          locked={photoLocked}
           error={errors.photo}
           idPrefix={idPrefix}
           loadMedia={loadPhotoMedia}

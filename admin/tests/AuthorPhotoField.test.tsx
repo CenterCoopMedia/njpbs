@@ -323,7 +323,38 @@ describe("profile photo field", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("drops an upload that finishes after an archive or restore disabled the field", async () => {
+  it("drops an upload that finishes after an archive or restore started", async () => {
+    let finish: (value: MediaAssetSummary) => void = () => undefined;
+    const onUpload = vi.fn(
+      () => new Promise<MediaAssetSummary>((resolve) => { finish = resolve; }),
+    );
+    const { onChange, view } = setup({ onUpload: onUpload as never });
+    await chooseFile(imageFile());
+    fireEvent.click(screen.getByLabelText(/^It is my own photo/));
+    fireEvent.click(screen.getByLabelText(/I confirm NJ PBS may publish/));
+    fireEvent.click(screen.getByRole("button", { name: "Upload photo" }));
+    await waitFor(() => expect(onUpload).toHaveBeenCalledTimes(1));
+
+    view.rerender(
+      <AuthorPhotoField
+        disabled
+        locked
+        idPrefix="test"
+        onChange={onChange}
+        onUpload={onUpload as never}
+        subject="self"
+        value={null}
+      />,
+    );
+    finish(asset());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /photo was not added/,
+    );
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("keeps an upload that finishes while an ordinary profile save disables the field", async () => {
     let finish: (value: MediaAssetSummary) => void = () => undefined;
     const onUpload = vi.fn(
       () => new Promise<MediaAssetSummary>((resolve) => { finish = resolve; }),
@@ -347,10 +378,11 @@ describe("profile photo field", () => {
     );
     finish(asset());
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      /photo was not added/,
+    await waitFor(() =>
+      expect(onChange).toHaveBeenCalledWith(
+        expect.objectContaining({ assetId: "asset-2" }),
+      ),
     );
-    expect(onChange).not.toHaveBeenCalled();
   });
 
   it("chooses an existing profile image without uploading another copy", async () => {
