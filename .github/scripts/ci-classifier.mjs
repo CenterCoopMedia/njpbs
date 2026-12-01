@@ -443,8 +443,9 @@ function existingRead(root, target) {
 }
 
 /**
- * Return the provider files and directories (ending in "/") that the consumer
- * package reads, directly or through provider code it reads.
+ * Return the provider paths that the consumer package reads, directly or
+ * through provider code it reads. An entry ending in "/" is a directory; an
+ * entry ending in "*" matches every path that starts with the text before it.
  */
 export function packageReads(root, consumer, provider) {
   const reads = new Set();
@@ -455,17 +456,21 @@ export function packageReads(root, consumer, provider) {
     const owner = file.split("/")[0];
     for (const [, literal] of readFileSync(join(root, file), "utf8").matchAll(PATH_LITERAL)) {
       let reference = literal.replace(/[?#].*$/, "");
-      // A glob reads every match below its static directory.
-      const glob = reference.search(/[*{[]/);
-      if (glob !== -1) reference = reference.slice(0, reference.lastIndexOf("/", glob) + 1);
+      // A glob or template expression can read any path that starts with its static text.
+      const dynamic = reference.search(/[*{[$]/);
+      if (dynamic !== -1) reference = reference.slice(0, dynamic);
       // Relative paths resolve from the file, then from its package root for
       // working-directory reads. Other paths resolve from the repository root.
       const bases = reference.startsWith(".") ? [posix.dirname(file), owner] : ["."];
       for (const base of bases) {
-        const target = posix.normalize(posix.join(base, reference)).replace(/\/$/, "");
-        if (!target.startsWith(`${provider}/`)) continue;
-        const read = existingRead(root, target);
-        if (!read) continue;
+        const target = posix.normalize(posix.join(base, reference));
+        if (target !== provider && !target.startsWith(`${provider}/`)) continue;
+        const read = dynamic === -1 && existingRead(root, target.replace(/\/$/, ""));
+        if (!read) {
+          // Keep dynamic and deleted paths: a change at or below them still affects the consumer.
+          reads.add(`${target}*`);
+          continue;
+        }
         reads.add(read);
         if (!read.endsWith("/") && READ_SOURCE.test(read) && !scanned.has(read)) {
           scanned.add(read);
@@ -479,7 +484,9 @@ export function packageReads(root, consumer, provider) {
 
 function isRead(reads, path) {
   if (reads.has(path)) return true;
-  for (const read of reads) if (read.endsWith("/") && path.startsWith(read)) return true;
+  for (const read of reads) {
+    if (read.endsWith("*") ? path.startsWith(read.slice(0, -1)) : read.endsWith("/") && path.startsWith(read)) return true;
+  }
   return false;
 }
 

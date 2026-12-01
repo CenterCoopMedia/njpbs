@@ -1091,6 +1091,8 @@ describe("Admin reads of Site files", () => {
         'const shots = import.meta.glob("../../site/public/shots/*.png");\n',
       "admin/vite.config.ts": 'readFileSync("../site/tests/fixtures/home.json");\n' +
         'const guide = join(repoRoot, "site/src/internal/guide");\n',
+      "admin/build/assets.ts": "const read = path => readFile(`../../site/static${path}`);\n" +
+        'import removed from "../../site/src/data/removed.json";\n',
       "admin/node_modules/pkg/index.js": 'require("../../../site/src/ignored.ts");\n',
       "site/src/data/hub.html": "<p>September</p>\n",
       "site/src/lib/contrast.ts": 'import { parse } from "./hero-config";\n',
@@ -1115,6 +1117,8 @@ describe("Admin reads of Site files", () => {
       "site/public/shots/one.png",
       "site/tests/fixtures/home.json",
       "site/src/internal/guide/index.md",
+      "site/static/brand/stars.svg",
+      "site/src/data/removed.json",
     ]) {
       const withoutReads = classifyChangedPaths([path]).gates;
       assert.equal(withoutReads.admin, false, path);
@@ -1133,6 +1137,7 @@ describe("Admin reads of Site files", () => {
       "site/tests/fixtures/home-v2-selections.json",
       "site/tests/fixtures/home-v2-current-catalog.json",
       "site/public/brand/spotlight/housing.jpg",
+      "site/public/brand/nj-decides/stars.svg",
     ]) {
       assert.equal(classifyChangedPaths([path], { root: repositoryDirectory }).gates.admin, true, path);
     }
