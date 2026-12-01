@@ -80,6 +80,7 @@ describe("signup embed loading", () => {
   it("offers Try again when the form does not appear in time, and reopens the form after the reload", () => {
     vi.useFakeTimers();
     const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
+    history.replaceState(null, "", "/newsletters/#weekly");
     const first = mount();
     expect(first.status.textContent).toBe("Loading the sign-up form…");
     expect(first.retry.hidden).toBe(true);
@@ -96,6 +97,6 @@ describe("signup embed loading", () => {
     const second = mount();
     expect(second.show).toHaveBeenCalledOnce();
     expect(second.status.textContent).toBe("Loading the sign-up form…");
-    expect(location.hash).toBe("");
+    expect(location.hash).toBe("#weekly");
   });
 });

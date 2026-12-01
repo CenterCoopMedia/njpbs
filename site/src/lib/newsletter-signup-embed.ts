@@ -50,14 +50,17 @@ export function initNewsletterSignupEmbed(document: Document): void {
   };
 
   button.addEventListener("click", () => showForm(true));
+  // History state survives the reload, so it keeps the visitor's own fragment.
   retry.addEventListener("click", () => {
-    windowRef.history.replaceState(windowRef.history.state, "", RETRY_HASH);
+    const state = { ...windowRef.history.state, njpbsSignupHash: windowRef.location.hash };
+    windowRef.history.replaceState(state, "", RETRY_HASH);
     windowRef.location.reload();
   });
 
   if (windowRef.location.hash === RETRY_HASH) {
     const { pathname, search } = windowRef.location;
-    windowRef.history.replaceState(windowRef.history.state, "", pathname + search);
+    const { njpbsSignupHash = "", ...state } = windowRef.history.state ?? {};
+    windowRef.history.replaceState(state, "", pathname + search + njpbsSignupHash);
     showForm(true);
   } else if (document.querySelector("script[data-njpbs-wisepops]")) waitForForm(false);
 
