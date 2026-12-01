@@ -159,6 +159,9 @@ function unmatched(baseline, current, key) {
 // message, source lines and the same neighbors above and below, are one finding that
 // moved with its surrounding code, as when a file is split. A finding whose neighbors
 // differ after the move, as on the edge of the moved code, is reported as new.
+// Accepted limit (Dec. 1, 2026, PR #890): an identical line with identical neighbors,
+// fixed in one file and added in another, reads as a move. No content rule can tell
+// the two apart; the alternative is that every file split fails code health.
 function addedDiagnostics(baseline, current, key, changed) {
   // A finding whose source lines and neighbors also match keeps its own baseline entry,
   // so a like finding that moved away leaves its entry for the move match.
