@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { FieldValue } from "firebase-admin/firestore";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { switchedPairFixture } from "../helpers/public-release-switched-pair";
@@ -27,14 +28,12 @@ import { runInstalledPublicationTimingPacket } from "../../site/scripts/measure-
 const family = createRequire(import.meta.url)("../../functions/lib/public-release-family-admission.js");
 const signal = new AbortController().signal, operationId = "J".repeat(20);
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof switchedPairFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let store: R2Bucket;
 let setup: InstalledPublicationTimingSetup, census: PublicationTimingCensus, input: PublicationTimingCase;
 let dispatchDocument: Record<string, any>;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "installed-timing", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "installed-timing" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "installed-timing" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   fixture = await switchedPairFixture(isolatedFirestore("installed-publication-timing"), store);
   const { firestore, pair, sourcePair } = fixture;
   const code = await fixture.captureCode();

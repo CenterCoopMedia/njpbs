@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { publishedPageRead, pageDocument, retainedHomeSources, pageIds, fallbackPageRead, fallbackPageIds } from "../tests/fixtures/published-pages/fixtures";
 import { encodePageWithdrawalManifest, pageWithdrawalManifestKey } from "../../workers/src/durable-page-withdrawals";
+import { asyncR2Bucket, asyncR2Worker } from "../../tests/helpers/async-r2";
 
 const require = createRequire(new URL("../../tests/public-post-runtime/package.json", import.meta.url));
 const { Miniflare, Response: WorkerResponse } = require("miniflare");
@@ -86,7 +87,7 @@ const authority = `import { WorkerEntrypoint } from 'cloudflare:workers';
   export default {fetch(request) { const path=new URL(request.url).pathname;
     if(path==='/counts') return Response.json({pageCalls,postCalls});
     mode=path.slice(1);calls=0;pageCalls=0;postCalls=0;return new Response(null,{status:204});}};`;
-const runtime = new Miniflare({ workers: [
+const runtime = new Miniflare({ workers: [asyncR2Worker({ DURABLE_POST_WITHDRAWALS: "withdrawals" }, { type: "worker", worker: "page-serving" }),
   { config: { name: "page-serving", type: "worker", compatibilityDate: "2026-07-09",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
     env: { PUBLICATION_ENVIRONMENT: { type: "text", value: "development" },
@@ -188,7 +189,7 @@ try {
   assert.equal((await runtime.dispatchFetch('https://dev-public.example.org/contact/')).headers.get('x-njpbs-content-source'), 'r2-last-good');
   const removed = replies.at(-1)!;
   const withdrawalKey = pageWithdrawalManifestKey('template-dev-public');
-  const withdrawalBucket = await runtime.getR2Bucket('DURABLE_POST_WITHDRAWALS');
+  const withdrawalBucket = asyncR2Bucket(runtime, 'DURABLE_POST_WITHDRAWALS');
   await withdrawalBucket.put(withdrawalKey, encodePageWithdrawalManifest({schemaVersion:1,workerName:'template-dev-public',contextRevision:4,
     withdrawals:[{pageId:removed.receipt.pageId,operationId:removed.receipt.operationId,sourceVersion:removed.receipt.sourceVersion,
       revision:6,ownedPaths:removed.receipt.ownedPaths,verifiedAt:1234}]},'template-dev-public'));
@@ -208,7 +209,7 @@ try {
   }
   await service.fetch('https://fixture.invalid/republish');
   assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status,200);
-  assert.equal(JSON.parse(await(await withdrawalBucket.get(withdrawalKey)).text()).withdrawals[0].revision,6);
+  assert.equal(JSON.parse(await(await withdrawalBucket.get(withdrawalKey))!.text()).withdrawals[0].revision,6);
   await service.fetch('https://fixture.invalid/outage');
   assert.equal((await runtime.dispatchFetch(`https://dev-public.example.org${removed.receipt.path}`)).status,410);
   console.log(JSON.stringify({ event: 'public-page-serving-contract', rendererSha, pages: pageIds, network: 'denied' }));

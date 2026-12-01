@@ -30,7 +30,7 @@ import { createRequire } from "node:module";
 const family = createRequire(import.meta.url)("../../functions/lib/public-release-family-admission.js");
 
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof guardedPublicReleaseSwitchFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let store: R2Bucket;
 const db = () => fixture.selected.firestore;
 let settlement: { options: Parameters<typeof preparePublicReleasePublicationTerminal>[0]; pending(): Promise<void>;
   originalPair: any; selectedPair: any; operationId: string; originalExecution: any; originalQueue: any; saved: any; record: any };

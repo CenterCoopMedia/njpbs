@@ -1,5 +1,6 @@
 import { build } from "esbuild";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -220,13 +221,13 @@ it("retains actual Astro Home, About and Post HTML with AP controls in Worker R2
           schemaVersion: 1, rendererSha, generation: 9, contextDigest: receipt.contextDigest,
           admissionRevision: 1, posts: [receipt] } } : { kind: 'post', receipt, published } }).fetch(request);
     } };` }, bundle: true, write: false, platform: "browser", format: "esm" });
-  const runtime = new Miniflare({ workers: [{ config: { name: "actual-astro-last-good", type: "worker",
+  const runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "actual-astro-last-good" }, { type: "worker", worker: "actual-astro-last-good" }), { config: { name: "actual-astro-last-good", type: "worker",
     compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: bundle.outputFiles[0].text },
     } }, env: { CONTENT: { type: "r2", name: "actual-astro-last-good" } } },
     dev: { outboundService: { type: "fetcher", handler: () => new WorkerResponse(null, { status: 502 }) } } }] });
   try {
-    const bucket = await runtime.getR2Bucket("CONTENT") as unknown as {
+    const bucket = asyncR2Bucket(runtime, "CONTENT") as unknown as {
       head(key: string): Promise<{ customMetadata?: Record<string, string> } | null>;
       get(key: string): Promise<{ text(): Promise<string> } | null>;
     };

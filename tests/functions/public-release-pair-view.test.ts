@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { releasePair, pairReference } from "../helpers/private-public-release-pair.js";
 import { writePublicReleasePairView, readPublicReleasePairView, type PairViewOutputInput, type PairViewStore } from "../../site/scripts/public-release-pair-view-storage";
 import composite from "../../functions/lib/public-release-pair-composite-view.js";
@@ -28,10 +29,8 @@ async function read(receipt: Awaited<ReturnType<typeof write>>, overrides = {}) 
 }
 
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "pair-view-test", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "pair-views" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "pair-views" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   const listed = await store.list();

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import work from "../../functions/lib/public-release-pair-work.js";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { privateReaderFixture } from "../helpers/private-pair-reader-fixture";
 import { verifyPairViewRemoteBytes, verifyPairNamespaceRemoteAbsence, type QualifiedByteEvidence } from "../../site/scripts/public-release-pair-qualification-bytes";
@@ -21,10 +22,8 @@ let db: ReturnType<typeof isolatedFirestore>, runtime: Miniflare, bucket: R2Buck
 let fixture: Awaited<ReturnType<typeof privateReaderFixture>> | undefined;
 beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-qualification-bytes.test.ts");
-  runtime = new Miniflare({ workers: [{ config: { name: "qualification-byte-test", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "qualification-views" } } } }] });
-  bucket = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "qualification-views" })] });
+  bucket = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);

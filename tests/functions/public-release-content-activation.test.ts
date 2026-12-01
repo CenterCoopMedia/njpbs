@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { replayMixedBaselineFixture } from "../helpers/public-release-pair-replay-mixed";
 import { stagedPublicReleasePairCompositeFixture } from "../helpers/staged-public-release-pair-composite";
@@ -28,10 +29,8 @@ let db: ReturnType<typeof isolatedFirestore>, runtime: Miniflare, store: R2Bucke
 beforeAll(async () => {
   db = isolatedFirestore("public-release-content-activation.test.ts");
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);
-  runtime = new Miniflare({ workers: [{ config: { name: "activation-proof", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "activation-proof" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "activation-proof" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 afterAll(async () => { await runtime?.dispose(); });
 
@@ -359,10 +358,8 @@ it("atomically activates one real full replay owner, refuses stale/fenced/unprov
 
 it("stages an unadmitted settings recovery with the installed publication capability without inventing an admission", async () => {
   const settingsDb = isolatedFirestore("public-release-content-activation-unadmitted-settings");
-  const settingsRuntime = new Miniflare({ workers: [{ config: { name: "unadmitted-settings", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "unadmitted-settings" } } } }] });
-  const settingsStore = await settingsRuntime.getR2Bucket("CONTENT");
+  const settingsRuntime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "unadmitted-settings" })] });
+  const settingsStore = asyncR2Bucket(settingsRuntime, "CONTENT");
   let source: Awaited<ReturnType<typeof replayMixedBaselineFixture>> | undefined;
   try {
     source = await replayMixedBaselineFixture(settingsDb, settingsStore);

@@ -1,5 +1,6 @@
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "./helpers/async-r2";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { encodeWithdrawalManifest, readDurablePostWithdrawal, withdrawalManifestKey, WITHDRAWAL_MANIFEST_BYTES } from "../workers/src/durable-post-withdrawals";
 
@@ -59,7 +60,7 @@ beforeAll(async () => {
       return await posts.fetch(request) ?? new Response('Ordinary page');
     } }
   ` }, bundle: true, write: false, platform: "browser", format: "esm" });
-  runtime = new Miniflare({ workers: [{ config: { name: "durable-reader", type: "worker",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ WITHDRAWALS: "withdrawals" }, { type: "worker", workerName: "durable-reader" }), { config: { name: "durable-reader", type: "worker",
     compatibilityDate: "2026-07-09", manifest: { mainModule: "index.js", modules: {
       "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
     env: { WITHDRAWALS: { type: "r2", name: "withdrawals" } } } }] });
@@ -67,9 +68,9 @@ beforeAll(async () => {
 });
 
 it("serves a newer reachable republish, retains its tombstone during outage, and refuses older or render-raced authority", async () => {
-  await (await runtime.getR2Bucket("WITHDRAWALS")).put(key, encodeWithdrawalManifest(manifest, workerName));
+  await asyncR2Bucket(runtime, "WITHDRAWALS").put(key, encodeWithdrawalManifest(manifest, workerName));
   for (const method of ["GET", "HEAD"]) {
-    await (await runtime.getR2Bucket("WITHDRAWALS")).put(key, encodeWithdrawalManifest(manifest, workerName));
+    await asyncR2Bucket(runtime, "WITHDRAWALS").put(key, encodeWithdrawalManifest(manifest, workerName));
     const live = await runtime.dispatchFetch("https://njpbs.org/posts/removed-story/?mode=republished", { method });
     expect(live.status).toBe(200);
     expect(await live.text()).toBe(method === "HEAD" ? "" : "<!doctype html><html>Republished story</html>");
@@ -87,12 +88,12 @@ it("serves a newer reachable republish, retains its tombstone during outage, and
   expect(current.headers.get("x-njpbs-gone-branch")).toBe("post-current-withdrawal");
   expect(current.headers.get("x-njpbs-content-source")).toBe("cms-no-build");
   expect(current.headers.get("x-njpbs-publication-operation")).toBe("B".repeat(20));
-  expect(JSON.parse(await (await (await runtime.getR2Bucket("WITHDRAWALS")).get(key))!.text()).withdrawals[0].revision).toBe(5);
+  expect(JSON.parse(await (await asyncR2Bucket(runtime, "WITHDRAWALS").get(key))!.text()).withdrawals[0].revision).toBe(5);
 });
 afterAll(async () => { await runtime?.dispose(); });
 
 it("keeps canonical and retained alias tombstones during an outage through the actual R2 binding", async () => {
-  const bucket = await runtime.getR2Bucket("WITHDRAWALS");
+  const bucket = asyncR2Bucket(runtime, "WITHDRAWALS");
   await bucket.put(key, encodeWithdrawalManifest(manifest, workerName));
   for (const slug of ["removed-story", "old-story"]) for (const method of ["GET", "HEAD"]) for (const mode of ["", "renderer-cold"]) {
     const response = await runtime.dispatchFetch(`https://njpbs.org/posts/${slug}/?mode=${mode}`, { method });
@@ -123,14 +124,14 @@ it("keeps unknown Posts on Assets, refuses Assets on R2 failure and checks tombs
 });
 
 it("keeps Assets when no withdrawal catalog exists", async () => {
-  await (await runtime.getR2Bucket("WITHDRAWALS")).delete(key);
+  await asyncR2Bucket(runtime, "WITHDRAWALS").delete(key);
   const response = await runtime.dispatchFetch("https://njpbs.org/posts/removed-story/");
   expect(response.status).toBe(200);
   expect(await response.text()).toBe("Static story copy");
 });
 
 it.each(["malformed", "truncated", "wrong target", "oversize"])("never serves a withdrawn Post from Assets with a %s catalog", async variant => {
-  const bucket = await runtime.getR2Bucket("WITHDRAWALS");
+  const bucket = asyncR2Bucket(runtime, "WITHDRAWALS");
   const valid = encodeWithdrawalManifest(manifest, workerName);
   if (variant === "malformed") await bucket.put(key, "not-json");
   else if (variant === "truncated") await bucket.put(key, valid.slice(0, -1));

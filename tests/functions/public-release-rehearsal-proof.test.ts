@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair, releaseSelector, pairReference } from "../helpers/private-public-release-pair.js";
 import { pageDocument } from "./fixtures/home-decision-3441.js";
@@ -69,10 +70,8 @@ beforeAll(async () => {
     admissionDigest: coverage.admissionDigest, pair: accepted.pair, status: "success", execution,
     terminalReceipt: protocol.publicReleaseDigest(receipt) });
   await batch.commit();
-  runtime = new Miniflare({ workers: [{ config: { name: "rehearsal-fact-reader", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "rehearsal-fact-reader" } } } }] });
-  const store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "rehearsal-fact-reader" })] });
+  const store = asyncR2Bucket(runtime, "CONTENT");
   const router = createPublicReleaseRouter({ environment: "development",
     readSelector: () => serving.readPublicReleaseSelector({ firestore, environment: "development" }),
     slots: [pair, sourcePair].map(side => createPublicReleaseSlot({ pair: side, workerVersionId: side.publicWorker.versionId, store,

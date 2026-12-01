@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, afterAll, expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../tests/helpers/async-r2";
 import { publishPageWithdrawalCatalog } from "./page-withdrawal-catalog";
 import { pageWithdrawalManifestKey, readDurablePageWithdrawal } from "../workers/src/durable-page-withdrawals";
 import { publicationTarget } from "../functions/lib/publication-target.js";
@@ -21,7 +22,7 @@ function observation(revision = 3): CatalogObservation {
     posts: new Map([["contact", { publiclyVisible: false, published: { sourceVersion: 7 } }]]) };
 }
 const options = () => ({ store, target, account: "unused-fixture-observer", commitSha: sha });
-const current = async () => JSON.parse(await (await runtime.getR2Bucket("WITHDRAWALS")).get(key).then(value => value!.text()));
+const current = async () => JSON.parse(await asyncR2Bucket(runtime, "WITHDRAWALS").get(key).then(value => value!.text()));
 beforeAll(async () => {
   const published = publishedPageRead("contact", sha);
   const contents = `import { createNoBuildPageWorker } from './workers/src/no-build-page-worker';
@@ -54,15 +55,15 @@ beforeAll(async () => {
     }};`;
   const bundle = await build({ stdin: { contents, resolveDir: process.cwd(), loader: "ts" },
     bundle: true, write: false, platform: "browser", format: "esm" });
-  runtime = new Miniflare({ workers: [{ config: { name: "page-withdrawal-reader", type: "worker", compatibilityDate: "2026-07-09",
+  runtime = new Miniflare({ workers: [asyncR2Worker({ WITHDRAWALS: "withdrawals" }, { type: "worker", worker: "page-withdrawal-reader" }), { config: { name: "page-withdrawal-reader", type: "worker", compatibilityDate: "2026-07-09",
     manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.outputFiles[0].text } } },
     env: { WITHDRAWALS: { type: "r2", name: "withdrawals" } } },
     dev: { outboundService: { type: "fetcher", handler: () => new Response(null, { status: 502 }) } } }] });
   await runtime.ready;
-  store = await runtime.getR2Bucket("WITHDRAWALS") as unknown as CatalogStore;
+  store = asyncR2Bucket(runtime, "WITHDRAWALS") as unknown as CatalogStore;
 });
 afterAll(async () => { await runtime?.dispose(); });
-beforeEach(async () => { await (await runtime.getR2Bucket("WITHDRAWALS")).delete(key); });
+beforeEach(async () => { await asyncR2Bucket(runtime, "WITHDRAWALS").delete(key); });
 
 it("publishes the transaction marker before completion and serves 410 through every outage", async () => {
   await publishPageWithdrawalCatalog(options(), async () => observation());
@@ -118,7 +119,7 @@ it("keeps production and development Page keys separate and fails closed on malf
   expect(pageWithdrawalManifestKey("njpbs-production")).toBe("page-withdrawals/njpbs-production/catalog-v1.json");
   expect(pageWithdrawalManifestKey("njpbs-production")).not.toBe(key);
   expect(() => pageWithdrawalManifestKey("unknown-worker")).toThrow();
-  await (await runtime.getR2Bucket("WITHDRAWALS")).put(key, "{}");
+  await asyncR2Bucket(runtime, "WITHDRAWALS").put(key, "{}");
   await expect(readDurablePageWithdrawal(store, target.workerName, "/contact/")).rejects.toThrow();
   for (const method of ["GET", "HEAD"]) {
     const response = await runtime.dispatchFetch(`${target.origin}/contact/?mode=outage`, { method });
@@ -135,7 +136,7 @@ it("keeps production and development Page keys separate and fails closed on malf
 it("never serves a withdrawn identity after its catalog becomes malformed", async () => {
   await publishPageWithdrawalCatalog(options(), async () => observation());
   const valid = JSON.stringify(await current());
-  const bucket = await runtime.getR2Bucket("WITHDRAWALS");
+  const bucket = asyncR2Bucket(runtime, "WITHDRAWALS");
   for (const corrupt of ["{}", valid.slice(0, -1), valid.replace('"schemaVersion":1', '"schemaVersion":2'),
     valid.replace(target.workerName, "njpbs-production")]) {
     await bucket.put(key, corrupt);

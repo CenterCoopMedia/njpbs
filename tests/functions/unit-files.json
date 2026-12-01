@@ -156,7 +156,7 @@
   "tests/functions/public-release-pair-storage-rpc.test.ts",
   "tests/functions/public-release-pair-view.test.ts",
   "tests/functions/public-release-pair.test.js",
-  "tests/functions/public-release-r2-fixture.test.ts",
+  "tests/functions/async-r2.test.ts",
   "tests/functions/public-release-r2-response-properties.test.ts",
   "tests/functions/public-release-rehearsal-http.test.ts",
   "tests/functions/public-release-rehearsal-proof-http.test.ts",

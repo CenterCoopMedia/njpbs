@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import type { Firestore } from "firebase-admin/firestore";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { seedSwitch } from "../helpers/public-release-switch.js";
@@ -22,15 +23,13 @@ import sourceLimits, { type HistoricalSourceMetric } from "../../functions/lib/p
 const document = JSON.parse(readFileSync(new URL("../../site/tests/fixtures/shadow-posts/post.json", import.meta.url), "utf8")).document;
 const contract = { schemaVersion: 2, families: ["posts", "settings", "context"], features: [] };
 const change = { kind: "post", id: document.id, action: "publish", sourceVersion: document.published.sourceVersion, snapshot: document.published };
-let firestore: Firestore, runtime: Miniflare, store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let firestore: Firestore, runtime: Miniflare, store: R2Bucket;
 let time: number;
 const state = async (path: string) => (await firestore.doc(path).get()).data();
 beforeAll(async () => {
   firestore = isolatedFirestore("original-work-recovery");
-  runtime = new Miniflare({ workers: [{ config: { name: "original-recovery", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "original-recovery" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "original-recovery" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 afterAll(async () => { await runtime?.dispose(); });
 beforeEach(async () => {

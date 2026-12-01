@@ -4,6 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import { compiledPublicReleasePairCompositeArtifacts } from "../helpers/compiled-public-release-pair-composite";
@@ -29,12 +30,10 @@ vi.mock("../../admin/src/lib/staff-site-read", () => ({ fetchStaffSiteRead: () =
 vi.mock("../../admin/src/lib/dev-origins", () => ({ publicSiteOrigin: "https://dev-public.example.org" }));
 const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 let runtime: Miniflare;
-beforeAll(async () => { runtime = new Miniflare({ workers: [{ config: { name: "pair-static", type: "worker", compatibilityDate: "2026-07-09",
-  manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-  env: { CONTENT: { type: "r2", name: "pair-static" } } } }] }); });
+beforeAll(async () => { runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "pair-static" })] }); });
 afterAll(async () => { await runtime?.dispose(); });
 beforeEach(async () => {
-  const bucket = await runtime.getR2Bucket("CONTENT");
+  const bucket = asyncR2Bucket(runtime, "CONTENT");
   for (;;) {
     const listed = await bucket.list();
     if (!listed.objects.length) break;
@@ -42,7 +41,7 @@ beforeEach(async () => {
   }
 });
 it.each([true, false])("recomputes the full NEW static artifact from frozen H and resumes the original completion (visible %s)", async visible => {
-  const firestore = isolatedFirestore(`pair-static-${visible}-${Date.now()}`), bucket = await runtime.getR2Bucket("CONTENT"), store = bucket as unknown as PairViewStore, directory = await mkdtemp(path.join(os.tmpdir(), "pair-static-"));
+  const firestore = isolatedFirestore(`pair-static-${visible}-${Date.now()}`), bucket = asyncR2Bucket(runtime, "CONTENT"), store = bucket as unknown as PairViewStore, directory = await mkdtemp(path.join(os.tmpdir(), "pair-static-"));
   let fixture: Awaited<ReturnType<typeof publicReleasePairCompositeFixture>> | undefined;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory, content: "baseline", staticOwner: true,
@@ -133,7 +132,7 @@ it.each([true, false])("recomputes the full NEW static artifact from frozen H an
 
 
 it("reconciles an uncaptured sole-static entry only with its explicit read-only content store", async () => {
-  const firestore = isolatedFirestore("pair-static-uncaptured-reconcile"), bucket = await runtime.getR2Bucket("CONTENT"),
+  const firestore = isolatedFirestore("pair-static-uncaptured-reconcile"), bucket = asyncR2Bucket(runtime, "CONTENT"),
     store = bucket as unknown as PairViewStore, directory = await mkdtemp(path.join(os.tmpdir(), "pair-static-replay-"));
   let fixture: Awaited<ReturnType<typeof publicReleasePairCompositeFixture>> | undefined;
   try {

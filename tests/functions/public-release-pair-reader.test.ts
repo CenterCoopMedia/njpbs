@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair } from "../helpers/private-public-release-pair.js";
 import { capturedPairInput, seedCapturedPairInput } from "../helpers/captured-public-release-pair-input.js";
@@ -33,10 +34,8 @@ let prepared: Awaited<ReturnType<typeof prepare>>;
 
 beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-reader.test.ts");
-  runtime = new Miniflare({ workers: [{ config: { name: "private-reader-test", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "reader-views" } } } }] });
-  bucket = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "reader-views" })] });
+  bucket = asyncR2Bucket(runtime, "CONTENT");
   server = createServer((request, response) => {
     void (async () => {
       received++;

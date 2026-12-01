@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { guardedPublicReleaseSwitchFixture } from "../helpers/guarded-public-release-switch";
 import { advancePublicReleaseSwitchCodeHead } from "../../site/scripts/public-release-switch-code-head";
@@ -14,12 +15,10 @@ import inputs from "../../functions/lib/public-release-pair-input.js";
 import activation from "../../functions/lib/public-release-content-activation.js";
 import { openPublicReleasePairInput } from "../../site/scripts/public-release-pair-input-storage";
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof guardedPublicReleaseSwitchFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>, first: any;
+let store: R2Bucket, first: any;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "code-head", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "code-head" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "code-head" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   fixture = await guardedPublicReleaseSwitchFixture(isolatedFirestore("switch-code-head"), store);
 }, 120_000);
 afterAll(async () => { await fixture?.close(); await runtime?.dispose(); });

@@ -10,7 +10,12 @@
     "skipLibCheck": true,
     "types": [
       "node"
-    ]
+    ],
+    "paths": {
+      "miniflare": [
+        "./node_modules/miniflare"
+      ]
+    }
   },
   "include": [
     "*.ts"

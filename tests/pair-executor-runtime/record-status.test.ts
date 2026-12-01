@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair, pairReference } from "../helpers/private-public-release-pair.js";
 import { publicReleaseBaselineCodeFixture } from "../helpers/public-release-baseline-code";
@@ -22,10 +23,8 @@ beforeAll(async () => {
   const seal = await readFile(new URL("../../site/.public-post-renderer/pair-renderer-release.json", import.meta.url));
   pair = { ...releasePair("a", JSON.parse(seal.toString("utf8")).rendererSha), rendererDigest: hash(seal) };
   db = isolatedFirestore("pair-record-live-status");
-  runtime = new Miniflare({ workers: [{ config: { name: "pair-record-live-status", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "pair-record-live-status" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "pair-record-live-status" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);
