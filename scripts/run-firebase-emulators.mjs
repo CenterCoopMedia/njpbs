@@ -8,9 +8,10 @@ import {
 } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
+import { createRequire } from "node:module";
 import {
   emulatorCliArgs,
   firebaseEmulatorEnv,
@@ -18,6 +19,7 @@ import {
   shouldForwardEmulatorSignal,
 } from "./firebase-emulator-config.mjs";
 import { prepareEmulatorEnv } from "./prepare-emulator-env.mjs";
+import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
 
 const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const sourceConfigPath = join(repoRoot, "firebase.json");
@@ -40,6 +42,18 @@ function invocation(argv) {
   throw new Error('Usage: run-firebase-emulators.mjs start | exec <only> "<command>"');
 }
 
+// A cache miss downloads an emulator jar from Google's storage once, and one refused download fails the run.
+// Firebase skips a jar already in the cache; a lost connection or a 5xx repeats under the deploy's network rule.
+const DOWNLOADED_EMULATORS = new Set(["database", "firestore", "pubsub", "storage", "ui"]);
+export async function fetchEmulators(names, { download, wait } = {}) {
+  download ??= createRequire(import.meta.url)(join(repoRoot, "node_modules/firebase-tools/lib/emulator/downloadableEmulators.js")).downloadIfNecessary;
+  for (const name of names.filter(item => DOWNLOADED_EMULATORS.has(item))) {
+    await repeatNetworkFault(`Firebase ${name} emulator download`, () => download(name), {
+      // Firebase names a refused download "download failed, status 503"; the rule reads HTTP statuses.
+      text: error => faultText(error).replace(/download failed, status (\d{3})/g, "HTTP $1"), ...(wait ? { wait } : {}) });
+  }
+}
+
 async function run() {
   const requested = invocation(process.argv.slice(2));
   if (requested.mode === "start" || requested.only?.split(",").includes("functions")) {
@@ -56,6 +70,7 @@ async function run() {
     ? join(repoRoot, `.firebase-emulator-${process.pid}-${randomUUID()}.json`)
     : null;
   const configPath = generatedConfigPath ?? sourceConfigPath;
+  await fetchEmulators(requested.mode === "exec" ? requested.only.split(",") : Object.keys(resolvedConfig.emulators ?? {}));
 
   try {
     if (generatedConfigPath) {
@@ -112,9 +127,11 @@ async function run() {
   }
 }
 
-try {
-  await run();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : String(error));
-  process.exitCode = 1;
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  try {
+    await run();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exitCode = 1;
+  }
 }

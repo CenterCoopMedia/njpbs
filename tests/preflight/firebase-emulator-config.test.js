@@ -158,6 +158,25 @@ describe("Firebase emulator process handling", () => {
     expect(classifyPath(path)?.firebase).toBe(true);
   });
 
+  // A cache miss downloads a jar; one refused download must not fail the run (#954).
+  it("repeats a lost emulator download and skips emulators without a jar", async () => {
+    const { fetchEmulators } = await import("../../scripts/run-firebase-emulators.mjs");
+    const calls = [];
+    let refusals = 1;
+    await fetchEmulators(["auth", "firestore", "functions", "storage"], { wait: async () => {}, download: async (name) => {
+      calls.push(name);
+      if (name === "firestore" && refusals-- > 0) throw new Error("download failed, status 503: Service Unavailable");
+    } });
+    expect(calls).toEqual(["firestore", "firestore", "storage"]);
+    // A refusal that a repeat cannot fix ends the run at once.
+    let missing = 0;
+    await expect(fetchEmulators(["firestore"], { wait: async () => {}, download: async () => {
+      missing += 1;
+      throw new Error("download failed, status 404: Not Found");
+    } })).rejects.toThrow("status 404");
+    expect(missing).toBe(1);
+  });
+
   it("keys the emulator cache to the installed Firebase CLI version", () => {
     const firebaseToolsVersion =
       ROOT_PACKAGE_LOCK.packages["node_modules/firebase-tools"].version;
