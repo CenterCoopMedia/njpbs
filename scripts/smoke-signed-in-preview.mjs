@@ -201,9 +201,11 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     if (phase !== "private_preview_unavailable" && phase !== "preview_heading_missing") {
       return { ok: false, code, ...(saw.reason ? { reason: saw.reason } : {}) };
     }
+    // A browser that exits closes Admin first, so its receipt says Admin stopped; the tab history still says why.
+    const tabEnded = code === "preview_tab_closed" || saw.tab?.some(({ event }) => ["closed", "crashed", "browser_disconnected"].includes(event));
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
-      popup: await describePopup(popup, { admin, preview }), ...(code === "preview_tab_closed" ? { tab: saw.tab ?? [] } : {}) };
+      popup: await describePopup(popup, { admin, preview }), ...(tabEnded ? { tab: saw.tab ?? [] } : {}) };
   } finally {
     clearInterval(watchTab);
     clearInterval(notes);
