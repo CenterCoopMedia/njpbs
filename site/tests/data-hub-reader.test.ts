@@ -71,7 +71,7 @@ describe("Data Hub reader and downloads", () => {
     const downloaded = await exportText(id, "html");
     const preview = (doc.querySelector("#figure-frame") as unknown as { srcdoc: string }).srcdoc;
     const published = (await dataHubEmbedPages({ DATA_HUB_PUBLIC: "1" }))
-      .find(page => page.id === id && page.snapshot === "2026-11-25/chart")!.html;
+      .find(page => page.id === id && page.snapshot === "2026-12-01/chart")!.html;
     const text = (source: string) => {
       const window = new Window();
       windows.push(window);
@@ -238,7 +238,7 @@ describe("Data Hub reader and downloads", () => {
     expect(byId("snap").snapYearOverYear.rows).toHaveLength(7);
     expect(byId("graduation").cohortRates).toHaveLength(4);
     expect(byId("schoolabsence").value).toBe(14.4);
-    expect(byId("voterregistration").value).toBe(6725177);
+    expect(byId("voterregistration").value).toBe(6756228);
     expect(byId("medianrent").period).toBe("2025 ACS 1-year estimate");
     expect(byId("inflationmetro").metroCPI.monthlyMetro).toHaveLength(9);
   });
@@ -679,7 +679,7 @@ describe("Data Hub reader and downloads", () => {
       expect(record.previewOnly).toBe(false);
       expect(record.editorialStatus).toBe("source-verified");
       expect(record.metric.id).toBe(metric.id);
-      expect(record.asOf).toBe("2026-11-25");
+      expect(record.asOf).toBe("2026-12-01");
       expect(doc.querySelector("#figure-release-status")!.textContent).toBe(
         "Published on NJ PBS. Downloads preserve this dated source snapshot.",
       );
@@ -736,7 +736,7 @@ describe("Data Hub reader and downloads", () => {
     expect((await exportText("industryjobs","svg")).replace(/<[^>]+>/g," ").replace(/\s+/g," ")).toContain("sum to −900 jobs");
     expect(rows.every((row:string[])=>row.length===header.length)).toBe(true);
     const jobJson=JSON.parse(await exportText("industryjobs","json"));
-    expect(jobJson.asOf).toBe("2026-11-25");
+    expect(jobJson.asOf).toBe("2026-12-01");
     expect(jobJson.metric.value).toBe(-900);
     const unemploymentJson=JSON.parse(await exportText("unemployment","json"));
     expect(unemploymentJson.metric.history.at(-1).date).toBe("2026-10");
@@ -1094,6 +1094,34 @@ describe("Data Hub reader and downloads", () => {
     const record = JSON.parse(await exportText("electricity", "json"));
     expect(record.metric.value).toBe(24.64);
     expect(record.metric.checked).toBe("2026-11-25");
+  });
+
+  it("labels voter registration changes with the report dates in the figure data", async () => {
+    // Statewide and Atlantic County totals from the Division of Elections county
+    // summaries dated Dec. 1, 2025; Nov. 3, 2026; and Dec. 1, 2026.
+    const { doc, csv } = mount();
+    const card = doc.querySelector("#metric-voterregistration")!;
+    const text = card.textContent!.replace(/\s+/g, " ");
+    expect(text).toContain("Compared with Dec. 1, 2025+1.72%+114,246 registered voters · Dec. 1, 2025–Dec. 1, 2026");
+    expect(text).toContain("Compared with Nov. 3, 2026+0.13%+8,853 registered voters · Nov. 3–Dec. 1, 2026");
+    expect(text).not.toMatch(/October|September|Oct\. 1|Sept\. 1/);
+    const table = card.querySelector(".county-explorer__table")!;
+    expect(table.querySelector("caption")!.textContent).toBe("Registered voters by county; Dec. 1, 2026 versus Dec. 1, 2025");
+    expect([...table.querySelectorAll("thead th")].map(th => th.textContent))
+      .toEqual(["County", "Dec. 1, 2026", "Year-over-year", "Dec. 1, 2025", "Nov. 3, 2026"]);
+    expect([...table.querySelectorAll("tfoot td")].map(td => td.textContent))
+      .toEqual(["6,756,228", "+1.72%", "6,641,982", "6,747,375"]);
+    const [header, ...rows] = await csv("voterregistration");
+    expect(header.slice(0, 4)).toEqual(["county", "dec_1_2025", "nov_3_2026", "dec_1_2026"]);
+    expect(header.slice(8, 11)).toEqual(["dec_1_2025_source_url", "nov_3_2026_source_url", "dec_1_2026_source_url"]);
+    expect(rows).toHaveLength(22);
+    expect(rows[0].slice(0, 4)).toEqual(["Atlantic", "204784", "206972", "206949"]);
+    expect(rows.at(-1)!.slice(0, 4)).toEqual(["STATEWIDE", "6641982", "6747375", "6756228"]);
+    expect(rows.every(row => row.slice(8, 11).join(" ") === [
+      "https://www.nj.gov/state/elections/assets/pdf/svrs-reports/2025/2025-12-voter-registration-by-county.pdf",
+      "https://www.nj.gov/state/elections/assets/pdf/svrs-reports/2026/2026-1103-voter-registration-by-county.pdf",
+      "https://www.nj.gov/state/elections/assets/pdf/svrs-reports/2026/2026-12-voter-registration-by-county.pdf",
+    ].join(" "))).toBe(true);
   });
 
   it("exports both monthly comparison series and their reconciled totals", async () => {
