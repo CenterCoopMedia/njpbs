@@ -134,12 +134,13 @@ describe("bug report request boundary", () => {
     });
   });
 
-  it("parses the closed multipart shape with an optional screenshot", async () => {
+  it("parses the closed multipart shape with up to three optional screenshots", async () => {
     const form = new FormData();
     form.set("report", JSON.stringify(submission()));
     form.set("clientRequestId", CLIENT_REQUEST_ID);
     form.set("website", "");
-    form.set("screenshot", new Blob([PNG], { type: "image/png" }), "screen.png");
+    form.append("screenshot", new Blob([PNG], { type: "image/png" }), "screen.png");
+    form.append("screenshot", new Blob([PNG], { type: "image/webp" }), "second.webp");
     const request = new Request("https://example.invalid", {
       method: "POST",
       body: form,
@@ -153,8 +154,15 @@ describe("bug report request boundary", () => {
 
     expect(JSON.parse(parsed.fields.report)).toMatchObject({ area: "content_editing" });
     expect(parsed.fields.clientRequestId).toBe(CLIENT_REQUEST_ID);
-    expect(parsed.screenshot).toMatchObject({ mimeType: "image/png" });
-    expect(parsed.screenshot.buffer).toEqual(PNG);
+    expect(parsed.screenshots.map((screenshot) => screenshot.mimeType)).toEqual(["image/png", "image/webp"]);
+    expect(parsed.screenshots[0].buffer).toEqual(PNG);
+
+    for (const name of ["three.png", "four.png"]) form.append("screenshot", new Blob([PNG], { type: "image/png" }), name);
+    const tooMany = new Request("https://example.invalid", { method: "POST", body: form });
+    await expect(parseMultipartReport({
+      rawBody: Buffer.from(await tooMany.arrayBuffer()),
+      headers: Object.fromEntries(tooMany.headers),
+    })).rejects.toMatchObject({ message: "Attach at most 3 screenshots" });
   });
 
   it("normalizes decoded still images to bounded metadata-free WebP", async () => {
@@ -302,10 +310,11 @@ describe("atomic bug report persistence", () => {
       buffer: validPng,
     });
 
+    const second = { ...screenshot, sha256: "f".repeat(64) };
     const result = await persistBugReport({
       firestore: db,
       record: record(),
-      screenshot,
+      screenshots: [screenshot, second],
       now: NOW,
       source: { ip: "203.0.113.10", requestId: REQUEST_ID },
     });
@@ -320,11 +329,15 @@ describe("atomic bug report persistence", () => {
           sha256: screenshot.sha256,
           expiresAt: "2026-11-26T20:30:00.000Z",
         },
+        additionalScreenshots: [{ id: `${result.record.id}--2`, sha256: second.sha256 }],
       },
     });
     expect(result.record.evidence.screenshot).not.toHaveProperty("url");
 
-    const evidence = (await collectionRows("bugReportEvidence"))[0];
+    expect((await db.collection("bugReportEvidence").doc(`${result.record.id}--2`).get()).data()).toMatchObject({
+      id: `${result.record.id}--2`, reportId: result.record.id, sha256: second.sha256,
+    });
+    const evidence = (await db.collection("bugReportEvidence").doc(result.record.id).get()).data();
     expect(evidence).toMatchObject({
       reportId: result.record.id,
       reporterUid: "editor-1",
@@ -365,14 +378,14 @@ describe("atomic bug report persistence", () => {
     const first = await persistBugReport({
       firestore: db,
       record: record(),
-      screenshot: null,
+      screenshots: [],
       now: NOW,
       source: { ip: null, requestId: REQUEST_ID },
     });
     const retry = await persistBugReport({
       firestore: db,
       record: record(),
-      screenshot: null,
+      screenshots: [],
       now: new Date(NOW.getTime() + 1_000),
       source: { ip: null, requestId: REQUEST_ID },
     });
@@ -391,7 +404,7 @@ describe("atomic bug report persistence", () => {
       await persistBugReport({
         firestore: db,
         record: record(`11111111-1111-4111-8111-${suffix}`),
-        screenshot: null,
+        screenshots: [],
         now: new Date(NOW.getTime() + index),
         source: { ip: null, requestId: REQUEST_ID },
       });
@@ -401,7 +414,7 @@ describe("atomic bug report persistence", () => {
       persistBugReport({
         firestore: db,
         record: record("11111111-1111-4111-8111-000000000006"),
-        screenshot: null,
+        screenshots: [],
         now: new Date(NOW.getTime() + 5_000),
         source: { ip: null, requestId: REQUEST_ID },
       }),
@@ -427,7 +440,7 @@ describe("atomic bug report persistence", () => {
           clientRequestId: CLIENT_REQUEST_ID,
           website: "",
         },
-        screenshot: null,
+        screenshots: [],
       }),
       normalizeScreenshotFn: async () => null,
       now: () => NOW,
@@ -469,7 +482,7 @@ describe("atomic bug report persistence", () => {
           clientRequestId: CLIENT_REQUEST_ID,
           website: "",
         },
-        screenshot: null,
+        screenshots: [],
       }),
       normalizeScreenshotFn: async () => null,
       now: () => NOW,
@@ -524,7 +537,7 @@ describe("atomic bug report persistence", () => {
           clientRequestId: CLIENT_REQUEST_ID,
           website: "",
         },
-        screenshot: null,
+        screenshots: [],
       }),
       normalizeScreenshotFn: async () => null,
       now: () => NOW,
@@ -551,7 +564,7 @@ describe("atomic bug report persistence", () => {
     await persistBugReport({
       firestore: db,
       record: stored,
-      screenshot: null,
+      screenshots: [],
       now: NOW,
       source: { ip: null, requestId: REQUEST_ID },
     });
@@ -569,7 +582,7 @@ describe("atomic bug report persistence", () => {
           clientRequestId: CLIENT_REQUEST_ID,
           website: "",
         },
-        screenshot: null,
+        screenshots: [],
       }),
       normalizeScreenshotFn: async () => {
         throw new Error("retry must not rebuild evidence");
@@ -602,7 +615,7 @@ describe("atomic bug report persistence", () => {
           clientRequestId: CLIENT_REQUEST_ID,
           website: "",
         },
-        screenshot: null,
+        screenshots: [],
       }),
       normalizeScreenshotFn: async () => null,
       now: () => NOW,

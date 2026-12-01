@@ -70,7 +70,7 @@ describe("ended session transport contract", () => {
     vi.stubGlobal("fetch", fetchMock);
     const request = kind === "json" ? postFunction("cmsStartSourceMediaUpload", sessionToken, {})
       : kind === "upload" ? cmsUploadMedia(sessionToken, new File(["image"], "test.png"), { category: "general" })
-      : cmsSubmitBugReport(sessionToken, { happened: "The upload failed.", consoleLogs: [] } as unknown as BugReportSubmission, "request-id", null);
+      : cmsSubmitBugReport(sessionToken, { happened: "The upload failed.", consoleLogs: [] } as unknown as BugReportSubmission, "request-id", []);
     await expect(request).rejects.toMatchObject({ status: 401, message: "Your session ended. Sign in again." });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(ended).toHaveBeenCalledTimes(1);
@@ -1361,7 +1361,7 @@ it("keeps escaped report evidence within the multipart field limit", async () =>
     clientContext: { browser: "Browser", operatingSystem: "System", viewport: { width: 1000, height: 800 }, online: true, timeZone: "UTC" },
     consoleLogs: Array.from({ length: 100 }, (_, index) => ({ level: "error", message: '"'.repeat(1000), timestamp: new Date(index * 1000).toISOString() })),
   } satisfies BugReportSubmission;
-  await cmsSubmitBugReport("id-token", submission, "request-1", null);
+  await cmsSubmitBugReport("id-token", submission, "request-1", []);
   const form = fetchMock.mock.calls[0][1].body as FormData;
   const serialized = String(form.get("report"));
   expect(new TextEncoder().encode(serialized).byteLength).toBeLessThanOrEqual(120 * 1024);
@@ -1381,7 +1381,7 @@ it.each(["development", "production", "emulator"])("sends the Admin build revisi
       severity: "work_impaired", area: "other", tryingToDo: "", happened: "The guide did not open.", expected: "", route: "/guide", correlationIds: [], consoleLogs: [],
       clientContext: { browser: "Browser", operatingSystem: "System", viewport: { width: 1000, height: 800 }, online: true, timeZone: "UTC" },
     } satisfies BugReportSubmission;
-    await cmsSubmitBugReport("id-token", submission, "request-1", null);
+    await cmsSubmitBugReport("id-token", submission, "request-1", []);
     const form = fetchMock.mock.calls[0][1].body as FormData;
     expect(form.get("adminBuildRevision")).toBe(environment === "development" ? "a".repeat(40) : null);
     expect(JSON.parse(String(form.get("report")))).toEqual(submission);

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReportProblemDialog } from "../src/components/ReportProblemDialog";
@@ -104,7 +104,7 @@ describe("ReportProblemDialog", () => {
         }],
       }),
       expect.stringMatching(/^[0-9a-f-]{36}$/i),
-      null,
+      [],
     );
   });
 
@@ -182,7 +182,7 @@ describe("ReportProblemDialog", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     expect(await screen.findByText("Report received")).toBeVisible();
-    expect(mocks.cmsSubmitBugReport.mock.calls[0][3]).toBe(screenshot);
+    expect(mocks.cmsSubmitBugReport.mock.calls[0][3]).toEqual([screenshot]);
 
     fireEvent.click(screen.getByRole("button", { name: "Close problem report" }));
     fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
@@ -198,18 +198,22 @@ describe("ReportProblemDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
 
     await waitFor(() => expect(mocks.cmsSubmitBugReport).toHaveBeenCalledTimes(2));
-    expect(mocks.cmsSubmitBugReport.mock.calls[1][3]).toBeNull();
+    expect(mocks.cmsSubmitBugReport.mock.calls[1][3]).toEqual([]);
   });
 });
 
 
-it("submits the public-style staff form with diagnostics and a screenshot", async () => {
+it("submits the public-style staff form with diagnostics and screenshots chosen one at a time", async () => {
   render(<MemoryRouter><ReportProblemDialog currentPath="/content/post/post-7/edit" getIdToken={async () => "id-token"} /></MemoryRouter>);
   fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
   fireEvent.click(screen.getByLabelText("Suggestion"));
   fireEvent.change(screen.getByLabelText("Tell us what happened"), { target: { value: "Make the editor controls easier to find." } });
   const screenshot = new File(["image fixture"], "screen.png", { type: "image/png" });
+  const second = new File(["second fixture"], "second.webp", { type: "image/webp" });
   fireEvent.change(screen.getByLabelText(/Screenshot/), { target: { files: [screenshot] } });
+  fireEvent.change(screen.getByLabelText(/Screenshot/), { target: { files: [second] } });
+  const attached = screen.getByRole("list", { name: "Attached screenshots" });
+  expect(within(attached).getAllByRole("listitem").map((item) => item.firstElementChild?.textContent)).toEqual(["screen.png", "second.webp"]);
   fireEvent.click(screen.getByRole("button", { name: "Send report" }));
   await waitFor(() => expect(mocks.cmsSubmitBugReport).toHaveBeenCalled());
   const [token, report, requestId, upload] = mocks.cmsSubmitBugReport.mock.calls[0];
@@ -217,7 +221,23 @@ it("submits the public-style staff form with diagnostics and a screenshot", asyn
   expect(report).toMatchObject({ category: "suggestion", happened: "Make the editor controls easier to find.", tryingToDo: "", expected: "" });
   expect(report.clientContext.diagnostics).toHaveProperty("recentRequests");
   expect(requestId).toMatch(/^[0-9a-f-]{36}$/i);
-  expect(upload).toBe(screenshot);
+  expect(upload).toEqual([screenshot, second]);
+});
+
+it("keeps at most three screenshots and lets staff remove one", () => {
+  render(<MemoryRouter><ReportProblemDialog currentPath="/media" getIdToken={async () => "id-token"} /></MemoryRouter>);
+  fireEvent.click(screen.getByRole("button", { name: "Report a problem" }));
+  const file = (name: string) => new File(["image"], name, { type: "image/png" });
+  const input = screen.getByLabelText(/Screenshot/);
+  fireEvent.change(input, { target: { files: [file("one.png"), file("two.png")] } });
+  fireEvent.change(input, { target: { files: [file("three.png"), file("four.png")] } });
+  expect(screen.getByRole("alert")).toHaveTextContent("Attach at most 3 screenshots.");
+  expect(within(screen.getByRole("list", { name: "Attached screenshots" })).getAllByRole("listitem")).toHaveLength(2);
+  fireEvent.change(input, { target: { files: [file("three.png")] } });
+  expect(input).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Remove two.png" }));
+  expect(input).toBeEnabled();
+  expect(within(screen.getByRole("list", { name: "Attached screenshots" })).getAllByRole("listitem")).toHaveLength(2);
 });
 
 

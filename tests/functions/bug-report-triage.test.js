@@ -276,6 +276,32 @@ describe("bug report read projections", () => {
     expect(Buffer.from(response.body.base64, "base64").toString()).toBe("private");
   });
 
+  it("returns a later screenshot by number and refuses a number outside the limit", async () => {
+    const stored = report(1);
+    await seed(stored);
+    await db.collection("bugReportEvidence").doc(`${stored.id}--2`).set({
+      reportId: stored.id,
+      mimeType: "image/webp",
+      bytes: Buffer.from("second"),
+      width: 10,
+      height: 20,
+    });
+    const handler = triage.createCmsGetBugReportEvidenceHandler({
+      firestore: db,
+      requirePrincipalFn: async () => principal(),
+      isAdminFn: async () => false,
+    });
+    const second = res();
+    const outside = res();
+
+    await handler(req({ reportId: stored.id, screenshot: 2 }), second);
+    await handler(req({ reportId: stored.id, screenshot: 4 }), outside);
+
+    expect(second.statusCode).toBe(200);
+    expect(Buffer.from(second.body.base64, "base64").toString()).toBe("second");
+    expect(outside.statusCode).toBe(400);
+  });
+
   it("returns the newest bounded audit window and says when older entries are omitted", async () => {
     const stored = report(1);
     await seed(stored);

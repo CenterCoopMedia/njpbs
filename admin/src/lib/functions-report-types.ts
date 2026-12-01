@@ -54,6 +54,16 @@ export interface BugReportProgress {
   deployment: "verified" | "unverified";
 }
 
+export interface BugReportScreenshotSummary {
+  id: string;
+  mimeType: string;
+  sizeBytes: number;
+  width: number;
+  height: number;
+  sha256: string;
+  expiresAt: string;
+}
+
 export interface BugReportRecord {
   shared?: false;
   nudge?: BugReportNudge;
@@ -81,15 +91,9 @@ export interface BugReportRecord {
   } | null;
   reporter: { uid: string; email?: string; role: string };
   evidence: {
-    screenshot: {
-      id: string;
-      mimeType: string;
-      sizeBytes: number;
-      width: number;
-      height: number;
-      sha256: string;
-      expiresAt: string;
-    } | null;
+    screenshot: BugReportScreenshotSummary | null;
+    /** Screenshots 2 and later. Reports filed before more than one was allowed have none. */
+    additionalScreenshots?: BugReportScreenshotSummary[];
   };
   environment: {
     buildRevision: string;

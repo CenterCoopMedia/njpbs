@@ -23,6 +23,8 @@ import { Icon } from "./ui/Icon";
 
 const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024;
 const SCREENSHOT_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+// Matches MAX_SCREENSHOTS in functions/lib/bug-report-contract.js.
+const MAX_SCREENSHOTS = 3;
 
 function browserName(): string {
   const agent = navigator.userAgent;
@@ -73,7 +75,7 @@ export function ReportProblemDialog({
   const [category, setCategory] = useState<BugReportCategory>("bug");
   const [error, setError] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<{ id: string; storedOnly: boolean } | null>(null);
-  const [screenshot, setScreenshot] = useState<File | null>(null);
+  const [screenshots, setScreenshots] = useState<File[]>([]);
 
   useEffect(() => {
     if (receipt) dialogRef.current?.querySelector<HTMLButtonElement>('[aria-label="Close problem report"]')?.focus();
@@ -124,10 +126,10 @@ export function ReportProblemDialog({
           correlationIds: reportCorrelationIds(adminPerf.receipt()),
         },
         requestId,
-        screenshot,
+        screenshots,
       );
       requestIdRef.current = null;
-      setScreenshot(null);
+      setScreenshots([]);
       formElement.reset();
       setCategory("bug");
       setReceipt({ id: response.report.id, storedOnly: response.report.environment?.deploymentEnvironment === "development" });
@@ -146,7 +148,7 @@ export function ReportProblemDialog({
           setCategory("bug");
           setError(null);
           setReceipt(null);
-          setScreenshot(null);
+          setScreenshots([]);
           requestIdRef.current = null;
           const dialog = dialogRef.current;
           if (dialog) {
@@ -171,7 +173,7 @@ export function ReportProblemDialog({
         onClose={() => {
           setError(null);
           setReceipt(null);
-          setScreenshot(null);
+          setScreenshots([]);
           requestIdRef.current = null;
           dialogRef.current?.querySelector<HTMLFormElement>("form")?.reset();
         }}
@@ -269,25 +271,47 @@ export function ReportProblemDialog({
                 </div>
               </details>
               <label>
-                <span>Screenshot <small>(optional, JPEG, PNG, or WebP; 5 MiB maximum)</small></span>
+                <span>Screenshots <small>(optional, up to {MAX_SCREENSHOTS}; JPEG, PNG, or WebP; 5 MiB maximum each)</small></span>
                 <input
                   className="field-control"
                   type="file"
+                  multiple
                   accept="image/jpeg,image/png,image/webp"
+                  disabled={screenshots.length >= MAX_SCREENSHOTS}
                   onChange={(event) => {
-                    const file = event.target.files?.[0] ?? null;
-                    if (file && (!SCREENSHOT_TYPES.has(file.type) || file.size > MAX_SCREENSHOT_BYTES)) {
-                      event.target.value = "";
-                      setScreenshot(null);
-                      setError("Choose one JPEG, PNG, or WebP screenshot no larger than 5 MiB.");
+                    // Each choice adds to the list, so staff can pick screenshots one at a time.
+                    const chosen = [...(event.target.files ?? [])];
+                    event.target.value = "";
+                    if (chosen.some((file) => !SCREENSHOT_TYPES.has(file.type) || file.size > MAX_SCREENSHOT_BYTES)) {
+                      setError("Choose JPEG, PNG, or WebP screenshots no larger than 5 MiB each.");
+                      return;
+                    }
+                    if (screenshots.length + chosen.length > MAX_SCREENSHOTS) {
+                      setError(`Attach at most ${MAX_SCREENSHOTS} screenshots.`);
                       return;
                     }
                     setError(null);
-                    setScreenshot(file);
+                    setScreenshots([...screenshots, ...chosen]);
                   }}
                 />
               </label>
-              {screenshot ? <p className="report-problem-attachment">Attached: {screenshot.name}</p> : null}
+              {screenshots.length ? (
+                <ul aria-label="Attached screenshots" className="report-problem-attachments">
+                  {screenshots.map((file, index) => (
+                    <li key={`${index}-${file.name}`}>
+                      <span>{file.name}</span>
+                      <Button
+                        aria-label={`Remove ${file.name}`}
+                        disabled={pending}
+                        onClick={() => setScreenshots(screenshots.filter((_, other) => other !== index))}
+                        variant="ghost"
+                      >
+                        Remove
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
               <p className="report-problem-diagnostics-note">Browser details, recent requests, and console messages are included for the staff support team. Your CMS work stays open.</p>
               {error ? <InlineMessage tone="error">{error}</InlineMessage> : null}
               <div className="button-row">

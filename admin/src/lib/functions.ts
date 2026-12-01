@@ -623,7 +623,7 @@ export function cmsSubmitBugReport(
   idToken: string,
   submission: BugReportSubmission,
   clientRequestId: string,
-  screenshot: File | null,
+  screenshots: readonly File[],
 ): Promise<{ success: true; created: boolean; report: BugReportRecord }> {
   const form = new FormData();
   // Keep the newest evidence within the multipart field limit after JSON escaping.
@@ -639,7 +639,7 @@ export function cmsSubmitBugReport(
   if (import.meta.env.VITE_CMS_DEPLOYMENT_ENVIRONMENT === "development") {
     form.set("adminBuildRevision", typeof __ADMIN_SOURCE_REVISION__ === "string" ? __ADMIN_SOURCE_REVISION__ : "");
   }
-  if (screenshot) form.set("screenshot", screenshot, screenshot.name);
+  for (const screenshot of screenshots) form.append("screenshot", screenshot, screenshot.name);
   return postMultipartFunction("cmsSubmitBugReport", idToken, form);
 }
 
@@ -709,9 +709,11 @@ export function cmsGetBugReport(
   return postFunction("cmsGetBugReport", idToken, { reportId });
 }
 
+/** Reads screenshot `screenshot` (1-based) of a report. */
 export function cmsGetBugReportEvidence(
   idToken: string,
   reportId: string,
+  screenshot = 1,
 ): Promise<{
   success: true;
   mimeType: "image/webp";
@@ -719,7 +721,7 @@ export function cmsGetBugReportEvidence(
   width: number;
   height: number;
 }> {
-  return postFunction("cmsGetBugReportEvidence", idToken, { reportId });
+  return postFunction("cmsGetBugReportEvidence", idToken, { reportId, screenshot });
 }
 
 export type GithubIssueStateFilter = "open" | "closed" | "all";
