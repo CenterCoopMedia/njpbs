@@ -22,9 +22,11 @@ const API = "https://api.cloudflare.com/client/v4";
 const MANIFEST_TYPES = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 
-export function imageNames(environment) {
+// Development reads its renderer name from CMS_DEV_PREVIEW_RENDERER, as
+// scripts/lib/cms-target.mjs does; the renderer's image name is its container name.
+export function imageNames(environment, devRenderer) {
   if (environment === "production") return ["njpbs-cms-publisher", "njpbs-cms-preview-renderer"];
-  if (environment === "development") return ["njpbs-dev-cms-publisher", "njpbs-dev-cms-preview-renderer"];
+  if (environment === "development") return ["njpbs-dev-cms-publisher", devRenderer || "njpbs-dev-cms-preview-renderer"];
   throw new Error("Target must be production or development");
 }
 
@@ -127,11 +129,11 @@ async function pool(items, size, task) {
   return results;
 }
 
-export async function pruneImages({ account, token, environment, dryRun, keepTag, now = Date.now(), request = fetch, log = console.log }) {
+export async function pruneImages({ account, token, environment, devRenderer, dryRun, keepTag, now = Date.now(), request = fetch, log = console.log }) {
   const cf = client({ account, token, request });
   const applications = await cf.api("containers/applications");
   let failed = false, deleted = 0;
-  for (const imageName of imageNames(environment)) {
+  for (const imageName of imageNames(environment, devRenderer)) {
     try {
       const running = await Promise.all(applications
         .filter(application => application.configuration?.image?.startsWith(`registry.cloudflare.com/${account}/${imageName}`))
@@ -139,6 +141,9 @@ export async function pruneImages({ account, token, environment, dryRun, keepTag
       // Without the live image the plan could delete it. Stop for this name.
       if (!running.length) throw new Error("no container application runs this image");
       const kept = new Set();
+      // Only this run's selection needs protecting: the release CLI runs one
+      // production release at a time under its runner and journal locks, and a
+      // replacement closes the previous release before it dispatches this workflow.
       const selected = keepTag && await inspect(cf, imageName, keepTag);
       if (selected) kept.add(selected.digest);
       for (const ref of keptReferences(account, imageName, running)) {
@@ -180,7 +185,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error("Usage: CLOUDFLARE_API_TOKEN=... prune-container-images.mjs --target production|development (--account <id> | --metadata <file>) [--keep-tag <tag>] [--dry-run]");
     process.exit(64);
   }
-  pruneImages({ account, token: process.env.CLOUDFLARE_API_TOKEN, environment: value("--target"), dryRun: args.includes("--dry-run"),
+  pruneImages({ account, token: process.env.CLOUDFLARE_API_TOKEN, environment: value("--target"), devRenderer: process.env.CMS_DEV_PREVIEW_RENDERER, dryRun: args.includes("--dry-run"),
     keepTag: args.includes("--keep-tag") ? value("--keep-tag") : undefined })
     .then(ok => { process.exitCode = ok ? 0 : 1; })
     .catch(error => { console.error(`Image prune failed: ${error.message}`); process.exitCode = 1; });
