@@ -110,6 +110,13 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PUBLISHER_IMAGE_TOKEN }}
         run: node ../workflow/.github/scripts/publisher-image.mjs image
+      # Nothing else deletes old images; Cloudflare documents a 50 GB limit (#959).
+      # A prune failure is shown in the run and never stops the release.
+      - name: Delete old publisher and renderer images
+        continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PUBLISHER_IMAGE_TOKEN }}
+        run: node workflow/.github/scripts/prune-container-images.mjs --target "$PUBLISHER_TARGET" --metadata "$RUNNER_TEMP/publisher-image-prepared.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: publisher-image-${{ inputs.target == 'development' && 'development-' || '' }}${{ inputs.sha }}-${{ github.run_attempt }}

@@ -1,0 +1,174 @@
+// Deletes old publisher and preview renderer images from the Cloudflare managed
+// registry. Each release pushes a new image of about 1 GB, and nothing else
+// deletes them. Cloudflare documents a 50 GB image storage limit for each
+// account (#959).
+//
+// For each image name, keep:
+// - the image that the container application runs now;
+// - the images of the last KEEP_ROLLOUTS rollouts, so a rollback still works;
+// - every image built in the last GRACE_MS, so an image that a running
+//   release has pushed but not yet rolled out stays;
+// - every image whose build time cannot be read.
+// Delete every other image. --dry-run lists what it would delete.
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+export const KEEP_ROLLOUTS = 5;
+export const GRACE_MS = 24 * 60 * 60 * 1000;
+const REGISTRY = "https://registry.cloudflare.com";
+const API = "https://api.cloudflare.com/client/v4";
+const MANIFEST_TYPES = "application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json";
+const digestPattern = /^sha256:[a-f0-9]{64}$/;
+
+export function imageNames(environment) {
+  if (environment === "production") return ["njpbs-cms-publisher", "njpbs-cms-preview-renderer"];
+  if (environment === "development") return ["njpbs-dev-cms-publisher", "njpbs-dev-cms-preview-renderer"];
+  throw new Error("Target must be production or development");
+}
+
+// Returns the references ("@sha256:..." or ":tag") of the images to keep for one
+// image name: the live image of each application that runs it, and the targets
+// of its newest rollouts. Rollouts are sorted here; the API order is not trusted.
+export function keptReferences(account, imageName, applications, keep = KEEP_ROLLOUTS) {
+  const prefix = `registry.cloudflare.com/${account}/${imageName}`;
+  const reference = image => (typeof image === "string" && image.startsWith(prefix) && /^[@:]/.test(image.slice(prefix.length)) ? image.slice(prefix.length) : null);
+  const refs = new Set();
+  for (const { application, rollouts } of applications) {
+    const live = reference(application.configuration?.image);
+    if (live) refs.add(live);
+    const targets = [...rollouts]
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))
+      .map(rollout => reference(rollout.target_configuration?.image))
+      .filter(Boolean);
+    for (const ref of [...new Set(targets)].slice(0, keep)) refs.add(ref);
+  }
+  return refs;
+}
+
+// images: [{ digest, created }], created in ms or null. kept: Set of digests.
+export function planPrune(images, kept, now, graceMs = GRACE_MS) {
+  const remove = images.filter(image => !kept.has(image.digest) && Number.isFinite(image.created) && now - image.created > graceMs);
+  const removed = new Set(remove.map(image => image.digest));
+  return { keep: images.filter(image => !removed.has(image.digest)), remove };
+}
+
+function client({ account, token, request = fetch }) {
+  const call = (url, options = {}) => request(url, { redirect: "error", signal: AbortSignal.timeout(30_000), ...options });
+  const api = async path => {
+    const response = await call(`${API}/accounts/${account}/${path}`, { headers: { Authorization: `Bearer ${token}` } });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.success !== true) throw new Error(`Cloudflare API refused ${path.split("/").slice(0, 2).join("/")} (HTTP ${response.status})`);
+    return body.result;
+  };
+  let authorization;
+  const registry = async (path, options = {}) => {
+    if (!authorization) {
+      const response = await call(`${API}/accounts/${account}/containers/registries/registry.cloudflare.com/credentials`, {
+        method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ expiration_minutes: 30, permissions: ["pull", "push"] }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || typeof body.result?.password !== "string" || !body.result.password) throw new Error(`Registry credential refused (HTTP ${response.status})`);
+      authorization = `Basic ${Buffer.from(`v1:${body.result.password}`).toString("base64")}`;
+    }
+    return call(`${REGISTRY}/v2/${account}/${path}`, { ...options, headers: { Authorization: authorization, ...options.headers } });
+  };
+  return { api, registry, call };
+}
+
+async function listTags(registry, imageName) {
+  const tags = new Set();
+  let query = "n=1000";
+  for (let page = 0; page < 50; page++) {
+    const response = await registry(`${imageName}/tags/list?${query}`);
+    if (response.status === 404) return [];
+    if (!response.ok) throw new Error(`Registry tag list refused (HTTP ${response.status})`);
+    const before = tags.size;
+    for (const tag of (await response.json()).tags ?? []) tags.add(tag);
+    // The registry's Link header repeats the query, so read only its last= value.
+    const last = response.headers.get("Link")?.match(/[?&]last=([^&;>]+)/)?.[1];
+    if (!last || tags.size === before) return [...tags];
+    query = `n=1000&last=${last}`;
+  }
+  throw new Error("Registry tag list did not end after 50 pages");
+}
+
+// Returns { digest, created, bytes } for a tag or digest, or null when it is gone.
+async function inspect({ registry, call }, imageName, ref) {
+  const response = await registry(`${imageName}/manifests/${ref}`, { headers: { Accept: MANIFEST_TYPES } });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Registry manifest lookup refused (HTTP ${response.status})`);
+  const digest = response.headers.get("Docker-Content-Digest");
+  if (!digestPattern.test(digest ?? "")) throw new Error("Registry manifest digest missing");
+  const manifest = await response.json();
+  const bytes = (manifest.layers ?? []).reduce((sum, layer) => sum + (layer.size ?? 0), 0);
+  let created = null;
+  if (digestPattern.test(manifest.config?.digest ?? "")) {
+    let blob = await registry(`${imageName}/blobs/${manifest.config.digest}`, { redirect: "manual" });
+    // A storage redirect gets no registry credential.
+    if ([302, 307].includes(blob.status) && blob.headers.get("Location")) {
+      const target = new URL(blob.headers.get("Location"), REGISTRY);
+      blob = target.protocol === "https:" ? await call(target.href) : blob;
+    }
+    if (blob.ok) created = Date.parse((await blob.json()).created ?? "") || null;
+  }
+  return { digest, created, bytes };
+}
+
+async function pool(items, size, task) {
+  const results = [];
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(size, items.length) }, async () => {
+    while (next < items.length) { const index = next++; results[index] = await task(items[index]); }
+  }));
+  return results;
+}
+
+export async function pruneImages({ account, token, environment, dryRun, now = Date.now(), request = fetch, log = console.log }) {
+  const cf = client({ account, token, request });
+  const applications = await cf.api("containers/applications");
+  let failed = false;
+  for (const imageName of imageNames(environment)) {
+    try {
+      const running = await Promise.all(applications
+        .filter(application => application.configuration?.image?.startsWith(`registry.cloudflare.com/${account}/${imageName}`))
+        .map(async application => ({ application, rollouts: await cf.api(`containers/applications/${application.id}/rollouts`) })));
+      // Without the live image the plan could delete it. Stop for this name.
+      if (!running.length) throw new Error("no container application runs this image");
+      const kept = new Set();
+      for (const ref of keptReferences(account, imageName, running)) {
+        const image = await inspect(cf, imageName, ref.slice(1));
+        if (image) kept.add(image.digest);
+        else if (running.some(({ application }) => application.configuration.image.endsWith(ref))) throw new Error("the live image is not in the registry");
+      }
+      const tags = await listTags(cf.registry, imageName);
+      const byDigest = new Map();
+      for (const image of await pool(tags, 8, tag => inspect(cf, imageName, tag))) if (image) byDigest.set(image.digest, image);
+      const { keep, remove } = planPrune([...byDigest.values()], kept, now);
+      const gb = list => (list.reduce((sum, image) => sum + image.bytes, 0) / 1e9).toFixed(1);
+      log(`${imageName}: ${byDigest.size} images (${gb([...byDigest.values()])} GB), keep ${keep.length}, ${dryRun ? "would delete" : "delete"} ${remove.length} (up to ${gb(remove)} GB; images can share layers)`);
+      for (const image of remove) {
+        if (dryRun) { log(`  would delete ${image.digest.slice(0, 19)} built ${new Date(image.created).toISOString().slice(0, 10)}`); continue; }
+        const response = await cf.registry(`${imageName}/manifests/${image.digest}`, { method: "DELETE", headers: { Accept: MANIFEST_TYPES } });
+        if (!response.ok && response.status !== 404) throw new Error(`Registry delete refused (HTTP ${response.status})`);
+      }
+    } catch (error) {
+      failed = true;
+      log(`${imageName}: skipped, ${error.message}`);
+    }
+  }
+  return !failed;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const args = process.argv.slice(2);
+  const value = name => args[args.indexOf(name) + 1];
+  const account = args.includes("--metadata") ? JSON.parse(readFileSync(value("--metadata"), "utf8")).variables?.CLOUDFLARE_ACCOUNT_ID : value("--account");
+  if (!/^[a-f0-9]{32}$/.test(account ?? "") || !process.env.CLOUDFLARE_API_TOKEN) {
+    console.error("Usage: CLOUDFLARE_API_TOKEN=... prune-container-images.mjs --target production|development (--account <id> | --metadata <file>) [--dry-run]");
+    process.exit(64);
+  }
+  pruneImages({ account, token: process.env.CLOUDFLARE_API_TOKEN, environment: value("--target"), dryRun: args.includes("--dry-run") })
+    .then(ok => { process.exitCode = ok ? 0 : 1; })
+    .catch(error => { console.error(`Image prune failed: ${error.message}`); process.exitCode = 1; });
+}
