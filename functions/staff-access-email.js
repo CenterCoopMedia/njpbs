@@ -9,9 +9,7 @@
 const logger = require("firebase-functions/logger");
 const { defineSecret, defineString } = require("firebase-functions/params");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { admin, db } = require("./lib/firebase");
-const { accessTierReadsActive } = require("./lib/access-tier-activation");
-const { editorialEmailContent, editorialRecipient } = require("./lib/editorial-notice");
+const { db } = require("./lib/firebase");
 const approvalTierNames = require("./lib/staff-approval-tier-names.json");
 const {
   njpbsEmailLogoAttachment,
@@ -296,10 +294,6 @@ function renderStaffAccessEmail(message, { adminOrigin } = {}) {
           "If you did not request a password reset, you can ignore this message.",
       };
       break;
-    case "editorial":
-      content = { ...editorialEmailContent(message.editorialNotice, origin), serviceLabel: "Boardwalk" };
-      subject = `${content.heading} in Boardwalk`;
-      break;
     default:
       throw new EmailDeliveryError("Unknown staff email template", {
         kind: "terminal",
@@ -441,7 +435,6 @@ function queueStaffAccessEmail(transaction, firestore, message, nowValue, { crea
     passwordResetLink: message.passwordResetLink ?? null,
     reference: message.reference ?? null,
     accessTier: message.accessTier ?? null,
-    ...(message.editorialNotice ? { editorialNotice: message.editorialNotice } : {}),
     state: "pending",
     attemptCount: 0,
     nextAttemptAt: nowValue,
@@ -578,23 +571,6 @@ async function deliverStaffAccessEmail(id, deps = {}) {
   if (!row) return { state: "skipped" };
   let receipt;
   try {
-    if (row.eventType === "editorial") {
-      let recipient;
-      try {
-        const [profile, tiersActive] = await Promise.all([
-          firestore.collection("users").doc(row.uid).get(),
-          accessTierReadsActive(firestore),
-        ]);
-        recipient = await editorialRecipient(firestore, deps.authClient ?? admin.auth(), tiersActive,
-          profile, row.editorialNotice);
-      } catch (cause) {
-        throw new EmailDeliveryError("Staff account verification failed", { kind: "retryable", cause });
-      }
-      if (recipient?.to !== row.to) {
-        await row.ref.update({ state: "cancelled", leaseUntil: null, nextAttemptAt: null, updatedAt: now() });
-        return { state: "cancelled" };
-      }
-    }
     receipt = await sendEmail({ to: row.to, ...rendered });
     await row.ref.update({
       state: "sent",

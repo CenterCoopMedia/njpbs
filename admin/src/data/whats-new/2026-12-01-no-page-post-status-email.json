@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Boardwalk stops emailing Page and Post status changes",
+  "body": "Boardwalk no longer sends an email when a Page or Post is approved, scheduled or sent for publication. Publish activity shows what was published and who published it.",
+  "prs": []
+}

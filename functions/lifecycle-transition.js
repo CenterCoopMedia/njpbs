@@ -61,7 +61,6 @@ const { editorTemplateForPage } = require("./lib/public-page-contract");
 const { collectWorkingMediaUsage, mediaUsageDocument } = require("./lib/media-usage");
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { postPresentationError } = require("./lib/post-formats");
-const { editorialNotice } = require("./lib/editorial-notice");
 const { enqueuePublishBuild } = require("./publish");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const { routePurgeSecretNames } = require("./lib/post-route-purge");
@@ -678,7 +677,6 @@ function createCmsTransitionContentHandler(deps = {}) {
             after: {
               status: changed.status,
               version: changed.version,
-              ...editorialNotice(collection, id, action, changed),
             },
             source,
           }),
