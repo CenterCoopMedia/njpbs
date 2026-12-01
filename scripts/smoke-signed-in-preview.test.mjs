@@ -51,10 +51,10 @@ test("adds Access headers on one origin and refuses to forward them on redirects
 
 function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, headingVisible = true,
   sessionFailure, noDocument = false, progress = "building", later, job, reader = false, jobStatus = 200, hasProgress = true,
-  noPopup = false, editorAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false } = {}) {
+  noPopup = false, editorAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false, tabClosed = false } = {}) {
   const context = new EventEmitter();
   const page = new EventEmitter();
-  const frame = {};
+  const frame = { url: () => popupUrl };
   const artifact = `${settings.preview}/p/abcdefghijklmnopqrst/smoke-fixture/`;
   const staffSession = `${settings.preview}/__cms-session`;
   // Like Playwright with its clock off: a wait for something that never comes never ends.
@@ -139,6 +139,18 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
         assert.equal(password, "");
         if (noPopup) return;
         context.emit("page", popup);
+        if (tabClosed) {
+          // Nov. 28, 2026 production run: the tab closed before its document request; what it saw first is the receipt.
+          // The smoke attaches its tab listeners on the next tick after the tab opens.
+          await new Promise(resolve => setTimeout(resolve, 5));
+          popup.emit("framenavigated", frame);
+          popup.emit("console", { type: () => "error" });
+          popup.emit("console", { type: () => "log" });
+          popup.emit("pageerror", Object.assign(new TypeError("Draft title at /x"), {}));
+          popup.emit("requestfailed", { url: () => "https://secret.example/?token=x", failure: () => ({ errorText: "net::ERR_ABORTED" }) });
+          popup.emit("close");
+          return;
+        }
         if (sessionFailure) page.emit("requestfailed", { url: () => staffSession, method: () => "POST", failure: () => ({ errorText: sessionFailure }) });
         else page.emit("response", response(staffSession, sessionStatus, "POST", false));
         // Admin can move the tab after the smoke has already seen a refused session.
@@ -271,6 +283,14 @@ test("names the missing wait and where the preview tab settled", async () => {
   assert.deepEqual(await check({ documentFailure: "net::ERR_CONNECTION_RESET", noDocument: true }), {
     ok: false, code: "preview_document_failed", missing: [], session: { status: 204 }, job: null,
     document: { failed: "net::ERR_CONNECTION_RESET" }, popup: { place: "about:blank", progress: "building" },
+  });
+  // A tab that closes before its document names what it went through, by event, place and error class only.
+  const closed = await check({ tabClosed: true, noDocument: true });
+  assert.deepEqual({ ...closed, tab: closed.tab.map(({ ms, ...event }) => (assert.equal(Number.isInteger(ms) && ms >= 0, true), event)) }, {
+    ok: false, code: "preview_tab_closed", missing: ["session", "document"], session: null, job: null, document: null,
+    popup: { place: "about:blank", progress: "building" },
+    tab: [{ event: "opened" }, { event: "navigated", place: "about:blank" }, { event: "console", type: "error" },
+      { event: "page_error", name: "TypeError" }, { event: "request_failed", place: "other", failed: "net::ERR_ABORTED" }, { event: "closed" }],
   });
   // The visible heading passes while the document's other resources are still open.
   assert.deepEqual(await check({ stalled: true }), { ok: true, code: "signed_in_private_preview" });
