@@ -353,11 +353,17 @@ function applyLiveUpdateOps(stored: Record<string, unknown>, ops: ContentOp[]): 
   }
   let blog = structuredClone(stored.liveBlog) as unknown as LiveBlogDraft;
   let byline = Array.isArray(stored.credits) ? stored.credits : [];
+  const published = (stored.published as { metadata?: { liveBlog?: { updates?: Array<{ id?: unknown }> } } } | undefined)
+    ?.metadata?.liveBlog?.updates;
+  const publicIds = new Set(Array.isArray(published) ? published.map(entry => entry.id) : []);
   const updated = (id: string, index: number, change: (entry: LiveBlogDraftUpdate) => LiveBlogDraftUpdate) => {
-    if (!Array.isArray(blog.updates) || !blog.updates.some(entry => entry.id === id)) {
-      throw new ContentOpsError(400, `Operation ${index + 1}: live update ${id} is not on the Post.`);
+    const entry = Array.isArray(blog.updates) ? blog.updates.find(candidate => candidate.id === id) : undefined;
+    if (!entry) throw new ContentOpsError(400, `Operation ${index + 1}: live update ${id} is not on the Post.`);
+    // The panel offers no field edits on a withdrawn update; publication shows only its withdrawal note.
+    if (entry.withdrawal !== undefined) {
+      throw new ContentOpsError(400, `Operation ${index + 1}: live update ${id} is withdrawn. Add a new update instead.`);
     }
-    blog = { ...blog, updates: blog.updates.map(entry => entry.id === id ? change(entry) : entry) };
+    blog = { ...blog, updates: blog.updates.map(candidate => candidate.id === id ? change(candidate) : candidate) };
   };
   ops.forEach((op, index) => {
     switch (op.op) {
@@ -373,6 +379,11 @@ function applyLiveUpdateOps(stored: Record<string, unknown>, ops: ContentOp[]): 
         updated(op.id, index, entry => ({ ...entry, ...op.patch }));
         break;
       case "correctLiveUpdate":
+        // A correction note belongs to an update readers have seen. Publication refuses one on a
+        // draft update, and the panel offers it only for public updates.
+        if (!publicIds.has(op.id)) {
+          throw new ContentOpsError(400, `Operation ${index + 1}: live update ${op.id} is not public yet. Change it with editLiveUpdate.`);
+        }
         updated(op.id, index, entry => ({ ...entry, ...op.patch, correction: op.correction }));
         break;
     }

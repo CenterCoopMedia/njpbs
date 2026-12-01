@@ -139,6 +139,12 @@ describe("content operations requests", () => {
       [{ version: 3, type: "post" }, { op: "addLiveUpdate", headline: "Update" }, 409, /no live blog/],
       [{ version: 3, type: "post", liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [] } },
         { op: "editLiveUpdate", id: "entry-9", headline: "Update" }, 400, /live update entry-9 is not on the Post/],
+      [{ version: 3, type: "post", liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [
+        { id: "entry-1", headline: "Draft", body: { type: "doc", content: [] }, credits: [], keyUpdate: false }] } },
+      { op: "correctLiveUpdate", id: "entry-1", correction: "Fixed." }, 400, /not public yet/],
+      [{ version: 3, type: "post", liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [
+        { id: "entry-1", headline: "Old", body: { type: "doc", content: [] }, credits: [], keyUpdate: false, withdrawal: "Wrong race." }] } },
+      { op: "editLiveUpdate", id: "entry-1", headline: "New" }, 400, /is withdrawn/],
     ] as const) {
       const { calls, fetcher } = upstream({ cmsGetContent: () => [200, { found: true, document }] });
       const response = await run({ mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 3, ops: [op] }, fetcher);
@@ -151,7 +157,8 @@ describe("content operations requests", () => {
   it("lists added and changed live updates in the dry-run changes", async () => {
     const { fetcher } = upstream({
       cmsGetContent: () => [200, { found: true, document: { version: 3, type: "post", credits: [], liveBlog: { schemaVersion: 1,
-        coverageState: "ongoing", updates: [{ id: "entry-1", headline: "Polls close", body: { type: "doc", content: [] }, credits: [], keyUpdate: false }] } } }],
+        coverageState: "ongoing", updates: [{ id: "entry-1", headline: "Polls close", body: { type: "doc", content: [] }, credits: [], keyUpdate: false }] },
+      published: { metadata: { liveBlog: { updates: [{ id: "entry-1" }] } } } } }],
       cmsSaveContent: () => [200, { success: true, dryRun: true, document: {} }],
     });
     const response = await run({ mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 3, ops: [

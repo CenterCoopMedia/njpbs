@@ -71,7 +71,9 @@ Live update operations follow the Boardwalk live blog panel. A new update
 takes the byline as set by any earlier `setCredits` in the same request, and
 the CMS gives it its saved ID; use that ID to change it later. To change an
 update that is already public, use `correctLiveUpdate`: publishing refuses a
-changed public update without a new correction note. Start a live blog, add
+changed public update without a new correction note. `correctLiveUpdate`
+takes only a public update, and no operation changes a withdrawn update; add
+a new update instead. Start a live blog, add
 follow-ups, attach media, withdraw an update or publish live updates directly
 in Boardwalk.
 Use `split` for row widths. A `destination` may name `rowId` and

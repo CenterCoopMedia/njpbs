@@ -9,6 +9,7 @@ import { createBlock, type AdminBlock } from "../../admin/src/lib/block-factory"
 import { editableBlocksForPublicPage } from "../../admin/src/lib/public-page-block-ownership";
 import { pageBlocksSaveRequest, recordSaveRequest, storedPageContentFromDocument } from "../../admin/src/lib/content-save-request";
 import { moveStoryCredit, type StoryCredit } from "../../packages/content-core/src/story-credits";
+import { freezeLiveBlogData } from "../../packages/content-core/src/live-blog-draft";
 import { handleContentOps } from "../../cms-api/src/content-ops-route";
 import { claimLease, renewLease } from "../../cms-api/src/editor-lease";
 import type { PublicPageId } from "../../packages/content-core/src/public-pages";
@@ -88,10 +89,13 @@ function storedPost() {
 }
 
 function storedLivePost() {
-  return { ...storedPost(), id: "post-live", slug: "post-live", title: "Election night", blocks: [],
-    liveBlog: { schemaVersion: 1, coverageState: "ongoing", updates: [
-      { id: "entry-1", headline: "Polls close", body: richText("Polls closed at 8 PM."), credits: [{ kind: "registered", authorId: ADA }], keyUpdate: false },
-    ] } };
+  const liveBlog = { schemaVersion: 1, coverageState: "ongoing", updates: [
+    { id: "entry-1", headline: "Polls close", body: richText("Polls closed at 8 PM."), credits: [{ kind: "custom", name: "NJ PBS staff" }], keyUpdate: false },
+  ] };
+  // entry-1 is public, so the panel offers a correction for it.
+  const published = freezeLiveBlogData(liveBlog, { at: "2026-11-03T01:00:00.000Z", freezeCredits: credits => credits });
+  return { ...storedPost(), id: "post-live", slug: "post-live", title: "Election night", blocks: [], liveBlog,
+    published: { metadata: { liveBlog: published } } };
 }
 
 async function seedAuthor(authorId: string, uid: string, displayName: string) {
@@ -335,7 +339,7 @@ describe("content API contract with the Boardwalk editor", () => {
       () => applyOps("cmsPosts", "post-live", 3, [{ op: "editLiveUpdate", id: "entry-1", headline: "Polls are closed", keyUpdate: true }]));
   });
 
-  it("corrects a live update with a note the same way as the editor", async () => {
+  it("corrects a public live update with a note the same way as the editor", async () => {
     await expectSameStoredResult("cmsPosts", "post-live",
       () => editorLiveBlogSave(blog => changeEntry(blog, "entry-1",
         { body: richText("Polls closed at 9 PM."), correction: "An earlier version gave the wrong closing time." })),
