@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "kind": "fixed",
+  "order": 1796184000000,
+  "title": "All media columns no longer overlap",
+  "body": "In the All media panel above search results, a long video name now ends in an ellipsis inside the Videos column. The Video labels no longer spill into the Audio column and cover its text.",
+  "prs": []
+}
