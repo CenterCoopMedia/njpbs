@@ -59,14 +59,23 @@ function checkFunctions(ts, cwd, sizes) {
   return { files: files.length, findings };
 }
 
+// The source lines a lint message flags, so a moved line keeps its identity.
+function flaggedText(lines, line, endLine = line) {
+  return line ? lines.slice(line - 1, endLine).map((text) => text.trim()).join("\n") : null;
+}
+
 async function capture(cwd, ESLint, ts) {
   const sizes = sourceSizes(cwd);
   const lintFiles = [...sizes.keys()].filter((file) => !file.endsWith(".css"));
   const eslint = new ESLint({ cwd, overrideConfigFile: join(root, "eslint.config.mjs") });
   const results = await eslint.lintFiles(lintFiles);
-  const lint = results.flatMap(({ filePath, messages }) =>
-    messages.map(({ ruleId, severity, line, message }) =>
-      ({ file: relative(cwd, filePath), line, rule: ruleId ?? "parse", severity, message })));
+  const lint = results.flatMap(({ filePath, messages }) => {
+    const lines = messages.length ? readFileSync(filePath, "utf8").split(/\r?\n/) : [];
+    return messages.map(({ ruleId, severity, line, endLine, message }) => ({
+      file: relative(cwd, filePath), line, rule: ruleId ?? "parse", severity, message,
+      text: flaggedText(lines, line, endLine),
+    }));
+  });
 
   return {
     sha: git(cwd, "rev-parse", "HEAD").trim(),
@@ -121,19 +130,24 @@ function headPosition(hunks, line) {
   return `line ${line - offset}`;
 }
 
-function addedDiagnostics(baseline, current, key) {
-  const counts = new Map();
+// Pair current findings with baseline findings of the same key; returns both sides' leftovers.
+function unmatched(baseline, current, key) {
+  const pending = new Map();
   for (const finding of baseline) {
     const id = key(finding, false);
-    counts.set(id, (counts.get(id) ?? 0) + 1);
+    pending.set(id, [...(pending.get(id) ?? []), finding]);
   }
-  return current.filter((finding) => {
-    const id = key(finding, true);
-    const count = counts.get(id) ?? 0;
-    if (!count) return true;
-    counts.set(id, count - 1);
-    return false;
-  });
+  const added = current.filter((finding) => !pending.get(key(finding, true))?.shift());
+  return { removed: [...pending.values()].flat(), added };
+}
+
+// A finding matches its baseline by position in its own file first. One that left its
+// baseline position and reappears unchanged (same rule, message and flagged source),
+// as when code moves to another file, is the same finding and is not new.
+function addedDiagnostics(baseline, current, key) {
+  const { removed, added } = unmatched(baseline, current, key);
+  const content = ({ rule, message, text }) => JSON.stringify([rule, message, text]);
+  return unmatched(removed, added, content).added;
 }
 
 // Function length and file size are review aids, reported in the totals only:

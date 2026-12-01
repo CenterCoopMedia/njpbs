@@ -59,6 +59,28 @@ test("an existing type error on an edited line matches by rule and flagged text,
   assert.deepEqual(report({ ...existing, column: 23, message: message("boolean") }), { lint: [], types: [] });
 });
 
+test("a finding that moves to another file unchanged is not new; a copy of it is", () => {
+  const lint = { file: "cms-api/src/index.ts", line: 900, rule: "no-unused-vars", severity: 2,
+    message: "'exhaustive' is assigned a value but never used.", text: "const exhaustive: never = block;" };
+  const type = { file: "functions/save.js", line: 40, column: 7, rule: "TS2345", message: "old signature", text: "x" };
+  const base = { lint: [lint], types: { findings: [type] } };
+  const changes = new Map([
+    ["cms-api/src/index.ts", { from: lint.file, hunks: [{ oldStart: 850, oldCount: 100, newStart: 850, newCount: 0 }] }],
+    ["cms-api/src/projection.ts", { from: null, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 120 }] }],
+    ["functions/save.js", { from: type.file, hunks: [{ oldStart: 30, oldCount: 20, newStart: 30, newCount: 0 }] }],
+    ["functions/save-steps.js", { from: null, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 20 }] }],
+  ]);
+  const movedLint = { ...lint, file: "cms-api/src/projection.ts", line: 50 };
+  const movedType = { ...type, file: "functions/save-steps.js", line: 10 };
+  const moved = { lint: [movedLint], types: { findings: [movedType] } };
+
+  assert.deepEqual(compare(base, moved, changes), { lint: [], types: [] });
+  const copied = { lint: [{ ...movedLint, line: 60 }, movedLint], types: { findings: [movedType] } };
+  assert.deepEqual(compare(base, copied, changes), { lint: [movedLint], types: [] });
+  const changed = { lint: [{ ...movedLint, text: "const unused: never = block;" }], types: { findings: [] } };
+  assert.deepEqual(compare(base, changed, changes).lint, changed.lint);
+});
+
 test("the report exits nonzero for a new lint or type error and saves the findings", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "code-health-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
@@ -90,6 +112,17 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     assert.equal(result.status, 0, result.stderr || result.stdout);
     git("reset", "--hard", "HEAD^1");
   }
+
+  // Splitting a file moves its existing lint and type errors into the new file.
+  write("existing.cjs", "module.exports = 1;\n");
+  write("split.cjs", "// split\nmodule.exports = existingUndefinedName;\n");
+  write("functions/pair.js", pair("[f(1, 1), x]"));
+  write("functions/split.js", pair("[f(1, x)]").replace("const f", "// split\nconst f"));
+  commit();
+  const split = report();
+  assert.equal(split.status, 0, split.stderr || split.stdout);
+  git("reset", "--hard", "HEAD^1");
+  git("clean", "-fdq");
 
   for (const [category, file, contents] of [
     ["lint", "new.cjs", "module.exports = newUndefinedName;\n"],
