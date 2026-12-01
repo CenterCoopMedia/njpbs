@@ -3,6 +3,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState, } from "react
 import { useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { AuthorProfileFields, AuthorProfilePreview } from "../components/AuthorProfileFields";
+import { useHeldPhotoGuard } from "../components/HeldPhotoLeaveGuard";
 import { AuthorPageControls } from "../components/AuthorPageControls";
 import { useAuthorPagePosts } from "../lib/author-page-posts";
 import { AuthorAvatar } from "../components/ui/AuthorAvatar";
@@ -85,6 +86,7 @@ function AuthorProfilesSurface() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AdminAuthorProfile | null>(null);
+  const heldPhoto = useHeldPhotoGuard();
   const [values, setValues] = useState<AuthorProfileFormValues>(
     emptyAuthorProfileForm(),
   );
@@ -479,7 +481,7 @@ function AuthorProfilesSurface() {
         <Button onClick={() => void load()} variant="secondary">
           Try again
         </Button>
-        {linkedAuthorId ? <Button onClick={closeProfile}>Browse staff profiles</Button> : null}
+        {linkedAuthorId ? <Button onClick={() => heldPhoto.guard(closeProfile)}>Browse staff profiles</Button> : null}
       </div>
     );
   }
@@ -577,7 +579,7 @@ function AuthorProfilesSurface() {
                       </StatusBadge>
                     </td>
                     <td data-label="Actions">
-                      <Button onClick={() => open(entry)} variant="secondary">
+                      <Button onClick={() => heldPhoto.guard(() => open(entry))} variant="secondary">
                         {`Open profile for ${entry.displayName}`}
                       </Button>
                     </td>
@@ -655,11 +657,13 @@ function AuthorProfilesSurface() {
               }}
               onPhotoUpload={uploadPhoto}
               photoLocked={saving || withdrawing || lifecycleAction !== null}
+              onPhotoHeldChange={heldPhoto.onPhotoHeldChange}
               photoProfileIsPublished={selected.visibility === "published"}
               photoSubject="other"
               photoSubjectName={selected.displayName}
               values={values}
             />
+            {heldPhoto.dialog}
 
             <AuthorPageControls
               disabled={saving || selected.lifecycle === "archived" || lifecycleAction !== null}
@@ -707,7 +711,7 @@ function AuthorProfilesSurface() {
                 {dirty ? "Unsaved changes" : "No unsaved changes"}
               </span>
               <div className="author-profile-actions">
-                <Button onClick={closeProfile} variant="ghost">
+                <Button onClick={() => heldPhoto.guard(closeProfile)} variant="ghost">
                   Close this profile
                 </Button>
                 <AsyncActionButton

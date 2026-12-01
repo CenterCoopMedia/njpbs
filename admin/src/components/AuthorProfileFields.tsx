@@ -45,6 +45,7 @@ export interface AuthorProfileFieldsProps {
   photoProfileIsPublished?: boolean;
   /** True while a save or lifecycle response will replace the form, or a save conflict is open. */
   photoLocked?: boolean;
+  onPhotoHeldChange?: (held: boolean) => void;
 }
 
 export function AuthorProfileFields({
@@ -61,6 +62,7 @@ export function AuthorProfileFields({
   photoSubjectName,
   photoProfileIsPublished = false,
   photoLocked = false,
+  onPhotoHeldChange,
 }: AuthorProfileFieldsProps) {
   function fieldId(name: string): string {
     return `${idPrefix}-${name}`;
@@ -143,6 +145,7 @@ export function AuthorProfileFields({
         <AuthorPhotoField
           disabled={disabled}
           locked={photoLocked}
+          onHeldChange={onPhotoHeldChange}
           error={errors.photo}
           idPrefix={idPrefix}
           loadMedia={loadPhotoMedia}

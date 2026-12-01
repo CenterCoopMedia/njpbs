@@ -555,6 +555,19 @@ describe("author profile route", () => {
     // The conflict stays, and the photo does not save over the other person's version.
     expect(screen.getByText("Someone else changed this profile")).toBeInTheDocument();
     expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1);
+
+    // Leaving would drop the held photo, so the browser and the reload both ask first.
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+    const loads = mocks.cmsGetAuthorProfile.mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Load the saved version" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(mocks.cmsGetAuthorProfile).toHaveBeenCalledTimes(loads);
+    expect(screen.getByText(/will be added when the save finishes/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Load the saved version" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave without the photo" }));
+    await waitFor(() => expect(mocks.cmsGetAuthorProfile).toHaveBeenCalledTimes(loads + 1));
   });
 
   it("keeps new publication paused without assuming existing public pages were removed", async () => {

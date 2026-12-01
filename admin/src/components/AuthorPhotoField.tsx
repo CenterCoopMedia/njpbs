@@ -72,6 +72,8 @@ export interface AuthorPhotoFieldProps {
    * must be settled before anything else is saved.
    */
   locked?: boolean;
+  /** Called with true while a finished photo waits for the save to end. */
+  onHeldChange?: (held: boolean) => void;
   idPrefix: string;
   error?: string;
   /** Whose photograph this is, so the copy reads right on the admin surface. */
@@ -105,6 +107,7 @@ export function AuthorPhotoField({
   mediaCategories,
   disabled = false,
   locked = false,
+  onHeldChange,
   idPrefix,
   error,
   subject,
@@ -131,8 +134,8 @@ export function AuthorPhotoField({
 
   // An upload finishes after other edits and saves, so it applies the photo
   // through the latest form value and callbacks, never those of its start.
-  const latest = useRef({ value, onChange, onUploaded, disabled, locked });
-  latest.current = { value, onChange, onUploaded, disabled, locked };
+  const latest = useRef({ value, onChange, onUploaded, onHeldChange, disabled, locked });
+  latest.current = { value, onChange, onUploaded, onHeldChange, disabled, locked };
   const [heldPhoto, setHeldPhoto] = useState<AuthorPhotoFormValue | null>(null);
 
   const applyPhoto = useCallback(async (photo: AuthorPhotoFormValue): Promise<void> => {
@@ -163,6 +166,22 @@ export function AuthorPhotoField({
       );
     });
   }, [applyPhoto, heldPhoto, locked, disabled]);
+
+  // Leaving while a photo is held drops it, so the editor asks first.
+  const held = heldPhoto !== null;
+  useEffect(() => {
+    latest.current.onHeldChange?.(held);
+    if (!held) return;
+    const preventUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventUnload);
+    return () => {
+      window.removeEventListener("beforeunload", preventUnload);
+      latest.current.onHeldChange?.(false);
+    };
+  }, [held]);
 
   const id = (name: string) => `${idPrefix}-photo-${name}`;
   const who = subject === "self" ? "your" : `${subjectName ?? "this person"}'s`;
