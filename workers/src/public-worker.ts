@@ -17,10 +17,8 @@ import {
   groupLinkCardDirectories,
   renderLinkCardDirectory,
 } from "../../packages/content-core/src/link-card-directory-groups";
-import type {
-  PublicContentEntrypoint,
-  PublicPageProjection,
-} from "../../cms-api/src/index";
+import type { PublicContentEntrypoint } from "../../cms-api/src/index";
+import type { PublicPageProjection } from "../../cms-api/src/public-page-projection";
 
 const CONTACT_PAGE_ID = "contact";
 const CMS_CONTENT_SOURCE = "cms-runtime";

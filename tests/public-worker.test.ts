@@ -10,7 +10,8 @@ import {
   SECURITY_HEADER_BASELINE,
   servePublicRequest,
 } from "../workers/src/public-worker";
-import type { NoBuildPageReply, PublicPageProjection } from "../cms-api/src/index";
+import type { NoBuildPageReply } from "../cms-api/src/index";
+import type { PublicPageProjection } from "../cms-api/src/public-page-projection";
 import { pendingAuthorResponse } from "../workers/src/public-author-pending";
 
 const EXPECTED_SECURITY_HEADERS = {

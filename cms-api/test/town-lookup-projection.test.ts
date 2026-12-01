@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { fetchPublicPageProjection, type CmsApiEnv } from "../src/index";
+import type { CmsApiEnv } from "../src/index";
+import { fetchPublicPageProjection } from "../src/public-page-projection";
 
 const env: CmsApiEnv = {
   ALLOW_LOCAL_ORIGINS: "false",
