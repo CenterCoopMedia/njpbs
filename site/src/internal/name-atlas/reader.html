@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#eee6d7">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src https://media.njpbs.org; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>New Jersey — An Atlas of Names · PBS Sans</title>
 <meta name="description" content="Explore the name journeys of all 564 New Jersey municipalities, with chronological name histories, annotations and sources.">
 <script id="atlas-appearance-init">/* Apply the saved preference before the page paints. */
@@ -71,12 +71,9 @@
   }
 })();
 </script>
-<style>@font-face{font-family:"PBS Sans";font-style:normal;font-weight:400;font-display:swap;src:url("https://media.njpbs.org/cms-media/fonts/6d1461f427c030aed42aaa039eb8ce7409a261a7a62e46ff0854d7c79db00123/PBSSans.woff2") format("woff2")}
-@font-face{font-family:"PBS Sans";font-style:italic;font-weight:400;font-display:swap;src:url("https://media.njpbs.org/cms-media/fonts/4de7f06db3a22cce230091c69d160f3545571f04285b6a04f8463ac0a3004562/PBSSans-Italic.woff2") format("woff2")}
-@font-face{font-family:"PBS Sans";font-style:normal;font-weight:500;font-display:swap;src:url("https://media.njpbs.org/cms-media/fonts/1a6fab5544c4b6b5d57d60e4c2e9a1d82488a4a510a54b6ec652e77261627cc1/PBSSans-Medium.woff2") format("woff2")}
-@font-face{font-family:"PBS Sans";font-style:italic;font-weight:500;font-display:swap;src:url("https://media.njpbs.org/cms-media/fonts/f64ddc9ecc39b68acdb47e6c8f0488683c0b48228f38b66fa21b99742cbb1016/PBSSans-Medium-Italic.woff2") format("woff2")}
-@font-face{font-family:"PBS Sans";font-style:normal;font-weight:700;font-display:swap;src:url("https://media.njpbs.org/cms-media/fonts/d2a1a10beac03a9cf986714d6388978379efaa9d9b4a662ec374b262104851b5/PBSSans-Bold.woff2") format("woff2")}
-@font-face{font-family:"PBS Sans";font-style:italic;font-weight:700;font-display:swap;src:url("https://media.njpbs.org/cms-media/fonts/285112abe7366f6e1d8aa91238aba6c5e90221e68d6d1717d13a1011848797a0/PBSSans-Bold-Italic.woff2") format("woff2")}
+<style>@font-face{font-family:"PBS Sans";font-style:normal;font-weight:400;font-display:swap;src:url("/brand/fonts/PBSSans.woff2") format("woff2")}
+@font-face{font-family:"PBS Sans";font-style:normal;font-weight:500;font-display:swap;src:url("/brand/fonts/PBSSans-Medium.woff2") format("woff2")}
+@font-face{font-family:"PBS Sans";font-style:normal;font-weight:700;font-display:swap;src:url("/brand/fonts/PBSSans-Bold.woff2") format("woff2")}
 
 :root{color-scheme:light;--paper:#f7f0e2;--ink:#332d27;--secondary-ink:#665b4c;--rule:#a69a84;--soft-rule:#d2c6b1;--wash:#eee4d0;--indigenous:#497f9a;--people:#c97e5d;--places:#9b83a7;--landscape:#7f9d74;--transport:#cfac59;--civic:#6ba8a0;--other:#b3aa99;--page:#eee6d7;--frame:#81745e;--control:#faf5e9;--control-border:#8d806c;--placeholder:#726655;--link-hover:#7c462f;--swatch-edge:#332d272e;--water:#dce9e7;--water-line:#8caaa8;--map-edge:#b2b8a8;--land:#f7f0e2;--context-boundary:#9da995;--town-boundary:#655c4d;--dimmed:#e2dccc;--dimmed-boundary:#b9b29f;--county-boundary:#645a48;--state-label:#615c4d;--ocean-label:#52706f;--map-control:#f7f0e2;--tooltip:#faf5e9;--scrollbar:#a6987f;--grid:#c8bca5;--on-origin:#191b16;--compass:#736954;--water-opacity:.28;}
 :root[data-atlas-theme="dark"]{color-scheme:dark;--paper:#25231e;--ink:#ece2ca;--secondary-ink:#c4b99f;--rule:#776c55;--soft-rule:#484338;--wash:#322e26;--indigenous:#648995;--people:#b8785b;--places:#92809d;--landscape:#82966a;--transport:#b59a50;--civic:#6b9b8b;--other:#a39a85;--page:#191915;--frame:#85785e;--control:#302d25;--control-border:#93866c;--placeholder:#b7ab91;--link-hover:#e4b887;--swatch-edge:#ece2ca33;--water:#1b2929;--water-line:#748781;--map-edge:#69705f;--land:#34362c;--context-boundary:#757964;--town-boundary:#302d23;--dimmed:#3c3b32;--dimmed-boundary:#565345;--county-boundary:#e4d7b8;--state-label:#c4b99f;--ocean-label:#adc0b0;--map-control:#292720;--tooltip:#322e26;--scrollbar:#85785e;--grid:#655e4d;--on-origin:#191b16;--compass:#b3a17b;--water-opacity:.16;}

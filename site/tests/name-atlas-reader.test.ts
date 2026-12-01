@@ -11,9 +11,9 @@ const bridge = read("../src/internal/name-atlas/bridge.js");
 const rendered = renderNameAtlasReader(snapshot, bridge);
 
 describe("approved atlas snapshot and hosting adapters", () => {
-  it("pins the approved reader with media-hosted font references", () => {
+  it("pins the approved reader with site-hosted font references", () => {
     expect(createHash("sha256").update(snapshot).digest("hex"))
-      .toBe("a6f22ddef7db34254a7c5a61610b83efec07db73ef00c12bd3a298072fb5ac5a");
+      .toBe("4cd0254670dbaf5d7221c77bbe3e30d2e163146bfea7d1c6f59b31084e8216fb");
   });
   it("preserves the research payload, font references and all styles while adding hosting context", () => {
     const payload = (text: string) => text.match(/const encoded='([^']*)';/)?.[1];
