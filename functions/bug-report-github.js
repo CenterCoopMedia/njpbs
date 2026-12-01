@@ -97,17 +97,27 @@ function titleCase(value) {
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
+const MARKDOWN_ENTITIES = {
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", "@": "&#64;", "#": "&#35;",
+  "[": "&#91;", "]": "&#93;", "`": "&#96;",
+};
+
+// One pass, so an entity this adds is never escaped again.
+function markdownText(line) {
+  return line.replace(/[&<>@#[\]`]/g, (character) => MARKDOWN_ENTITIES[character]);
+}
+
 function markdownData(value, fallback = "Not supplied.") {
   const text = String(value ?? "").trim() || fallback;
-  return text.split("\n").map((line) => `> ${line
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll("@", "&#64;")
-    .replaceAll("#", "&#35;")
-    .replaceAll("[", "&#91;")
-    .replaceAll("]", "&#93;")
-    .replaceAll("`", "&#96;")}`).join("\n");
+  return text.split("\n").map((line) => `> ${markdownText(line)}`).join("\n");
+}
+
+// The private report issue names its submitter with the name the Boardwalk
+// Users tab shows (users/{uid}.displayName). Without one it shows the uid prefix.
+function submitterLine(reporter = {}, displayName = null) {
+  const name = String(displayName ?? "").replace(/\s+/g, " ").trim();
+  const who = name ? bounded(name, 120) : `uid ${String(reporter.uid ?? "unknown").slice(0, 8)}`;
+  return `- Submitted by: ${markdownText(`${who} (${reporter.role || "unknown role"})`)}`;
 }
 
 function cmsReportUrl(reportId, origin = ADMIN_ORIGIN) {
@@ -133,6 +143,7 @@ function renderGithubIssue(record, origin = ADMIN_ORIGIN) {
     "## Report",
     "",
     `- Report ID: \`${record.id}\``,
+    submitterLine(record.reporter, record.reporterDisplayName),
     `- Severity: ${titleCase(record.severity)}`,
     `- Area: ${titleCase(record.area)}`,
     `- CMS record: [Open the authenticated report](${cmsReportUrl(record.id, origin)})`,
@@ -1188,6 +1199,15 @@ async function settleGithubFailure(row, error, deps = {}) {
   return settledState;
 }
 
+// Only the private report issue body reads this name; it is never stored or logged.
+// A failed profile read falls back to the uid line so the handoff still proceeds.
+async function reporterDisplayName(firestore, uid) {
+  if (!uid) return null;
+  const snapshot = await firestore.collection("users").doc(uid).get().catch(() => null);
+  const name = snapshot?.exists ? snapshot.data().displayName : null;
+  return typeof name === "string" ? name : null;
+}
+
 async function processGithubOutboxRow(id, deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
@@ -1199,6 +1219,9 @@ async function processGithubOutboxRow(id, deps = {}) {
       row.fixRepository = githubFixRepository();
     } catch {
       throw new GithubHandoffError("GitHub repository configuration is invalid");
+    }
+    if (CREATE_OPERATIONS.has(row.operation)) {
+      row.record = { ...row.record, reporterDisplayName: await reporterDisplayName(firestore, row.record.reporter?.uid) };
     }
     const client = deps.client ?? createGithubClient({ ...deps, ...row.issueRepository });
     let pullRequestClient = client;
@@ -1769,6 +1792,7 @@ module.exports = {
   reconcileCreatedIssue,
   renderGithubIssue,
   renderGithubIssueComment,
+  submitterLine,
   reviewState,
   runGithubOutbox,
   scoreDuplicateIssue,

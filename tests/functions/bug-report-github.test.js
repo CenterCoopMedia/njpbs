@@ -569,6 +569,49 @@ describe("durable GitHub handoff", () => {
     expect((await db.collection("bugReportGithubOutbox").get()).empty).toBe(true);
   });
 
+  it("names the submitter only in the private report issue and its added report comment", async () => {
+    const name = "Rosa Quiñones @team";
+    const shown = "- Submitted by: Rosa Quiñones &#64;team (editor)";
+    const logs = ["log", "info", "warn", "error"].map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
+    const opened = {
+      number: 1400,
+      html_url: "https://github.com/example-owner/private-reports/issues/1400",
+      title: "Save stopped for homepage draft",
+      body: "The homepage draft cannot save after editing.",
+      state: "open",
+      created_at: NOW.toISOString(),
+      updated_at: NOW.toISOString(),
+    };
+    const written = [];
+    for (const reuse of [false, true]) {
+      await clearEmulatorFirestore(`http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`, { method: "DELETE" }, db);
+      await db.collection("users").doc("editor-1").set({ email: "editor@example.org", displayName: name });
+      await seedJob("create_issue_and_fix");
+      const client = {
+        listIssues: vi.fn(async () => []),
+        listOpenIssues: vi.fn(async () => reuse ? [opened] : []),
+        listIssueComments: vi.fn(async () => []),
+        listIssueTimeline: vi.fn(async () => []),
+        getIssue: vi.fn(async () => opened),
+        createIssueComment: vi.fn(async (_number, body) => { written.push(body); return { id: 1 }; }),
+        createIssue: vi.fn(async (issue) => { written.push(issue.body); return opened; }),
+      };
+      await expect(github.processGithubOutboxRow("job-1", { firestore: db, now: () => new Date(NOW), client }))
+        .resolves.toEqual({ state: "delivered" });
+      const stored = await Promise.all(["bug_reports", "bugReportGithubOutbox", "bugReportAutofixOutbox",
+        "bugReportDeliveryOutbox", "admin_logs"].map(async (collection) =>
+        (await db.collection(collection).get()).docs.map((doc) => doc.data())));
+      expect(JSON.stringify(stored)).not.toContain("Rosa");
+    }
+    expect(written).toHaveLength(2);
+    expect(written[0]).toContain("## Report");
+    expect(written[1]).toContain("## Additional CMS report");
+    for (const body of written) expect(body.split("\n").filter((line) => line.startsWith("- Submitted"))).toEqual([shown]);
+    expect(JSON.stringify(logs.map((spy) => spy.mock.calls))).not.toContain("Rosa");
+    expect(github.renderGithubIssue(report()).body.split("\n")).toContain("- Submitted by: uid editor-1 (editor)");
+    logs.forEach((spy) => spy.mockRestore());
+  });
+
   it("reconciles before creation, links the issue, audits, and queues one card update", async () => {
     const stored = await seedJob("create_issue_and_fix");
     const client = {
