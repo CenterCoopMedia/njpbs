@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { test as base, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, type BrowserContext, type Locator, type Page } from "@playwright/test";
 export * from "@playwright/test";
 
 /** Serve proof fonts on a context or a page with its own request guard. */
@@ -19,3 +19,9 @@ export const test = base.extend<{ proofFonts: void }>({
     await use();
   }, { auto: true }],
 });
+
+// Text shown on the page, without the polite announcer's spoken copy of a result (#720). The
+// announcer repeats each success and warning for screen readers in a visually hidden region.
+export function shownText(scope: Page | Locator, text: string | RegExp, options?: { exact?: boolean }): Locator {
+  return scope.getByText(text, options).and(scope.locator(":not([data-polite-announcer] *)"));
+}

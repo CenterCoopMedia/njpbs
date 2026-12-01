@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "./fixtures";
+import { expect, shownText, test, type Locator, type Page } from "./fixtures";
 import { openSpecimen } from "./capture";
 
 function wav(channels = 1, sampleRate = 48_000, bits = 16) {
@@ -60,7 +60,7 @@ for (const width of [390, 1280]) {
       buffer: wav(2, 44_100, 24),
     });
     await expect(page.getByLabel("Alt-text suggestion")).toHaveCount(0);
-    await expect(page.getByText("You can upload without a license.", { exact: false })).toBeVisible();
+    await expect(shownText(page, "You can upload without a license.", { exact: false })).toBeVisible();
     await page.getByRole("button", { name: "Upload", exact: true }).click();
     details = assetDetails(page, width);
     await expect(details.getByRole("heading", { name: "desk-interview.wav" })).toBeVisible();

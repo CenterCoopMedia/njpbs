@@ -1,4 +1,4 @@
-import { expect, installProofFonts, test } from "./fixtures";
+import { expect, installProofFonts, shownText, test } from "./fixtures";
 import { mkdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import type { BugReportRecord } from "../../src/lib/functions";
@@ -68,7 +68,7 @@ for (const width of [390, 1280]) {
 
     await page.evaluate(() => { (window as Window & { __reportFixtureFail?: boolean }).__reportFixtureFail = true; });
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await expect(page.getByText(/Last shown information may be out of date/)).toBeVisible();
+    await expect(shownText(page, /Last shown information may be out of date/)).toBeVisible();
     await expect(page.getByRole("heading", { name: "Download a credited video" })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     const stale = resolve(evidence, `stale-${width}.png`);
@@ -77,7 +77,7 @@ for (const width of [390, 1280]) {
 
     await page.evaluate(() => { (window as Window & { __reportFixtureFail?: boolean }).__reportFixtureFail = false; });
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
-    await expect(page.getByText(/Last shown information may be out of date/)).toHaveCount(0);
+    await expect(shownText(page, /Last shown information may be out of date/)).toHaveCount(0);
     expect(errors).toEqual([]);
     expect(unexpectedRequests).toEqual([]);
   });

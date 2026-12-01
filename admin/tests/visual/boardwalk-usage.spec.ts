@@ -1,4 +1,4 @@
-import { expect, installProofFonts, test } from "./fixtures";
+import { expect, installProofFonts, shownText, test } from "./fixtures";
 
 for (const width of [390, 1280]) {
   test(`usage analytics history, empty, failure and populated views at ${width}px`, async ({ page, baseURL }, testInfo) => {
@@ -97,7 +97,7 @@ for (const width of [390, 1280]) {
     await expect(page.getByRole("row", { name: "Accepted sign-ins 84" })).toBeVisible();
     await page.evaluate(() => { (window as Window & { __usageFail?: boolean }).__usageFail = true; });
     await page.getByRole("button", { name: "Refresh" }).click();
-    await expect(page.getByText(/could not be loaded/)).toBeVisible();
+    await expect(shownText(page, /could not be loaded/)).toBeVisible();
     await expect(page.getByText("Private service detail")).toHaveCount(0);
     await capture("after-failure");
     await page.evaluate(() => { const state = window as Window & { __usageFail?: boolean; __usagePopulated?: boolean }; state.__usageFail = false; state.__usagePopulated = true; });
