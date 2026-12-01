@@ -87,9 +87,10 @@ test("a finding that moves to another file with its surrounding code is not new;
   const unmoved = { lint: [], types: { findings: [{ ...movedType, file: "functions/other.js", line: 5 }] } };
   assert.deepEqual(compare(base, unmoved, changes).types, unmoved.types.findings);
   // An identical line edited into other code did not move, even when one neighbor is
-  // a common line such as a closing brace; a line at the edge of the moved code reads as new.
+  // a common line such as a closing brace; a line at the edge of the moved code, or an error
+  // on another name in the same line, reads as new.
   for (const neighbors of [{ before: "const x = other();", after: "save(x);" }, { before: "g();", after: "return x;" },
-    { after: null }]) {
+    { after: null }, { text: "y" }]) {
     const elsewhere = { ...movedType, ...neighbors };
     assert.deepEqual(compare(base, { lint: [], types: { findings: [elsewhere] } }, changes).types, [elsewhere]);
   }

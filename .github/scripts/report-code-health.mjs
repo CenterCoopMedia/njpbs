@@ -168,8 +168,8 @@ function addedDiagnostics(baseline, current, key, changed) {
   const exact = unmatched(baseline, current, (finding, head) =>
     JSON.stringify([key(finding, head), finding.source ?? null, finding.before ?? null, finding.after ?? null]));
   const { removed, added } = unmatched(exact.removed, exact.added, key);
-  const moved = ({ rule, message, source, before, after }) =>
-    JSON.stringify([rule, message, source ?? null, before ?? null, after ?? null]);
+  const moved = ({ rule, message, text, source, before, after }) =>
+    JSON.stringify([rule, message, text ?? null, source ?? null, before ?? null, after ?? null]);
   const arrivals = new Set(added.filter((finding) => changed(finding, true)));
   const departures = removed.filter((finding) => changed(finding, false));
   const unmoved = new Set(unmatched(departures, [...arrivals], moved).added);
