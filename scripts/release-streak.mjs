@@ -37,6 +37,8 @@
 //     CMS runs with no record count as one release that does not count.
 //  9. The release brings new commits: its source is ahead of payload.live.
 
+import { githubGet, list } from "./lib/github-read.mjs";
+
 export function parseEnd(description) {
   const m = /^failed=(\d+) seconds=(\d+(?:\.\d+)?) refused=(\d+(?:\.\d+)?)/.exec(description ?? "");
   const cms = /(?:^| )cms=(\d+)(?: |$)/.exec(description ?? "");
@@ -47,19 +49,6 @@ const ended = (s) => s.state === "success" || s.state === "failure" || s.state =
 const runId = (url) => Number(/\/actions\/runs\/(\d+)/.exec(url ?? "")?.[1] ?? 0);
 const short = (sha) => (sha ?? "").slice(0, 8);
 const easternDate = (iso) => new Date(iso).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-
-// GitHub lists newest first; with since, paging stops at the first older item.
-async function list(get, path, key, since) {
-  const all = [];
-  for (let page = 1; page <= 10; page++) {
-    const sep = path.includes("?") ? "&" : "?";
-    const body = await get(`${path}${sep}per_page=100&page=${page}`);
-    const items = key ? body?.[key] ?? [] : body ?? [];
-    all.push(...items);
-    if (items.length < 100 || (since && items.at(-1).created_at < since)) return since ? all.filter((i) => i.created_at >= since) : all;
-  }
-  throw new Error(`more than 1000 items at ${path}; pass a later --since`);
-}
 
 async function records(get, repo, environment, since) {
   const deployments = await list(get, `repos/${repo}/deployments?environment=${environment}`, null, since);
@@ -226,20 +215,6 @@ export async function releaseStreak(get, { need, since, repo, toolRepo }) {
   }
   // An unfinished CMS run may be a production release with no record.
   return { need, count, met: count >= need && pending.length === 0, pending, releases };
-}
-
-function githubGet(token) {
-  return async (path) => {
-    const reply = await fetch(`https://api.github.com/${path}`, {
-      headers: { accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    });
-    if (!reply.ok) {
-      const error = new Error(`GitHub HTTP ${reply.status} for ${path.split("?")[0]}`);
-      error.status = reply.status;
-      throw error;
-    }
-    return reply.json();
-  };
 }
 
 async function main(argv) {
