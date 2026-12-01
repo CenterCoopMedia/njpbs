@@ -66,8 +66,10 @@ describe("CSP violation collector", () => {
   it("is the endpoint that static and Worker responses report to", () => {
     expect(new URL(CSP_REPORT_URL).pathname).toBe(CSP_REPORT_PATH);
     expect(headers).toContain(`Reporting-Endpoints: csp="${CSP_REPORT_URL}"`);
-    expect(headers).toMatch(new RegExp(`Content-Security-Policy-Report-Only: .*; report-uri ${CSP_REPORT_URL}; report-to csp$`, "m"));
+    const directives = `; report-uri ${CSP_REPORT_URL}; report-to csp`;
+    const staticPolicy = headers.split("\n").find((line) => line.trim().startsWith("Content-Security-Policy-Report-Only:"));
+    expect(staticPolicy?.trimEnd().endsWith(directives)).toBe(true);
     expect(SECURITY_HEADER_BASELINE["reporting-endpoints"]).toBe(`csp="${CSP_REPORT_URL}"`);
-    expect(SECURITY_HEADER_BASELINE["content-security-policy-report-only"]).toMatch(new RegExp(`; report-uri ${CSP_REPORT_URL}; report-to csp$`));
+    expect(SECURITY_HEADER_BASELINE["content-security-policy-report-only"].endsWith(directives)).toBe(true);
   });
 });
