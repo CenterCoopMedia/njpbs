@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   cmsGetGithubIssue: vi.fn(),
   cmsNudgeBugReport: vi.fn(),
   cmsResolveBugReport: vi.fn(),
+  cmsResendBugReportEmail: vi.fn(),
 }));
 vi.mock("../src/lib/functions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../src/lib/functions")>()),
@@ -161,6 +162,29 @@ describe("ReportsRoute", () => {
       action: "decline", resolutionNote: declined.resolutionNote,
     }]]);
     expect(screen.queryByRole("checkbox", { name: /close without a change/i })).toBeNull();
+  });
+
+  it("lists a failed reporter email and sends it again for an administrator", async () => {
+    const failedEmail = { id: `${ID}--email--received`, eventType: "report_received", state: "terminal_failed" as const, lastError: "terminal (400)", updatedAt: "2026-11-21T12:00:00.000Z" };
+    mocks.cmsGetBugReport.mockResolvedValue({ report, canAdminister: true, failedEmails: [failedEmail] });
+    mocks.cmsResendBugReportEmail.mockImplementationOnce(async () => {
+      mocks.cmsGetBugReport.mockResolvedValue({ report: { ...report, version: report.version + 1 }, canAdminister: true, failedEmails: [] });
+      return { report };
+    });
+    renderRoute("admin", `/reports/${ID}`);
+    await screen.findByRole("heading", { name: "Emails to the reporter that did not arrive" });
+    fireEvent.click(screen.getByRole("button", { name: "Send again: Report received confirmation" }));
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "Emails to the reporter that did not arrive" })).toBeNull());
+    expect(mocks.cmsResendBugReportEmail.mock.calls).toEqual([[expect.any(String), {
+      reportId: ID, baseVersion: report.version, mutationId: expect.any(String), emailId: failedEmail.id,
+    }]]);
+  });
+
+  it("shows failed reporter emails only to administrators", async () => {
+    mocks.cmsGetBugReport.mockResolvedValue({ report, canAdminister: false, failedEmails: [{ id: `${ID}--email--received`, eventType: "report_received", state: "terminal_failed", lastError: null, updatedAt: null }] });
+    renderRoute("editor", `/reports/${ID}`);
+    await screen.findByRole("heading", { name: report.tryingToDo });
+    expect(screen.queryByRole("button", { name: /Send again/ })).toBeNull();
   });
 
   it("keeps resolution controls out of the reporter's detail", async () => {

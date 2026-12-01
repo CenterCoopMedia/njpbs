@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "new",
+  "title": "Send a failed report email again",
+  "body": "When an email about a problem report does not reach the person who sent the report, administrators now see it on the report under Emails to the reporter that did not arrive. Select Send again to queue it once more. Each resend is recorded in the report's history.",
+  "prs": []
+}
