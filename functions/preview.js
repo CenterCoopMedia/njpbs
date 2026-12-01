@@ -8,6 +8,7 @@ const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { ADMIN_ACCESS_REQUIRED } = require("./lib/staff-access-messages");
 const { can } = require("./lib/rbac");
+const { markMaskedRefusal } = require("./lib/permission-refusal");
 const { hasPreviewAccess } = require("./lib/preview-access");
 const { waitForPreviewStatus } = require("./lib/preview-status-wait");
 const {
@@ -130,6 +131,7 @@ async function assertPreviewJobAccess(firestore, snapshot) {
   } catch (error) {
     // A job ID must not reveal whether an inaccessible target exists.
     if (error instanceof PreviewRequestError && error.status === 403) {
+      markMaskedRefusal();
       throw new PreviewRequestError("Preview request not found", 404);
     }
     throw error;
