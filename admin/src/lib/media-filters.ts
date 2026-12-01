@@ -200,6 +200,31 @@ export function resultStatus({
   return { text, hidden: filterLabels.length ? `Filtered by ${filterLabels.join(", ")}. ` : "" };
 }
 
+const EMPTY_QUERY_CHARS = 60;
+
+/**
+ * The title, advice and clear label for an empty media result. It names what narrowed the list:
+ * the search words, the filters, both or neither. The library and every media picker use it.
+ */
+export function mediaEmptyMessage({ q, filterCount, plural }: {
+  q: string; filterCount: number; plural: string;
+}): { title: string; description: string; clearLabel: string | null } {
+  const words = q.trim().replace(/\s+/g, " ");
+  const quoted = `"${words.length > EMPTY_QUERY_CHARS ? `${words.slice(0, EMPTY_QUERY_CHARS - 1)}…` : words}"`;
+  if (words && filterCount) {
+    return { title: `No ${plural} match ${quoted} with these filters`,
+      description: "Clear the filters, or try other words.", clearLabel: "Clear search and filters" };
+  }
+  if (words) {
+    return { title: `No ${plural} match ${quoted}`,
+      description: "Check the spelling, or try fewer or other words.", clearLabel: "Clear search" };
+  }
+  if (filterCount) {
+    return { title: `No ${plural} match these filters`, description: "Change or clear the filters.", clearLabel: "Clear filters" };
+  }
+  return { title: `No ${plural} found`, description: "This library has no items yet.", clearLabel: null };
+}
+
 /** Nothing before the first selection, "N selected" after, "No items selected" once cleared. */
 export function selectionAnnouncement(count: number, previousCount: number): string {
   if (count > 0) return `${count} selected`;

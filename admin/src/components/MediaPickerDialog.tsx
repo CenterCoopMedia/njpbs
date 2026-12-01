@@ -30,6 +30,7 @@ import {
   type MediaUploader,
 } from "./MediaUploadForm";
 import { Button, EmptyState, InlineMessage } from "./ui/Primitives";
+import { mediaEmptyMessage } from "../lib/media-filters";
 import { LoadingIndicator, Spinner } from "./ui/LoadingIndicator";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import { reusedUploadMessage } from "../lib/media-upload";
@@ -113,6 +114,7 @@ export function MediaPickerDialog({
   onSelectRef.current = onSelect;
   const [searchDraft, setSearchDraft] = useState("");
   const [query, setQuery] = useState<PickerQuery>({ q: "", page: 1 });
+  const emptyMessage = mediaEmptyMessage({ q: query.q, filterCount: 0, plural });
   const [previousCursors, setPreviousCursors] = useState<(string | undefined)[]>([]);
   const [cursorRestartRequired, setCursorRestartRequired] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -604,10 +606,7 @@ export function MediaPickerDialog({
             : state.result.records.length === 0 &&
               !(state.result.paging === "cursor" &&
                 (state.result.nextCursor || state.result.page > 1 || (state.result.total ?? 0) > 0)) ? (
-              <EmptyState
-                title={`No ${plural} found`}
-                description="Change the search and try again."
-              />
+              <EmptyState title={emptyMessage.title} description={emptyMessage.description} />
             ) : (
               <div
                 className="media-picker-results"

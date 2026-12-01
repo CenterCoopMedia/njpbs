@@ -12,6 +12,7 @@ import {
   focusAfterChipRemoval,
   headingSort,
   headingSortField,
+  mediaEmptyMessage,
   pageTags,
   removeFilterChip,
   resultStatus,
@@ -187,5 +188,24 @@ describe("phase 5 surface filter rules", () => {
     const state = setVideoStructuredFilter(videoState, { field: "by", value: "private-user-id" });
     expect(videoFilterChips(state)[0].label).toBe("Uploader: Staff uploader");
     expect(videoFilterChips(state, () => "Me")[0].label).toBe("Uploader: Me");
+  });
+});
+
+describe("mediaEmptyMessage", () => {
+  it("names the search, the filters, both or neither, with a matching clear action", () => {
+    expect(mediaEmptyMessage({ q: "  news   room ", filterCount: 0, plural: "media" })).toEqual({
+      title: 'No media match "news room"', description: "Check the spelling, or try fewer or other words.", clearLabel: "Clear search" });
+    expect(mediaEmptyMessage({ q: "studio", filterCount: 2, plural: "media" })).toEqual({
+      title: 'No media match "studio" with these filters', description: "Clear the filters, or try other words.",
+      clearLabel: "Clear search and filters" });
+    expect(mediaEmptyMessage({ q: " ", filterCount: 1, plural: "media" })).toEqual({
+      title: "No media match these filters", description: "Change or clear the filters.", clearLabel: "Clear filters" });
+    expect(mediaEmptyMessage({ q: "", filterCount: 0, plural: "images" })).toEqual({
+      title: "No images found", description: "This library has no items yet.", clearLabel: null });
+  });
+
+  it("shortens a long search in the title", () => {
+    const { title } = mediaEmptyMessage({ q: "x".repeat(80), filterCount: 0, plural: "PDFs" });
+    expect(title).toBe(`No PDFs match "${"x".repeat(59)}…"`);
   });
 });
