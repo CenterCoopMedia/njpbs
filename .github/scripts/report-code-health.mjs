@@ -153,19 +153,19 @@ function unmatched(baseline, current, key) {
 
 // A finding matches its baseline by position in its own file first. A baseline finding
 // on a line this change removed, and a finding on a line it added with the same rule,
-// message, source lines and the same neighbor above or below, are one finding that
-// moved with its surrounding code, as when a file is split. A lone line that moves
-// is reported as new.
+// message, source lines and the same neighbors above and below, are one finding that
+// moved with its surrounding code, as when a file is split. A finding whose neighbors
+// differ after the move, as on the edge of the moved code, is reported as new.
 function addedDiagnostics(baseline, current, key, changed) {
   // A finding whose source lines also match keeps its own baseline entry, so a
   // like finding that moved away leaves its entry for the move match.
   const exact = unmatched(baseline, current, (finding, head) => JSON.stringify([key(finding, head), finding.source ?? null]));
   const { removed, added } = unmatched(exact.removed, exact.added, key);
-  const moved = (neighbor) => (finding) => finding[neighbor] === null || finding[neighbor] === undefined ? Symbol()
-    : JSON.stringify([finding.rule, finding.message, finding.source ?? null, finding[neighbor]]);
+  const moved = ({ rule, message, source, before, after }) =>
+    JSON.stringify([rule, message, source ?? null, before ?? null, after ?? null]);
   const arrivals = new Set(added.filter((finding) => changed(finding, true)));
-  const above = unmatched(removed.filter((finding) => changed(finding, false)), [...arrivals], moved("before"));
-  const unmoved = new Set(unmatched(above.removed, above.added, moved("after")).added);
+  const departures = removed.filter((finding) => changed(finding, false));
+  const unmoved = new Set(unmatched(departures, [...arrivals], moved).added);
   return added.filter((finding) => !arrivals.has(finding) || unmoved.has(finding));
 }
 

@@ -86,24 +86,25 @@ test("a finding that moves to another file with its surrounding code is not new;
   // The same line elsewhere gains the error on a line this change did not add: not a move.
   const unmoved = { lint: [], types: { findings: [{ ...movedType, file: "functions/other.js", line: 5 }] } };
   assert.deepEqual(compare(base, unmoved, changes).types, unmoved.types.findings);
-  // An identical line edited into another file, among different code, did not move;
-  // one that kept either neighbor did.
-  const elsewhere = { ...movedType, before: "const x = other();", after: "save(x);" };
-  assert.deepEqual(compare(base, { lint: [], types: { findings: [elsewhere] } }, changes).types, [elsewhere]);
-  const lastLine = { lint: [], types: { findings: [{ ...movedType, after: null }] } };
-  assert.deepEqual(compare(base, lastLine, changes).types, []);
+  // An identical line edited into other code did not move, even when one neighbor is
+  // a common line such as a closing brace; a line at the edge of the moved code reads as new.
+  for (const neighbors of [{ before: "const x = other();", after: "save(x);" }, { before: "g();", after: "return x;" },
+    { after: null }]) {
+    const elsewhere = { ...movedType, ...neighbors };
+    assert.deepEqual(compare(base, { lint: [], types: { findings: [elsewhere] } }, changes).types, [elsewhere]);
+  }
 });
 
 test("a finding that stays keeps its own baseline entry when a like finding moves away", () => {
   const like = { file: "admin/src/a.ts", rule: "no-undef", severity: 2, message: "'missing' is not defined." };
-  const first = { ...like, line: 1, source: "a(missing);", before: "import { a } from \"./a\";", after: "b(missing);" };
-  const second = { ...like, line: 2, source: "b(missing);", before: "a(missing);", after: null };
+  const first = { ...like, line: 2, source: "a(missing);", before: "import { a } from \"./a\";", after: "export {};" };
+  const second = { ...like, line: 4, source: "b(missing);", before: "export {};", after: null };
   const changes = new Map([
-    ["admin/src/a.ts", { from: like.file, hunks: [{ oldStart: 1, oldCount: 1, newStart: 0, newCount: 0 }] }],
-    ["admin/src/moved.ts", { from: null, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 1 }] }],
+    ["admin/src/a.ts", { from: like.file, hunks: [{ oldStart: 2, oldCount: 1, newStart: 1, newCount: 0 }] }],
+    ["admin/src/moved.ts", { from: null, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 3 }] }],
   ]);
   const head = {
-    lint: [{ ...second, line: 1, before: "import { a } from \"./a\";" }, { ...first, file: "admin/src/moved.ts", after: null }],
+    lint: [{ ...second, line: 3 }, { ...first, file: "admin/src/moved.ts" }],
     types: { findings: [] },
   };
   assert.deepEqual(compare({ lint: [first, second], types: { findings: [] } }, head, changes), { lint: [], types: [] });
