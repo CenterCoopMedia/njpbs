@@ -26,9 +26,9 @@ type Command =
 
 type Activity = "checking" | "saving" | "canceling";
 type BatchView = { scope: string; batch?: MetadataBatch | null; activity?: Activity; error?: string; pausing?: boolean };
-// Scopes whose last advance lost its response to an unmount; the server may have committed it
-// after the client refreshed, so the next inspect refreshes again once the outcome is settled.
-const unsettledAdvances = new Set<string>();
+// The advance each scope lost its response to. The server may commit it after the client refreshed,
+// so an inspect that shows the item settled refreshes again and only then forgets it.
+const unsettledAdvances = new Map<string, { operationKey: number; assetId: string }>();
 
 type Session = { scope: string; controller: AbortController; busy?: boolean; stop?: () => void; refreshNeeded?: boolean };
 
@@ -70,6 +70,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
     };
     update({ activity, error: undefined, pausing: false });
     let advanced = false;
+    let inFlight: { operationKey: number; assetId: string } | undefined;
     try {
       const token = await getToken.current();
       const send = async (request: BatchRequest) => {
@@ -83,8 +84,14 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
       };
       if (paused) return;
       if (command.action === "inspect" || command.action === "cancel") {
-        await send(command);
-        if (unsettledAdvances.delete(scope)) onAdvanced.current?.();
+        const batch = await send(command);
+        const unsettled = unsettledAdvances.get(scope);
+        const stillPending = batch?.operationKey === unsettled?.operationKey
+          && batch?.items.some(item => item.assetId === unsettled?.assetId && item.status === "pending");
+        if (unsettled && !stillPending) {
+          unsettledAdvances.delete(scope);
+          onAdvanced.current?.();
+        }
         return;
       }
 
@@ -115,9 +122,14 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
         advanced = true;
         owner.refreshNeeded = true;
         try {
+          inFlight = { operationKey, assetId };
           batch = await send({ action: "advance", operationKey, assetId });
+          inFlight = undefined;
+          // A completed advance settles any earlier lost one; this run refreshes when it ends.
+          unsettledAdvances.delete(scope);
         } catch (error) {
           if (!(error instanceof HttpError && error.status === 409)) throw error;
+          inFlight = undefined;
           batch = await send({ action: "inspect" });
           const stillPending = batch?.operationKey === operationKey
             && batch.items.some(item => item.assetId === assetId && item.status === "pending");
@@ -138,7 +150,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
       update({ error: message });
     } finally {
       if (advanced) onAdvanced.current?.();
-      if (advanced && signal.aborted) unsettledAdvances.add(scope);
+      if (inFlight) unsettledAdvances.set(scope, inFlight);
       signal.removeEventListener("abort", stop);
       owner.busy = false;
       owner.stop = undefined;

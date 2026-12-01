@@ -314,12 +314,18 @@ describe("image batch review adapter", () => {
     expect(recovery!.batch).toMatchObject({ status: "completed", items: [{ assetId: first.id, status: "saved" }] });
   });
 
-  it("refreshes again on the next inspect after an unmount cuts off an advance", async () => {
+  it("refreshes again once an inspect shows an advance cut off by unmount has settled", async () => {
+    // The server's commit and the client's response are separate: the unmount drops the response
+    // first and the advance commits afterward.
     const respond = sendBatch.getMockImplementation()!;
-    let finishAdvance!: () => void;
+    let dropResponse!: () => void;
+    let commit!: () => void;
     sendBatch.mockImplementation(async request => {
-      if (request.action === "advance") await new Promise<void>(resolve => { finishAdvance = resolve; });
-      return respond(request);
+      if (request.action !== "advance") return respond(request);
+      return new Promise((_resolve, reject) => {
+        dropResponse = () => reject(new DOMException("The operation was aborted.", "AbortError"));
+        commit = () => { void respond(request); };
+      });
     });
     const onAdvanced = vi.fn();
     function Probe({ onStart }: { onStart?: (recovery: ReturnType<typeof useMetadataBatch>) => void }) {
@@ -334,12 +340,20 @@ describe("image batch review adapter", () => {
     await settle();
     await settle();
     view.unmount();
-    await act(async () => { finishAdvance(); });
+    await act(async () => { dropResponse(); });
     expect(onAdvanced).toHaveBeenCalledTimes(1);
-    render(<Probe />);
+    // The remount inspect answers before the cut-off advance commits, so nothing settles yet.
+    render(<Probe onStart={value => { recovery = value; }} />);
     await settle();
     await settle();
-    expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance", "inspect"]);
+    expect(recovery!.batch?.items[0].status).toBe("pending");
+    expect(onAdvanced).toHaveBeenCalledTimes(1);
+    commit();
+    await act(async () => { await recovery!.run({ action: "inspect" }); });
+    expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance", "inspect", "inspect"]);
+    expect(recovery!.batch?.items[0].status).toBe("saved");
+    expect(onAdvanced).toHaveBeenCalledTimes(2);
+    await act(async () => { await recovery!.run({ action: "inspect" }); });
     expect(onAdvanced).toHaveBeenCalledTimes(2);
   });
 
