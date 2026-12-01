@@ -66,9 +66,10 @@ export interface AuthorPhotoFieldProps {
   mediaCategories?: readonly MediaCategoryDefinition[];
   disabled?: boolean;
   /**
-   * True while a save or lifecycle response will replace the profile form. An
-   * upload that finishes then is held and added after the response, because
-   * the response would otherwise replace it.
+   * True while a save or lifecycle response will replace the profile form, or
+   * a save conflict is open. An upload that finishes then is held and added
+   * afterward, because the response would otherwise replace it and a conflict
+   * must be settled before anything else is saved.
    */
   locked?: boolean;
   idPrefix: string;
@@ -428,7 +429,7 @@ export function AuthorPhotoField({
 
           {heldPhoto ? (
             <p className="field-hint" role="status">
-              The photo is uploaded and will be added when the save finishes.
+              The photo is uploaded and will be added when the save finishes. Keep this profile open until then.
             </p>
           ) : null}
 

@@ -532,6 +532,31 @@ describe("author profile route", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("holds a photo that finishes during a save conflict instead of saving over it", async () => {
+    await renderLoaded();
+    let finishUpload: (value: unknown) => void = () => undefined;
+    mocks.uploadAuthorPhoto.mockImplementationOnce(() => new Promise((resolve) => { finishUpload = resolve; }));
+    mocks.cmsUpdateAuthorProfile.mockRejectedValueOnce(
+      new HttpError(409, "Profile was changed by someone else"),
+    );
+    await chooseAndConfirmPhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(screen.getByLabelText("Job title"), { target: { value: "Senior director" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await screen.findByText("Someone else changed this profile");
+
+    finishUpload({
+      success: true,
+      asset: uploadedAsset("asset-uploaded", "https://media.njpbs.org/cms-media/staff-profile/asset-uploaded/new.png"),
+    });
+    expect(await screen.findByText(/will be added when the save finishes/)).toBeInTheDocument();
+    // The conflict stays, and the photo does not save over the other person's version.
+    expect(screen.getByText("Someone else changed this profile")).toBeInTheDocument();
+    expect(mocks.cmsUpdateAuthorProfile).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps new publication paused without assuming existing public pages were removed", async () => {
     await renderLoaded();
 
