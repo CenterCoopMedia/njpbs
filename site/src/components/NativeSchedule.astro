@@ -660,6 +660,7 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-toolbar__top {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
@@ -772,7 +773,8 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
 
   .schedule-quick-actions {
     display: flex;
-    flex: none;
+    flex: 0 1 auto;
+    flex-wrap: wrap;
     align-items: start;
     gap: 0.45rem;
   }
@@ -1373,13 +1375,29 @@ const download = Astro.locals.cmsRender && !sealedSchedule ? null : scheduleExpo
     white-space: nowrap;
   }
 
-  /* Too narrow for text: the name stays in the accessible name and tooltip. */
+  /* Too narrow for text: keep a 24px target above its neighbors and a visible
+     marker; the name is in the accessible name, tooltip and details dialog. */
+  .schedule-grid__slot:has(.schedule-grid__program--short) {
+    z-index: 1;
+    min-width: var(--target-min);
+  }
+
   .schedule-grid__program--short {
+    align-items: center;
+    justify-content: center;
     padding: 0;
   }
 
   .schedule-grid__program--short > * {
     display: none !important;
+  }
+
+  .schedule-grid__program--short::before {
+    content: "";
+    width: 0.4rem;
+    height: 0.4rem;
+    border-radius: 50%;
+    background: currentColor;
   }
 
   .schedule-grid__primetime {
