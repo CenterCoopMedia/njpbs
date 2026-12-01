@@ -59,11 +59,12 @@ test("an existing type error on an edited line matches by rule and flagged text,
   assert.deepEqual(report({ ...existing, column: 23, message: message("boolean") }), { lint: [], types: [] });
 });
 
-test("a finding that moves to another file unchanged is not new; a copy of it is", () => {
+test("a finding that moves to another file with its surrounding code is not new; a copy of it is", () => {
   const lint = { file: "cms-api/src/index.ts", line: 900, rule: "no-unused-vars", severity: 2,
-    message: "'exhaustive' is assigned a value but never used.", source: "const exhaustive: never = block;" };
+    message: "'exhaustive' is assigned a value but never used.", source: "const exhaustive: never = block;",
+    before: "default: {", after: "throw new Error(\"unknown block\");" };
   const type = { file: "functions/save.js", line: 40, column: 7, rule: "TS2345", message: "old signature", text: "x",
-    source: "f(x);" };
+    source: "f(x);", before: "const x = read();", after: "return x;" };
   const base = { lint: [lint], types: { findings: [type] } };
   const changes = new Map([
     ["cms-api/src/index.ts", { from: lint.file, hunks: [{ oldStart: 850, oldCount: 100, newStart: 850, newCount: 0 }] }],
@@ -85,17 +86,26 @@ test("a finding that moves to another file unchanged is not new; a copy of it is
   // The same line elsewhere gains the error on a line this change did not add: not a move.
   const unmoved = { lint: [], types: { findings: [{ ...movedType, file: "functions/other.js", line: 5 }] } };
   assert.deepEqual(compare(base, unmoved, changes).types, unmoved.types.findings);
+  // An identical line edited into another file, among different code, did not move;
+  // one that kept either neighbor did.
+  const elsewhere = { ...movedType, before: "const x = other();", after: "save(x);" };
+  assert.deepEqual(compare(base, { lint: [], types: { findings: [elsewhere] } }, changes).types, [elsewhere]);
+  const lastLine = { lint: [], types: { findings: [{ ...movedType, after: null }] } };
+  assert.deepEqual(compare(base, lastLine, changes).types, []);
 });
 
 test("a finding that stays keeps its own baseline entry when a like finding moves away", () => {
   const like = { file: "admin/src/a.ts", rule: "no-undef", severity: 2, message: "'missing' is not defined." };
-  const first = { ...like, line: 1, source: "a(missing);" };
-  const second = { ...like, line: 2, source: "b(missing);" };
+  const first = { ...like, line: 1, source: "a(missing);", before: "import { a } from \"./a\";", after: "b(missing);" };
+  const second = { ...like, line: 2, source: "b(missing);", before: "a(missing);", after: null };
   const changes = new Map([
     ["admin/src/a.ts", { from: like.file, hunks: [{ oldStart: 1, oldCount: 1, newStart: 0, newCount: 0 }] }],
     ["admin/src/moved.ts", { from: null, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 1 }] }],
   ]);
-  const head = { lint: [{ ...second, line: 1 }, { ...first, file: "admin/src/moved.ts" }], types: { findings: [] } };
+  const head = {
+    lint: [{ ...second, line: 1, before: "import { a } from \"./a\";" }, { ...first, file: "admin/src/moved.ts", after: null }],
+    types: { findings: [] },
+  };
   assert.deepEqual(compare({ lint: [first, second], types: { findings: [] } }, head, changes), { lint: [], types: [] });
 });
 
@@ -116,7 +126,7 @@ test("the report exits nonzero for a new lint or type error and saves the findin
 
   mkdirSync(join(candidate, "functions"), { recursive: true });
   git("init", "-q");
-  write("existing.cjs", "module.exports = existingUndefinedName;\n");
+  write("existing.cjs", "exports.kept = 1;\nmodule.exports = existingUndefinedName;\n");
   const pair = (call) => `/**\n * @param {number} a\n * @param {number} b\n */\nconst f = (a, b) => a + b;\nconst x = "s";\nmodule.exports = ${call};\n`;
   write("functions/pair.js", pair("[f(1, x), f(1, 1)]"));
   commit();
@@ -133,7 +143,7 @@ test("the report exits nonzero for a new lint or type error and saves the findin
 
   // Splitting files moves their existing lint and type errors into new files; one source is deleted.
   rmSync(join(candidate, "existing.cjs"));
-  write("split.cjs", "exports.a = 1;\nexports.b = 2;\nexports.c = 3;\nexports.d = 4;\nmodule.exports = existingUndefinedName;\n");
+  write("split.cjs", "exports.a = 1;\nexports.b = 2;\nexports.c = 3;\nexports.kept = 1;\nmodule.exports = existingUndefinedName;\n");
   write("functions/pair.js", pair("[f, x]"));
   write("functions/split.js", pair("[f(1, x), f(1, 1)]").replace("const f", "// split\nconst f"));
   commit();

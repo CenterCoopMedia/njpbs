@@ -27,9 +27,16 @@ function sourceSizes(cwd) {
   return sizes;
 }
 
-// The whole source lines a finding flags, trimmed: a moved line keeps them.
-function flaggedLines(lines, line, endLine = line) {
-  return line ? lines.slice(line - 1, endLine).map((text) => text.trim()).join("\n") : null;
+// The whole source lines a finding flags, trimmed, and the nearest nonblank line
+// above and below them: code that moves keeps its lines and their neighbors.
+function sourceLines(lines, line, endLine = line) {
+  if (!line) return { source: null, before: null, after: null };
+  const trimmed = lines.map((text) => text.trim());
+  return {
+    source: trimmed.slice(line - 1, endLine).join("\n"),
+    before: trimmed.slice(0, line - 1).findLast(Boolean) ?? null,
+    after: trimmed.slice(endLine).find(Boolean) ?? null,
+  };
 }
 
 function checkFunctions(ts, cwd, sizes) {
@@ -60,7 +67,7 @@ function checkFunctions(ts, cwd, sizes) {
     findings.push({
       file, line: line === undefined ? null : line + 1, column: line === undefined ? null : character + 1,
       rule: "TS" + diagnostic.code, message, text: source?.text.slice(start, start + length) ?? null,
-      source: line === undefined ? null : flaggedLines(source.text.split(/\r?\n/), line + 1, endLine + 1),
+      ...sourceLines(source?.text.split(/\r?\n/) ?? [], line === undefined ? null : line + 1, endLine + 1),
     });
   }
   return { files: files.length, findings };
@@ -75,7 +82,7 @@ async function capture(cwd, ESLint, ts) {
     const lines = messages.length ? readFileSync(filePath, "utf8").split(/\r?\n/) : [];
     return messages.map(({ ruleId, severity, line, endLine, message }) => ({
       file: relative(cwd, filePath), line, rule: ruleId ?? "parse", severity, message,
-      source: flaggedLines(lines, line, endLine),
+      ...sourceLines(lines, line, endLine ?? line),
     }));
   });
 
@@ -146,19 +153,19 @@ function unmatched(baseline, current, key) {
 
 // A finding matches its baseline by position in its own file first. A baseline finding
 // on a line this change removed, and a finding on a line it added with the same rule,
-// message and source lines, are one finding that moved, as when a file is split.
-// Known limit (accepted Dec. 1, 2026, PR #890): a change that removes a flagged line
-// in one file and adds the identical line with the same error elsewhere reads as a
-// move, so that new error is not reported. The report is a review signal, not a gate.
+// message, source lines and the same neighbor above or below, are one finding that
+// moved with its surrounding code, as when a file is split. A lone line that moves
+// is reported as new.
 function addedDiagnostics(baseline, current, key, changed) {
   // A finding whose source lines also match keeps its own baseline entry, so a
   // like finding that moved away leaves its entry for the move match.
   const exact = unmatched(baseline, current, (finding, head) => JSON.stringify([key(finding, head), finding.source ?? null]));
   const { removed, added } = unmatched(exact.removed, exact.added, key);
-  const content = ({ rule, message, source }) => JSON.stringify([rule, message, source ?? null]);
+  const moved = (neighbor) => (finding) => finding[neighbor] === null || finding[neighbor] === undefined ? Symbol()
+    : JSON.stringify([finding.rule, finding.message, finding.source ?? null, finding[neighbor]]);
   const arrivals = new Set(added.filter((finding) => changed(finding, true)));
-  const departures = removed.filter((finding) => changed(finding, false));
-  const unmoved = new Set(unmatched(departures, [...arrivals], content).added);
+  const above = unmatched(removed.filter((finding) => changed(finding, false)), [...arrivals], moved("before"));
+  const unmoved = new Set(unmatched(above.removed, above.added, moved("after")).added);
   return added.filter((finding) => !arrivals.has(finding) || unmoved.has(finding));
 }
 
