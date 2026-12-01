@@ -567,7 +567,7 @@ describe("served MCP output", () => {
       expect(written).toBe("refresh with token=[redacted]\nrefresh_token=[redacted]&grant_type=refresh_token");
       for (const line of ["/api/read?token=[redacted]&view=1", "authorization: [redacted]", "cookie: [redacted]",
         "x-firebase-appcheck: [redacted]", "set-cookie: [redacted]", "content-type: application/json",
-        '"note":"kept"', '\\"refreshToken\\":\\"[redacted]\\"', "[LOG] refreshToken: [redacted]",
+        '"note":"kept"', '\\"stsTokenManager\\":\\"[redacted]\\"', "[LOG] refreshToken: [redacted]",
         "retry with token=[redacted]", "a?password=[redacted]&v=1", '{"k":"uid","v":{"s":"kept-uid"}}',
         '{"pairingCode":"[redacted]","status":"ok"}', "pair?code=[redacted]&x=1", '{"code":"session_expired"}', '{"code":"[redacted]","name":"code","value":"[redacted]"}',
         "&%63ode=[redacted]", '{"name":"grant_type","value":"refresh_token"}']) {
