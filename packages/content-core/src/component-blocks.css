@@ -294,6 +294,7 @@ section.support-appeal--dark .support-appeal__button { border-color: var(--color
 
 /* The provider form is about 47rem wide. This width keeps its left edge on the text column. */
 .newsletter-signup-embed { min-block-size: 12rem; max-inline-size: 47rem; }
+.newsletter-signup-embed [hidden] { display: none; }
 .newsletter-signup-embed :is([data-signup-prompt] p, [data-signup-status]) { margin-block: 0 .75rem; }
 .newsletter-signup-embed [data-signup-status]:empty { margin: 0; }
 .newsletter-signup-embed :is([data-signup-status], [data-signup-target]):focus-visible {

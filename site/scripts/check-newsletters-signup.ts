@@ -7,6 +7,7 @@ import { Window } from "happy-dom";
 import { chromium } from "playwright";
 import { ANALYTICS_CONSENT_DENIED, initAnalyticsConsent, readAnalyticsConsent } from "../src/lib/analytics-consent";
 import { WISEPOPS_CONSENT_SNIPPET } from "../src/lib/analytics-consent-head";
+import { SIGNUP_LOAD_TIMEOUT_MS } from "../src/lib/newsletter-signup-embed";
 
 async function checkSignupInteraction(markup: string) {
   const css = await readFile(new URL("../../packages/content-core/src/component-blocks.css", import.meta.url), "utf8");
@@ -47,8 +48,11 @@ async function checkSignupInteraction(markup: string) {
     await page.clock.install();
     await prepare();
     await button.click();
-    await page.clock.fastForward(5000);
+    const retry = page.getByRole("button", { name: "Try again" });
+    assert.equal(await retry.isVisible(), false, "Try again stays hidden while the form loads");
+    await page.clock.fastForward(SIGNUP_LOAD_TIMEOUT_MS);
     assert.match(await status.textContent() ?? "", /could not load/);
+    assert(await retry.isVisible(), "Try again appears after the load fails");
     assert(await status.evaluate(element => element === document.activeElement));
   } finally {
     await browser.close();
