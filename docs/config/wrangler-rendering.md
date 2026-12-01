@@ -7,7 +7,7 @@ before invoking Wrangler. No provider lookup runs during rendering or on a reque
 | Template | Required deployment environment input | Accepted form |
 | --- | --- | --- |
 | `site/worker/wrangler.toml` | `RATE_LIMIT_KV_NAMESPACE_ID` | Nonzero, 32-character lowercase hexadecimal KV namespace ID |
-| `site/worker/wrangler.toml` | `REPORT_INTAKE_URL` | HTTPS endpoint with path exactly `/api/report`, without credentials, port, query or fragment; no `example.org`, `example.com` or `example.net` host or subdomain |
+| `site/worker/wrangler.toml` | `REPORT_INTAKE_URL` | HTTPS endpoint with path exactly `/api/njpbs/report`, without credentials, port, query or fragment; no `example.org`, `example.com` or `example.net` host or subdomain |
 | `crawl-worker/wrangler.jsonc` | `CRAWL_RATE_LIMIT_NAMESPACE_ID` | Positive integer expressed as a string |
 
 The crawl namespace is a [Workers rate limiting namespace](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/),

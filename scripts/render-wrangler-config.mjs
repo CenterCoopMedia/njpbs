@@ -14,7 +14,7 @@ const intakeUrl = value => {
   try {
     const url = new URL(value);
     return url.protocol === "https:" && url.href === value && !url.username && !url.password &&
-      !url.port && !url.search && !url.hash && url.pathname === "/api/report" &&
+      !url.port && !url.search && !url.hash && url.pathname === "/api/njpbs/report" &&
       !/(^|\.)example\.(?:org|com|net)$/.test(url.hostname);
   } catch { return false; }
 };
