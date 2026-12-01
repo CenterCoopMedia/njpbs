@@ -13,6 +13,9 @@ const VOWEL = /[aeiouy]/u;
 // so this follows the Snowball English stemmer's invariant forms (snowballstem.org).
 const INVARIANT = new Set(["news", "atlas", "cosmos", "bias", "andes", "howe"]);
 const MIN_FORM_LENGTH = 3;
+// Punctuation at either end of a term, as in "dusk, harbor". A term of punctuation alone stays
+// as typed.
+const EDGE_PUNCTUATION = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 
 function lower(text) {
   return text.toLocaleLowerCase("en-US");
@@ -42,7 +45,8 @@ function commonPrefix(forms) {
  * the prefix every form shares, which the indexed read draws its candidate gram from.
  */
 function mediaSearchTerms(q) {
-  return [...new Set(lower(q).split(/\s+/u).filter(Boolean))].map((term) => {
+  const terms = lower(q).split(/\s+/u).filter(Boolean).map((term) => term.replace(EDGE_PUNCTUATION, "") || term);
+  return [...new Set(terms)].map((term) => {
     const forms = termForms(term);
     return { term, forms, root: commonPrefix(forms) };
   });

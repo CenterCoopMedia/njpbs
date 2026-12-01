@@ -538,7 +538,7 @@ describe("source media indexed reads", () => {
     }
   });
 
-  it("ranks a search over the whole source and pages it by position", async () => {
+  it("ranks a search over the whole source and pages it after the last result shown", async () => {
     const calls = [];
     const documents = [
       { id: "described", data: () => storedAsset({ name: "Night shot", tags: [], description: "Harbor lights." }) },
@@ -558,7 +558,7 @@ describe("source media indexed reads", () => {
       sourceContract.parseSourceMediaListRequest({ sourceId: "video-library", q: "Harbor", limit: 2, sort: "name_asc" }), "__name__");
     expect(calls).toEqual([
       ["where", "sourceId", "==", "video-library"], ["where", "lifecycle", "==", "active"],
-      ["orderBy", "updatedAtSort", "desc"], ["orderBy", "__name__", "desc"], ["limit", 5000],
+      ["orderBy", "updatedAtSort", "desc"], ["orderBy", "__name__", "desc"], ["limit", 1000],
     ]);
     expect(first.assets.map(asset => asset.id)).toEqual(["named", "tagged"]);
     expect(first.hasMore).toBe(true);

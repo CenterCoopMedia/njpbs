@@ -127,7 +127,7 @@ describe("source video navigation", () => {
     expect(calls).toContainEqual(["where", field, filter.tag ? "array-contains" : "==", value]);
     expect(calls.filter(([, name]) => name === "nameSort")).toEqual([]);
     expect(calls).toContainEqual(["orderBy", "updatedAtSort", "desc"]);
-    expect(calls).toContainEqual(["limit", 5000]);
+    expect(calls).toContainEqual(["limit", 1000]);
   });
 
   it("accepts an existing cursor only for its original unfiltered order", () => {

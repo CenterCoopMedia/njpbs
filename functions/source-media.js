@@ -37,7 +37,7 @@ const { isApprovedActiveAccount } = require("./lib/active-account");
 const { computeMediaTabCounts } = require("./lib/media-tab-counts");
 const { MEDIA_TAG_SAMPLE_SIZE, savedMediaTagSample } = require("./lib/media-tag-sample");
 const { sourceMediaQuery } = require("./lib/source-media-query");
-const { rankedSourceAssets } = require("./lib/source-media-search");
+const { rankedAfter, rankedSourceAssets } = require("./lib/source-media-search");
 const { hasMetadataBounds, matchesMediaMetadata } = require("./lib/media-browse-metadata");
 
 const { createOriginalStorage, refreshListedOriginals } = require("./lib/source-originals");
@@ -199,16 +199,19 @@ function matchesAssetMetadata(request, asset) {
 }
 
 // A search ranks every matching video before paging (source-media-search.js). The cursor keeps
-// the position of the next result, so a later page ranks again and continues from there.
+// the score and id of the last result shown, so the next page resumes after that position.
 async function readRankedSourceMediaPage(firestore, source, request, documentIdField) {
-  const ranked = await rankedSourceAssets(firestore, source, request, documentIdField,
-    (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset));
-  const offset = request.cursor?.sort ?? 0;
-  const end = offset + request.limit;
-  const assets = ranked.slice(offset, end).map(({ asset }) => asset);
-  const hasMore = ranked.length > end;
+  const ranked = rankedAfter(
+    await rankedSourceAssets(firestore, source, request, documentIdField,
+      (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset)),
+    request.cursor && { score: request.cursor.sort, id: request.cursor.id },
+  );
+  const page = ranked.slice(0, request.limit);
+  const assets = page.map(({ asset }) => asset);
+  const hasMore = ranked.length > request.limit;
+  const last = page.at(-1);
   const nextCursor = hasMore
-    ? encodeCursor({ ...request, sourceId: source.id, order: "relevance", id: assets.at(-1).id, sort: end })
+    ? encodeCursor({ ...request, sourceId: source.id, order: "relevance", id: last.asset.id, sort: last.score })
     : null;
   return { records: assets.map(sourceMediaAssetSummary), assets, hasMore, nextCursor };
 }
