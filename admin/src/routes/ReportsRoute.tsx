@@ -375,13 +375,15 @@ function FailedReportEmails({ emails, version, onResend }: {
         <ul className="report-failed-emails">
           {emails.map((email) => {
             const kind = EMAIL_EVENT_LABELS[email.eventType ?? ""] ?? "Report email";
-            const label = email.eventStatus ? `${kind} (${STATUS_LABELS[email.eventStatus]})` : kind;
+            const status = email.eventStatus ? ` (${STATUS_LABELS[email.eventStatus]})` : "";
+            // The event time tells apart two updates with the same status.
+            const label = `${kind}${status}${email.createdAt ? `, ${dateLabel(email.createdAt)}` : ""}`;
             const state = email.state === "unknown"
               ? "Delivery uncertain. It may have arrived, so sending again can send a second copy."
               : "Not delivered.";
             return (
               <li key={email.id}>
-                <span>{label}: {state}{email.lastError ? ` (${email.lastError})` : ""}{email.updatedAt ? ` · ${dateLabel(email.updatedAt)}` : ""}</span>
+                <span>{label}: {state}{email.lastError ? ` (${email.lastError})` : ""}</span>
                 <AsyncActionButton
                   aria-label={`Send again: ${label}`}
                   disabled={pending !== null && pending !== email.id}

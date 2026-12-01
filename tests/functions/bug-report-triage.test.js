@@ -980,6 +980,7 @@ describe("atomic administrator triage", () => {
       eventStatus: null,
       state: "terminal_failed",
       lastError: "terminal (400)",
+      createdAt: failedAt.toISOString(),
       updatedAt: failedAt.toISOString(),
     }]);
 

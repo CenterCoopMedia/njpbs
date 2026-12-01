@@ -680,9 +680,10 @@ async function failedReporterEmails(firestore, reportId) {
       eventStatus: entry.eventStatus ?? null,
       state: entry.state,
       lastError: entry.lastError ?? null,
+      createdAt: timestampIso(entry.createdAt),
       updatedAt: timestampIso(entry.updatedAt),
     }))
-    .sort((left, right) => String(left.updatedAt).localeCompare(String(right.updatedAt)));
+    .sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
 }
 
 function createCmsGetBugReportHandler(deps = {}) {

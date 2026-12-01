@@ -165,21 +165,24 @@ describe("ReportsRoute", () => {
   });
 
   it("lists a failed reporter email and sends it again for an administrator", async () => {
-    const failedEmail = { id: `${ID}--email--received`, eventType: "report_received", eventStatus: null, state: "terminal_failed" as const, lastError: "terminal (400)", updatedAt: "2026-11-21T12:00:00.000Z" };
+    const failedEmail = { id: `${ID}--email--received`, eventType: "report_received", eventStatus: null, state: "terminal_failed" as const, lastError: "terminal (400)", createdAt: "2026-11-20T12:00:00.000Z", updatedAt: "2026-11-21T12:00:00.000Z" };
     const statusEmail = { ...failedEmail, id: `${ID}--email--4`, eventType: "report_status_changed", eventStatus: "resolved" as const };
-    mocks.cmsGetBugReport.mockResolvedValue({ report, canAdminister: true, failedEmails: [failedEmail, statusEmail] });
+    const laterStatusEmail = { ...statusEmail, id: `${ID}--email--6`, createdAt: "2026-11-22T15:30:00.000Z" };
+    mocks.cmsGetBugReport.mockResolvedValue({ report, canAdminister: true, failedEmails: [failedEmail, statusEmail, laterStatusEmail] });
     mocks.cmsResendBugReportEmail.mockImplementationOnce(async () => {
       mocks.cmsGetBugReport.mockResolvedValue({ report: { ...report, version: report.version + 1 }, canAdminister: true, failedEmails: [] });
       return { report };
     });
     renderRoute("admin", `/reports/${ID}`);
     await screen.findByRole("heading", { name: "Reporter emails to check" });
-    expect(screen.getByText(/Report received confirmation: Not delivered/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Send again: Status update (Resolved)" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Send again: Report received confirmation" }));
-    const queued = await screen.findByText("Report received confirmation queued to send again.");
+    expect(screen.getByText(/Report received confirmation, .*: Not delivered/)).toBeInTheDocument();
+    // Two failed updates with the same status are told apart by when each change happened.
+    const statusButtons = screen.getAllByRole("button", { name: /^Send again: Status update \(Resolved\), / });
+    expect(new Set(statusButtons.map((button) => button.getAttribute("aria-label"))).size).toBe(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Send again: Report received confirmation, / }));
+    const queued = await screen.findByText(/^Report received confirmation, .* queued to send again\.$/);
     await waitFor(() => expect(screen.queryByRole("button", { name: /Send again/ })).toBeNull());
-    expect(queued).toHaveTextContent("Report received confirmation queued to send again.");
+    expect(queued).toHaveTextContent(/queued to send again/);
     expect(queued).toHaveFocus();
     expect(mocks.cmsResendBugReportEmail.mock.calls).toEqual([[expect.any(String), {
       reportId: ID, baseVersion: report.version, mutationId: expect.any(String), emailId: failedEmail.id,
@@ -187,7 +190,7 @@ describe("ReportsRoute", () => {
   });
 
   it("shows failed reporter emails only to administrators", async () => {
-    mocks.cmsGetBugReport.mockResolvedValue({ report, canAdminister: false, failedEmails: [{ id: `${ID}--email--received`, eventType: "report_received", eventStatus: null, state: "terminal_failed", lastError: null, updatedAt: null }] });
+    mocks.cmsGetBugReport.mockResolvedValue({ report, canAdminister: false, failedEmails: [{ id: `${ID}--email--received`, eventType: "report_received", eventStatus: null, state: "terminal_failed", lastError: null, createdAt: null, updatedAt: null }] });
     renderRoute("editor", `/reports/${ID}`);
     await screen.findByRole("heading", { name: report.tryingToDo });
     expect(screen.queryByRole("button", { name: /Send again/ })).toBeNull();

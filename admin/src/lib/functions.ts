@@ -666,6 +666,9 @@ export interface BugReportFailedEmail {
   eventStatus: BugReportStatus | null;
   state: "retryable_failed" | "unknown" | "terminal_failed";
   lastError: string | null;
+  /** When the event the email announces happened. */
+  createdAt: string | null;
+  /** When delivery last changed. */
   updatedAt: string | null;
 }
 
