@@ -4542,8 +4542,9 @@ describe("MediaRoute images grid", () => {
     expect(mocks.batch).toHaveBeenCalledWith({ action: "start", operationKey: 1, entries: [{ assetId: asset.id, expectedVersion: asset.version, changes: { tags: [] } }] });
     expect(mocks.batch).toHaveBeenLastCalledWith({ action: "advance", operationKey: 1, assetId: asset.id });
     expect(mocks.update).not.toHaveBeenCalled();
-    // The saved item reaches meaning search before the results close.
+    // The saved item reaches meaning search before the results close, and the mounted search restarts.
     expect(mocks.clearMeaning).toHaveBeenCalledTimes(1);
+    expect(mocks.meaningProps.at(-1)!.refreshRevision).toBe(1);
     expect(mocks.list).toHaveBeenCalledTimes(before);
 
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));

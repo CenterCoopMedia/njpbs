@@ -335,10 +335,12 @@ export function MediaLibrarySurface({
   const [bulkInspectorDirty, setBulkInspectorDirty] = useState(false);
   const [bulkReviewDirty, setBulkReviewDirty] = useState(false);
   const canBatchEdit = can(principal, "media.manage");
-  // Saved items change list rows and the meaning search corpus, even if the route closes mid-batch.
+  // Saved items change list rows and the meaning search corpus, even if the route closes
+  // mid-batch; a mounted meaning search restarts on its next revision.
+  const [meaningRevision, setMeaningRevision] = useState(0);
   const mediaBatch = useMetadataBatch(userId, canBatchEdit, getIdToken, {
     endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item",
-    onAdvanced: () => { invalidateMediaLists(); clearMediaMeaningSession(); },
+    onAdvanced: () => { invalidateMediaLists(); clearMediaMeaningSession(); setMeaningRevision(revision => revision + 1); },
   });
   const [batchOpen, setBatchOpen] = useState(false);
   const submittedBatch = useRef<{ operationKey: number; tags: Map<string, string[]> }>();
@@ -1472,7 +1474,7 @@ export function MediaLibrarySurface({
           <div className="media-results">
           {/* Related results sits at the top of the results, closed, and stays mounted across
               loads, so its scan and cache are never restarted. */}
-          {!audioLibrary ? <MediaMeaningResults identity={mediaIdentity} refreshRevision={attempt} query={location.query} loadMedia={loadMedia} loadCorpus={loadCorpus} disabled={inspectorDirty || metadataSaving || showUpload || bulkSession !== null} onSelect={asset => {
+          {!audioLibrary ? <MediaMeaningResults identity={mediaIdentity} refreshRevision={attempt + meaningRevision} query={location.query} loadMedia={loadMedia} loadCorpus={loadCorpus} disabled={inspectorDirty || metadataSaving || showUpload || bulkSession !== null} onSelect={asset => {
             if (inspectorDirty || metadataSaving || showUpload || bulkSession) return;
             setRelatedSelection({ context: selectionContext, asset });
             selectAsset(asset.id);
