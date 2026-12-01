@@ -413,7 +413,8 @@ function screenshotCount(report: BugReportRecord) {
 function ReportDetail({ report, error, screenshots, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onClose, failedEmails = [], onResendEmail }: {
   report: BugReportRecord | SharedBugReport;
   error: string | null;
-  screenshots: string[] | null;
+  /** One entry per screenshot; null marks one that could not be loaded. */
+  screenshots: (string | null)[] | null;
   screenshotPending: boolean;
   onLoadScreenshot: () => void;
   onNudge?: (reportId: string) => Promise<void>;
@@ -470,7 +471,9 @@ function ReportDetail({ report, error, screenshots, screenshotPending, onLoadScr
       {report.evidence.screenshot ? (
         <section aria-labelledby="report-screenshot-title" className="report-screenshot">
           <h3 id="report-screenshot-title">{screenshotCount(report) === 1 ? "Screenshot" : `Screenshots (${screenshotCount(report)})`}</h3>
-          {screenshots ? screenshots.map((source, index) => (
+          {screenshots ? screenshots.map((source, index) => source === null ? (
+            <p key={index}>Screenshot {index + 1} could not be loaded.</p>
+          ) : (
             <img
               alt={screenshots.length === 1 ? "Screenshot supplied with this problem report" : `Screenshot ${index + 1} of ${screenshots.length} supplied with this problem report`}
               height={screenshotSummaries(report)[index]?.height}
@@ -569,7 +572,7 @@ function ConnectedReports() {
   const detailPendingRef = useRef(false);
   const lastReadAttemptRef = useRef(0);
   const viewedReportIdRef = useRef<string | null>(null);
-  const [screenshots, setScreenshots] = useState<string[] | null>(null);
+  const [screenshots, setScreenshots] = useState<(string | null)[] | null>(null);
   const [screenshotPending, setScreenshotPending] = useState(false);
   const selectedReportIdRef = useRef(selectedReportId);
   const selectedIssueNumberRef = useRef(selectedIssueNumber);
@@ -762,9 +765,18 @@ function ConnectedReports() {
     try {
       const token = await getIdToken();
       const numbers = screenshotSummaries(report).map((_, index) => index + 1);
-      const responses = await Promise.all(numbers.map((number) => cmsGetBugReportEvidence(token, requestedId, number)));
+      // Each screenshot expires on its own, so show every one that loads.
+      const results = await Promise.allSettled(numbers.map((number) => cmsGetBugReportEvidence(token, requestedId, number)));
       if (requestNumber !== screenshotRequestRef.current || selectedReportIdRef.current !== requestedId) return;
-      setScreenshots(responses.map((response) => `data:${response.mimeType};base64,${response.base64}`));
+      const failures = results.flatMap((result) => result.status === "rejected" ? [result.reason] : []);
+      if (failures.length === results.length) throw failures[0];
+      if (failures.some((failure) => failure instanceof HttpError && [401, 403].includes(failure.status))) {
+        clearPrivateView();
+        return;
+      }
+      setScreenshots(results.map((result) => result.status === "fulfilled"
+        ? `data:${result.value.mimeType};base64,${result.value.base64}`
+        : null));
     } catch (loadError) {
       if (requestNumber !== screenshotRequestRef.current || selectedReportIdRef.current !== requestedId) return;
       if (loadError instanceof HttpError && [401, 403].includes(loadError.status)) clearPrivateView();

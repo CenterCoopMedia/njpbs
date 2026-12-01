@@ -4,6 +4,7 @@ import adminPkg from "../helpers/firebase-admin.js";
 import sharp from "sharp";
 import bugReport from "../../functions/bug-report.js";
 import contract from "../../functions/lib/bug-report-contract.js";
+import { ENDPOINTS } from "../../cms-api/src/config.ts";
 
 const admin = adminPkg;
 const PROJECT = process.env.GCLOUD_PROJECT || "demo-njpbs";
@@ -20,6 +21,7 @@ const PNG = Buffer.from(
 
 const {
   BugReportRateLimitError,
+  MAX_SCREENSHOT_UPLOAD_BYTES,
   cmsSubmitBugReport,
   createCmsSubmitBugReportHandler,
   deterministicReportId,
@@ -29,7 +31,7 @@ const {
   persistBugReport,
   reporterRole,
 } = bugReport;
-const { composeBugReport } = contract;
+const { MAX_SCREENSHOTS, composeBugReport } = contract;
 
 let db;
 
@@ -132,6 +134,10 @@ describe("bug report request boundary", () => {
       concurrency: 1,
       maxInstances: 5,
     });
+  });
+
+  it("lets the CMS API gateway forward a report with every allowed screenshot", () => {
+    expect(ENDPOINTS.cmsSubmitBugReport.maxBytes).toBeGreaterThan(MAX_SCREENSHOTS * MAX_SCREENSHOT_UPLOAD_BYTES);
   });
 
   it("parses the closed multipart shape with up to three optional screenshots", async () => {
