@@ -9,3 +9,40 @@ updates:
     groups:
       actions-all:
         patterns: ["*"]
+  # npm: security updates only, one grouped PR per directory. Version updates
+  # stay off (limit 0) so routine bumps do not spend CI minutes.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /admin
+      - /agents/vmix
+      - /crawl-worker
+      - /functions
+      - /infrastructure/billing-kill-switch
+      - /infrastructure/boardwalk-s3/claim-probe
+      - /premiere-boardwalk-panel
+      - /preview-renderer
+      - /publisher
+      - /site
+      - /tests/public-post-runtime
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  # Container base images are pinned by digest; this keeps the digests current
+  # so patched OS packages reach the images (#830). One grouped PR a week; a tag
+  # change (Node or Python version) in it needs the matching toolchain change.
+  - package-ecosystem: docker
+    directories:
+      - /infrastructure/boardwalk-original-clips
+      - /infrastructure/boardwalk-transcript-audio
+      - /preview-renderer
+      - /publisher
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
