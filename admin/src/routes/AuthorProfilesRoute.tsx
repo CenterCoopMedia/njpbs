@@ -56,6 +56,17 @@ import { useShell } from "./ShellContext";
 
 type LoadState = "loading" | "ready" | "error";
 
+type ProfileRequest =
+  | "create" | "save" | "withdraw" | "publish" | "link" | "archive" | "restore" | "delete" | "load-more";
+
+// A failed request, named for the profile it belongs to. It shows beside the roster
+// or in the open editor until the admin dismisses it or starts another request.
+interface RequestFailure {
+  where: "roster" | "editor";
+  subject: string;
+  message: string;
+}
+
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
@@ -83,7 +94,6 @@ function AuthorProfilesSurface() {
   const [profiles, setProfiles] = useState<AdminAuthorProfile[]>([]);
   const [linkableUsers, setLinkableUsers] = useState<LinkableAuthorUser[]>([]);
   const [createName, setCreateName] = useState("");
-  const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AdminAuthorProfile | null>(null);
   const [values, setValues] = useState<AuthorProfileFormValues>(
@@ -96,17 +106,15 @@ function AuthorProfilesSurface() {
     Partial<Record<AuthorProfileFieldName, string>>
   >({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  // One request at a time for the whole roster (#917). Every action waits while one
+  // runs, so a reply always lands in the editor that sent it.
+  const [request, setRequest] = useState<ProfileRequest | null>(null);
+  const [failure, setFailure] = useState<RequestFailure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
   const [confirmingLink, setConfirmingLink] = useState(false);
-  const [withdrawing, setWithdrawing] = useState(false);
   const [linkedUid, setLinkedUid] = useState("");
-  const [lifecycleAction, setLifecycleAction] = useState<
-    "publish" | "link" | "archive" | "restore" | "delete" | null
-  >(null);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const authorPagePosts = useAuthorPagePosts(
@@ -117,8 +125,6 @@ function AuthorProfilesSurface() {
   // the roster reachable: without it the screen silently stops at the first page and
   // an author on page two cannot be corrected or taken down at all.
   const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreError, setMoreError] = useState<string | null>(null);
 
   const open = useCallback((profile: AdminAuthorProfile): void => {
     const filled = authorProfileFormFromProfile(profile);
@@ -127,7 +133,7 @@ function AuthorProfilesSurface() {
     setBaseline(filled);
     setFieldErrors({});
     setFormErrors([]);
-    setActionError(null);
+    setFailure(null);
     setNotice(null);
     setConflict(false);
     setConfirmingWithdraw(false);
@@ -149,7 +155,6 @@ function AuthorProfilesSurface() {
   const load = useCallback(async () => {
     setLoadState("loading");
     setLoadError(null);
-    setMoreError(null);
     try {
       const token = await getIdToken();
       const response = linkedAuthorId ? await cmsListAuthorProfiles(token, { authorId: linkedAuthorId })
@@ -171,27 +176,6 @@ function AuthorProfilesSurface() {
     }
   }, [getIdToken, linkedAuthorId, open]);
 
-  // Appends the next page. A failure here leaves the rows already on screen alone and
-  // says so beside the button, rather than emptying the roster.
-  const loadMore = useCallback(async () => {
-    if (!nextCursor) return;
-    setLoadingMore(true);
-    setMoreError(null);
-    try {
-      const token = await getIdToken();
-      const response = await cmsListAuthorProfiles(token, { startAfter: nextCursor, });
-      setProfiles((current) => [...current, ...response.profiles]);
-      setLinkableUsers(response.linkableUsers ?? []);
-      setNextCursor(response.nextCursor);
-    } catch (error) {
-      setMoreError(
-        errorMessage(error, "More staff profiles could not be loaded. Try again.",),
-      );
-    } finally {
-      setLoadingMore(false);
-    }
-  }, [getIdToken, nextCursor]);
-
   useEffect(() => {
     void load();
   }, [load]);
@@ -207,12 +191,56 @@ function AuthorProfilesSurface() {
     setConflict(false);
   }
 
-  // While a save or profile action is in flight, the open profile stays open,
-  // so its reply always lands in its own editor.
-  const profileBusy = saving || withdrawing || lifecycleAction !== null;
-  const heldPhoto = useHeldPhotoGuard(profileBusy);
+  const busy = request !== null;
+  // A Back or Forward pressed during a request waits for it. It goes ahead after a
+  // success and is dropped after a failure or conflict, so it stays on screen.
+  const heldPhoto = useHeldPhotoGuard(busy, failure !== null || conflict);
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
+
+  // Runs one request for the roster. It refuses to start while another runs, clears
+  // the last failure and notice, and records a failure for the admin to dismiss.
+  async function runRequest(
+    kind: ProfileRequest,
+    onFailure: Omit<RequestFailure, "message"> & {
+      fallback: string;
+      isConflict?: (error: unknown) => boolean;
+    },
+    work: () => Promise<void>,
+  ): Promise<void> {
+    if (request) return;
+    setRequest(kind);
+    setFailure(null);
+    setNotice(null);
+    try {
+      await work();
+    } catch (error) {
+      if (onFailure.isConflict?.(error)) setConflict(true);
+      else setFailure({
+        where: onFailure.where,
+        subject: onFailure.subject,
+        message: errorMessage(error, onFailure.fallback),
+      });
+    } finally {
+      setRequest(null);
+    }
+  }
+
+  // Appends the next page. A failure leaves the rows already on screen alone.
+  function loadMore(): Promise<void> {
+    return runRequest("load-more", {
+      where: "roster",
+      subject: "Staff profiles",
+      fallback: "More staff profiles could not be loaded. Try again.",
+    }, async () => {
+      if (!nextCursor) return;
+      const token = await getIdToken();
+      const response = await cmsListAuthorProfiles(token, { startAfter: nextCursor });
+      setProfiles((current) => [...current, ...response.profiles]);
+      setLinkableUsers(response.linkableUsers ?? []);
+      setNextCursor(response.nextCursor);
+    });
+  }
 
   async function createProfile(): Promise<void> {
     const displayName = createName.trim();
@@ -220,9 +248,12 @@ function AuthorProfilesSurface() {
       setCreateError("Enter the staff member's public name.");
       return;
     }
-    setCreating(true);
     setCreateError(null);
-    try {
+    await runRequest("create", {
+      where: "roster",
+      subject: `New profile for ${displayName}`,
+      fallback: "That staff profile could not be created.",
+    }, async () => {
       const token = await getIdToken();
       const response = await cmsCreateAuthorProfile(token, { displayName });
       // The roster is ordered and paged by authorId. A freshly minted random id
@@ -234,23 +265,18 @@ function AuthorProfilesSurface() {
       setNotice(
         "Staff profile created. It is not linked to a CMS account yet.",
       );
-    } catch (error) {
-      setCreateError(
-        errorMessage(error, "That staff profile could not be created."),
-      );
-    } finally {
-      setCreating(false);
-    }
+    });
+  }
+
+  function editorFailure(profile: AdminAuthorProfile, fallback: string, isConflict: (error: unknown) => boolean) {
+    return { where: "editor" as const, subject: `Profile for ${profile.displayName}`, fallback, isConflict };
   }
 
   async function runLifecycleAction(
     action: "publish" | "link" | "archive" | "restore",
   ): Promise<void> {
     if (!selected) return;
-    setLifecycleAction(action);
-    setActionError(null);
-    setNotice(null);
-    try {
+    await runRequest(action, editorFailure(selected, "That profile action could not be completed.", isVersionConflict), async () => {
       const token = await getIdToken();
       const response =
         action === "link"
@@ -294,22 +320,12 @@ function AuthorProfilesSurface() {
           "Profile archived. Its identity, bylines and reserved slugs were preserved.",
         );
       }
-    } catch (error) {
-      if (isVersionConflict(error)) setConflict(true);
-      else
-        setActionError(
-          errorMessage(error, "That profile action could not be completed."),
-        );
-    } finally {
-      setLifecycleAction(null);
-    }
+    });
   }
 
   async function deleteDraft(): Promise<void> {
     if (!selected) return;
-    setLifecycleAction("delete");
-    setActionError(null);
-    try {
+    await runRequest("delete", editorFailure(selected, "That draft could not be deleted.", isVersionConflict), async () => {
       const token = await getIdToken();
       await cmsAdminUpdateAuthorProfile(token, {
         action: "delete",
@@ -321,14 +337,8 @@ function AuthorProfilesSurface() {
       );
       // The draft is gone, so its editor and any pending photo close with it.
       heldPhoto.leaveNow(closeProfile);
-    } catch (error) {
-      if (isVersionConflict(error)) setConflict(true);
-      else
-        setActionError(errorMessage(error, "That draft could not be deleted."));
-    } finally {
-      setLifecycleAction(null);
-      setConfirmingDelete(false);
-    }
+    });
+    setConfirmingDelete(false);
   }
 
   // An admin may upload a photograph on someone else's behalf. It lands in the
@@ -396,40 +406,25 @@ function AuthorProfilesSurface() {
     const validation = validateAuthorProfileForm(values);
     setFieldErrors(validation.fieldErrors);
     setFormErrors(validation.formErrors);
-    if (!validation.ok || !validation.value) return;
+    const value = validation.value;
+    if (!validation.ok || !value) return;
 
-    setSaving(true);
-    setActionError(null);
-    setNotice(null);
-    try {
+    await runRequest("save", editorFailure(selected, "That profile could not be saved. Try again.", isConflictError), async () => {
       const token = await getIdToken();
       const response = await cmsAdminUpdateAuthorProfile(token, {
         action: "edit",
         authorId: selected.authorId,
-        ...validation.value,
+        ...value,
         expectedVersion: selected.version,
       });
       applyUpdated(response.profile);
       setNotice("Profile saved. The change is recorded in the activity log.");
-    } catch (error) {
-      if (isConflictError(error)) {
-        setConflict(true);
-      } else {
-        setActionError(
-          errorMessage(error, "That profile could not be saved. Try again."),
-        );
-      }
-    } finally {
-      setSaving(false);
-    }
+    });
   }
 
   async function withdraw(): Promise<void> {
     if (!selected) return;
-    setWithdrawing(true);
-    setActionError(null);
-    setNotice(null);
-    try {
+    await runRequest("withdraw", editorFailure(selected, "That profile could not be withdrawn. Try again.", isConflictError), async () => {
       const token = await getIdToken();
       const response = await cmsAdminUpdateAuthorProfile(token, {
         action: "withdraw",
@@ -441,20 +436,19 @@ function AuthorProfilesSurface() {
       setNotice(
         "The published profile was withdrawn in the CMS. The author's role and access are unchanged.",
       );
-    } catch (error) {
-      if (isConflictError(error)) {
-        setConflict(true);
-      } else {
-        setActionError(
-          errorMessage(
-            error,
-            "That profile could not be withdrawn. Try again.",
-          ),
-        );
-      }
-    } finally {
-      setWithdrawing(false);
-    }
+    });
+  }
+
+  function failureMessage(where: RequestFailure["where"]) {
+    if (failure?.where !== where) return null;
+    return (
+      <InlineMessage tone="error" title={failure.subject}>
+        {failure.message}{" "}
+        <Button onClick={() => setFailure(null)} variant="ghost">
+          Dismiss
+        </Button>
+      </InlineMessage>
+    );
   }
 
   if (loadState === "loading") {
@@ -482,7 +476,7 @@ function AuthorProfilesSurface() {
         <Button onClick={() => void load()} variant="secondary">
           Try again
         </Button>
-        {linkedAuthorId ? <Button disabled={profileBusy} onClick={() => heldPhoto.guard(closeProfile)}>Browse staff profiles</Button> : null}
+        {linkedAuthorId ? <Button disabled={busy} onClick={() => heldPhoto.guard(closeProfile)}>Browse staff profiles</Button> : null}
       </div>
     );
   }
@@ -522,8 +516,8 @@ function AuthorProfilesSurface() {
           </div>
           <AsyncActionButton
             label="Create staff profile"
-            disabled={profileBusy}
-            pending={creating}
+            disabled={busy}
+            pending={request === "create"}
             pendingAnnouncement="Creating the staff profile."
             pendingLabel="Creating…"
             type="submit"
@@ -533,6 +527,7 @@ function AuthorProfilesSurface() {
         {createError ? (
           <InlineMessage tone="error">{createError}</InlineMessage>
         ) : null}
+        {failureMessage("roster")}
 
         {profiles.length === 0 ? (
           <EmptyState
@@ -588,7 +583,7 @@ function AuthorProfilesSurface() {
                       </StatusBadge>
                     </td>
                     <td data-label="Actions">
-                      <Button disabled={profileBusy} onClick={() => heldPhoto.guard(() => open(entry))} variant="secondary">
+                      <Button disabled={busy} onClick={() => heldPhoto.guard(() => open(entry))} variant="secondary">
                         {`Open profile for ${entry.displayName}`}
                       </Button>
                     </td>
@@ -599,15 +594,12 @@ function AuthorProfilesSurface() {
           </TableFrame>
         )}
 
-        {moreError ? (
-          <InlineMessage tone="error">{moreError}</InlineMessage>
-        ) : null}
-
         {nextCursor ? (
           <div className="author-profile-actions">
             <AsyncActionButton
               label="Load more staff profiles"
-              pending={loadingMore}
+              disabled={busy}
+              pending={request === "load-more"}
               pendingAnnouncement="Loading more staff profiles."
               pendingLabel="Loading…"
               onClick={() => void loadMore()}
@@ -641,7 +633,7 @@ function AuthorProfilesSurface() {
               Your copy is out of date, so nothing was saved. Reload the list
               and open the profile again to see the current text.
               <div className="author-profile-conflict-actions">
-                <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
+                <Button disabled={busy} onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                   Reload staff profiles
                 </Button>
               </div>
@@ -655,17 +647,16 @@ function AuthorProfilesSurface() {
             >
             <AuthorProfileFields
               key={selected.authorId}
-              disabled={saving || creating || selected.lifecycle === "archived"}
+              disabled={busy || selected.lifecycle === "archived"}
               errors={fieldErrors}
               idPrefix={`admin-profile-${selected.authorId}`}
               loadPhotoMedia={loadPhotoMedia}
               onChange={(next) => {
                 setValues(next);
                 setNotice(null);
-                setActionError(null);
               }}
               onPhotoUpload={uploadPhoto}
-              photoLocked={saving || withdrawing || lifecycleAction !== null || conflict}
+              photoLocked={busy || conflict}
               onPhotoHeldChange={heldPhoto.onPhotoHeldChange}
               photoProfileIsPublished={selected.visibility === "published"}
               photoSubject="other"
@@ -675,7 +666,7 @@ function AuthorProfilesSurface() {
             {heldPhoto.dialog}
 
             <AuthorPageControls
-              disabled={saving || selected.lifecycle === "archived" || lifecycleAction !== null}
+              disabled={busy || selected.lifecycle === "archived"}
               hasMore={authorPagePosts.hasMore}
               idPrefix={`admin-profile-${selected.authorId}`}
               loadingMore={authorPagePosts.loadingMore}
@@ -683,7 +674,6 @@ function AuthorProfilesSurface() {
               onChange={(next) => {
                 setValues({ ...values, ...next });
                 setNotice(null);
-                setActionError(null);
               }}
               onLoadMore={() => void authorPagePosts.loadMore()}
               onReload={authorPagePosts.reload}
@@ -707,9 +697,7 @@ function AuthorProfilesSurface() {
                   </ul>
                 </InlineMessage>
               ) : null}
-              {actionError ? (
-                <InlineMessage tone="error">{actionError}</InlineMessage>
-              ) : null}
+              {failureMessage("editor")}
               {notice ? (
                 <InlineMessage tone="success">{notice}</InlineMessage>
               ) : null}
@@ -720,13 +708,13 @@ function AuthorProfilesSurface() {
                 {dirty ? "Unsaved changes" : "No unsaved changes"}
               </span>
               <div className="author-profile-actions">
-                <Button disabled={profileBusy} onClick={() => heldPhoto.guard(closeProfile)} variant="ghost">
+                <Button disabled={busy} onClick={() => heldPhoto.guard(closeProfile)} variant="ghost">
                   Close this profile
                 </Button>
                 <AsyncActionButton
-                  disabled={!dirty || selected.lifecycle === "archived"}
+                  disabled={busy || !dirty || selected.lifecycle === "archived"}
                   label="Save profile"
-                  pending={saving}
+                  pending={request === "save"}
                   pendingAnnouncement="Saving this profile."
                   pendingLabel="Saving…"
                   type="submit"
@@ -781,15 +769,16 @@ function AuthorProfilesSurface() {
                         {`Permanently link this profile to ${linkedUser.displayName} (${linkedUser.email ?? linkedUser.uid})? That account will be able to edit this public identity.`}
                       </p>
                       <AsyncActionButton
-                        disabled={dirty}
+                        disabled={busy || dirty}
                         label="Yes, link CMS account"
-                        pending={lifecycleAction === "link"}
+                        pending={request === "link"}
                         pendingAnnouncement="Linking the CMS account."
                         pendingLabel="Linking…"
                         onClick={() => void runLifecycleAction("link")}
                         variant="secondary"
                       />
                       <Button
+                        disabled={busy}
                         onClick={() => setConfirmingLink(false)}
                         variant="ghost"
                       >
@@ -798,7 +787,7 @@ function AuthorProfilesSurface() {
                     </div>
                   ) : (
                     <Button
-                      disabled={!linkedUser || dirty}
+                      disabled={busy || !linkedUser || dirty}
                       onClick={() => setConfirmingLink(true)}
                       variant="secondary"
                     >
@@ -818,9 +807,9 @@ function AuthorProfilesSurface() {
               <h3>Publishing</h3>
               <p>{AUTHOR_PROFILE_RELEASE_COPY.adminPublishingDescription}</p>
               <AsyncActionButton
-                disabled={dirty}
+                disabled={busy || dirty}
                 label="Publish profile in CMS"
-                pending={lifecycleAction === "publish"}
+                pending={request === "publish"}
                 pendingAnnouncement="Publishing this profile."
                 pendingLabel="Publishing…"
                 onClick={() => void runLifecycleAction("publish")}
@@ -859,15 +848,16 @@ function AuthorProfilesSurface() {
                   </p>
                   <div className="author-profile-actions">
                     <AsyncActionButton
-                      disabled={dirty}
+                      disabled={busy || dirty}
                       label="Yes, withdraw it"
-                      pending={withdrawing}
+                      pending={request === "withdraw"}
                       pendingAnnouncement="Withdrawing this profile."
                       pendingLabel="Withdrawing…"
                       onClick={() => void withdraw()}
                       variant="danger"
                     />
                     <Button
+                      disabled={busy}
                       onClick={() => setConfirmingWithdraw(false)}
                       variant="ghost"
                     >
@@ -877,7 +867,7 @@ function AuthorProfilesSurface() {
                 </div>
               ) : (
                 <Button
-                  disabled={dirty}
+                  disabled={busy || dirty}
                   onClick={() => setConfirmingWithdraw(true)}
                   variant="secondary"
                 >
@@ -902,15 +892,16 @@ function AuthorProfilesSurface() {
                   aria-label="Confirm archive profile"
                 >
                   <AsyncActionButton
-                    disabled={dirty}
+                    disabled={busy || dirty}
                     label="Yes, archive profile"
-                    pending={lifecycleAction === "archive"}
+                    pending={request === "archive"}
                     pendingAnnouncement="Archiving this profile."
                     pendingLabel="Archiving…"
                     onClick={() => void runLifecycleAction("archive")}
                     variant="danger"
                   />
                   <Button
+                    disabled={busy}
                     onClick={() => setConfirmingArchive(false)}
                     variant="ghost"
                   >
@@ -919,7 +910,7 @@ function AuthorProfilesSurface() {
                 </div>
               ) : (
                 <Button
-                  disabled={dirty}
+                  disabled={busy || dirty}
                   onClick={() => setConfirmingArchive(true)}
                   variant="secondary"
                 >
@@ -938,9 +929,9 @@ function AuthorProfilesSurface() {
                 off new bylines.
               </p>
               <AsyncActionButton
-                disabled={dirty}
+                disabled={busy || dirty}
                 label="Restore profile"
-                pending={lifecycleAction === "restore"}
+                pending={request === "restore"}
                 pendingAnnouncement="Restoring this profile."
                 pendingLabel="Restoring…"
                 onClick={() => void runLifecycleAction("restore")}
@@ -966,15 +957,16 @@ function AuthorProfilesSurface() {
                   aria-label="Confirm permanent profile deletion"
                 >
                   <AsyncActionButton
-                    disabled={dirty}
+                    disabled={busy || dirty}
                     label="Yes, delete draft permanently"
-                    pending={lifecycleAction === "delete"}
+                    pending={request === "delete"}
                     pendingAnnouncement="Deleting this draft profile."
                     pendingLabel="Deleting…"
                     onClick={() => void deleteDraft()}
                     variant="danger"
                   />
                   <Button
+                    disabled={busy}
                     onClick={() => setConfirmingDelete(false)}
                     variant="ghost"
                   >
@@ -983,7 +975,7 @@ function AuthorProfilesSurface() {
                 </div>
               ) : (
                 <Button
-                  disabled={dirty}
+                  disabled={busy || dirty}
                   onClick={() => setConfirmingDelete(true)}
                   variant="secondary"
                 >
