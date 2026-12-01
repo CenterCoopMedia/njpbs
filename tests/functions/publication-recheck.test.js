@@ -1,6 +1,6 @@
 import { beforeAll, beforeEach, afterAll, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
 import endpoint from "../../functions/recheck-publication.js";
 import listContent from "../../functions/list-content.js";
@@ -251,6 +251,17 @@ it("excludes more than 100 historical superseded failed proofs from recovery mem
   }
   await batch.commit();
   expect((await summary()).body).toMatchObject({ recoveryCount: 0, postProofRecoveryIds: [], postProofRecoveryTruncated: false });
+});
+it("counts failed requests and the exhausted proof, but not a legacy update missing receipts", async () => {
+  await seedProofFailure();
+  await firestore.doc("cmsPublishQueue/F0000000000000000001").set({ status: "failed", transport: "page-no-build-v1" });
+  // A legacy site update stored as success whose consumer receipts were never written.
+  await firestore.doc("cmsPublishQueue/L0000000000000000001").set({ status: "success", transport: "public-context-no-build-v1",
+    createdAt: Timestamp.fromMillis(4_000), settingsPublication: { id: "site-navigation", sourceVersion: 1, rendererSha: "a".repeat(40),
+      contextRevision: 1, contextDigest: "b".repeat(64) } });
+  const result = (await summary()).body;
+  expect(result).toMatchObject({ recoveryCount: 2, postProofRecoveryIds: [queueId] });
+  expect(result.contextRecheckIds).toContain("L0000000000000000001");
 });
 it("bounds current recovery identities at 100 while retaining the full count", async () => {
   await seedProofFailure();

@@ -1587,6 +1587,7 @@ function BrowsingFamilyShellSpecimen() {
   const [router] = useState(() => {
     const element = family === "media" ? <BrowsingShellMedia tab={mediaTab} /> : family === "queue" ? <QueueSurface
         publishItems={QUEUE_ITEMS} publishLoading={false} publishError={null} onPublishRefresh={() => {}}
+        publishRecoveryCount={QUEUE_ITEMS.filter(item => item.status === "failed").length}
       /> : <ContentBrowseWorkspace principal={superAdmin}
         surface={family === "directory" ? { kind: "page-list" } : family === "library" ? { kind: "library" } : { kind: "record-list", record: recordKind }}
         listRecords={recordKind === "event" ? async () => ({ records: [{ id: "event-community", title: "New Jersey community screening and conversation", status: "draft", startsAt: "2026-08-22T14:30:00Z", updatedAt: "2026-07-19T14:30:00Z" }], page: 1, pageCount: 1, total: 1 }) : listSponsors}

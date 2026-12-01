@@ -368,6 +368,11 @@ function requestView(body) {
     : null;
 }
 
+// The one count of publish requests that need recovery (#785); Home and Publish
+// activity both show recoveryCount. It counts a failed or unconfirmed request
+// until a public check confirms it or finds it superseded, and a successful Post
+// whose current public proof ran out of retries. A legacy site update stored as
+// success without its consumer receipts is not counted (#790).
 async function readPublishActivitySummary(firestore, includePostProofRecovery = false) {
   // One snapshot, then local buckets, so a status change cannot land in two
   // aggregations or in none while those queries race.

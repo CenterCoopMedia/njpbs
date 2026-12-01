@@ -7,6 +7,8 @@ interface SiteUpdateRecovery {
   lastPublicCheck?: Pick<PublicationRecheckResult, "outcome" | "message">;
 }
 
+// recoveryCount is the server's one count of requests that need recovery
+// (functions/list-content.js); Home and Publish activity both show it.
 export interface PublishActivitySummary {
   activeCount: number;
   recoveryCount: number;
@@ -14,26 +16,6 @@ export interface PublishActivitySummary {
   postProofRecoveryTruncated?: boolean;
   contextRecheckIds?: string[];
   contextRetry?: SiteUpdateRecovery | null;
-}
-
-export function summarizePublishActivity(
-  items: readonly { status?: unknown }[],
-): PublishActivitySummary {
-  let activeCount = 0;
-  let recoveryCount = 0;
-  for (const item of items) {
-    if (
-      item.status === "reserved" ||
-      item.status === "pending" ||
-      item.status === "publishing"
-    ) {
-      activeCount += 1;
-    }
-    if (item.status === "failed" || item.status === "public_unconfirmed") {
-      recoveryCount += 1;
-    }
-  }
-  return { activeCount, recoveryCount };
 }
 
 export async function loadPublishActivitySummary(

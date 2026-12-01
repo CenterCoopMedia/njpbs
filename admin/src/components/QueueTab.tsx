@@ -139,10 +139,12 @@ export function QueueTab() {
   const [publishRecoveryError, setPublishRecoveryError] = useState<string | null>(null);
   const [publishRecoveryLoading, setPublishRecoveryLoading] = useState(false);
   const [publishAttempt, setPublishAttempt] = useState(0);
-  const [publishRecoveryTruncated, setPublishRecoveryTruncated] = useState(false);
+  const [publishRecoveryCount, setPublishRecoveryCount] = useState<number | null>(null);
   const [siteUpdateResult, setSiteUpdateResult] = useState<SiteUpdateRetryResult & { focusOnAccept: boolean } | null>(null);
   const siteUpdateObservation = useRef<{ queueId: string; changed: boolean } | null>(null);
   const proofRecoveryItems = useRef<QueueItem[]>([]);
+  // Each server count read takes the next number; only the latest read sets the count.
+  const recoveryCountRead = useRef(0);
 
   useEffect(() => {
     setSiteUpdateResult(null);
@@ -164,8 +166,8 @@ export function QueueTab() {
     ];
     let current = true;
     let checkTimer: number | undefined;
-    let recoveryTruncated = false, proofTruncated = false;
     proofRecoveryItems.current = [];
+    setPublishRecoveryCount(null);
     function updateItems() {
       if (!current) return;
       window.clearTimeout(checkTimer);
@@ -182,14 +184,16 @@ export function QueueTab() {
       const nextCheck = Math.min(...[...items.values()].map(item => item.contextCheckDueAt ?? Infinity).filter(at => at > now));
       if (Number.isFinite(nextCheck)) checkTimer = window.setTimeout(updateItems, nextCheck - now);
       setPublishItems([...items.values()].map(item => {
-        const status = item.status === "checking" && (item.contextCheckDueAt ?? Infinity) <= now ? "public_unconfirmed" : item.status;
+        // A legacy site update whose receipts are still missing after its check
+        // window has no recorded public check. Check again stays available, but it
+        // is not counted as recovery work (#790 tracks the missing receipts).
+        const status = item.status === "checking" && (item.contextCheckDueAt ?? Infinity) <= now ? "not_recorded" : item.status;
         return { ...item, status,
           ...(status === "checking" ? { recheckMessage: undefined, recheckOutcome: undefined } : {}),
           proofRecovery: proofItems.get(item.id)?.proofRecovery === true && item.proofExhausted === true,
           contextRetry: proofItems.get(item.id)?.contextRetry === true,
         };
       }).sort((a, b) => (b.timestamp?.getTime() ?? 0) - (a.timestamp?.getTime() ?? 0)));
-      setPublishRecoveryTruncated(recoveryTruncated || proofTruncated);
       setPublishLoading(false);
       setPublishError(null);
     }
@@ -200,7 +204,6 @@ export function QueueTab() {
       }
       read.error = index === 1 && snapshot.docs.length > PUBLISH_ATTENTION_LIMIT
         ? "Too many active publication requests. Contact a Site owner." : null;
-      if (index === 2) recoveryTruncated = snapshot.docs.length > PUBLISH_RECOVERY_LIMIT;
       const rows = index === 2 ? snapshot.docs.slice(0, PUBLISH_RECOVERY_LIMIT) : snapshot.docs;
       read.items = rows.map(row => queueItemFromDoc(row.id, row.data(), settingsAccess));
       updateItems();
@@ -209,8 +212,11 @@ export function QueueTab() {
       updateItems();
     }));
     // Recovery membership is a bounded current-only server read on opening or
-    // explicit refresh. Live history snapshots never repeat the queue scan.
+    // explicit refresh. Live history snapshots never repeat the queue scan. An
+    // older proof that exhausts while the tab is open appears on refresh, as the
+    // Home count does (coordinator ruling, Nov. 30, 2026, #785).
     void (async () => {
+      const countRead = ++recoveryCountRead.current;
       try {
         const summary = await loadPublishActivitySummary(await getIdToken(), true);
         if (!current) return;
@@ -232,7 +238,7 @@ export function QueueTab() {
             setPublishRecoveryError("Some site updates could not be loaded. Try the publish activity refresh.");
           }));
         }
-        proofTruncated = summary.postProofRecoveryTruncated === true;
+        if (countRead === recoveryCountRead.current) setPublishRecoveryCount(summary.recoveryCount);
         setPublishRecoveryLoading(false);
         updateItems();
       } catch {
@@ -244,11 +250,27 @@ export function QueueTab() {
     return () => { current = false; window.clearTimeout(checkTimer); stops.forEach(stop => stop()); };
   }, [getIdToken, publishAttempt, settingsAccess]);
 
+  // The server count is read on opening or refresh, and once more after a staff
+  // action settles a request. It does not follow a request that fails while the
+  // tab is open until then, as the Home count does (coordinator ruling, Nov. 30,
+  // 2026, #785). A failed latest read clears the count and asks for a refresh.
+  async function rereadRecoveryCount() {
+    const countRead = ++recoveryCountRead.current;
+    try {
+      const summary = await loadPublishActivitySummary(await getIdToken());
+      if (countRead === recoveryCountRead.current) setPublishRecoveryCount(summary.recoveryCount);
+    } catch {
+      if (countRead !== recoveryCountRead.current) return;
+      setPublishRecoveryCount(null);
+      setPublishRecoveryError("The recovery count could not be updated. Refresh publish activity.");
+    }
+  }
+
   return <QueueSurface
     publishItems={publishItems}
     publishLoading={publishLoading} publishError={publishError}
     publishRecoveryError={publishRecoveryError} publishRecoveryLoading={publishRecoveryLoading}
-    publishRecoveryTruncated={publishRecoveryTruncated}
+    publishRecoveryCount={publishRecoveryCount}
     onPublishRefresh={() => setPublishAttempt((value) => value + 1)}
     siteUpdateResult={siteUpdateResult}
     onRetrySiteUpdate={canManageSettings(principal) ? async (queueId, control) => {
@@ -256,6 +278,7 @@ export function QueueTab() {
       siteUpdateObservation.current = observed;
       try {
         const result = await retrySiteUpdate(await getIdToken(), queueId);
+        void rereadRecoveryCount();
         proofRecoveryItems.current = proofRecoveryItems.current.filter(item => item.id !== queueId);
         setPublishItems(items => items.map(item => item.id === queueId ? {
           ...item, ...(observed.changed ? {} : { status: "pending" }), contextRetry: false,
@@ -274,6 +297,7 @@ export function QueueTab() {
           recheckMessage: result.message, recheckOutcome: result.outcome,
           status: result.outcome === "superseded" && item.status !== "success" ? "superseded" : "success",
         };
+        void rereadRecoveryCount();
         proofRecoveryItems.current = proofRecoveryItems.current.map(settled);
         setPublishItems(items => items.map(settled));
       }
