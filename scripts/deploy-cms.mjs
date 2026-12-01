@@ -195,11 +195,25 @@ const steps = {
     await npx(["wrangler", "deploy", ...(dev ? config : ["--cwd", "cms-api"]), "--secrets-file", secrets, "--var", `CMS_API_SOURCE_SHA:${sha}`],
       { env: { CLOUDFLARE_API_TOKEN: dev && env.CLOUDFLARE_DEV_WORKER_TOKEN || env.CLOUDFLARE_API_TOKEN } });
   },
+  // cms-dev-deploy.yml confirms the live development renderer against its component receipt, so a development deploy
+  // records one around the renderer. A receipt for another commit cannot vouch for the live rollout: the renderer then
+  // deploys again under a new receipt.
   async renderer() {
-    await node(["--import", "./site/node_modules/tsx/dist/loader.mjs", "scripts/deploy-cms-renderer.mjs", rendererSha, ...(only.includes("renderer") ? ["--always"] : [])], { env: {
+    const rendererEnv = {
       CLOUDFLARE_API_TOKEN: dev ? env.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN : env.CLOUDFLARE_API_TOKEN,
       CMS_PREVIEW_FIREBASE_ACCOUNT: dev ? env.CMS_DEV_PREVIEW_FIREBASE_ACCOUNT : account,
-      CMS_PREVIEW_R2_CREDENTIAL: dev ? env.CMS_DEV_PREVIEW_R2_CREDENTIAL : env.CMS_PREVIEW_R2_CREDENTIAL } });
+      CMS_PREVIEW_R2_CREDENTIAL: dev ? env.CMS_DEV_PREVIEW_R2_CREDENTIAL : env.CMS_PREVIEW_R2_CREDENTIAL };
+    const receipt = (operation, args = [], options = {}) => node(["scripts/component-runner.mjs", "renderer", operation, ...args], { env: rendererEnv, ...options });
+    const attempt = ["--run-id", env.GITHUB_RUN_ID || "0", "--run-attempt", String(env.GITHUB_RUN_ATTEMPT || 1)];
+    let always = only.includes("renderer");
+    if (dev) {
+      const { receiptCoversCommit } = await import("./lib/cms-component-receipt.mjs");
+      const stored = JSON.parse(await receipt("read", [], { capture: true }) || "null");
+      always ||= !receiptCoversCommit(stored, rendererSha);
+      await receipt("start", ["--source-sha", rendererSha, "--trusted-workflow-sha", env.GITHUB_SHA || sha, ...attempt]);
+    }
+    await node(["--import", "./site/node_modules/tsx/dist/loader.mjs", "scripts/deploy-cms-renderer.mjs", rendererSha, ...(always ? ["--always"] : [])], { env: rendererEnv });
+    if (dev) await receipt("complete", ["--source-sha", rendererSha, ...attempt, "--live"]);
   },
   async studio() {
     const bucket = dev ? env.CMS_DEV_STUDIO_BUCKET : env.CMS_MEDIA_MASTER_R2_BUCKET;

@@ -15,6 +15,7 @@ import {
   completeReceipt,
   configurationFingerprint,
   edgeOriginSecretFingerprint,
+  receiptCoversCommit,
   startReceipt,
 } from "../../scripts/lib/cms-component-receipt.mjs";
 import { main as receiptCli, recordedIdentityMatchesSource, selectiveReceiptResumable } from "../../scripts/cms-component-receipt.mjs";
@@ -81,6 +82,14 @@ function cloudflareResult(result) {
 }
 
 describe("cms component receipt contract", () => {
+  // The development deploy redeploys the renderer under a new receipt unless the stored one completed this commit.
+  it("covers a commit only with a complete receipt for that commit", () => {
+    const sha = "a".repeat(40);
+    expect(receiptCoversCommit({ state: "complete", mutation: { sourceSha: sha } }, sha)).toBe(true);
+    expect(receiptCoversCommit({ state: "in_progress", mutation: { sourceSha: sha } }, sha)).toBe(false);
+    expect(receiptCoversCommit({ state: "complete", mutation: { sourceSha: "b".repeat(40) } }, sha)).toBe(false);
+    expect(receiptCoversCommit(null, sha)).toBe(false);
+  });
   it("fingerprints API-consumed Admin runtime sources without selecting unrelated Admin edits", async () => {
     const { stdout } = await promisify(execFile)("bash", ["tests/scripts/fixtures/legion-closure-gap.sh", process.cwd()], {
       env: { ...process.env, NODE_BINARY: process.execPath }, timeout: 20_000,

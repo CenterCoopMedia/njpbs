@@ -49,11 +49,13 @@ D12 starts after the manual-refresh support is merged with
 merge so that the workflow change does not start an automatic code refresh.
 Then deploy the public development candidate. Set the two development source
 pins through the normal reviewed preparation to public source commits. Release
-the development renderer with a development run of the CMS staging deploy. That
-run writes the renderer component receipt at the candidate commit:
+the development renderer with a development run of the CMS deploy. Its renderer
+step writes the renderer component receipt at the commit that last changed the
+renderer, and deploys the renderer again when the stored receipt names another
+commit:
 
 ```bash
-gh workflow run cms-staging-deploy.yml --repo "$PUB" --ref main -f target=development -f deploy_ref="$CANDIDATE"
+gh workflow run cms-deploy.yml --repo "$PUB" --ref main -f target=development -f ref="$CANDIDATE"
 ```
 
 Then run the development deploy. It reads the renderer component receipt and

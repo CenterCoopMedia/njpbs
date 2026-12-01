@@ -852,6 +852,11 @@ export async function readReceipt(firestore, component) {
   return snapshot.exists ? snapshot.data() : null;
 }
 
+/** Whether a component receipt already vouches for a completed release of `sourceSha`. */
+export function receiptCoversCommit(receipt, sourceSha) {
+  return receipt?.state === "complete" && receipt.mutation?.sourceSha === sourceSha;
+}
+
 export function assertLegacyPreviewProtocol(value) {
   if (value && value.schemaVersion !== 1) {
     fail("Schema-two or unknown preview protocol requires the paired operator; legacy CMS writes are refused");
