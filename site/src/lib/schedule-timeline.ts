@@ -6,8 +6,8 @@ const MINUTE_MS = 60_000;
 export const PRIMETIME_START_MINUTE = 20 * 60;
 export const PRIMETIME_END_MINUTE = 23 * 60;
 
-export interface ScheduleTimelineRow {
-  readonly listing: ScheduleListing;
+export interface ScheduleTimelineRow<L = ScheduleListing> {
+  readonly listing: L;
   readonly startMinute: number;
   readonly durationMinutes: number;
 }
@@ -94,6 +94,13 @@ export function formatScheduleRange(
   return `${conciseStart}–${end} ET`;
 }
 
+/** Accessible name for a grid block: title, start and end, spoken plainly. */
+export function scheduleGridProgramName(
+  listing: Pick<ScheduleListing, "title" | "startsAt" | "endsAt">,
+): string {
+  return `${listing.title}, ${formatScheduleTime(listing.startsAt)} to ${formatScheduleTime(listing.endsAt)}`;
+}
+
 export function formatScheduleDateLabel(value: string | Date): string {
   const instant = typeof value === "string"
     ? new Date(`${value}T12:00:00Z`)
@@ -165,9 +172,11 @@ export function scheduleRowHeightPx(
   return Math.max(0, Math.min(preferredHeight, availableHeight));
 }
 
-export function buildScheduleRows(
-  listings: readonly ScheduleListing[],
-): readonly ScheduleTimelineRow[] {
+export function buildScheduleRows<
+  L extends Pick<ScheduleListing, "startsAt" | "endsAt"> = ScheduleListing,
+>(
+  listings: readonly L[],
+): readonly ScheduleTimelineRow<L>[] {
   const midnights = new Map<string, number>();
   return listings.flatMap((listing) => {
     const startMinute = elapsedEasternMinute(listing.startsAt, midnights);

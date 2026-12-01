@@ -158,6 +158,14 @@ const programMeta = (listing: ScheduleListing, durationMinutes: number) => [
   </div>
 
   <div
+    class="schedule-grid"
+    data-schedule-grid
+    role="region"
+    aria-label={`NJ PBS schedule grid for ${dateLabel}. Scroll sideways for more times.`}
+    hidden={!hasListings}
+  ></div>
+
+  <div
     class="schedule-empty-state"
     data-schedule-empty-state
     hidden={hasListings}
