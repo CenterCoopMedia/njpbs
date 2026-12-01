@@ -11,7 +11,8 @@ import { readCappedText } from "./report-intake";
 
 export const CSP_REPORT_PATH = "/csp";
 // A browser batch repeats the whole policy in each report, so a burst of a few
-// dozen violations runs past 64 KiB. This bounds memory without dropping one.
+// dozen violations runs past 64 KiB. This byte cap is the only bound on a batch:
+// every report in an accepted batch is logged.
 export const MAX_CSP_REPORT_BYTES = 256 * 1024;
 
 // The Reporting API posts cross-origin with application/reports+json, which needs
@@ -61,7 +62,6 @@ export function cspViolations(body: unknown): CspViolation[] {
   if (Array.isArray(body)) {
     return body
       .filter((report) => report?.type === "csp-violation" && report.body && typeof report.body === "object")
-      .slice(0, 100)
       .map(({ body: b }) => ({
         directive: text(b.effectiveDirective),
         blocked: originOf(b.blockedURL),

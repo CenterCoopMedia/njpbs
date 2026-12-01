@@ -71,5 +71,9 @@ Steps to enforce:
 4. Repeat until a week of traffic gives no new violation from site features
    (browser extensions report too; ignore their origins).
 5. Rename `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in
-   `site/public/_headers`. Keep `report-uri` and `report-to` so violations stay
-   visible after enforcement starts.
+   both definitions in one change: `site/public/_headers` (static responses) and
+   `SECURITY_HEADER_BASELINE` in `packages/content-core/src/public-security-headers.ts`
+   (Worker-generated Pages and Posts). Update the parity expectations in
+   `tests/public-worker.test.ts`. Keep `report-uri` and `report-to` so violations
+   stay visible after enforcement starts. Confirm the enforced header on a static
+   page and on a generated Page and Post response.

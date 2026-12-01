@@ -41,9 +41,10 @@ describe("CSP violation collector", () => {
     // Each report repeats originalPolicy; the live policy is about 1.7 KB.
     const report = { type: "csp-violation", body: { documentURL: "https://njpbs.org/", blockedURL: "https://x.example/a.js",
       effectiveDirective: "script-src-elem", disposition: "report", originalPolicy: SECURITY_HEADER_BASELINE["content-security-policy-report-only"] } };
-    const { status, logged } = await collect(post(JSON.stringify(Array(40).fill(report)), "application/reports+json"));
+    // Chromium can send more than 100 reports in one batch.
+    const { status, logged } = await collect(post(JSON.stringify(Array(101).fill(report)), "application/reports+json"));
     expect(status).toBe(204);
-    expect(logged).toHaveLength(40);
+    expect(logged).toHaveLength(101);
   });
 
   it("logs a report-uri violation, keeping keyword sources such as inline", async () => {
