@@ -59,8 +59,10 @@ type LoadState = "loading" | "ready" | "error";
 type ProfileRequest =
   | "create" | "save" | "withdraw" | "publish" | "link" | "archive" | "restore" | "delete" | "load-more";
 
-// A failed request, named for the profile it belongs to. It shows beside the roster
-// or in the open editor until the admin dismisses it or retries in the same place.
+// A failed request, named for the profile it belongs to. Each request kind keeps its
+// own failure, beside the roster or in the open editor, until the admin dismisses it
+// or runs that request again. "refresh" is the roster reload after a create.
+type FailureKey = ProfileRequest | "refresh";
 interface RequestFailure {
   where: "roster" | "editor";
   subject: string;
@@ -109,15 +111,15 @@ function AuthorProfilesSurface() {
   // One request at a time for the whole roster (#917). Every action waits while one
   // runs, so a reply always lands in the editor that sent it.
   const [request, setRequest] = useState<ProfileRequest | null>(null);
-  const [failures, setFailures] = useState<
-    Partial<Record<RequestFailure["where"], RequestFailure>>
-  >({});
+  const [failures, setFailures] = useState<Partial<Record<FailureKey, RequestFailure>>>({});
   // Whether the request that ended last failed. A Back held behind it is dropped then.
   const [lastRequestFailed, setLastRequestFailed] = useState(false);
-  const showFailure = (failure: RequestFailure) =>
-    setFailures((current) => ({ ...current, [failure.where]: failure }));
-  const clearFailure = (where: RequestFailure["where"]) =>
-    setFailures((current) => ({ ...current, [where]: undefined }));
+  const showFailure = (key: FailureKey, failure: RequestFailure) =>
+    setFailures((current) => ({ ...current, [key]: failure }));
+  const clearFailures = (keep: (failure: RequestFailure, key: FailureKey) => boolean) =>
+    setFailures((current) => Object.fromEntries(
+      Object.entries(current).filter(([key, failure]) => failure && keep(failure, key as FailureKey)),
+    ));
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
@@ -142,7 +144,7 @@ function AuthorProfilesSurface() {
     setFieldErrors({});
     setFormErrors([]);
     // A roster failure, such as a page that did not load, stays on screen.
-    clearFailure("editor");
+    clearFailures((failure) => failure.where !== "editor");
     setNotice(null);
     setConflict(false);
     setConfirmingWithdraw(false);
@@ -220,7 +222,8 @@ function AuthorProfilesSurface() {
   ): Promise<void> {
     if (request) return;
     setRequest(kind);
-    clearFailure(onFailure.where);
+    // A create reloads the first page, so it retries a failed refresh too.
+    clearFailures((_, key) => key !== kind && !(kind === "create" && key === "refresh"));
     setLastRequestFailed(false);
     setNotice(null);
     try {
@@ -228,7 +231,7 @@ function AuthorProfilesSurface() {
     } catch (error) {
       setLastRequestFailed(true);
       if (onFailure.isConflict?.(error)) setConflict(true);
-      else showFailure({
+      else showFailure(kind, {
         where: onFailure.where,
         subject: onFailure.subject,
         message: errorMessage(error, onFailure.fallback),
@@ -291,7 +294,7 @@ function AuthorProfilesSurface() {
         // Keep the new profile in the list; load more skips it if a later page has it.
         setProfiles((current) => [response.profile, ...current]);
         setLastRequestFailed(true);
-        showFailure({
+        showFailure("refresh", {
           where: "roster",
           subject: "Staff profiles",
           message: errorMessage(error, "The staff profile list could not be refreshed. Reload the page to see the new profile in the list."),
@@ -471,17 +474,16 @@ function AuthorProfilesSurface() {
     });
   }
 
-  function failureMessage(where: RequestFailure["where"]) {
-    const failure = failures[where];
-    if (!failure) return null;
-    return (
-      <InlineMessage tone="error" title={failure.subject}>
-        {failure.message}{" "}
-        <Button onClick={() => clearFailure(where)} variant="ghost">
-          Dismiss
-        </Button>
-      </InlineMessage>
-    );
+  function failureMessages(where: RequestFailure["where"]) {
+    return (Object.entries(failures) as [FailureKey, RequestFailure | undefined][]).map(([key, failure]) =>
+      failure?.where === where ? (
+        <InlineMessage key={key} tone="error" title={failure.subject}>
+          {failure.message}{" "}
+          <Button onClick={() => clearFailures((_, other) => other !== key)} variant="ghost">
+            Dismiss
+          </Button>
+        </InlineMessage>
+      ) : null);
   }
 
   if (loadState === "loading") {
@@ -562,7 +564,7 @@ function AuthorProfilesSurface() {
         {createError ? (
           <InlineMessage tone="error">{createError}</InlineMessage>
         ) : null}
-        {failureMessage("roster")}
+        {failureMessages("roster")}
 
         {profiles.length === 0 ? (
           <EmptyState
@@ -731,7 +733,7 @@ function AuthorProfilesSurface() {
                   </ul>
                 </InlineMessage>
               ) : null}
-              {failureMessage("editor")}
+              {failureMessages("editor")}
               {notice ? (
                 <InlineMessage tone="success">{notice}</InlineMessage>
               ) : null}

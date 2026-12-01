@@ -1124,5 +1124,12 @@ describe("staff profiles admin route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
     expect(await screen.findByText(/Profile saved/)).toBeInTheDocument();
     expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
+
+    // A failed create shows beside it; neither replaces the other.
+    mocks.cmsCreateAuthorProfile.mockRejectedValueOnce(new HttpError(500, "The CMS is not answering"));
+    fireEvent.change(screen.getByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    expect(await screen.findByText("The CMS is not answering")).toBeInTheDocument();
+    expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
   });
 });
