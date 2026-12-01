@@ -362,14 +362,51 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
     if (prose.length) add("prose", { content: { type: "doc", content: prose } });
     prose = [];
   }
-  function classicEmbed(piece) {
-    if (piece.type !== "paragraph" || piece.content.length !== 1) return piece;
-    const [text] = piece.content;
-    const raw = text.type === "text" && !text.marks ? text.text.trim() : "";
-    return /^https?:\/\/\S+$/i.test(raw) ? embed(textOrigins.get(text), raw, true)[0] ?? piece : piece;
+  function urlLine(line) {
+    const [text] = line;
+    const raw = line.length === 1 && text.type === "text" && !text.marks ? text.text.trim() : "";
+    return /^https?:\/\/\S+$/i.test(raw) ? raw : null;
+  }
+  // WordPress auto-embeds a URL that is alone on its line, also inside a
+  // multi-line classic paragraph, so each such line becomes its own embed.
+  function classicEmbeds(piece) {
+    if (piece.type !== "paragraph") return [piece];
+    const lines = [[]];
+    for (const node of piece.content) {
+      if (node.type === "hardBreak") lines.push([]);
+      else lines.at(-1).push(node);
+    }
+    // A lone URL keeps the earlier rule. Among several lines, only a URL that
+    // WordPress embeds (a player or an X post) leaves the paragraph.
+    const embedsLine = lines.length === 1
+      ? line => urlLine(line)
+      : line => {
+        const url = urlLine(line) && resolveHref(urlLine(line));
+        return url && (embedPlayer(url, false) || xVideoLink(url)) ? urlLine(line) : null;
+      };
+    if (!lines.some(embedsLine)) return [piece];
+    const result = [];
+    let prose = [];
+    function flushLines() {
+      if (prose.length) result.push({ type: "paragraph", content: prose });
+      prose = [];
+    }
+    for (const line of lines.filter(line => line.length)) {
+      const url = embedsLine(line);
+      if (url) {
+        flushLines();
+        const converted = embed(textOrigins.get(line[0]), url, true);
+        result.push(...(converted.length ? converted : [{ type: "paragraph", content: line }]));
+      } else {
+        if (prose.length) prose.push({ type: "hardBreak" });
+        prose.push(...line);
+      }
+    }
+    flushLines();
+    return result;
   }
   const content = paragraphs(children(fragment).flatMap(node => convert(node)));
-  for (const piece of classicStory ? content.map(classicEmbed) : content) {
+  for (const piece of classicStory ? content.flatMap(classicEmbeds) : content) {
     if (piece.blockType) {
       flush();
       add(piece.blockType, piece.data);
