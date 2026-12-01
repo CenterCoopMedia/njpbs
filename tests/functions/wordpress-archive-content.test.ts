@@ -142,6 +142,34 @@ it("reports standalone classic URLs whose providers need manual review", () => {
     + '<p><a href="https://audio.example.org/episode">https://audio.example.org/episode</a></p>');
 });
 
+it("embeds or reports a provider URL alone on a line inside a multi-line classic paragraph", () => {
+  const video = convert("<p>Watch the hearing:\nhttps://www.youtube.com/watch?v=AbC123xYz_0<br>Then read on.\nSource: https://example.org/report</p>");
+  expect(video.report).toEqual({ sourceRef, status: "complete", issues: [] });
+  expect(checkEditableBlocks(video.blocks).map(block => renderBlock(block))).toEqual([
+    "<p>Watch the hearing:</p>",
+    expect.stringContaining('src="https://www.youtube-nocookie.com/embed/AbC123xYz_0"'),
+    "<p>Then read on.<br>Source: https://example.org/report</p>",
+  ]);
+
+  const post = convert("<p>The mayor replied:\nhttps://twitter.com/harbor/status/123456789</p>");
+  expect(post.report).toMatchObject({ status: "manual_review", issues: [{ code: "unsupported_embed" }] });
+  expect(renderBlock(checkEditableBlocks(post.blocks)[0])).toBe("<p>The mayor replied:</p>"
+    + '<p><a href="https://x.com/harbor/status/123456789">View post on X</a></p>');
+
+  // Only blank lines that touch the embed go; every other break stays.
+  const spaced = convert("<p><br>Before<br><br>After<br><br>https://vimeo.com/123456789<br><br>Next<br><br></p>");
+  expect(checkEditableBlocks(spaced.blocks).map(block => renderBlock(block))).toEqual([
+    "<p><br>Before<br><br>After</p>",
+    expect.stringContaining("player.vimeo.com"),
+    "<p>Next<br><br></p>",
+  ]);
+
+  // An ordinary link on its own line stays in the paragraph, as WordPress leaves it.
+  const link = convert("<p>Read the report:\nhttps://example.org/report</p>");
+  expect(link.report.status).toBe("complete");
+  expect(link.blocks.map(block => block.type)).toEqual(["prose"]);
+});
+
 it("distinguishes empty input from source that requires review before import", () => {
   expect(convert("<!-- ordinary comment --> \n")).toEqual({
     blocks: [], report: { sourceRef, status: "skipped", issues: [] },
