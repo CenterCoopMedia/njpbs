@@ -237,7 +237,10 @@ function AuthorProfilesSurface() {
       if (!nextCursor) return;
       const token = await getIdToken();
       const response = await cmsListAuthorProfiles(token, { startAfter: nextCursor });
-      setProfiles((current) => [...current, ...response.profiles]);
+      setProfiles((current) => [
+        ...current,
+        ...response.profiles.filter((profile) => !current.some((entry) => entry.authorId === profile.authorId)),
+      ]);
       setLinkableUsers(response.linkableUsers ?? []);
       setNextCursor(response.nextCursor);
     });
@@ -274,6 +277,8 @@ function AuthorProfilesSurface() {
         setLinkableUsers(firstPage.linkableUsers ?? []);
         setNextCursor(firstPage.nextCursor);
       } catch (error) {
+        // Keep the new profile in the list; load more skips it if a later page has it.
+        setProfiles((current) => [response.profile, ...current]);
         setFailure({
           where: "roster",
           subject: "Staff profiles",

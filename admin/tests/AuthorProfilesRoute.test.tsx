@@ -1103,6 +1103,7 @@ describe("staff profiles admin route", () => {
     expect(await screen.findByRole("heading", { name: "Editing the profile for Raven Santana" })).toBeInTheDocument();
     expect(screen.getByText("Staff profiles could not be read")).toBeInTheDocument();
     expect(screen.getByLabelText("New staff profile name")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Open profile for Raven Santana" })).toBeInTheDocument();
     expect(mocks.cmsCreateAuthorProfile).toHaveBeenCalledTimes(1);
   });
 });
