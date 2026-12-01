@@ -133,7 +133,8 @@ function AuthorProfilesSurface() {
     setBaseline(filled);
     setFieldErrors({});
     setFormErrors([]);
-    setFailure(null);
+    // A roster failure, such as a page that did not load, stays on screen.
+    setFailure((current) => (current?.where === "editor" ? null : current));
     setNotice(null);
     setConflict(false);
     setConfirmingWithdraw(false);
@@ -258,8 +259,12 @@ function AuthorProfilesSurface() {
       const response = await cmsCreateAuthorProfile(token, { displayName });
       // The roster is ordered and paged by authorId. A freshly minted random id
       // cannot be prepended while retaining the old cursor without risking a
-      // duplicate on the next page, so replace the first page and its cursor.
-      await load();
+      // duplicate on the next page, so replace the first page and its cursor. The
+      // roster stays on screen meanwhile, so a Back stays held until this ends.
+      const firstPage = await cmsListAuthorProfiles(token);
+      setProfiles(firstPage.profiles);
+      setLinkableUsers(firstPage.linkableUsers ?? []);
+      setNextCursor(firstPage.nextCursor);
       setCreateName("");
       open(response.profile);
       setNotice(
@@ -483,6 +488,8 @@ function AuthorProfilesSurface() {
 
   return (
     <div className="author-profiles">
+      {/* Holds Back and Forward during any request, with or without an open profile. */}
+      {heldPhoto.dialog}
       {!linkedAuthorId ? <Panel aria-labelledby="author-profiles-heading">
         <div className="panel-heading">
           <div>
@@ -663,7 +670,6 @@ function AuthorProfilesSurface() {
               photoSubjectName={selected.displayName}
               values={values}
             />
-            {heldPhoto.dialog}
 
             <AuthorPageControls
               disabled={busy || selected.lifecycle === "archived"}

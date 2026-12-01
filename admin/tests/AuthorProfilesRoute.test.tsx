@@ -1055,4 +1055,38 @@ describe("staff profiles admin route", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("The CMS is not answering")).not.toBeInTheDocument();
   });
+  it("holds Back during a create with no profile open and keeps its failure", async () => {
+    mocks.cmsListAuthorProfiles.mockResolvedValue({
+      apiVersion: 1, success: true, profiles: [adminProfile()], linkableUsers: [], nextCursor: null,
+    });
+    const router = createMemoryRouter(
+      [
+        { path: "/", element: <p>Newsroom home</p> },
+        {
+          path: "/staff-profiles",
+          element: (
+            <ShellProvider value={shellFor("admin")}>
+              <AuthorProfilesRoute />
+            </ShellProvider>
+          ),
+        },
+      ],
+      { initialEntries: ["/", "/staff-profiles"], initialIndex: 1 },
+    );
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Staff profiles" });
+
+    let failCreate: (error: unknown) => void = () => undefined;
+    mocks.cmsCreateAuthorProfile.mockImplementationOnce(() => new Promise((_, reject) => { failCreate = reject; }));
+    fireEvent.change(screen.getByLabelText("New staff profile name"), { target: { value: "Raven Santana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    await waitFor(() => expect(mocks.cmsCreateAuthorProfile).toHaveBeenCalledTimes(1));
+
+    void router.navigate(-1);
+    expect(await screen.findByText(/Finishing the profile action before leaving/)).toBeInTheDocument();
+    failCreate(new HttpError(500, "The CMS is not answering"));
+    expect(await screen.findByText("The CMS is not answering")).toBeInTheDocument();
+    expect(screen.getByText("New profile for Raven Santana")).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/staff-profiles");
+  });
 });
