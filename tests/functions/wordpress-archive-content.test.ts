@@ -156,6 +156,10 @@ it("embeds or reports a provider URL alone on a line inside a multi-line classic
   expect(renderBlock(checkEditableBlocks(post.blocks)[0])).toBe("<p>The mayor replied:</p>"
     + '<p><a href="https://x.com/harbor/status/123456789">View post on X</a></p>');
 
+  // Blank lines between other lines stay; those next to the embed go.
+  const spaced = convert("<p>Before<br><br>After<br><br>https://vimeo.com/123456789</p>");
+  expect(checkEditableBlocks(spaced.blocks).map(block => renderBlock(block))[0]).toBe("<p>Before<br><br>After</p>");
+
   // An ordinary link on its own line stays in the paragraph, as WordPress leaves it.
   const link = convert("<p>Read the report:\nhttps://example.org/report</p>");
   expect(link.report.status).toBe("complete");

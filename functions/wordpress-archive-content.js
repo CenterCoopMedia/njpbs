@@ -386,21 +386,23 @@ function convertWordPressStory({ html, sourceRef, permalink, mediaByUrl = new Ma
       };
     if (!lines.some(embedsLine)) return [piece];
     const result = [];
-    let prose = [];
+    let segment = [];
+    // Blank lines inside a segment stay as breaks; those next to an embed go.
     function flushLines() {
-      if (prose.length) result.push({ type: "paragraph", content: prose });
-      prose = [];
+      const first = segment.findIndex(line => line.length);
+      const kept = first < 0 ? [] : segment.slice(first, segment.findLastIndex(line => line.length) + 1);
+      if (kept.length) {
+        result.push({ type: "paragraph", content: kept.flatMap((line, index) => index ? [{ type: "hardBreak" }, ...line] : line) });
+      }
+      segment = [];
     }
-    for (const line of lines.filter(line => line.length)) {
+    for (const line of lines) {
       const url = embedsLine(line);
       if (url) {
         flushLines();
         const converted = embed(textOrigins.get(line[0]), url, true);
         result.push(...(converted.length ? converted : [{ type: "paragraph", content: line }]));
-      } else {
-        if (prose.length) prose.push({ type: "hardBreak" });
-        prose.push(...line);
-      }
+      } else segment.push(line);
     }
     flushLines();
     return result;
