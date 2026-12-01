@@ -1070,3 +1070,71 @@ execFileSync("git", ["checkout", "-q", "--detach", "${decoySha}"]);
     assert.match(result.stderr, /selected site gate did not pass/);
   });
 });
+
+describe("Admin reads of Site files", () => {
+  function checkout(files) {
+    const directory = mkdtempSync(join(tmpdir(), "njpbs-ci-reads-"));
+    temporaryDirectories.push(directory);
+    for (const [path, body] of Object.entries(files)) {
+      mkdirSync(join(directory, path, ".."), { recursive: true });
+      writeFileSync(join(directory, path), body);
+    }
+    return directory;
+  }
+
+  it("selects Admin for each Site file that Admin reads, directly or through Site code", () => {
+    const root = checkout({
+      "admin/src/lib/hub.ts": 'import html from "../../../site/src/data/hub.html?raw";\n' +
+        'import { ratio } from "../../../site/src/lib/contrast";\n',
+      "admin/src/hub.css": '.hero { background: url(../../site/public/brand/hero.jpg); }\n',
+      "admin/tests/docs.test.ts": 'const docs = join(import.meta.dirname, "../../site/src/pages/_docs");\n' +
+        'const shots = import.meta.glob("../../site/public/shots/*.png");\n',
+      "admin/vite.config.ts": 'readFileSync("../site/tests/fixtures/home.json");\n' +
+        'const guide = join(repoRoot, "site/src/internal/guide");\n',
+      "admin/node_modules/pkg/index.js": 'require("../../../site/src/ignored.ts");\n',
+      "site/src/data/hub.html": "<p>September</p>\n",
+      "site/src/lib/contrast.ts": 'import { parse } from "./hero-config";\n',
+      "site/src/lib/hero-config.ts": 'import tokens from "../styles/tokens.json";\n',
+      "site/src/styles/tokens.json": "{}\n",
+      "site/public/brand/hero.jpg": "jpg\n",
+      "site/src/pages/_docs/start.md": "# Start\n",
+      "site/public/shots/one.png": "png\n",
+      "site/tests/fixtures/home.json": "{}\n",
+      "site/src/internal/guide/index.md": "# Guide\n",
+      "site/src/ignored.ts": "export {};\n",
+      "site/src/pages/index.astro": "---\n---\n",
+    });
+    for (const path of [
+      "site/src/data/hub.html",
+      "site/src/lib/contrast.ts",
+      "site/src/lib/hero-config.ts",
+      "site/src/styles/tokens.json",
+      "site/public/brand/hero.jpg",
+      "site/src/pages/_docs/start.md",
+      "site/src/pages/_docs/added-later.md",
+      "site/public/shots/one.png",
+      "site/tests/fixtures/home.json",
+      "site/src/internal/guide/index.md",
+    ]) {
+      const withoutReads = classifyChangedPaths([path]).gates;
+      assert.equal(withoutReads.admin, false, path);
+      assert.deepEqual(classifyChangedPaths([path], { root }).gates, { ...withoutReads, admin: true }, path);
+    }
+    for (const path of ["site/src/pages/index.astro", "site/src/ignored.ts"]) {
+      assert.deepEqual(classifyChangedPaths([path], { root }).gates, gates(false, true, false, false), path);
+    }
+  });
+
+  it("selects Admin for the Site files Admin reads in this checkout", () => {
+    for (const path of [
+      "site/src/data/njpbs-data-hub-v16.html",
+      "site/src/styles/service-page.css",
+      "site/src/styles/schedule-now-next.css",
+      "site/tests/fixtures/home-v2-selections.json",
+      "site/tests/fixtures/home-v2-current-catalog.json",
+      "site/public/brand/spotlight/housing.jpg",
+    ]) {
+      assert.equal(classifyChangedPaths([path], { root: repositoryDirectory }).gates.admin, true, path);
+    }
+  });
+});
