@@ -636,7 +636,7 @@ function AuthorProfilesSurface() {
               Your copy is out of date, so nothing was saved. Reload the list
               and open the profile again to see the current text.
               <div className="author-profile-conflict-actions">
-                <Button onClick={() => void load()} variant="secondary">
+                <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                   Reload staff profiles
                 </Button>
               </div>

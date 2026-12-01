@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 
@@ -9,9 +9,11 @@ const TITLE = "Leave before the photo is added?";
 const DESCRIPTION = "Your new photo is not added yet. If you leave now, it is not added.";
 const CONFIRM = "Leave without the photo";
 
-function HeldPhotoRouteGuard() {
-  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
-    currentLocation.pathname !== nextLocation.pathname);
+function HeldPhotoRouteGuard({ confirmed }: { confirmed: MutableRefObject<boolean> }) {
+  // A query change can open another profile (authorId), so it counts as leaving too.
+  // An exit the person already confirmed may change the URL without asking again.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => !confirmed.current &&
+    (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   if (blocker.state !== "blocked") return null;
   return (
     <LeaveGuardDialog
@@ -32,13 +34,17 @@ export function useHeldPhotoGuard(): {
   const dataRouter = useContext(UNSAFE_DataRouterContext);
   const [held, setHeld] = useState(false);
   const [pendingExit, setPendingExit] = useState<(() => void) | null>(null);
+  const confirmed = useRef(false);
+  useEffect(() => {
+    if (!held) confirmed.current = false;
+  }, [held]);
   const guard = useCallback((exit: () => void) => {
     if (held) setPendingExit(() => exit);
     else exit();
   }, [held]);
   const dialog = (
     <>
-      {held && dataRouter ? <HeldPhotoRouteGuard /> : null}
+      {held && dataRouter ? <HeldPhotoRouteGuard confirmed={confirmed} /> : null}
       {pendingExit ? (
         <LeaveGuardDialog
           title={TITLE}
@@ -46,6 +52,7 @@ export function useHeldPhotoGuard(): {
           confirmLabel={CONFIRM}
           onCancel={() => setPendingExit(null)}
           onConfirm={() => {
+            confirmed.current = true;
             setPendingExit(null);
             pendingExit();
           }}
