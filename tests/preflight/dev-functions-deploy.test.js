@@ -110,7 +110,7 @@ describe("dev Functions deployment boundary", () => {
       calls.push(request);
       const v2 = request.url.includes("/v2/");
       expect(request.params.fields.includes("environment")).toBe(v2);
-      return { data: v2 ? { functions: [{ name: "projects/njpbs-site-dev/locations/us-central1/functions/health", environment: "GEN_2", labels: { "firebase-functions-codebase": "dev" } }] } : {} };
+      return { data: v2 ? { functions: [{ name: "projects/njpbs-site-dev/locations/us-central1/functions/health", environment: "GEN_2", labels: { "firebase-functions-codebase": "dev" }, buildConfig: { onDeployUpdatePolicy: {} } }] } : {} };
     }, runCommand: (...args) => { expect(calls).toHaveLength(2); deploys.push(args); } });
     expect(deploys[0][0]).toBe("npx");
     expect(deploys[0][1]).toEqual(["--no-install", "firebase", "deploy", "--project", "njpbs-site-dev", "--config", "firebase.dev.json", "--only", "functions:dev", "--force", "--non-interactive"]);
@@ -140,7 +140,7 @@ describe("dev Functions deployment boundary", () => {
     const request = value => async ({ url }) => ({ data: url.includes("/v1/") ? {} : {
       functions: Object.keys(DEV_FUNCTIONS).map(name => ({
         name: `projects/njpbs-site-dev/locations/us-central1/functions/${name}`, environment: "GEN_2",
-        labels: { "firebase-functions-codebase": "dev" }, state: "ACTIVE", buildConfig: { entryPoint: name },
+        labels: { "firebase-functions-codebase": "dev" }, state: "ACTIVE", buildConfig: { entryPoint: name, onDeployUpdatePolicy: {} },
         serviceConfig: { environmentVariables: { ...expected, CMS_BUG_REPORT_EMAIL_BCC: value } },
       })),
     } });
