@@ -185,9 +185,13 @@ it("rerenders current authority and completes recovery when only the shared cont
   expect(response.headers.get("x-njpbs-source-version")).toBe("7");
   await seed();
   const real = fetchPublic(worker());
+  // Recovery reads the owned routes in parallel, and a context change between
+  // them is a retry, so the context advances once every route has answered.
+  const answered = new Set();
   await recover({ fetchPublic: async (url, options) => {
     const response = await real(url, options);
-    if (url.includes("old-proof")) await firestore.doc("system/publicDeployment/contexts/public").update({ revision: 4 });
+    answered.add(new URL(url).pathname);
+    if (answered.size === state.ownedPaths.length) await firestore.doc("system/publicDeployment/contexts/public").update({ revision: 4 });
     return response;
   } });
   expect((await queueRef().get()).data().status).toBe("success");
