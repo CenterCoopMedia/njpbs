@@ -51,7 +51,7 @@ test("adds Access headers on one origin and refuses to forward them on redirects
 
 function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, headingVisible = true,
   sessionFailure, noDocument = false, progress = "building", later, job, reader = false, jobStatus = 200, hasProgress = true,
-  noPopup = false, editorAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false, tabClosed = false, browserExit = false } = {}) {
+  noPopup = false, editorAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false, tabClosed = false, tabNoise = 0, browserExit = false } = {}) {
   const context = new EventEmitter();
   const page = new EventEmitter();
   const frame = { url: () => popupUrl };
@@ -155,6 +155,7 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
           popup.emit("console", { type: () => "log" });
           popup.emit("pageerror", Object.assign(new TypeError("Draft title at /x"), {}));
           popup.emit("requestfailed", { url: () => "https://secret.example/?token=x", failure: () => ({ errorText: "net::ERR_ABORTED" }) });
+          for (let warning = 0; warning < tabNoise; warning += 1) popup.emit("console", { type: () => "warning" });
           popup.emit("close");
           return;
         }
@@ -185,19 +186,24 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
   return browser;
 }
 
+// Every failure receipt after the tab opens carries its history. Event times vary; each is a whole millisecond count.
+const OPENED = [{ event: "opened" }];
+const untimed = receipt => receipt.tab
+  ? { ...receipt, tab: receipt.tab.map(({ ms, ...event }) => (assert.equal(Number.isInteger(ms) && ms >= 0, true), event)) } : receipt;
+
 test("requires staff session, first private document response and fixture heading", async () => {
   const settings = previewSmokeSettings("production", env);
   const atArtifact = { place: "preview", progress: null };
   assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings), settings), { ok: true, code: "signed_in_private_preview" });
   for (const [input, receipt] of [
     [{ sessionStatus: 403 }, { code: "preview_session_failed", missing: [],
-      session: { status: 403 }, job: null, document: { status: 200 }, popup: atArtifact }],
+      session: { status: 403 }, job: null, document: { status: 200 }, popup: atArtifact, tab: OPENED }],
     [{ documentStatus: 302 }, { code: "preview_document_failed", missing: [],
-      session: { status: 204 }, job: null, document: { status: 302 }, popup: atArtifact }],
+      session: { status: 204 }, job: null, document: { status: 302 }, popup: atArtifact, tab: OPENED }],
     [{ headingVisible: false }, { code: "preview_heading_missing", missing: [],
-      session: { status: 204 }, job: null, document: { status: 200 }, popup: atArtifact }],
+      session: { status: 204 }, job: null, document: { status: 200 }, popup: atArtifact, tab: OPENED }],
   ]) {
-    assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings, input), settings), { ok: false, ...receipt });
+    assert.deepEqual(untimed(await checkSignedInPreview(fixtureBrowser(settings, input), settings)), { ok: false, ...receipt });
   }
 });
 
@@ -237,12 +243,12 @@ test("names a disabled Preview control at once", async () => {
 test("names the missing wait and where the preview tab settled", async () => {
   const settings = previewSmokeSettings("production", env);
   // The fixture's waits never time out, so each case ends on its event or on the hang backstop given here.
-  const check = (input, limits) => checkSignedInPreview(fixtureBrowser(settings, input), settings, limits);
+  const check = async (input, limits) => untimed(await checkSignedInPreview(fixtureBrowser(settings, input), settings, limits));
   const timeoutText = "Preview build did not finish within 45 minutes";
   // Only the hang backstop ends the wait while the job is still building.
   assert.deepEqual(await check({ noDocument: true, job: { status: "building" } }, { previewMs: 20 }), {
     ok: false, code: "private_preview_unavailable", missing: ["document"],
-    session: { status: 204 }, job: { status: "building" }, document: null, popup: { place: "about:blank", progress: "building" },
+    session: { status: 204 }, job: { status: "building" }, document: null, popup: { place: "about:blank", progress: "building" }, tab: OPENED,
   });
   // A long wait says what it waits for.
   const said = [];
@@ -253,7 +259,7 @@ test("names the missing wait and where the preview tab settled", async () => {
     progress: "waiting", later: { progress: "error" } }), {
     ok: false, code: "preview_admin_stopped", missing: ["document"],
     session: { status: 204 }, job: { status: "failed", error: "preview_build_timeout" }, document: null,
-    popup: { place: "about:blank", progress: "error" },
+    popup: { place: "about:blank", progress: "error" }, tab: OPENED,
   });
   // The typed reason names a refresh; a reader-routed status reply is the same job.
   assert.deepEqual((await check({ noDocument: true, progress: "refresh-failed", reader: true, job: { status: "failed",
@@ -267,7 +273,7 @@ test("names the missing wait and where the preview tab settled", async () => {
   // Admin stopping in the tab (for example while the renderer updates) also ends the wait.
   assert.deepEqual(await check({ noDocument: true, progress: "updating" }), {
     ok: false, code: "preview_admin_stopped", missing: ["document"],
-    session: { status: 204 }, job: null, document: null, popup: { place: "about:blank", progress: "updating" },
+    session: { status: 204 }, job: null, document: null, popup: { place: "about:blank", progress: "updating" }, tab: OPENED,
   });
   // An Admin build without data-progress still ends it through data-state.
   assert.deepEqual((await check({ noDocument: true, hasProgress: false, progress: "updating" })).code, "preview_admin_stopped");
@@ -278,28 +284,31 @@ test("names the missing wait and where the preview tab settled", async () => {
   // The browser's own failure of the session request ends the wait: nothing else in this fixture can.
   assert.deepEqual(await check({ sessionFailure: "net::ERR_HTTP2_PROTOCOL_ERROR", noDocument: true, progress: "session-slow" }), {
     ok: false, code: "preview_session_failed", missing: ["document"],
-    session: { failed: "net::ERR_HTTP2_PROTOCOL_ERROR" }, job: null, document: null, popup: { place: "about:blank", progress: "session-slow" },
+    session: { failed: "net::ERR_HTTP2_PROTOCOL_ERROR" }, job: null, document: null, popup: { place: "about:blank", progress: "session-slow" }, tab: OPENED,
   });
   // Admin aborts its session request after the preview operation fails; the preview error wins.
   assert.deepEqual(await check({ sessionFailure: "net::ERR_ABORTED", noDocument: true, progress: "error",
     job: { status: "failed", error: timeoutText } }), {
     ok: false, code: "preview_admin_stopped", missing: ["document"],
     session: { failed: "net::ERR_ABORTED" }, job: { status: "failed", error: "preview_build_timeout" }, document: null,
-    popup: { place: "about:blank", progress: "error" },
+    popup: { place: "about:blank", progress: "error" }, tab: OPENED,
   });
   // A failed document navigation ends the wait at once, and the job's last status stays in the receipt.
   assert.deepEqual(await check({ documentFailure: "net::ERR_CONNECTION_RESET", noDocument: true }), {
     ok: false, code: "preview_document_failed", missing: [], session: { status: 204 }, job: null,
-    document: { failed: "net::ERR_CONNECTION_RESET" }, popup: { place: "about:blank", progress: "building" },
+    document: { failed: "net::ERR_CONNECTION_RESET" }, popup: { place: "about:blank", progress: "building" }, tab: OPENED,
   });
   // A tab that closes before its document names what it went through, by event, place and error class only.
   const closed = await check({ tabClosed: true, noDocument: true });
-  assert.deepEqual({ ...closed, tab: closed.tab.map(({ ms, ...event }) => (assert.equal(Number.isInteger(ms) && ms >= 0, true), event)) }, {
+  assert.deepEqual(closed, {
     ok: false, code: "preview_tab_closed", missing: ["session", "document"], session: null, job: null, document: null,
     popup: { place: "about:blank", progress: "building" },
     tab: [{ event: "opened" }, { event: "navigated", place: "about:blank" }, { event: "console", type: "error" },
       { event: "page_error", name: "TypeError" }, { event: "request_failed", place: "other", failed: "net::ERR_ABORTED" }, { event: "closed" }],
   });
+  // A full history still ends with the tab's close.
+  const noisy = (await check({ tabClosed: true, tabNoise: 40, noDocument: true })).tab;
+  assert.deepEqual([noisy.length, noisy.at(-2), noisy.at(-1)], [25, { event: "console", type: "warning" }, { event: "closed" }]);
   const exited = await check({ browserExit: true, noDocument: true });
   assert.deepEqual([exited.code, exited.tab.map(({ event }) => event)], ["preview_admin_stopped", ["opened", "browser_disconnected"]]);
   // The visible heading passes while the document's other resources are still open.
@@ -307,7 +316,7 @@ test("names the missing wait and where the preview tab settled", async () => {
   // A refused session fails at once; the receipt waits for Admin's sign-in handoff.
   assert.deepEqual(await check({ sessionStatus: 401, noDocument: true, later: { url: `${settings.admin}/?staffSite=x` } }), {
     ok: false, code: "preview_session_failed", missing: ["document"],
-    session: { status: 401 }, job: null, document: null, popup: { place: "admin", progress: null },
+    session: { status: 401 }, job: null, document: null, popup: { place: "admin", progress: null }, tab: OPENED,
   });
   // Unknown progress values, other hosts and raw failure text never reach the receipt.
   const receipt = await check({ sessionFailure: "net::ERR_FAILED https://secret.example/?token=x", noDocument: true,

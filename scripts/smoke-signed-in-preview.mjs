@@ -154,7 +154,11 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     hang.limit(previewMs);
     // What the preview tab went through, by event name, time and place only: a tab that closes shows what came before.
     const clickedAt = Date.now();
-    const mark = (event, detail = {}) => { saw.tab ??= []; if (saw.tab.length < 24) saw.tab.push({ ms: Date.now() - clickedAt, event, ...detail }); };
+    // Up to 24 events; the end of the tab or browser is always kept.
+    const mark = (event, detail = {}) => {
+      saw.tab ??= [];
+      if (saw.tab.length < 24 || ["closed", "crashed", "browser_disconnected"].includes(event)) saw.tab.push({ ms: Date.now() - clickedAt, event, ...detail });
+    };
     browser.on?.("disconnected", () => mark("browser_disconnected"));
     const [, , document] = await hang.over(Promise.race([stopped, locked, Promise.all([
       opened.then(value => {
@@ -201,13 +205,12 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     if (phase !== "private_preview_unavailable" && phase !== "preview_heading_missing") {
       return { ok: false, code, ...(saw.reason ? { reason: saw.reason } : {}) };
     }
+    // The tab history is read after the tab description, so events that arrive while it settles are in it
+    // (a browser that exits closes Admin first and reports the tab and the disconnect later).
     const tab = await describePopup(popup, { admin, preview });
-    // A browser that exits closes Admin first and reports the tab and the disconnect in later callbacks, so the
-    // history is read after the tab description: its receipt says Admin stopped, and the history says why.
-    const tabEnded = code === "preview_tab_closed" || saw.tab?.some(({ event }) => ["closed", "crashed", "browser_disconnected"].includes(event));
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
-      popup: tab, ...(tabEnded ? { tab: saw.tab ?? [] } : {}) };
+      popup: tab, ...(saw.tab ? { tab: saw.tab } : {}) };
   } finally {
     clearInterval(watchTab);
     clearInterval(notes);
