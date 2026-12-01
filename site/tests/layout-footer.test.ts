@@ -54,7 +54,8 @@ describe("report-a-problem trigger", () => {
 
 describe("newsletter header link", () => {
   it("renders one resolved setting in the desktop and mobile header", () => {
-    expect(source).toContain("resolvePublicSiteChromeNewsletter");
+    expect(source).toContain("const newsletter = await publicSiteNewsletter(cmsRender)");
+    expect(readFileSync(join(process.cwd(), "src", "lib", "public-site-newsletter.ts"), "utf8")).toContain("resolvePublicSiteChromeNewsletter");
     expect(source).toContain("const showNewsletter = !isKidsRoute && newsletter.enabled");
     expect(source.match(/href=\{newsletter\.href\}/g)).toHaveLength(2);
     expect(source.match(/\{newsletter\.label\}/g)).toHaveLength(2);
