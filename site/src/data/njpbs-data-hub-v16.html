@@ -869,10 +869,10 @@
       return cols.map(r=>r.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
     }
     if(m.id==='voterregistration'&&reviewedCountyRows){
-      const [y,p,c]=voterGeo.periods,column=k=>new Date(k+'-01T00:00:00Z').toLocaleString('en-US',{month:'short',timeZone:'UTC'}).toLowerCase()+'_'+k.slice(0,4);
-      const cols=[['county',column(y),column(p),column(c),'year_change_count','year_change_pct','month_change_count','month_change_pct','source_url','editorial_status']];
-      for(const r of reviewedCountyRows)cols.push([r.county,r[y],r[p],r[c],r[c]-r[y],Number(((r[c]-r[y])/r[y]*100).toFixed(4)),r[c]-r[p],Number(((r[c]-r[p])/r[p]*100).toFixed(4)),voterGeo.sources[c],'source-verified snapshot']);
-      const t=v9VoterStats(m);cols.push(['STATEWIDE',t.prior,t.previousMonth,t.current,t.yearDelta,Number(t.yearPct.toFixed(4)),t.monthDelta,Number(t.monthPct.toFixed(4)),voterGeo.sources[c],'source-verified snapshot']);
+      const [y,p,c]=voterGeo.periods,label=voterGeo.periodLabels||{},column=k=>label[k]?label[k].toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,''):new Date(k+'-01T00:00:00Z').toLocaleString('en-US',{month:'short',timeZone:'UTC'}).toLowerCase()+'_'+k.slice(0,4),sources=[y,p,c].map(k=>voterGeo.sources[k]);
+      const cols=[['county',column(y),column(p),column(c),'year_change_count','year_change_pct','month_change_count','month_change_pct',column(y)+'_source_url',column(p)+'_source_url',column(c)+'_source_url','editorial_status']];
+      for(const r of reviewedCountyRows)cols.push([r.county,r[y],r[p],r[c],r[c]-r[y],Number(((r[c]-r[y])/r[y]*100).toFixed(4)),r[c]-r[p],Number(((r[c]-r[p])/r[p]*100).toFixed(4)),...sources,'source-verified snapshot']);
+      const t=v9VoterStats(m);cols.push(['STATEWIDE',t.prior,t.previousMonth,t.current,t.yearDelta,Number(t.yearPct.toFixed(4)),t.monthDelta,Number(t.monthPct.toFixed(4)),...sources,'source-verified snapshot']);
       return cols.map(r=>r.map(quoteCSV).join(',')).join('\r\n')+'\r\n';
     }
     const rows=historySeries(m), points=cleanPoints(m.points);

@@ -1112,11 +1112,16 @@ describe("Data Hub reader and downloads", () => {
     expect([...table.querySelectorAll("tfoot td")].map(td => td.textContent))
       .toEqual(["6,756,228", "+1.72%", "6,641,982", "6,747,375"]);
     const [header, ...rows] = await csv("voterregistration");
-    expect(header.slice(0, 4)).toEqual(["county", "dec_2025", "nov_2026", "dec_2026"]);
+    expect(header.slice(0, 4)).toEqual(["county", "dec_1_2025", "nov_3_2026", "dec_1_2026"]);
+    expect(header.slice(8, 11)).toEqual(["dec_1_2025_source_url", "nov_3_2026_source_url", "dec_1_2026_source_url"]);
     expect(rows).toHaveLength(22);
     expect(rows[0].slice(0, 4)).toEqual(["Atlantic", "204784", "206972", "206949"]);
     expect(rows.at(-1)!.slice(0, 4)).toEqual(["STATEWIDE", "6641982", "6747375", "6756228"]);
-    expect(rows.every(row => row[8] === "https://www.nj.gov/state/elections/assets/pdf/svrs-reports/2026/2026-12-voter-registration-by-county.pdf")).toBe(true);
+    expect(rows.every(row => row.slice(8, 11).join(" ") === [
+      "https://www.nj.gov/state/elections/assets/pdf/svrs-reports/2025/2025-12-voter-registration-by-county.pdf",
+      "https://www.nj.gov/state/elections/assets/pdf/svrs-reports/2026/2026-1103-voter-registration-by-county.pdf",
+      "https://www.nj.gov/state/elections/assets/pdf/svrs-reports/2026/2026-12-voter-registration-by-county.pdf",
+    ].join(" "))).toBe(true);
   });
 
   it("exports both monthly comparison series and their reconciled totals", async () => {
