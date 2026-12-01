@@ -60,10 +60,20 @@ and publication checks.
 | Page or Post | `setData` | Block `id`, `data` object, and optional `unset` array of up to 20 field names. |
 | Page or Post | `setVisible` | Block `id` and boolean `visible`. |
 | Post | `setCredits` | Ordered `credits` array of `{ "kind": "registered", "authorId": "…" }` or `{ "kind": "custom", "name": "…" }`. The operation replaces the byline. |
+| Post with a live blog | `addLiveUpdate` | Optional `headline`, rich text `body` and boolean `keyUpdate`. The update goes first and takes the Post byline. |
+| Post with a live blog | `editLiveUpdate` | Live update `id` and at least one of `headline`, `body` and `keyUpdate`. |
+| Post with a live blog | `correctLiveUpdate` | Live update `id`, a nonblank `correction` note, and optional `headline`, `body` and `keyUpdate`. |
 
 Block operations follow the same block palette, layout and field rules as
 the Boardwalk Page or Post editor. A Post request can combine block
 operations with `setCredits`; it saves the Post body and byline together.
+Live update operations follow the Boardwalk live blog panel. A new update
+takes the byline as set by any earlier `setCredits` in the same request, and
+the CMS gives it its saved ID; use that ID to change it later. To change an
+update that is already public, use `correctLiveUpdate`: publishing refuses a
+changed public update without a new correction note. Start a live blog, add
+follow-ups, attach media, withdraw an update or publish live updates directly
+in Boardwalk.
 Use `split` for row widths. A `destination` may name `rowId` and
 zero-based `column` together, and may include `beforeId`. The operations run
 in array order. A later operation can use an earlier insert's `ref` to refer
@@ -87,7 +97,8 @@ Successful responses have status 200 and include `success: true` and `mode`.
 
 Each `changes` entry has a `path` string and a `change` value of `added`,
 `removed`, `moved`, `widths`, `fields`, `visibility`, or `credits`. It may
-include block `type` and an array of changed `fields`. Treat the digest as
+include block `type` and an array of changed `fields`. A live update change
+has a `/liveBlog/updates/<id>` path and type `live_update`. Treat the digest as
 opaque. It binds the schema, target, base version, action and operations.
 
 The audit row for a committed save records the actor and target along with

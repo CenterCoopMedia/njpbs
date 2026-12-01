@@ -10,6 +10,7 @@ import { BLOCK_TYPES, type BlockType } from "../../packages/content-core/src/con
 import { publicPage, type PublicPageId } from "../../packages/content-core/src/public-pages";
 import { insertableBlocksForSection, type SectionId } from "../../packages/content-core/src/editor-admin";
 import { normalizeStoryCredits, resolveStoryCredits } from "../../packages/content-core/src/story-credits";
+import { parseLiveBlogDraft, type LiveBlogDraft, type LiveBlogDraftUpdate } from "../../packages/content-core/src/live-blog-draft";
 
 export const MAX_CONTENT_OPS = 100;
 const CONTENT_OPS_SCHEMA = 1;
@@ -39,7 +40,17 @@ export type ContentOp =
   | { op: "split"; id: string; columns: number[] }
   | { op: "setData"; id: string; data: Record<string, unknown>; unset?: string[] }
   | { op: "setVisible"; id: string; visible: boolean }
-  | { op: "setCredits"; credits: unknown[] };
+  | { op: "setCredits"; credits: unknown[] }
+  | { op: "addLiveUpdate"; patch: LiveUpdatePatch }
+  | { op: "editLiveUpdate"; id: string; patch: LiveUpdatePatch }
+  | { op: "correctLiveUpdate"; id: string; correction: string; patch: LiveUpdatePatch };
+
+/** The live update fields an operation may set. parseLiveBlogDraft checks their content. */
+export type LiveUpdatePatch = Partial<Pick<LiveBlogDraftUpdate, "headline" | "body" | "keyUpdate">>;
+
+const LIVE_UPDATE_OPS = new Set(["addLiveUpdate", "editLiveUpdate", "correctLiveUpdate"]);
+const isLiveUpdateOp = (op: ContentOp): op is Extract<ContentOp, { op: "addLiveUpdate" | "editLiveUpdate" | "correctLiveUpdate" }> =>
+  LIVE_UPDATE_OPS.has(op.op);
 
 export interface ContentOpsRequest {
   schema: typeof CONTENT_OPS_SCHEMA;
@@ -71,11 +82,22 @@ function parseDestination(value: unknown, index: number): Destination {
   return value as Destination;
 }
 
+function parseLiveUpdatePatch(value: Record<string, unknown>, fail: (message: string) => never): LiveUpdatePatch {
+  if ((value.headline !== undefined && typeof value.headline !== "string") ||
+      (value.body !== undefined && !isPlainObject(value.body)) ||
+      (value.keyUpdate !== undefined && typeof value.keyUpdate !== "boolean")) {
+    return fail("headline is text, body is a rich text document and keyUpdate is true or false.");
+  }
+  return Object.fromEntries(["headline", "body", "keyUpdate"].filter(key => value[key] !== undefined)
+    .map(key => [key, value[key]])) as LiveUpdatePatch;
+}
+
 function parseOp(value: unknown, index: number, collection: ContentOpsRequest["collection"]): ContentOp {
   const fail = (message: string): never => { throw new ContentOpsError(400, `Operation ${index + 1}: ${message}`); };
   if (!isPlainObject(value) || typeof value.op !== "string") return fail("each operation is an object with an op.");
   const id = (): string => (typeof value.id === "string" && value.id !== "" ? value.id : fail("id must name a block."));
   if (collection === "cmsPages" && value.op === "setCredits") return fail("Pages have no credits.");
+  if (collection === "cmsPages" && LIVE_UPDATE_OPS.has(value.op)) return fail("Pages have no live updates.");
   switch (value.op) {
     case "insert":
       if (!hasOnly(value, ["op", "ref", "type", "data", "destination"])) return fail("insert takes ref, type, data and destination.");
@@ -109,6 +131,21 @@ function parseOp(value: unknown, index: number, collection: ContentOpsRequest["c
     case "setCredits":
       if (!hasOnly(value, ["op", "credits"]) || !Array.isArray(value.credits)) return fail("setCredits takes a credits list.");
       return { op: "setCredits", credits: value.credits };
+    case "addLiveUpdate":
+      if (!hasOnly(value, ["op", "headline", "body", "keyUpdate"])) return fail("addLiveUpdate takes headline, body and keyUpdate.");
+      return { op: "addLiveUpdate", patch: parseLiveUpdatePatch(value, fail) };
+    case "editLiveUpdate": {
+      if (!hasOnly(value, ["op", "id", "headline", "body", "keyUpdate"])) return fail("editLiveUpdate takes id, headline, body and keyUpdate.");
+      const patch = parseLiveUpdatePatch(value, fail);
+      if (!Object.keys(patch).length) return fail("editLiveUpdate changes headline, body or keyUpdate.");
+      return { op: "editLiveUpdate", id: id(), patch };
+    }
+    case "correctLiveUpdate":
+      if (!hasOnly(value, ["op", "id", "correction", "headline", "body", "keyUpdate"]) ||
+          typeof value.correction !== "string" || value.correction.trim() === "") {
+        return fail("correctLiveUpdate takes id, a correction note and optional headline, body and keyUpdate.");
+      }
+      return { op: "correctLiveUpdate", id: id(), correction: value.correction, patch: parseLiveUpdatePatch(value, fail) };
     default:
       return fail("op is not supported.");
   }
@@ -262,7 +299,10 @@ function applyBlockOps(section: SectionId, before: AdminBlock[], ops: ContentOp[
         state = dispatch(section, state, { kind: "setVisible", id: requireBlock(op.id, index), visible: op.visible }, index);
         break;
       case "setCredits":
-        // Credits are a record field, not a block. The Post save carries them.
+      case "addLiveUpdate":
+      case "editLiveUpdate":
+      case "correctLiveUpdate":
+        // Credits and live updates are record fields, not blocks. The Post save carries them.
         break;
     }
   });
@@ -292,12 +332,57 @@ export function composePostSave(stored: Record<string, unknown>, request: Conten
   if (stored.type !== "post") throw new ContentOpsError(409, "Only Posts can change through the content API.");
   let credits: unknown[] | undefined;
   for (const op of request.ops) if (op.op === "setCredits") credits = op.credits;
-  const changesBlocks = request.ops.some(op => op.op !== "setCredits");
+  const changesBlocks = request.ops.some(op => op.op !== "setCredits" && !isLiveUpdateOp(op));
   const before = changesBlocks && Array.isArray(stored.blocks) ? stored.blocks as AdminBlock[] : [];
   const after = changesBlocks ? applyBlockOps("post", before, request.ops, "Post") : [];
+  const liveBlog = request.ops.some(isLiveUpdateOp) ? applyLiveUpdateOps(stored, request.ops) : undefined;
   const body = recordSaveRequest("post", { id: request.id, version: request.baseVersion, credits,
-    ...(changesBlocks ? { blocks: after } : {}) });
+    ...(changesBlocks ? { blocks: after } : {}), ...(liveBlog ? { liveBlog } : {}) });
   return { body, before, after };
+}
+
+/**
+ * Change live updates as the Post editor's live blog panel does: a new update goes first with
+ * the Post byline as it stands at that operation, an edit replaces the named fields, and a
+ * correction sets the note shown with the update. New updates take temporary ids; the save
+ * mints their ids. The save and publish keep enforcing the live blog rules.
+ */
+function applyLiveUpdateOps(stored: Record<string, unknown>, ops: ContentOp[]): LiveBlogDraft {
+  if (!isPlainObject(stored.liveBlog)) {
+    throw new ContentOpsError(409, "This Post has no live blog. Start one in Boardwalk.");
+  }
+  let blog = structuredClone(stored.liveBlog) as unknown as LiveBlogDraft;
+  let byline = Array.isArray(stored.credits) ? stored.credits : [];
+  const updated = (id: string, index: number, change: (entry: LiveBlogDraftUpdate) => LiveBlogDraftUpdate) => {
+    if (!Array.isArray(blog.updates) || !blog.updates.some(entry => entry.id === id)) {
+      throw new ContentOpsError(400, `Operation ${index + 1}: live update ${id} is not on the Post.`);
+    }
+    blog = { ...blog, updates: blog.updates.map(entry => entry.id === id ? change(entry) : entry) };
+  };
+  ops.forEach((op, index) => {
+    switch (op.op) {
+      case "setCredits":
+        byline = op.credits;
+        break;
+      case "addLiveUpdate":
+        blog = { ...blog, updates: [{ id: `tmp-${index + 1}`, headline: "", body: { type: "doc", content: [] },
+          credits: structuredClone(byline) as LiveBlogDraftUpdate["credits"], keyUpdate: false, ...op.patch },
+        ...(Array.isArray(blog.updates) ? blog.updates : [])] };
+        break;
+      case "editLiveUpdate":
+        updated(op.id, index, entry => ({ ...entry, ...op.patch }));
+        break;
+      case "correctLiveUpdate":
+        updated(op.id, index, entry => ({ ...entry, ...op.patch, correction: op.correction }));
+        break;
+    }
+  });
+  try {
+    parseLiveBlogDraft(blog);
+  } catch (error) {
+    throw new ContentOpsError(400, error instanceof Error ? error.message : "Check the live updates.");
+  }
+  return blog;
 }
 
 // The longest run of blocks that kept their relative order. Every other surviving block moved,
@@ -338,6 +423,21 @@ export function summarizeChanges(collection: ContentOpsRequest["collection"], st
     const after = next === undefined ? before : normalizeStoryCredits(next).credits;
     if (canonicalJson(before) !== canonicalJson(after) || (next !== undefined && !Array.isArray(stored.credits))) {
       changes.push({ path: "/credits", change: "credits" });
+    }
+    const nextBlog = (composed.body.document as Record<string, unknown>).liveBlog as LiveBlogDraft | undefined;
+    if (nextBlog) {
+      const prior = new Map(((stored.liveBlog as LiveBlogDraft | undefined)?.updates ?? [])
+        .map(entry => [entry.id, entry as unknown as Record<string, unknown>]));
+      for (const entry of nextBlog.updates as unknown as Array<Record<string, unknown>>) {
+        const path = `/liveBlog/updates/${entry.id as string}`;
+        const old = prior.get(entry.id as string);
+        if (!old) {
+          changes.push({ path, change: "added", type: "live_update" });
+          continue;
+        }
+        const fields = Object.keys({ ...old, ...entry }).filter(key => canonicalJson(old[key]) !== canonicalJson(entry[key]));
+        if (fields.length) changes.push({ path, change: "fields", type: "live_update", fields: fields.sort() });
+      }
     }
   }
   const before = new Map(composed.before.map(block => [block.id, block]));
