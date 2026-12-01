@@ -553,6 +553,7 @@ function EditableAuthorProfileRoute() {
           onChange={updateValues}
           onPhotoUpload={uploadPhoto}
           onPhotoUploaded={saveUploadedPhoto}
+          photoLocked={saving}
           photoProfileIsPublished={profile.visibility === "published"}
           photoSubject="self"
           values={values}
