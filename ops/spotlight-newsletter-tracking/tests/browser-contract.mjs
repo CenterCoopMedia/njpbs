@@ -223,11 +223,13 @@ try {
     await page.goto("https://news.example.org/article/");
     const bar = page.getByRole("region", { name: "Privacy choices", exact: true });
     await bar.waitFor();
+    await bar.getByRole("button", { name: "Allow all", exact: true }).focus();
     const other = await ctx.newPage();
     await other.goto("https://news.example.org/article/");
     await other.getByRole("button", { name: "Allow all", exact: true }).click();
     await page.waitForFunction(() => window.gaCommands && window.wpCommands?.length === 2);
     await bar.waitFor({ state: "hidden" });
+    assert.equal(await page.getByRole("button", { name: "Privacy settings", exact: true }).evaluate(node => node === document.activeElement), true, "Focus moves from the hidden bar to the opener");
     assert.equal(await page.evaluate(() => document.documentElement.style.paddingBottom), "", "A hidden bar reserves no space");
     assert.equal(vendors.length, 6);
     await ctx.close();

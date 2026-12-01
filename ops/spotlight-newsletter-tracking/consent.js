@@ -47,7 +47,10 @@ export function mountNewsletterConsent(win) {
     doc.documentElement.style.scrollPaddingBottom = space;
   }
   function setBarHidden(value) {
+    // Hiding the bar would drop keyboard focus to the page body.
+    const hadFocus = value && bar.contains(doc.activeElement);
     bar.hidden = value;
+    if (hadFocus) opener.focus();
     reserveSpace();
   }
   const undecided = () => categories.some(category => ![GRANT, DENY].includes(decision(category.cookie)));
