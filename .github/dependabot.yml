@@ -34,9 +34,9 @@ updates:
         patterns: ["*"]
   # Container base images are pinned by digest; this keeps the digests current
   # so patched OS packages reach the images (#830). Dependabot groups per
-  # directory, so a week can bring up to one grouped PR for each directory. A
-  # major tag change (Node 22 to 26, Temurin 21 to 25) needs the matching
-  # toolchain and its own tests, so it gets its own PR, not this group (#909).
+  # directory, so a week can bring up to one grouped PR for each directory.
+  # Dependabot opens no major tag change (Node 22 to 26, Temurin 21 to 25): each
+  # needs the matching toolchain and its own tests, so it is planned in #922.
   - package-ecosystem: docker
     directories:
       - /infrastructure/boardwalk-original-clips
