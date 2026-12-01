@@ -5,6 +5,8 @@ import { BULK_SAVE_INTERVAL_MS, type MetadataPatch } from "./source-media-bulk";
 export type BatchEntry<P = MetadataPatch> = { assetId: string; expectedVersion: number; changes: P };
 type BatchItem = {
   assetId: string;
+  /** The version the batch read at start; a saved item no longer has it. */
+  expectedVersion: number;
   name?: string;
   originalName?: string;
   status: "pending" | "saved" | "unchanged" | "stale" | "unavailable" | "canceled";

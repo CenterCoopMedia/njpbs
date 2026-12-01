@@ -164,6 +164,8 @@ type ImageViewerSession = { order: readonly MediaAssetSummary[]; id: string; use
 
 // Each finished batch item leaves the selection once per session, when a receipt first shows it,
 // so an old receipt shown again, even after the route remounts, keeps a newer selection.
+// A saved item leaves only while selected at the version the batch read, so a receipt that
+// arrives after a reload keeps an item selected again at its saved version.
 let reconciledBatch: { key: string; ids: Set<string> } | undefined;
 function reconciledBatchItems(userId: string, operationKey: number) {
   const key = JSON.stringify([userId, operationKey]);
@@ -1208,15 +1210,18 @@ export function MediaLibrarySurface({
     if (!shownBatch) return;
     const recorded = submittedBatch.current?.operationKey === shownBatch.operationKey ? submittedBatch.current.tags : undefined;
     const reconciled = reconciledBatchItems(userId, shownBatch.operationKey);
-    const completed = new Set<string>();
+    // Asset id to the batch's read version. An unchanged item keeps its version, so only this
+    // tab's own start removes it.
+    const completed = new Map<string, number>();
     const savedTags: string[] = [];
     for (const item of shownBatch.items) {
       if ((item.status !== "saved" && item.status !== "unchanged") || reconciled.has(item.assetId)) continue;
+      if (item.status === "unchanged" && !recorded) continue;
       reconciled.add(item.assetId);
-      completed.add(item.assetId);
+      completed.set(item.assetId, item.expectedVersion);
       if (item.status === "saved") savedTags.push(...recorded?.get(item.assetId) ?? []);
     }
-    if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
+    if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => completed.get(asset.id) !== asset.version) }));
     if (savedTags.length) {
       recordRecentTags("images", savedTags, userId);
       setRecentTagsVersion(version => version + 1);
