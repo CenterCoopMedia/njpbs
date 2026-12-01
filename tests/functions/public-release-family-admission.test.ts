@@ -59,6 +59,37 @@ it("admits a real Post source through the original dependency validator and reta
   expect(await state(`cmsPublishQueue/${operationId}`)).toMatchObject({ transport: a.TRANSPORT, familyPublication: { kind: "post", id: post.id } });
   expect((await accept("post", document, post.id)).idempotent).toBe(true);
 });
+async function postLinkingPrograms(descriptionChars: number) {
+  const art = { lifecycle: "active", source: "upload", url: asset.url, mimeType: asset.mimeType,
+    width: asset.width, height: asset.height, altText: "Program art" };
+  await db.doc(`media_assets/${asset.id}`).set(art); await db.doc(`media_assets_public/${asset.id}`).set(media.mediaProjection(art));
+  const blocks = [];
+  for (let index = 0; index < 8; index++) {
+    const program = recordDocument("program", `program-${index}`);
+    program.published.metadata.description = { type: "doc", content: [{ type: "paragraph",
+      content: [{ type: "text", text: "a".repeat(descriptionChars) }] }] };
+    await db.doc(`cmsPosts/program-${index}`).set({ ...program, version: program.published.sourceVersion,
+      publicSourceVersion: program.published.sourceVersion });
+    blocks.push({ id: `program-card-${index}`, type: "record_card", order: index, visible: true,
+      data: { recordKind: "program", recordId: `program-${index}` } });
+  }
+  return { ...post, version: post.published.sourceVersion, published: { ...post.published, blocks } };
+}
+it("accepts a Post whose public response with eight linked Programs fits the reader limit", async () => {
+  const document = await postLinkingPrograms(220_000);
+  const prepared = await accept("post", document, post.id);
+  expect(prepared.transport).toBe(a.TRANSPORT);
+  const read = await db.runTransaction(transaction => postReader.readPublishedPost({ firestore, transaction,
+    slug: document.published.metadata.slug, now: new Date(document.published.publishedAt) }));
+  expect(read.kind).toBe("published-post");
+});
+it("refuses a Post whose public response with linked Programs exceeds the reader limit before any write", async () => {
+  const document = await postLinkingPrograms(300_000);
+  await expect(accept("post", document, post.id)).rejects.toThrow("too large to show on the public site");
+  expect(await state(`system/publicDeployment/noBuildPostOwners/${post.id}`)).toBeUndefined();
+  expect(await state(`cmsPublishQueue/${operationId}`)).toBeUndefined();
+  expect(await state(`cmsPosts/${post.id}`)).toBeUndefined();
+});
 it("admits a real Page and retains canonical and former route ownership", async () => {
   const document = pageDocument(), prepared = await accept("page", document, "contact");
   expect(prepared.operation.ownedPaths).toContain("/former-contact/");

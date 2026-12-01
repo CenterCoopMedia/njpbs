@@ -77,8 +77,15 @@ async function preparePairContentPublication({ firestore, transaction, collectio
       throw operatorRefusal(Object.assign(new Error("A retained static Post requires its approved cutover before pair publication."), { status: 409 }));
     if (visible && require("./no-build-post-publication").unsupportedSnapshotReason(nextDocument)) refuse();
     if (visible) {
-      const read = await require("../published-post-reader").readPublishedPost({ firestore, transaction,
-        documentId, nextDocument, slug: snapshot.metadata.slug, now: new Date(snapshot.publishedAt), releaseSelector: selector });
+      let read;
+      try {
+        read = await require("../published-post-reader").readPublishedPost({ firestore, transaction,
+          documentId, nextDocument, slug: snapshot.metadata.slug, now: new Date(snapshot.publishedAt), releaseSelector: selector });
+      } catch (error) {
+        // Acceptance reads the exact response the public reader serves, under the same size limit.
+        if (error.tooLarge) throw operatorRefusal(Object.assign(new Error(require("./no-build-post-publication").RESPONSE_SIZE_REASON), { status: 409 }));
+        throw error;
+      }
       if (read.kind !== "published-post") refuse();
     }
     const slugs = [...new Set([...(owner.state?.ownedSlugs ?? []), snapshot.metadata.slug, ...(snapshot.metadata.previousSlugs ?? [])])];

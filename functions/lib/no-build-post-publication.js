@@ -48,6 +48,8 @@ function normalizeAdmission(config) {
 }
 const LEGACY_HOME_CARD_REASON = "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again.";
 const MEDIA_LIMIT_REASON = "This Post uses more than 100 media files. Remove some images, then publish again.";
+const RESPONSE_SIZE_REASON = "This Post is too large to show on the public site with the programs, events, sponsors and newsletters it links. " +
+  "Remove some linked cards or shorten the longest text, then publish again.";
 /** The first reason a published Post cannot publish build-free, in words staff can act on. */
 function unsupportedSnapshotReason(document) {
   const snapshot = document?.published;
@@ -199,15 +201,19 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   const snapshot = nextDocument.published;
   require("./dataset-dependencies").validateFrozenDatasetFigures(snapshot);
   if (!snapshot?.metadata || !Number.isSafeInteger(snapshot.sourceVersion)) refuse();
-  if (!withdrawal && snapshot.datasetFigures) {
+  if (!withdrawal) {
+    // Acceptance reads the response the public reader will serve, under the same size limit.
+    let input;
     try {
-      const input = await require("../published-post-reader").readPublishedPost({ firestore, transaction,
+      input = await require("../published-post-reader").readPublishedPost({ firestore, transaction,
         documentId, nextDocument, slug: snapshot.metadata.slug, now: new Date(snapshot.publishedAt) });
-      if (input.kind !== "published-post") refuse("The data figure Post has no valid public input.");
     } catch (error) {
-      if (error.readerCode) refuse("The Post and its data figures exceed the public input limit or use an unavailable dependency.");
-      throw error;
+      if (error.tooLarge) refuse(RESPONSE_SIZE_REASON);
+      if (snapshot.datasetFigures && error.readerCode) refuse("The Post and its data figures exceed the public input limit or use an unavailable dependency.");
+      // A Post without data figures keeps its other reader refusals for serving; Firestore errors still end the transaction.
+      if (snapshot.datasetFigures || typeof error.code === "number") throw error;
     }
+    if (snapshot.datasetFigures && input.kind !== "published-post") refuse("The data figure Post has no valid public input.");
   }
   const slugs = [...new Set([...(state.ownedSlugs ?? []), snapshot.metadata.slug,
     ...(snapshot.metadata.previousSlugs ?? [])])];
@@ -622,7 +628,7 @@ async function assertNoBuildScheduleInTransaction({ firestore, transaction, coll
 module.exports = { preparePairPostPublication: options => require("./public-release-family-admission").preparePairContentPublication({
   ...options, collection: "cmsPosts", kind: "post", family: "posts" }),
   assertNoBuildScheduleInTransaction, STATE_PATH, TRANSPORT, noBuildPostStateRef, validateState, supportedSnapshot, unsupportedSnapshotReason,
-  prepareNoBuildPostPublication, readNoBuildPostDecision, readNoBuildPostDecisionInTransaction, candidateNoBuildContract,
+  prepareNoBuildPostPublication, RESPONSE_SIZE_REASON, readNoBuildPostDecision, readNoBuildPostDecisionInTransaction, candidateNoBuildContract,
   assertNoBuildCandidateInTransaction, writeNoBuildCandidateActivation, digest,
   readNoBuildPostStateInTransaction: require("./no-build-post-ownership").readNoBuildPostStateInTransaction,
   listNoBuildPostStatesInTransaction: require("./no-build-post-ownership").listNoBuildPostStatesInTransaction };
