@@ -112,6 +112,10 @@ async function pause(firestore, attempt) {
   return firestore.runTransaction(async transaction => {
     const s = await state(firestore, transaction, attempt);
     if (s.saved.exists) { readOriginalPause(s, attempt); return readOriginalFailure(s, attempt); }
+    // Its reserved batch also fails the pointer check, so name it first.
+    const refresh = await transaction.get(firestore.collection("cmsPublishQueue")
+      .where("triggeredBy", "==", "dev-code-refresh").where("status", "==", "pending").limit(1));
+    if (!refresh.empty) refuseUnsettledRefresh(refresh.docs[0].id);
     requireOld(s, attempt);
     if (s.failed.exists || s.drained.exists || s.writerRow.exists || s.bootstrap.exists || !same(s.pins.data(), attempt.oldRuntime) ||
         s.fence.exists && admission.parseBootstrapAdmissionFence(s.fence.data()).status !== "open") refuse();

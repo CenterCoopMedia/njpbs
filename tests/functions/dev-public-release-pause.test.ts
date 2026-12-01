@@ -236,6 +236,8 @@ it("names the settle command for an unsettled development refresh before pausing
   const queueId = "0123456789abcdef0123", queue = { status: "pending", transport: "github", triggeredBy: "dev-code-refresh",
     claim: null, environment: "development", projectId: "njpbs-site-dev", runtime: { owner: "cloudflare", release: oldRuntime.commitSha } };
   await db.doc(`cmsPublishQueue/${queueId}`).set(queue);
+  await db.doc(`system/publicDeployment/buildBatches/cms-${queueId}`).set({ status: "reserved", generation: 2, commitSha: oldRuntime.commitSha });
+  await db.doc("system/publicDeployment").update({ lastReservedGeneration: 2 });
   await expect(apply()).rejects.toThrow(`Development refresh queue ${queueId} is not settled. If its run has ended, settle it with scripts/settle-dev-killed-refresh.mjs`);
   expect((await db.doc(`cmsPublishQueue/${queueId}`).get()).data()).toEqual(queue);
   expect(await read()).toMatchObject({ pauseCommitted: false, drainCommitted: false });
