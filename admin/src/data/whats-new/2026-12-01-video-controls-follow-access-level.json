@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "fixed",
+  "title": "Video controls update when your access level changes",
+  "body": "When an administrator changes your access level while you have Videos open, the Videos tab reloads its sources. Transcript and upload controls then match your new level without a page reload.",
+  "prs": []
+}

@@ -596,6 +596,23 @@ describe("MediaRoute", () => {
     expect(screen.getByText("routed.png")).toBeInTheDocument();
   });
 
+  it("loads video source controls again when the access level changes", async () => {
+    const summary = { id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true };
+    mocks.listSources.mockResolvedValueOnce({ sources: [{ ...summary, canUpload: false }] });
+    const router = createMemoryRouter([{ path: "/media/*", element: <MediaRoute /> }], { initialEntries: ["/media/videos"] });
+    const view = render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
+    await waitFor(() => expect(document.querySelector(".source-media-library")).not.toBeNull());
+    expect(document.querySelector(".video-upload-panel")).toBeNull();
+    expect(mocks.listSources).toHaveBeenCalledTimes(1);
+
+    mocks.listSources.mockResolvedValueOnce({ sources: [{ ...summary, canUpload: true }] });
+    view.rerender(<ShellProvider value={{ ...shell, principal: { ...shell.principal, grants: [{ role: "admin" }] } }}>
+      <RouterProvider router={router} /></ShellProvider>);
+
+    await waitFor(() => expect(document.querySelector(".video-upload-panel")).not.toBeNull());
+    expect(mocks.listSources).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps the video transfer panel mounted while routing an image", async () => {
     mocks.listSources.mockResolvedValue({
       sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
