@@ -20,9 +20,6 @@ const { contentVersion } = require("./lib/content-version");
 const { isSpanishEdition } = require("./lib/spanish-edition");
 const { approveElectionResults } = require("./lib/election-results-approval");
 const { visibleLayoutBlocks } = require("./lib/content-layout");
-const { registeredPrincipalFromUserDoc } = require("./lib/principal");
-const { userDocUsesAccessTier } = require("./lib/access-tier-activation");
-
 // Editorial workflow actions are not content edits. This boundary changes only
 // the trusted lifecycle envelope. It checks the exact document version and
 // resource-scoped capability, then commits the document, immutable version
@@ -31,7 +28,10 @@ const { userDocUsesAccessTier } = require("./lib/access-tier-activation");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const { requirePrincipal } = require("./lib/auth");
+const {
+  requireCurrentPrincipalInTransaction,
+  requirePrincipal,
+} = require("./lib/auth");
 const { automationWriteRefusal, readAutomationAccount } = require("./lib/automation-accounts");
 const {
   AUDIT_COLLECTIONS,
@@ -342,6 +342,10 @@ function createCmsTransitionContentHandler(deps = {}) {
     log = logger,
     readAutomationAccountFn = (uid) => readAutomationAccount(firestore, uid),
   } = deps;
+  const currentPrincipalFn = deps.currentPrincipalFn ??
+    (requirePrincipalFn === requirePrincipal
+      ? requireCurrentPrincipalInTransaction
+      : (_req, actor) => actor.principal);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -372,6 +376,10 @@ function createCmsTransitionContentHandler(deps = {}) {
       const source = getClientIp(req);
       const automationAccount = await readAutomationAccountFn(user.uid);
       const result = await firestore.runTransaction(async (tx) => {
+        const currentPrincipal = await currentPrincipalFn(req, user, {
+          firestore,
+          transaction: tx,
+        });
         const ref = firestore.collection(collection).doc(id);
         const snapshot = await tx.get(ref);
         const current = snapshot.exists ? snapshot.data() : null;
@@ -380,14 +388,14 @@ function createCmsTransitionContentHandler(deps = {}) {
         // receive the useful 404; a scoped grant receives the same 403 it would
         // receive for an out-of-scope stored record.
         if (!current) {
-          if (!canTransition(user.principal, transition, {})) {
+          if (!canTransition(currentPrincipal, transition, {})) {
             throw new LifecycleTransitionRejection(403, FORBIDDEN_MESSAGE);
           }
           throw new LifecycleTransitionRejection(404, NOT_FOUND_MESSAGE);
         }
 
         const resource = resourceFor(collection, id, current);
-        if (!canTransition(user.principal, transition, resource)) {
+        if (!canTransition(currentPrincipal, transition, resource)) {
           log.warn("cmsTransitionContent denied", {
             uid: user.uid,
             collection,
@@ -432,7 +440,7 @@ function createCmsTransitionContentHandler(deps = {}) {
           );
         }
         const card = collection === "cmsPosts" && isLibraryCard(current);
-        if (card && action === "approve" && !can(user.principal, "content.publish", resource)) {
+        if (card && action === "approve" && !can(currentPrincipal, "content.publish", resource)) {
           throw new LifecycleTransitionRejection(403, FORBIDDEN_MESSAGE);
         }
         if (card && ["approve", "unpublish", "archive"].includes(action)) {
@@ -502,10 +510,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         let electionResultsApprovals;
         if (action === "approve" && electionResults) {
           const profile = (await tx.get(firestore.doc(`users/${user.uid}`))).data();
-          const tiersActive = await userDocUsesAccessTier(firestore, profile, tx);
-          const freshPrincipal = await registeredPrincipalFromUserDoc(firestore, user.uid, profile, tx, tiersActive);
-          if (!profile || profile.active === false || tiersActive && user.emailVerified !== true ||
-              !canTransition(freshPrincipal, transition, resource)) {
+          if (!canTransition(currentPrincipal, transition, resource)) {
             throw new LifecycleTransitionRejection(403, FORBIDDEN_MESSAGE);
           }
           const displayName = typeof profile.displayName === "string" && profile.displayName.trim()

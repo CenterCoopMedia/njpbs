@@ -61,7 +61,7 @@ async function checkedWithdrawalReceipt(firestore, receipt) {
   return receipt;
 }
 
-async function enqueuePostWithdrawalBuild({ firestore, operationId }, deps = {}) {
+async function enqueuePostWithdrawalBuild({ firestore, operationId, authorizeInTransactionFn = null }, deps = {}) {
   const originalRef = firestore.doc(`cmsPublishQueue/${operationId}`);
   const original = (await originalRef.get()).data();
   if (!original?.homeFullBuild || original.homeFullBuild.status !== "reserved") {
@@ -75,6 +75,7 @@ async function enqueuePostWithdrawalBuild({ firestore, operationId }, deps = {})
     const result = await enqueue({ firestore, actor: { uid: reservedQueue?.triggeredBy, email: reservedQueue?.triggeredByEmail },
       changes: original.changes, source: "no-build-home-withdrawal", queueId: receipt.queueId, queueReserved: true,
       ...(reservedQueue?.transport === "github" ? { readiness: { ...readiness, transport: "github" } } : {}),
+      authorizeInTransactionFn,
       assertInTransactionFn: async ({ transaction, queue }) => {
         const { state } = await require("./no-build-post-ownership").readNoBuildPostOwner({
           firestore, transaction, postId: original.noBuildPost.postId });
@@ -119,10 +120,12 @@ async function enqueuePostWithdrawalBuild({ firestore, operationId }, deps = {})
 // Use the existing exact-version, capability-authorized reservation. The Home
 // receipt follows its replacement queue atomically, including after failure
 // settlement cleared the Post's ordinary pending pointer.
-async function retryPostWithdrawalBuild({ firestore, operationId, actor, changes, baseVersion }, deps = {}) {
+async function retryPostWithdrawalBuild({ firestore, operationId, actor, changes, baseVersion,
+  authorizeInTransactionFn = null }, deps = {}) {
   const readiness = await assertPostWithdrawalBuildReady({ firestore }, deps);
   await reservePublicationRetry({ firestore, actor, changes, baseVersion,
     source: "no-build-home-withdrawal-retry", transport: readiness.transport,
+    authorizeInTransactionFn,
     assertInTransactionFn: async ({ transaction, stored, reservation }) => {
       const originalRef = firestore.doc(`cmsPublishQueue/${operationId}`);
       const original = (await transaction.get(originalRef)).data();
@@ -153,7 +156,7 @@ async function retryPostWithdrawalBuild({ firestore, operationId, actor, changes
       if (original.homeFallback) reservation.queue.homeFallback = original.homeFallback;
       return () => transaction.update(originalRef, { ...detailRetry, homeFullBuild: nextReceipt, homeFullBuildError: FieldValue.delete() });
     } });
-  const receipt = await enqueuePostWithdrawalBuild({ firestore, operationId }, deps);
+  const receipt = await enqueuePostWithdrawalBuild({ firestore, operationId, authorizeInTransactionFn }, deps);
   if (!receipt?.queueId || ["cancelled", "superseded"].includes(receipt.status)) {
     throw operatorRefusal(Object.assign(new Error("The Post removal changed. Reload its status."), { status: 409 }));
   }

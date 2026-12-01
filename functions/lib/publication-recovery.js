@@ -37,7 +37,8 @@ function createPublicationReservation(firestore, { actor, changes, source, trans
 // A retry requeues an immutable public snapshot or its withdrawal. It never
 // saves the working copy. Reserve the queue with its owner in one transaction,
 // so two requests cannot create two independently owned publication jobs.
-async function reservePublicationRetry({ firestore, actor, changes, baseVersion, source, transport, assertInTransactionFn = null }) {
+async function reservePublicationRetry({ firestore, actor, changes, baseVersion, source, transport,
+  assertInTransactionFn = null, authorizeInTransactionFn = null }) {
   const addressed = addressedPublishChanges(changes);
   if (addressed.length !== 1 || changes.length !== 1 ||
       !["cmsPages", "cmsPosts"].includes(addressed[0].collection) ||
@@ -48,6 +49,9 @@ async function reservePublicationRetry({ firestore, actor, changes, baseVersion,
   const contentRef = firestore.collection(change.collection).doc(change.id);
   const reservation = createPublicationReservation(firestore, { actor, changes: addressed, source, transport });
   return firestore.runTransaction(async (transaction) => {
+    const currentPrincipal = authorizeInTransactionFn
+      ? await authorizeInTransactionFn({ firestore, transaction })
+      : actor.principal;
     const snapshot = await transaction.get(contentRef);
     const runtimeControl =
       await readCmsPublicationRuntimeControlInTransaction({
@@ -61,8 +65,8 @@ async function reservePublicationRetry({ firestore, actor, changes, baseVersion,
     };
     const withdrawal = change.operation === "withdraw";
     const allowed = withdrawal
-      ? can(actor.principal, "content.unpublish", resource) || can(actor.principal, "content.delete", resource)
-      : canEditContent(actor.principal, resource) || can(actor.principal, "content.publish", resource);
+      ? can(currentPrincipal, "content.unpublish", resource) || can(currentPrincipal, "content.delete", resource)
+      : canEditContent(currentPrincipal, resource) || can(currentPrincipal, "content.publish", resource);
     if (!allowed) reject(403, "Publication access required.");
     const visible = stored?.publiclyVisible === true ||
       (stored?.publiclyVisible === undefined && stored?.status === "published");

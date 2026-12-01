@@ -39,10 +39,17 @@ async function genericContextRetry(firestore) {
       ? { lastPublicCheck: { outcome, message } } : {}) };
 }
 
-async function retryGenericPublicContext({ firestore, actor, operationId, source = null, now = Date.now() }) {
+async function retryGenericPublicContext({ firestore, actor, operationId, source = null, now = Date.now(),
+  authorizeInTransactionFn = null }) {
   if (!actor?.uid || !can(actor.principal, "settings.manage", {})) refuse("Site settings access is required to retry this update.", 403);
   if (!/^[A-Za-z0-9]{20}$/.test(operationId ?? "")) refuse("Choose one site update to retry.", 400);
   return firestore.runTransaction(async transaction => {
+    const currentPrincipal = authorizeInTransactionFn
+      ? await authorizeInTransactionFn({ firestore, transaction })
+      : actor.principal;
+    if (!can(currentPrincipal, "settings.manage", {})) {
+      refuse("Site settings access is required to retry this update.", 403);
+    }
     const [queue, current, context, deployment, control, billing] = await transaction.getAll(
       firestore.doc(`cmsPublishQueue/${operationId}`), firestore.doc(CURRENT_PATH), firestore.doc(PUBLIC_CONTEXT_PATH),
       firestore.doc("system/publicDeployment"), firestore.doc("system/cmsPublicationRuntime"), firestore.doc("system/billing"));

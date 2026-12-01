@@ -9,6 +9,8 @@ const {
   resetAuthTokenCache,
   requireAdmin,
   requireAuth,
+  requireCurrentAdminInTransaction,
+  requireCurrentPrincipalInTransaction,
   requirePrincipal,
   requireSuperAdmin,
   isSuperAdmin,
@@ -192,6 +194,70 @@ describe("auth helpers", () => {
     await expect(requirePrincipal({ headers: { authorization: "Bearer good" } })).rejects.toMatchObject({ status: 401 });
     watermark = authTime - 1;
     await expect(requirePrincipal({ headers: { authorization: "Bearer good" } })).resolves.toMatchObject({ uid: "u1" });
+  });
+
+  it("derives transaction authority from the current user and activation documents", async () => {
+    const userRef = { path: "users/u1" };
+    const activationRef = { path: "system/staffAccessActivation" };
+    const firestore = {
+      collection: (name) => ({
+        doc: () => name === "users" ? userRef : activationRef,
+      }),
+    };
+    let profile = { active: true, accessTier: "editor" };
+    const transaction = {
+      get: vi.fn(async (reference) => reference === userRef
+        ? { exists: true, data: () => profile }
+        : { exists: true, data: () => ({ schema: 1, state: "active", cleanScan: true }) }),
+    };
+    const user = { uid: "u1", emailVerified: true, authTime: 101 };
+
+    await expect(requireCurrentPrincipalInTransaction({}, user, { firestore, transaction }))
+      .resolves.toEqual({ id: "u1", grants: [{ role: "editor", tier: "editor" }] });
+    await expect(requireCurrentAdminInTransaction({}, user, { firestore, transaction }))
+      .rejects.toMatchObject({ status: 403 });
+    profile = { active: true, accessTier: "admin" };
+    await expect(requireCurrentAdminInTransaction({}, user, { firestore, transaction }))
+      .resolves.toEqual({ id: "u1", grants: [{ role: "admin", tier: "admin" }] });
+    expect(transaction.get).toHaveBeenCalledWith(userRef);
+    expect(transaction.get).toHaveBeenCalledWith(activationRef);
+  });
+
+  it("refuses deactivated transaction authority before a protected write", async () => {
+    const userRef = { path: "users/u1" };
+    const activationRef = { path: "system/staffAccessActivation" };
+    const firestore = {
+      collection: (name) => ({ doc: () => name === "users" ? userRef : activationRef }),
+    };
+    const transaction = {
+      get: vi.fn(async (reference) => reference === userRef
+        ? { exists: true, data: () => ({ active: false, accessTier: "admin" }) }
+        : { exists: true, data: () => ({ schema: 1, state: "active", cleanScan: true }) }),
+    };
+
+    await expect(requireCurrentPrincipalInTransaction(
+      {},
+      { uid: "u1", emailVerified: true, authTime: 101 },
+      { firestore, transaction },
+    )).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("refuses a transaction session at the stored revocation watermark", async () => {
+    const userRef = { path: "users/u1" };
+    const firestore = { collection: () => ({ doc: () => userRef }) };
+    const transaction = {
+      get: vi.fn(async () => ({
+        exists: true,
+        data: () => ({ active: true, accessTier: "admin", tokensValidAfter: 100 }),
+      })),
+    };
+
+    await expect(requireCurrentPrincipalInTransaction(
+      {},
+      { uid: "u1", emailVerified: true, authTime: 100 },
+      { firestore, transaction },
+    )).rejects.toMatchObject({ status: 401 });
+    expect(transaction.get).toHaveBeenCalledOnce();
   });
 
   it.each([

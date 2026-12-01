@@ -438,19 +438,23 @@ async function recoverNoBuildHomeRefresh({ firestore, fetchPublic = fetch, now =
   }
 }
 
-async function existingNoBuildPagePublication({ firestore, changes, retry = false, actor, baseVersion }) {
+async function existingNoBuildPagePublication({ firestore, changes, retry = false, actor, baseVersion,
+  authorizeInTransactionFn = null }) {
   const pageChanges = changes.filter(change => change.collection === "cmsPages");
   if (!pageChanges.length) return null;
   return firestore.runTransaction(async transaction => {
     const owners = await Promise.all(pageChanges.map(change => readNoBuildPageOwner({ firestore, transaction, pageId: change.id })));
     const state = owners.find(owner => owner.state)?.state;
     if (!state) return null;
+    const currentPrincipal = authorizeInTransactionFn
+      ? await authorizeInTransactionFn({ firestore, transaction })
+      : actor.principal;
     const document = (await transaction.get(firestore.doc(`cmsPages/${state.pageId}`))).data();
     const change = changes[0];
     const resource = { ownerId: document?.createdBy,
       section: contentResourceSection({ collection: "cmsPages", documentId: state.pageId, stored: document }) };
-    const allowed = state.visible ? canEditContent(actor.principal, resource) || can(actor.principal, "content.publish", resource)
-      : can(actor.principal, "content.unpublish", resource) || can(actor.principal, "content.delete", resource);
+    const allowed = state.visible ? canEditContent(currentPrincipal, resource) || can(currentPrincipal, "content.publish", resource)
+      : can(currentPrincipal, "content.unpublish", resource) || can(currentPrincipal, "content.delete", resource);
     if (!allowed) throw operatorRefusal(Object.assign(new Error("Publication access required."), { status: 403 }));
     if (changes.length !== 1 || change.id !== state.pageId || change.sourceVersion !== state.sourceVersion ||
         (change.operation === "withdraw") === state.visible || (retry && document?.version !== baseVersion)) {
