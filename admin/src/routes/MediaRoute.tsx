@@ -546,16 +546,6 @@ export function MediaLibrarySurface({
     return () => cancelAnimationFrame(frame);
   }, [inspectorDirty, metadataSaving, replaceBusy, state.status, updating, uploadReceipt]);
 
-  // An upload that finishes after its form closed has no host to reload this list, so the list
-  // reloads itself once nothing on the page holds unsaved details.
-  const closedUploads = useSyncExternalStore(subscribeUploadBatches, closedUploadsFinished);
-  const seenClosedUploads = useRef(closedUploads);
-  useEffect(() => {
-    if (closedUploads === seenClosedUploads.current || inspectorDirty || metadataSaving || replaceBusy) return;
-    seenClosedUploads.current = closedUploads;
-    restartList();
-  }, [closedUploads, inspectorDirty, metadataSaving, replaceBusy, restartList]);
-
   useEffect(() => {
     if (
       !uploadReceipt ||
@@ -884,6 +874,16 @@ export function MediaLibrarySurface({
   const cardsLocked = dirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || batchOpen || activeImageViewer !== null;
   const quickLookLocked = inspectorDirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || activeImageViewer !== null;
   const selectionBusy = bulkSession !== null || batchOpen;
+  // An upload that finishes after its form closed has no host to reload this list. The reload
+  // returns to page one, so it waits until no asset is open and the cards are free.
+  const closedUploads = useSyncExternalStore(subscribeUploadBatches, closedUploadsFinished);
+  const seenClosedUploads = useRef(closedUploads);
+  const closedUploadReloadHeld = cardsLocked || replaceBusy || Boolean(location.selectedId);
+  useEffect(() => {
+    if (closedUploads === seenClosedUploads.current || closedUploadReloadHeld) return;
+    seenClosedUploads.current = closedUploads;
+    restartList();
+  }, [closedUploads, closedUploadReloadHeld, restartList]);
   const allowBulkTransition = metadataDirty && !bulkSession && !metadataSaving && !uploadDirty && !showUpload ? "edit-tags" as const : undefined;
   function changeImageSelection(next: MediaSelection<MediaAssetSummary>) {
     if (cardsLocked) return;

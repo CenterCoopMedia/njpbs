@@ -118,6 +118,11 @@ describe("upload batch store", () => {
     const third = new File(["c"], "third.png", { type: "image/png" });
     setRoutedLibraryFiles([third]);
     expect(routedLibraryFiles()).toEqual([third]);
+    // The open form applied the third file, so the next group does not send it again.
+    const fourth = new File(["d"], "fourth.png", { type: "image/png" });
+    setRoutedLibraryFiles([fourth]);
+    expect(routedLibraryFiles()).toEqual([fourth]);
+    expect(hasUnsavedUploadWork()).toBe(false);
   });
 
   it("counts uploads that finish after their form closed", () => {

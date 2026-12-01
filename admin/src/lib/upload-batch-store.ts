@@ -49,6 +49,7 @@ let rows: readonly UploadBatchRow[] = [];
 let routedLibrary: RoutedLibrary | null = null;
 let ownerCounter = 0;
 let routedClaims = 0;
+let routedFormOpen = false;
 let closedUploads = 0;
 
 function emit() {
@@ -179,10 +180,17 @@ export function routedLibraryFiles(): readonly File[] | null {
   return routedLibrary?.files ?? null;
 }
 
-/** Files routed to Media's upload form. They join earlier routed files no form has taken yet. */
+/**
+ * Files routed to Media's upload form. An open form applies them at once. Otherwise they join
+ * earlier routed files no form has taken yet.
+ */
 export function setRoutedLibraryFiles(files: readonly File[]) {
-  const waiting = routedLibrary && !routedLibrary.taken ? routedLibrary.files : [];
-  routedLibrary = { files: [...waiting, ...files], taken: false, draft: routedLibrary?.draft ?? null };
+  if (routedFormOpen && routedLibrary) {
+    routedLibrary = { ...routedLibrary, files };
+  } else {
+    const waiting = routedLibrary && !routedLibrary.taken ? routedLibrary.files : [];
+    routedLibrary = { files: [...waiting, ...files], taken: false, draft: routedLibrary?.draft ?? null };
+  }
   emit();
 }
 
@@ -209,11 +217,13 @@ export const routedLibraryDraftStore: UploadFormDraftStore = {
   peek: () => routedLibrary?.draft ?? undefined,
   claim: () => {
     routedClaims += 1;
+    routedFormOpen = true;
     if (!routedLibrary) return;
     routedLibrary = { ...routedLibrary, taken: true, draft: null };
     emit();
   },
   release: (draft) => {
+    routedFormOpen = false;
     if (!routedLibrary) return;
     if (draft !== null) {
       routedLibrary = { ...routedLibrary, draft };
@@ -244,5 +254,6 @@ export function resetUploadBatches() {
   dirtyOwners.clear();
   rows = [];
   routedLibrary = null;
+  routedFormOpen = false;
   emit();
 }
