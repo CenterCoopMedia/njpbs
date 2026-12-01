@@ -1925,7 +1925,8 @@ export function MediaRoute({
   const hasRoutedLibraryRisk = useCallback(() => routedLibraryDirtyRef.current, []);
   // Tab counts live in the session cache. They arrive only on the Images list or video sources
   // call this page already makes, and an account change clears them before this render reads.
-  setMediaCachePrincipal(user.uid, JSON.stringify(principal));
+  const principalKey = JSON.stringify(principal);
+  setMediaCachePrincipal(user.uid, principalKey);
   const tabCounts = useSyncExternalStore(subscribeMediaTabCounts, mediaTabCounts);
   useEffect(() => {
     if (!needsVideoSources) {
@@ -1954,7 +1955,9 @@ export function MediaRoute({
       }
     }
     return () => { current = false; };
-  }, [getIdToken, attempt, needsVideoSources]);
+    // The server decides each source's controls from the stored access level, so a live level
+    // change loads the summaries again; the library below remounts on that change.
+  }, [getIdToken, attempt, needsVideoSources, principalKey]);
 
   const requestedSourceId = mediaRoute.kind === "videos" ? mediaRoute.sourceId : null;
   const source = mediaRoute.kind === "videos"
@@ -2075,7 +2078,7 @@ export function MediaRoute({
           : source && sourcesResolved && !loading && !sourceError ? <DeferredMediaSecondarySurface
             kind="source"
             principal={principal}
-            key={`${source.id}:${user.uid}:${JSON.stringify(principal)}`}
+            key={`${source.id}:${user.uid}:${principalKey}`}
             source={source}
             getIdToken={getIdToken}
             userId={user.uid}
