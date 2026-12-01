@@ -10,7 +10,19 @@
 import { readCappedText } from "./report-intake";
 
 export const CSP_REPORT_PATH = "/csp";
-export const MAX_CSP_REPORT_BYTES = 16 * 1024;
+// A browser batch repeats the whole policy in each report, so a burst of a few
+// dozen violations runs past 64 KiB. This bounds memory without dropping one.
+export const MAX_CSP_REPORT_BYTES = 256 * 1024;
+
+// The Reporting API posts cross-origin with application/reports+json, which needs
+// a CORS preflight. Reports carry no credentials and the collector only logs, so
+// any origin may send (dev and preview hosts report too).
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Max-Age": "86400",
+};
 
 export interface CspViolation {
   directive: string;
@@ -49,7 +61,7 @@ export function cspViolations(body: unknown): CspViolation[] {
   if (Array.isArray(body)) {
     return body
       .filter((report) => report?.type === "csp-violation" && report.body && typeof report.body === "object")
-      .slice(0, 20)
+      .slice(0, 100)
       .map(({ body: b }) => ({
         directive: text(b.effectiveDirective),
         blocked: originOf(b.blockedURL),
@@ -71,24 +83,25 @@ export async function handleCspReport(
   request: Request,
   log: (line: string) => void,
 ): Promise<Response> {
-  if (request.method !== "POST") {
-    return new Response(null, { status: 405, headers: { Allow: "POST" } });
-  }
+  const answer = (status: number, headers: Record<string, string> = {}) =>
+    new Response(null, { status, headers: { ...CORS, ...headers } });
+  if (request.method === "OPTIONS") return answer(204);
+  if (request.method !== "POST") return answer(405, { Allow: "POST, OPTIONS" });
   let capped;
   try {
     capped = await readCappedText(request, MAX_CSP_REPORT_BYTES);
   } catch {
-    return new Response(null, { status: 400 });
+    return answer(400);
   }
-  if ("tooLarge" in capped) return new Response(null, { status: 413 });
+  if ("tooLarge" in capped) return answer(413);
   let parsed: unknown;
   try {
     parsed = JSON.parse(capped.text);
   } catch {
-    return new Response(null, { status: 400 });
+    return answer(400);
   }
   for (const violation of cspViolations(parsed)) {
     log(JSON.stringify({ event: "csp-violation", ...violation }));
   }
-  return new Response(null, { status: 204 });
+  return answer(204);
 }

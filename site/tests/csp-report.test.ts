@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import headers from "../public/_headers?raw";
 import { CSP_REPORT_PATH, handleCspReport, MAX_CSP_REPORT_BYTES } from "../worker/csp-report";
+import { CSP_REPORT_URL, SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 
 const post = (body: string, type: string) =>
   new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`, { method: "POST", headers: { "Content-Type": type }, body });
@@ -8,7 +9,7 @@ const post = (body: string, type: string) =>
 async function collect(request: Request) {
   const lines: string[] = [];
   const res = await handleCspReport(request, (line) => lines.push(line));
-  return { status: res.status, logged: lines.map((line) => JSON.parse(line)) };
+  return { status: res.status, logged: lines.map((line) => JSON.parse(line)), cors: res.headers.get("Access-Control-Allow-Origin") };
 }
 
 describe("CSP violation collector", () => {
@@ -20,10 +21,29 @@ describe("CSP violation collector", () => {
         effectiveDirective: "script-src-elem", disposition: "report", sample: "private sample", statusCode: 200 } },
       { type: "deprecation", body: { id: "x" } },
     ]);
-    const { status, logged } = await collect(post(body, "application/reports+json"));
+    const { status, logged, cors } = await collect(post(body, "application/reports+json"));
     expect(status).toBe(204);
+    expect(cors).toBe("*");
     expect(logged).toEqual([{ event: "csp-violation", directive: "script-src-elem",
       blocked: "https://cdn.example.com", page: "njpbs.org/news/", disposition: "report" }]);
+  });
+
+  it("answers the cross-origin preflight the Reporting API sends first", async () => {
+    const res = await handleCspReport(new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`, { method: "OPTIONS",
+      headers: { Origin: "https://njpbs.org", "Access-Control-Request-Method": "POST", "Access-Control-Request-Headers": "content-type" } }), () => {});
+    expect(res.status).toBe(204);
+    expect(res.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    expect(res.headers.get("Access-Control-Allow-Methods")).toContain("POST");
+    expect(res.headers.get("Access-Control-Allow-Headers")?.toLowerCase()).toContain("content-type");
+  });
+
+  it("logs every report of a burst, each carrying the full policy", async () => {
+    // Each report repeats originalPolicy; the live policy is about 1.7 KB.
+    const report = { type: "csp-violation", body: { documentURL: "https://njpbs.org/", blockedURL: "https://x.example/a.js",
+      effectiveDirective: "script-src-elem", disposition: "report", originalPolicy: SECURITY_HEADER_BASELINE["content-security-policy-report-only"] } };
+    const { status, logged } = await collect(post(JSON.stringify(Array(40).fill(report)), "application/reports+json"));
+    expect(status).toBe(204);
+    expect(logged).toHaveLength(40);
   });
 
   it("logs a report-uri violation, keeping keyword sources such as inline", async () => {
@@ -37,14 +57,16 @@ describe("CSP violation collector", () => {
 
   it("refuses an oversized, malformed or non-POST request without logging", async () => {
     expect(await collect(post("x".repeat(MAX_CSP_REPORT_BYTES + 1), "application/reports+json")))
-      .toEqual({ status: 413, logged: [] });
-    expect(await collect(post("{not json", "application/csp-report"))).toEqual({ status: 400, logged: [] });
-    expect(await collect(new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`))).toEqual({ status: 405, logged: [] });
+      .toMatchObject({ status: 413, logged: [] });
+    expect(await collect(post("{not json", "application/csp-report"))).toMatchObject({ status: 400, logged: [] });
+    expect(await collect(new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`))).toMatchObject({ status: 405, logged: [] });
   });
 
-  it("is the endpoint the site's report-only policy reports to", () => {
-    const endpoint = `https://report.njpbs.org${CSP_REPORT_PATH}`;
-    expect(headers).toContain(`Reporting-Endpoints: csp="${endpoint}"`);
-    expect(headers).toMatch(new RegExp(`Content-Security-Policy-Report-Only: .*; report-uri ${endpoint}; report-to csp$`, "m"));
+  it("is the endpoint that static and Worker responses report to", () => {
+    expect(new URL(CSP_REPORT_URL).pathname).toBe(CSP_REPORT_PATH);
+    expect(headers).toContain(`Reporting-Endpoints: csp="${CSP_REPORT_URL}"`);
+    expect(headers).toMatch(new RegExp(`Content-Security-Policy-Report-Only: .*; report-uri ${CSP_REPORT_URL}; report-to csp$`, "m"));
+    expect(SECURITY_HEADER_BASELINE["reporting-endpoints"]).toBe(`csp="${CSP_REPORT_URL}"`);
+    expect(SECURITY_HEADER_BASELINE["content-security-policy-report-only"]).toMatch(new RegExp(`; report-uri ${CSP_REPORT_URL}; report-to csp$`));
   });
 });
