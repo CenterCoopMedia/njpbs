@@ -17,8 +17,6 @@ export interface PopoverProps {
   children: ReactNode;
   placement?: FloatingPlacement;
   className?: string;
-  /** Show a close button and accept platform close requests in the phone sheet. */
-  dismissibleSheet?: boolean;
   /** The control to focus on open, such as a checked radio. Without it, or outside the panel, the first control. */
   initialFocusRef?: RefObject<HTMLElement | null>;
 }
@@ -27,13 +25,13 @@ export interface PopoverProps {
 let closeActivePopover: (() => void) | null = null;
 
 // A nonmodal panel anchored to a trigger, such as Filter or Display. On phone widths it
-// becomes a bottom sheet over a scrim. Escape closes and returns focus to the trigger;
-// an outside press or tabbing away closes without pulling focus back.
+// becomes a bottom sheet over a scrim with a close button that also answers Android Back.
+// Escape and the close button return focus to the trigger; an outside press or tabbing
+// away closes without pulling focus back.
 export function Popover({
   anchorRef,
   children,
   className,
-  dismissibleSheet = false,
   initialFocusRef,
   label,
   onOpenChange,
@@ -43,7 +41,6 @@ export function Popover({
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const compact = useMediaQuery("(max-width: 47.99rem)");
-  const showSheetClose = compact && dismissibleSheet;
   const root = useOverlayRoot();
   const position = useFloatingPosition(
     open && !compact,
@@ -71,12 +68,12 @@ export function Popover({
   }, [open]);
 
   useEffect(() => {
-    if (!open || !showSheetClose || typeof CloseWatcher === "undefined") return;
+    if (!open || !compact || typeof CloseWatcher === "undefined") return;
     // Android Back sends a close request to the active watcher before navigating.
     const watcher = new CloseWatcher();
     watcher.addEventListener("close", () => close(true));
     return () => watcher.destroy();
-  }, [close, open, showSheetClose]);
+  }, [close, open, compact]);
 
   // Focus moves in once the panel is placed: until then it is hidden, and a hidden control
   // cannot take focus, so focus would stay on the trigger.
@@ -136,7 +133,7 @@ export function Popover({
         tabIndex={-1}
       >
         {compact ? <div aria-hidden="true" className="ui-popover-grabber" /> : null}
-        {showSheetClose ? (
+        {compact ? (
           <div className="ui-popover-sheet-actions">
             <Button
               aria-label={`Close ${label}`}

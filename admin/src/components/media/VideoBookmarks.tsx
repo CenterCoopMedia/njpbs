@@ -75,7 +75,7 @@ export function VideoBookmarks({ storageKey, getPlayer, onSeek }: {
     <ActionControl action="media-bookmarks" presentation={compactActions ? "icons" : undefined}
       ref={anchor} aria-haspopup="dialog" aria-expanded={open} onClick={toggle} />
     <Popover anchorRef={anchor} label="Video bookmarks" open={open} onOpenChange={setOpen}
-      placement="bottom-end" dismissibleSheet>
+      placement="bottom-end">
       <div className="video-bookmarks" data-viewer-keys="off">
         <form ref={form} onSubmit={event => {
           event.preventDefault();

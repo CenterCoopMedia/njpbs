@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "fixed",
+  "title": "Close every pop-up sheet on phones",
+  "body": "On a phone, sort, row actions, keyboard shortcuts, copy link and video bookmarks sheets now have a close button at the top right. Android Back also closes the sheet and keeps you on the same page.",
+  "prs": []
+}
