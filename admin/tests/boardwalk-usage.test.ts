@@ -139,10 +139,13 @@ describe("standard usage analytics (#4495)", () => {
     // An edit inside the query is the same search; replacing all of it is a new one.
     fresh.setSelectionRange(5, 5); paste(fresh, "first new pasted query more");
     fresh.setSelectionRange(0, fresh.value.length); paste(fresh, "other query");
+    // Undo restores the whole earlier query with the selection collapsed; that counts too.
+    fresh.dispatchEvent(new InputEvent("beforeinput", { bubbles: true, inputType: "historyUndo" }));
+    type(fresh, "first new pasted query more");
     await tick(5_000);
     box.remove(); other.remove(); fresh.remove();
     expect(events()).toEqual([{ name: "screen.view", screen: "images" },
-      ...Array.from({ length: 6 }, () => ({ name: "search", screen: "images" }))]);
+      ...Array.from({ length: 7 }, () => ({ name: "search", screen: "images" }))]);
     expect(JSON.stringify(batches)).not.toMatch(/private|second|pasted|other/);
   });
 

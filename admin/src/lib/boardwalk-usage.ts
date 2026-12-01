@@ -184,7 +184,9 @@ export function startUsageAnalytics({ enabled, send, pathname, page = document, 
     const box = searchBox(event);
     if (!box) return;
     lastQuery.set(box, box.value.trim());
-    replacing.set(box, box.value.length > 0 && box.selectionStart === 0 && box.selectionEnd === box.value.length);
+    // Undo and redo can swap the whole query with the selection collapsed, so compare values instead.
+    if (event instanceof InputEvent && event.inputType.startsWith("history")) replacing.delete(box);
+    else replacing.set(box, box.value.length > 0 && box.selectionStart === 0 && box.selectionEnd === box.value.length);
   }
   function searched(event: Event) {
     const box = searchBox(event);
