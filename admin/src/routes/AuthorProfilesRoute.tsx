@@ -222,8 +222,7 @@ function AuthorProfilesSurface() {
   ): Promise<void> {
     if (request) return;
     setRequest(kind);
-    // A create reloads the first page, so it retries a failed refresh too.
-    clearFailures((_, key) => key !== kind && !(kind === "create" && key === "refresh"));
+    clearFailures((_, key) => key !== kind);
     setLastRequestFailed(false);
     setNotice(null);
     try {
@@ -290,6 +289,7 @@ function AuthorProfilesSurface() {
         setProfiles(firstPage.profiles);
         setLinkableUsers(firstPage.linkableUsers ?? []);
         setNextCursor(firstPage.nextCursor);
+        clearFailures((_, key) => key !== "refresh");
       } catch (error) {
         // Keep the new profile in the list; load more skips it if a later page has it.
         setProfiles((current) => [response.profile, ...current]);
