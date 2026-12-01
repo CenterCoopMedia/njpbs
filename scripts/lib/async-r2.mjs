@@ -13,10 +13,10 @@ function describe(object) {
     checksums: { sha256: hex(object.checksums?.sha256) } };
 }
 const meta = object => encodeURIComponent(JSON.stringify(describe(object)));
-async function handle(request, env) {
+async function handle(request, bindings) {
   const url = new URL(request.url);
-  if (url.host !== "async-r2.invalid") return env.ASYNC_R2_NEXT ? env.ASYNC_R2_NEXT.fetch(request) : new Response(null, { status: 404 });
-  const binding = url.searchParams.get("binding") ?? "", bucket = binding === "ASYNC_R2_NEXT" ? undefined : env[binding];
+  if (url.host !== "async-r2.invalid") return bindings.ASYNC_R2_NEXT ? bindings.ASYNC_R2_NEXT.fetch(request) : new Response(null, { status: 404 });
+  const binding = url.searchParams.get("binding") ?? "", bucket = binding === "ASYNC_R2_NEXT" ? undefined : bindings[binding];
   if (!bucket) return new Response("Unknown R2 binding", { status: 400, headers: { "x-async-r2-error": "1" } });
   const key = url.searchParams.get("key"), options = url.searchParams.get("options");
   const parsed = options ? JSON.parse(options) : undefined;
@@ -39,9 +39,9 @@ async function handle(request, env) {
   if (!object) return new Response(null, { status: 404 });
   return new Response(object.body, { headers: { "x-async-r2-object": meta(object) } });
 }
-export default { async fetch(request, env) {
-  if (new URL(request.url).host !== "async-r2.invalid") return handle(request, env);
-  try { return await handle(request, env); }
+export default { async fetch(request, bindings) {
+  if (new URL(request.url).host !== "async-r2.invalid") return handle(request, bindings);
+  try { return await handle(request, bindings); }
   catch (error) { return new Response(String(error?.message ?? error), { status: 500, headers: { "x-async-r2-error": "1" } }); }
 } };`;
 
@@ -50,10 +50,10 @@ export default { async fetch(request, env) {
  * names the test's own worker, which receives every other dispatchFetch. */
 /** @param {Record<string, string>} buckets @param {string} [forward] */
 export function asyncR2Worker(buckets, forward) {
-  const env = Object.fromEntries(Object.entries(buckets).map(([binding, name]) => [binding, { type: "r2", name }]));
-  if (forward) env.ASYNC_R2_NEXT = { type: "worker", workerName: forward };
+  const bindings = Object.fromEntries(Object.entries(buckets).map(([binding, name]) => [binding, { type: "r2", name }]));
+  if (forward) bindings.ASYNC_R2_NEXT = { type: "worker", workerName: forward };
   return { config: { name: ASYNC_R2_WORKER, type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: source } } }, env } };
+    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: source } } }, env: bindings } };
 }
 
 
