@@ -145,6 +145,7 @@ export const ENDPOINTS = Object.freeze({
   cmsListMediaCategories: { contentType: "json", maxBytes: 4 * KIB, rateClass: "read" },
   cmsMutateMediaCategory: { contentType: "json", maxBytes: 8 * KIB, rateClass: "metadata" },
   cmsUpdateMediaMetadata: { contentType: "json", maxBytes: 16 * KIB, rateClass: "metadata" },
+  cmsMediaMetadataBatch: { contentType: "json", maxBytes: 4 * MIB, rateClass: "metadata" },
   cmsCreateMediaDownload: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },
   cmsReplaceMediaBinary: {
     contentType: "multipart",

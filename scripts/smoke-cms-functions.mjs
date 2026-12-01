@@ -154,6 +154,7 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
   "cmsListMediaCategories",
   "cmsMutateMediaCategory",
   "cmsUpdateMediaMetadata",
+  "cmsMediaMetadataBatch",
   "cmsCreateMediaDownload",
   "cmsUploadMedia",
   "cmsListUgcSubmissions",

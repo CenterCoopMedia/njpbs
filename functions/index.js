@@ -90,6 +90,7 @@ lazyExport("cmsRollbackSourceVideoReplacement", "./source-video-replacement");
 lazyExport("onSourceVideoReplacementTick", "./source-video-replacement");
 lazyExport("cmsListMediaUsage", "./list-media-usage");
 lazyExport("cmsUpdateMediaMetadata", "./update-media");
+lazyExport("cmsMediaMetadataBatch", "./media-metadata-batch");
 lazyExport("cmsUploadMedia", "./media");
 lazyExport("cmsCreateMediaDownload", "./media-download");
 lazyExport("cmsListUgcSubmissions", "./ugc-review-list");
