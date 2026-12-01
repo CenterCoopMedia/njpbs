@@ -19,6 +19,7 @@ import * as sourceMediaUpload from "../src/lib/source-media-upload";
 
 const mocks = vi.hoisted(() => ({
   batch: vi.fn(),
+  clearMeaning: vi.fn(),
   getIdToken: vi.fn(),
   list: vi.fn(),
   listCategories: vi.fn(),
@@ -44,6 +45,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../src/components/MediaMeaningResults", async () => {
   const { useEffect } = await import("react");
   return {
+    clearMediaMeaningSession: mocks.clearMeaning,
     MediaMeaningResults: ({ onSelect, disabled, identity, refreshRevision, query }: { onSelect: (asset: MediaAssetSummary) => void; disabled: boolean; identity: string; refreshRevision: number; query: unknown }) => {
       mocks.meaningProps.push({ identity, refreshRevision, query });
       useEffect(() => { mocks.meaningMounts += 1; }, []);
@@ -4540,6 +4542,8 @@ describe("MediaRoute images grid", () => {
     expect(mocks.batch).toHaveBeenCalledWith({ action: "start", operationKey: 1, entries: [{ assetId: asset.id, expectedVersion: asset.version, changes: { tags: [] } }] });
     expect(mocks.batch).toHaveBeenLastCalledWith({ action: "advance", operationKey: 1, assetId: asset.id });
     expect(mocks.update).not.toHaveBeenCalled();
+    // The saved item reaches meaning search before the results close.
+    expect(mocks.clearMeaning).toHaveBeenCalledTimes(1);
     expect(mocks.list).toHaveBeenCalledTimes(before);
 
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));

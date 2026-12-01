@@ -7,7 +7,7 @@ import { MediaGrid, restoreMediaFocus, type MediaGridHandle } from "../src/compo
 import { MediaTile } from "../src/components/media/MediaTile";
 import { SourceMediaLibrary } from "../src/routes/SourceMediaLibrary";
 import { BULK_SAVE_INTERVAL_MS, emptyBulkMetadataDraft, type BulkMetadataDraft } from "../src/lib/source-media-bulk";
-import type { MediaAssetSummary } from "../src/lib/functions";
+import { HttpError, type MediaAssetSummary } from "../src/lib/functions";
 import { createSourceMediaRead, listSourceMedia, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary } from "../src/lib/source-media";
 import { useMetadataBatch, type BatchEntry, type MetadataBatch } from "../src/lib/use-metadata-batch";
 
@@ -312,6 +312,34 @@ describe("image batch review adapter", () => {
     expect(batchEndpoints).toEqual(["cmsMediaMetadataBatch", "cmsMediaMetadataBatch", "cmsMediaMetadataBatch"]);
     expect(sendBatch.mock.calls.some(call => "sourceId" in call[0])).toBe(false);
     expect(recovery!.batch).toMatchObject({ status: "completed", items: [{ assetId: first.id, status: "saved" }] });
+  });
+
+  it("holds an item the server refuses for now and saves the rest of the batch", async () => {
+    const respond = sendBatch.getMockImplementation()!;
+    sendBatch.mockImplementation(async request => {
+      if (request.action === "advance" && request.assetId === first.id) {
+        throw new HttpError(409, "A file replacement is in progress. Try again after it finishes.");
+      }
+      return respond(request);
+    });
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    function Probe() {
+      recovery = useMetadataBatch("staff", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item" });
+      return null;
+    }
+    vi.useFakeTimers();
+    render(<Probe />);
+    await settle();
+    const entries = [first, second].map(asset => ({ assetId: asset.id, expectedVersion: 4, changes: { tags: ["Newark"] } }));
+    await act(async () => {
+      const run = recovery!.run({ action: "start", operationKey: 1, entries, onStarted: vi.fn() });
+      await vi.advanceTimersByTimeAsync(BULK_SAVE_INTERVAL_MS);
+      await run;
+    });
+    vi.useRealTimers();
+    expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance", "inspect", "advance"]);
+    expect(recovery!.batch).toMatchObject({ status: "active", items: [{ assetId: first.id, status: "pending" }, { assetId: second.id, status: "saved" }] });
+    expect(recovery!.error).toBe("1 item is waiting for another change to finish. Resume the batch later to save it.");
   });
 });
 

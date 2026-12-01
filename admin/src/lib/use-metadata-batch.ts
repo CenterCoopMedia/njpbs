@@ -95,6 +95,8 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
         if (batch.items.some(item => item.status === "stale" || item.status === "unavailable")) owner.refreshNeeded = true;
         command.onStarted(batch);
       }
+      // An item the server holds (409, still pending) waits while the others advance.
+      const held: string[] = [];
       for (const { assetId } of batch.items) {
         if (paused || batch.status !== "active") break;
         if (!batch.items.some(item => item.assetId === assetId && item.status === "pending")) continue;
@@ -107,10 +109,22 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
         if (paused) break;
         advanced = true;
         owner.refreshNeeded = true;
-        batch = await send({ action: "advance", operationKey, assetId });
+        try {
+          batch = await send({ action: "advance", operationKey, assetId });
+        } catch (error) {
+          if (!(error instanceof HttpError && error.status === 409)) throw error;
+          batch = await send({ action: "inspect" });
+          const stillPending = batch?.operationKey === operationKey
+            && batch.items.some(item => item.assetId === assetId && item.status === "pending");
+          if (!stillPending) throw error;
+          held.push(assetId);
+        }
         if (!batch || batch.operationKey !== operationKey) {
           throw new Error("Batch advance returned a different operation");
         }
+      }
+      if (held.length && !paused) {
+        update({ error: `${held.length} ${noun}${held.length === 1 ? " is" : "s are"} waiting for another change to finish. Resume the batch later to save ${held.length === 1 ? "it" : "them"}.` });
       }
     } catch (error) {
       const message = error instanceof HttpError && error.status === 429

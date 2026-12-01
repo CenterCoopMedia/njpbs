@@ -3,7 +3,7 @@ import { mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "..
 import { downloadMediaAsset, downloadMediaSet, imageDownloadVariant, mediaTileDownload } from "../lib/media-download";
 import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
-import { MediaMeaningResults } from "../components/MediaMeaningResults";
+import { MediaMeaningResults, clearMediaMeaningSession } from "../components/MediaMeaningResults";
 import { can, hasCapability } from "../../../packages/content-core/src/rbac";
 import { clearFilterChips, filterChips, selectionAnnouncement } from "../lib/media-filters";
 import { useMediaDisplay } from "../lib/use-media-display";
@@ -326,7 +326,11 @@ export function MediaLibrarySurface({
   const [bulkInspectorDirty, setBulkInspectorDirty] = useState(false);
   const [bulkReviewDirty, setBulkReviewDirty] = useState(false);
   const canBatchEdit = can(principal, "media.manage");
-  const mediaBatch = useMetadataBatch(userId, canBatchEdit, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item" });
+  // Saved items change list rows and the meaning search corpus, even if the route closes mid-batch.
+  const mediaBatch = useMetadataBatch(userId, canBatchEdit, getIdToken, {
+    endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item",
+    onAdvanced: () => { invalidateMediaLists(); clearMediaMeaningSession(); },
+  });
   const [batchOpen, setBatchOpen] = useState(false);
   const submittedBatch = useRef<{ operationKey: number; tags: Map<string, string[]> }>();
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
@@ -1182,17 +1186,17 @@ export function MediaLibrarySurface({
   }
   function closeMediaBatch() {
     const batch = mediaBatch.batch;
-    const recorded = submittedBatch.current;
-    if (batch && recorded?.operationKey === batch.operationKey) {
+    if (batch) {
+      // Tags come from this tab's start; a receipt recovered after a lost response still clears
+      // its finished items from the selection so their old versions are not sent again.
+      const recorded = submittedBatch.current?.operationKey === batch.operationKey ? submittedBatch.current.tags : undefined;
       const completed = new Set<string>();
       const savedTags: string[] = [];
       for (const item of batch.items) {
         if (item.status !== "saved" && item.status !== "unchanged") continue;
-        const tags = recorded.tags.get(item.assetId);
-        if (!tags) continue;
-        if (item.status === "saved") savedTags.push(...tags);
         completed.add(item.assetId);
-        recorded.tags.delete(item.assetId);
+        if (item.status === "saved") savedTags.push(...recorded?.get(item.assetId) ?? []);
+        recorded?.delete(item.assetId);
       }
       if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
       if (savedTags.length) {
