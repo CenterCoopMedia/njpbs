@@ -392,11 +392,12 @@ describe('isolated published-content seed', () => {
     await dev.doc('media_assets_public/image-1').update({ credit: 'Dev-only credit' });
     await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('1 differ');
     // Redaction keeps a near-limit credit inside the contract, and a storage URL credit is omitted.
-    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(290)} a@b.co` });
+    // Only an address shorter than "[redacted]" lengthens a credit, so these use the reserved .test TLD, not example.org.
+    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(290)} a@x.test` });
     const long = (await exportSeed()).records.find(record => record.id === 'image-1').projection.credit;
     expect(long).toBe(`${'x'.repeat(290)} [redacted]`.slice(0, 300));
     // A cut inside an emoji drops its first half rather than storing a lone surrogate.
-    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(288)} a@b.co📷` });
+    await source.doc('media_assets_public/image-1').update({ credit: `${'x'.repeat(288)} a@x.test📷` });
     const emoji = (await exportSeed()).records.find(record => record.id === 'image-1').projection.credit;
     expect(emoji).toBe(`${'x'.repeat(288)} [redacted]`);
     expect(emoji.isWellFormed()).toBe(true);
@@ -551,7 +552,7 @@ describe('isolated published-content seed', () => {
     }
     await source.doc(`cmsAuthorProfilesPublic/${authorId}`).set({ authorId, slug: 'public-author', displayName: 'Public author',
       jobTitle: 'Reporter', bio: 'Public biography', previousSlugs: [],
-      photo: { assetId: 'image-1', url: mediaUrl, mimeType: 'image/png', width: 2, height: 2, focalX: 0.5, focalY: 0.5, credit: `${'x'.repeat(290)} a@b.co` }, links: {}, publishedAt: when, snapshotVersion: 2,
+      photo: { assetId: 'image-1', url: mediaUrl, mimeType: 'image/png', width: 2, height: 2, focalX: 0.5, focalY: 0.5, credit: `${'x'.repeat(290)} a@x.test` }, links: {}, publishedAt: when, snapshotVersion: 2,
       uid: 'production-uid', email: 'author@example.test', privateBiography: 'private author note' });
     await source.doc(`cmsAuthorProfiles/${authorId}`).set({ bio: 'New private biography' });
     const manifest = await exportSeed();
