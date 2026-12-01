@@ -22,31 +22,32 @@ beforeEach(() => { clearMediaMeaningSession(); vi.useFakeTimers(); vi.clearAllMo
 afterEach(() => { cleanup(); vi.useRealTimers(); });
 
 describe('media meaning result selection', () => {
-  it('Related results is closed by default, its summary is the status sentence, and opening it starts no request', async () => {
-    render(<MediaMeaningResults {...props} />); await flush(); await flush(181);
+  it('Related results is closed by default, reads nothing until it opens, and keeps its scan after it closes', async () => {
+    render(<MediaMeaningResults {...props} />); await flush(); await flush(1000);
     const toggle = screen.getByRole('button', { name: /^Related results/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const status = screen.getByRole('status');
     expect(toggle.closest('.media-meaning-summary')).toContainElement(status);
-    expect(status).toHaveTextContent('Media scan finished. 1 of 1 loaded media items indexed.');
-    expect(toggle).toHaveAccessibleDescription('Media scan finished. 1 of 1 loaded media items indexed.');
-    // The count tells a person there is something to open without pushing the grid down.
-    expect(toggle).toHaveAccessibleName('Related results, 1 found');
+    expect(status).toHaveTextContent('Open to search by meaning on this device.');
+    expect(toggle).toHaveAccessibleDescription('Open to search by meaning on this device.');
+    expect(loadCorpus).not.toHaveBeenCalled();
+    expect(engine.start).not.toHaveBeenCalled();
     const body = document.getElementById(toggle.getAttribute('aria-controls') ?? '') as HTMLElement;
     expect(body).not.toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Original title' })).toBeNull();
-    const reads = loadCorpus.mock.calls.length;
-    const searches = engine.search.mock.calls.length;
 
-    fireEvent.click(toggle);
+    fireEvent.click(toggle); await flush(); await flush(181);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(body).toBeVisible();
+    expect(status).toHaveTextContent('Media scan finished. 1 of 1 loaded media items indexed.');
     expect(within(body).getByRole('heading', { name: 'Related media' })).toBeInTheDocument();
     expect(within(body).getByRole('button', { name: 'Original title' })).toBeInTheDocument();
-    await flush(1000);
+    const reads = loadCorpus.mock.calls.length;
+    const searches = engine.search.mock.calls.length;
     fireEvent.click(toggle);
     await flush(1000);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // The count tells a person there is something to reopen without pushing the grid down.
+    expect(toggle).toHaveAccessibleName('Related results, 1 found');
     expect(loadCorpus).toHaveBeenCalledTimes(reads);
     expect(engine.search).toHaveBeenCalledTimes(searches);
     expect(engine.start).toHaveBeenCalledTimes(1);
@@ -59,8 +60,7 @@ describe('media meaning result selection', () => {
       { url: 'https://media.example.org/w480.jpg', width: 480, height: 320 },
     ] } as MediaAssetSummary;
     loadCorpus.mockResolvedValue(corpus([pictured]));
-    render(<MediaMeaningResults {...props} />); await flush(); await flush(181);
-    openRelated();
+    render(<MediaMeaningResults {...props} />); openRelated(); await flush(); await flush(181);
     const button = screen.getByRole('button', { name: 'Original title' });
     const image = button.querySelector('img');
     expect(image).toHaveAttribute('src', 'https://media.example.org/w160.jpg');
@@ -220,14 +220,14 @@ describe('media meaning result selection', () => {
 
   it('stops on a repeated cursor and clears partial results', async () => {
     loadCorpus.mockResolvedValue(corpus([asset], 'same'));
-    render(<MediaMeaningResults {...props} />); await flush(); await flush(1200);
+    render(<MediaMeaningResults {...props} />); openRelated(); await flush(); await flush(1200);
     expect(loadCorpus).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('status')).toHaveTextContent('Media meaning search is unavailable.');
   });
 
   it('never starts an eleventh raw-record batch', async () => {
     loadCorpus.mockImplementation(async () => corpus([], `cursor-${loadCorpus.mock.calls.length}`));
-    render(<MediaMeaningResults {...props} />); await flush(); await flush(6600);
+    render(<MediaMeaningResults {...props} />); openRelated(); await flush(); await flush(6600);
     expect(loadCorpus).toHaveBeenCalledTimes(10);
     expect(screen.getByRole('status')).toHaveTextContent('Media meaning search is unavailable.');
   });
@@ -245,7 +245,7 @@ describe('media meaning result selection', () => {
 
   it('accepts a completed tenth batch', async () => {
     loadCorpus.mockImplementation(async () => corpus([], loadCorpus.mock.calls.length < 10 ? `cursor-${loadCorpus.mock.calls.length}` : null));
-    render(<MediaMeaningResults {...props} />); await flush(); await flush(6000);
+    render(<MediaMeaningResults {...props} />); openRelated(); await flush(); await flush(6000);
     expect(loadCorpus).toHaveBeenCalledTimes(10);
     expect(screen.getByRole('status')).toHaveTextContent('Media scan finished.');
     expect(screen.getByRole('status')).not.toHaveTextContent('partial');
@@ -308,14 +308,16 @@ describe('media meaning result selection', () => {
   });
 
   it('keeps the session index across a cleared search and a remount, and drops it with the session', async () => {
-    const view = render(<MediaMeaningResults {...props} />); await flush();
+    const view = render(<MediaMeaningResults {...props} />); openRelated(); await flush();
     view.rerender(<MediaMeaningResults {...props} query={{ ...query, q: '' }} />); await flush();
     view.rerender(<MediaMeaningResults {...props} query={{ ...query, q: 'parks' }} />); await flush();
     view.unmount();
     expect(engine.prepare).toHaveBeenLastCalledWith([]);
-    render(<MediaMeaningResults {...props} />); await flush();
+    render(<MediaMeaningResults {...props} />); await flush(); await flush(181);
     expect(engine.dispose).not.toHaveBeenCalled();
     expect(loadCorpus).toHaveBeenCalledTimes(1);
+    // The remounted panel resumes the session scan without another click.
+    expect(screen.getByRole('button', { name: /^Related results/ })).toHaveAccessibleName('Related results, 1 found');
     clearMediaMeaningSession();
     expect(engine.dispose).toHaveBeenCalledOnce();
   });

@@ -17,6 +17,7 @@ const TEXT_LIMIT = 5800;
 // Matches functions/lib/media-corpus.js: at most ten batches of 500 raw records.
 const MEANING_SCAN_PAGE_SIZE = 500;
 const IDLE_STATUS = "Type a search to find related media. Keyword search still works.";
+const CLOSED_STATUS = "Open to search by meaning on this device.";
 
 type ScanFilters = Pick<MediaListQuery, "categories" | "kinds" | "updatedFrom" | "updatedTo" | "aspect" | "metadataUpdateRequested">;
 
@@ -167,9 +168,11 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
   const [opening, setOpening] = useState<string>();
   const [error, setError] = useState("");
   const [failedRetry, setFailedRetry] = useState(0);
-  // Related results starts closed so matches never push the grid down; opening it only shows
-  // what the scan already found.
+  // Related results starts closed so matches never push the grid down. Its library scan
+  // starts the first time the panel opens, or at once when this session already holds one,
+  // so it never competes with the keyword requests of a search nobody opened it for.
   const [open, setOpen] = useState(false);
+  const [scanRequested, setScanRequested] = useState(() => sessionScans.has(sessionKey));
   const bodyId = useId();
   const statusId = useId();
   const engine = useRef<ReturnType<typeof createMeaningSearch>>();
@@ -199,9 +202,9 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
     // refreshRevision returns to zero when the route remounts, so drop every other
     // cached scan now, including while the search field is empty.
     forgetOtherSessionScans(sessionKey);
-    if (!hasQuery) {
+    if (!hasQuery || !scanRequested) {
       mounted.current = false;
-      setStatus(IDLE_STATUS);
+      setStatus(hasQuery ? CLOSED_STATUS : IDLE_STATUS);
       setResult({ context, assets: [] });
       setGeneration(0);
       setError("");
@@ -283,7 +286,7 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
       scan.listeners.delete(onScan);
       engine.current = undefined;
     };
-  }, [context, failedRetry, filters, hasQuery, loadCorpus, sessionKey]);
+  }, [context, failedRetry, filters, hasQuery, loadCorpus, scanRequested, sessionKey]);
 
   useEffect(() => {
     let active = true;
@@ -337,7 +340,7 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
         aria-expanded={open}
         aria-label={matches.length ? `Related results, ${matches.length} found` : undefined}
         className="media-meaning-toggle"
-        onClick={() => setOpen(value => !value)}
+        onClick={() => { setOpen(value => !value); setScanRequested(true); }}
         type="button"
       >
         <Icon name="chevron-down" />
