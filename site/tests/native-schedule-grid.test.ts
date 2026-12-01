@@ -13,7 +13,7 @@ const fixture = JSON.parse(
 const fixtureDay = fixture.days.broadcast[0]!;
 const source = readFileSync(join(process.cwd(), "src", "components", "NativeSchedule.astro"), "utf8");
 const panelSource = readFileSync(join(process.cwd(), "src", "components", "ScheduleDayPanel.astro"), "utf8");
-const script = source.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+const script = source.match(/<script>([\s\S]*?)<\/script>/i)?.[1];
 const VIEW_KEY = "njpbs-schedule-view";
 
 // 6:30 p.m. ET on the fixture day, inside Nature (6:00-7:00 p.m.).
