@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useContext, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import { useRegisterExitGuard } from "../routes/ExitGuard";
@@ -17,11 +17,10 @@ function HeldPhotoRouteGuard({ held, confirmed }: { held: boolean; confirmed: Mu
   // The exit the person just confirmed may change the URL without asking again.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => held && !confirmed.current &&
     (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
-  // A photo that is added while the question is open leaves nothing to lose.
-  useEffect(() => {
-    if (blocker.state === "blocked" && !held) blocker.proceed();
-  }, [blocker, held]);
-  if (blocker.state !== "blocked" || !held) return null;
+  // Once asked, the question stays open until the person answers, even if the
+  // upload finishes meanwhile: the photo may only be in the unsaved form, or its
+  // attachment may have failed with a message they still need to see.
+  if (blocker.state !== "blocked") return null;
   return (
     <LeaveGuardDialog
       title={TITLE}
