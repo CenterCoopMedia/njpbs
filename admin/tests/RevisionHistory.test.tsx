@@ -8,6 +8,7 @@ import type {
   RestoreRevisionResponse,
   RevisionSummary,
 } from "../src/lib/functions";
+import { spoken } from "./helpers/announcement";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -430,7 +431,7 @@ describe("RevisionHistory", () => {
     // The destructive action ends with a receipt that takes focus, not with a panel that
     // empties itself.
     const receipt = await screen.findByText("Version 2 restored.");
-    expect(receipt.closest(".inline-message")).toHaveAttribute("role", "status");
+    expect(spoken()).toContain("Version 2 restored.");
     expect(receipt.closest(".revision-restore-receipt")).toHaveFocus();
   });
 

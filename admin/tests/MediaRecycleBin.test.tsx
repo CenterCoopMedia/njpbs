@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MediaRecycleBin, removalCountdown } from "../src/components/MediaRecycleBin";
 import { HttpError, type BinnedMediaAsset } from "../src/lib/functions";
+import { spoken } from "./helpers/announcement";
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), restore: vi.fn(), purge: vi.fn(), token: vi.fn() }));
 vi.mock("../src/lib/functions", async original => ({
@@ -78,27 +79,27 @@ describe("image recycle bin", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Restore photo" }));
     expect(await screen.findByRole("button", { name: "Restoring photo" })).toBeDisabled();
     await act(async () => finish());
-    expect(await screen.findByRole("status")).toHaveTextContent("Restored");
+    await waitFor(() => expect(spoken()).toContain("Restored"));
     fireEvent.click(screen.getByRole("button", { name: "Refresh bin" }));
     await screen.findByRole("button", { name: "Restore photo" });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(spoken()).toBe("");
   });
   it("clears success when paging or changing the target list", async () => {
     mocks.list.mockResolvedValue(page([asset()], 1, 2));
     const view = open();
     fireEvent.click(await screen.findByRole("button", { name: "Restore photo" }));
-    await screen.findByRole("status");
+    await waitFor(() => expect(spoken()).not.toBe(""));
     await screen.findByRole("button", { name: "Next bin page" });
     mocks.list.mockResolvedValue(page([asset("next")], 2, 2));
     fireEvent.click(screen.getByRole("button", { name: "Next bin page" }));
     const restoreNext = await screen.findByRole("button", { name: "Restore next" });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(spoken()).toBe("");
     fireEvent.click(restoreNext);
-    await screen.findByRole("status");
+    await waitFor(() => expect(spoken()).not.toBe(""));
     await screen.findByRole("button", { name: "Restore next" });
     view.rerender(<MemoryRouter><MediaRecycleBin getIdToken={mocks.token} categories={[]} targetId="next" /></MemoryRouter>);
     await screen.findByRole("button", { name: "Restore next" });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(spoken()).toBe("");
   });
   it("shows no action for an image being removed", async () => {
     mocks.list.mockResolvedValue({ ...page([{ ...asset(), lifecycle: "purging" }]), canDeletePermanently: true });
@@ -128,7 +129,7 @@ describe("image recycle bin", () => {
     mocks.list.mockResolvedValue({ ...page([neighbor]), canDeletePermanently: true });
     fireEvent.click(deleteFirst);
     fireEvent.click(await screen.findByRole("button", { name: "Confirm permanent deletion" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Permanently deleted"));
+    await waitFor(() => expect(spoken()).toContain("Permanently deleted"));
     expect(mocks.purge).toHaveBeenCalledExactlyOnceWith("token", selected);
     expect(await screen.findByRole("button", { name: "Restore second" })).toBeEnabled();
     expect(screen.queryByRole("listitem", { name: "first" })).not.toBeInTheDocument();
@@ -143,7 +144,7 @@ describe("image recycle bin", () => {
     expect(restore.tagName).toBe("BUTTON"); // Native Enter/Space activation, no custom keyboard handler.
     mocks.list.mockResolvedValue(page([]));
     fireEvent.click(restore);
-    expect(await screen.findByRole("status")).toHaveTextContent("Restored “photo” to the image library.");
+    await waitFor(() => expect(spoken()).toContain("Restored “photo” to the image library."));
     expect(mocks.restore).toHaveBeenCalledWith("token", row);
     expect(await screen.findByText("The recycle bin is empty")).toBeVisible();
     expect(screen.getByRole("heading", { name: "Recycle bin" })).toHaveFocus();

@@ -11,6 +11,7 @@ import { useControlSize, type ControlSize } from "../../context/ControlSizingCon
 import { useControlPresentation } from "../../context/ControlPresentationContext";
 import { Icon, type IconName } from "./Icon";
 import { Spinner } from "./LoadingIndicator";
+import { announcePolitely } from "../../lib/polite-announcer";
 
 function classes(...values: Array<string | false | null | undefined>): string {
   return values.filter(Boolean).join(" ");
@@ -366,24 +367,38 @@ export function InlineMessage({
   tone = "info",
   ...props
 }: InlineMessageProps) {
-  // Errors interrupt; successes and warnings are announced politely. A warning that is not
-  // announced at all is a warning a screen-reader user never learns about, which defeats the
+  // Errors interrupt through their own alert role. Successes and warnings are announced politely
+  // through the shared region, which exists before the message mounts (#720). A warning that is
+  // not announced at all is a warning a screen-reader user never learns about, which defeats the
   // point of raising it before the mistake lands.
-  const role =
-    tone === "error"
-      ? "alert"
-      : tone === "success" || tone === "warning"
-        ? "status"
-        : undefined;
+  const polite = tone === "success" || tone === "warning";
+  const copyRef = useRef<HTMLDivElement>(null);
+  const announced = useRef("");
+  const withdraw = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!polite) return;
+    const text = [title, copyRef.current?.textContent].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+    if (!text || text === announced.current) return;
+    announced.current = text;
+    withdraw.current?.();
+    withdraw.current = announcePolitely(text);
+  });
+
+  useEffect(() => () => {
+    withdraw.current?.();
+    withdraw.current = null;
+    announced.current = "";
+  }, []);
 
   return (
     <div
       className={classes("inline-message", `inline-message-${tone}`, className)}
-      role={role}
+      role={tone === "error" ? "alert" : undefined}
       {...props}
     >
       {title ? <strong className="inline-message-title">{title}</strong> : null}
-      <div className="inline-message-copy">{children}</div>
+      <div ref={copyRef} className="inline-message-copy">{children}</div>
     </div>
   );
 }

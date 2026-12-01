@@ -4,6 +4,7 @@ import { useState } from "react";
 import { LifecycleActionsPanel } from "../src/components/LifecycleActionsPanel";
 import { WorkspaceActionsProvider } from "../src/components/WorkspaceActions";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
+import { spoken } from "./helpers/announcement";
 
 const props = {
   collection: "cmsPosts" as const, documentId: "post-1", baseVersion: 6,
@@ -49,13 +50,13 @@ describe("Scheduling a post", () => {
     expect(screen.getByRole("button", { name: "Schedule publish" })).toBeEnabled();
     fireEvent.change(openSchedule(), { target: { value: "2026-10-17T10:00" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm schedule" }));
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Publication scheduled"));
+    await waitFor(() => expect(spoken()).toContain("Publication scheduled"));
     expect(schedule).toHaveBeenCalledOnce();
     // The request fields stay exact when the callback also receives progress reporting.
     const [baseVersion, scheduleAt] = schedule.mock.calls[0];
     expect({ baseVersion, scheduleAt }).toEqual({ baseVersion: 6, scheduleAt: "2026-10-17T14:00:00.000Z" });
     expect(changed).toHaveBeenCalledExactlyOnceWith({ status: "scheduled", version: 7 });
-    expect(screen.getByRole("status")).toHaveTextContent("Oct 17, 2026, 10:00 AM EDT");
+    expect(spoken()).toContain("Oct 17, 2026, 10:00 AM EDT");
     expect(screen.queryByLabelText("Publication time (New York)")).toBeNull();
   });
 
@@ -101,7 +102,7 @@ describe("Scheduling a post", () => {
     fireEvent.change(screen.getByLabelText("Which occurrence?"), { target: { value: "2026-11-01T06:30:00.000Z" } });
     fireEvent.click(screen.getByRole("button", { name: "Confirm schedule" }));
     await waitFor(() => expect(schedule).toHaveBeenCalledWith(6, "2026-11-01T06:30:00.000Z", expect.any(Function)));
-    expect(screen.getByRole("status")).toHaveTextContent("1:30 AM EST");
+    expect(spoken()).toContain("1:30 AM EST");
   });
 
   it("resets the occurrence choice when the date changes and permits the second occurrence after the first", () => {
