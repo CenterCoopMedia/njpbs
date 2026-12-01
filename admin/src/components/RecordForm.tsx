@@ -1315,8 +1315,10 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
         const sentPostBlocks = Array.isArray(sent.blocks)
           ? (sent.blocks as AdminBlock[])
           : [];
-        // An edit composed while the save was in flight is still unsaved now that it has landed.
-        const editedDuringSave = !recordsEqual(recordRef.current, sent);
+        // An edit composed while the save was in flight is still unsaved now that it has landed,
+        // and so is a field draft that has not converted into the record yet.
+        const editedDuringSave = !recordsEqual(recordRef.current, sent) ||
+          Object.keys(draftErrorsRef.current).length > 0;
         landed = true;
         setConflict(false);
         setAdvancedCreateRecordId(null);
@@ -1496,7 +1498,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
     })();
     // A synchronous host can confirm a captured draft while later edits remain in the form.
     setConflict(false);
-    const clean = recordsEqual(recordRef.current, sent);
+    const clean = recordsEqual(recordRef.current, sent) && Object.keys(draftErrorsRef.current).length === 0;
     setSaved(clean);
     if (showSaveAction && clean) successNotice.show("Draft saved.");
     settleDraft(sent, recordRef.current);
