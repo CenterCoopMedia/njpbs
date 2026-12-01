@@ -37,4 +37,7 @@ test('a long chain of embedded pairs is scanned in linear time', () => {
 test('a credential value keeps its mask past a later ?name=', () => {
   assert.equal(redactText('#2 [GET] https://cms.example.org/login?password=first?hint=FAKE-1360&view=1'),
     '#2 [GET] https://cms.example.org/login?password=[redacted]&view=1');
+  assert.equal(redactText('#2 [GET] https://cms.example.org/pair?code=session_expired?hint=FAKE-1360&view=1'),
+    '#2 [GET] https://cms.example.org/pair?code=[redacted]&view=1');
+  assert.equal(redactText('/pair?code=session_expired&x=1'), '/pair?code=session_expired&x=1');
 });

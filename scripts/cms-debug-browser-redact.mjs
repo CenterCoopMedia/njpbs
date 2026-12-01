@@ -103,13 +103,16 @@ function redactParams(text) {
   PARAM.lastIndex = 0;
   while ((match = PARAM.exec(text))) {
     const [pair, sep, name, value] = match;
-    if (!sensitive(name, value)) continue;
+    if (!sensitive(name)) continue;
     let end = match.index + pair.length;
     if (!/^["']/.test(value)) {
       VALUE_REST.lastIndex = end;
       VALUE_REST.exec(text);
       end = VALUE_REST.lastIndex;
     }
+    // The error-code exception reads the full value, which holds no "?" when
+    // it differs from the short one, so a kept value is never rescanned.
+    if (!sensitive(name, value + text.slice(match.index + pair.length, end))) continue;
     out += text.slice(last, match.index) + sep + name + '=' + MASK;
     last = PARAM.lastIndex = end;
   }
