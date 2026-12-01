@@ -709,22 +709,6 @@ function createCmsTransitionContentHandler(deps = {}) {
             actor: user,
             changes: [{ collection, id, sourceVersion: result.before.published.sourceVersion, operation: "withdraw" }],
             source,
-            assertInTransactionFn: async ({ transaction }) => {
-              const currentPrincipal = await currentPrincipalFn(req, user, {
-                firestore,
-                transaction,
-              });
-              const snapshot = await transaction.get(firestore.collection(collection).doc(id));
-              const stored = snapshot.exists ? snapshot.data() : null;
-              if (!stored || !canTransition(
-                currentPrincipal,
-                transition,
-                resourceFor(collection, id, stored),
-              )) {
-                throw new LifecycleTransitionRejection(403, FORBIDDEN_MESSAGE);
-              }
-              return null;
-            },
           }, { ...deps, firestore });
           publication = { status: "queued", queueId: queued.queueId };
           result.after.publishBuildQueueId = queued.queueId;
