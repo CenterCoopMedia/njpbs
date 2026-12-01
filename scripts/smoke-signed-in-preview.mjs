@@ -152,11 +152,26 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     page.getByRole("alert").filter({ hasText: editorStop }).first().waitFor({ state: "visible" })
       .then(() => stop("preview_admin_stopped"), () => {});
     hang.limit(previewMs);
+    // What the preview tab went through, by event name, time and place only: a tab that closes shows what came before.
+    const clickedAt = Date.now();
+    // Up to 24 events; the end of the tab or browser is always kept.
+    const mark = (event, detail = {}) => {
+      saw.tab ??= [];
+      if (saw.tab.length < 24 || ["closed", "crashed", "browser_disconnected"].includes(event)) saw.tab.push({ ms: Date.now() - clickedAt, event, ...detail });
+    };
+    browser.on?.("disconnected", () => mark("browser_disconnected"));
     const [, , document] = await hang.over(Promise.race([stopped, locked, Promise.all([
       opened.then(value => {
         popup = value; saw.popup = true;
-        value.on("close", () => stop("preview_tab_closed"));
-        value.on("crash", () => stop("preview_tab_closed"));
+        mark("opened");
+        value.on("framenavigated", frame => { if (frame === value.mainFrame()) mark("navigated", { place: place(frame.url(), { admin, preview }) }); });
+        value.on("domcontentloaded", () => mark("domcontentloaded"));
+        value.on("requestfailed", request => mark("request_failed", { place: place(request.url(), { admin, preview }),
+          failed: failureName(request.failure()?.errorText) }));
+        value.on("console", message => { if (["error", "warning"].includes(message.type())) mark("console", { type: message.type() }); });
+        value.on("pageerror", error => mark("page_error", { name: /^[A-Za-z]{1,40}$/.test(error?.name ?? "") ? error.name : "Error" }));
+        value.on("close", () => { mark("closed"); stop("preview_tab_closed"); });
+        value.on("crash", () => { mark("crashed"); stop("preview_tab_closed"); });
         watchTab = watchAdminStop(value, () => stop("preview_admin_stopped"));
         return value;
       }),
@@ -190,9 +205,13 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     if (phase !== "private_preview_unavailable" && phase !== "preview_heading_missing") {
       return { ok: false, code, ...(saw.reason ? { reason: saw.reason } : {}) };
     }
+    // The tab history is read after the tab description, so events that arrive while it settles are in it
+    // (a browser that exits closes Admin first and reports the tab and the disconnect later).
+    const tab = await describePopup(popup, { admin, preview });
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
-      popup: await describePopup(popup, { admin, preview }) };
+      // A copy: closing the browser afterward fires the tab's close and disconnect into the live list.
+      popup: tab, ...(saw.tab ? { tab: [...saw.tab] } : {}) };
   } finally {
     clearInterval(watchTab);
     clearInterval(notes);
