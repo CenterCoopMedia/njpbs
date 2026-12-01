@@ -86,7 +86,6 @@ function AuthorProfilesSurface() {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AdminAuthorProfile | null>(null);
-  const heldPhoto = useHeldPhotoGuard();
   const [values, setValues] = useState<AuthorProfileFormValues>(
     emptyAuthorProfileForm(),
   );
@@ -211,6 +210,7 @@ function AuthorProfilesSurface() {
   // While a save or profile action is in flight, the open profile stays open,
   // so its reply always lands in its own editor.
   const profileBusy = saving || withdrawing || lifecycleAction !== null;
+  const heldPhoto = useHeldPhotoGuard(profileBusy);
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
 

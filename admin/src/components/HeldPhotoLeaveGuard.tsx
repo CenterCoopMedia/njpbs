@@ -1,5 +1,6 @@
-import { useCallback, useContext, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from "react";
 import { UNSAFE_DataRouterContext, useBlocker } from "react-router";
+import { Button, InlineMessage } from "./ui/Primitives";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import { useRegisterExitGuard } from "../routes/ExitGuard";
 
@@ -12,15 +13,35 @@ const DESCRIPTION = "Your new photo is not added yet. If you leave now, it may n
 const CONFIRM = "Leave without the photo";
 const PROMPT = { title: TITLE, description: DESCRIPTION, confirmLabel: CONFIRM };
 
-function HeldPhotoRouteGuard({ held, confirmed }: { held: boolean; confirmed: MutableRefObject<boolean> }) {
+function HeldPhotoRouteGuard({ held, busy, confirmed }: {
+  held: boolean; busy: boolean; confirmed: MutableRefObject<boolean>;
+}) {
   // A query change can open another profile (authorId), so it counts as leaving too.
   // The exit the person just confirmed may change the URL without asking again.
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => held && !confirmed.current &&
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => (held || busy) && !confirmed.current &&
     (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
-  // Once asked, the question stays open until the person answers, even if the
-  // upload finishes meanwhile: the photo may only be in the unsaved form, or its
-  // attachment may have failed with a message they still need to see.
-  if (blocker.state !== "blocked") return null;
+  const blocked = blocker.state === "blocked";
+  // Once the photo question is asked, it stays open until the person answers,
+  // even if the upload finishes meanwhile: the photo may only be in the unsaved
+  // form, or its attachment may have failed with a message they need to see.
+  const askedAboutPhoto = useRef(false);
+  if (!blocked) askedAboutPhoto.current = false;
+  else if (held && !busy) askedAboutPhoto.current = true;
+  // A profile action in flight holds the move until its reply lands in its own
+  // editor. With no photo at stake, the move then goes ahead.
+  useEffect(() => {
+    if (blocked && !busy && !held && !askedAboutPhoto.current) blocker.proceed();
+  }, [blocked, blocker, busy, held]);
+  if (!blocked) return null;
+  if (busy) {
+    return (
+      <InlineMessage tone="info" role="status">
+        Finishing the profile action before leaving.{" "}
+        <Button onClick={() => blocker.reset()}>Keep editing</Button>
+      </InlineMessage>
+    );
+  }
+  if (!held && !askedAboutPhoto.current) return null;
   return (
     <LeaveGuardDialog
       title={TITLE}
@@ -32,7 +53,7 @@ function HeldPhotoRouteGuard({ held, confirmed }: { held: boolean; confirmed: Mu
   );
 }
 
-export function useHeldPhotoGuard(): {
+export function useHeldPhotoGuard(busy = false): {
   onPhotoHeldChange: (held: boolean) => void;
   guard: (exit: () => void) => void;
   dialog: ReactNode;
@@ -51,7 +72,7 @@ export function useHeldPhotoGuard(): {
   }, [held]);
   const dialog = (
     <>
-      {dataRouter ? <HeldPhotoRouteGuard held={held} confirmed={confirmed} /> : null}
+      {dataRouter ? <HeldPhotoRouteGuard held={held} busy={busy} confirmed={confirmed} /> : null}
       {pendingExit ? (
         <LeaveGuardDialog
           title={TITLE}
