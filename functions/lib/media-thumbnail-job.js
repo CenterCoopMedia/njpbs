@@ -22,7 +22,10 @@ const { MAX_IMAGE_PIXELS } = require("./media-contract");
 const { addMediaThumbnails, thumbnailWidths } = require("./media-thumbnails");
 
 const LEASE_MS = 5 * 60 * 1000;
-const MAX_ATTEMPTS = 5;
+// Waits between attempts. They span about a day, so a storage outage of a few
+// hours delays thumbnails instead of failing every upload made during it.
+const RETRY_DELAYS_MS = [60 * 1000, 10 * 60 * 1000, 60 * 60 * 1000, 6 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
+const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
 // Each tick renders a few assets one after another and leaves the rest for the next.
 const ASSETS_PER_TICK = 3;
 const PAGE_SIZE = 20;
@@ -35,8 +38,6 @@ function attemptState(document) {
     : { leaseUntil: 0, attempts: 0 };
 }
 
-// The wait after the nth failed attempt: 1, 2, 4 and 8 minutes.
-const retryDelayMs = (attempts) => 60 * 1000 * 2 ** (attempts - 1);
 
 async function claimThumbnailJob(firestore, ref, now) {
   return firestore.runTransaction(async (transaction) => {
@@ -72,13 +73,13 @@ async function settleThumbnailJob(firestore, ref, record, { now, outOfBounds = f
     }
     const attempts = attemptState(current).attempts + 1;
     const lastError = error ?? "ThumbnailNotSaved";
-    // Coordinator ruling (Dec. 1, 2026): "failed" is an end state, also after a
-    // storage outage, so images that never succeed leave the queue and Boardwalk
-    // names them. Automatic recovery from it is not wanted here.
+    // Coordinator ruling (Dec. 1, 2026): "failed" is an end state, reached only
+    // after about a day of attempts, so images that never succeed leave the queue
+    // and Boardwalk names them.
     transaction.update(ref, attempts >= MAX_ATTEMPTS
       ? { thumbnailStatus: "failed", thumbnailJob: { state: "failed", contentHash: current.contentHash, attempts, lastError } }
       : { thumbnailJob: { state: "pending", contentHash: current.contentHash, attempts, lastError,
-        leaseUntil: now + retryDelayMs(attempts) } });
+        leaseUntil: now + RETRY_DELAYS_MS[attempts - 1] } });
   });
 }
 

@@ -49,14 +49,14 @@ describe("background thumbnail job", () => {
     expect(stored.thumbnails.map(entry => entry.width)).toEqual([480, 960, 1600]);
   });
 
-  it("retries a storage failure after 1, 2, 4 and 8 minutes, then moves the asset to failed", async () => {
+  it("retries a storage failure after 1 minute, 10 minutes, 1, 6 and 24 hours, then moves the asset to failed", async () => {
     const firestore = memoryMediaStore();
     const ref = firestore.collection("media_assets").doc("flaky");
     const record = asset("flaky");
     await ref.set(record);
     const storage = store(new Map());
     let at = NOW;
-    for (const [attempts, wait] of [[1, 60_000], [2, 120_000], [3, 240_000], [4, 480_000]]) {
+    for (const [attempts, wait] of [[1, 60_000], [2, 600_000], [3, 3_600_000], [4, 21_600_000], [5, 86_400_000]]) {
       expect(await tick(firestore, storage, { now: () => at })).toEqual([{ assetId: "flaky", state: "retryable" }]);
       expect((await ref.get()).data().thumbnailJob).toEqual(pendingJob(record, attempts, at + wait));
       expect(await tick(firestore, storage, { now: () => at + wait - 1 })).toEqual([]);
@@ -65,7 +65,7 @@ describe("background thumbnail job", () => {
     expect(await tick(firestore, storage, { now: () => at })).toEqual([{ assetId: "flaky", state: "failed" }]);
     expect((await ref.get()).data()).toMatchObject({ thumbnailStatus: "failed",
       thumbnailJob: { state: "failed", contentHash: record.contentHash, attempts: MAX_ATTEMPTS, lastError: "Error" } });
-    expect(await tick(firestore, storage, { now: () => at + 3_600_000 })).toEqual([]);
+    expect(await tick(firestore, storage, { now: () => at + 86_400_000 })).toEqual([]);
   });
 
   it("gives a replacement original its own lease and failure count", async () => {
