@@ -61,8 +61,9 @@ test("an existing type error on an edited line matches by rule and flagged text,
 
 test("a finding that moves to another file unchanged is not new; a copy of it is", () => {
   const lint = { file: "cms-api/src/index.ts", line: 900, rule: "no-unused-vars", severity: 2,
-    message: "'exhaustive' is assigned a value but never used.", text: "const exhaustive: never = block;" };
-  const type = { file: "functions/save.js", line: 40, column: 7, rule: "TS2345", message: "old signature", text: "x" };
+    message: "'exhaustive' is assigned a value but never used.", source: "const exhaustive: never = block;" };
+  const type = { file: "functions/save.js", line: 40, column: 7, rule: "TS2345", message: "old signature", text: "x",
+    source: "f(x);" };
   const base = { lint: [lint], types: { findings: [type] } };
   const changes = new Map([
     ["cms-api/src/index.ts", { from: lint.file, hunks: [{ oldStart: 850, oldCount: 100, newStart: 850, newCount: 0 }] }],
@@ -77,8 +78,10 @@ test("a finding that moves to another file unchanged is not new; a copy of it is
   assert.deepEqual(compare(base, moved, changes), { lint: [], types: [] });
   const copied = { lint: [{ ...movedLint, line: 60 }, movedLint], types: { findings: [movedType] } };
   assert.deepEqual(compare(base, copied, changes), { lint: [movedLint], types: [] });
-  const changed = { lint: [{ ...movedLint, text: "const unused: never = block;" }], types: { findings: [] } };
-  assert.deepEqual(compare(base, changed, changes).lint, changed.lint);
+  // The same error on another line is a different finding, even with the same flagged text.
+  const changed = { lint: [{ ...movedLint, source: "const unused: never = block;" }],
+    types: { findings: [{ ...movedType, source: "g(x);" }] } };
+  assert.deepEqual(compare(base, changed, changes), { lint: changed.lint, types: changed.types.findings });
 });
 
 test("the report exits nonzero for a new lint or type error and saves the findings", (t) => {
@@ -116,8 +119,8 @@ test("the report exits nonzero for a new lint or type error and saves the findin
   // Splitting a file moves its existing lint and type errors into the new file.
   write("existing.cjs", "module.exports = 1;\n");
   write("split.cjs", "// split\nmodule.exports = existingUndefinedName;\n");
-  write("functions/pair.js", pair("[f(1, 1), x]"));
-  write("functions/split.js", pair("[f(1, x)]").replace("const f", "// split\nconst f"));
+  write("functions/pair.js", pair("[f, x]"));
+  write("functions/split.js", pair("[f(1, x), f(1, 1)]").replace("const f", "// split\nconst f"));
   commit();
   const split = report();
   assert.equal(split.status, 0, split.stderr || split.stdout);

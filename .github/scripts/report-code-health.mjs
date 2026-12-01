@@ -27,6 +27,11 @@ function sourceSizes(cwd) {
   return sizes;
 }
 
+// The whole source lines a finding flags, trimmed: a moved line keeps them.
+function flaggedLines(lines, line, endLine = line) {
+  return line ? lines.slice(line - 1, endLine).map((text) => text.trim()).join("\n") : null;
+}
+
 function checkFunctions(ts, cwd, sizes) {
   const host = {
     getCanonicalFileName: (name) => name,
@@ -50,18 +55,15 @@ function checkFunctions(ts, cwd, sizes) {
     if (file && !checked.has(file)) continue;
     const { file: source, start, length = 0 } = diagnostic;
     const { line, character } = start === undefined || !source ? {} : source.getLineAndCharacterOfPosition(start);
+    const endLine = line === undefined ? undefined : source.getLineAndCharacterOfPosition(start + length).line;
     const message = ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n").replaceAll(cwd + "/", "");
     findings.push({
       file, line: line === undefined ? null : line + 1, column: line === undefined ? null : character + 1,
       rule: "TS" + diagnostic.code, message, text: source?.text.slice(start, start + length) ?? null,
+      source: line === undefined ? null : flaggedLines(source.text.split(/\r?\n/), line + 1, endLine + 1),
     });
   }
   return { files: files.length, findings };
-}
-
-// The source lines a lint message flags, so a moved line keeps its identity.
-function flaggedText(lines, line, endLine = line) {
-  return line ? lines.slice(line - 1, endLine).map((text) => text.trim()).join("\n") : null;
 }
 
 async function capture(cwd, ESLint, ts) {
@@ -73,7 +75,7 @@ async function capture(cwd, ESLint, ts) {
     const lines = messages.length ? readFileSync(filePath, "utf8").split(/\r?\n/) : [];
     return messages.map(({ ruleId, severity, line, endLine, message }) => ({
       file: relative(cwd, filePath), line, rule: ruleId ?? "parse", severity, message,
-      text: flaggedText(lines, line, endLine),
+      source: flaggedLines(lines, line, endLine),
     }));
   });
 
@@ -142,11 +144,11 @@ function unmatched(baseline, current, key) {
 }
 
 // A finding matches its baseline by position in its own file first. One that left its
-// baseline position and reappears unchanged (same rule, message and flagged source),
+// baseline position and reappears unchanged (same rule, message and flagged source lines),
 // as when code moves to another file, is the same finding and is not new.
 function addedDiagnostics(baseline, current, key) {
   const { removed, added } = unmatched(baseline, current, key);
-  const content = ({ rule, message, text }) => JSON.stringify([rule, message, text]);
+  const content = ({ rule, message, source }) => JSON.stringify([rule, message, source ?? null]);
   return unmatched(removed, added, content).added;
 }
 
