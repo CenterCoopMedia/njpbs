@@ -1136,6 +1136,8 @@ describe("Admin reads of Site files", () => {
       "admin/src/components/ui/Primitives.tsx": "export const Field = 1;\n",
       "site/tests/inventory.test.ts": 'const listed = ["tests/functions/contract.test.ts"];\n' +
         'const adminWorkflow = path => path.startsWith("admin/");\n',
+      "tests/preflight/admin-boundary.test.js": 'const sources = walk(join(import.meta.dirname, "../../admin/src/"));\n',
+      "admin/src/dev/Specimen.tsx": "export {};\n",
       "admin/src/lib/notes.ts": "// Mirrors `site/src/lib/unread.ts`; not a read.\nexport {};\n",
       "site/src/lib/unread.ts": "export {};\n",
       "docs/guide.md": "# Guide\n",
@@ -1144,6 +1146,8 @@ describe("Admin reads of Site files", () => {
     // site/tests/inventory.test.ts names the Firebase test, but a test is a
     // leaf, and its "admin/" prefix comparison is not a read.
     assert.deepEqual(primitives, gates(false, false, true, true));
+    // A relative directory read with a trailing slash is still a read.
+    assert.deepEqual(classifyChangedPaths(["admin/src/dev/Specimen.tsx"], { root }).gates, gates(false, false, true, true));
     assert.deepEqual(classifyChangedPaths(["site/src/lib/unread.ts"], { root }).gates, gates(false, true, false, false));
     assert.deepEqual(classifyChangedPaths(["docs/guide.md"], { root }).gates, gates(true, false, false, false));
   });
