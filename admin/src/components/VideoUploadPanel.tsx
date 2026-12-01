@@ -174,13 +174,11 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
   const [states, setStates] = useState<Record<string, { phase: Phase; bytes: number; error?: string }>>({});
   const [notice, setNotice] = useState("");
   // A plain upload confirmation clears itself like other success notices. A result that needs
-  // follow-up (a failed or missing viewing copy) and problem notices stay.
+  // follow-up (a failed or missing viewing copy) goes only to the media workspace's upload results,
+  // which outlive this panel. Problem notices stay.
   // Each confirmation is its own event, so a repeated identical message gets the full interval.
   const completionNotice = useRef("");
   const [completionEvent, setCompletionEvent] = useState(0);
-  // Results that need follow-up stay listed until dismissed, even when later notices arrive.
-  const followUpId = useRef(0);
-  const [followUps, setFollowUps] = useState<{ id: number; message: string }[]>([]);
   const [noticeHeld, setNoticeHeld] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -384,10 +382,6 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
           completionNotice.current = message;
           setNotice(message);
           setCompletionEvent(value => value + 1);
-        } else {
-          followUpId.current += 1;
-          const id = followUpId.current;
-          setFollowUps(previous => [...previous, { id, message }]);
         }
         onUploadedRef.current(asset);
       }
@@ -784,10 +778,6 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
       <label><input type="checkbox" checked={assignment.metadataUpdateRequested} onChange={event => updateAssignment({ ...assignment, metadataUpdateRequested: event.target.checked })} /> Request metadata update for the batch</label>
     </fieldset>
     {notice ? <p role="status" onMouseEnter={() => setNoticeHeld(true)} onMouseLeave={() => setNoticeHeld(false)}>{notice}</p> : null}
-    {followUps.map(({ id, message }) => <div className="video-upload-follow-up" key={id} role="status">
-      <p>{message}</p>
-      <Button variant="ghost" aria-label={`Dismiss: ${message}`} onClick={() => setFollowUps(previous => previous.filter(item => item.id !== id))}>Dismiss</Button>
-    </div>)}
     <ul>{transfers.map(row => {
       const state = states[row.id];
       const running = active.includes(row.id);

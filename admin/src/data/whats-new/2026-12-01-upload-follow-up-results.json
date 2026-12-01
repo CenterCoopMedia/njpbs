@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Video uploads that need a check stay in Recent video uploads",
+  "body": "When a video uploads but its viewing copy could not be prepared, it now stays at the top of Recent video uploads after the upload panel closes. Select View asset to check the video, or Dismiss to remove it from the list.",
+  "prs": []
+}
