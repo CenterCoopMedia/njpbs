@@ -168,6 +168,17 @@ describe("episodePlayback", () => {
     ]);
   });
 
+  it("reads the caption flag from an asset list row that carries no tracks", () => {
+    // Shape of a live Media Manager asset list row, Dec. 1, 2026 (#724).
+    const listed = (hasCaptions: boolean) => asset("a7", {
+      object_type: "full_length",
+      availabilities: { public: { start: null, end: null } },
+      has_captions: hasCaptions,
+    });
+    expect(episodePlayback(listed(true))).toMatchObject({ hasCaptions: true, captions: [] });
+    expect(episodePlayback(listed(false)).hasCaptions).toBe(false);
+  });
+
   it("reports no captions and no player when there is no public asset", () => {
     const playback = episodePlayback(null);
     expect(playback).toEqual({

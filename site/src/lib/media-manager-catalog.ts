@@ -93,6 +93,11 @@ export interface AssetAttributes {
   captions_language?: AssetCaptionTrack[] | AssetCaptionTrack | null;
   captions?: AssetCaptionTrack[] | AssetCaptionTrack | null;
   /**
+   * Media Manager's own caption flag. The asset list (checked Dec. 1, 2026)
+   * returns only this flag; caption tracks appear only on the asset detail.
+   */
+  has_captions?: boolean | null;
+  /**
    * Transcript `.txt` auto-generated from the captions. Documented as a singular
    * `transcript`; some notes show a `transcripts` array, so both are accepted.
    */
@@ -261,8 +266,8 @@ function transcriptRefs(asset: MediaManagerRecord<AssetAttributes>): TranscriptR
  * no public asset exists, playback is empty and hasCaptions is false rather than
  * unknown, so a page never claims captions it cannot show. The player src is
  * rebuilt from the PBS host and ID with checked playback times and flags.
- * Caption presence is verified from the actual caption files, not assumed
- * from the pipeline existing.
+ * Caption presence comes from the caption files or from Media Manager's own
+ * has_captions flag, which is all the asset list carries.
  */
 export function episodePlayback(
   asset: MediaManagerRecord<AssetAttributes> | null,
@@ -277,7 +282,7 @@ export function episodePlayback(
   return {
     partnerPlayerSrc: typeof asset.attributes.player_code === "string"
       ? extractPartnerPlayerSrc(asset.attributes.player_code) : null,
-    hasCaptions: captions.length > 0,
+    hasCaptions: captions.length > 0 || asset.attributes.has_captions === true,
     captions,
     transcripts: transcriptRefs(asset),
   };
