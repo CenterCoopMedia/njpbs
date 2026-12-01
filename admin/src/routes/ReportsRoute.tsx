@@ -9,7 +9,9 @@ import {
   cmsListBugReports,
   cmsListGithubIssues,
   cmsNudgeBugReport,
+  cmsResendBugReportEmail,
   cmsResolveBugReport,
+  type BugReportFailedEmail,
   type BugReportProgress,
   type BugReportNudge,
   type BugReportRecord,
@@ -331,7 +333,75 @@ function WorkProgress({ progress, status }: { progress: BugReportProgress; statu
   );
 }
 
-function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onClose }: {
+const EMAIL_EVENT_LABELS: Record<string, string> = {
+  report_received: "Report received confirmation",
+  report_acknowledged: "Report acknowledged",
+  report_status_changed: "Status update",
+  report_resolution_updated: "Resolution update",
+};
+
+function FailedReportEmails({ emails, version, onResend }: {
+  emails: BugReportFailedEmail[];
+  version: number;
+  onResend: (emailId: string, baseVersion: number) => Promise<void>;
+}) {
+  const [pending, setPending] = useState<string | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (notice) noticeRef.current?.focus();
+  }, [notice]);
+  async function resend(emailId: string, label: string) {
+    setPending(emailId);
+    setFailure(null);
+    setNotice(null);
+    try {
+      await onResend(emailId, version);
+      setNotice(`${label} queued to send again.`);
+    } catch (error) {
+      setFailure(error instanceof Error ? error.message : "The email could not be queued. Try again.");
+    } finally {
+      setPending(null);
+    }
+  }
+  if (emails.length === 0 && !notice) return null;
+  return (
+    <section aria-labelledby="report-failed-emails-title">
+      <h3 id="report-failed-emails-title">Reporter emails to check</h3>
+      {notice ? <p className="field-hint" ref={noticeRef} role="status" tabIndex={-1}>{notice}</p> : null}
+      {failure ? <InlineMessage tone="error">{failure}</InlineMessage> : null}
+      {emails.length > 0 ? (
+        <ul className="report-failed-emails">
+          {emails.map((email) => {
+            const kind = EMAIL_EVENT_LABELS[email.eventType ?? ""] ?? "Report email";
+            const status = email.eventStatus ? ` (${STATUS_LABELS[email.eventStatus]})` : "";
+            // The event time tells apart two updates with the same status.
+            const label = `${kind}${status}${email.createdAt ? `, ${dateLabel(email.createdAt)}` : ""}`;
+            const state = email.state === "unknown"
+              ? "Delivery uncertain. It may have arrived, so sending again can send a second copy."
+              : "Not delivered.";
+            return (
+              <li key={email.id}>
+                <span>{label}: {state}{email.lastError ? ` (${email.lastError})` : ""}</span>
+                <AsyncActionButton
+                  aria-label={`Send again: ${label}`}
+                  disabled={pending !== null && pending !== email.id}
+                  label="Send again"
+                  pending={pending === email.id}
+                  pendingLabel="Queuing email"
+                  onClick={() => void resend(email.id, label)}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
+function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScreenshot, onNudge, nudgeAction, onClose, failedEmails = [], onResendEmail }: {
   report: BugReportRecord | SharedBugReport;
   error: string | null;
   screenshot: string | null;
@@ -340,6 +410,8 @@ function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScre
   onNudge?: (reportId: string) => Promise<void>;
   nudgeAction?: ReportNudgeActionState;
   onClose?: (action: CloseReportAction, baseVersion: number, mutationId: string, note: string) => Promise<void>;
+  failedEmails?: BugReportFailedEmail[];
+  onResendEmail?: (emailId: string, baseVersion: number) => Promise<void>;
 }) {
   const returnPath = report.shared ? null : safeReturnPath(report);
   const noteHeading = useRef<HTMLHeadingElement>(null);
@@ -371,6 +443,9 @@ function ReportDetail({ report, error, screenshot, screenshotPending, onLoadScre
             }
           }} />
         ))
+        : null}
+      {!report.shared && onResendEmail
+        ? <FailedReportEmails emails={failedEmails} version={report.version} onResend={onResendEmail} />
         : null}
       {!report.shared && report.nudge && onNudge ? <ReportNudge state={report.nudge} label={report.tryingToDo || report.id} action={nudgeAction} onNudge={() => onNudge(report.id)} /> : null}
       {report.shared ? <p>Shared work progress. The reporter's original text, account details and private evidence are visible only to the reporter and administrators.</p> : <>
@@ -465,6 +540,7 @@ function ConnectedReports() {
   const [listTruncated, setListTruncated] = useState(false);
   const [report, setReport] = useState<BugReportRecord | SharedBugReport | null>(null);
   const [canAdministerReport, setCanAdministerReport] = useState(false);
+  const [failedEmails, setFailedEmails] = useState<BugReportFailedEmail[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const loading = listLoading || detailLoading;
@@ -592,6 +668,7 @@ function ConnectedReports() {
         if (requestNumber !== detailRequestRef.current || selectedReportIdRef.current !== requestedReportId) return;
         setReport(acceptNudge(response.report, nudgeSnapshotsRef.current));
         setCanAdministerReport(response.canAdminister === true);
+        setFailedEmails(response.failedEmails ?? []);
         setIssue(null);
       }
     } catch (loadError) {
@@ -646,6 +723,16 @@ function ConnectedReports() {
         }
       }
       throw failure;
+    }
+  }
+
+  async function resendEmail(reportId: string, baseVersion: number, emailId: string) {
+    if (!getIdToken) throw new Error("Sign in again before sending.");
+    const token = await getIdToken();
+    try {
+      await cmsResendBugReportEmail(token, { reportId, baseVersion, mutationId: crypto.randomUUID(), emailId });
+    } finally {
+      if (selectedReportIdRef.current === reportId) void loadDetail();
     }
   }
 
@@ -839,6 +926,10 @@ function ConnectedReports() {
             nudgeAction={nudgeActions[report.id]}
             onClose={admin && canAdministerReport
               ? (action, version, mutationId, note) => closeReport(report.id, action, version, mutationId, note)
+              : undefined}
+            failedEmails={failedEmails}
+            onResendEmail={admin && canAdministerReport
+              ? (emailId, baseVersion) => resendEmail(report.id, baseVersion, emailId)
               : undefined}
           />
         ) : null}

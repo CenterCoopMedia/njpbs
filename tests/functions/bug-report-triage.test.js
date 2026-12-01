@@ -951,4 +951,67 @@ describe("atomic administrator triage", () => {
     }), notFailed);
     expect(notFailed.statusCode).toBe(409);
   });
+
+  it("lists failed reporter emails and sends one again on an admin's request", async () => {
+    const stored = report(1);
+    const other = report(2);
+    await seed(stored, other);
+    const outbox = db.collection("bugReportDeliveryOutbox");
+    const failedAt = new Date("2026-11-21T12:00:00.000Z");
+    const row = (reportId, eventType, state) => ({
+      reportId, eventType, channel: "email", state, attemptCount: 1,
+      nextAttemptAt: null, leaseUntil: null, lastError: "terminal (400)", createdAt: failedAt, updatedAt: failedAt,
+    });
+    await outbox.doc(`${stored.id}--email--received`).set(row(stored.id, "report_received", "terminal_failed"));
+    await outbox.doc(`${stored.id}--email--3`).set(row(stored.id, "report_status_changed", "delivered"));
+    await outbox.doc(`${stored.id}--telegram--x`).set({ ...row(stored.id, "report_updated", "terminal_failed"), channel: "telegram" });
+    await outbox.doc(`${other.id}--email--received`).set(row(other.id, "report_received", "terminal_failed"));
+
+    const detail = res();
+    await triage.createCmsGetBugReportHandler({
+      firestore: db,
+      requirePrincipalFn: async () => principal("admin-1", "admin"),
+      isAdminFn: async (uid) => uid === "admin-1",
+    })(req({ reportId: stored.id }), detail);
+    expect(detail.statusCode).toBe(200);
+    expect(detail.body.failedEmails).toEqual([{
+      id: `${stored.id}--email--received`,
+      eventType: "report_received",
+      eventStatus: null,
+      state: "terminal_failed",
+      lastError: "terminal (400)",
+      createdAt: failedAt.toISOString(),
+      updatedAt: failedAt.toISOString(),
+    }]);
+
+    async function resend(emailId, baseVersion, mutationId) {
+      const response = res();
+      await triage.createCmsResolveBugReportHandler({
+        firestore: db,
+        requirePrincipalFn: async () => principal("admin-1", "admin"),
+        isAdminFn: async (uid) => uid === "admin-1",
+        now: () => NOW,
+      })(req({ reportId: stored.id, baseVersion, mutationId, action: "retry_email", emailId }), response);
+      return response;
+    }
+    expect((await resend(`${other.id}--email--received`, 1, MUTATION_ID)).statusCode).toBe(400);
+    expect((await resend(`${stored.id}--email--3`, 1, MUTATION_ID)).statusCode).toBe(409);
+    expect((await resend(`${stored.id}--email--9`, 1, MUTATION_ID)).statusCode).toBe(404);
+
+    const sent = await resend(`${stored.id}--email--received`, 1, MUTATION_ID);
+    expect(sent.statusCode).toBe(200);
+    expect((await outbox.doc(`${stored.id}--email--received`).get()).data()).toMatchObject({
+      state: "pending", attemptCount: 0, lastError: null,
+    });
+    expect((await outbox.doc(`${other.id}--email--received`).get()).data().state).toBe("terminal_failed");
+    expect(await rows("admin_logs")).toEqual([
+      expect.objectContaining({
+        action: "bug_report.email_retry",
+        after: expect.objectContaining({
+          resentEmail: { id: `${stored.id}--email--received`, eventType: "report_received", state: "terminal_failed" },
+        }),
+      }),
+    ]);
+    expect((await resend(`${stored.id}--email--received`, 2, "77777777-7777-4777-8777-777777777777")).statusCode).toBe(409);
+  });
 });

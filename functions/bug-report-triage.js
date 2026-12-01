@@ -51,6 +51,7 @@ const ADMIN_ACTIONS = new Set([
   "set_related_reports",
   "update_resolution",
   "retry_notification",
+  "retry_email",
   "create_github_issue",
   "create_github_issue_and_fix",
   "attach_github_issue",
@@ -59,6 +60,9 @@ const ADMIN_ACTIONS = new Set([
   "retry_github",
 ]);
 const TERMINAL_STATUSES = new Set(["resolved", "dismissed"]);
+// Outbox states an admin may send again. A fault fixed later (Nov. 2026 blank
+// BCC, #799) otherwise leaves the reporter without the email.
+const RETRYABLE_DELIVERY_STATES = new Set(["retryable_failed", "unknown", "terminal_failed"]);
 // Close actions that end a report with a note the reporter reads in Boardwalk
 // and in the status email.
 const CLOSE_WITH_NOTE_STATUS = Object.freeze({ resolve: "resolved", decline: "dismissed" });
@@ -72,6 +76,7 @@ const ACTION_FIELDS = Object.freeze({
   set_related_reports: ["relatedReportIds"],
   update_resolution: ["actionableResolution"],
   retry_notification: [],
+  retry_email: ["emailId"],
   create_github_issue: [],
   create_github_issue_and_fix: [],
   attach_github_issue: ["githubNumber"],
@@ -266,7 +271,7 @@ function githubJobForAction(action, body, record) {
   }
   if (action === "retry_github") {
     const delivery = record.githubDelivery ?? {};
-    if (!["retryable_failed", "unknown", "terminal_failed"].includes(delivery.state)) {
+    if (!RETRYABLE_DELIVERY_STATES.has(delivery.state)) {
       throw new BugReportTriageError(409, "This GitHub handoff is not ready to retry");
     }
     if (!["create_issue", "create_issue_and_fix", "attach_issue", "attach_pull_request", "sync"].includes(delivery.lastOperation)) {
@@ -291,6 +296,7 @@ async function applyAdminAction({
   const next = structuredClone(record);
   const action = body.action;
   let auditAction;
+  let resentEmail = null;
 
   if (action === "acknowledge") {
     if (next.acknowledgedAt) {
@@ -373,8 +379,31 @@ async function applyAdminAction({
   } else if (action === "update_resolution") {
     next.actionableResolution = normalizeActionableResolution(body.actionableResolution);
     auditAction = "bug_report.resolution";
+  } else if (action === "retry_email") {
+    const emailId = typeof body.emailId === "string" ? body.emailId : "";
+    if (!emailId.startsWith(`${record.id}--email--`)) {
+      throw new BugReportTriageError(400, "That email is not part of this report");
+    }
+    const emailRef = firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox).doc(emailId);
+    const email = (await transaction.get(emailRef)).data();
+    if (email?.reportId !== record.id || email.channel !== "email") {
+      throw new BugReportTriageError(404, "That email is not available");
+    }
+    if (!RETRYABLE_DELIVERY_STATES.has(email.state)) {
+      throw new BugReportTriageError(409, "This email is not ready to send again");
+    }
+    transaction.update(emailRef, {
+      state: "pending",
+      attemptCount: 0,
+      nextAttemptAt: new Date(nowIso),
+      leaseUntil: null,
+      lastError: null,
+      updatedAt: new Date(nowIso),
+    });
+    auditAction = "bug_report.email_retry";
+    resentEmail = { id: emailId, eventType: email.eventType ?? null, state: email.state };
   } else if (action === "retry_notification") {
-    if (!["retryable_failed", "unknown", "terminal_failed"].includes(next.deliveryStatus)) {
+    if (!RETRYABLE_DELIVERY_STATES.has(next.deliveryStatus)) {
       throw new BugReportTriageError(409, "This report notification is not ready to retry");
     }
     next.deliveryStatus = "pending";
@@ -405,7 +434,7 @@ async function applyAdminAction({
     auditAction = `bug_report.github_${job.operation}`;
   }
 
-  return { next, auditAction };
+  return { next, auditAction, resentEmail };
 }
 
 async function commitAdminAction({
@@ -488,7 +517,9 @@ async function commitAdminAction({
         action: changed.auditAction,
         target: `bug_reports/${validated.reportId}`,
         before: actionAuditSummary(stored),
-        after: actionAuditSummary(next),
+        after: changed.resentEmail
+          ? { ...actionAuditSummary(next), resentEmail: changed.resentEmail }
+          : actionAuditSummary(next),
         source,
       }),
     );
@@ -630,6 +661,31 @@ function createCmsListBugReportsHandler(deps = {}) {
   };
 }
 
+function timestampIso(value) {
+  const date = typeof value?.toDate === "function" ? value.toDate() : value;
+  return date instanceof Date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+// Reporter emails that did not arrive, so an admin can send each one again.
+async function failedReporterEmails(firestore, reportId) {
+  const snapshot = await firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
+    .where("reportId", "==", reportId)
+    .get();
+  return snapshot.docs
+    .map((entry) => ({ id: entry.id, ...entry.data() }))
+    .filter((entry) => entry.channel === "email" && RETRYABLE_DELIVERY_STATES.has(entry.state))
+    .map((entry) => ({
+      id: entry.id,
+      eventType: entry.eventType ?? null,
+      eventStatus: entry.eventStatus ?? null,
+      state: entry.state,
+      lastError: entry.lastError ?? null,
+      createdAt: timestampIso(entry.createdAt),
+      updatedAt: timestampIso(entry.updatedAt),
+    }))
+    .sort((left, right) => String(left.createdAt).localeCompare(String(right.createdAt)));
+}
+
 function createCmsGetBugReportHandler(deps = {}) {
   const {
     firestore = db,
@@ -653,7 +709,9 @@ function createCmsGetBugReportHandler(deps = {}) {
       }
       let audit = [];
       let auditTruncated = false;
+      let failedEmails = [];
       if (admin) {
+        failedEmails = await failedReporterEmails(firestore, reportId);
         const auditSnapshot = await firestore.collection(AUDIT_COLLECTIONS.adminLogs)
           .where("target", "==", `bug_reports/${reportId}`)
           .orderBy("at", "desc")
@@ -679,6 +737,7 @@ function createCmsGetBugReportHandler(deps = {}) {
           : ownsReport ? reportForReporter(stored, user.uid) : reportForStaff(stored),
         audit,
         auditTruncated,
+        ...(admin ? { failedEmails } : {}),
         canAdminister: admin,
       });
     } catch (error) {
@@ -791,10 +850,11 @@ function createCmsUpdateBugReportHandler(deps = {}, allowedActions) {
   };
 }
 
-// The report page closes a report through this one endpoint: resolve after a
-// verified fix, or decline. Both store the reporter note and queue one email.
+// The report page acts through this one endpoint: resolve after a verified
+// fix or decline, each storing the reporter note and queuing one email, or
+// send a failed reporter email again.
 function createCmsResolveBugReportHandler(deps) {
-  return createCmsUpdateBugReportHandler(deps, Object.keys(CLOSE_WITH_NOTE_STATUS));
+  return createCmsUpdateBugReportHandler(deps, [...Object.keys(CLOSE_WITH_NOTE_STATUS), "retry_email"]);
 }
 
 const cmsListBugReports = cmsOnRequest({ cors: true }, createCmsListBugReportsHandler());

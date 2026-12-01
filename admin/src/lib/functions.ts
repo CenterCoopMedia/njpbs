@@ -30,6 +30,7 @@ import type {
   BugReportNudge,
   BugReportRecord,
   BugReportSeverity,
+  BugReportStatus,
   BugReportSummary,
   SharedBugReport,
 } from "./functions-report-types";
@@ -657,6 +658,28 @@ export function cmsResolveBugReport(
   return postFunction("cmsResolveBugReport", idToken, request);
 }
 
+/** A reporter email that did not arrive. Administrators can send it again. */
+export interface BugReportFailedEmail {
+  id: string;
+  eventType: string | null;
+  /** The report status the email announces, for status emails. */
+  eventStatus: BugReportStatus | null;
+  state: "retryable_failed" | "unknown" | "terminal_failed";
+  lastError: string | null;
+  /** When the event the email announces happened. */
+  createdAt: string | null;
+  /** When delivery last changed. */
+  updatedAt: string | null;
+}
+
+/** Queues one failed reporter email again. */
+export function cmsResendBugReportEmail(
+  idToken: string,
+  request: { reportId: string; baseVersion: number; mutationId: string; emailId: string },
+): Promise<{ success: true; report: BugReportRecord; changed: boolean; replayed: boolean }> {
+  return postFunction("cmsResolveBugReport", idToken, { ...request, action: "retry_email" });
+}
+
 export function cmsListBugReports(
   idToken: string,
   view: "mine" | "all" = "mine",
@@ -680,6 +703,7 @@ export function cmsGetBugReport(
   report: BugReportRecord | SharedBugReport;
   audit: BugReportAuditEntry[];
   auditTruncated: boolean;
+  failedEmails?: BugReportFailedEmail[];
   canAdminister: boolean;
 }> {
   return postFunction("cmsGetBugReport", idToken, { reportId });
