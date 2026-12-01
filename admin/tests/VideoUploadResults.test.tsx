@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VideoUploadPanel } from "../src/components/VideoUploadPanel";
-import { VideoUploadResults } from "../src/components/media/VideoUploadResults";
+import { useRecordVideoUpload, VideoUploadResults } from "../src/components/media/VideoUploadResults";
 import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
 import { resetUploadRouter, routeChosenFiles } from "../src/lib/upload-router";
 import { installTestLockManager } from "./helpers/web-locks";
@@ -27,6 +27,10 @@ function Workspace({ panel }: { panel: boolean }) {
       <Location />
     </VideoUploadResults>
   </MemoryRouter>;
+}
+function Recorder({ label, uploads }: { label: string; uploads: [string, Asset][] }) {
+  const record = useRecordVideoUpload();
+  return <button type="button" onClick={() => uploads.forEach(([name, asset]) => record?.(name, asset))}>{label}</button>;
 }
 async function upload(name: string) {
   act(() => routeChosenFiles([new File(["data"], name, { type: "video/mp4", lastModified: 42 })]));
@@ -77,5 +81,28 @@ describe("video upload results", () => {
     fireEvent.click(results().getByRole("button", { name: "View asset failed.mp4" }));
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/media/videos/video-library?asset=asset-failed"));
     expect(screen.queryByText("failed.mp4")).not.toBeInTheDocument();
+  });
+
+  it("keeps a follow-up result from another writable source, past the recent-upload limit, and reopens the list for it", () => {
+    const plain = Array.from({ length: 101 }, (_, index) => [`clip-${index}.mp4`,
+      { id: `asset-ready-${index}`, sourceId: "video-library", name: `Clip ${index}`, viewingCopy: { state: "ready" } } as Asset] as [string, Asset]);
+    const archive = { id: "asset-archive", sourceId: "archive-working", name: "Archive cut", viewingCopy: { state: "not_prepared" } } as Asset;
+    render(<MemoryRouter><VideoUploadResults userId="staff" getIdToken={async () => "token"}>
+      <Recorder label="Record first" uploads={[["archive.mp4", archive], ...plain]} />
+      <Recorder label="Record failed" uploads={[["failed.mp4", failed]]} />
+    </VideoUploadResults></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Record first" }));
+    const rows = results().getAllByRole("listitem");
+    expect(rows).toHaveLength(101);
+    expect(within(rows[0]).getByText("archive.mp4")).toBeInTheDocument();
+    expect(results().queryByText("clip-0.mp4")).not.toBeInTheDocument();
+
+    // Staff close the list; a new result that needs follow-up opens it again.
+    const details = screen.getByText("Recent video uploads").closest("details")!;
+    act(() => { details.open = false; details.dispatchEvent(new Event("toggle")); });
+    expect(details.open).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Record failed" }));
+    expect(details.open).toBe(true);
+    expect(within(results().getAllByRole("listitem")[0]).getByText("failed.mp4")).toBeInTheDocument();
   });
 });

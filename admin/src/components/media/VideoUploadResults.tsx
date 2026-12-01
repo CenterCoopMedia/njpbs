@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { mediaPermalink } from "../../lib/media-permalink";
 import { mediaVideosPath } from "../../lib/routes";
@@ -7,9 +7,8 @@ import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
 import { sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
 import { UploadTrayRows } from "./UploadTray";
 
-// The status endpoint accepts up to 100 asset IDs per read.
+// The status endpoint accepts up to 100 asset IDs per read. Only plain receipts count toward it.
 const MAX_RECENT_UPLOADS = 100;
-const VIDEO_LIBRARY = "video-library";
 const VIEWING_COPY_MESSAGES = {
   processing: "Viewing copy processing.",
   ready: "Ready to view.",
@@ -35,6 +34,18 @@ export function useRecordVideoUpload() {
   return useContext(RecordUpload);
 }
 
+/** Polls one source's processing viewing copies; the status endpoint reads one source at a time. */
+function ReceiptStatusPoll({ scope, sourceId, ids, getIdToken, onResult }: {
+  scope: string;
+  sourceId: string;
+  ids: string[];
+  getIdToken: () => Promise<string>;
+  onResult: Parameters<typeof useMediaProcessingPoll>[4];
+}) {
+  useMediaProcessingPoll(`${scope}:${sourceId}`, sourceId, ids, getIdToken, onResult);
+  return null;
+}
+
 /** Own completed receipts while transfer panels open, close or move between media tabs. */
 export function VideoUploadResults({ userId, getIdToken, children }: {
   userId: string;
@@ -43,32 +54,47 @@ export function VideoUploadResults({ userId, getIdToken, children }: {
 }) {
   const navigate = useNavigate();
   const [receipts, setReceipts] = useState<UploadReceipt[]>([]);
+  const [open, setOpen] = useState(true);
   const recordUpload = useCallback((fileName: string, asset: VideoUploadResult) => {
-    if (asset.sourceId !== VIDEO_LIBRARY) return;
-    setReceipts(previous => [
-      { fileName, asset },
-      ...previous.filter(receipt => receipt.asset.id !== asset.id),
-    ].slice(0, MAX_RECENT_UPLOADS));
+    setReceipts(previous => {
+      const next = [{ fileName, asset }, ...previous.filter(receipt => receipt.asset.id !== asset.id)];
+      // Only plain receipts are trimmed; results that need follow-up wait for staff.
+      const plain = next.filter(receipt => !needsFollowUp(receipt.asset)).slice(0, MAX_RECENT_UPLOADS);
+      return next.filter(receipt => needsFollowUp(receipt.asset) || plain.includes(receipt));
+    });
   }, []);
   const remove = (assetId: string) => setReceipts(previous => previous.filter(receipt => receipt.asset.id !== assetId));
-  const ordered = [...receipts.filter(({ asset }) => needsFollowUp(asset)), ...receipts.filter(({ asset }) => !needsFollowUp(asset))];
-  const pending = receipts.filter(({ asset }) => asset.viewingCopy?.state === "processing");
-  useMediaProcessingPoll(`upload-results:${userId}`, VIDEO_LIBRARY,
-    pending.map(({ asset }) => asset.id), getIdToken, ({ records }, requestedIds) => {
-      const currentStatuses = new Map(records.map(status => [status.id, status]));
-      const checked = new Set(requestedIds);
-      setReceipts(previous => previous.map(receipt => {
-        const { asset } = receipt;
-        if (!checked.has(asset.id) || asset.viewingCopy?.state !== "processing") return receipt;
-        const status = currentStatuses.get(asset.id);
-        const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
-        if (viewingCopy?.state === "processing") return receipt;
-        return { ...receipt, asset: { ...asset, viewingCopy } };
-      }));
-    });
+  const followUps = receipts.filter(({ asset }) => needsFollowUp(asset));
+  const ordered = [...followUps, ...receipts.filter(({ asset }) => !needsFollowUp(asset))];
+  // A new result that needs follow-up reopens the list so it is not hidden under a closed summary.
+  const followUpCount = useRef(0);
+  useEffect(() => {
+    if (followUps.length > followUpCount.current) setOpen(true);
+    followUpCount.current = followUps.length;
+  }, [followUps.length]);
+  const pendingBySource = new Map<string, string[]>();
+  for (const { asset } of receipts) {
+    if (asset.viewingCopy?.state !== "processing") continue;
+    pendingBySource.set(asset.sourceId, [...pendingBySource.get(asset.sourceId) ?? [], asset.id]);
+  }
+  const applyStatuses: Parameters<typeof useMediaProcessingPoll>[4] = ({ records }, requestedIds) => {
+    const currentStatuses = new Map(records.map(status => [status.id, status]));
+    const checked = new Set(requestedIds);
+    setReceipts(previous => previous.map(receipt => {
+      const { asset } = receipt;
+      if (!checked.has(asset.id) || asset.viewingCopy?.state !== "processing") return receipt;
+      const status = currentStatuses.get(asset.id);
+      const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
+      if (viewingCopy?.state === "processing") return receipt;
+      return { ...receipt, asset: { ...asset, viewingCopy } };
+    }));
+  };
 
   return <RecordUpload.Provider value={recordUpload}>
-    {receipts.length > 0 ? <details className="panel video-upload-results" open>
+    {[...pendingBySource].map(([sourceId, ids]) => <ReceiptStatusPoll key={sourceId} scope={`upload-results:${userId}`}
+      sourceId={sourceId} ids={ids} getIdToken={getIdToken} onResult={applyStatuses} />)}
+    {receipts.length > 0 ? <details className="panel video-upload-results" open={open}
+      onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>Recent video uploads</summary>
       <div className="video-upload-results-list">
         <UploadTrayRows label="Completed video uploads" rows={ordered.map(({ asset, fileName }) => {
