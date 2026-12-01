@@ -25,8 +25,10 @@ function HeldPhotoRouteGuard({ held, busy, confirmed }: {
   // even if the upload finishes meanwhile: the photo may only be in the unsaved
   // form, or its attachment may have failed with a message they need to see.
   const askedAboutPhoto = useRef(false);
+  // A photo pending at any point during the wait also needs the person's answer,
+  // so an upload that fails meanwhile keeps its message on screen.
   if (!blocked) askedAboutPhoto.current = false;
-  else if (held && !busy) askedAboutPhoto.current = true;
+  else if (held) askedAboutPhoto.current = true;
   // A profile action in flight holds the move until its reply lands in its own
   // editor. With no photo at stake, the move then goes ahead.
   useEffect(() => {
