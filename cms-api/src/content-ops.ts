@@ -75,7 +75,6 @@ function parseOp(value: unknown, index: number, collection: ContentOpsRequest["c
   const fail = (message: string): never => { throw new ContentOpsError(400, `Operation ${index + 1}: ${message}`); };
   if (!isPlainObject(value) || typeof value.op !== "string") return fail("each operation is an object with an op.");
   const id = (): string => (typeof value.id === "string" && value.id !== "" ? value.id : fail("id must name a block."));
-  if (collection === "cmsPosts" && value.op !== "setCredits") return fail("Posts accept only setCredits in this version.");
   if (collection === "cmsPages" && value.op === "setCredits") return fail("Pages have no credits.");
   switch (value.op) {
     case "insert":
@@ -204,32 +203,25 @@ function editorDestination(destination: Destination, resolve: (id: string) => st
   };
 }
 
-/** Run the ops through the editor reducer against a loaded Page draft. */
-export function composePageSave(pageId: PublicPageId, stored: Record<string, unknown>, request: ContentOpsRequest): ComposedSave {
-  const page = publicPage(pageId);
-  if (!page) throw new ContentOpsError(400, "This Page is not in the public page registry.");
-  const refusal = pageRefusal(pageId, stored);
-  if (refusal) throw new ContentOpsError(409, refusal);
-  const section = page.editorTemplate as SectionId;
-  const storedPage = storedPageContentFromDocument(pageId, stored);
-  const before = editableBlocksForPublicPage(pageId, storedPage.blocks, storedPage.homeCompositionVersion);
+/** Run the block ops through the editor reducer, as the editor does for this section. */
+function applyBlockOps(section: SectionId, before: AdminBlock[], ops: ContentOp[], noun: "Page" | "Post"): AdminBlock[] {
   let state = initialBlockEditorState(before);
   const refs = new Map<string, string>();
   const resolve = (id: string) => refs.get(id) ?? id;
   const requireBlock = (id: string, index: number) => {
     const resolved = resolve(id);
     if (!state.blocks.some(block => block.id === resolved)) {
-      throw new ContentOpsError(400, `Operation ${index + 1}: block ${id} is not on the Page.`);
+      throw new ContentOpsError(400, `Operation ${index + 1}: block ${id} is not on the ${noun}.`);
     }
     return resolved;
   };
-  request.ops.forEach((op, index) => {
+  ops.forEach((op, index) => {
     switch (op.op) {
       case "insert": {
         // The editor palette offers only the section's insertable block types. Checking first
         // also keeps Home-only block defaults, which read Vite settings, out of the Worker.
         if (!insertableBlocksForSection(section).includes(op.type)) {
-          throw new ContentOpsError(400, `Operation ${index + 1}: this Page does not take ${op.type} blocks.`);
+          throw new ContentOpsError(400, `Operation ${index + 1}: this ${noun} does not take ${op.type} blocks.`);
         }
         // New blocks take temporary ids. The server mints their canonical ids on save.
         const id = `tmp-${index + 1}`;
@@ -269,22 +261,43 @@ export function composePageSave(pageId: PublicPageId, stored: Record<string, unk
       case "setVisible":
         state = dispatch(section, state, { kind: "setVisible", id: requireBlock(op.id, index), visible: op.visible }, index);
         break;
-      default:
-        throw new ContentOpsError(400, `Operation ${index + 1}: Pages have no credits.`);
+      case "setCredits":
+        // Credits are a record field, not a block. The Post save carries them.
+        break;
     }
   });
-  const body = pageBlocksSaveRequest({ pageId, section, storedPage, blocks: state.blocks,
-    enforcePublicPageOwnership: true, baseVersion: request.baseVersion });
-  return { body, before, after: state.blocks };
+  return state.blocks;
 }
 
-/** Post credits ride the record request builder, as a partial record save. */
+/** Run the ops through the editor reducer against a loaded Page draft. */
+export function composePageSave(pageId: PublicPageId, stored: Record<string, unknown>, request: ContentOpsRequest): ComposedSave {
+  const page = publicPage(pageId);
+  if (!page) throw new ContentOpsError(400, "This Page is not in the public page registry.");
+  const refusal = pageRefusal(pageId, stored);
+  if (refusal) throw new ContentOpsError(409, refusal);
+  const section = page.editorTemplate as SectionId;
+  const storedPage = storedPageContentFromDocument(pageId, stored);
+  const before = editableBlocksForPublicPage(pageId, storedPage.blocks, storedPage.homeCompositionVersion);
+  const after = applyBlockOps(section, before, request.ops, "Page");
+  const body = pageBlocksSaveRequest({ pageId, section, storedPage, blocks: after,
+    enforcePublicPageOwnership: true, baseVersion: request.baseVersion });
+  return { body, before, after };
+}
+
+/**
+ * A Post change rides the record request builder as a partial record save, as the Post form
+ * sends its body blocks and credits. Blocks go through the Post editor's reducer.
+ */
 export function composePostSave(stored: Record<string, unknown>, request: ContentOpsRequest): ComposedSave {
-  if (stored.type !== "post") throw new ContentOpsError(409, "Only Post credits can change through the content API.");
+  if (stored.type !== "post") throw new ContentOpsError(409, "Only Posts can change through the content API.");
   let credits: unknown[] | undefined;
   for (const op of request.ops) if (op.op === "setCredits") credits = op.credits;
-  const body = recordSaveRequest("post", { id: request.id, version: request.baseVersion, credits });
-  return { body, before: [], after: [] };
+  const changesBlocks = request.ops.some(op => op.op !== "setCredits");
+  const before = changesBlocks && Array.isArray(stored.blocks) ? stored.blocks as AdminBlock[] : [];
+  const after = changesBlocks ? applyBlockOps("post", before, request.ops, "Post") : [];
+  const body = recordSaveRequest("post", { id: request.id, version: request.baseVersion, credits,
+    ...(changesBlocks ? { blocks: after } : {}) });
+  return { body, before, after };
 }
 
 // The longest run of blocks that kept their relative order. Every other surviving block moved,
@@ -316,16 +329,17 @@ export interface ContentChange {
 /** A short, ordered list of what the save changes, for review before apply. */
 export function summarizeChanges(collection: ContentOpsRequest["collection"], stored: Record<string, unknown>,
   composed: ComposedSave): ContentChange[] {
+  const changes: ContentChange[] = [];
   if (collection === "cmsPosts") {
     // Compare what each byline shows: a legacy `author` counts as its custom credit, as the
     // save resolves it.
     const next = (composed.body.document as Record<string, unknown>).credits;
     const before = resolveStoryCredits(stored as { credits?: unknown; author?: unknown });
     const after = next === undefined ? before : normalizeStoryCredits(next).credits;
-    return canonicalJson(before) === canonicalJson(after) && (next === undefined || Array.isArray(stored.credits))
-      ? [] : [{ path: "/credits", change: "credits" }];
+    if (canonicalJson(before) !== canonicalJson(after) || (next !== undefined && !Array.isArray(stored.credits))) {
+      changes.push({ path: "/credits", change: "credits" });
+    }
   }
-  const changes: ContentChange[] = [];
   const before = new Map(composed.before.map(block => [block.id, block]));
   const after = new Map(composed.after.map(block => [block.id, block]));
   const kept = keptInOrder(composed.before.map(block => block.id).filter(id => after.has(id)),

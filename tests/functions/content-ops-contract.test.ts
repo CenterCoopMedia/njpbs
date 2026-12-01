@@ -76,7 +76,13 @@ function storedPage() {
 }
 
 function storedPost() {
-  return { id: "post-1", type: "post", title: "Budget vote", tags: [], blocks: [], slug: "post-1", previousSlugs: [],
+  return { id: "post-1", type: "post", title: "Budget vote", tags: [], slug: "post-1", previousSlugs: [],
+    blocks: [
+      { id: "row-p", type: "row", order: 0, visible: true, data: { columns: [12] } },
+      { id: "prose-p", type: "prose", order: 1, visible: true, layout: { rowId: "row-p", column: 0 }, data: { content: richText("Opening") } },
+      { id: "prose-q", type: "prose", order: 2, visible: true, layout: { rowId: "row-p", column: 0 }, data: { content: richText("Closing") } },
+      { id: "divider-p", type: "divider", order: 3, visible: true, data: {} },
+    ],
     locale: "en", status: "draft", createdBy: STAFF, version: 3,
     credits: [{ kind: "registered", authorId: ADA }, { kind: "custom", name: "NJ PBS staff" }] };
 }
@@ -190,6 +196,18 @@ async function expectSameStoredResult(collection: string, id: string, editor: ()
     automation: { requestReference: "Slack thread 1001 from Emery", planDigest: expect.stringMatching(/^[a-f0-9]{64}$/) } });
 }
 
+// The Post form runs the same reducer with the "post" section and saves the body in the record.
+async function editorPostSave(actions: (blocks: AdminBlock[]) => BlockEditorAction[], credits = storedPost().credits) {
+  const { id, version, title, tags, blocks } = storedPost();
+  let state = initialBlockEditorState(blocks as AdminBlock[]);
+  for (const action of actions(state.blocks)) {
+    state = blockEditorReducer("post", state, action);
+    expect(state.error).toBeNull();
+  }
+  const result = await call(saveHandler(STAFF), recordSaveRequest("post", { id, version, title, tags, blocks: state.blocks, credits }));
+  expect(result.statusCode, String(result.body.error)).toBe(200);
+}
+
 const dataOf = (blocks: AdminBlock[], id: string) => blocks.find(block => block.id === id)!.data;
 
 describe("content API contract with the Boardwalk editor", () => {
@@ -235,6 +253,44 @@ describe("content API contract with the Boardwalk editor", () => {
   it.each(pageCases)("%s the same way as the editor", async (_label, actions, ops) => {
     await expectSameStoredResult("cmsPages", PAGE, () => editorPageSave(actions),
       () => applyOps("cmsPages", PAGE, 4, ops));
+  });
+
+  const postCases: Array<[string, (blocks: AdminBlock[]) => BlockEditorAction[], unknown[]]> = [
+    ["adds a Post body block in a column", () => {
+      const block = createBlock("prose", "tmp-1");
+      return [
+        { kind: "editRows", edit: { kind: "insert", block, destination: { layout: { rowId: "row-p", column: 0 }, beforeId: "prose-q" } } },
+        { kind: "setData", id: "tmp-1", data: { ...block.data, content: richText("Added") }, discrete: true },
+      ];
+    }, [{ op: "insert", type: "prose", destination: { rowId: "row-p", column: 0, beforeId: "prose-q" }, data: { content: richText("Added") } }]],
+    ["moves a Post body block", () => [{ kind: "editRows", edit: { kind: "move", id: "prose-q", destination: { layout: { rowId: "row-p", column: 0 }, beforeId: "prose-p" } } }],
+      [{ op: "move", id: "prose-q", destination: { rowId: "row-p", column: 0, beforeId: "prose-p" } }]],
+    ["edits, hides and removes Post body blocks", blocks => [
+      { kind: "setData", id: "prose-p", data: { ...dataOf(blocks, "prose-p"), content: richText("Rewritten") }, discrete: true },
+      { kind: "setVisible", id: "prose-p", visible: false },
+      { kind: "editRows", edit: { kind: "remove", id: "divider-p" } },
+    ], [
+      { op: "setData", id: "prose-p", data: { content: richText("Rewritten") } },
+      { op: "setVisible", id: "prose-p", visible: false },
+      { op: "remove", id: "divider-p" },
+    ]],
+    ["splits a Post body row", () => [{ kind: "editRows", edit: { kind: "split", id: "row-p", columns: [6, 6] } }],
+      [{ op: "split", id: "row-p", columns: [6, 6] }]],
+  ];
+
+  it.each(postCases)("%s the same way as the editor", async (_label, actions, ops) => {
+    await expectSameStoredResult("cmsPosts", "post-1", () => editorPostSave(actions),
+      () => applyOps("cmsPosts", "post-1", 3, ops));
+  });
+
+  it("changes the Post body and byline in one save the same way as the editor", async () => {
+    const credits = [{ kind: "registered", authorId: BEN }];
+    await expectSameStoredResult("cmsPosts", "post-1", () => editorPostSave(blocks => [
+      { kind: "setData", id: "prose-p", data: { ...dataOf(blocks, "prose-p"), content: richText("Rewritten") }, discrete: true },
+    ], credits), () => applyOps("cmsPosts", "post-1", 3, [
+      { op: "setData", id: "prose-p", data: { content: richText("Rewritten") } },
+      { op: "setCredits", credits },
+    ]));
   });
 
   it("reorders and adds Post credits the same way as the editor", async () => {

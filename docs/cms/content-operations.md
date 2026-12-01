@@ -53,16 +53,18 @@ and publication checks.
 
 | Target | `op` | Fields besides `op` |
 | --- | --- | --- |
-| Page | `insert` | Required `type`. Optional `ref`, `data` object, and `destination`. |
-| Page | `move` | Block `id` and a `destination` object. |
-| Page | `remove` | Block `id`. |
-| Page | `split` | Row `id` and array of integer `columns` widths. |
-| Page | `setData` | Block `id`, `data` object, and optional `unset` array of up to 20 field names. |
-| Page | `setVisible` | Block `id` and boolean `visible`. |
+| Page or Post | `insert` | Required `type`. Optional `ref`, `data` object, and `destination`. |
+| Page or Post | `move` | Block `id` and a `destination` object. |
+| Page or Post | `remove` | Block `id`. |
+| Page or Post | `split` | Row `id` and array of integer `columns` widths. |
+| Page or Post | `setData` | Block `id`, `data` object, and optional `unset` array of up to 20 field names. |
+| Page or Post | `setVisible` | Block `id` and boolean `visible`. |
 | Post | `setCredits` | Ordered `credits` array of `{ "kind": "registered", "authorId": "…" }` or `{ "kind": "custom", "name": "…" }`. The operation replaces the byline. |
 
-Page operations follow the same block palette, layout and field rules as
-Boardwalk. Use `split` for row widths. A `destination` may name `rowId` and
+Block operations follow the same block palette, layout and field rules as
+the Boardwalk Page or Post editor. A Post request can combine block
+operations with `setCredits`; it saves the Post body and byline together.
+Use `split` for row widths. A `destination` may name `rowId` and
 zero-based `column` together, and may include `beforeId`. The operations run
 in array order. A later operation can use an earlier insert's `ref` to refer
 to the new block. A `ref` starts with a lowercase letter and contains up to
