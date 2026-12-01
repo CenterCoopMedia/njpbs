@@ -384,3 +384,17 @@ describe("the kids route carries no tracker, embed, collection, or identifier (#
     }
   });
 });
+
+describe("the kids route sends no CSP violation reports", () => {
+  it.runIf(!publicOnly)(
+    "gets no CSP violation reporting: no reporting header and no violation listener",
+    () => {
+      expect(readFileSync(join(distDir, "_headers"), "utf8")).not.toMatch(/report-uri|report-to|reporting-endpoints/i);
+      const { sources } = loadKidsSources();
+      expect(
+        sources.filter((source) => source.text.includes("securitypolicyviolation")).map((source) => source.name),
+        "The kids route listens for CSP violations. Only pages that are not child-directed may send them.",
+      ).toEqual([]);
+    },
+  );
+});

@@ -51,6 +51,7 @@ import {
 import { isChildDirectedPage } from "../lib/analytics-page-policy";
 import { hasVideoPlayer } from "../../../packages/content-core/src/video-page";
 import AnalyticsConsent from "../components/AnalyticsConsent.astro";
+import CspViolationReports from "../components/CspViolationReports.astro";
 import {
   isGa4MeasurementId,
 } from "../lib/analytics-consent";
@@ -1201,6 +1202,7 @@ const legalLinks: LayoutLink[] = [
       .donate { padding-inline: 0.75rem; }
     }
   </style>
+  {!isKidsRoute && <CspViolationReports slot="body-end" />}
   {!isKidsRoute && <ApEmbedControls slot="body-end" />}
   {!isKidsRoute && <DeferredYoutubeEmbeds slot="body-end" />}
   {wisepopsEnabled && (

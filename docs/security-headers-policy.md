@@ -51,18 +51,25 @@ geolocation. The document permission must permit delegation to that frame.
 
 ## Violation reports and the switch to enforcement
 
-The report-only policy sends each violation to `https://report.njpbs.org/csp`
-through `report-to csp` (with the matching `Reporting-Endpoints` header) and
-through `report-uri` for browsers without the Reporting API. The report Worker
+Pages that are not child-directed send violations to `https://report.njpbs.org/csp`
+from a first-party listener for the `securitypolicyviolation` event
+([csp-violation-reports.ts](../site/src/lib/csp-violation-reports.ts)).
+`PublicSiteLayout` renders it behind the same child-directed gate as analytics
+and the report dialog, so the security headers name no `report-uri`, `report-to`
+or `Reporting-Endpoints`: a header would make browsers report from child-directed
+pages too. A page view sends at most 20 violations, in a `sendBeacon` batch;
+violations before the listener loads are not sent. The report Worker
 ([csp-report.ts](../site/worker/csp-report.ts)) writes one Workers Logs line per
-violation with the event `csp-violation`, the effective directive, the blocked
-origin (or a keyword such as `inline`), the page host and path, and the
-disposition. It stores nothing and logs no query, full URL or script sample.
+distinct violation in a request with the event `csp-violation`, the effective
+directive, the blocked origin (or a keyword such as `inline`), the page host and
+path, the disposition and a `count`. One request logs at most 20 such lines; the
+rest are counted in one `csp-violation-overflow` line. It stores nothing and logs
+no query, full URL or script sample.
 
 Steps to enforce:
 
-1. Deploy the report Worker and then the site headers, and confirm a test
-   violation appears in Workers Logs for `njpbs-report`.
+1. Deploy the report Worker and then the site, and confirm a test violation
+   appears in Workers Logs for `njpbs-report`.
 2. Let real traffic report. Exercise the player, schedule,
    forms and supported embeds in that window.
 3. Group the `csp-violation` lines by directive and blocked origin. Add each host
@@ -74,6 +81,6 @@ Steps to enforce:
    both definitions in one change: `site/public/_headers` (static responses) and
    `SECURITY_HEADER_BASELINE` in `packages/content-core/src/public-security-headers.ts`
    (Worker-generated Pages and Posts). Update the parity expectations in
-   `tests/public-worker.test.ts`. Keep `report-uri` and `report-to` so violations
-   stay visible after enforcement starts. Confirm the enforced header on a static
+   `tests/public-worker.test.ts`. The listener keeps reporting after enforcement
+   starts. Confirm the enforced header on a static
    page and on a generated Page and Post response.
