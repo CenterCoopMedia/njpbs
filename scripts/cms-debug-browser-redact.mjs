@@ -7,10 +7,11 @@
 import fs from 'node:fs';
 
 const SENSITIVE_NAME = /authori[sz]ation|cookie|token|secret|passw(?:or)?d|session|appcheck|api[-_]?key|jwt|assertion|signature|credential|oobcode|pairing/i;
-// Short generic names hold credentials (enrollment and OAuth codes, API keys)
-// and also application error codes such as "session_expired". A value of
-// lowercase words joined by underscores stays readable; any other value is
-// masked. Enrollment codes never contain an underscore
+// Short generic names hold credentials (enrollment and OAuth codes, API keys).
+// A "code" also holds application error codes such as "session_expired": that
+// value, lowercase words joined by underscores, stays readable under "code"
+// only. Any other value, and every key, sig or auth value, is masked.
+// Enrollment codes never contain an underscore
 // (functions/live-production-enrollment.js).
 const SHORT_NAME = /^(?:key|sig|code|auth)$/i;
 const ERROR_CODE = /^[a-z]+(?:_[a-z]+)+$/;
@@ -42,13 +43,85 @@ const sensitive = (name, value) => {
   let decoded;
   try { decoded = decodeURIComponent(name); } catch { decoded = name; }
   if (SENSITIVE_NAME.test(decoded)) return true;
-  return SHORT_NAME.test(decoded) && !(typeof value === 'string' && ERROR_CODE.test(value));
+  return SHORT_NAME.test(decoded) && !(/^code$/i.test(decoded) && typeof value === 'string' && ERROR_CODE.test(value));
 };
 const recordText = value => decodeLiteral(value.startsWith('{') ? value.slice(value.indexOf(':') + 1, value.lastIndexOf('}')) : value);
 
+// A credential-named JSON field masks its whole value for any type: an array,
+// object, number, boolean or null as well as a string. String values keep the
+// rules below. Literals are consumed in order so a quote inside a string
+// cannot start a false key.
+const KEYED_LITERAL = new RegExp(`(${LITERAL})(\\s*:\\s*)?`, 'g');
+const SCALAR = /-?[0-9][0-9.eE+-]*|true\b|false\b|null\b/y;
+
+function jsonValueEnd(text, start) {
+  if (text[start] !== '[' && text[start] !== '{') {
+    SCALAR.lastIndex = start;
+    return SCALAR.exec(text) ? SCALAR.lastIndex : start;
+  }
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === '\\') i++;
+    } else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) return i + 1;
+  }
+  return text.length; // a cut value stays masked to the end
+}
+
+function maskStructuredFields(text) {
+  let out = '';
+  let last = 0;
+  let match;
+  KEYED_LITERAL.lastIndex = 0;
+  while ((match = KEYED_LITERAL.exec(text))) {
+    const [whole, key, colon] = match;
+    const start = match.index + whole.length;
+    if (!colon || !sensitive(decodeLiteral(key) ?? '')) continue;
+    const end = jsonValueEnd(text, start);
+    if (end === start) continue;
+    out += text.slice(last, start) + JSON.stringify(MASK);
+    last = KEYED_LITERAL.lastIndex = end;
+  }
+  return out + text.slice(last);
+}
+
+// URL query and fragment parameters, form bodies, cookie strings and log text.
+// A name may hold / and :, so a URL path with "=" (https://host/a=b?token=x)
+// or a URL-valued parameter (next=/x?token=x) could take a later parameter as
+// its value. An unquoted value under a readable name ends at a "?" that starts
+// another name=; under a credential name the mask runs to the value's full end
+// (password=a?b=c). Masked text is skipped, so the scan stays linear.
+const PARAM = /(^|[?&#;\s][ \t]*)([^=&#;?\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^?&#;\s"'<>\\]|\?(?![^=&#;?\s"'<>\\]+=)|\\+(?![\\"']))*)/gm;
+const VALUE_REST = /(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*/y;
+
+function redactParams(text) {
+  let out = '';
+  let last = 0;
+  let match;
+  PARAM.lastIndex = 0;
+  while ((match = PARAM.exec(text))) {
+    const [pair, sep, name, value] = match;
+    if (!sensitive(name)) continue;
+    let end = match.index + pair.length;
+    if (!/^["']/.test(value)) {
+      VALUE_REST.lastIndex = end;
+      VALUE_REST.exec(text);
+      end = VALUE_REST.lastIndex;
+    }
+    // The error-code exception reads the full value, which holds no "?" when
+    // it differs from the short one, so a kept value is never rescanned.
+    if (!sensitive(name, value + text.slice(match.index + pair.length, end))) continue;
+    out += text.slice(last, match.index) + sep + name + '=' + MASK;
+    last = PARAM.lastIndex = end;
+  }
+  return out + text.slice(last);
+}
+
 export function redactText(text) {
   const [nameFirst, valueFirst] = NAME_VALUE_RECORDS;
-  return text
+  const fields = maskStructuredFields(text)
     .replace(nameFirst, (record, lead, name, middle, value) =>
       sensitive(decodeLiteral(name) ?? '', recordText(value)) ? lead + name + middle + maskRecordValue(value) : record)
     .replace(valueFirst, (record, lead, value, middle, name) =>
@@ -63,10 +136,8 @@ export function redactText(text) {
     // Header lines, as Playwright MCP renders them: "name: value", also after
     // console prefixes such as "[   12ms] [LOG] ".
     .replace(/^([ \t]*(?:[-*][ \t]+)?(?:\[[^\]\n]*\][ \t]*)*)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
-      (line, lead, name, colon, value) => sensitive(name, value.trim()) ? lead + name + colon + MASK : line)
-    // URL query and fragment parameters, form bodies, cookie strings and log text.
-    .replace(/(^|[?&#;\s][ \t]*)([^=&#;?/:\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*)/gm,
-      (pair, sep, name, value) => sensitive(name, value) ? sep + name + '=' + MASK : pair)
+      (line, lead, name, colon, value) => sensitive(name, value.trim()) ? lead + name + colon + MASK : line);
+  return redactParams(fields)
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, MASK);
