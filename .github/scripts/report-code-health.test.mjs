@@ -87,6 +87,18 @@ test("a finding that moves to another file unchanged is not new; a copy of it is
   assert.deepEqual(compare(base, unmoved, changes).types, unmoved.types.findings);
 });
 
+test("a finding that stays keeps its own baseline entry when a like finding moves away", () => {
+  const like = { file: "admin/src/a.ts", rule: "no-undef", severity: 2, message: "'missing' is not defined." };
+  const first = { ...like, line: 1, source: "a(missing);" };
+  const second = { ...like, line: 2, source: "b(missing);" };
+  const changes = new Map([
+    ["admin/src/a.ts", { from: like.file, hunks: [{ oldStart: 1, oldCount: 1, newStart: 0, newCount: 0 }] }],
+    ["admin/src/moved.ts", { from: null, hunks: [{ oldStart: 0, oldCount: 0, newStart: 1, newCount: 1 }] }],
+  ]);
+  const head = { lint: [{ ...second, line: 1 }, { ...first, file: "admin/src/moved.ts" }], types: { findings: [] } };
+  assert.deepEqual(compare({ lint: [first, second], types: { findings: [] } }, head, changes), { lint: [], types: [] });
+});
+
 test("the report exits nonzero for a new lint or type error and saves the findings", (t) => {
   const directory = mkdtempSync(join(tmpdir(), "code-health-"));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

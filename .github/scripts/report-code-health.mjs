@@ -148,7 +148,10 @@ function unmatched(baseline, current, key) {
 // on a line this change removed, and a finding on a line it added with the same rule,
 // message and source lines, are one finding that moved, as when a file is split.
 function addedDiagnostics(baseline, current, key, changed) {
-  const { removed, added } = unmatched(baseline, current, key);
+  // A finding whose source lines also match keeps its own baseline entry, so a
+  // like finding that moved away leaves its entry for the move match.
+  const exact = unmatched(baseline, current, (finding, head) => JSON.stringify([key(finding, head), finding.source ?? null]));
+  const { removed, added } = unmatched(exact.removed, exact.added, key);
   const content = ({ rule, message, source }) => JSON.stringify([rule, message, source ?? null]);
   const arrivals = new Set(added.filter((finding) => changed(finding, true)));
   const departures = removed.filter((finding) => changed(finding, false));
