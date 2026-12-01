@@ -97,6 +97,14 @@ describe("on-deploy base image updates after a Functions deploy", () => {
       .rejects.toThrow("Functions did not rebuild: unset");
   });
 
+  it("waits for a pinned function that an interrupted earlier run left rebuilding", async () => {
+    const api = fakeApi([fn("pinned", { onDeployUpdatePolicy: {} }, "DEPLOYING")]);
+    const live = await pinOnDeployBaseImage({ names: ["pinned"], parent, request: api.request, wait: api.wait });
+    expect(patches(api.calls)).toEqual([]);
+    expect(api.waits).toContain(15_000);
+    expect(live[0].state).toBe("ACTIVE");
+  });
+
   it("fails and names a function still without the policy after its rebuild", async () => {
     const api = fakeApi(functions, { keepsAutomatic: ["unset"] });
     await expect(pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait }))

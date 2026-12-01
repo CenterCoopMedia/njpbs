@@ -68,13 +68,15 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
       await setPolicy(fn);
     }
     if (pending.length) console.log(`Setting on-deploy base image updates: ${pending.map(shortName).join(", ")}`);
-    while (pending.length) {
+    // Wait on every named function, including one an interrupted earlier run left rebuilding.
+    const rebuilding = (inventory) => inventory.some((fn) => names.includes(shortName(fn)) && fn.state === "DEPLOYING");
+    while (pending.length || rebuilding(functions)) {
       await wait(15_000);
       functions = await list();
-      if (!functions.some((fn) => names.includes(shortName(fn)) && fn.state === "DEPLOYING")) break;
+      if (!rebuilding(functions)) break;
     }
     // A rebuild can fail after the policy is saved; the function is then not serving.
-    const failed = pending.filter((fn) => functions.find((value) => value.name === fn.name)?.state !== "ACTIVE");
+    const failed = functions.filter((fn) => names.includes(shortName(fn)) && fn.state !== "ACTIVE");
     if (failed.length) throw new ComponentReceiptError(`Functions did not rebuild: ${failed.map(shortName).join(", ")}`);
     assertOnDeployBaseImage(names, functions);
     return functions;
