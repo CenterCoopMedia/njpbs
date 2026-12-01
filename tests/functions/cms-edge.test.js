@@ -4,6 +4,7 @@ import { cmsEdgeFetch } from "../setup/cms-edge-fetch.js";
 import authPkg from "../../functions/lib/auth.js";
 import firebasePkg from "../../functions/lib/firebase.js";
 import desktopSessions from "../../functions/lib/premiere-desktop-session.js";
+import { createRequire } from "node:module";
 
 const {
   CMS_EDGE_ORIGIN_SECRET,
@@ -32,6 +33,11 @@ function responseDouble() {
   };
   return response;
 }
+
+// The handlers load these through require, so the test shares their request record the same way.
+const require = createRequire(import.meta.url);
+const rbac = require("../../functions/lib/rbac.js");
+const permissionRefusal = require("../../functions/lib/permission-refusal.js");
 
 describe("CMS Function edge boundary", () => {
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); authPkg.resetAuthTokenCache(); });
@@ -144,6 +150,43 @@ describe("CMS Function edge boundary", () => {
       caller: "2f82f25ec33a07569fe10ecedd1d9044ed20f9880e63721c05a3c731080d5b26",
       requestId: null,
     });
+  });
+
+  // A handler that makes its own capability decision, as the media and bulk-archive handlers do.
+  function handlerRefusal(respond) {
+    vi.stubEnv("FUNCTION_TARGET", "cmsSyntheticMediaAction");
+    const logger = { error: vi.fn(), warn: vi.fn() };
+    const viewer = { id: "staff-viewer", grants: [{ role: "viewer" }] };
+    const wrapped = withCmsEdge(async (_req, res) => respond(viewer, res), { logger, readSecret: () => "expected-secret" });
+    return { logger, run: () => wrapped({ headers: { "x-njpbs-cms-edge": "expected-secret" } }, responseDouble()) };
+  }
+
+  it("names the capability that a handler-local decision refused", async () => {
+    const { logger, run } = handlerRefusal((viewer, res) => {
+      if (!rbac.can(viewer, "content.delete")) res.status(403).json({ error: "Forbidden" });
+    });
+    await run();
+    expect(logger.warn).toHaveBeenCalledOnce();
+    expect(logger.warn.mock.calls[0][1]).toMatchObject({ function: "cmsSyntheticMediaAction", required: "content.delete" });
+  });
+
+  it("logs a 404 that a handler marked as a masked refusal, and no other 404", async () => {
+    const masked = handlerRefusal((viewer, res) => {
+      if (!rbac.hasCapability(viewer, "media.manage")) {
+        permissionRefusal.markMaskedRefusal();
+        res.status(404).json({ error: "Not found" });
+      }
+    });
+    await masked.run();
+    expect(masked.logger.warn).toHaveBeenCalledOnce();
+    expect(masked.logger.warn.mock.calls[0][1]).toMatchObject({ required: "media.manage" });
+
+    const missing = handlerRefusal((viewer, res) => {
+      rbac.can(viewer, "media.manage");
+      res.status(404).json({ error: "Not found" });
+    });
+    await missing.run();
+    expect(missing.logger.warn).not.toHaveBeenCalled();
   });
 
   it("logs nothing for a permitted call", async () => {

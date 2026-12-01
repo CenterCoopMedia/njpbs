@@ -87,10 +87,10 @@ function withCmsEdge(handler, deps = {}) {
       await runWithRefusalRecord(record, () => handler(req, res));
     } finally {
       res.json = originalJson;
-      // Every 403 from a CMS Function is logged here, whichever check refused it. `required` names
-      // the level a shared auth helper refused; a check inside a handler leaves it null. A refusal
-      // that a handler masks as 404 is not logged (issue #745 scope).
-      if (res.statusCode === 403 && record) {
+      // Every 403 from a CMS Function is logged here, whichever check refused it, and every 404
+      // that a handler marked as a masked refusal. `required` names the last access level or
+      // capability that a shared auth helper or rbac decision refused.
+      if (record && (res.statusCode === 403 || (res.statusCode === 404 && record.masked))) {
         log.warn("permission_refused", permissionRefusal(record, deployedFunctionName(), requestHeader(req, "x-njpbs-request-id")));
       }
     }

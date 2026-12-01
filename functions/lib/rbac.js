@@ -12,6 +12,8 @@
 // token; the caller resolves a principal server-side (lib/auth.js
 // requirePrincipal) from the trusted user document and live section registry.
 
+const { markCaller } = require("./permission-refusal");
+
 const ALL_CAPABILITIES = Object.freeze([
   "guide.view",
   "content.view",
@@ -222,20 +224,27 @@ function grantHoldsAtCapabilityLevel(grant, capability) {
   return SECTION_SCOPED_CAPABILITIES.has(capability) || SITE_WIDE_MEDIA_CAPABILITIES.has(capability);
 }
 
+// A refused decision names its capability in the request's permission refusal record, so the
+// CMS edge log says what was refused without each handler reporting it.
+function recorded(allowed, capability) {
+  if (!allowed) markCaller({ required: capability });
+  return allowed;
+}
+
 // Coarse membership: could any grant ever confer the capability, ignoring the
 // specific resource? Honors scope but not ownership. Use it for UI gating; use
 // can() for a real access decision.
 function hasCapability(principal, capability) {
   const grants = principal?.grants ?? [];
-  return grants.some((grant) => grantHoldsAtCapabilityLevel(grant, capability));
+  return recorded(grants.some((grant) => grantHoldsAtCapabilityLevel(grant, capability)), capability);
 }
 
 // Tests explicit unscoped membership for boundaries such as public submissions.
 // Operationally site-wide media can also be conferred by a valid area grant.
 function hasGlobalCapability(principal, capability) {
-  return (principal?.grants ?? []).some((grant) =>
+  return recorded((principal?.grants ?? []).some((grant) =>
     grant?.sections === undefined &&
-    capabilitiesForGrant(grant).includes(capability));
+    capabilitiesForGrant(grant).includes(capability)), capability);
 }
 
 function grantAllows(principal, grant, capability, resource) {
@@ -272,9 +281,9 @@ function grantAllows(principal, grant, capability, resource) {
 // or an out-of-scope (or unstated) section all return false.
 function can(principal, capability, resource) {
   const grants = principal?.grants ?? [];
-  return grants.some((grant) =>
+  return recorded(grants.some((grant) =>
     grantAllows(principal, grant, capability, resource),
-  );
+  ), capability);
 }
 
 // "May this principal edit this content record" -- satisfied by editing any

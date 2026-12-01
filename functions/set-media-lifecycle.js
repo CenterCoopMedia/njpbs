@@ -17,6 +17,7 @@ const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { can, hasCapability } = require("./lib/rbac");
+const { markMaskedRefusal } = require("./lib/permission-refusal");
 const { principalFromStoredUserDoc } = require("./lib/principal");
 const {
   requestHeader,
@@ -117,11 +118,11 @@ function lifecycleResult(assetId, lifecycle, version, changed) {
 }
 
 function assertStoredAsset(stored, assetId, principal, baseVersion) {
-  if (
-    !plainObject(stored) ||
-    typeof stored.category !== "string" ||
-    !can(principal, "media.manage")
-  ) {
+  if (!plainObject(stored) || typeof stored.category !== "string") {
+    throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
+  }
+  if (!can(principal, "media.manage")) {
+    markMaskedRefusal();
     throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
   }
   if (!Number.isSafeInteger(stored.version) || stored.version < 1) {
@@ -297,6 +298,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
 
       const user = await requirePrincipalFn(req);
       if (!hasCapability(user.principal, "media.manage")) {
+        markMaskedRefusal();
         throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
       }
 
@@ -457,6 +459,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
         const currentUser = await transaction.get(firestore.collection("users").doc(user.uid));
         const currentPrincipal = await principalFromStoredUserDoc(firestore, user.uid, currentUser.exists ? currentUser.data() : null, transaction);
         if (!hasCapability(currentPrincipal, "media.manage")) {
+          markMaskedRefusal();
           throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
         }
         const [currentDeployment, currentAsset, currentOwner, currentQueue] = await Promise.all([

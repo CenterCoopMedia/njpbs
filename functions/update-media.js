@@ -13,6 +13,7 @@ const { db } = require("./lib/firebase");
 const { requirePrincipal } = require("./lib/auth");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { can, hasCapability } = require("./lib/rbac");
+const { markMaskedRefusal } = require("./lib/permission-refusal");
 const {
   JsonRequestError,
   requestHeader,
@@ -246,6 +247,7 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
         return;
       }
       if (!hasCapability(user.principal, "media.manage")) {
+        markMaskedRefusal();
         throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
       }
 
@@ -270,11 +272,11 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
         }
         const stored = assetSnapshot.data();
-        if (
-          stored?.lifecycle !== "active" ||
-          typeof stored.category !== "string" ||
-          !can(user.principal, "media.manage")
-        ) {
+        if (stored?.lifecycle !== "active" || typeof stored.category !== "string") {
+          throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
+        }
+        if (!can(user.principal, "media.manage")) {
+          markMaskedRefusal();
           throw new UpdateMediaRejection(404, NOT_FOUND_MESSAGE);
         }
         if (!Number.isSafeInteger(stored.version) || stored.version < 1) {

@@ -15,6 +15,7 @@ const { requirePrincipal } = require("./lib/auth");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./lib/audit");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { can, hasCapability } = require("./lib/rbac");
+const { markMaskedRefusal } = require("./lib/permission-refusal");
 const { requestHeader } = require("./lib/http-json");
 const {
   MediaValidationError,
@@ -362,11 +363,11 @@ async function reserveReplacement({
       throw new MediaReplacementRejection(404, NOT_FOUND_MESSAGE);
     }
     const stored = assetSnapshot.data();
-    if (
-      stored?.lifecycle !== "active" ||
-      typeof stored.category !== "string" ||
-      !can(actor.principal, "media.manage")
-    ) {
+    if (stored?.lifecycle !== "active" || typeof stored.category !== "string") {
+      throw new MediaReplacementRejection(404, NOT_FOUND_MESSAGE);
+    }
+    if (!can(actor.principal, "media.manage")) {
+      markMaskedRefusal();
       throw new MediaReplacementRejection(404, NOT_FOUND_MESSAGE);
     }
     if (stored.kind !== "image" || mediaType(upload.mimeType)?.kind !== "image") {
@@ -932,6 +933,7 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
     try {
       const actor = await requirePrincipalFn(req);
       if (!hasCapability(actor.principal, "media.manage")) {
+        markMaskedRefusal();
         throw new MediaReplacementRejection(404, NOT_FOUND_MESSAGE);
       }
       try {
@@ -972,8 +974,11 @@ function createCmsReplaceMediaBinaryHandler(deps = {}) {
       // Authorize the stored category before processing or retaining any original.
       const assetSnapshot = await firestore.collection("media_assets").doc(assetId).get();
       const asset = assetSnapshot.data();
-      if (!asset || asset.lifecycle !== "active" ||
-          !can(actor.principal, "media.manage")) {
+      if (!asset || asset.lifecycle !== "active") {
+        throw new MediaReplacementRejection(404, NOT_FOUND_MESSAGE);
+      }
+      if (!can(actor.principal, "media.manage")) {
+        markMaskedRefusal();
         throw new MediaReplacementRejection(404, NOT_FOUND_MESSAGE);
       }
       if (asset.kind !== "image" || mediaType(upload.mimeType)?.kind !== "image") {
