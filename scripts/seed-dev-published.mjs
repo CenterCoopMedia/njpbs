@@ -212,7 +212,7 @@ function publicMediaFields(value) {
   if (value.mimeType === 'application/pdf' && !publicAssetHosts.production.media.includes(new URL(url).hostname)) fail('Public PDF URL must use the media host');
   // The public projection decides which media carry a credit and how it is normalized.
   const { credit } = mediaContract.mediaProjection(value);
-  return { url, altText: typeof value.altText === 'string' ? sanitize(value.altText) : '', ...(credit ? { credit } : {}),
+  return { url, altText: typeof value.altText === 'string' ? sanitize(value.altText) : '', ...(credit ? { credit: sanitize(credit) } : {}),
     mimeType: value.mimeType, width: value.width ?? null, height: value.height ?? null };
 }
 function publicMedia(value) {
@@ -792,11 +792,12 @@ export async function verifyPublished({ firestore, manifest, source = SOURCE, de
             prior.data().seedHash !== seedHashOf(record.data)) differ.push(record.path);
       });
     }
-    // Page seed images render their url, type, size and credit; dev keeps the backfill's alt text suggestion.
+    // Page seed images render their url, type and size. The CMS deploy backfill owns these dev
+    // records, so dev keeps its alt text and credit; import has no step that could repair them.
     const pageSeeds = manifest.records.filter(record => record.collection === 'media_assets_public' && PAGE_SEED_IDS.has(record.id));
     const seedSnapshots = pageSeeds.length ? await transaction.getAll(...pageSeeds.map(record => firestore.doc(`media_assets_public/${record.id}`))) : [];
     const staleSeeds = pageSeeds.filter((record, index) => !seedSnapshots[index].exists ||
-      ['url', 'mimeType', 'width', 'height', 'credit'].some(field => seedSnapshots[index].data()[field] !== record.projection[field])).map(record => `media_assets_public/${record.id}`);
+      ['url', 'mimeType', 'width', 'height'].some(field => seedSnapshots[index].data()[field] !== record.projection[field])).map(record => `media_assets_public/${record.id}`);
     if (staleSeeds.length) fail(`Dev lacks or differs on ${staleSeeds.length} page seed media record(s) (first: ${staleSeeds[0]}); run the CMS deploy page seed backfill`);
     const { removals: extra, unresolved } = await trackedRemovals(transaction, firestore, manifest, records);
     if (differ.length || extra.length) {
