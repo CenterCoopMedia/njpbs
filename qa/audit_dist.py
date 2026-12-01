@@ -36,6 +36,9 @@ from html.parser import HTMLParser
 DIST = sys.argv[1] if len(sys.argv) > 1 else "site/dist"
 COMING_SOON = "--coming-soon" in sys.argv
 SITE_ORIGIN = "https://njpbs.org"
+# Pages that exist only as published CMS Pages, so the static build never emits them.
+# /newsletters/ is the default header and Home band newsletter link (live CMS Page since Dec. 1, 2026).
+CMS_ONLY_ROUTES = {"/newsletters/"}
 
 findings: list[dict] = []
 
@@ -127,6 +130,8 @@ def resolve_internal(href: str, emitted: set[str]) -> bool:
     href = normalize_site_href(href).split("#", 1)[0].split("?", 1)[0]
     if href == "":
         return True  # pure anchor / query on same page
+    if href in CMS_ONLY_ROUTES:
+        return True
     if not href.startswith("/"):
         return True  # relative — skip (none expected in this build)
     # directory route -> index.html

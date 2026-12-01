@@ -3,7 +3,6 @@ import {
   DEFAULT_PUBLIC_SITE_CHROME_SETTINGS,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
 } from "../../packages/content-core/src/cms-settings";
-import { newsletterSignupUrl } from "../src/data/launch-fallback";
 import { resolvePublicSiteChromeNewsletter } from "../../packages/content-core/src/public-site-chrome";
 import { projectPublicSiteChromeArtifact } from "../src/lib/public-site-chrome";
 
@@ -28,14 +27,14 @@ function document(published: Record<string, unknown>) {
 const defaultNewsletter = {
   enabled: true,
   label: "Subscribe to the newsletter",
-  href: newsletterSignupUrl,
+  href: "/newsletters/",
   opensInNewTab: false,
 };
 
 describe("public-site chrome settings", () => {
   it("keeps the current header action as the source default", () => {
     expect(resolvePublicSiteChromeNewsletter(undefined)).toEqual(defaultNewsletter);
-    expect(DEFAULT_PUBLIC_SITE_CHROME_SETTINGS.newsletterHref).toBe(newsletterSignupUrl);
+    expect(DEFAULT_PUBLIC_SITE_CHROME_SETTINGS.newsletterHref).toBe("/newsletters/");
   });
 
   it("reports an absent or unpublished document without a bundle entry", () => {

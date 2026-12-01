@@ -61,8 +61,6 @@ export const transitionNoticeSlugs = ["give", "support", "passport", "donate"] a
 export const donateUrl =
   "https://www.pbs.org/donation/?station_id=63b643e1-1a13-4dd9-9bab-ff6f7527715f&campaign=passport";
 export const passportLearnMoreUrl = "https://watch.njpbs.org/passport/learn-more/";
-export const newsletterSignupUrl =
-  "https://njpbs.bluelena.io/f/1";
 export const pbsAppUrl = "https://www.pbs.org/pbs-app/";
 export const pbsKidsUrl = "https://pbskids.org/";
 export const pbsLivestreamEmbedUrl =

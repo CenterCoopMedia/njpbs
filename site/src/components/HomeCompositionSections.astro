@@ -1,5 +1,6 @@
 ---
 import { getEntry } from "astro:content";
+import { publicSiteNewsletter } from "../lib/public-site-newsletter";
 import { COVERAGE_LABELS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 import { isCoverageLabelsBuildData } from "../../../packages/content-core/src/coverage-labels";
 import { type CollectionEntry } from "astro:content";
@@ -27,6 +28,7 @@ interface Props {
   catalog?: HomeEditorialCatalog;
 }
 const { entry, composition, featured, more, spotlight, promotionAssets, catalog } = Astro.props as Props;
+const newsletterSignup = await publicSiteNewsletter(Astro.locals.cmsRender);
 const groups = homeCompositionGroups(entry.data.blocks);
 const coverageLabels = (Astro.locals.cmsRender
   ? Astro.locals.cmsRender.content.settings.find(setting => setting.settingId === COVERAGE_LABELS_SETTINGS_ID)
@@ -46,7 +48,7 @@ const coverageLabels = (Astro.locals.cmsRender
   if (group.section === "home-newscast" && block.type === "home_newscast") return <Fragment set:html={renderHomeNewscast(block, catalog, { complete: entry.data.contentMode !== "draft" })} />;
   if (group.section === "home-newsletter" && block.type === "newsletter_signup") {
     if (!catalog && block.data.newsletterIds.length > 0) throw new Error("Home Newsletter requires the current published source catalog");
-    return <Fragment set:html={renderHomeNewsletter(block, catalog, { assets: entry.data.assets, complete: entry.data.contentMode !== "draft" })} />;
+    return <Fragment set:html={renderHomeNewsletter(block, catalog, { assets: entry.data.assets, complete: entry.data.contentMode !== "draft", signup: newsletterSignup })} />;
   }
   if (group.section === "home-donor" && block.type === "card_grid") return <Fragment set:html={renderHomeDonor(block, { assets: entry.data.assets, complete: entry.data.contentMode !== "draft" })} />;
   if (block.type === "content_shelf" && (entry.data.homeCompositionVersion === 2 || block.data.selectedIds !== undefined)) {

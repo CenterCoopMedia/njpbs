@@ -1,7 +1,7 @@
+import { DEFAULT_PUBLIC_SITE_CHROME_SETTINGS } from "../../packages/content-core/src/cms-settings";
 import { assertPublishedResources } from "../src/lib/published-resource-check";
 import { createHomeNewsletterBlock } from "../../packages/content-core/src/home-newsletter-section";
 import { escapeHtml, type PageBlock } from "../../packages/content-core/src/content-model";
-import { newsletterSignupUrl } from "../../packages/content-core/src/launch-fallback";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -199,8 +199,8 @@ try {
   assert.ok(emptyNewsletterHtml.includes('id="public-empty-newsletter-heading">Get the NJ PBS email newsletter</h2>'));
   assert.ok(emptyNewsletterHtml.includes("Station news and programming updates, delivered to your inbox."));
   assert.ok(emptyNewsletterHtml.includes('src="/brand/newsletter/abstract-blue-folds.webp"'));
-  assert.ok(emptyNewsletterHtml.includes(`href="${escapeHtml(newsletterSignupUrl)}"`));
-  assert.ok(emptyNewsletterHtml.includes("Sign up by email<span class=\"sr-only\"> (opens in new tab)</span></a>"));
+  assert.ok(emptyNewsletterHtml.includes(`href="${escapeHtml(DEFAULT_PUBLIC_SITE_CHROME_SETTINGS.newsletterHref)}"`));
+  assert.ok(emptyNewsletterHtml.includes("Sign up by email</a>"));
   const emptyContent = await projectPublishedPageRead(emptyNewsletterRead, "home", rendererSha, now, sources);
   assert.deepEqual(comparePostHtml(emptyNewsletterHtml, await compiled.renderPublishedPage(emptyContent)), []);
   if (process.argv.includes("--write-review")) {

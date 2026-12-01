@@ -228,7 +228,7 @@ describe("compiled and static Post output", () => {
     const html = await compiled.renderPublishedPost(first);
     expect(postHtmlSemantics(html).links).toEqual(expect.arrayContaining([
       "/staff/|Staff", "/in-the-news/|In the news", "/in-the-news/|News page",
-      "https://njpbs.bluelena.io/f/1|Newsletter (opens in new tab)",
+      "/newsletters/|Newsletter",
     ]));
     expect(html).not.toContain("Subscribe to the newsletter");
     const second = renderFixture({ ...read, settings: chromeSettings("Station newsletter"), navigationPages: [] });
