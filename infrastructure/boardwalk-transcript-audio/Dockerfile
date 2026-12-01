@@ -40,7 +40,7 @@ RUN ffmpeg_sha="$(sha256sum /build/install/bin/ffmpeg | cut -d' ' -f1)" \
       "$FFMPEG_VERSION" "$FFMPEG_SOURCE_SHA256" "$ffmpeg_sha" "$ffprobe_sha" "$artifact_sha" \
       > /build/install/bin/ffmpeg-manifest.json
 
-FROM public.ecr.aws/lambda/python:3.13@sha256:872a5717861501bd24e317134db766b7522ef95da6e8d0f3bf4726422fcd6e6b
+FROM public.ecr.aws/lambda/python:3.13@sha256:5e8b82c63368950da6e471a9e2bda8c88b4a949059190cfafdd0036160f4b978
 
 COPY --from=build /build/install/bin/ffmpeg /opt/bin/ffmpeg
 COPY --from=build /build/install/bin/ffprobe /opt/bin/ffprobe
