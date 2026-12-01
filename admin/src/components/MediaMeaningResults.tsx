@@ -3,7 +3,9 @@ import type { createMeaningSearch, MeaningDocument } from "../../../packages/bro
 import { disposeSessionMeaningSearch, sessionMeaningSearch } from "../lib/meaning-search-session";
 import { HttpError, type MediaAssetSummary, type MediaListQuery, type ListMediaResponse, type MediaCorpusRequest, type MediaCorpusResponse } from "../lib/functions";
 import { matchesMediaBounds } from "../lib/media-browse-metadata";
+import { mediaImageSources } from "../lib/media-image";
 import { mediaAssetLookupQuery } from "../lib/media-query";
+import { AssetImage } from "./ui/AssetImage";
 import { Icon } from "./ui/Icon";
 import { Button } from "./ui/Primitives";
 import { InfoTooltip } from "./ui/InfoTooltip";
@@ -347,8 +349,19 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
     </div>
     <div className="media-meaning-body" hidden={!open} id={bodyId}>
       {disabled && matches.length ? <p>Save or discard your changes before opening another media item.</p> : null}
-      {matches.length ? <><h3>Related media</h3><ul>{matches.map(asset => <li key={asset.id}>
-        <Button variant="ghost" disabled={disabled || !!opening} onClick={() => void select(asset)}>{asset.name}</Button>
+      {matches.length ? <><h3>Related media</h3><ul>{matches.map(asset => <li className="media-meaning-match" key={asset.id}>
+        <Button variant="ghost" disabled={disabled || !!opening} onClick={() => void select(asset)}>
+          <span aria-hidden="true" className="media-meaning-thumb">
+            {asset.kind === "image" ? <AssetImage
+              {...mediaImageSources(asset, 160)}
+              alt=""
+              decoding="async"
+              fallback={<Icon name="image" />}
+              loading="lazy"
+            /> : "PDF"}
+          </span>
+          <span>{asset.name}</span>
+        </Button>
         {asset.description ? <p>{asset.description.slice(0, 180)}</p> : null}
       </li>)}</ul></> : null}
       {error ? <p role="alert">{error}</p> : null}

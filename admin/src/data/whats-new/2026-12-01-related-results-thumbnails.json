@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Related results in the media library show a preview",
+  "body": "When you search the image library, each item under Related results now shows a small preview next to its name. You no longer need to open an item to see the picture.",
+  "prs": []
+}
