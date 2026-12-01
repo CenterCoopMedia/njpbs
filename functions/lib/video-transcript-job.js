@@ -7,9 +7,8 @@ const { createHash, randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { sameOriginal } = require("./video-preview-job");
 const { parseSourceMediaAsset, SourceMediaValidationError } = require("./source-media-contract");
-const { mayChangeSharedTranscripts, objectKeyWithinSource } = require("./media-sources");
+const { assertTranscriptAuthority, objectKeyWithinSource } = require("./media-sources");
 const { AUDIT_COLLECTIONS, adminLogEntry } = require("./audit");
-const { registeredPrincipalFromUserDoc } = require("./principal");
 const { ENGINE_REVISION, transcriptId, transcriptInput } = require("./video-transcript-contract");
 
 const { variantId, validJob: validByokJob, MODEL: BYOK_MODEL, ADAPTER_REVISION: BYOK_REVISION, AUDIO_ADAPTER_REVISION } = require("./video-transcript-byok-job");
@@ -182,6 +181,7 @@ async function requestTranscript({ firestore, source, request, actor, now = Date
   const dayLimitRef = firestore.collection(TRANSCRIPT_LIMITS).doc(`day-${day}`);
   const outstandingLimitRef = firestore.collection(TRANSCRIPT_LIMITS).doc("outstanding");
   return firestore.runTransaction(async (tx) => {
+    await assertTranscriptAuthority(tx, firestore, actor.uid);
     const asset = activeAsset(await tx.get(firestore.collection("mediaSourceAssets").doc(request.assetId)), source);
     const attempt = await transcriptAttempt(tx, firestore, asset, source, request.newAttemptOf, request.attemptKey);
     const identity = { ...request, ...(request.provider ? { requestedProvider: request.provider, ...attempt } : {}) };
@@ -435,12 +435,7 @@ async function withTranscriptWriteLease({ firestore, source, request, job, rendi
 
 async function commitTranscriptEdit({ firestore, source, request, job, editedOutputs, speakerNames, speakerRoles, actor, renditionBucket, audit = adminLogEntry }) {
   return firestore.runTransaction(async (tx) => {
-    // Current authority joins the read set so concurrent revocation retries the commit.
-    const user = await tx.get(firestore.collection("users").doc(actor.uid));
-    const principal = await registeredPrincipalFromUserDoc(firestore, actor.uid, user.data(), tx);
-    if (!user.exists || !mayChangeSharedTranscripts(principal)) {
-      throw new SourceMediaValidationError("Transcript access denied", 403);
-    }
+    await assertTranscriptAuthority(tx, firestore, actor.uid);
     const asset = activeAsset(await tx.get(firestore.collection("mediaSourceAssets").doc(request.assetId)), source);
     assertSelectedTranscript(asset, source, request, job, renditionBucket);
     const ref = firestore.collection(TRANSCRIPT_JOBS).doc(job.id);

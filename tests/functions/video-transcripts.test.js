@@ -27,8 +27,12 @@ function asset() {
     poster:{objectKey:prefix+'preview-poster.0000000.jpg',objectVersionId:'poster1',sizeBytes:5,mimeType:'image/jpeg'}};
   return result;
 }
+// A store with no job holds only its seeded asset, requester and activation rows.
+const SEEDED_ROWS = 3;
 function memoryStore() {
-  const rows = new Map([['mediaSourceAssets/asset',asset()]]);
+  // The requester is an active Contributor once staff access levels are active.
+  const rows = new Map([['mediaSourceAssets/asset',asset()],['users/staff',{active:true,accessTier:'contributor'}],
+    ['system/staffAccessActivation',{schema:1,state:'active',cleanScan:true}]]);
   let tail=Promise.resolve();let next=1;
   const ref=(collection,id=`auto${next++}`)=>{const result={path:`${collection}/${id}`,id};result.get=async()=>snap(result);return result;};
   const snap=(reference)=>({id:reference.id,ref:reference,exists:rows.has(reference.path),data:()=>structuredClone(rows.get(reference.path))});
@@ -176,7 +180,7 @@ describe('transcript identity, authorization and durable claims',()=>{
 
   it('continues the scheduler page after one paid fallback routing error',async()=>{
     const store=memoryStore();const now=Date.now();
-    store.rows.set('users/staff',{active:true});
+    store.rows.set('users/staff',{active:true,accessTier:'contributor'});
     const identity=credentials.credentialIdentity(actor,{scope:'organization',provider:'elevenlabs'});
     store.rows.set(`${credentials.CREDENTIAL_COLLECTION}/${identity.id}`,{...identity,revision:1,enabled:true});
     const created=await jobs.requestTranscript({firestore:store.firestore,source,request,actor,audit,now,
@@ -305,18 +309,23 @@ describe('transcript identity, authorization and durable claims',()=>{
   it('refuses unsupported ready copy size, duration and missing preview before any intent',async()=>{
     for(const edit of [a=>{a.rendition=null;},a=>{a.rendition.web.sizeBytes=2_000_000_001;},a=>{a.rendition.web.durationSeconds=7201;},a=>{delete a.rendition.web.durationSeconds;}]){
       const store=memoryStore();edit(store.rows.get('mediaSourceAssets/asset'));
-      await expect(queued(store)).rejects.toMatchObject({status:409});expect(store.rows.size).toBe(1);
+      await expect(queued(store)).rejects.toMatchObject({status:409});expect(store.rows.size).toBe(SEEDED_ROWS);
     }
   });
   it('denies an inactive staff account before creating a job',async()=>{
     const store=memoryStore();const handler=handlers.createTranscriptHandler('request',handlerDependencies(store,{
       authorizeFn:(args)=>sources.authorizeMediaSource({...args,isApprovedActiveAccountFn:async()=>false})}));
-    expect((await call(handler)).statusCode).toBe(403);expect(store.rows.size).toBe(1);
+    expect((await call(handler)).statusCode).toBe(403);expect(store.rows.size).toBe(SEEDED_ROWS);
+  });
+  it('refuses a request inside the transaction after the requester becomes a Viewer',async()=>{
+    // Admission passed at the endpoint; the stored level changed before the mutation.
+    const store=memoryStore();store.rows.set('users/staff',{active:true,accessTier:'viewer'});
+    await expect(queued(store)).rejects.toMatchObject({status:403});expect(store.rows.size).toBe(SEEDED_ROWS);
   });
   it('enforces App Check before requesting work',async()=>{
     const store=memoryStore();const handler=handlers.createTranscriptHandler('request',handlerDependencies(store,{
       verifyAppCheckFn:async()=>{throw Object.assign(Error('denied'),{status:401});}}));
-    expect((await call(handler)).statusCode).toBe(401);expect(store.rows.size).toBe(1);
+    expect((await call(handler)).statusCode).toBe(401);expect(store.rows.size).toBe(SEEDED_ROWS);
   });
   it('unauthenticated smoke requests are denied before request validation',async()=>{
     const store=memoryStore();
@@ -325,12 +334,12 @@ describe('transcript identity, authorization and durable claims',()=>{
         requirePrincipalFn:async()=>{throw Object.assign(Error('Authentication required'),{status:401});}}));
       expect((await call(handler,{})).statusCode).toBe(401);
     }
-    expect(store.rows.size).toBe(1);
+    expect(store.rows.size).toBe(SEEDED_ROWS);
   });
   it('reports no cached result without starting a job',async()=>{
     const store=memoryStore();const res=await call(handlers.createTranscriptHandler('get',handlerDependencies(store)));
     expect(res.body).toEqual({success:true,transcript:{state:'not_requested'},cached:false,
-      requestPolicy:{enabled:true,localEnabled:false,provider:'elevenlabs',fallbackEnabled:true,paidFallbackProviders:['elevenlabs','amazon-transcribe']}});expect(store.rows.size).toBe(1);
+      requestPolicy:{enabled:true,localEnabled:false,provider:'elevenlabs',fallbackEnabled:true,paidFallbackProviders:['elevenlabs','amazon-transcribe']}});expect(store.rows.size).toBe(SEEDED_ROWS);
   });
   it('records the paid routing policy and authentic session time on a new request',async()=>{
     const store=memoryStore();const res=await call(handlers.createTranscriptHandler('request',handlerDependencies(store,{
@@ -360,7 +369,7 @@ describe('transcript identity, authorization and durable claims',()=>{
     const handler=handlers.createTranscriptHandler('get',handlerDependencies(store,{configFn:()=>({...config,...overrides})}));
     const res=await call(handler);
     expect(res.statusCode).toBe(200);expect(res.body.requestPolicy).toEqual({...expected,localEnabled:Boolean(overrides.localEnabled),paidFallbackProviders:['elevenlabs','amazon-transcribe']});
-    expect(res.body.transcript.state).toBe('not_requested');expect(store.rows.size).toBe(1);
+    expect(res.body.transcript.state).toBe('not_requested');expect(store.rows.size).toBe(SEEDED_ROWS);
   });
   it('returns a failed cached record without creating a paid retry',async()=>{
     const store=await queued();store.rows.get(`${jobs.TRANSCRIPT_JOBS}/${store.job.id}`).phase='failed';
@@ -952,6 +961,6 @@ describe('provider-specific attempts at the callable boundary', () => {
   it.each([{ provider: 'elevenlabs' }, { provider: 'unknown' }, { provider: 'amazon-transcribe' }, { newAttemptOf: 'a'.repeat(64) }, { provider: 'local', newAttemptOf: 'bad' }])('rejects malformed attempt settings %j before admission', async fields => {
     const store = memoryStore();
     expect((await call(requestHandler(store), { ...request, ...fields })).statusCode).toBe(400);
-    expect(store.rows.size).toBe(1);
+    expect(store.rows.size).toBe(SEEDED_ROWS);
   });
 });

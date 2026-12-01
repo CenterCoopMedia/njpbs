@@ -6,7 +6,7 @@ const { db } = require("./lib/firebase");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { verifyAppCheckUnlessAutomation } = require("./lib/automation-accounts");
-const { authorizeMediaSource } = require("./lib/media-sources");
+const { assertTranscriptAuthority, authorizeMediaSource } = require("./lib/media-sources");
 const { PAID_FALLBACK_POLICY } = require("./lib/video-transcript-fallback-policy");
 const { sourceMatches } = require("./lib/video-transcript-worker");
 const {
@@ -212,6 +212,7 @@ async function admit({
     throw fail(401, "Sign in again before requesting transcription");
   const day = new Date(now).toISOString().slice(0, 10);
   return firestore.runTransaction(async (tx) => {
+    await assertTranscriptAuthority(tx, firestore, actor.uid);
     const parentRef = fallbackParentId ? firestore.collection(TRANSCRIPT_JOBS).doc(fallbackParentId) : null;
     const parent = parentRef ? (await tx.get(parentRef)).data() : null;
     const asset = activeAsset(
@@ -240,9 +241,8 @@ async function admit({
       ref = firestore.collection(TRANSCRIPT_JOBS).doc(job.id),
       refs = budgetRefs(firestore, actor.uid, day);
     if (operatorCanaryId) job.operatorCanaryId = operatorCanaryId;
-    const [user, billing, key, previous, personal, global, slot] =
+    const [billing, key, previous, personal, global, slot] =
       await Promise.all([
-        tx.get(firestore.collection("users").doc(actor.uid)),
         tx.get(firestore.doc("system/billing")),
         tx.get(firestore.collection(CREDENTIAL_COLLECTION).doc(credential.id)),
         tx.get(ref),
@@ -250,12 +250,7 @@ async function admit({
         tx.get(refs.global),
         tx.get(refs.slot),
       ]);
-    if (
-      !user.exists ||
-      user.data().active === false ||
-      source.access !== "active_staff" ||
-      !source.writable
-    )
+    if (source.access !== "active_staff" || !source.writable)
       throw fail(403, "Transcript access denied");
     const available = safeCredential(key.data(), credential);
     if (

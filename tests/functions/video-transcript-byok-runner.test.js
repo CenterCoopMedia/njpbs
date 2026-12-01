@@ -232,7 +232,8 @@ function processing(
 
 function setup() {
   const store = memoryStore();
-  store.rows.set("users/staff", { active: true });
+  store.rows.set("users/staff", { active: true, accessTier: "contributor" });
+  store.rows.set("system/staffAccessActivation", { schema: 1, state: "active", cleanScan: true });
   const key = credentials.credentialIdentity(actor, {
     scope: "organization",
     provider: "elevenlabs",
@@ -317,7 +318,7 @@ describe('injected BYOK runner',()=>{
  });
  it('consumes once, writes cached result and clears slot',async()=>{const s=await prepared();expect(await s.run()).toEqual({outcome:'ready'});expect(s.counts.posts).toBe(1);expect(s.counts.exports).toBe(1);expect(s.secret.every(x=>x===0)).toBe(true);expect(await s.run()).toEqual({outcome:'idle'});const refs=api.budgetRefs(s.firestore,'staff','2026-09-15');expect(s.rows.get(refs.global.path)).toMatchObject({reservedSubmissions:0,consumedSubmissions:1});});
  it('serializes concurrent global runners',async()=>{const s=await prepared();const results=await Promise.all([s.run(),s.run()]);expect(results.map(x=>x.outcome).sort()).toEqual(['busy','ready']);expect(s.counts.posts).toBe(1);});
- it.each(['revoked','source','credential','billing'])('rejects %s before provider dispatch and releases budget',async(kind)=>{const s=await prepared();if(kind==='revoked')s.deps.getAuthUser=async()=>({uid:'staff',disabled:true});if(kind==='source')s.rows.get('mediaSourceAssets/asset').lifecycle='deleted';if(kind==='credential')for(const [key,value]of s.rows)if(key.startsWith('mediaTranscriptionCredentials/'))value.revision=2;if(kind==='billing')s.rows.set('system/billing',{disabled:true});expect(await runner.createByokRunner(s.deps)()).toEqual({outcome:'rejected_before_submission'});expect(s.counts.posts).toBe(0);const refs=api.budgetRefs(s.firestore,'staff','2026-09-15');expect(s.rows.get(refs.global.path)).toMatchObject({reservedSubmissions:0,consumedSubmissions:0});});
+ it.each(['revoked','viewer','source','credential','billing'])('rejects %s before provider dispatch and releases budget',async(kind)=>{const s=await prepared();if(kind==='viewer')s.rows.get('users/staff').accessTier='viewer';if(kind==='revoked')s.deps.getAuthUser=async()=>({uid:'staff',disabled:true});if(kind==='source')s.rows.get('mediaSourceAssets/asset').lifecycle='deleted';if(kind==='credential')for(const [key,value]of s.rows)if(key.startsWith('mediaTranscriptionCredentials/'))value.revision=2;if(kind==='billing')s.rows.set('system/billing',{disabled:true});expect(await runner.createByokRunner(s.deps)()).toEqual({outcome:'rejected_before_submission'});expect(s.counts.posts).toBe(0);const refs=api.budgetRefs(s.firestore,'staff','2026-09-15');expect(s.rows.get(refs.global.path)).toMatchObject({reservedSubmissions:0,consumedSubmissions:0});});
  it('does not discard paid output after credential rotation',async()=>{const s=await prepared();s.deps.transcribe=async()=>{s.counts.posts++;for(const [key,value]of s.rows)if(key.startsWith('mediaTranscriptionCredentials/'))value.revision=2;return {};};expect(await runner.createByokRunner(s.deps)()).toEqual({outcome:'ready'});});
  it('recovers exact spool after lost receipt without a second provider POST',async()=>{const s=await prepared();const persist=s.storage.persistSpool;s.storage.persistSpool=async(...args)=>{await persist(...args);throw Error('connection lost after put');};expect(await s.run()).toEqual({outcome:'recovery_pending'});s.advance(721000);expect(await s.run()).toEqual({outcome:'ready'});expect(s.counts.posts).toBe(1);});
  it.each(['normalization failure', 'lost identity write response', 'a denied unpinned spool read'])('recovers the original completed attempt after %s', async reason => {
@@ -367,6 +368,14 @@ describe('injected BYOK runner',()=>{
   expect(s.row()).toMatchObject({ phase: 'running', active: true, recoveryAttempts: 1 });
   expect(s.row()).not.toHaveProperty('spoolReceipt');
   expect(s.counts).toEqual({ posts: 1, exports: 0 });
+ });
+ it('recovers already submitted output after its requester becomes a Viewer', async () => {
+  const s = await completedProviderFixture();
+  expect(await s.run()).toEqual({ outcome: 'recovery_pending' });
+  s.rows.get('users/staff').accessTier = 'viewer';
+  s.advance(721000);
+  expect(await s.run()).toEqual({ outcome: 'ready' });
+  expect(s.counts.posts).toBe(1);
  });
  it.each(['attempt', 'credential', 'requester', 'source', 'billing'])('refuses provider recovery after a changed %s', async changed => {
   const s = await completedProviderFixture();

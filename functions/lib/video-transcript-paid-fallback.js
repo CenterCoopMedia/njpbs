@@ -6,6 +6,7 @@ const { enqueueVideoSearchShard } = require("./video-search-outbox");
 const { PAID_FALLBACK_POLICY, REQUESTER_DAILY_AUDIO_SECONDS,
   paidFallbackDecision } = require("./video-transcript-fallback-policy");
 const { sourceMatches } = require("./video-transcript-worker");
+const { hasTranscriptAuthority } = require("./media-sources");
 const { validJob } = require("./video-transcript-byok-job");
 const { credentialIdentity, CREDENTIAL_COLLECTION } = require("./video-transcription-credentials");
 const { processingChanges } = require("./video-processing-status");
@@ -66,10 +67,10 @@ async function chooseRoute({ tx, firestore, ref, source, settings, now }) {
   if (!job?.active) return false;
   if (job.processingPolicy !== PAID_FALLBACK_POLICY || job.paidFallbackState === "amazon") return true;
   if (job.provider !== "amazon-transcribe" || !["pending", "waiting"].includes(job.paidFallbackState)) return false;
-  const [asset, user, billing] = await Promise.all([
+  const [asset, billing, authorized] = await Promise.all([
     tx.get(firestore.collection("mediaSourceAssets").doc(job.assetId)),
-    tx.get(firestore.collection("users").doc(job.requestedBy)),
     tx.get(firestore.doc("system/billing")),
+    hasTranscriptAuthority(tx, firestore, job.requestedBy),
   ]);
   if (!sourceMatches(asset.data(), job, source)) return reconcile(tx, firestore, ref, job, "source_unavailable", now);
   if (billing.data()?.disabled === true && job.paidFallbackState === "pending" &&
@@ -77,7 +78,8 @@ async function chooseRoute({ tx, firestore, ref, source, settings, now }) {
     await requeueLocalFallback(tx, firestore, ref, job, now);
     return false;
   }
-  if (!user.exists || user.data().active === false || billing.data()?.disabled === true ||
+  // A requester without transcript authority now settles here, before admission refuses it.
+  if (!authorized || billing.data()?.disabled === true ||
       !Number.isFinite(job.requestedAuthTime) || job.requestedAuthTime <= 0) {
     return reconcile(tx, firestore, ref, job, "byok_admission_invalid", now);
   }
