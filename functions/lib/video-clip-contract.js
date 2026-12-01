@@ -177,6 +177,16 @@ function sameClipSource(asset, job) {
 // https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSElementalMediaConvert/current/us-east-2/index.json
 // Each output is billed in one-second increments with a 10-second minimum (https://aws.amazon.com/mediaconvert/pricing/).
 const EDITOR_USD_PER_OUTPUT_MINUTE = { broadcast_mxf: [0.024, 0.03], prores_mov: [0.048, 0.06], avid_mxf: [0.048, 0.06], broadcast_mp4: [0.024, 0.03] };
+// Admission charges the daily editor allowance in seconds of the cheapest editor conversion, so a costlier
+// format uses more of it. The original raster is unmeasured at admission, so ProRes assumes the 2x rate that
+// editorExportChargeUsd applies above 1080. Original copies are not converted and count their length.
+const BASE_EDITOR_USD_PER_OUTPUT_MINUTE = Math.min(...Object.values(EDITOR_USD_PER_OUTPUT_MINUTE).map(([rate]) => rate));
+function editorAllowanceSeconds(format, durationSeconds) {
+  if (format === "web_mp4") return 0;
+  const rates = EDITOR_USD_PER_OUTPUT_MINUTE[format];
+  const weight = rates ? rates[0] / BASE_EDITOR_USD_PER_OUTPUT_MINUTE * (format === "prores_mov" ? 2 : 1) : 1;
+  return Math.ceil(durationSeconds * weight);
+}
 // S3 Standard Ohio, first 50 TB, USD0.023 per GB-month, checked 2026-09-23 (price list published 2026-09-18).
 // https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonS3/current/us-east-2/index.json
 // Keep the legacy 14-day export and 28-day staging allowances for existing per-attempt estimates.
@@ -459,6 +469,6 @@ function validateOriginalOutput(job, result) {
 module.exports = {
   OUTPUT_FRAME_RATES, CLIP_JOBS, CLIP_TTL_MS, EXPORT_FORMATS, EXPORT_SCOPES, EDITOR_FORMATS, SOURCE_EXPORT_MAX_DURATION_SECONDS,
   problem, parseClipRequest, parseClipHistoryCursor, encodeClipHistoryCursor,
-  clipSettings, exportSettings, jobScope, jobFormat, validateClipResolution, validateClipRange,
+  clipSettings, editorAllowanceSeconds, exportSettings, jobScope, jobFormat, validateClipResolution, validateClipRange,
   clipIdentity, sameClipSource, clipFileVersion, clipSummary, validateClipOutput,
 };

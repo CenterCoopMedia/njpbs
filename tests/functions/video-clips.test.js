@@ -346,13 +346,29 @@ describe("private clip exports", () => {
     const db = firestore();
     db.records.get("mediaSourceAssets/asset").rendition.web.durationSeconds = 86400;
     const sourceRequest = contract.parseClipRequest({
-      sourceId: source.id, assetId: "asset", scope: "source", format: "prores_mov",
+      sourceId: source.id, assetId: "asset", scope: "source", format: "broadcast_mxf",
     }, "request");
     const first = await clips.requestClip({ firestore: db, source, actor: { uid: "staff" },
       request: sourceRequest, now });
     Object.assign(getJob(db, first.id), { phase: "failed", active: false });
     await expect(submit(db, { format: "broadcast_mxf" })).rejects.toMatchObject({ status: 429 });
     expect(db.records.get("mediaSourceClipLimits/day-2026-09-15").editorSeconds).toBe(86400);
+  });
+  it.each([["broadcast_mxf", 10], ["broadcast_mp4", 10], ["avid_mxf", 20], ["prores_mov", 40], ["original_copy", 10], ["web_mp4", 0]])(
+    "charges a 10-second %s export %s allowance seconds", (format, seconds) => {
+      expect(contract.editorAllowanceSeconds(format, 10)).toBe(seconds);
+    });
+  it("refuses a full-day ProRes export that fits by length but not by conversion cost", async () => {
+    const db = firestore();
+    db.records.get("mediaSourceAssets/asset").rendition.web.durationSeconds = 6 * 60 * 60 + 1;
+    const sourceRequest = contract.parseClipRequest({
+      sourceId: source.id, assetId: "asset", scope: "source", format: "prores_mov",
+    }, "request");
+    const refusal = clips.requestClip({ firestore: db, source, actor: { uid: "staff" }, request: sourceRequest, now });
+    await expect(refusal).rejects.toMatchObject({ status: 429, code: "clip_export_quota",
+      quota: { scope: "person", unit: "seconds", remaining: 86400 } });
+    await expect(clips.requestClip({ firestore: db, source, actor: { uid: "staff" }, request: sourceRequest, now }))
+      .rejects.toThrow("This export needs 86404 seconds of your daily editor export allowance.");
   });
   it("cancels only the exact unclaimed attempt and retains quota accounting", async () => {
     const db = firestore(); const first = await submit(db); const job = getJob(db, first.id);
