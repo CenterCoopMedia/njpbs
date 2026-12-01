@@ -1200,15 +1200,11 @@ async function settleGithubFailure(row, error, deps = {}) {
 }
 
 // Only the private report issue body reads this name; it is never stored or logged.
+// A failed profile read falls back to the uid line so the handoff still proceeds.
 async function reporterDisplayName(firestore, uid) {
   if (!uid) return null;
-  let snapshot;
-  try {
-    snapshot = await firestore.collection("users").doc(uid).get();
-  } catch {
-    throw new GithubHandoffError("Reporter profile is unavailable", { kind: "retryable" });
-  }
-  const name = snapshot.exists ? snapshot.data().displayName : null;
+  const snapshot = await firestore.collection("users").doc(uid).get().catch(() => null);
+  const name = snapshot?.exists ? snapshot.data().displayName : null;
   return typeof name === "string" ? name : null;
 }
 
