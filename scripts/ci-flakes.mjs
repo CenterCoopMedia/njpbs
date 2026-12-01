@@ -18,9 +18,11 @@
 //   - runner: no step of the job failed, or GitHub's own "Set up job" or
 //     "Complete job" step did. The runner failed, not the job's commands.
 //   - dependency: the step checks out, sets up, caches, installs or downloads.
-//   - downstream: the job started after another job of the same attempt had
-//     failed. An aggregate gate such as `ci` fails because of that job.
 //   - test: any other step.
+// - alsoFailed: the other jobs that failed in the same attempt. An aggregate
+//   gate such as `ci` fails in its own step when another job failed; this names
+//   that job. GitHub does not say which jobs a job needs, so the script does
+//   not guess.
 // A job that failed and never passed later in the run has no record: nothing
 // shows that it was not the code.
 //
@@ -46,13 +48,12 @@ function failedStep(job) {
   return job.steps?.find((step) => FAILED.has(step.conclusion) || step.conclusion === "cancelled")?.name ?? null;
 }
 
-function kindOf(job, step, failedBefore) {
+function kindOf(step) {
   if (step === null || RUNNER_STEPS.has(step)) return "runner";
-  if (failedBefore) return "downstream";
   return DEPENDENCY_STEP.test(step) ? "dependency" : "test";
 }
 
-/** The records for one run, from its jobs in each attempt (index 0 is attempt 1). */
+/** The records for one run, from the jobs each attempt ran (index 0 is attempt 1). */
 export function runRecords(run, workflow, attempts) {
   const records = [];
   attempts.forEach((jobs, index) => {
@@ -62,10 +63,10 @@ export function runRecords(run, workflow, attempts) {
       const passed = attempts.findIndex((later, i) => i > index && later.some((other) => other.name === job.name && other.conclusion === "success"));
       if (passed < 0) continue;
       const step = failedStep(job);
-      const failedBefore = failed.some((other) => other !== job && other.completed_at && job.started_at && other.completed_at <= job.started_at);
       records.push({
         workflow, job: job.name, commit: run.head_sha, event: run.event, run: run.id,
-        failedAttempt: attempt, passedAttempt: passed + 1, failedJob: job.id, step, kind: kindOf(job, step, failedBefore),
+        failedAttempt: attempt, passedAttempt: passed + 1, failedJob: job.id, step, kind: kindOf(step),
+        alsoFailed: failed.filter((other) => other !== job).map((other) => other.name),
       });
     }
   });
@@ -78,11 +79,14 @@ export async function ciFlakes(get, { repo, workflow, since, until }) {
   const runs = await list(get, `repos/${repo}/actions/workflows/${workflow}/runs?created=${created}&exclude_pull_requests=true`, "workflow_runs");
   const records = [];
   for (const run of runs.filter((r) => r.run_attempt > 1)) {
-    const attempts = [];
+    const attempts = [], ran = new Set();
     for (let attempt = 1; attempt <= run.run_attempt; attempt++) {
       const jobs = await list(get, `repos/${repo}/actions/runs/${run.id}/attempts/${attempt}/jobs`, "jobs");
-      // A rerun of failed jobs lists the jobs it kept from earlier attempts too.
-      attempts.push(jobs.filter((job) => job.run_attempt === attempt));
+      // A rerun of failed jobs also lists the jobs it kept, under a new ID and
+      // attempt but with their first start and end times. Those did not run again.
+      const key = (job) => `${job.name}\n${job.started_at}\n${job.completed_at}`;
+      attempts.push(jobs.filter((job) => !ran.has(key(job))));
+      for (const job of jobs) ran.add(key(job));
     }
     records.push(...runRecords(run, workflow, attempts));
   }
@@ -125,7 +129,8 @@ async function main(argv) {
     console.log(`${job.job}: ${job.records} at ${job.commits} commits (${kinds})`);
   }
   for (const r of result.records) {
-    console.log(`${r.commit.slice(0, 8)} run ${r.run} attempt ${r.failedAttempt}->${r.passedAttempt} ${r.kind}: ${r.job} / ${r.step ?? "(no failed step)"} (job ${r.failedJob})`);
+    const also = r.alsoFailed.length ? `; also failed: ${r.alsoFailed.join(", ")}` : "";
+    console.log(`${r.commit.slice(0, 8)} run ${r.run} attempt ${r.failedAttempt}->${r.passedAttempt} ${r.kind}: ${r.job} / ${r.step ?? "(no failed step)"} (job ${r.failedJob})${also}`);
   }
   return 0;
 }
