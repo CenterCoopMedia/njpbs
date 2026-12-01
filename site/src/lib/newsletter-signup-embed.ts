@@ -3,9 +3,9 @@ type SignupWindow = Window & typeof globalThis & { njpbsShowSignupForm?: () => v
 // Wisepops can take several seconds to answer on slow connections.
 export const SIGNUP_LOAD_TIMEOUT_MS = 15_000;
 // The Wisepops loader runs once per page, so Try again reloads the page and
-// reopens the form there. The URL hash carries that request, so it works when
-// storage is blocked.
-const RETRY_HASH = "#signup-retry";
+// reopens the form there. History state carries that request across the
+// reload. A link cannot set it, and it needs no storage.
+const RETRY_STATE = "njpbsSignupRetry";
 
 export function initNewsletterSignupEmbed(document: Document): void {
   const windowRef: SignupWindow | null = document.defaultView;
@@ -50,17 +50,14 @@ export function initNewsletterSignupEmbed(document: Document): void {
   };
 
   button.addEventListener("click", () => showForm(true));
-  // History state survives the reload, so it keeps the visitor's own fragment.
   retry.addEventListener("click", () => {
-    const state = { ...windowRef.history.state, njpbsSignupHash: windowRef.location.hash };
-    windowRef.history.replaceState(state, "", RETRY_HASH);
+    windowRef.history.replaceState({ ...windowRef.history.state, [RETRY_STATE]: true }, "");
     windowRef.location.reload();
   });
 
-  if (windowRef.location.hash === RETRY_HASH) {
-    const { pathname, search } = windowRef.location;
-    const { njpbsSignupHash = "", ...state } = windowRef.history.state ?? {};
-    windowRef.history.replaceState(state, "", pathname + search + njpbsSignupHash);
+  const { [RETRY_STATE]: retried, ...state } = windowRef.history.state ?? {};
+  if (retried === true) {
+    windowRef.history.replaceState(state, "");
     showForm(true);
   } else if (document.querySelector("script[data-njpbs-wisepops]")) waitForForm(false);
 

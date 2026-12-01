@@ -82,6 +82,8 @@ describe("signup embed loading", () => {
     const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
     history.replaceState(null, "", "/newsletters/#weekly");
     const first = mount();
+    // A plain visit, or a link, never opens the form without the visitor.
+    expect(first.show).not.toHaveBeenCalled();
     expect(first.status.textContent).toBe("Loading the sign-up form…");
     expect(first.retry.hidden).toBe(true);
     vi.advanceTimersByTime(SIGNUP_LOAD_TIMEOUT_MS - 1);
@@ -92,11 +94,12 @@ describe("signup embed loading", () => {
 
     first.retry.click();
     expect(reload).toHaveBeenCalledOnce();
-    expect(location.hash).toBe("#signup-retry");
+    expect(location.hash).toBe("#weekly");
 
     const second = mount();
     expect(second.show).toHaveBeenCalledOnce();
     expect(second.status.textContent).toBe("Loading the sign-up form…");
     expect(location.hash).toBe("#weekly");
+    expect(history.state).toEqual({});
   });
 });
