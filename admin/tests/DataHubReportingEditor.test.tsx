@@ -18,7 +18,7 @@ function fixture({ failure = false, stale = false, disabled = false, empty = fal
   };
   let latest: DataHubReporting;
   function Editor() {
-    const [value, setValue] = useState({ ...emptyDataHubReporting(), figures: { minimumwage: { ...emptyReportingMapping(), posts: { tags: ["wages"], categories: [] }, hidden: initiallyHidden ? [{ source: "posts" as const, id: "a" }] : [], pins: missingPins ? ["missing1", "missing2", "missing3"].map(id => ({ source: "posts" as const, id })) : [] } } });
+    const [value, setValue] = useState({ ...emptyDataHubReporting(), figures: { industryjobs: { ...emptyReportingMapping(), posts: { tags: ["jobs"], categories: [] } }, minimumwage: { ...emptyReportingMapping(), posts: { tags: ["wages"], categories: [] }, hidden: initiallyHidden ? [{ source: "posts" as const, id: "a" }] : [], pins: missingPins ? ["missing1", "missing2", "missing3"].map(id => ({ source: "posts" as const, id })) : [] } } });
     latest = value;
     return <DataHubReportingEditor value={value} onChange={next => { latest = next; setValue(next as typeof value); }} transport={transport} disabled={disabled} />;
   }
@@ -123,9 +123,13 @@ describe("Data Hub reporting in the Page control", () => {
   it("keeps inherited Featured controls read-only until staff chooses its own mapping", async () => {
     const { value } = fixture(); await open();
     fireEvent.change(screen.getByLabelText("Figure"), { target: { value: "featured" } });
-    const inherit = screen.getByRole("checkbox", { name: /minimum-wage/ }); expect(inherit).toBeChecked();
+    const inherit = screen.getByRole("checkbox", { name: /Use reporting from Industry jobs/ }); expect(inherit).toBeChecked();
     expect(screen.getByRole("button", { name: "Find terms" })).toBeDisabled();
     fireEvent.click(inherit); expect(value().featured.inheritFigure).toBe(false);
+    const featured = value().featured;
+    expect(featured.inheritFigure).toBe(false);
+    if (!featured.inheritFigure) expect(featured.mapping.posts.tags).toEqual(["jobs"]);
+    expect(value().figures.minimumwage!.posts.tags).toEqual(["wages"]);
   });
   it("distinguishes empty, failed and stale source reads", async () => {
     fixture({ empty: true }); await open(); await screen.findByText(/No matching stories/); cleanup();

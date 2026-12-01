@@ -1,3 +1,4 @@
+import { DATA_HUB_FEATURED_FIGURE } from "../../../packages/content-core/src/data-hub-reporting";
 import html from "../../../site/src/data/njpbs-data-hub-v16.html?raw";
 import { DATA_HUB_SECTIONS, type DataHubSectionId } from "../../../packages/content-core/src/data-hub-composition";
 
@@ -28,7 +29,7 @@ const sectionSelectors = {
 const text = (selector: string) => document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? "";
 
 export function dataHubSectionSource(id: DataHubSectionId): DataHubSectionSource {
-  const metric = seed.metrics.find(metric => metric.id === (id === "featured" ? "minimumwage" : id));
+  const metric = seed.metrics.find(metric => metric.id === (id === "featured" ? DATA_HUB_FEATURED_FIGURE : id));
   const selectors = sectionSelectors[id as keyof typeof sectionSelectors];
   return {
     heading: selectors ? text(selectors[0]) || DATA_HUB_SECTIONS[id] : metric?.title ?? DATA_HUB_SECTIONS[id],

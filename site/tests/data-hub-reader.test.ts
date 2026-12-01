@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { Window, type HTMLAnchorElement, type HTMLButtonElement, type HTMLDialogElement, type HTMLInputElement } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
+import { DATA_HUB_FEATURED_FIGURE } from "../../packages/content-core/src/data-hub-reporting";
 import { dataHubEmbedPages } from "../src/lib/data-hub-embed-pages";
 
 const html = readFileSync(new URL("../src/data/njpbs-data-hub-v16.html", import.meta.url), "utf8");
@@ -581,15 +582,25 @@ describe("Data Hub reader and downloads", () => {
     expect(json.metric.acs2025Uninsured.marginLevel).toBe(90);
   });
 
-  it("restores the saved featured finding, latest findings and matching reporting", () => {
-    // Brent's October 22 handoff for #3900: October 17 saved story selection.
+  it("features the October jobs finding and keeps saved reporting on its own figures", () => {
+    // Preserve the saved story selection while promoting the current Jobs figure.
     const { doc } = mount();
-    expect(doc.querySelector("#featured-title")!.textContent).toBe("A higher minimum wage is coming in January");
-    expect(doc.querySelectorAll("#featured-plot svg")).toHaveLength(2);
-    expect(doc.querySelector("#featured-plot .history-plot")!.getAttribute("aria-label")).toContain("Minimum hourly wage");
+    expect(doc.querySelector("#featured-title")!.textContent).toBe("October payrolls declined by 900 jobs");
+    expect(doc.querySelector("#featured-finding")!.getAttribute("data-featured-metric")).toBe(DATA_HUB_FEATURED_FIGURE);
+    expect(doc.querySelectorAll("#featured-plot .nj-industry-table tbody tr")).toHaveLength(10);
+    expect(doc.querySelector("#featured-plot [role=region]")!.getAttribute("aria-label")).toContain("Jobs gained and lost by industry");
+    expect(doc.querySelector("#featured-plot .nj-industry-table tfoot")!.textContent).toContain("−900");
+    const feature = doc.querySelector("#featured-finding")!;
+    expect(feature.querySelector("[data-go-figure]")!.getAttribute("href")).toBe("#metric-industryjobs");
+    expect(feature.querySelector(".editorial-source a")!.getAttribute("href")).toBe(seed.metrics.find((m: {id: string}) => m.id === "industryjobs").sourceUrl);
+    (feature.querySelector("[data-focus-metric]") as HTMLButtonElement).click();
+    expect(doc.querySelector(".v7-focus-number")!.textContent).toBe("−900 jobs");
+    expect(doc.querySelectorAll("#v7-focus-dialog .nj-industry-table tbody tr")).toHaveLength(10);
+    (doc.querySelector("#v7-focus-dialog") as HTMLDialogElement).close();
     expect([...doc.querySelectorAll(".latest-findings [data-go-figure]")].map(link => link.getAttribute("href")))
-      .toEqual(["#metric-industryjobs", "#metric-inflationmetro", "#metric-electricity"]);
-    expect(doc.querySelector("#featured-reporting a")!.getAttribute("href")).toBe(
+      .toEqual(["#metric-electricity", "#metric-inflationmetro", "#metric-minimumwage"]);
+    expect(doc.querySelector("#featured-reporting a")).toBeNull();
+    expect(doc.querySelector("#metric-minimumwage .related-reporting a")!.getAttribute("href")).toBe(
       "https://www.njspotlightnews.org/2026/09/inflation-is-once-again-lifting-earnings-of-njs-lowest-paid/",
     );
     expect(doc.querySelector("#metric-voterregistration .related-reporting a")!.getAttribute("href")).toBe(
@@ -623,7 +634,7 @@ describe("Data Hub reader and downloads", () => {
     const announcement="Announced for Jan. 1, 2027: $16.48/hr";
     const text=`${announcement} · not yet effective`;
     const caption="Each zero-based bar is an effective historical January 1 rate";
-    for(const surface of ["#featured-plot","#metric-minimumwage"]){
+    for(const surface of ["#metric-minimumwage"]){
       const chart=doc.querySelector(surface)!;
       expect(chart.textContent).toContain(caption);
       for(const svg of chart.querySelectorAll(".v7-viz")){
@@ -664,7 +675,7 @@ describe("Data Hub reader and downloads", () => {
       "https://www.njspotlightnews.org/2026/09/inflation-is-once-again-lifting-earnings-of-njs-lowest-paid/",
       "https://unapproved.example/story/",
     ));
-    expect(doc.querySelector("#featured-reporting a")).toBeNull();
+    expect(doc.querySelector("#metric-minimumwage .related-reporting a")).toBeNull();
     for (const link of doc.querySelectorAll(".related-reporting a")) {
       expect(["https://www.njspotlightnews.org", "https://njpbs.org"]).toContain(new URL((link as HTMLAnchorElement).href).origin);
     }
@@ -729,7 +740,7 @@ describe("Data Hub reader and downloads", () => {
     expect(j.industryBreakdown.find((p:{sector:string})=>p.sector==="Private education and health services").change).toBe(5900);
     expect(doc.querySelector("#metric-industryjobs")!.textContent).toContain("−900 jobs");
     expect(doc.querySelector("#metric-industryjobs .nj-industry-table caption")!.textContent).toBe("October jobs gained or lost by major industry (New Jersey)");
-    expect(doc.querySelector(".latest-findings [data-latest-metric='industryjobs']")!.textContent).toContain("October payrolls declined by 900 jobs");
+    expect(doc.querySelector("#featured-title")!.textContent).toContain("October payrolls declined by 900 jobs");
     const [header,...rows]=await csv("industryjobs");
     expect(rows.filter((row:string[])=>row[0]==="industry_monthly_change")).toHaveLength(10);
     expect(rows.filter((row:string[])=>row[0]==="industry_monthly_change").every((row:string[])=>row.includes("October 2026 seasonally adjusted"))).toBe(true);
