@@ -83,18 +83,20 @@ describe("video upload results", () => {
     expect(screen.queryByText("failed.mp4")).not.toBeInTheDocument();
   });
 
-  it("keeps a follow-up result from another writable source, past the recent-upload limit, and reopens the list for it", () => {
+  it("keeps follow-up and processing results from any writable source past the recent-upload limit, and reopens the list for a new follow-up", () => {
     const plain = Array.from({ length: 101 }, (_, index) => [`clip-${index}.mp4`,
       { id: `asset-ready-${index}`, sourceId: "video-library", name: `Clip ${index}`, viewingCopy: { state: "ready" } } as Asset] as [string, Asset]);
     const archive = { id: "asset-archive", sourceId: "archive-working", name: "Archive cut", viewingCopy: { state: "not_prepared" } } as Asset;
+    const processing = { id: "asset-processing", sourceId: "video-library", name: "Long cut", viewingCopy: { state: "processing" } } as Asset;
     render(<MemoryRouter><VideoUploadResults userId="staff" getIdToken={async () => "token"}>
-      <Recorder label="Record first" uploads={[["archive.mp4", archive], ...plain]} />
+      <Recorder label="Record first" uploads={[["archive.mp4", archive], ["processing.mp4", processing], ...plain]} />
       <Recorder label="Record failed" uploads={[["failed.mp4", failed]]} />
     </VideoUploadResults></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Record first" }));
     const rows = results().getAllByRole("listitem");
-    expect(rows).toHaveLength(101);
+    expect(rows).toHaveLength(102);
     expect(within(rows[0]).getByText("archive.mp4")).toBeInTheDocument();
+    expect(results().getByText("processing.mp4")).toBeInTheDocument();
     expect(results().queryByText("clip-0.mp4")).not.toBeInTheDocument();
 
     // Staff close the list; a new result that needs follow-up opens it again.

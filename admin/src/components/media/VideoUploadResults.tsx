@@ -7,7 +7,7 @@ import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
 import { sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
 import { UploadTrayRows } from "./UploadTray";
 
-// The status endpoint accepts up to 100 asset IDs per read. Only plain receipts count toward it.
+// Only ready receipts are trimmed to this count. The status endpoint reads up to 100 asset IDs at once.
 const MAX_RECENT_UPLOADS = 100;
 const VIEWING_COPY_MESSAGES = {
   processing: "Viewing copy processing.",
@@ -58,9 +58,10 @@ export function VideoUploadResults({ userId, getIdToken, children }: {
   const recordUpload = useCallback((fileName: string, asset: VideoUploadResult) => {
     setReceipts(previous => {
       const next = [{ fileName, asset }, ...previous.filter(receipt => receipt.asset.id !== asset.id)];
-      // Only plain receipts are trimmed; results that need follow-up wait for staff.
-      const plain = next.filter(receipt => !needsFollowUp(receipt.asset)).slice(0, MAX_RECENT_UPLOADS);
-      return next.filter(receipt => needsFollowUp(receipt.asset) || plain.includes(receipt));
+      // Only ready receipts are trimmed. Processing receipts wait for their outcome, and
+      // results that need follow-up wait for staff.
+      const ready = next.filter(receipt => receipt.asset.viewingCopy?.state === "ready").slice(0, MAX_RECENT_UPLOADS);
+      return next.filter(receipt => receipt.asset.viewingCopy?.state !== "ready" || ready.includes(receipt));
     });
   }, []);
   const remove = (assetId: string) => setReceipts(previous => previous.filter(receipt => receipt.asset.id !== assetId));
@@ -92,7 +93,7 @@ export function VideoUploadResults({ userId, getIdToken, children }: {
 
   return <RecordUpload.Provider value={recordUpload}>
     {[...pendingBySource].map(([sourceId, ids]) => <ReceiptStatusPoll key={sourceId} scope={`upload-results:${userId}`}
-      sourceId={sourceId} ids={ids} getIdToken={getIdToken} onResult={applyStatuses} />)}
+      sourceId={sourceId} ids={ids.slice(0, MAX_RECENT_UPLOADS)} getIdToken={getIdToken} onResult={applyStatuses} />)}
     {receipts.length > 0 ? <details className="panel video-upload-results" open={open}
       onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>Recent video uploads</summary>
