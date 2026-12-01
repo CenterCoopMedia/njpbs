@@ -118,6 +118,10 @@ export function AuthorPhotoField({
   const [choiceError, setChoiceError] = useState<string | null>(null);
   const [rightsNotice, setRightsNotice] = useState<string | null>(null);
 
+  // An upload can finish after an archive or restore disabled the field.
+  const disabledRef = useRef(disabled);
+  disabledRef.current = disabled;
+
   const id = (name: string) => `${idPrefix}-photo-${name}`;
   const who = subject === "self" ? "your" : `${subjectName ?? "this person"}'s`;
 
@@ -203,6 +207,13 @@ export function AuthorPhotoField({
         ? await onUpload(file, { rightsBasis: basis, credit })
         : selectedAsset;
       if (!asset) return;
+      if (disabledRef.current) {
+        resetChooser();
+        setChoiceError(
+          "The profile changed while the photo was uploading, so the photo was not added. It is in the media library. Choose it again when the profile can be edited.",
+        );
+        return;
+      }
       const storedBasis = authorPhotoRightsBasisForLicense(asset.license);
       if (file && storedBasis === null) {
         // The upload matched a library file without a profile-photo license.
