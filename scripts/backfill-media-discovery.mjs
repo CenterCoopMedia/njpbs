@@ -552,11 +552,13 @@ function parseArgs(args) {
   let apply = false;
   let project = null;
   let sourceSha = null;
+  let owner;
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--apply") apply = true;
     else if (argument === "--project") project = args[++index];
     else if (argument === "--source-sha") sourceSha = args[++index];
+    else if (argument === "--owner") owner = args[++index];
     else throw new Error(`Unknown argument: ${argument}`);
   }
   if (project !== PROJECT_ID) {
@@ -565,7 +567,9 @@ function parseArgs(args) {
   if (apply && !validSourceSha(sourceSha)) {
     throw new Error("--apply requires --source-sha with a full commit SHA");
   }
-  return { apply, project, sourceSha };
+  // A caller that runs this again after a dropped connection passes one owner, so the retry resumes its own lease.
+  if (owner !== undefined && !/^[A-Za-z0-9-]{8,80}$/.test(owner)) throw new Error("--owner must be 8 to 80 letters, digits or hyphens");
+  return { apply, project, sourceSha, owner };
 }
 
 async function main() {
@@ -581,6 +585,7 @@ async function main() {
       firestore: getFirestore(app),
       apply: options.apply,
       sourceSha: options.sourceSha,
+      ...(options.owner ? { owner: options.owner } : {}),
       probeIndexes: options.apply
         ? async ({ firestore }) => {
           const shapes = await probeDiscoveryIndexes(firestore);

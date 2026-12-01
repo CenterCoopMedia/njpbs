@@ -245,6 +245,21 @@ describe("media discovery backfill", () => {
       .not.toHaveProperty("mediaDiscovery");
   });
 
+  // The deploy repeats the repair after a dropped connection with the same owner, inside the held lease.
+  it("lets the same owner finish after a failed write while the lease refuses another owner", async () => {
+    const asset = record("asset-0000");
+    await db.collection("media_assets").doc(asset.id).set(asset);
+    const boundary = firestoreWithWriteFailure(db, {
+      error: firestoreError(14, "14 UNAVAILABLE: Injected connection drop"),
+      shouldFail: () => true,
+    });
+    const run = (firestore, owner) => backfillMediaDiscovery({ firestore, apply: true, sourceSha: SOURCE_SHA, owner,
+      probeIndexes: async () => ({ ok: true, shapes: 32 }) });
+    await expect(run(boundary.firestore, OWNER)).rejects.toThrow("Injected connection drop");
+    await expect(run(db, "another-owner")).rejects.toThrow();
+    await expect(run(db, OWNER)).resolves.toMatchObject({ state: "ready" });
+  });
+
   it("resumes a 100-ID write boundary without changing canonical fields", async () => {
     const records = Array.from({ length: 101 }, (_, index) => {
       const id = `asset-${String(index).padStart(4, "0")}`;

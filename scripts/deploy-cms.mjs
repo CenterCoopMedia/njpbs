@@ -2,6 +2,7 @@
 // Deploys the CMS of the checked-out commit: node scripts/deploy-cms.mjs <development|production> [step ...]
 // Every step runs, also after a failed one. The run ends with the list of failed steps.
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, chownSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -100,6 +101,7 @@ const r2 = async () => ({
   CMS_MEDIA_PUBLIC_ORIGIN: target.mediaOrigin,
 });
 
+const mediaDiscoveryOwner = `deploy-cms-${randomUUID()}`;
 const steps = {
   async install() {
     await run("npm", ["ci", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund"]);
@@ -163,9 +165,20 @@ const steps = {
   },
   // Media discovery reads stay 503 until its checkpoint is ready. The Firebase step deployed the indexes and every
   // writer; a ready checkpoint is one read, and an absent or interrupted one is built and its indexes probed.
+  // A repeat after a dropped connection keeps this run's lease owner. A just-deployed index answers "currently building"
+  // until Firestore finishes it, so the repair runs again each minute until the index is ready.
   async "media-discovery"() {
     if (!account) throw new Error("The media discovery repair reads FIREBASE_SERVICE_ACCOUNT");
-    await node(["scripts/backfill-media-discovery.mjs", "--apply", "--project", project, "--source-sha", functionsSha], { input: account });
+    const args = ["scripts/backfill-media-discovery.mjs", "--apply", "--project", project, "--source-sha", functionsSha, "--owner", mediaDiscoveryOwner];
+    for (;;) {
+      try { return await node(args, { input: account }); }
+      catch (error) {
+        if (!/index is currently building/i.test(log)) throw error;
+        console.log("A media discovery index is still building; repeat in 60 s");
+        log = "";
+        await new Promise(done => setTimeout(done, 60_000));
+      }
+    }
   },
   async "cms-api"() {
     await requireOneEdgeSecret();
