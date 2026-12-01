@@ -62,12 +62,13 @@ describe("block preview", () => {
   it("shows every item to assistive technology in a read-only document", () => {
     const entries = ["One", "Two", "Three", "Four", "Five"].map(title => ({ title, outlet: "NJ PBS" }));
     const block: AdminBlock = { id: "coverage", type: "coverage_list", order: 0, visible: true, data: { entries } };
-    const cut = render(<BlockPreview block={block} />);
-    expect(cut.container.querySelectorAll("li")).toHaveLength(3);
-    expect(cut.getByText("Edit to view all items")).toBeInTheDocument();
-    cut.unmount();
+    const view = render(<BlockPreview block={block} />);
+    expect(view.container.querySelectorAll("li")).toHaveLength(3);
+    expect(view.getByText("Edit to view all items")).toBeInTheDocument();
+    expect(view.container.querySelector(".block-preview-content")).toHaveAttribute("inert");
 
-    const view = render(<BlockPreview block={block} complete />);
+    // The document can turn read-only while the preview stays mounted.
+    view.rerender(<BlockPreview block={block} complete />);
     expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(entries.map(entry => `${entry.title} · NJ PBS`));
     expect(view.container.querySelector("[inert], [aria-hidden]")).toBeNull();
     expect(screen.queryByText("Edit to view all items")).toBeNull();

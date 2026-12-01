@@ -210,10 +210,10 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
     case "divider": content = <hr />; break;
     default: content = <p>{outlineSummary(block)}</p>;
   }
-  if (complete) return <div className="block-preview block-preview-complete"><div className="block-preview-content">{content}</div></div>;
-  return <div className="block-preview">
-    <div className="block-preview-content" aria-hidden="true" ref={element => element?.setAttribute("inert", "")}>{content}</div>
-    <span className="sr-only">{outlineSummary(block)}</span>
-    {block.section !== "home-donor" && ["image_gallery", "card_grid", "promotion_playlist", "data_table", "cta_row", "coverage_list"].includes(block.type) ? <p className="block-preview-note">Edit to view all items</p> : null}
+  // One element serves both modes, so `inert` is set or cleared on every render.
+  return <div className={complete ? "block-preview block-preview-complete" : "block-preview"}>
+    <div className="block-preview-content" aria-hidden={complete ? undefined : "true"} ref={element => element?.toggleAttribute("inert", !complete)}>{content}</div>
+    {complete ? null : <span className="sr-only">{outlineSummary(block)}</span>}
+    {!complete && block.section !== "home-donor" && ["image_gallery", "card_grid", "promotion_playlist", "data_table", "cta_row", "coverage_list"].includes(block.type) ? <p className="block-preview-note">Edit to view all items</p> : null}
   </div>;
 }
