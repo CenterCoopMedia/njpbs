@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "fixed",
+  "title": "Screen readers can read approved and scheduled content",
+  "body": "Approved and scheduled Posts and Pages open read-only. Screen readers now read their title, fields and blocks, and galleries, card grids, tables, button rows and coverage lists show every item.",
+  "prs": []
+}

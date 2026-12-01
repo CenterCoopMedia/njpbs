@@ -91,6 +91,7 @@ import {
   removedBlockNotice,
   removedItemNotice,
 } from "../lib/destructive-actions";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 import { InsertBlockControl } from "./InsertBlockControl";
 
 const ElectionResultsSourceControls = lazyPage(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsSourceControls })));
@@ -1436,13 +1437,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
           {[...new Map([...(electionSourceHost.publicBlocks ?? []), ...editor.blocks.filter(block => block.type === "election_results")].map(block => [block.id, block])).values()].map(block => <ElectionResultsSourceControls key={block.id} block={block} draftState={!editor.blocks.some(item => item.id === block.id) ? "removed" : !visibleBlockIds.has(block.id) ? "hidden" : undefined} readOnly={readOnly || !editor.blocks.some(item => item.id === block.id)} onChange={(data, discrete) => changeBlockData(block.id, data, discrete)}
             loadMedia={loadMedia} mediaPickerUnavailable={mediaPickerUnavailable} uploadMedia={uploadMedia} mediaCategories={mediaCategories} defaultUploadCategory={defaultUploadCategory} canUploadCategory={canUploadCategory} onMediaPickerDirtyChange={onMediaPickerDirtyChange} />)}
         </Suspense></div></EditorOverlayOwner.Provider> : null}
-        <fieldset
-          className="editor-readonly-boundary"
-          disabled={readOnly}
-          ref={(element) => {
-            element?.toggleAttribute("inert", readOnly);
-          }}
-        >
+        <EditorReadOnlyBoundary readOnly={readOnly}>
           {view?.kind ? <RetainedEditorHost target={view.editingTarget}><ControlSizingProvider size="compact">{sharedCommands}</ControlSizingProvider></RetainedEditorHost> : commandsInline ? commandBar : (
             <WorkspaceActions>{commandBar}</WorkspaceActions>
           )}
@@ -1524,7 +1519,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
             </div>
             </>
           )}
-        </fieldset>
+        </EditorReadOnlyBoundary>
       </div>
       </RemovalNoticeProvider>
       </CustomHtmlEditing.Provider>

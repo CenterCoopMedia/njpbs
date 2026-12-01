@@ -1,5 +1,6 @@
 import { useCoverageLabels } from "../context/CoverageLabelsContext";
 import { RecordFormFields } from "./RecordFormFields";
+import { EditorReadOnly } from "./EditorReadOnlyBoundary";
 import { postCoverageLabelId, resolveCoverageLabel } from "../../../packages/content-core/src/coverage-labels";
 import type { ElectionSourceHost } from "../context/ElectionResultsSourceHost";
 import { liveBlogPublicationIssue, type LiveBlogPublicationIssue } from "../lib/live-blog";
@@ -1798,7 +1799,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   ) : null;
 
   return (
-    <form
+    <EditorReadOnly.Provider value={interactionLocked}><form
       ref={formRef}
       id={formId}
       className="record-form"
@@ -1909,7 +1910,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
         writingTarget={writingTarget}
       />
       {!workspaceActionsAvailable ? saveActions : null}
-    </form>
+    </form></EditorReadOnly.Provider>
   );
 });
 

@@ -58,6 +58,12 @@
   overflow: hidden;
 }
 
+/* A read-only document shows each card in full; nothing opens to reveal the rest. */
+.block-preview-complete .block-preview-collection > div {
+  max-height: none;
+  overflow: visible;
+}
+
 .block-preview-actions {
   display: flex;
   flex-wrap: wrap;

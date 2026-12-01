@@ -51,14 +51,18 @@ function Thumbnail({ assetId, caption, loadMedia, showPageSeedAssets }: {
   </figure>;
 }
 
-function TablePreview({ data }: { data: Record<string, unknown> }) {
+function firstItems<T>(list: T[], count: number, complete: boolean) {
+  return complete ? list : list.slice(0, count);
+}
+
+function TablePreview({ data, complete }: { data: Record<string, unknown>; complete: boolean }) {
   let table;
   try { table = parseDataTable(text(data.csv)); }
   catch { return <><strong>{text(data.title) || "Data table"}</strong><p>Add table data</p></>; }
   return <><strong>{text(data.title) || "Data table"}</strong>
     <p>{table.rows.length} rows · {table.headers.length} columns</p>
-    <table><thead><tr>{table.headers.slice(0, 4).map((header, index) => <th key={index}>{header}</th>)}</tr></thead>
-      <tbody>{table.rows.slice(0, 2).map((row, index) => <tr key={index}>{row.slice(0, 4).map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody></table>
+    <table><thead><tr>{firstItems(table.headers, 4, complete).map((header, index) => <th key={index}>{header}</th>)}</tr></thead>
+      <tbody>{firstItems(table.rows, 2, complete).map((row, index) => <tr key={index}>{firstItems(row, 4, complete).map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody></table>
     {text(data.source) ? <p>{text(data.source)}</p> : null}
   </>;
 }
@@ -75,8 +79,10 @@ function SupportAppealPreview({ block, loadMedia, generatedHeadingLevel }: { blo
     : <p>Complete the appeal fields to see its preview.</p>;
 }
 
-export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPageSeedAssets = false, generatedHeadingLevel = 2, editorFrame, onInspect, onMediaPickerDirtyChange }: {
+export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPageSeedAssets = false, generatedHeadingLevel = 2, editorFrame, onInspect, onMediaPickerDirtyChange, complete = false }: {
   resolvedDataFigureLabel?: string;
+  /** Read-only documents show every item and expose the preview to assistive technology. */
+  complete?: boolean;
   block: AdminBlock; loadMedia?: MediaPickerLoader; showPageSeedAssets?: boolean; generatedHeadingLevel?: number; editorFrame?: "page" | "post"; onInspect?: () => void; onMediaPickerDirtyChange?: (dirty: boolean) => void;
 }) {
   const data = block.data;
@@ -118,7 +124,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
       content = entries.length
         ? <>
             <p>{entries.length} {entries.length === 1 ? "article" : "articles"}</p>
-            <ul>{entries.slice(0, 3).map((entry, index) => (
+            <ul>{firstItems(entries, 3, complete).map((entry, index) => (
               <li key={index}>
                 {text(entry.title) || "Untitled article"}
                 {text(entry.outlet) ? ` · ${text(entry.outlet)}` : ""}
@@ -131,7 +137,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
     case "image": content = image(data.assetId, text(data.caption) || text(data.alt)); break;
     case "image_gallery": {
       const images = items(data.images);
-      content = <><p>{images.length} images</p><div className="block-preview-collection">{images.slice(0, 3).map((item, index) => <div key={index}>{image(item.assetId, text(item.caption) || text(item.alt))}</div>)}</div></>;
+      content = <><p>{images.length} images</p><div className="block-preview-collection">{firstItems(images, 3, complete).map((item, index) => <div key={index}>{image(item.assetId, text(item.caption) || text(item.alt))}</div>)}</div></>;
       break;
     }
     case "card_grid":
@@ -145,18 +151,18 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
         break;
       }
       content = <>{text(data.title) ? <strong>{text(data.title)}</strong> : null}<p>{cards.length} cards</p>
-        <div className="block-preview-collection">{cards.slice(0, 3).map((card, index) => <div key={index}>
+        <div className="block-preview-collection">{firstItems(cards, 3, complete).map((card, index) => <div key={index}>
           {text(card.imageAssetId) ? image(card.imageAssetId) : null}
           <Heading level={generatedHeadingLevel}>{text(card.title) || "Untitled card"}</Heading>
           {card.body ? <RichPreview value={card.body} parentLevel={generatedHeadingLevel} /> : <p>{text(card.summary)}</p>}
         </div>)}</div></>;
       break;
     }
-    case "cta_row": content = <div className="block-preview-actions">{items(data.ctas).length ? items(data.ctas).slice(0, 4).map((cta, index) => <span key={index}>{text(cta.label) || "Add a button label"}</span>) : <p>Add a button</p>}</div>; break;
+    case "cta_row": content = <div className="block-preview-actions">{items(data.ctas).length ? firstItems(items(data.ctas), 4, complete).map((cta, index) => <span key={index}>{text(cta.label) || "Add a button label"}</span>) : <p>Add a button</p>}</div>; break;
     case "embed": content = <><strong>Embedded content</strong><p>{text(data.url) || "Add an embed URL"}</p><p>{text(data.caption)}</p></>; break;
     case "html": content = <><strong>Custom HTML</strong><p>{text(data.title) || "Untitled frame"}</p><p>{text(data.html) ? "Scripts run on the published page, not in this editor." : "Add HTML"}</p></>; break;
     case "embed_anchor": content = <><strong>NJ PBS newsletter signup</strong><p>Visitors can choose Show sign-up form or allow newsletter tools for automatic loading.</p></>; break;
-    case "data_table": content = <TablePreview data={data} />; break;
+    case "data_table": content = <TablePreview data={data} complete={complete} />; break;
     case "data_hub_section": content = <Suspense fallback={<strong>{DATA_HUB_SECTIONS[data.sectionId as DataHubSectionId]}</strong>}><DataHubSectionPreview data={data as unknown as DataHubSectionData} level={generatedHeadingLevel} /></Suspense>; break;
     case "data_figure": {
       const version = data.version && typeof data.version === "object" && !Array.isArray(data.version)
@@ -187,6 +193,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
     case "divider": content = <hr />; break;
     default: content = <p>{outlineSummary(block)}</p>;
   }
+  if (complete) return <div className="block-preview block-preview-complete"><div className="block-preview-content">{content}</div></div>;
   return <div className="block-preview">
     <div className="block-preview-content" aria-hidden="true" ref={element => element?.setAttribute("inert", "")}>{content}</div>
     <span className="sr-only">{outlineSummary(block)}</span>

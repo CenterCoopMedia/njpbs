@@ -59,6 +59,28 @@ describe("block preview", () => {
     expect(view.container.querySelector(".block-preview-content")).toHaveAttribute("inert");
   });
 
+  it("shows every item to assistive technology in a read-only document", () => {
+    const entries = ["One", "Two", "Three", "Four", "Five"].map(title => ({ title, outlet: "NJ PBS" }));
+    const block: AdminBlock = { id: "coverage", type: "coverage_list", order: 0, visible: true, data: { entries } };
+    const cut = render(<BlockPreview block={block} />);
+    expect(cut.container.querySelectorAll("li")).toHaveLength(3);
+    expect(cut.getByText("Edit to view all items")).toBeInTheDocument();
+    cut.unmount();
+
+    const view = render(<BlockPreview block={block} complete />);
+    expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(entries.map(entry => `${entry.title} · NJ PBS`));
+    expect(view.container.querySelector("[inert], [aria-hidden]")).toBeNull();
+    expect(screen.queryByText("Edit to view all items")).toBeNull();
+  });
+
+  it("shows every row and column of a data table in a read-only document", () => {
+    const csv = ["A,B,C,D,E", "1,2,3,4,5", "6,7,8,9,10", "11,12,13,14,15"].join("\n");
+    const block: AdminBlock = { id: "table", type: "data_table", order: 0, visible: true, data: { title: "Counts", csv } };
+    render(<BlockPreview block={block} complete />);
+    expect(screen.getAllByRole("columnheader")).toHaveLength(5);
+    expect(screen.getAllByRole("row")).toHaveLength(4);
+  });
+
   it("uses the authoritative asset URL and clears it when loader authority changes", async () => {
     const request = deferred();
     const loader = vi.fn<MediaPickerLoader>(() => request.promise);
