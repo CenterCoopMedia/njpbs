@@ -34,7 +34,6 @@ const {
   adminLogEntry,
   versionHistoryEntry,
 } = require("./lib/audit");
-const { editorialNotice } = require("./lib/editorial-notice");
 const { parseBlocks } = require("./lib/content-blocks");
 const {
   validateContentFieldValues,
@@ -947,7 +946,6 @@ function createScheduledPublishRunner(deps = {}) {
               after: {
                 status: "published",
                 version: after.version,
-                ...editorialNotice(candidate.collection, candidate.ref.id, "publish", after),
               },
               source: "scheduler",
             }),

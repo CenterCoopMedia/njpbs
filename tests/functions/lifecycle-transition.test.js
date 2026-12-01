@@ -17,7 +17,6 @@ import {
   signOut,
 } from "firebase/auth";
 import lifecycleTransition from "../../functions/lifecycle-transition.js";
-import editorialNotifications from "../../functions/editorial-notification.js";
 
 const {
   cmsTransitionContent,
@@ -527,7 +526,7 @@ describe("cmsTransitionContent", () => {
     });
   });
 
-  it("commits the approval before delivering its editorial notice", async () => {
+  it("records an approval in the version history and the admin audit", async () => {
     await db.collection("cmsPosts").doc("record-1").set(spanishEditionDraft());
 
     const approved = await transition(db, {
@@ -541,37 +540,9 @@ describe("cmsTransitionContent", () => {
     expect(await rows(db, "cmsVersionHistory")).toEqual([
       expect.objectContaining({ action: "approve" }),
     ]);
-    const auditRows = await rows(db, "admin_logs");
-    expect(auditRows).toEqual([
-      expect.objectContaining({
-        action: "cms.approve",
-        after: {
-          status: "approved", version: 4,
-          editorialNotice: {
-            collection: "cmsPosts", id: "record-1", action: "approve", ownerId: "author-1",
-            assignee: null, section: null,
-          },
-        },
-      }),
+    expect(await rows(db, "admin_logs")).toEqual([
+      expect.objectContaining({ action: "cms.approve", after: { status: "approved", version: 4 } }),
     ]);
-    await db.doc("users/author-1").set({ accessTier: "contributor" });
-    let committedAtDelivery;
-    const sendEmail = vi.fn(async () => {
-      committedAtDelivery = {
-        document: (await db.doc("cmsPosts/record-1").get()).data(),
-        audit: await rows(db, "admin_logs"),
-      };
-      throw new Error("Synthetic mail transport failure");
-    });
-    const [notice] = auditRows;
-    const authClient = { getUser: async () => ({ email: "author@example.org", emailVerified: true }) };
-    await expect(editorialNotifications.deliverEditorialNotification(notice.id, notice, {
-      firestore: db, authClient, sendEmail, adminOrigin: "https://boardwalk.example.org",
-    })).resolves.toEqual([{ state: "unknown" }]);
-    expect(sendEmail).toHaveBeenCalledOnce();
-    expect(committedAtDelivery).toMatchObject({ document: { status: "approved", version: 4 }, audit: auditRows });
-    expect((await db.doc("cmsPosts/record-1").get()).data()).toMatchObject({ status: "approved", version: 4 });
-    expect(await rows(db, "admin_logs")).toEqual(auditRows);
   });
 
   it("refuses approval of an ordinary Post draft and refuses a contributor before the scope check", async () => {
