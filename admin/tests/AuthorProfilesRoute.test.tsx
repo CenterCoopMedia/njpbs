@@ -796,9 +796,20 @@ describe("staff profiles admin route", () => {
       expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1),
     );
 
-    // The admin moves on before the bytes land.
+    // Creating a profile would close this editor, so it asks first.
+    fireEvent.change(screen.getByLabelText("New staff profile name"), {
+      target: { value: "Raven Santana" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Create staff profile" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(mocks.cmsCreateAuthorProfile).not.toHaveBeenCalled();
+
+    // The admin moves on before the bytes land, and accepts losing the photo.
     fireEvent.click(
       screen.getByRole("button", { name: "Open profile for Jordan Avery" }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Leave without the photo" }),
     );
     expect(
       await screen.findByRole("heading", {

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { Link, MemoryRouter, RouterProvider, createMemoryRouter } from "react-router";
 import { StrictMode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthorProfileRoute } from "../src/routes/AuthorProfileRoute";
@@ -530,6 +530,27 @@ describe("author profile route", () => {
     expect(
       screen.queryByText("Someone else changed this profile"),
     ).not.toBeInTheDocument();
+  });
+
+  it("asks before a route link leaves while a photo is still uploading", async () => {
+    mocks.cmsGetAuthorProfile.mockResolvedValue({ apiVersion: 1, success: true, profile: profile() });
+    mocks.uploadAuthorPhoto.mockImplementationOnce(() => new Promise(() => undefined));
+    const router = createMemoryRouter([
+      { path: "/profile", element: <><Link to="/elsewhere">Elsewhere</Link><AuthorProfileRoute /></> },
+      { path: "/elsewhere", element: <p>Elsewhere page</p> },
+    ], { initialEntries: ["/profile"] });
+    render(<RouterProvider router={router} />);
+    await screen.findByRole("heading", { name: "Your public profile" });
+    await chooseAndConfirmPhoto();
+    fireEvent.click(screen.getByRole("button", { name: "Upload and save photo" }));
+    await waitFor(() => expect(mocks.uploadAuthorPhoto).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(router.state.location.pathname).toBe("/profile");
+    fireEvent.click(screen.getByRole("link", { name: "Elsewhere" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave without the photo" }));
+    expect(await screen.findByText("Elsewhere page")).toBeInTheDocument();
   });
 
   it("holds a photo that finishes during a save conflict instead of saving over it", async () => {

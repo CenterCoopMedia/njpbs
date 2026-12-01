@@ -211,11 +211,8 @@ function AuthorProfilesSurface() {
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
   const linkedUser = linkableUsers.find((entry) => entry.uid === linkedUid);
 
-  async function createProfile(
-    event: FormEvent<HTMLFormElement>,): Promise<void> {
-    event.preventDefault();
-
-  const displayName = createName.trim();
+  async function createProfile(): Promise<void> {
+    const displayName = createName.trim();
     if (!displayName) {
       setCreateError("Enter the staff member's public name.");
       return;
@@ -496,7 +493,14 @@ function AuthorProfilesSurface() {
           </div>
         </div>
 
-        <form className="author-profile-create" onSubmit={createProfile}>
+        <form
+          className="author-profile-create"
+          onSubmit={(event) => {
+            event.preventDefault();
+            // Creating reloads the roster and opens the new profile, which closes this one.
+            heldPhoto.guard(() => void createProfile());
+          }}
+        >
           <div className="author-profile-field">
             <div className="editor-field-label-row"><label htmlFor="new-author-profile-name">
               New staff profile name
@@ -646,7 +650,7 @@ function AuthorProfilesSurface() {
             >
             <AuthorProfileFields
               key={selected.authorId}
-              disabled={saving || selected.lifecycle === "archived"}
+              disabled={saving || creating || selected.lifecycle === "archived"}
               errors={fieldErrors}
               idPrefix={`admin-profile-${selected.authorId}`}
               loadPhotoMedia={loadPhotoMedia}

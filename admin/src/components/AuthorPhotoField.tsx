@@ -72,7 +72,7 @@ export interface AuthorPhotoFieldProps {
    * must be settled before anything else is saved.
    */
   locked?: boolean;
-  /** Called with true while a finished photo waits for the save to end. */
+  /** Called with true while a photo uploads or a finished photo waits for the save to end. */
   onHeldChange?: (held: boolean) => void;
   idPrefix: string;
   error?: string;
@@ -167,11 +167,11 @@ export function AuthorPhotoField({
     });
   }, [applyPhoto, heldPhoto, locked, disabled]);
 
-  // Leaving while a photo is held drops it, so the editor asks first.
-  const held = heldPhoto !== null;
+  // Leaving while a photo uploads or is held drops it, so the editor asks first.
+  const pending = uploading || heldPhoto !== null;
   useEffect(() => {
-    latest.current.onHeldChange?.(held);
-    if (!held) return;
+    latest.current.onHeldChange?.(pending);
+    if (!pending) return;
     const preventUnload = (event: BeforeUnloadEvent) => {
       event.preventDefault();
       event.returnValue = "";
@@ -181,7 +181,7 @@ export function AuthorPhotoField({
       window.removeEventListener("beforeunload", preventUnload);
       latest.current.onHeldChange?.(false);
     };
-  }, [held]);
+  }, [pending]);
 
   const id = (name: string) => `${idPrefix}-photo-${name}`;
   const who = subject === "self" ? "your" : `${subjectName ?? "this person"}'s`;
