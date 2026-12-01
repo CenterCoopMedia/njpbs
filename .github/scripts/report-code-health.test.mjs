@@ -82,6 +82,9 @@ test("a finding that moves to another file unchanged is not new; a copy of it is
   const changed = { lint: [{ ...movedLint, source: "const unused: never = block;" }],
     types: { findings: [{ ...movedType, source: "g(x);" }] } };
   assert.deepEqual(compare(base, changed, changes), { lint: changed.lint, types: changed.types.findings });
+  // The same line elsewhere gains the error on a line this change did not add: not a move.
+  const unmoved = { lint: [], types: { findings: [{ ...movedType, file: "functions/other.js", line: 5 }] } };
+  assert.deepEqual(compare(base, unmoved, changes).types, unmoved.types.findings);
 });
 
 test("the report exits nonzero for a new lint or type error and saves the findings", (t) => {
@@ -116,9 +119,9 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     git("reset", "--hard", "HEAD^1");
   }
 
-  // Splitting a file moves its existing lint and type errors into the new file.
-  write("existing.cjs", "module.exports = 1;\n");
-  write("split.cjs", "// split\nmodule.exports = existingUndefinedName;\n");
+  // Splitting files moves their existing lint and type errors into new files; one source is deleted.
+  rmSync(join(candidate, "existing.cjs"));
+  write("split.cjs", "exports.a = 1;\nexports.b = 2;\nexports.c = 3;\nexports.d = 4;\nmodule.exports = existingUndefinedName;\n");
   write("functions/pair.js", pair("[f, x]"));
   write("functions/split.js", pair("[f(1, x), f(1, 1)]").replace("const f", "// split\nconst f"));
   commit();

@@ -89,7 +89,8 @@ async function capture(cwd, ESLint, ts) {
 }
 
 // Changed files between base and HEAD: head path -> { from: base path, hunks }.
-// A new file has from === null; its one hunk covers every line.
+// A new file has from === null; its one hunk covers every line. A deleted file
+// is kept under its base path, with one hunk that removes every line.
 function changedFiles(cwd, base) {
   const files = new Map();
   let file;
@@ -104,7 +105,7 @@ function changedFiles(cwd, base) {
       file.from = line.replace(/^(?:--- |rename from )/, "").replace(/\t$/, "");
     } else if (header && /^(?:\+\+\+ |rename to )/.test(line)) {
       file.to = line.replace(/^(?:\+\+\+ |rename to )/, "").replace(/\t$/, "");
-      if (file.to !== "/dev/null") files.set(file.to, file);
+      files.set(file.to === "/dev/null" ? file.from : file.to, file);
     } else if (line.startsWith("@@ ")) {
       header = false;
       const [, oldStart, oldCount = "1", newStart, newCount = "1"] =
@@ -143,13 +144,16 @@ function unmatched(baseline, current, key) {
   return { removed: [...pending.values()].flat(), added };
 }
 
-// A finding matches its baseline by position in its own file first. One that left its
-// baseline position and reappears unchanged (same rule, message and flagged source lines),
-// as when code moves to another file, is the same finding and is not new.
-function addedDiagnostics(baseline, current, key) {
+// A finding matches its baseline by position in its own file first. A baseline finding
+// on a line this change removed, and a finding on a line it added with the same rule,
+// message and source lines, are one finding that moved, as when a file is split.
+function addedDiagnostics(baseline, current, key, changed) {
   const { removed, added } = unmatched(baseline, current, key);
   const content = ({ rule, message, source }) => JSON.stringify([rule, message, source ?? null]);
-  return unmatched(removed, added, content).added;
+  const arrivals = new Set(added.filter((finding) => changed(finding, true)));
+  const departures = removed.filter((finding) => changed(finding, false));
+  const unmoved = new Set(unmatched(departures, [...arrivals], content).added);
+  return added.filter((finding) => !arrivals.has(finding) || unmoved.has(finding));
 }
 
 // Function length and file size are review aids, reported in the totals only:
@@ -159,6 +163,11 @@ export function compare(baseline, current, changes = new Map()) {
     severity === 2 && rule !== "max-lines-per-function");
   const byBase = new Map([...changes.values()].filter(({ from }) => from).map((file) => [file.from, file]));
   const basePath = (file, head) => (head ? changes.get(file)?.from : file) ?? file;
+  // Whether a finding sits on a line the change removed (base) or added (head).
+  const changed = ({ file, line }, head) => {
+    const hunks = (head ? changes.get(file) : byBase.get(file))?.hunks;
+    return Boolean(hunks && line !== null && (head ? headPosition : basePosition)(hunks, line).startsWith("hunk"));
+  };
   // A type message quotes the callee's signature, so type errors match by position:
   // the same base line and column, or the same flagged text in the same changed hunk.
   const typeKey = ({ file, line, column, rule, message, text }, head) => {
@@ -169,8 +178,8 @@ export function compare(baseline, current, changes = new Map()) {
   };
   return {
     lint: addedDiagnostics(errors(baseline.lint), errors(current.lint),
-      ({ file, rule, message }, head) => JSON.stringify([basePath(file, head), rule, message])),
-    types: addedDiagnostics(baseline.types.findings, current.types.findings, typeKey),
+      ({ file, rule, message }, head) => JSON.stringify([basePath(file, head), rule, message]), changed),
+    types: addedDiagnostics(baseline.types.findings, current.types.findings, typeKey, changed),
   };
 }
 
