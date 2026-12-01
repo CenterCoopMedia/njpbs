@@ -87,8 +87,6 @@ function AuthorProfilesSurface() {
   const [createError, setCreateError] = useState<string | null>(null);
   const [selected, setSelected] = useState<AdminAuthorProfile | null>(null);
   const heldPhoto = useHeldPhotoGuard();
-  const openAuthorId = useRef<string | null>(null);
-  openAuthorId.current = selected?.authorId ?? null;
   const [values, setValues] = useState<AuthorProfileFormValues>(
     emptyAuthorProfileForm(),
   );
@@ -203,9 +201,6 @@ function AuthorProfilesSurface() {
     setProfiles((current) =>
       current.map((entry) =>entry.authorId === profile.authorId ? profile : entry,),
     );
-    // A reply for a profile that is no longer open updates only the roster,
-    // so it cannot replace the open editor or its pending photo.
-    if (openAuthorId.current !== profile.authorId) return;
     const filled = authorProfileFormFromProfile(profile);
     setSelected(profile);
     setValues(filled);
@@ -321,7 +316,7 @@ function AuthorProfilesSurface() {
       setProfiles((current) =>
         current.filter((entry) => entry.authorId !== selected.authorId),
       );
-      if (openAuthorId.current === selected.authorId) closeProfile();
+      closeProfile();
     } catch (error) {
       if (isVersionConflict(error)) setConflict(true);
       else
