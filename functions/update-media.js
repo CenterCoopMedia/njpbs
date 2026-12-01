@@ -209,6 +209,152 @@ function editableMetadata(record) {
   return editable;
 }
 
+/**
+ * Validate and normalize a metadata patch for an active stored asset inside a transaction.
+ * All reads happen here; the returned write() commits the asset, public projection, release
+ * change and audit row. An unchanged patch returns changed: false and no write.
+ */
+async function prepareMediaMetadataUpdate({
+  transaction, firestore, assetId, assetRef, stored, metadata, user, adminLogEntryFn, now, source,
+}) {
+  if (metadata.originalName !== undefined && stored.source !== "upload") {
+    throw new UpdateMediaRejection(
+      409,
+      "Only uploaded media filenames can be changed.",
+    );
+  }
+  const nextOriginalName = metadata.originalName === undefined
+    ? stored.originalName
+    : normalizeEditableOriginalName(
+      metadata.originalName,
+      stored.mimeType,
+    );
+  const storedCategories = normalizeMediaCategoryAssignments(
+    stored.categories,
+    stored.category,
+  );
+  const nextCategories = normalizeMediaCategoryAssignments(
+    metadata.categories ?? storedCategories,
+    stored.category,
+  );
+  const storedCategoryIds = new Set(storedCategories);
+  const addedCategories = nextCategories.filter(
+    (category) => !storedCategoryIds.has(category),
+  );
+  if (addedCategories.length > 0) {
+    await requireManagedMediaCategories(
+      transaction,
+      firestore,
+      addedCategories,
+    );
+  }
+  const before = editableMetadata(stored);
+  let canonicalBefore;
+  try {
+    canonicalBefore = {
+      ...normalizeUploadMetadata(
+        {
+          ...before,
+          category: stored.category,
+          categories: storedCategories,
+        },
+        stored.originalName,
+      ),
+      originalName: stored.originalName,
+    };
+  } catch (error) {
+    if (!(error instanceof MediaValidationError)) throw error;
+    canonicalBefore = {
+      ...before,
+      category: stored.category,
+      categories: storedCategories,
+    };
+  }
+  const normalized = {
+    ...normalizeUploadMetadata(
+      {
+        ...canonicalBefore,
+        ...metadata,
+        category: stored.category,
+        categories: nextCategories,
+      },
+      nextOriginalName,
+    ),
+    originalName: nextOriginalName,
+  };
+  const comparableBefore = editableMetadata(canonicalBefore);
+  const after = editableMetadata(normalized);
+  const storedGenerated = stored.altTextGenerated === true;
+  const textChanged =
+    comparableBefore.altText !== after.altText ||
+    comparableBefore.description !== after.description;
+  const nextGenerated = metadata.altTextGenerated === true ||
+    (storedGenerated && !textChanged);
+  if (
+    isDeepStrictEqual(comparableBefore, after) &&
+    nextGenerated === storedGenerated
+  ) {
+    const summary = mediaAssetSummary(assetId, stored);
+    if (!summary) {
+      throw new UpdateMediaRejection(409, "This media asset record is invalid.");
+    }
+    return { asset: summary, changed: false };
+  }
+
+  const timestamp = now();
+  const updatedRecord = {
+    ...stored,
+    ...normalized,
+    altTextGenerated: nextGenerated,
+    id: assetId,
+    version: stored.version + 1,
+    updatedAt: timestamp,
+    updatedBy: user.uid,
+  };
+  const summary = mediaAssetSummary(assetId, updatedRecord);
+  if (!summary) {
+    throw new UpdateMediaRejection(409, "This media asset record is invalid.");
+  }
+  let updated;
+  try {
+    updated = withMediaDiscovery(assetId, updatedRecord);
+  } catch {
+    throw new UpdateMediaRejection(409, "This media asset record is invalid.");
+  }
+  const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
+    id: assetId, version: updated.version, before: mediaProjection(stored), after: mediaProjection(updated), mediaSource: updated });
+  function write() {
+    writeReleaseChange();
+    transaction.set(assetRef, updated);
+    bumpMediaDiscoveryRevision(transaction, firestore, { preserveAdmission: true });
+    transaction.set(
+      firestore.collection("media_assets_public").doc(assetId),
+      mediaProjection(updated),
+    );
+    transaction.set(
+      firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntryFn({
+        actorUid: user.uid,
+        actorEmail: user.email ?? null,
+        action: "media.metadata.update",
+        target: `media_assets/${assetId}`,
+        before: {
+          ...before,
+          altTextGenerated: storedGenerated,
+          version: stored.version,
+        },
+        after: {
+          ...after,
+          altTextGenerated: nextGenerated,
+          version: updated.version,
+        },
+        source,
+      }),
+    );
+  }
+  return { asset: summary, changed: true, write };
+}
+
 function createCmsUpdateMediaMetadataHandler(deps = {}) {
   const {
     firestore = db,
@@ -371,140 +517,11 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           };
         }
 
-        if (metadata.originalName !== undefined && stored.source !== "upload") {
-          throw new UpdateMediaRejection(
-            409,
-            "Only uploaded media filenames can be changed.",
-          );
-        }
-        const nextOriginalName = metadata.originalName === undefined
-          ? stored.originalName
-          : normalizeEditableOriginalName(
-            metadata.originalName,
-            stored.mimeType,
-          );
-        const storedCategories = normalizeMediaCategoryAssignments(
-          stored.categories,
-          stored.category,
-        );
-        const nextCategories = normalizeMediaCategoryAssignments(
-          metadata.categories ?? storedCategories,
-          stored.category,
-        );
-        const storedCategoryIds = new Set(storedCategories);
-        const addedCategories = nextCategories.filter(
-          (category) => !storedCategoryIds.has(category),
-        );
-        if (addedCategories.length > 0) {
-          await requireManagedMediaCategories(
-            transaction,
-            firestore,
-            addedCategories,
-          );
-        }
-        const before = editableMetadata(stored);
-        let canonicalBefore;
-        try {
-          canonicalBefore = {
-            ...normalizeUploadMetadata(
-              {
-                ...before,
-                category: stored.category,
-                categories: storedCategories,
-              },
-              stored.originalName,
-            ),
-            originalName: stored.originalName,
-          };
-        } catch (error) {
-          if (!(error instanceof MediaValidationError)) throw error;
-          canonicalBefore = {
-            ...before,
-            category: stored.category,
-            categories: storedCategories,
-          };
-        }
-        const normalized = {
-          ...normalizeUploadMetadata(
-            {
-              ...canonicalBefore,
-              ...metadata,
-              category: stored.category,
-              categories: nextCategories,
-            },
-            nextOriginalName,
-          ),
-          originalName: nextOriginalName,
-        };
-        const comparableBefore = editableMetadata(canonicalBefore);
-        const after = editableMetadata(normalized);
-        const storedGenerated = stored.altTextGenerated === true;
-        const textChanged =
-          comparableBefore.altText !== after.altText ||
-          comparableBefore.description !== after.description;
-        const nextGenerated = metadata.altTextGenerated === true ||
-          (storedGenerated && !textChanged);
-        if (
-          isDeepStrictEqual(comparableBefore, after) &&
-          nextGenerated === storedGenerated
-        ) {
-          const summary = mediaAssetSummary(assetId, stored);
-          if (!summary) {
-            throw new UpdateMediaRejection(409, "This media asset record is invalid.");
-          }
-          return { asset: summary, changed: false };
-        }
-
-        const timestamp = now();
-        const updatedRecord = {
-          ...stored,
-          ...normalized,
-          altTextGenerated: nextGenerated,
-          id: assetId,
-          version: stored.version + 1,
-          updatedAt: timestamp,
-          updatedBy: user.uid,
-        };
-        const summary = mediaAssetSummary(assetId, updatedRecord);
-        if (!summary) {
-          throw new UpdateMediaRejection(409, "This media asset record is invalid.");
-        }
-        let updated;
-        try {
-          updated = withMediaDiscovery(assetId, updatedRecord);
-        } catch {
-          throw new UpdateMediaRejection(409, "This media asset record is invalid.");
-        }
-        const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
-          id: assetId, version: updated.version, before: mediaProjection(stored), after: mediaProjection(updated), mediaSource: updated });
-        writeReleaseChange();
-        transaction.set(assetRef, updated);
-        bumpMediaDiscoveryRevision(transaction, firestore, { preserveAdmission: true });
-        transaction.set(
-          firestore.collection("media_assets_public").doc(assetId),
-          mediaProjection(updated),
-        );
-        transaction.set(
-          firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
-          adminLogEntryFn({
-            actorUid: user.uid,
-            actorEmail: user.email ?? null,
-            action: "media.metadata.update",
-            target: `media_assets/${assetId}`,
-            before: {
-              ...before,
-              altTextGenerated: storedGenerated,
-              version: stored.version,
-            },
-            after: {
-              ...after,
-              altTextGenerated: nextGenerated,
-              version: updated.version,
-            },
-            source,
-          }),
-        );
-        return { asset: summary, changed: true };
+        const update = await prepareMediaMetadataUpdate({
+          transaction, firestore, assetId, assetRef, stored, metadata, user, adminLogEntryFn, now, source,
+        });
+        update.write?.();
+        return { asset: update.asset, changed: update.changed };
       });
 
       res.set("ETag", outcome.asset.etag);
@@ -544,6 +561,7 @@ module.exports = {
   cmsUpdateMediaMetadata,
   createCmsUpdateMediaMetadataHandler,
   editableMetadata,
+  prepareMediaMetadataUpdate,
   usageQuery,
   validateMediaMetadataPatch,
 };
