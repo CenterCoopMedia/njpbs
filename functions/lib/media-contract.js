@@ -52,8 +52,9 @@ function requireString(value, label, { max, allowEmpty = false } = {}) {
   return normalized;
 }
 
+// Blank optional text clears the field, the same as null or "".
 function optionalString(value, label, max) {
-  if (value === undefined || value === null || value === "") return null;
+  if (value === undefined || value === null || (typeof value === "string" && value.trim() === "")) return null;
   return requireString(value, label, { max });
 }
 

@@ -62,7 +62,7 @@ beforeEach(async () => {
 });
 
 it("resumes images and documents after interruptions at creation and item commit without repeating a write", async () => {
-  const create = start([entry("first", { tags: ["Interview"], credit: "Example archive" }), entry("report", { credit: "Example archive" }), entry("third", {})]);
+  const create = start([entry("first", { tags: ["Interview"], credit: "Example archive", license: "   " }), entry("report", { credit: "Example archive" }), entry("third", {})]);
   expect((await request(create, { interruption: "before commit" })).code).toBe(500);
   expect((await request(inspect)).data.batch).toBeNull();
   expect((await request(create, { interruption: "after commit" })).code).toBe(500);
@@ -85,7 +85,7 @@ it("resumes images and documents after interruptions at creation and item commit
   expect(settled.items[0]).toMatchObject({ assetId: "first", status: "saved", savedVersion: 3 });
   expect((await request(advance("first"))).data.batch).toEqual(settled);
   expect((await request(create)).data.batch).toEqual(settled);
-  expect((await assets.doc("first").get()).data()).toMatchObject({ version: 3, tags: ["Interview"], updatedBy: editor.uid });
+  expect((await assets.doc("first").get()).data()).toMatchObject({ version: 3, tags: ["Interview"], license: null, updatedBy: editor.uid });
   expect((await db.doc("media_assets_public/first").get()).data().credit).toBe("Example archive");
 
   const resumed = await Promise.all([request(advance("report")), request(advance("report"))]);
@@ -142,7 +142,6 @@ it("scopes recovery to the media manager and validates the bulk write surface", 
   expect((await request(start([entry("first"), entry("first")]))).code).toBe(400);
   expect((await request(start([entry("first", { name: "New name" })]))).code).toBe(400);
   expect((await request(start([entry("first", { credit: "x".repeat(301) })]))).code).toBe(400);
-  expect((await request(start([entry("first", { credit: "   ", tags: ["Interview"] })]))).code).toBe(400);
   expect((await request(start(Array.from({ length: 101 }, (_, index) => entry(`image-${index}`))))).code).toBe(400);
   expect((await request(start([entry("first")]))).code).toBe(200);
   expect((await request(inspect, { actor: otherEditor })).data.batch).toBeNull();

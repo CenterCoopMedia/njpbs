@@ -79,11 +79,9 @@ function plainObject(value) {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
-// Matches optionalString in the stored-record normalizer: null or "" clears, other text is non-blank.
 function validNullableString(value, max) {
-  if (value === null || value === "") return true;
-  const text = typeof value === "string" ? value.trim() : "";
-  return text.length > 0 && text.length <= max;
+  return value === null ||
+    (typeof value === "string" && value.trim().length <= max);
 }
 
 function validateMediaMetadataPatch(body) {
@@ -135,7 +133,7 @@ function validateMediaMetadataPatch(body) {
       body.metadata[field] !== undefined &&
       !validNullableString(body.metadata[field], max)
     ) {
-      return `${field} must be null, empty or non-blank text of ${max} characters or fewer`;
+      return `${field} must be null or a string of ${max} characters or fewer`;
     }
   }
   if (body.metadata.metadataUpdateRequested !== undefined && typeof body.metadata.metadataUpdateRequested !== "boolean") {
