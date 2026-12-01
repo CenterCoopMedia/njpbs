@@ -1,6 +1,6 @@
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import { resolve } from "node:path";
+import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TextDecoder } from "node:util";
 
@@ -403,7 +403,99 @@ export function classifyPath(value) {
   return null;
 }
 
-export function classifyChangedPaths(changedPaths) {
+// One package's tests and build can read another package's files through
+// relative paths: imports, ?raw and ?inline imports, CSS url(), globs and
+// fixture reads. Scan the checkout for those references as text (no checked-out
+// code runs) and follow them through the provider's own code files.
+const READ_SOURCE = /\.(?:[cm]?[jt]sx?|css|html|astro)$/;
+const UNSCANNED_DIRECTORIES = new Set(["node_modules", "dist", "coverage", "test-results", "playwright-report"]);
+const PATH_LITERAL = /["'`(]\s*((?:\.\.?\/|[\w-]+\/)[^"'`)\s]*)/g;
+const MODULE_SUFFIXES = ["", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".cjs", "/index.ts", "/index.js"];
+
+function sourceFiles(root, directory) {
+  const files = [];
+  if (existingRead(root, directory) !== `${directory}/`) return files;
+  const visit = (relative) => {
+    for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
+      const path = `${relative}/${entry.name}`;
+      if (entry.isDirectory()) {
+        if (!UNSCANNED_DIRECTORIES.has(entry.name) && !entry.name.startsWith(".")) visit(path);
+      } else if (entry.isFile() && READ_SOURCE.test(entry.name)) {
+        files.push(path);
+      }
+    }
+  };
+  visit(directory);
+  return files;
+}
+
+function existingRead(root, target) {
+  for (const suffix of MODULE_SUFFIXES) {
+    try {
+      const stats = statSync(join(root, target + suffix));
+      if (stats.isFile()) return target + suffix;
+      if (stats.isDirectory() && suffix === "") return `${target}/`;
+    } catch (error) {
+      if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
+    }
+  }
+  return null;
+}
+
+/**
+ * Return the provider paths that the consumer package reads, directly or
+ * through provider code it reads. An entry ending in "/" is a directory; an
+ * entry ending in "*" matches every path that starts with the text before it.
+ */
+export function packageReads(root, consumer, provider) {
+  const reads = new Set();
+  const pending = sourceFiles(root, consumer);
+  const scanned = new Set(pending);
+  while (pending.length) {
+    const file = pending.pop();
+    const owner = file.split("/")[0];
+    for (const [, literal] of readFileSync(join(root, file), "utf8").matchAll(PATH_LITERAL)) {
+      let reference = literal.replace(/[?#].*$/, "");
+      // A glob or template expression can read any path that starts with its static text.
+      const dynamic = reference.search(/[*{[$]/);
+      if (dynamic !== -1) reference = reference.slice(0, dynamic);
+      // Relative paths resolve from the file, then from its package root for
+      // working-directory reads. Other paths resolve from the repository root.
+      const bases = reference.startsWith(".") ? [posix.dirname(file), owner] : ["."];
+      for (const base of bases) {
+        const target = posix.normalize(posix.join(base, reference));
+        if (target !== provider && !target.startsWith(`${provider}/`)) continue;
+        const read = dynamic === -1 && existingRead(root, target.replace(/\/$/, ""));
+        if (!read) {
+          // Keep dynamic and deleted paths: a change at or below them still affects the consumer.
+          reads.add(`${target}*`);
+          continue;
+        }
+        reads.add(read);
+        if (!read.endsWith("/") && READ_SOURCE.test(read) && !scanned.has(read)) {
+          scanned.add(read);
+          pending.push(read);
+        }
+      }
+    }
+  }
+  return reads;
+}
+
+function isRead(reads, path) {
+  if (reads.has(path)) return true;
+  for (const read of reads) {
+    if (read.endsWith("*") ? path.startsWith(read.slice(0, -1)) : read.endsWith("/") && path.startsWith(read)) return true;
+  }
+  return false;
+}
+
+/**
+ * Classify a diff. With `root`, a changed Site file that Admin reads in that
+ * checkout also selects Admin.
+ */
+export function classifyChangedPaths(changedPaths, { root } = {}) {
+  const adminReads = root === undefined ? new Set() : packageReads(root, "admin", "site");
   if (!Array.isArray(changedPaths) || changedPaths.length === 0) {
     return {
       gates: { ...ALL_GATES },
@@ -436,6 +528,7 @@ export function classifyChangedPaths(changedPaths) {
       };
     }
     mergeSelections(required, pathGates);
+    if (isRead(adminReads, path)) required.admin = true;
   }
 
   for (const gate of CONSUMER_GATES) {
@@ -598,6 +691,7 @@ function writeClassification(result, outputPath) {
 
 function classifyFromEnvironment() {
   try {
+    const cwd = process.env.GITHUB_WORKSPACE || process.cwd();
     const changedPaths = readExactChangedPaths({
       baseSha: process.env.BASE_SHA,
       headRef: process.env.HEAD_REF || "HEAD",
@@ -605,9 +699,9 @@ function classifyFromEnvironment() {
         ? process.env.PR_HEAD_SHA || ""
         : undefined,
       pullRequestBaseRef: process.env.PR_BASE_REF,
-      cwd: process.env.GITHUB_WORKSPACE || process.cwd(),
+      cwd,
     });
-    const result = classifyChangedPaths(changedPaths);
+    const result = classifyChangedPaths(changedPaths, { root: cwd });
     if (result.classification === "fallback") {
       console.warn(
         `::warning title=CI classification fallback::${result.reason}`,
