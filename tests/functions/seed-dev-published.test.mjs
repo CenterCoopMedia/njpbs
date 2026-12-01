@@ -359,6 +359,8 @@ describe('isolated published-content seed', () => {
     const watch = (await dev.doc('media_assets_public/launch-watch').get()).data();
     await dev.doc('media_assets_public/launch-watch').update({ width: watch.width + 1 });
     await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('Dev lacks or differs on 1 page seed media record(s) (first: media_assets_public/launch-watch)');
+    await dev.doc('media_assets_public/launch-watch').update({ credit: 'Dev-only credit' });
+    await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('Dev lacks or differs on 1 page seed media record(s) (first: media_assets_public/launch-watch)');
     await dev.doc('media_assets_public/launch-watch').set(watch);
     const assets = new Map();
     for (const id of ['image-1', ...ids]) {
@@ -379,6 +381,17 @@ describe('isolated published-content seed', () => {
       document: (await source.doc('cmsPages/contact').get()).data(), assets: sourceAssets, now });
     expect(rendered.page.blocks).toEqual(sourceRendered.page.blocks);
     expect(rendered.page.assets).toEqual(sourceRendered.page.assets);
+  });
+  it('carries image credit to dev and verify compares it', async () => {
+    await source.doc('media_assets_public/image-1').update({ credit: '  NJ PBS staff  ' });
+    const manifest = await exportSeed();
+    expect(manifest.records.find(record => record.collection === 'media_assets_public' && record.id === 'image-1').projection.credit).toBe('NJ PBS staff');
+    expect(validateManifest(JSON.parse(canonical(manifest))).hash).toBe(manifest.hash);
+    await importPublished({ firestore: dev, manifest, copy: await copied(manifest), apply: true });
+    expect((await dev.doc('media_assets_public/image-1').get()).data().credit).toBe('NJ PBS staff');
+    await expect(verifyPublished({ firestore: dev, manifest })).resolves.toMatchObject({ verified: true });
+    await dev.doc('media_assets_public/image-1').update({ credit: 'Dev-only credit' });
+    await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('1 differ');
   });
   it.each([
     'http://njpbs.org/brand/spotlight/contact.jpg',
