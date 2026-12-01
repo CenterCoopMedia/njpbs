@@ -87,6 +87,7 @@ export function assertCloudWakeRetired(names, functions) {
 }
 export const FUNCTION_SCHEDULES = Object.freeze([
   { name: "onMediaPurgeSweep", schedules: ["30 3 * * *"], timeZone: "America/New_York", retryCount: 0 },
+  { name: "onMediaThumbnailTick", schedules: ["* * * * *", "every 1 minutes"], timeZone: "UTC", retryCount: 0 },
   { name: "onCmsSaveWarmup", schedules: ["*/5 9-20 * * *"], timeZone: "America/New_York", retryCount: 0 },
   { name: "onScheduledPublish", schedules: ["* * * * *", "every 1 minutes"], timeZone: "UTC", retryCount: 0 },
   { name: "onNoBuildPostConfirmationRecovery", schedules: ["* * * * *", "every 1 minutes"], timeZone: "UTC" },

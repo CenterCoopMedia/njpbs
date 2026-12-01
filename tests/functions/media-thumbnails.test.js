@@ -60,7 +60,7 @@ describe("media thumbnails", () => {
     expect(putFinal).toHaveBeenCalledTimes(3);
   });
 
-  it("marks thumbnails unavailable above 25 megapixels and preserves the committed upload", async () => {
+  it("refuses above 25 megapixels at request time and leaves the upload retryable for the background job", async () => {
     const buffer = await sharp({
       create: { width: 5_000, height: 5_001, channels: 3, background: "blue" },
     }).png().toBuffer();
@@ -99,13 +99,10 @@ describe("media thumbnails", () => {
       publicOrigin: "https://media.njpbs.org",
       log: { warn },
     });
-    expect(result).toMatchObject({ ...record, thumbnailStatus: "unavailable" });
-    expect((await ref.get()).data().thumbnailStatus).toBe("unavailable");
+    expect(result).toEqual(record);
+    expect((await ref.get()).data().thumbnailStatus).toBe("retryable");
     expect(putFinal).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith("Media thumbnails could not be saved", {
-      assetId: "asset-over-limit",
-      error: "MediaThumbnailError",
-    });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("returns the committed document when metadata changed after the upload", async () => {

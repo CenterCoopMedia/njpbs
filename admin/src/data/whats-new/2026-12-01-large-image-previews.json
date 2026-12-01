@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Large images get previews",
+  "body": "Images larger than 25 megapixels now get the same small previews as other images. Boardwalk makes them in the background within a few minutes of the upload. Until then, the media library shows the original file.",
+  "prs": []
+}

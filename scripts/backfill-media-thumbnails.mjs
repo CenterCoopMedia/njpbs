@@ -19,7 +19,7 @@ const CONCURRENCY = 2;
 // optional thumbnails must not block a Functions deployment.
 const MIN_OUTAGE_CANDIDATES = 3;
 const PROJECT_ID = cmsTarget().projectId;
-const { finalObjectKey, MAX_IMAGE_PIXELS, MEDIA_TYPES } = mediaContract;
+const { finalObjectKey, MAX_IMAGE_PIXELS, MAX_WEB_COPY_PIXELS, MEDIA_TYPES } = mediaContract;
 const { createMediaThumbnails, MediaThumbnailError, thumbnailWidths } = thumbnailModule;
 const { R2MediaStorage } = storageModule;
 
@@ -51,8 +51,15 @@ function needsAnimationFlag(id, asset) {
   return validImageRecord(id, asset) && asset.animated !== true && asset.animated !== false;
 }
 
+// A retryable original above the web-copy budget belongs to the background
+// thumbnail job (functions/media-thumbnail-jobs.js), which renders it up to the
+// upload bound. This script renders within the web-copy budget only.
+function backgroundJobOwns(asset) {
+  return asset?.thumbnailStatus === "retryable" && asset.width * asset.height > MAX_WEB_COPY_PIXELS;
+}
+
 function needsBackfill(id, asset) {
-  return asset?.thumbnailStatus !== "unavailable" &&
+  return asset?.thumbnailStatus !== "unavailable" && !backgroundJobOwns(asset) &&
     (needsThumbnails(id, asset) || needsAnimationFlag(id, asset));
 }
 

@@ -33,15 +33,17 @@ async function createMediaThumbnails({
   // Receives the keys this call wrote, so a caller whose record changed meanwhile
   // can remove objects that nothing will reference.
   createdKeys = [],
+  // Request-time callers keep the web-copy budget; the background job admits the
+  // full upload bound.
+  maxInputPixels = MAX_WEB_COPY_PIXELS,
 }) {
   const thumbnails = [];
-  // Inspection allows larger originals than this synchronous work can safely
-  // decode. Bound the first-frame input to the web-copy budget before resizing;
-  // each width renders from a clone of the same pipeline.
+  // Bound the first-frame input before resizing; each width renders from a
+  // clone of the same pipeline.
   const source = sharp(buffer, {
     animated: false,
     failOn: "error",
-    limitInputPixels: MAX_WEB_COPY_PIXELS,
+    limitInputPixels: maxInputPixels,
   }).rotate();
   // A failed width leaves any earlier width in R2 without a record. That object
   // is not deleted: a concurrent upload or backfill of the same asset may already
@@ -105,8 +107,12 @@ async function addMediaThumbnails({
   buffer,
   publicOrigin,
   log,
+  maxInputPixels = MAX_WEB_COPY_PIXELS,
 }) {
   if (record.kind !== "image") return record;
+  // An original above this budget keeps its committed retry state for the
+  // background job, which renders up to the upload bound without holding a request.
+  if (record.width * record.height > maxInputPixels) return record;
   const createdKeys = [];
   try {
     // The original and its retry state are already committed. Only an image
@@ -122,6 +128,7 @@ async function addMediaThumbnails({
         publicOrigin,
         storage,
         createdKeys,
+        maxInputPixels,
       });
       patch = { thumbnails, thumbnailStatus: "ready" };
     } catch (error) {

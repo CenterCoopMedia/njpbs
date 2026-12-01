@@ -828,6 +828,10 @@
           "module": "functions/media-purge-sweep.js"
         },
         {
+          "name": "onMediaThumbnailTick",
+          "module": "functions/media-thumbnail-jobs.js"
+        },
+        {
           "name": "onNavigationShareOwnerWrite",
           "module": "functions/navigation-share-owner.js"
         },
