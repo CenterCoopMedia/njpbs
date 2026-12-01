@@ -89,13 +89,36 @@ function maskStructuredFields(text) {
 
 // URL query and fragment parameters, form bodies, cookie strings and log text.
 // A name may hold / and :, so a URL path with "=" (https://host/a=b?token=x)
-// or a URL-valued parameter (next=/x?token=x) would take a later parameter as
-// its value: an unquoted value ends at a "?" that starts another name=.
+// or a URL-valued parameter (next=/x?token=x) could take a later parameter as
+// its value. An unquoted value under a readable name ends at a "?" that starts
+// another name=; under a credential name the mask runs to the value's full end
+// (password=a?b=c). Masked text is skipped, so the scan stays linear.
 const PARAM = /(^|[?&#;\s][ \t]*)([^=&#;?\s"'<>\\]+)=("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|(?:[^?&#;\s"'<>\\]|\?(?![^=&#;?\s"'<>\\]+=)|\\+(?![\\"']))*)/gm;
+const VALUE_REST = /(?:[^&#;\s"'<>\\]|\\+(?![\\"']))*/y;
+
+function redactParams(text) {
+  let out = '';
+  let last = 0;
+  let match;
+  PARAM.lastIndex = 0;
+  while ((match = PARAM.exec(text))) {
+    const [pair, sep, name, value] = match;
+    if (!sensitive(name, value)) continue;
+    let end = match.index + pair.length;
+    if (!/^["']/.test(value)) {
+      VALUE_REST.lastIndex = end;
+      VALUE_REST.exec(text);
+      end = VALUE_REST.lastIndex;
+    }
+    out += text.slice(last, match.index) + sep + name + '=' + MASK;
+    last = PARAM.lastIndex = end;
+  }
+  return out + text.slice(last);
+}
 
 export function redactText(text) {
   const [nameFirst, valueFirst] = NAME_VALUE_RECORDS;
-  return maskStructuredFields(text)
+  const fields = maskStructuredFields(text)
     .replace(nameFirst, (record, lead, name, middle, value) =>
       sensitive(decodeLiteral(name) ?? '', recordText(value)) ? lead + name + middle + maskRecordValue(value) : record)
     .replace(valueFirst, (record, lead, value, middle, name) =>
@@ -110,8 +133,8 @@ export function redactText(text) {
     // Header lines, as Playwright MCP renders them: "name: value", also after
     // console prefixes such as "[   12ms] [LOG] ".
     .replace(/^([ \t]*(?:[-*][ \t]+)?(?:\[[^\]\n]*\][ \t]*)*)([A-Za-z0-9!#$%&'*+.^_`|~-]+)([ \t]*:[ \t]*)(\S.*)$/gm,
-      (line, lead, name, colon, value) => sensitive(name, value.trim()) ? lead + name + colon + MASK : line)
-    .replace(PARAM, (pair, sep, name, value) => sensitive(name, value) ? sep + name + '=' + MASK : pair)
+      (line, lead, name, colon, value) => sensitive(name, value.trim()) ? lead + name + colon + MASK : line);
+  return redactParams(fields)
     // Credentials outside a named field.
     .replace(/\b(Bearer|Basic)[ \t]+[A-Za-z0-9._~+/=-]+/g, '$1 ' + MASK)
     .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*/g, MASK);

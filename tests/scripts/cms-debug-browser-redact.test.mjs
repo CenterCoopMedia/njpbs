@@ -33,3 +33,8 @@ test('a long chain of embedded pairs is scanned in linear time', () => {
   const queries = '?a=' + '?a='.repeat(20000) + '?token=FAKE-1360';
   assert.ok(redactText(queries).endsWith('?token=[redacted]'));
 });
+
+test('a credential value keeps its mask past a later ?name=', () => {
+  assert.equal(redactText('#2 [GET] https://cms.example.org/login?password=first?hint=FAKE-1360&view=1'),
+    '#2 [GET] https://cms.example.org/login?password=[redacted]&view=1');
+});
