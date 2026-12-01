@@ -1,6 +1,7 @@
 "use strict";
 
 const { hasGlobalCapability } = require("./rbac");
+const { thumbnailObjectKey, thumbnailWidths } = require("./media-contract");
 
 const MEDIA_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const MEDIA_PURGE_CONTROL_PATH = "system/mediaPurge";
@@ -21,6 +22,18 @@ function mediaPurgeRef(firestore, assetId) {
   return firestore.collection("mediaPurgeQueue").doc(`asset:${assetId}`);
 }
 
+function derivedThumbnailKeys(assetId, stored) {
+  try {
+    return thumbnailWidths(stored.width).map((width) => thumbnailObjectKey({
+      category: stored.category, assetId, contentHash: stored.contentHash, width,
+    }));
+  } catch {
+    // A record without a usable width, category or hash has no derivable keys;
+    // its attached thumbnails above still enter the purge.
+    return [];
+  }
+}
+
 function createImagePurgeEntry(assetId, stored, queuedAt, eligibleAt = purgeAfterFor(queuedAt)) {
   if (stored.kind !== "image") throw new Error("Only images can enter the media bin");
   if (typeof stored.storageKey !== "string" || !stored.storageKey) {
@@ -33,6 +46,9 @@ function createImagePurgeEntry(assetId, stored, queuedAt, eligibleAt = purgeAfte
     }
     publicKeys.add(thumbnail.storageKey);
   }
+  // Thumbnail keys derive from the asset, so a width that was written but never
+  // attached (a render that failed at a later width) is purged with the rest.
+  for (const key of derivedThumbnailKeys(assetId, stored)) publicKeys.add(key);
   const masterKey = stored.master?.key ?? null;
   if (masterKey !== null && (typeof masterKey !== "string" || !masterKey)) {
     throw new Error("The image master has no stored object key");

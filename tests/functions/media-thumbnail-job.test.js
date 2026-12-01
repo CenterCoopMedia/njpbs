@@ -6,7 +6,7 @@ import thumbnails from "../../functions/lib/media-thumbnails.js";
 import job from "../../functions/lib/media-thumbnail-job.js";
 
 const { addMediaThumbnails } = thumbnails;
-const { processThumbnailTick, LEASE_MS, MAX_ATTEMPTS } = job;
+const { JOBS, processThumbnailTick, claimThumbnailJob, LEASE_MS, MAX_ATTEMPTS } = job;
 const NOW = Date.parse("2026-12-01T22:00:00Z");
 const quiet = { warn() {} };
 const image = (width, height) => sharp({ create: { width, height, channels: 3, background: "green" } }).png().toBuffer();
@@ -28,6 +28,8 @@ const tick = (firestore, storage, options = {}) => processThumbnailTick({ firest
   publicOrigin: "https://media.njpbs.org", log: quiet, now: () => NOW, ...options });
 const pendingJob = (record, attempts, leaseUntil) =>
   ({ state: "pending", contentHash: record.contentHash, attempts, leaseUntil, lastError: "Error" });
+const jobDoc = (firestore, id) => firestore.collection(JOBS).doc(id);
+const jobOf = async (firestore, id) => (await jobDoc(firestore, id).get()).data();
 
 describe("background thumbnail job", () => {
   it("leaves an image above the request budget retryable, then renders it in the background", async () => {
@@ -46,6 +48,7 @@ describe("background thumbnail job", () => {
     expect(await tick(firestore, storage)).toEqual([{ assetId: "large", state: "ready" }]);
     const stored = (await ref.get()).data();
     expect(stored.thumbnailStatus).toBe("ready");
+    expect(await jobOf(firestore, "large")).toBeUndefined();
     expect(stored.thumbnails.map(entry => entry.width)).toEqual([480, 960, 1600]);
   });
 
@@ -58,13 +61,14 @@ describe("background thumbnail job", () => {
     let at = NOW;
     for (const [attempts, wait] of [[1, 60_000], [2, 600_000], [3, 3_600_000], [4, 21_600_000], [5, 86_400_000]]) {
       expect(await tick(firestore, storage, { now: () => at })).toEqual([{ assetId: "flaky", state: "retryable" }]);
-      expect((await ref.get()).data().thumbnailJob).toEqual(pendingJob(record, attempts, at + wait));
+      expect(await jobOf(firestore, "flaky")).toEqual(pendingJob(record, attempts, at + wait));
       expect(await tick(firestore, storage, { now: () => at + wait - 1 })).toEqual([]);
       at += wait;
     }
     expect(await tick(firestore, storage, { now: () => at })).toEqual([{ assetId: "flaky", state: "failed" }]);
-    expect((await ref.get()).data()).toMatchObject({ thumbnailStatus: "failed",
-      thumbnailJob: { state: "failed", contentHash: record.contentHash, attempts: MAX_ATTEMPTS, lastError: "Error" } });
+    expect((await ref.get()).data().thumbnailStatus).toBe("failed");
+    expect(await jobOf(firestore, "flaky"))
+      .toEqual({ state: "failed", contentHash: record.contentHash, attempts: MAX_ATTEMPTS, lastError: "Error" });
     expect(await tick(firestore, storage, { now: () => at + 86_400_000 })).toEqual([]);
   });
 
@@ -73,8 +77,9 @@ describe("background thumbnail job", () => {
     const ref = firestore.collection("media_assets").doc("replaced");
     const old = asset("replaced-old");
     const record = asset("replaced");
-    // A replacement spreads the stored record, including the old original's job.
-    await ref.set({ ...record, thumbnailJob: pendingJob(old, 4, NOW + 480_000) });
+    // The old original's job is still waiting; the replacement's new hash voids it.
+    await ref.set(record);
+    await jobDoc(firestore, "replaced").set(pendingJob(old, 4, NOW + 480_000));
     const storage = store(new Map([[record.storageKey, await image(600, 300)]]));
     await ref.update({ width: 600, height: 300 });
     expect(await tick(firestore, storage)).toEqual([{ assetId: "replaced", state: "ready" }]);
@@ -90,7 +95,8 @@ describe("background thumbnail job", () => {
     for (let index = 0; index < 25; index++) {
       const id = `b-${String(index).padStart(2, "0")}`;
       const record = asset(id);
-      await media.doc(id).set({ ...record, thumbnailJob: pendingJob(record, 1, NOW + 60_000) });
+      await media.doc(id).set(record);
+      await jobDoc(firestore, id).set(pendingJob(record, 1, NOW + 60_000));
     }
     const record = asset("z-active", { width: 600, height: 300 });
     await media.doc("z-active").set(record);
@@ -133,8 +139,8 @@ describe("background thumbnail job", () => {
     const firestore = memoryMediaStore();
     const media = firestore.collection("media_assets");
     const leased = asset("leased");
-    await media.doc("leased").set({ ...leased, thumbnailJob: { state: "leased", contentHash: leased.contentHash,
-      attempts: 0, leaseUntil: NOW + LEASE_MS } });
+    await media.doc("leased").set(leased);
+    await jobDoc(firestore, "leased").set({ state: "leased", contentHash: leased.contentHash, attempts: 0, leaseUntil: NOW + LEASE_MS });
     await media.doc("ready").set(asset("ready", { thumbnailStatus: "ready" }));
     await media.doc("failed").set(asset("failed", { thumbnailStatus: "failed" }));
     await media.doc("archived").set(asset("archived", { lifecycle: "archived" }));
@@ -142,7 +148,18 @@ describe("background thumbnail job", () => {
     await media.doc("legacy").set(asset("legacy", { thumbnailStatus: undefined }));
     const storage = store(new Map());
     expect(await tick(firestore, storage)).toEqual([]);
-    expect((await media.doc("leased").get()).data().thumbnailJob.leaseUntil).toBe(NOW + LEASE_MS);
+    expect((await jobOf(firestore, "leased")).leaseUntil).toBe(NOW + LEASE_MS);
+  });
+
+  it("claims without writing the asset, so a staff save in progress sees the record it read", async () => {
+    const firestore = memoryMediaStore();
+    const ref = firestore.collection("media_assets").doc("editing");
+    const record = asset("editing");
+    await ref.set(record);
+    expect(await claimThumbnailJob(firestore, ref, NOW)).toMatchObject({ id: "editing" });
+    expect((await ref.get()).data()).toEqual(record);
+    expect(await jobOf(firestore, "editing")).toEqual({ state: "leased", contentHash: record.contentHash,
+      attempts: 0, leaseUntil: NOW + LEASE_MS });
   });
 
   it("marks an asset whose thumbnails are already attached ready", async () => {

@@ -5,6 +5,7 @@ const {
   MAX_WEB_COPY_PIXELS,
   publicMediaUrl,
   thumbnailObjectKey,
+  thumbnailWidths,
 } = require("./media-contract");
 
 class MediaThumbnailError extends Error {
@@ -12,14 +13,6 @@ class MediaThumbnailError extends Error {
     super(message);
     this.name = "MediaThumbnailError";
   }
-}
-
-function thumbnailWidths(width) {
-  if (!Number.isSafeInteger(width) || width < 1) {
-    throw new Error("The image width is invalid");
-  }
-  const smaller = [480, 960, 1600].filter((target) => target <= width);
-  return smaller.length ? smaller : [width];
 }
 
 async function createMediaThumbnails({
