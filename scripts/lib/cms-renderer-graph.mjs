@@ -19,7 +19,8 @@ const LAUNCH_CONTRACTS = {
   "scripts/lib/deployment-settings.mjs": "e2438b3a0bc4087fc62c363f2eb056fd99f024be",
   ".dockerignore": null,
   "preview-renderer/Dockerfile.dockerignore": null,
-  "preview-renderer/Dockerfile": "12cb2f9f96e87c3d77b22653c295ca096a06ee2d",
+  // Pinned without its base image digests (see DIGEST_FREE_CONTRACTS): Dependabot refreshes them.
+  "preview-renderer/Dockerfile": "283e521adbc402014aadd6259053e81eac907eef728b5f9289f17d5c0fa6022a",
   "preview-renderer/worker.ts": "8afb604441bc62f95acdace555b5de75c297afec",
   "preview-renderer/wrangler.jsonc": "de29eeb62adaa32ddd720e48ca3a6f6032beeab5",
   "scripts/prepare-preview-renderer.mjs": "d2fbae8afe64e506cc92125b274d7a988fd54834",
@@ -46,6 +47,12 @@ const GUARDS = ["site", "preview-renderer", "packages", ".npmrc", "package.json"
 // Build steps that write the image source. The other guarded scripts plan a
 // release; the plan compares them by output, not by bytes.
 const BUILD_STEPS = [...contractInputs, "scripts/prepare-preview-renderer.mjs"];
+// A base image digest refresh keeps these launch contracts; any other edit needs a new one. The file stays a guarded
+// input, so the new digest still changes the fingerprint and the renderer deploys on its new base.
+const DIGEST_FREE_CONTRACTS = new Set(["preview-renderer/Dockerfile"]);
+export function digestFreeHash(source) {
+  return createHash("sha256").update(source.replace(/^(FROM\s+(?:--platform=\S+\s+)?[^\s@]+)@sha256:[a-f0-9]{64}/gm, "$1")).digest("hex");
+}
 const MODULE = /\.(?:[cm]?js|[cm]?ts|jsx|tsx|astro)$/;
 class UnknownGraph extends Error {}
 const unknown = code => { throw new UnknownGraph(code); };
@@ -68,7 +75,9 @@ export async function fingerprintRendererGraph(sourceSha, deps = {}) {
     }));
     if (ROOTS.some(file => !files.has(file))) unknown("entrypoint");
     for (const [file, blob] of Object.entries(LAUNCH_CONTRACTS)) {
-      if ((files.get(file)?.split(" ").at(-1) ?? null) !== blob) {
+      const id = files.get(file)?.split(" ").at(-1) ?? null;
+      const pinned = DIGEST_FREE_CONTRACTS.has(file) && id ? digestFreeHash(await git("show", `${sourceSha}:${file}`)) : id;
+      if (pinned !== blob) {
         activeFile = file;
         unknown("build_launch_contract");
       }

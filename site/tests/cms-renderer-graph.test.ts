@@ -106,6 +106,19 @@ describe("committed renderer inputs", () => {
       { cwd, parserRequire, onUnknown: (code: string, file: string) => reasons.push({ code, file }) })).toBeNull();
     expect(reasons).toEqual([{ code: "build_launch_contract", file: launcher }]);
   });
+  // Dependabot refreshes the base image digest (#928 failed every graph case on that alone).
+  it("keeps the renderer Dockerfile contract across a base image digest refresh and redeploys on it", async () => {
+    const path = "preview-renderer/Dockerfile";
+    const refreshed = content(path).replace(/^(FROM [^@\s]+)@sha256:[a-f0-9]{64}/m, `$1@sha256:${"a".repeat(64)}`);
+    expect(refreshed).not.toBe(content(path));
+    const edited = await graph(commit(path, refreshed + "\n"));
+    expect(edited).not.toBeNull();
+    expect(edited!.sourceFingerprint).not.toBe(original!.sourceFingerprint);
+    const reasons: unknown[] = [];
+    expect(await fingerprintRendererGraph(commit(path, refreshed.replace(/^FROM /m, "FROM --platform=linux/amd64 ") + "\n"),
+      { cwd, parserRequire, onUnknown: (code: string, file: string) => reasons.push({ code, file }) })).toBeNull();
+    expect(reasons).toEqual([{ code: "build_launch_contract", file: path }]);
+  });
   it("fingerprints retained-reader source changes and rejects an opaque require", async () => {
     const source = "site/scripts/cms-current-code-context.ts";
     const changed = content(source).replace("Qualified current CODE bytes differ", "Changed fixture diagnostic");
