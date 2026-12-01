@@ -16,7 +16,8 @@ function useNewsletterCatalog(loadSources: Loader, enabled = true) {
     if (!enabled) return;
     const controller = new AbortController(); let current = true;
     setCatalog(undefined); setError(false);
-    const timer = window.setTimeout(() => { controller.abort(); if (current) setError(true); }, 10_000);
+    // The Home catalog is about 260 KB and took over 10 s on a slow link (#904).
+    const timer = window.setTimeout(() => { controller.abort(); if (current) setError(true); }, 30_000);
     void loadSources(controller.signal).then(value => {
       if (!value.editorial?.catalog.services) throw new Error("Unavailable Newsletter catalog");
       if (current && !controller.signal.aborted) setCatalog(value.editorial);
