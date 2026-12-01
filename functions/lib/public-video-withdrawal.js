@@ -184,6 +184,20 @@ async function purgeCopies({ urls, config, fetchImpl, signal = undefined }) {
       );
     }
   }
+  // Callers delete each object before the purge. A delete of a wrong key and a
+  // purge are both acknowledged, so only a public read proves the copy is gone.
+  for (const url of urls) {
+    const timeout = AbortSignal.timeout(10_000);
+    const response = await fetchImpl(url, {
+      method: "GET",
+      redirect: "error",
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    await response.body?.cancel();
+    if (response.status !== 404 && response.status !== 410) {
+      throw new PublicVideoError("A withdrawn public copy is still served.", 503);
+    }
+  }
 }
 
 function withdrawalFailure(log, assetId, stage, error) {

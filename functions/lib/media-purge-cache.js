@@ -23,13 +23,6 @@ function createMediaCacheRetirement({ origin = MEDIA_ORIGIN.value(), zoneId = ME
       const urls = objects.filter(({ store }) => store === "public").map(({ key }) => publicMediaUrl(origin, key));
       const { purgeCopies } = require("./public-video-withdrawal");
       await purgeCopies({ urls, config: { zoneId, token }, fetchImpl, signal });
-      for (const url of urls) {
-        const response = await fetchImpl(url, { method: "GET", redirect: "error", signal });
-        await response.body?.cancel();
-        if (response.status !== 404 && response.status !== 410) {
-          throw new Error("Public media is still available");
-        }
-      }
     },
   };
 }

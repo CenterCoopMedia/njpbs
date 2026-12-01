@@ -68,6 +68,7 @@ function providers() {
   );
   const cached = new Map([...objects]);
   let deleteError = false;
+  let deleteIgnored = false;
   let purgeError = false;
   let duringDelete;
   let duringPut;
@@ -107,7 +108,7 @@ function providers() {
         expect(request.method).toBe("DELETE");
         if (duringDelete) await duringDelete();
         if (deleteError) throw new Error("fixture deletion failure");
-        objects.delete(path);
+        if (!deleteIgnored) objects.delete(path);
         return {
           response: { statusCode: 204, headers: {}, body: Readable.from([]) },
         };
@@ -115,6 +116,13 @@ function providers() {
     },
   });
   const fetchImpl = async (url, options) => {
+    if (url.startsWith("https://media.njpbs.org/")) {
+      expect(options).toMatchObject({ method: "GET", redirect: "error" });
+      const { pathname } = new URL(url);
+      return new Response(null, {
+        status: cached.has(pathname) || objects.has(pathname) ? 200 : 404,
+      });
+    }
     expect(url).toBe(
       `https://api.cloudflare.com/client/v4/zones/${"c".repeat(32)}/purge_cache`,
     );
@@ -157,6 +165,10 @@ function providers() {
     },
     failPurge(value) {
       purgeError = value;
+    },
+    // R2 acknowledges a delete of a key it does not hold.
+    ignoreDelete(value) {
+      deleteIgnored = value;
     },
     duringDelete(callback) {
       duringDelete = callback;
@@ -1478,6 +1490,15 @@ it("withdraws an unreferenced public copy promptly while retaining the private r
   await consumer(stores)(await change("cmsPosts", "one", record({ publiclyVisible: false })));
   for (const url of [media.url, media.posterUrl]) expect(stores.get(url).status).toBe(404);
   expect((await retained.get()).data().state).toBe("retained");
+});
+
+it("keeps a withdrawal pending while an acknowledged delete leaves the copy served", async () => {
+  const stores = providers();
+  stores.ignoreDelete(true);
+  await expect(consumer(stores)(await change("cmsPosts", "one", record({ publiclyVisible: false }))))
+    .rejects.toMatchObject({ status: 503 });
+  expect(stores.get(media.url).status).toBe(200);
+  expect((await firestore.doc(`cmsPublicVideoWithdrawals/${assetId}`).get()).exists).toBe(true);
 });
 
 

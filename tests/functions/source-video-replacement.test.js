@@ -159,6 +159,9 @@ function publicCopyProviders() {
       return { response: { statusCode: 200, headers: {}, body: Readable.from([]) } };
     } } });
   const r2 = { client, bucket: "public" };
+  // Cloudflare accepts the purge; a public read is served from the public bucket.
+  const publicRead = async (url, options) => options.method === "POST" ? Response.json({ success: true })
+    : new Response(null, { status: publicObjects.has(new URL(url).pathname.slice(1)) ? 200 : 404 });
   return { urls, publicObjects, beforeFirstPut(fn) { firstPut = fn; }, close() { s3.destroy(); client.destroy(); vi.unstubAllEnvs(); },
     async seed(asset) {
       const media = urls(asset);
@@ -170,10 +173,10 @@ function publicCopyProviders() {
       config: { renditionBucket: "fixture-derived", renditionExpectedBucketOwner: source.expectedBucketOwner } }),
     recover: (at = Date.now() + 2 * publicVideo.PUBLIC_VIDEO_OPERATION_MS) => withdrawals.createPublicVideoWithdrawalRecoveryHandler({ firestore: db, r2Fn: () => r2,
       purgeConfigFn: () => ({ zoneId: "c".repeat(32), token: "fixture" }), now: () => at,
-      fetchImpl: async () => ({ ok: true, json: async () => ({ success: true }) }), log: { info() {}, warn() {}, error() {} } })(),
+      fetchImpl: publicRead, log: { info() {}, warn() {}, error() {} } })(),
     withdraw: event => withdrawals.createPublicVideoWithdrawalHandler({ firestore: db, r2Fn: () => r2,
       purgeConfigFn: () => ({ zoneId: "c".repeat(32), token: "fixture" }),
-      fetchImpl: async () => ({ ok: true, json: async () => ({ success: true }) }), log: { info() {}, warn() {}, error() {} } })(event),
+      fetchImpl: publicRead, log: { info() {}, warn() {}, error() {} } })(event),
   };
 }
 

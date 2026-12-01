@@ -424,7 +424,9 @@ describe("independent public routes, catalog and confirmation", () => {
       [media.url, media.posterUrl].map(url => ({ assetId, url })));
 
     const deleted = vi.fn(async () => ({}));
-    const purge = vi.fn(async () => Response.json({ success: true }));
+    // The deleted copies read as absent after the purge.
+    const purge = vi.fn(async (url, options) => options.method === "POST" ? Response.json({ success: true })
+      : new Response(null, { status: 404 }));
     await videoWithdrawal.createPublicVideoWithdrawalHandler({ firestore: db,
       r2Fn: () => ({ client: { send: deleted }, bucket: "fixture" }),
       purgeConfigFn: () => ({ zoneId: "f".repeat(32), token: "fixture-token" }),
@@ -432,7 +434,7 @@ describe("independent public routes, catalog and confirmation", () => {
     })({ data: { before, after }, params: { id: "first" } });
     expect(deleted.mock.calls.map(([command]) => command.input.Key)).toEqual(
       [media.url, media.posterUrl].map(url => new URL(url).pathname.slice(1)));
-    expect(purge).toHaveBeenCalledOnce();
+    expect(purge.mock.calls.map(([url, { method }]) => method === "POST" ? "purge" : url)).toEqual(["purge", media.url, media.posterUrl]);
     expect((await videoRef.get()).data().revoked).toBe(true);
     expect.soft((await postRef.get()).data().published).toEqual(after.data().published);
     expect.soft((await get("/_publication.json")).status).toBe(200);
