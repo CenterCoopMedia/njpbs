@@ -97,7 +97,10 @@ const {
 const { db } = require("./lib/firebase");
 const { routePurgeConfig, routePurgeSecretNames, prepareRoutePurgeInTransaction,
   attemptPostRoutePurge } = require("./lib/post-route-purge");
-const { requirePrincipal } = require("./lib/auth");
+const {
+  requireCurrentPrincipalInTransaction,
+  requirePrincipal,
+} = require("./lib/auth");
 const { can, canEditContent, hasCapability } = require("./lib/rbac");
 const { SPANISH_EDITION_REVIEW_REQUIRED, isSpanishEdition, spanishPostEditionId, hasSpanishTranslationApproval } = require("./lib/spanish-edition");
 const {
@@ -827,6 +830,10 @@ function createCmsSaveHandler(deps = {}) {
     routePurge = {},
     readAutomationAccountFn = (uid) => readAutomationAccount(firestore, uid),
   } = deps;
+  const currentPrincipalFn = deps.currentPrincipalFn ??
+    (requirePrincipalFn === requirePrincipal
+      ? requireCurrentPrincipalInTransaction
+      : (_req, actor) => actor.principal);
   const purgeConfig = routePurge.config ?? routePurgeConfig();
 
   return async (req, res) => {
@@ -1304,6 +1311,10 @@ function createCmsSaveHandler(deps = {}) {
         return result;
       };
       const saveTransaction = () => firestore.runTransaction(dryRunAware(async (tx) => {
+        const currentPrincipal = await currentPrincipalFn(req, user, {
+          firestore,
+          transaction: tx,
+        });
         // The read: create-vs-update, the version-history "before" snapshot, status
         // preservation, the base-version check, and canonical block-id ownership all
         // depend on it. cmsPosts with a minted id is always a create.
@@ -1322,7 +1333,7 @@ function createCmsSaveHandler(deps = {}) {
             documentId: postSource.id,
             stored: duplicateSource,
           });
-          const sourceDecision = authorizeContentRead(user.principal, {
+          const sourceDecision = authorizeContentRead(currentPrincipal, {
             exists: true,
             resource: {
               ownerId: duplicateSource?.createdBy,
@@ -1352,7 +1363,7 @@ function createCmsSaveHandler(deps = {}) {
             throw new SaveRejection(409, "A Spanish edition cannot be used to create another Post.");
           }
           if (spanishEditionRequest) {
-            if (automationAccount || !can(user.principal, "content.create", { ownerId: user.uid, section: sourceSection })) {
+            if (automationAccount || !can(currentPrincipal, "content.create", { ownerId: user.uid, section: sourceSection })) {
               throw new SaveRejection(403, FORBIDDEN_MESSAGE);
             }
             if (duplicateSource.status === "archived" || !isSectionId(sourceSection) ||
@@ -1361,7 +1372,7 @@ function createCmsSaveHandler(deps = {}) {
             }
             if (stored) {
               const editionResource = contentResource({ collection, documentId: docId, stored });
-              if (!canEditContent(user.principal, editionResource)) {
+              if (!canEditContent(currentPrincipal, editionResource)) {
                 throw new SaveRejection(403, FORBIDDEN_MESSAGE);
               }
               if (stored.editionOf !== postSource.id || stored.locale !== "es" || stored.deleted === true) {
@@ -1384,7 +1395,7 @@ function createCmsSaveHandler(deps = {}) {
         const document = spanishEditionRequest
           ? { type: "post", title: "", blocks: [], tags: [] }
           : creating && postTemplate !== undefined
-          ? { ...await readTemplateDraft({ firestore, transaction: tx, principal: user.principal, selection: postTemplate }), ...requestedDocument }
+          ? { ...await readTemplateDraft({ firestore, transaction: tx, principal: currentPrincipal, selection: postTemplate }), ...requestedDocument }
           : duplicateSource === null
             ? requestedDocument
             : duplicatedPostDocument(duplicateSource);
@@ -1410,7 +1421,7 @@ function createCmsSaveHandler(deps = {}) {
         // createOnly, version, status, and write authorization so no save can
         // mutate or return the deleted document.
         if (stored?.deleted === true) {
-          const deletedDecision = authorizeContentRead(user.principal, {
+          const deletedDecision = authorizeContentRead(currentPrincipal, {
             exists: true,
             resource: { ownerId: stored.createdBy, section: resourceSection },
           });
@@ -1437,7 +1448,7 @@ function createCmsSaveHandler(deps = {}) {
         // learn that this one is absent. Contributors and scoped editors get the
         // same refusal they would get for a stored record they do not own.
         if (recordIdWasProvided && creating) {
-          const absentRecordDecision = authorizeContentRead(user.principal, {
+          const absentRecordDecision = authorizeContentRead(currentPrincipal, {
             exists: true,
             resource: {},
           });
@@ -1481,7 +1492,7 @@ function createCmsSaveHandler(deps = {}) {
           // and a scoped grant is refused: cloning a shared legacy template into a new
           // canonical page is site-wide work. Borrowing the target's desk here would
           // hand a scoped editor a read of a document their grant does not cover.
-          const seedDecision = authorizeContentRead(user.principal, {
+          const seedDecision = authorizeContentRead(currentPrincipal, {
             exists: true,
             resource: {
               ownerId: legacySeed?.createdBy,
@@ -1587,7 +1598,7 @@ function createCmsSaveHandler(deps = {}) {
         // could mint a new published or scheduled page by cloning a live one.
         // Creating public content is entering that status, so it takes the same
         // capability as moving an existing record into it.
-        const decision = authorizeContentWrite(user.principal, {
+        const decision = authorizeContentWrite(currentPrincipal, {
           creating,
           publishing: publishesSnapshot,
           revisingPublished,
@@ -1635,7 +1646,7 @@ function createCmsSaveHandler(deps = {}) {
           // replays only an accepted direct live update. Its history action survives the
           // bounded before-image that the size repair can write.
           const directLiveBlogReplay = liveBlogUpdate === true && pairRequest.replay.action === "live-blog-update";
-          if (!can(user.principal, directLiveBlogReplay ? "content.edit.any" : "content.publish", writeResource)) {
+          if (!can(currentPrincipal, directLiveBlogReplay ? "content.edit.any" : "content.publish", writeResource)) {
             throw new SaveRejection(403, FORBIDDEN_MESSAGE);
           }
           return { persisted: pairRequest.replay.after, ...pairRequest.replay.metadata, replayed: true };
@@ -2175,7 +2186,7 @@ function createCmsSaveHandler(deps = {}) {
           if (contentError) throw new SaveRejection(400, contentError);
           outBlocks = parsed.blocks;
           if (
-            !can(user.principal, "content.publish", writeResource) &&
+            !can(currentPrincipal, "content.publish", writeResource) &&
             changesCustomHtml(stored?.blocks, outBlocks)
           ) {
             throw new SaveRejection(403, "Only editors and admins can add or change custom HTML.");
@@ -2270,7 +2281,7 @@ function createCmsSaveHandler(deps = {}) {
           if (dateWrite.error) throw new SaveRejection(400, dateWrite.error);
           if (
             dateWrite.requiresPublishAuthority &&
-            !can(user.principal, "content.publish", {})
+            !can(currentPrincipal, "content.publish", {})
           ) {
             log.warn("cmsSaveContent denied a backdate", {
               uid: user.uid,
@@ -2382,9 +2393,9 @@ function createCmsSaveHandler(deps = {}) {
           }
         } else if (effectiveRequestedSection !== undefined) {
           const targetResource = { ownerId: recordOwner, section: effectiveRequestedSection };
-          if (!can(user.principal, "content.create", targetResource) ||
-              (!can(user.principal, "content.edit.any", targetResource) &&
-               !can(user.principal, "content.edit.own", targetResource))) {
+          if (!can(currentPrincipal, "content.create", targetResource) ||
+              (!can(currentPrincipal, "content.edit.any", targetResource) &&
+               !can(currentPrincipal, "content.edit.own", targetResource))) {
             throw new SaveRejection(403, FORBIDDEN_MESSAGE);
           }
           const unknown = await unregisteredSections(
@@ -2503,7 +2514,7 @@ function createCmsSaveHandler(deps = {}) {
           delete composed.scheduledPublishFailure;
         }
         if (collection === "cmsPosts" && changesPublicLibraryFields(stored, composed) &&
-            !can(user.principal, "content.publish", writeResource)) {
+            !can(currentPrincipal, "content.publish", writeResource)) {
           throw new SaveRejection(403, "You need publication permission to change public sponsor or newsletter fields.");
         }
         if (recordSection === undefined && (newUnassignedDraft || isUnassignedPostDraft(stored))) {

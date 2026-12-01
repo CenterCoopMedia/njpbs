@@ -126,12 +126,16 @@ async function resumeStaleRecordPublication({ firestore, operationId }) {
   });
 }
 
-async function existingNoBuildRecordPublication({ firestore, changes, retry = false, baseVersion }) {
+async function existingNoBuildRecordPublication({ firestore, changes, retry = false, baseVersion,
+  authorizeInTransactionFn = null }) {
   return firestore.runTransaction(async transaction => {
     const selected = changes.filter(change => change.collection === "cmsPosts");
     const owners = await Promise.all(selected.map(change => readNoBuildRecordOwner({ firestore, transaction, documentId: change.id })));
     const state = owners.find(owner => owner.state)?.state;
     if (!state) return null;
+    if (authorizeInTransactionFn) {
+      await authorizeInTransactionFn({ firestore, transaction });
+    }
     if (changes.length !== 1 || changes[0].id !== state.documentId || changes[0].sourceVersion !== state.sourceVersion ||
         (changes[0].operation === "withdraw") === state.visible) refuse("This record requires its existing publication operation.");
     const document = (await transaction.get(firestore.doc(`cmsPosts/${state.documentId}`))).data();

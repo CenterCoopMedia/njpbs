@@ -409,13 +409,17 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
   });
 }
 
-async function existingNoBuildPostPublication({ firestore, changes, retry = false, actor, baseVersion, buildDeps = {} }) {
+async function existingNoBuildPostPublication({ firestore, changes, retry = false, actor, baseVersion, buildDeps = {},
+  authorizeInTransactionFn = null }) {
   const result = await firestore.runTransaction(async transaction => {
     const postChanges = changes.filter(change => change.collection === "cmsPosts");
     if (!postChanges.length) return null;
     const states = await Promise.all(postChanges.map(change => readNoBuildPostOwner({ firestore, transaction, postId: change.id })));
     const state = states.find(owner => owner.state?.operationId && owner.state.mode !== "static")?.state;
     if (!state) return null;
+    if (authorizeInTransactionFn) {
+      await authorizeInTransactionFn({ firestore, transaction });
+    }
     if (changes.length !== 1 || changes[0].sourceVersion !== state.sourceVersion ||
         (changes[0].operation === "withdraw") === state.visible) {
       throw operatorRefusal(Object.assign(new Error("This Post requires its existing instant publication operation."), { status: 409 }));
@@ -443,7 +447,8 @@ async function existingNoBuildPostPublication({ firestore, changes, retry = fals
         sourceVersion: state.sourceVersion, status: "confirmed", label: "Post" } } : {}) };
   });
   if (result?.homeWithdrawalOperationId) return require("./transitional-post-withdrawal").retryPostWithdrawalBuild({
-    firestore, changes, actor, baseVersion, operationId: result.homeWithdrawalOperationId }, buildDeps);
+    firestore, changes, actor, baseVersion, operationId: result.homeWithdrawalOperationId,
+    authorizeInTransactionFn }, buildDeps);
   return result;
 }
 // A 100 percent version deployment reaches edges over seconds, and

@@ -201,6 +201,31 @@ async function requireAuth(req, options = {}) {
   }
 }
 
+async function principalStateFromProfile(req, user, firestore, profile, transaction) {
+  markCaller({ accessTier: accessTierOf(profile) });
+  if (sessionPredatesWatermark(user.authTime, profile)) {
+    markSessionRefused(req);
+    throw new AuthError("This session was revoked. Sign in again");
+  }
+  const tiersActive = await userDocUsesAccessTier(firestore, profile, transaction);
+  if (tiersActive &&
+      (user.emailVerified !== true || !isAccessTier(profile.accessTier) ||
+        (profile.active !== undefined && profile.active !== true))) {
+    markCaller({ required: "active_staff" });
+    throw new ForbiddenError("An active, verified staff access level is required");
+  }
+  return {
+    principal: await registeredPrincipalFromUserDoc(
+      firestore,
+      user.uid,
+      profile,
+      transaction,
+      tiersActive,
+    ),
+    tiersActive,
+  };
+}
+
 // Authenticate, then resolve what the caller may do. Capability enforcement is
 // the caller's job: this returns the principal rather than a yes/no, because a
 // real decision also needs the record being written.
@@ -213,19 +238,8 @@ async function requirePrincipal(req, options = {}) {
   const user = await requireAuth(req, authOptions);
   const snapshot = await firestore.collection("users").doc(user.uid).get();
   const profile = snapshot.exists ? snapshot.data() : null;
-  markCaller({ accessTier: accessTierOf(profile) });
-  if (sessionPredatesWatermark(user.authTime, profile)) {
-    markSessionRefused(req);
-    throw new AuthError("This session was revoked. Sign in again");
-  }
-  const tiersActive = await userDocUsesAccessTier(firestore, profile);
-  if (tiersActive &&
-      (user.emailVerified !== true || !isAccessTier(profile.accessTier) ||
-        (profile.active !== undefined && profile.active !== true))) {
-    markCaller({ required: "active_staff" });
-    throw new ForbiddenError("An active, verified staff access level is required");
-  }
-  const actor = { ...user, principal: await registeredPrincipalFromUserDoc(firestore, user.uid, profile, undefined, tiersActive) };
+  const { principal } = await principalStateFromProfile(req, user, firestore, profile);
+  const actor = { ...user, principal };
   if (previewStaff && !isApprovedPreviewStaff(user, profile, actor.principal)) {
     markCaller({ required: "preview_staff" });
     throw new ForbiddenError("An active, verified staff account is required");
@@ -233,6 +247,40 @@ async function requirePrincipal(req, options = {}) {
   return includeAccountStatus
     ? { ...actor, approvedActive: snapshot.exists && profile?.active !== false }
     : actor;
+}
+
+// Resolve the actor again inside the transaction that commits a protected
+// effect. Reading both users/{uid} and the access-tier activation receipt puts a
+// concurrent deactivation, demotion, session watermark, or tier shutdown in the
+// transaction's conflict set, so a retry cannot retain request-start grants.
+async function requireCurrentPrincipalInTransaction(req, user, { firestore = db, transaction } = {}) {
+  if (!transaction || typeof transaction.get !== "function") {
+    throw new TypeError("A Firestore transaction is required to resolve current access");
+  }
+  const snapshot = await transaction.get(firestore.collection("users").doc(user.uid));
+  const profile = snapshot.exists ? snapshot.data() : null;
+  return (await principalStateFromProfile(req, user, firestore, profile, transaction)).principal;
+}
+
+async function requireCurrentAdminInTransaction(req, user, { firestore = db, transaction } = {}) {
+  if (!transaction || typeof transaction.get !== "function") {
+    throw new TypeError("A Firestore transaction is required to resolve current access");
+  }
+  const snapshot = await transaction.get(firestore.collection("users").doc(user.uid));
+  const profile = snapshot.exists ? snapshot.data() : null;
+  const { principal, tiersActive } = await principalStateFromProfile(
+    req,
+    user,
+    firestore,
+    profile,
+    transaction,
+  );
+  const role = administrativeRoleFromUserDoc(profile, tiersActive);
+  if (role !== "admin" && role !== "super_admin") {
+    markCaller({ required: "admin" });
+    throw new ForbiddenError(ADMIN_ACCESS_REQUIRED);
+  }
+  return principal;
 }
 
 async function requireAdmin(req) {
@@ -269,6 +317,8 @@ module.exports = {
   requireAdmin,
   requireSuperAdmin,
   principalFromUserDoc,
+  requireCurrentAdminInTransaction,
+  requireCurrentPrincipalInTransaction,
   requirePrincipal,
   sessionPredatesWatermark,
 };

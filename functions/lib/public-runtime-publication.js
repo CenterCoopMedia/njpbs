@@ -106,13 +106,16 @@ async function waitForExactRuntimeReceipt(candidate, deps = {}) {
 }
 
 async function settleRuntimePublication(
-  { firestore, actor, change, surface, source = null },
+  { firestore, actor, change, surface, source = null, authorizeInTransactionFn = null },
   deps = {},
 ) {
   const adminLogEntryFn = deps.adminLogEntryFn ?? adminLogEntry;
   const contentRef = firestore.collection(change.collection).doc(change.id);
 
   return firestore.runTransaction(async (transaction) => {
+    if (authorizeInTransactionFn) {
+      await authorizeInTransactionFn({ firestore, transaction });
+    }
     const snapshot = await transaction.get(contentRef);
     if (!snapshot.exists) return { status: "mismatch" };
     const document = snapshot.data();

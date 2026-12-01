@@ -15,7 +15,10 @@ const { changesPublicLibraryFields } = require("./lib/library-card-publication")
 const { cmsOnRequest } = require("./lib/cms-edge");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const { requirePrincipal } = require("./lib/auth");
+const {
+  requireCurrentPrincipalInTransaction,
+  requirePrincipal,
+} = require("./lib/auth");
 const { automationWriteRefusal, readAutomationAccount } = require("./lib/automation-accounts");
 const { can } = require("./lib/rbac");
 const {
@@ -240,6 +243,10 @@ function createCmsRestoreRevisionHandler(deps = {}) {
     log = logger,
     readAutomationAccountFn = (uid) => readAutomationAccount(firestore, uid),
   } = deps;
+  const currentPrincipalFn = deps.currentPrincipalFn ??
+    (requirePrincipalFn === requirePrincipal
+      ? requireCurrentPrincipalInTransaction
+      : (_req, actor) => actor.principal);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -273,9 +280,13 @@ function createCmsRestoreRevisionHandler(deps = {}) {
 
       const automationAccount = await readAutomationAccountFn(user.uid);
       const result = await firestore.runTransaction(async (tx) => {
+        const currentPrincipal = await currentPrincipalFn(req, user, {
+          firestore,
+          transaction: tx,
+        });
         const contentSnapshot = await tx.get(contentRef);
         if (!contentSnapshot.exists) {
-          const absentDecision = authorizeContentRead(user.principal, {
+          const absentDecision = authorizeContentRead(currentPrincipal, {
             exists: true,
             resource: {},
           });
@@ -295,7 +306,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           documentId: id,
           stored: current,
         });
-        const readDecision = authorizeContentRead(user.principal, {
+        const readDecision = authorizeContentRead(currentPrincipal, {
           exists: true,
           resource,
         });
@@ -314,7 +325,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
 
         const authorizationStatus =
           typeof current.status === "string" ? current.status : "__invalid_status__";
-        const writeDecision = authorizeContentWrite(user.principal, {
+        const writeDecision = authorizeContentWrite(currentPrincipal, {
           creating: false,
           publishing: false,
           storedStatus: current.status,
@@ -446,7 +457,7 @@ function createCmsRestoreRevisionHandler(deps = {}) {
           }
         }
         if (collection === "cmsPosts" && changesPublicLibraryFields(current, candidate) &&
-            !can(user.principal, "content.publish", resource)) {
+            !can(currentPrincipal, "content.publish", resource)) {
           throw new RestoreRevisionRejection(403, "You need publication permission to change public sponsor or newsletter fields.");
         }
         // Complete the one-way byline conversion, exactly as an ordinary save

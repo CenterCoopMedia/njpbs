@@ -14,7 +14,10 @@ const { contentVersion } = require("./lib/content-version");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
-const { requireAdmin } = require("./lib/auth");
+const {
+  requireAdmin,
+  requireCurrentAdminInTransaction,
+} = require("./lib/auth");
 const {
   AUDIT_COLLECTIONS,
   adminLogEntry,
@@ -81,6 +84,10 @@ function createCmsAssignContentHandler(deps = {}) {
     now = () => new Date().toISOString(),
     log = logger,
   } = deps;
+  const currentAdminFn = deps.currentAdminFn ??
+    (requireAdminFn === requireAdmin
+      ? requireCurrentAdminInTransaction
+      : () => null);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -99,6 +106,7 @@ function createCmsAssignContentHandler(deps = {}) {
       const { id, baseVersion, assignee } = req.body;
       const source = getClientIp(req);
       const outcome = await firestore.runTransaction(async (tx) => {
+        await currentAdminFn(req, user, { firestore, transaction: tx });
         const recordRef = firestore.collection("cmsPosts").doc(id);
         const recordSnapshot = await tx.get(recordRef);
         if (!recordSnapshot.exists) {

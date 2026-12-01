@@ -27,6 +27,7 @@ async function enqueueSerializerBuild({
   markBuildEnqueuedInTransactionFn = markBuildEnqueuedInTransaction,
   requireExactPendingChanges = false,
   assertInTransactionFn = null,
+  authorizeInTransactionFn = null,
   routePurge = {},
 }) {
   if (commitSha !== null && !/^[a-f0-9]{40}$/.test(commitSha)) {
@@ -40,6 +41,11 @@ async function enqueueSerializerBuild({
   ) {
     throw new Error(
       "enqueueSerializerBuild assertInTransactionFn must be a function",
+    );
+  }
+  if (authorizeInTransactionFn != null && typeof authorizeInTransactionFn !== "function") {
+    throw new Error(
+      "enqueueSerializerBuild authorizeInTransactionFn must be a function",
     );
   }
   const queueRef = queueId
@@ -73,6 +79,9 @@ async function enqueueSerializerBuild({
 
   const purgeConfig = routePurge.config ?? routePurgeConfig();
   const idempotent = await firestore.runTransaction(async (transaction) => {
+    if (authorizeInTransactionFn) {
+      await authorizeInTransactionFn({ firestore, transaction });
+    }
     await require("./public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
     const runtimeControl =
       await readCmsPublicationRuntimeControlInTransaction({

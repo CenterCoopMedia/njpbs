@@ -11,7 +11,10 @@ const { defineString } = require("firebase-functions/params");
 const logger = require("firebase-functions/logger");
 const { admin, db } = require("./lib/firebase");
 const { FieldValue: FirestoreFieldValue } = require("firebase-admin/firestore");
-const { requirePrincipal } = require("./lib/auth");
+const {
+  requireCurrentPrincipalInTransaction,
+  requirePrincipal,
+} = require("./lib/auth");
 const { can } = require("./lib/rbac");
 const { contentResourceSection } = require("./lib/content-authorization");
 // Publish needs the billing decision only. Importing the Pub/Sub alert wiring would
@@ -216,6 +219,7 @@ async function enqueuePublishBuild(fields, deps = {}) {
     queueReserved = false,
     requireExactPendingChanges = false,
     assertInTransactionFn = null,
+    authorizeInTransactionFn = null,
   } = fields;
   if (!actor?.uid) throw new Error("enqueuePublishBuild requires an actor");
   if (
@@ -252,6 +256,7 @@ async function enqueuePublishBuild(fields, deps = {}) {
         deps.markBuildEnqueuedInTransactionFn,
       requireExactPendingChanges,
       assertInTransactionFn,
+      authorizeInTransactionFn,
     });
   }
   const githubDispatchUrl = dispatchUrl ?? defaultDispatchUrl();
@@ -279,6 +284,9 @@ async function enqueuePublishBuild(fields, deps = {}) {
     };
     if (queueReserved) {
       queueOwned = await firestore.runTransaction(async (transaction) => {
+        if (authorizeInTransactionFn) {
+          await authorizeInTransactionFn({ firestore, transaction });
+        }
         await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
         // Exact prior reservations can finish across a runtime-pin pause.
         // The initial-install fence above is separate and requires a complete
@@ -307,6 +315,9 @@ async function enqueuePublishBuild(fields, deps = {}) {
       };
     } else {
       await firestore.runTransaction(async (transaction) => {
+        if (authorizeInTransactionFn) {
+          await authorizeInTransactionFn({ firestore, transaction });
+        }
         await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
         const runtimeControl =
           await readCmsPublicationRuntimeControlInTransaction({
@@ -458,7 +469,7 @@ async function authorizePublishRequest(
   principal,
   changes,
   firestore,
-  { requirePendingState = true } = {},
+  { requirePendingState = true, transaction = null } = {},
 ) {
   const requested = Array.isArray(changes) ? changes : [];
   const addressed = addressedPublishChanges(requested);
@@ -516,10 +527,10 @@ async function authorizePublishRequest(
   }
 
   for (const change of addressedContent) {
-    const snapshot = await firestore
-      .collection(change.collection)
-      .doc(change.id)
-      .get();
+    const reference = firestore.collection(change.collection).doc(change.id);
+    const snapshot = transaction
+      ? await transaction.get(reference)
+      : await reference.get();
     if (!snapshot.exists) {
       return {
         allowed: false,
@@ -572,6 +583,10 @@ function createCmsPublishHandler(deps = {}) {
   const runtimeCandidateFn = deps.runtimeCandidateFn ?? runtimeCandidate;
   const assertBillingEnabledFn =
     deps.assertBillingEnabledFn ?? assertBillingEnabled;
+  const currentPrincipalFn = deps.currentPrincipalFn ??
+    (requirePrincipalFn === requirePrincipal
+      ? requireCurrentPrincipalInTransaction
+      : (_req, actor) => actor.principal);
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -581,14 +596,36 @@ function createCmsPublishHandler(deps = {}) {
 
     try {
       const user = await requirePrincipalFn(req);
+      const firestore = deps.firestore ?? db;
       const changes = Array.isArray(req.body?.changes) ? req.body.changes : [];
+      const currentPrincipalInTransaction = ({ transaction }) =>
+        currentPrincipalFn(req, user, { firestore, transaction });
+      const authorizePublishInTransaction = trustsLegacyAdminSeam ? null : async ({ transaction }) => {
+        const principal = await currentPrincipalInTransaction({ transaction });
+        const currentDecision = await authorizePublishRequest(
+          principal,
+          changes,
+          firestore,
+          {
+            requirePendingState: req.body?.retry !== true,
+            transaction,
+          },
+        );
+        if (!currentDecision.allowed) {
+          const error = new Error("Publish access required");
+          error.status = 403;
+          throw error;
+        }
+        return principal;
+      };
       if (Object.hasOwn(req.body ?? {}, "aggregateRetryQueueId")) {
         if (req.body.retry !== true || changes.length || req.body.runtimeFirst) {
           res.status(400).json({ error: "Retry one accepted site update without content changes." });
           return;
         }
         const result = await require("./lib/generic-context-retry").retryGenericPublicContext({
-          firestore: deps.firestore ?? db, actor: user, operationId: req.body.aggregateRetryQueueId, source: getClientIp(req),
+          firestore, actor: user, operationId: req.body.aggregateRetryQueueId, source: getClientIp(req),
+          authorizeInTransactionFn: trustsLegacyAdminSeam ? null : currentPrincipalInTransaction,
         });
         res.status(200).json(result);
         return;
@@ -598,7 +635,7 @@ function createCmsPublishHandler(deps = {}) {
         decision = await authorizePublishRequest(
           user.principal,
           changes,
-          deps.firestore ?? db,
+          firestore,
           { requirePendingState: req.body?.retry !== true },
         );
         if (!decision.allowed) {
@@ -616,19 +653,21 @@ function createCmsPublishHandler(deps = {}) {
         return;
       }
       const recordPublication = await require("./lib/no-build-record-retry").existingNoBuildRecordPublication({
-        firestore: deps.firestore ?? db, changes, retry: req.body?.retry === true, actor: user, baseVersion: req.body?.baseVersion });
+        firestore, changes, retry: req.body?.retry === true, actor: user, baseVersion: req.body?.baseVersion,
+        authorizeInTransactionFn: authorizePublishInTransaction });
       if (recordPublication) { res.status(200).json(recordPublication); return; }
       const pagePublication = await existingNoBuildPagePublication({
-        firestore: deps.firestore ?? db, changes, retry: req.body?.retry === true,
+        firestore, changes, retry: req.body?.retry === true,
         actor: user, baseVersion: req.body?.baseVersion,
+        authorizeInTransactionFn: authorizePublishInTransaction,
       });
       if (pagePublication) { res.status(200).json(pagePublication); return; }
       const noBuild = await existingNoBuildPostPublication({
-        firestore: deps.firestore ?? db, changes, retry: req.body?.retry === true,
+        firestore, changes, retry: req.body?.retry === true,
         actor: user, baseVersion: req.body?.baseVersion, buildDeps: deps,
+        authorizeInTransactionFn: authorizePublishInTransaction,
       });
       if (noBuild) { res.status(200).json(noBuild); return; }
-      const firestore = deps.firestore ?? db;
       if (addressedPublishChanges(changes).some(change => change.collection === "cmsPosts")) {
         await firestore.runTransaction(transaction => assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }),
           { readOnly: true });
@@ -636,12 +675,12 @@ function createCmsPublishHandler(deps = {}) {
       let retryReservation = null;
       let retryReadiness = null;
       if (req.body?.retry === true) {
-        const firestore = deps.firestore ?? db;
         retryReadiness = await (deps.assertPublishReadyFn ?? assertPublishReady)({ firestore }, deps);
         await (deps.assertPublishedMediaSafeFn ?? assertPublishedMediaSafe)({ firestore });
         retryReservation = await reservePublicationRetry({
           firestore, actor: user, changes, baseVersion: req.body.baseVersion,
           source: getClientIp(req), transport: retryReadiness.transport,
+          authorizeInTransactionFn: authorizePublishInTransaction,
         });
         if (!retryReservation.reserved) {
           res.status(200).json({
@@ -660,13 +699,14 @@ function createCmsPublishHandler(deps = {}) {
       let runtimeResult = null;
       if (req.body?.runtimeFirst === true && !retryReservation) {
         if (runtimeCandidateFn(changes)) {
-          await assertBillingEnabledFn(deps.firestore ?? db);
+          await assertBillingEnabledFn(firestore);
         }
         runtimeResult = await tryRuntimePublicationFn({
-          firestore: deps.firestore ?? db,
+          firestore,
           actor: user,
           changes,
           source: getClientIp(req),
+          authorizeInTransactionFn: authorizePublishInTransaction,
         }, deps);
         if (runtimeResult?.confirmed) {
           if (runtimeResult.existingQueueId) {
@@ -699,6 +739,7 @@ function createCmsPublishHandler(deps = {}) {
         source: getClientIp(req),
         requireExactPendingChanges:
           !retryReservation && decision?.requireExactPendingChanges === true,
+        authorizeInTransactionFn: authorizePublishInTransaction,
         ...(retryReservation ? {
           queueId: retryReservation.queueId, queueReserved: true, readiness: retryReadiness,
         } : {}),
