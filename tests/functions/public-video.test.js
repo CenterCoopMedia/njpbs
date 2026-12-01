@@ -698,6 +698,7 @@ describe("cmsPublishSourceVideo handler", () => {
       r2Fn: r2Fn ?? (() => ({ client: stores.r2, bucket: R2_BUCKET })),
       publicOriginFn: () => ORIGIN,
       s3ClientFn,
+      currentPrincipalFn: async ({ actor }) => actor.principal,
       log: { info: vi.fn(), error: vi.fn() },
     });
     return { handler, memory, stores, authorizeFn, s3ClientFn };

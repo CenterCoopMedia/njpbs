@@ -266,6 +266,7 @@ async function copyRequest(stores) {
         };
       },
     }),
+    currentPrincipalFn: async ({ actor }) => actor.principal,
     log,
   });
   const body = { sourceId: "video-library", assetId };
