@@ -683,7 +683,7 @@ function EditableAuthorProfileRoute() {
               Load the saved version to see where it stands, or try the same change
               again against the saved version.
               <div className="author-profile-conflict-actions">
-                <Button onClick={() => void load()} variant="secondary">
+                <Button onClick={() => heldPhoto.guard(() => void load())} variant="secondary">
                   Load the saved version
                 </Button>
                 <Button
