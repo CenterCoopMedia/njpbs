@@ -7,9 +7,13 @@
 // as its own node, so results that arrive together are all kept and a repeated result is a new
 // addition.
 //
-// A modal dialog makes the rest of the page inert, so a message inside a dialog announces
-// through a region inside that dialog. That region is created on the dialog's first
-// announcement and receives the text one frame later, so it exists before its content changes.
+// A modal dialog makes the rest of the page inert, so a message inside a native or custom modal
+// announces through a region inside that modal. That region is created on the modal's first
+// announcement, and everything announced to it in that frame is added one frame later, so the
+// region exists before its content changes.
+
+const MODAL = 'dialog, [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
+const priming = new WeakMap<HTMLElement, Set<HTMLElement>>();
 
 let pageRegion: HTMLElement | null = null;
 
@@ -27,24 +31,31 @@ export function politeAnnouncer(): HTMLElement {
   return pageRegion;
 }
 
+function primeRegion(modal: Element): HTMLElement {
+  const region = createRegion(modal);
+  const queued = new Set<HTMLElement>();
+  priming.set(region, queued);
+  requestAnimationFrame(() => {
+    priming.delete(region);
+    if (region.isConnected) region.append(...queued);
+  });
+  return region;
+}
+
 // Speaks `text` from `source`'s place in the page and returns a function that withdraws it, so
 // a message that leaves the page does not stay readable in the region.
 export function announcePolitely(text: string, source?: Element | null): () => void {
   const node = document.createElement("p");
   node.textContent = text;
-  const dialog = source?.closest("dialog");
-  const existing = dialog?.querySelector(":scope > [data-polite-announcer]");
-  if (!dialog || existing) {
-    (existing ?? politeAnnouncer()).append(node);
-    return () => node.remove();
-  }
-  const region = createRegion(dialog);
-  let withdrawn = false;
-  requestAnimationFrame(() => {
-    if (!withdrawn && region.isConnected) region.append(node);
-  });
+  const modal = source?.closest(MODAL);
+  const region = modal
+    ? modal.querySelector<HTMLElement>(":scope > [data-polite-announcer]") ?? primeRegion(modal)
+    : politeAnnouncer();
+  const queue = priming.get(region);
+  if (queue) queue.add(node);
+  else region.append(node);
   return () => {
-    withdrawn = true;
+    queue?.delete(node);
     node.remove();
   };
 }

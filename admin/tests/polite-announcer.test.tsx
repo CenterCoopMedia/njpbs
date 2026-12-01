@@ -60,6 +60,32 @@ describe("polite announcer (#720)", () => {
     await waitFor(() => expect(region?.textContent).toBe("Report filed."));
   });
 
+  it("adds results that arrive together in a new dialog region in one later frame, in order", async () => {
+    render(
+      <dialog open>
+        <InlineMessage tone="success">Dataset approved.</InlineMessage>
+        <InlineMessage tone="warning">2 rows did not refresh.</InlineMessage>
+      </dialog>,
+    );
+    const region = document.querySelector("dialog > [data-polite-announcer]");
+    expect(region).toBeEmptyDOMElement();
+    await waitFor(() => expect(region?.children).toHaveLength(2));
+    expect([...region!.children].map((node) => node.textContent))
+      .toEqual(["Dataset approved.", "2 rows did not refresh."]);
+  });
+
+  it("announces inside a custom modal dialog", async () => {
+    render(
+      <div role="dialog" aria-modal="true" aria-label="Choose media">
+        <InlineMessage tone="success">Upload finished.</InlineMessage>
+      </div>,
+    );
+    const region = screen.getByRole("dialog").querySelector(":scope > [data-polite-announcer]");
+    expect(region).not.toBeNull();
+    expect(politeAnnouncer()).toBeEmptyDOMElement();
+    await waitFor(() => expect(region?.textContent).toBe("Upload finished."));
+  });
+
   it("leaves a message with its own live role to that role", () => {
     render(<InlineMessage tone="warning" role="alert">Someone else saved this Post.</InlineMessage>);
     expect(screen.getByRole("alert")).toHaveTextContent("Someone else saved this Post.");
