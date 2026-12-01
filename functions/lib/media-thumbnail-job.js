@@ -72,6 +72,9 @@ async function settleThumbnailJob(firestore, ref, record, { now, outOfBounds = f
     }
     const attempts = attemptState(current).attempts + 1;
     const lastError = error ?? "ThumbnailNotSaved";
+    // Coordinator ruling (Dec. 1, 2026): "failed" is an end state, also after a
+    // storage outage, so images that never succeed leave the queue and Boardwalk
+    // names them. Automatic recovery from it is not wanted here.
     transaction.update(ref, attempts >= MAX_ATTEMPTS
       ? { thumbnailStatus: "failed", thumbnailJob: { state: "failed", contentHash: current.contentHash, attempts, lastError } }
       : { thumbnailJob: { state: "pending", contentHash: current.contentHash, attempts, lastError,

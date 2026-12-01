@@ -89,6 +89,7 @@ describe("cmsListMedia handler", () => {
               source: "upload",
               contentHash: "a".repeat(64),
               altTextGenerated: true,
+              thumbnailStatus: "failed",
               thumbnails: [{
                 width: 480,
                 height: 320,
@@ -115,11 +116,14 @@ describe("cmsListMedia handler", () => {
     expect(select.mock.calls[0]).toContain("contentHash");
     expect(select.mock.calls[0]).toContain("altTextGenerated");
     expect(select.mock.calls[0]).toContain("thumbnails");
+    expect(select.mock.calls[0]).toContain("thumbnailStatus");
     expect(select.mock.calls[0]).toContain("animated");
+    expect(result.records[0]).not.toHaveProperty("thumbnailStatus");
     expect(result.records[0]).toMatchObject({
       id: "upload-one",
       source: "upload",
       altTextGenerated: true,
+      thumbnailFailed: true,
       approvalVersions: { original: expect.stringMatching(/^[a-f0-9]{64}$/), viewingCopy: null },
       thumbnails: [{
         width: 480,
