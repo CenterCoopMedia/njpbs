@@ -49,6 +49,8 @@ interface PendingExit {
   proceed: () => void;
   // "save-hold" is silent and released when the save settles; "confirm" is the prompt.
   mode: "save-hold" | "confirm";
+  // The wording shown when the question opened. It stays while the person answers.
+  prompt?: ExitGuardContract["prompt"];
 }
 
 export function ExitGuardProvider({ children }: { children: ReactNode }) {
@@ -75,7 +77,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       proceed();
       return;
     }
-    setPending({ proceed, mode: "confirm" });
+    setPending({ proceed, mode: "confirm", prompt: current.prompt });
   }, []);
 
   // Release a held exit once the save it was waiting on settles, then ask the question again
@@ -96,7 +98,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       {children}
       {pending?.mode === "confirm" ? (
         <LeaveGuardDialog
-          {...contract?.prompt}
+          {...pending.prompt}
           onSave={contract?.save}
           onConfirm={() => {
             const { proceed } = pending;
