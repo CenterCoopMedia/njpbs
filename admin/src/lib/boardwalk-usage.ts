@@ -176,6 +176,7 @@ export function startUsageAnalytics({ enabled, send, pathname, page = document, 
   // real value and whether the edit replaces all of it.
   const lastQuery = new WeakMap<HTMLInputElement, string>();
   const replacing = new WeakMap<HTMLInputElement, boolean>();
+  const undoing = new WeakSet<HTMLInputElement>();
   function searchBox(event: Event) {
     const target = event.target;
     return target instanceof HTMLInputElement && target.type === "search" ? target : null;
@@ -184,9 +185,10 @@ export function startUsageAnalytics({ enabled, send, pathname, page = document, 
     const box = searchBox(event);
     if (!box) return;
     lastQuery.set(box, box.value.trim());
-    // Undo and redo can swap the whole query with the selection collapsed, so compare values instead.
-    if (event instanceof InputEvent && event.inputType.startsWith("history")) replacing.delete(box);
-    else replacing.set(box, box.value.length > 0 && box.selectionStart === 0 && box.selectionEnd === box.value.length);
+    // Undo and redo return to a query already counted, so they are not new searches.
+    const history = event instanceof InputEvent && event.inputType.startsWith("history");
+    replacing.set(box, !history && box.value.length > 0 && box.selectionStart === 0 && box.selectionEnd === box.value.length);
+    if (history) undoing.add(box);
   }
   function searched(event: Event) {
     const box = searchBox(event);
@@ -194,8 +196,10 @@ export function startUsageAnalytics({ enabled, send, pathname, page = document, 
     const query = box.value.trim();
     const last = lastQuery.get(box) ?? "";
     const wholeReplaced = replacing.get(box);
+    const history = undoing.delete(box);
     lastQuery.set(box, query);
     replacing.delete(box);
+    if (history) return;
     // Without a beforeinput, a query that neither extends nor shortens the last one was replaced.
     const replaced = wholeReplaced ?? (!query.startsWith(last) && !last.startsWith(query));
     if (query && (!last || query.length === 1 || replaced)) sink("search");
