@@ -2,8 +2,9 @@
 
 The native WordPress theme comments out the Donate button in
 `helpers/spotlight-masthead.php`. This patch restores that button immediately
-after Subscribe, with the existing red style and heart icon. It uses the NJ PBS
-donation destination linked by the ordinary [NJ PBS homepage](https://njpbs.org/).
+after Subscribe, with the existing red style and heart icon. It uses the
+[NJ Spotlight donation campaign](https://donor360.pbs.org/donation/?campaign=nj-spotlight-donation-page&station_id=63b643e1-1a13-4dd9-9bab-ff6f7527715f)
+that NJ PBS audience and marketing requested.
 The CMS donation fields, hamburger menu and footer remain unchanged.
 
 This package applies to the NJ Spotlight WordPress theme. The Astro build and
