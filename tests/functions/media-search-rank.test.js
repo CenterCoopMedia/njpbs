@@ -21,16 +21,19 @@ describe("media keyword search", () => {
     expect(score("news room", asset({ tags: ["newsroom"] }))).toBeGreaterThan(0);
     const harbor = asset({ categories: ["c1"] });
     expect(mediaSearchScore(harbor, mediaSearchTerms("harbor"), mediaSearchText(harbor, { c1: "Harbor" }))).toBeGreaterThan(0);
-    expect(mediaSearchTerms("Stories churches glass campus ties").map(({ forms }) => forms)).toEqual([
-      ["stories", "story", "storie"], ["churches", "church", "churche"], ["glass"], ["campus"], ["ties"]]);
+    expect(mediaSearchTerms("Stories churches glass ties boxes menus").map(({ forms }) => forms)).toEqual([
+      ["stories", "story", "storie"], ["churches", "church", "churche"], ["glass"], ["ties", "tie"],
+      ["boxes", "box", "boxe"], ["menus", "menu"]]);
     expect(mediaSearchTerms("cities movies").map(({ root }) => root)).toEqual(["cit", "mov"]);
-    expect(score("cities", asset({ tags: ["city council"] }))).toBeGreaterThan(0);
-    expect(score("movies", asset({ name: "Movie night" }))).toBeGreaterThan(0);
+    for (const [q, record] of [["cities", { tags: ["city council"] }], ["movies", { name: "Movie night" }],
+      ["ties", { tags: ["tie"] }], ["boxes", { name: "Box of tapes" }], ["menus", { description: "The menu" }]]) {
+      expect(score(q, asset(record))).toBeGreaterThan(0);
+    }
   });
 
-  it("never turns a short word into a different word", () => {
+  it("never turns a word that ends in s into a different word", () => {
     // Nearly every record says New Jersey; "news" must not match it as a plural of "new".
-    expect(mediaSearchTerms("news").map(({ forms }) => forms)).toEqual([["news"]]);
+    expect(mediaSearchTerms("news gas bus yes").map(({ forms }) => forms)).toEqual([["news"], ["gas"], ["bus"], ["yes"]]);
     expect(score("news", asset({ name: "New Jersey portrait" }))).toBe(0);
     expect(score("news", asset({ name: "NJ PBS News desk" }))).toBeGreaterThan(0);
   });
@@ -47,6 +50,8 @@ describe("media keyword search", () => {
     // The field decides the order; a word start only breaks ties inside a field.
     expect(score("studio", asset({ name: "Westudio" }))).toBeGreaterThan(score("studio", asset({ tags: ["studio"] })));
     expect(score("studio", asset({ tags: ["westudio"] }))).toBeGreaterThan(score("studio", asset({ altText: "studio" })));
+    // The whole phrase breaks ties only; it never lifts a tag above a name.
+    expect(score("news room", asset({ name: "News archive room" }))).toBeGreaterThan(score("news room", asset({ tags: ["news room"] })));
     expect(score("news room", asset({ tags: ["newsroom"] }))).toBeGreaterThan(score("news room", asset({ tags: ["news"], description: "a room" })));
   });
 });

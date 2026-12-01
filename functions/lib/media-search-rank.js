@@ -3,28 +3,32 @@
 // Keyword search for the media library and every media picker. Each space-separated term
 // must appear in the record's search text, in any order, and a plural term also matches its
 // singular forms, so "studios" finds "studio". Matches rank by field: name, then tags, then alt
-// text, then description, then the remaining text; inside one field a match at the start of a
-// word ranks first. A search of several terms also scores the whole phrase, with and without
-// its spaces, so "news room" ranks a "newsroom" tag and "news desk" ranks "NJ PBS News desk" first.
+// text, then description, then the remaining text. Inside that order a match at the start of a
+// word, and a field that holds the whole phrase (with or without its spaces), rank first, so
+// "news room" ranks a "newsroom" tag first among tag matches.
 
 const WORD_CHARACTER = /[\p{L}\p{M}\p{N}]/u;
-// A singular form shorter than this collides with unrelated short words: "news" would match
-// "new", which nearly every New Jersey record holds. Shorter plurals match only as typed.
-const MIN_SINGULAR_LENGTH = 4;
+const VOWEL = /[aeiouy]/u;
+// Words that end in s but are not plurals. Spelling cannot tell "news" from a plural of "new",
+// so this follows the Snowball English stemmer's invariant forms (snowballstem.org).
+const INVARIANT = new Set(["news", "atlas", "cosmos", "bias", "andes", "howe"]);
+const MIN_FORM_LENGTH = 3;
 
 function lower(text) {
   return text.toLocaleLowerCase("en-US");
 }
 
-// The forms a term matches: the term, then its singular forms when it reads as a plural.
-// Words ending in -ss, -us or -is are singular (glass, campus, basis). Every form shares the
-// term's first letters, so the candidate gram drawn from them is stored for every match.
+// The forms a term matches: the term, then its singular forms when it reads as a plural, after
+// Snowball's step 1a. Every form shares the term's first letters, so the candidate gram drawn
+// from the shared root is stored for every match.
 function termForms(term) {
-  if (!term.endsWith("s") || /(?:ss|us|is)$/u.test(term)) return [term];
+  if (INVARIANT.has(term) || !term.endsWith("s") || term.endsWith("ss")) return [term];
   const singulars = term.endsWith("ies") ? [`${term.slice(0, -3)}y`, term.slice(0, -1)]
     : /(?:s|x|z|ch|sh)es$/u.test(term) ? [term.slice(0, -2), term.slice(0, -1)]
-      : [term.slice(0, -1)];
-  return [term, ...singulars.filter((form) => form.length >= MIN_SINGULAR_LENGTH)];
+      // A final s drops only after a vowel earlier than the letter before it: "menus" finds
+      // "menu", while "gas", "bus" and "yes" stay as typed.
+      : VOWEL.test(term.slice(0, -2)) ? [term.slice(0, -1)] : [];
+  return [term, ...singulars.filter((form) => form.length >= MIN_FORM_LENGTH)];
 }
 
 function commonPrefix(forms) {
@@ -48,14 +52,14 @@ function startsWord(text, index) {
   return index === 0 || !WORD_CHARACTER.test(text[index - 1]);
 }
 
-// Score of one term in one field: 0 when absent, else twice the field weight, plus one at a
-// word start. The field decides the order; a word start only breaks ties inside a field.
+// Score of one term in one field: 0 when absent, else four times the field weight, plus two
+// at a word start. The field decides the order; a word start only breaks ties inside it.
 function fieldScore(text, forms, weight) {
   let best = 0;
   for (const needle of forms) {
     for (let index = text.indexOf(needle); index !== -1; index = text.indexOf(needle, index + 1)) {
-      if (startsWord(text, index)) return weight * 2 + 1;
-      best = weight * 2;
+      if (startsWord(text, index)) return weight * 4 + 2;
+      best = weight * 4;
     }
   }
   return best;
@@ -91,11 +95,10 @@ function mediaSearchScore(asset, terms, all) {
     score += Math.max(anywhere, ...fields.map(([weight, text]) => fieldScore(text, forms, weight)));
   }
   if (terms.length < 2) return score;
+  // The whole phrase only breaks ties, below one field step, so it never lifts a lower field.
   const phrase = terms.map(({ term }) => term).join(" ");
   const joined = phrase.replaceAll(" ", "");
-  const phraseScore = Math.max(...fields.map(([weight, text]) =>
-    Math.max(fieldScore(text, [phrase], weight), fieldScore(text, [joined], weight))));
-  return score + phraseScore * terms.length;
+  return score + (fields.some(([, text]) => text.includes(phrase) || text.includes(joined)) ? 1 : 0);
 }
 
 module.exports = { mediaSearchScore, mediaSearchTerms };
