@@ -38,15 +38,15 @@ function RichPreview({ value, parentLevel }: { value: unknown; parentLevel?: num
   return <div className="block-preview-rich" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-function Thumbnail({ assetId, caption, loadMedia, showPageSeedAssets }: {
-  assetId: string; caption?: string; loadMedia?: MediaPickerLoader; showPageSeedAssets: boolean;
+function Thumbnail({ assetId, caption, alt, loadMedia, showPageSeedAssets }: {
+  assetId: string; caption?: string; alt?: string; loadMedia?: MediaPickerLoader; showPageSeedAssets: boolean;
 }) {
   const asset = useResolvedMediaAsset(assetId, loadMedia);
   const seed = showPageSeedAssets ? pageSeedAsset(assetId) : null;
   const image = asset ? mediaImageSources(asset, 480) : { src: seed?.sourceUrl };
   const fallback = <span className="block-preview-empty">{assetId ? "Image preview unavailable" : "Choose an image"}</span>;
   return <figure className="block-preview-image">
-    {image.src ? <AssetImage {...image} alt="" loading="lazy" decoding="async" fallback={fallback} /> : fallback}
+    {image.src ? <AssetImage {...image} alt={alt && alt !== caption ? alt : ""} loading="lazy" decoding="async" fallback={fallback} /> : fallback}
     {caption ? <figcaption>{caption}</figcaption> : null}
   </figure>;
 }
@@ -89,7 +89,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
   if (block.type === "support_appeal") return <SupportAppealPreview block={block} loadMedia={loadMedia} generatedHeadingLevel={generatedHeadingLevel} />;
   if (editorFrame && block.type === "video") return <div className="block-preview"><VideoResourcePreview block={block} onInspect={onInspect} onMediaPickerDirtyChange={onMediaPickerDirtyChange} /></div>;
   if (editorFrame === "page" && ["content_shelf", "home_newscast", "embed", "newsletter_signup"].includes(block.type)) return <div className="block-preview"><SectionSourcePreview block={block} /></div>;
-  const image = (assetId: unknown, caption?: string) => <Thumbnail assetId={text(assetId)} caption={caption} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} />;
+  const image = (assetId: unknown, caption?: string, alt?: string) => <Thumbnail assetId={text(assetId)} caption={caption} alt={alt} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} />;
   let content: ReactNode;
   switch (block.type) {
     case "document_list": content = <>
@@ -99,7 +99,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
       </li>)}</ul>
     </>; break;
     case "bio_card": content = <>
-      {data.image && typeof data.image === "object" && text((data.image as Record<string, unknown>).assetId) ? image((data.image as Record<string, unknown>).assetId) : null}
+      {data.image && typeof data.image === "object" && text((data.image as Record<string, unknown>).assetId) ? image((data.image as Record<string, unknown>).assetId, undefined, text((data.image as Record<string, unknown>).alt)) : null}
       <strong>{text(data.name) || "Choose a bio"}</strong><p>{text(data.role)}</p>
       <p>{[text(data.party), text(data.area)].filter(Boolean).join(" · ")}</p>
       <p>{text(data.summary)}</p>
@@ -134,10 +134,10 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
         : <p>Add an article</p>;
       break;
     }
-    case "image": content = image(data.assetId, text(data.caption) || text(data.alt)); break;
+    case "image": content = image(data.assetId, text(data.caption) || text(data.alt), text(data.alt)); break;
     case "image_gallery": {
       const images = items(data.images);
-      content = <><p>{images.length} images</p><div className="block-preview-collection">{firstItems(images, 3, complete).map((item, index) => <div key={index}>{image(item.assetId, text(item.caption) || text(item.alt))}</div>)}</div></>;
+      content = <><p>{images.length} images</p><div className="block-preview-collection">{firstItems(images, 3, complete).map((item, index) => <div key={index}>{image(item.assetId, text(item.caption) || text(item.alt), text(item.alt))}</div>)}</div></>;
       break;
     }
     case "card_grid":
@@ -152,7 +152,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
       }
       content = <>{text(data.title) ? <strong>{text(data.title)}</strong> : null}<p>{cards.length} cards</p>
         <div className="block-preview-collection">{firstItems(cards, 3, complete).map((card, index) => <div key={index}>
-          {text(card.imageAssetId) ? image(card.imageAssetId) : null}
+          {text(card.imageAssetId) ? image(card.imageAssetId, undefined, text(card.imageAlt)) : null}
           <Heading level={generatedHeadingLevel}>{text(card.title) || "Untitled card"}</Heading>
           {card.body ? <RichPreview value={card.body} parentLevel={generatedHeadingLevel} /> : <p>{text(card.summary)}</p>}
         </div>)}</div></>;
@@ -190,6 +190,19 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
     case "video_playlist": content = <><strong>{text(data.title) || "Add a shelf title"}</strong>
       <p>{text(data.source) || text(data.library) || "Choose a source"}{text(data.topic) ? ` · ${text(data.topic)}` : ""}</p>
       <p>{typeof data.itemLimit === "number" ? `Up to ${data.itemLimit} items` : "Choose an item count"}</p></>; break;
+    case "scroll_story": {
+      const steps = items(data.steps);
+      content = complete ? <><strong>Scroll story</strong><ol>{steps.map((step, index) => {
+        const video = step.video && typeof step.video === "object" ? step.video as Record<string, unknown> : null;
+        return <li key={index}>
+          <p>{text(step.text)}</p>
+          {text(step.assetId) ? image(step.assetId, text(step.caption), text(step.alt)) : null}
+          {video ? <p>Video: {text(video.title) || "Untitled video"}{text(video.caption) ? ` · ${text(video.caption)}` : ""}</p> : null}
+          {step.figure ? <p>Data figure</p> : null}
+        </li>;
+      })}</ol></> : <p>{outlineSummary(block)}</p>;
+      break;
+    }
     case "divider": content = <hr />; break;
     default: content = <p>{outlineSummary(block)}</p>;
   }

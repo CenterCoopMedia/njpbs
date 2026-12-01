@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { useLayoutEffect, type PropsWithChildren } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BlockPreview } from "../src/components/BlockPreview";
@@ -79,6 +79,31 @@ describe("block preview", () => {
     render(<BlockPreview block={block} complete />);
     expect(screen.getAllByRole("columnheader")).toHaveLength(5);
     expect(screen.getAllByRole("row")).toHaveLength(4);
+  });
+
+  it("reads gallery image descriptions beside their captions", async () => {
+    const request = deferred();
+    const loader = vi.fn<MediaPickerLoader>(() => request.promise);
+    const block: AdminBlock = { id: "gallery", type: "image_gallery", order: 0, visible: true, data: { images: [
+      { assetId: shelfImage.id, alt: "Anchor at the news desk", caption: "Election night" },
+      { assetId: shelfImage.id, alt: "Same text", caption: "Same text" },
+    ] } };
+    render(<BlockPreview block={block} loadMedia={loader} complete />);
+    await act(async () => request.resolve(result([shelfImage])));
+    expect(screen.getByRole("img", { name: "Anchor at the news desk" })).toBeInTheDocument();
+    expect(screen.getByText("Election night")).toBeInTheDocument();
+    // A description that repeats the caption is not read twice.
+    expect(screen.getAllByRole("img")).toHaveLength(1);
+  });
+
+  it("shows every scroll story passage in a read-only document", () => {
+    const steps = ["First passage", "Second passage"].map(text => ({ text, assetId: "", alt: "", caption: "" }));
+    const block: AdminBlock = { id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [...steps,
+      { text: "Third passage", assetId: "", alt: "", caption: "", video: { sourceId: "", assetId: "video-1", title: "Flood walk", caption: "Hoboken", public: true } }] } };
+    expect(render(<BlockPreview block={block} />).container).toHaveTextContent("3 story steps");
+    cleanup();
+    render(<BlockPreview block={block} complete />);
+    expect(screen.getAllByRole("listitem").map(item => item.textContent)).toEqual(["First passage", "Second passage", "Third passageVideo: Flood walk · Hoboken"]);
   });
 
   it("uses the authoritative asset URL and clears it when loader authority changes", async () => {
