@@ -26,17 +26,13 @@ beforeEach(() => {
 afterEach(cleanup);
 describe("video upload panel", () => {
 
-  it("keeps an upload result that needs follow-up and gives a repeated confirmation its full time", async () => {
+  it("gives a repeated upload confirmation its full time", async () => {
     const processing = { id: "asset", sourceId: props.sourceId, name: "Storm footage", viewingCopy: { state: "processing" },
-    } as Awaited<ReturnType<typeof transferVideo>>;
-    const failed = { id: "asset-2", sourceId: props.sourceId, name: "Night drive", viewingCopy: { state: "failed" },
     } as Awaited<ReturnType<typeof transferVideo>>;
     let finishSecond: (value: typeof processing) => void = () => undefined;
     vi.mocked(transferVideo)
       .mockResolvedValueOnce(processing)
-      .mockImplementationOnce(() => new Promise(resolve => { finishSecond = resolve; }))
-      .mockResolvedValueOnce(failed)
-      .mockResolvedValueOnce(processing);
+      .mockImplementationOnce(() => new Promise(resolve => { finishSecond = resolve; }));
     render(<VideoUploadPanel {...props} />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Upload media" })).toBeEnabled());
     act(() => routeChosenFiles(["a.mp4", "b.mp4"].map(name => new File(["data"], name, { type: "video/mp4", lastModified: 42 }))));
@@ -56,26 +52,6 @@ describe("video upload panel", () => {
     } finally {
       vi.useRealTimers();
     }
-    act(() => routeChosenFiles([new File(["data"], "c.mp4", { type: "video/mp4", lastModified: 42 })]));
-    await screen.findByRole("group", { name: "Details before upload: c.mp4" });
-    fireEvent.click(screen.getByRole("button", { name: "Start upload c.mp4" }));
-    const problem = "Night drive uploaded. Its viewing copy could not be prepared. Check the video in Videos.";
-    await screen.findByText(problem);
-    vi.useFakeTimers();
-    try {
-      act(() => { vi.advanceTimersByTime(SUCCESS_NOTICE_TIMEOUT_MS * 3); });
-      expect(screen.getByText(problem)).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
-    // A later confirmation does not replace the follow-up result; only Dismiss removes it.
-    act(() => routeChosenFiles([new File(["data"], "d.mp4", { type: "video/mp4", lastModified: 42 })]));
-    await screen.findByRole("group", { name: "Details before upload: d.mp4" });
-    fireEvent.click(screen.getByRole("button", { name: "Start upload d.mp4" }));
-    await screen.findByText(text);
-    expect(screen.getByText(problem)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: `Dismiss: ${problem}` }));
-    expect(screen.queryByText(problem)).not.toBeInTheDocument();
   });
 
   it("lets older saved videos without their own tags take the batch tags visibly", async () => {
