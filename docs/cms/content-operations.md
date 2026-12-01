@@ -116,9 +116,12 @@ lease for the automation account. The gateway never takes over a lease:
   is saved and no video is copied. Stop there. Tell the person who sent the
   staff request that the record is open in Boardwalk, and try again only
   after they confirm the editor has closed it or saved.
-- If the lease is lost during a request, the gateway stops before the next
-  side effect and answers HTTP 423. Read the record before any retry; a
-  completed save stays saved.
+- During a publish, the gateway confirms the lease before each video copy
+  and before the save. If that check fails, it answers HTTP 423 and runs
+  nothing further. After the save commits the version as published, the
+  gateway requests the public update without another lease check. An apply
+  checks the lease when it claims it, before its one save. Read the record
+  before any retry; a completed save stays saved.
 - A dry run and a publish dry run take no lease and change nothing, so they
   can run while a person edits. Their digest stays tied to the base version;
   a save by the editor makes the later apply fail with `versionConflict`.
