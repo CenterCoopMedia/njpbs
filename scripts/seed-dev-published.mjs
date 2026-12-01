@@ -180,10 +180,11 @@ function publicAuthor(id, value) {
   const result = authorContract.toPublicAuthorSnapshot({ ...sanitize(value), photo: null, authorId: id, version: value.snapshotVersion });
   if (value.photo) {
     const photo = sanitize(value.photo);
-    publicMediaFields(photo);
+    // The contract check runs on the source credit; publicMediaFields redacts and cuts it.
+    const { credit } = publicMediaFields({ ...photo, credit: value.photo.credit });
     if (!photo.mimeType.startsWith('image/')) fail('Invalid public author photo type');
     if (!ID.test(photo.assetId) || !['focalX', 'focalY'].every(key => typeof photo[key] === 'number' && photo[key] >= 0 && photo[key] <= 1)) fail('Invalid public author photo');
-    result.photo = pick(photo, ['assetId', 'url', 'mimeType', 'width', 'height', 'focalX', 'focalY', 'credit']);
+    result.photo = { ...pick(photo, ['assetId', 'url', 'mimeType', 'width', 'height', 'focalX', 'focalY']), ...(credit ? { credit } : {}) };
     if (photo.thumbnails?.length) result.photo.thumbnails = photo.thumbnails.map(thumbnail => {
       publicMediaFields({ ...thumbnail, mimeType: photo.mimeType });
       return pick(thumbnail, ['url', 'width', 'height']);

@@ -551,7 +551,7 @@ describe('isolated published-content seed', () => {
     }
     await source.doc(`cmsAuthorProfilesPublic/${authorId}`).set({ authorId, slug: 'public-author', displayName: 'Public author',
       jobTitle: 'Reporter', bio: 'Public biography', previousSlugs: [],
-      photo: { assetId: 'image-1', url: mediaUrl, mimeType: 'image/png', width: 2, height: 2, focalX: 0.5, focalY: 0.5, credit: 'Public credit' }, links: {}, publishedAt: when, snapshotVersion: 2,
+      photo: { assetId: 'image-1', url: mediaUrl, mimeType: 'image/png', width: 2, height: 2, focalX: 0.5, focalY: 0.5, credit: `${'x'.repeat(290)} a@b.co` }, links: {}, publishedAt: when, snapshotVersion: 2,
       uid: 'production-uid', email: 'author@example.test', privateBiography: 'private author note' });
     await source.doc(`cmsAuthorProfiles/${authorId}`).set({ bio: 'New private biography' });
     const manifest = await exportSeed();
@@ -562,7 +562,9 @@ describe('isolated published-content seed', () => {
     expect((await dev.doc(`cmsBylineDirectory/${authorId}`).get()).data().displayName).toBe('Public author');
     expect((await dev.doc(`cmsAuthorProfiles/${authorId}`).get()).data()).toMatchObject({ uid: null, bio: 'Public biography' });
     expect((await dev.collection('users').get()).empty).toBe(true);
-    expect((await dev.doc(`cmsAuthorProfilesPublic/${authorId}`).get()).data().photo.url).toBe(mediaUrl);
+    expect((await dev.doc(`cmsAuthorProfilesPublic/${authorId}`).get()).data().photo).toMatchObject({ url: mediaUrl,
+      // A valid source credit that redaction lengthens is cut back to the 300-character contract.
+      credit: `${'x'.repeat(290)} [redacted]`.slice(0, 300) });
     expect((await dev.doc(`cmsAuthorProfiles/${authorId}`).get()).data().photo).toBeNull();
     expect((await dev.doc('cmsPosts/post-one').get()).data().published.metadata.credits[0].displayName).toBe('Public author');
     // Dev mirrors every published profile: one no source content references stays and stays current.
