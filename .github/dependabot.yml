@@ -33,14 +33,16 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
   # Container base images are pinned by digest; this keeps the digests current
-  # so patched OS packages reach the images (#830). One grouped PR a week; a tag
-  # change (Node or Python version) in it needs the matching toolchain change.
+  # so patched OS packages reach the images (#830). Dependabot groups per
+  # directory, so a week can bring up to one grouped PR for each directory; a tag
+  # change (Node or Python version) in one needs the matching toolchain change.
   - package-ecosystem: docker
     directories:
       - /infrastructure/boardwalk-original-clips
       - /infrastructure/boardwalk-transcript-audio
       - /preview-renderer
       - /publisher
+      - /scripts
     schedule:
       interval: weekly
     groups:
