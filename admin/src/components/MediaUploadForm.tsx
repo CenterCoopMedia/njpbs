@@ -23,10 +23,19 @@ import {
   MAX_MEDIA_UPLOAD_BATCH_FILES,
   duplicateUploadAssetId,
   normalizeMediaTags,
+  reusedUploadMessage,
   validateMediaUploadFile,
 } from "../lib/media-upload";
 import { splitUploadFiles, UNIVERSAL_UPLOAD_ACCEPT, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../lib/upload-destination";
 import { routeChosenFiles } from "../lib/upload-router";
+import {
+  attachUploadOwner,
+  newUploadOwner,
+  publishUploadQueue,
+  setUploadBatchRunning,
+  setUploadController,
+  updateUploadRow,
+} from "../lib/upload-batch-store";
 import {
   AsyncActionButton,
   Button,
@@ -305,6 +314,7 @@ export function MediaUploadForm({
   const internalController = useRef<AbortController | null>(null);
   const activeController = uploadController ?? internalController;
   const stopBatchRequested = useRef(false);
+  const [owner] = useState(newUploadOwner);
   const itemCounter = useRef(1);
   const completionReported = useRef(false);
   const initialBatchLicense = useRef(initialState?.license ?? "");
@@ -373,18 +383,21 @@ export function MediaUploadForm({
   const completedQueue = realItems.length > 0 && realItems.every((item) => item.status === "succeeded");
   const acceptsFiles =
     !busy && (completedQueue || realItems.length < MAX_MEDIA_UPLOAD_BATCH_FILES);
+  // An upload in flight, and a running batch with its details and remaining files, finish
+  // after the form closes, so they are not unsaved work.
   const dirty =
-    batchTitle !== "" || batchDescription !== "" || batchMetadataRequested ||
-    batchLicense !== initialBatchLicense.current ||
+    (!uploadingBatch && (batchTitle !== "" || batchDescription !== "" || batchMetadataRequested ||
+      batchLicense !== initialBatchLicense.current)) ||
     pendingIncoming.length > 0 ||
     items.some((item) => {
-      if (item.status === "succeeded") return false;
+      if (item.status === "succeeded" || item.status === "uploading") return false;
+      if (uploadingBatch && item.status === "pending") return false;
       // Removing the last queued file deliberately returns the form to its pristine empty
       // placeholder. Its generated id is implementation detail, not an unsaved user change.
       if (itemIsBlankPlaceholder(item, defaultCategory, batchLicense)) {
         return false;
       }
-      if (item.status === "uploading" || item.id !== initialItem.current.id) {
+      if (item.id !== initialItem.current.id) {
         return true;
       }
       return !itemMatchesInitialState(item, initialItem.current);
@@ -395,24 +408,24 @@ export function MediaUploadForm({
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
 
+  useEffect(() => attachUploadOwner(owner), [owner]);
+
   useEffect(() => {
-    onQueueChange?.(items.flatMap((item) => item.file ? [{
+    const queued = items.filter((item): item is MediaUploadQueueItem & { file: File } => Boolean(item.file));
+    const queue = queued.map((item) => ({
       id: item.id,
       name: item.file.name,
       status: item.status,
       ...(item.error ? { message: item.error } : {}),
       asset: item.asset,
-    }] : []));
-  }, [items, onQueueChange]);
-
-  useEffect(
-    () => () => {
-      stopBatchRequested.current = true;
-      activeController.current?.abort();
-      activeController.current = null;
-    },
-    [activeController],
-  );
+    }));
+    // The shell tray may outlive this form's receipt, so its row carries the reuse warning.
+    publishUploadQueue(owner, queue.map((row, index) => {
+      const asset = queued[index].reused ? row.asset : null;
+      return asset && !row.message ? { ...row, message: reusedUploadMessage(row.name, asset.name) } : row;
+    }));
+    onQueueChange?.(queue);
+  }, [items, onQueueChange, owner]);
 
   useEffect(() => {
     setPreviewUrl(null);
@@ -667,6 +680,7 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(failedQueue);
+      updateUploadRow(owner, item.id, { status: "failed", message: validationError });
       return { queue: failedQueue, stopped: false };
     }
 
@@ -678,6 +692,8 @@ export function MediaUploadForm({
     setItems(uploadingQueue);
     const controller = new AbortController();
     activeController.current = controller;
+    setUploadController(owner, controller);
+    updateUploadRow(owner, item.id, { status: "uploading", message: undefined });
     try {
       const response = await uploadMedia(
         item.file,
@@ -710,6 +726,7 @@ export function MediaUploadForm({
             : candidate,
         );
         setItems(stoppedQueue);
+        updateUploadRow(owner, item.id, { status: "failed", message: "The upload was canceled." });
         return { queue: stoppedQueue, stopped: true };
       }
       const next = uploadingQueue.map((candidate, candidateIndex) =>
@@ -724,6 +741,11 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(next);
+      updateUploadRow(owner, item.id, {
+        status: "succeeded",
+        message: response.reusedDuplicate ? reusedUploadMessage(item.file.name, response.asset.name) : undefined,
+        asset: response.asset,
+      });
       onUploaded(
         response.asset,
         response.reusedDuplicate
@@ -750,11 +772,13 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(failedQueue);
+      updateUploadRow(owner, item.id, { status: "failed", message });
       return { queue: failedQueue, stopped: controller.signal.aborted };
     } finally {
       if (activeController.current === controller) {
         activeController.current = null;
       }
+      setUploadController(owner, null);
     }
   }
 
@@ -781,18 +805,23 @@ export function MediaUploadForm({
     if (busy || pending.length < 2) return;
     stopBatchRequested.current = false;
     setUploadingBatch(true);
+    setUploadBatchRunning(owner, true);
     let queue = [...items];
     let stopped = false;
-    while (!stopBatchRequested.current) {
-      const nextIndex = queue.findIndex((item) => item.status === "pending");
-      if (nextIndex < 0) break;
-      setCurrentIndex(nextIndex);
-      const result = await uploadItem(queue, nextIndex);
-      queue = result.queue;
-      if (result.stopped) {
-        stopped = true;
-        break;
+    try {
+      while (!stopBatchRequested.current) {
+        const nextIndex = queue.findIndex((item) => item.status === "pending");
+        if (nextIndex < 0) break;
+        setCurrentIndex(nextIndex);
+        const result = await uploadItem(queue, nextIndex);
+        queue = result.queue;
+        if (result.stopped) {
+          stopped = true;
+          break;
+        }
       }
+    } finally {
+      setUploadBatchRunning(owner, false);
     }
     setUploadingBatch(false);
     if (stopped || stopBatchRequested.current) return;

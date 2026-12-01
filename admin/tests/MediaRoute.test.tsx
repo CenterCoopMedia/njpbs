@@ -7,6 +7,7 @@ import { MediaRoute } from "../src/routes/MediaRoute";
 import { resetMediaCategoryRegistry } from "../src/lib/use-media-categories";
 import { cachedMediaList, clearMediaSessionCache, invalidateMediaLists } from "../src/lib/media-session-cache";
 import { resetUploadRouter, routeChosenFiles, uploadRouterSnapshot } from "../src/lib/upload-router";
+import { hasActiveUploads, uploadBatchRows } from "../src/lib/upload-batch-store";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
@@ -496,6 +497,9 @@ describe("MediaRoute", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
     fireEvent.click(screen.getByRole("button", { name: "Upload" }));
     expect(await screen.findByRole("link", { name: "Find it in the Recycle bin" })).toHaveAttribute("href", expectedHref);
+    // The failed file becomes unsaved work again once the upload settles; let the route's
+    // navigation guard take that state before the click.
+    await act(async () => {});
     fireEvent.click(screen.getByRole("link", { name: "Find it in the Recycle bin" }));
     expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeVisible();
     expect(mocks.listBin).not.toHaveBeenCalled();
@@ -555,6 +559,49 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/images"));
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument();
     expect(screen.getByText("routed.png")).toBeInTheDocument();
+  });
+
+  it("ends a routed library session when Media closes during its upload", async () => {
+    mocks.upload.mockImplementation(() => new Promise(() => {}));
+    const router = createMemoryRouter(
+      [{ path: "/media/*", element: <MediaRoute /> }, { path: "/content", element: <p>Content workspace</p> }],
+      { initialEntries: ["/media/videos"] },
+    );
+    render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
+    await screen.findByRole("heading", { name: "Videos" }, { timeout: 5_000 });
+    act(() => routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]));
+    expect(await screen.findByText("routed.png")).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "Owned" } });
+    fireEvent.click(screen.getByRole("button", { name: "Upload" }));
+    await waitFor(() => expect(hasActiveUploads()).toBe(true));
+    await act(async () => {});
+
+    await act(async () => { await router.navigate("/content"); });
+    expect(await screen.findByText("Content workspace")).toBeInTheDocument();
+    await waitFor(() => expect(uploadRouterSnapshot().librarySession).toBe(false));
+    expect(hasActiveUploads()).toBe(true);
+
+    await act(async () => { await router.navigate("/media/images"); });
+    expect(await screen.findByRole("button", { name: "Upload media" }, { timeout: 5_000 })).toBeInTheDocument();
+  });
+
+  it("asks before Media closes while routed files wait for the media categories", async () => {
+    mocks.listCategories.mockImplementation(() => new Promise(() => {}));
+    resetMediaCategoryRegistry();
+    const router = createMemoryRouter(
+      [{ path: "/media/*", element: <MediaRoute /> }, { path: "/content", element: <p>Content workspace</p> }],
+      { initialEntries: ["/media/videos"] },
+    );
+    render(<ShellProvider value={shell}><RouterProvider router={router} /></ShellProvider>);
+    await screen.findByRole("heading", { name: "Videos" }, { timeout: 5_000 });
+    act(() => routeChosenFiles([new File(["image"], "waiting.png", { type: "image/png" })]));
+    expect(await screen.findByText("Opening media uploads")).toBeInTheDocument();
+    expect(uploadRouterSnapshot().library).toEqual([]);
+    await act(async () => {});
+
+    act(() => { void router.navigate("/content"); });
+    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/media/videos");
   });
 
   it("does not open a routed library upload without the upload capability", async () => {
@@ -2444,7 +2491,7 @@ describe("MediaRoute", () => {
     expect(within(tray).getByRole("status")).toHaveTextContent("Uploading 2 of 2");
   });
 
-  it("discards an in-flight upload before a source route proceeds", async () => {
+  it("keeps an in-flight upload running when a source route opens", async () => {
     let uploadSignal: AbortSignal | null = null;
     mocks.upload.mockImplementation(
       async (
@@ -2482,18 +2529,16 @@ describe("MediaRoute", () => {
 
     fireEvent.click(screen.getByRole("link", { name: /^Videos/ }));
 
-    expect(router.state.location.pathname).toBe("/media/images");
-
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Discard and leave" }),
-    );
-
-    await waitFor(() => expect(uploadSignal?.aborted).toBe(true));
     expect(await screen.findByRole("heading", { name: "Videos" })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe("/media/videos");
     expect(
       screen.queryByRole("dialog", { name: "Leave with unsaved changes?" }),
     ).not.toBeInTheDocument();
+    expect((uploadSignal as AbortSignal | null)?.aborted).toBe(false);
+    expect(uploadBatchRows()).toEqual([
+      expect.objectContaining({ name: "studio.png", status: "uploading" }),
+    ]);
+    expect(hasActiveUploads()).toBe(true);
   });
 
   it("saves all allowed metadata with the current asset version", async () => {

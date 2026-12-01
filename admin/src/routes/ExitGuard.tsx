@@ -10,6 +10,7 @@ import {
 } from "react";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import type { ExitSaveOutcome } from "../lib/exit-save";
+import { hasActiveUploads } from "../lib/upload-batch-store";
 
 // The one place an exit that is not a route change asks about unsaved work (#1032).
 //
@@ -53,6 +54,7 @@ interface PendingExit {
   prompt?: ExitGuardContract["prompt"];
 }
 
+
 export function ExitGuardProvider({ children }: { children: ReactNode }) {
   const [contract, setContract] = useState<ExitGuardContract | null>(null);
   const contractRef = useRef<ExitGuardContract | null>(null);
@@ -65,19 +67,16 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
 
   const requestExit = useCallback((proceed: () => void) => {
     const current = contractRef.current;
-    if (!current) {
-      proceed();
-      return;
-    }
-    if (current.saving) {
+    if (current?.saving) {
       setPending({ proceed, mode: "save-hold" });
       return;
     }
-    if (!current.hasUnsavedWork()) {
+    // Library uploads keep running after their form closes, so they count wherever staff are.
+    if (!current?.hasUnsavedWork() && !hasActiveUploads()) {
       proceed();
       return;
     }
-    setPending({ proceed, mode: "confirm", prompt: current.prompt });
+    setPending({ proceed, mode: "confirm", prompt: current?.prompt });
   }, []);
 
   // Release a held exit once the save it was waiting on settles, then ask the question again
@@ -99,7 +98,14 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       {pending?.mode === "confirm" ? (
         <LeaveGuardDialog
           {...pending.prompt}
-          onSave={contract?.save}
+          // Saving does not finish an upload, so Save and leave would still stop it. While one
+          // runs, the prompt names both losses and staff save from the editor first.
+          onSave={hasActiveUploads() ? undefined : contract?.save}
+          {...(hasActiveUploads() ? {
+            description: contract?.hasUnsavedWork()
+              ? "You have unsaved changes, and an upload is still running. If you leave now, the changes are discarded and the upload stops."
+              : "An upload is still running. If you leave now, it stops.",
+          } : {})}
           onConfirm={() => {
             const { proceed } = pending;
             setPending(null);

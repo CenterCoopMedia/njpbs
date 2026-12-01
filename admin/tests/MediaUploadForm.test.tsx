@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../src/lib/functions";
 import { MemoryRouter } from "react-router";
+import { uploadBatchRows } from "../src/lib/upload-batch-store";
 import {
   MediaUploadForm,
   type MediaUploadBatchReceipt,
@@ -469,6 +470,27 @@ describe("MediaUploadForm batch queue", () => {
     );
     expect(screen.getByRole("button", { name: "Remove tag first" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Tags" })).toHaveValue(" desk");
+  });
+
+  it("finishes an upload after the form closes and keeps its reuse warning", async () => {
+    const existing = asset("existing", "Existing");
+    let finish: (value: unknown) => void = () => {};
+    const uploadMedia = vi.fn().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    renderUploader({ uploadMedia });
+    fireEvent.change(screen.getByLabelText(/Files/), {
+      target: { files: [new File(["same"], "copy.png", { type: "image/png" })] },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Upload/ }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    cleanup();
+
+    await act(async () => { finish({ success: true, asset: existing, reusedDuplicate: true }); });
+    expect(uploadBatchRows()).toEqual([expect.objectContaining({
+      name: "copy.png",
+      status: "succeeded",
+      message: expect.stringContaining("already in the media library"),
+    })]);
   });
 
   it("lists an existing asset once when two files reuse it", async () => {

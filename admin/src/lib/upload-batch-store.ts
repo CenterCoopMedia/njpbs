@@ -1,0 +1,155 @@
+import type { MediaAssetSummary } from "./functions";
+
+// Library uploads keep running after the upload form that started them closes, so staff can
+// move to another workspace during a batch (#282). Each form instance is one owner. While a
+// form is mounted it publishes its queue here and shows it in its own tray; the shell tray
+// shows the rows of owners whose form has closed. Files stay in memory, so a reload still
+// ends the batch: hasActiveUploads drives the reload and sign-out warnings.
+
+export type UploadBatchRowStatus = "pending" | "uploading" | "succeeded" | "failed" | "cancelled";
+
+export interface UploadBatchRow {
+  owner: string;
+  id: string;
+  name: string;
+  status: UploadBatchRowStatus;
+  message?: string;
+  asset: MediaAssetSummary | null;
+}
+
+export interface UploadBatchQueueRow {
+  id: string;
+  name: string;
+  status: Exclude<UploadBatchRowStatus, "cancelled">;
+  message?: string;
+  asset: MediaAssetSummary | null;
+}
+
+interface OwnerState {
+  mounted: boolean;
+  batchRunning: boolean;
+  controller: AbortController | null;
+}
+
+const owners = new Map<string, OwnerState>();
+const listeners = new Set<() => void>();
+let rows: readonly UploadBatchRow[] = [];
+let ownerCounter = 0;
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function ownerState(owner: string): OwnerState {
+  let state = owners.get(owner);
+  if (!state) {
+    state = { mounted: false, batchRunning: false, controller: null };
+    owners.set(owner, state);
+  }
+  return state;
+}
+
+function inFlight(row: UploadBatchRow): boolean {
+  return row.status === "uploading"
+    || (row.status === "pending" && owners.get(row.owner)?.batchRunning === true);
+}
+
+function forgetOwnerIfIdle(owner: string) {
+  const state = owners.get(owner);
+  if (state && !state.mounted && !state.batchRunning && !state.controller
+    && !rows.some((row) => row.owner === owner)) owners.delete(owner);
+}
+
+export function subscribeUploadBatches(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function uploadBatchRows(): readonly UploadBatchRow[] {
+  return rows;
+}
+
+export function newUploadOwner(): string {
+  ownerCounter += 1;
+  return `upload-owner-${ownerCounter}`;
+}
+
+/** Marks a form as mounted. The returned function runs when it unmounts. */
+export function attachUploadOwner(owner: string): () => void {
+  ownerState(owner).mounted = true;
+  return () => {
+    const state = ownerState(owner);
+    state.mounted = false;
+    // Only a running batch or an upload in flight continues, and the shell tray then shows the
+    // whole batch. A file the closed form held but had not started can no longer start.
+    const continues = rows.some((row) => row.owner === owner && inFlight(row));
+    rows = rows.filter((row) => row.owner !== owner
+      || (continues && (row.status !== "pending" || state.batchRunning)));
+    forgetOwnerIfIdle(owner);
+    emit();
+  };
+}
+
+/** Replaces the owner's rows with the mounted form's queue. */
+export function publishUploadQueue(owner: string, queue: readonly UploadBatchQueueRow[]) {
+  const others = rows.filter((row) => row.owner !== owner);
+  rows = [...others, ...queue.map((row) => ({ ...row, owner }))];
+  emit();
+}
+
+export function updateUploadRow(owner: string, id: string, patch: Partial<Omit<UploadBatchRow, "owner" | "id">>) {
+  let changed = false;
+  rows = rows.map((row) => {
+    if (row.owner !== owner || row.id !== id) return row;
+    changed = true;
+    return { ...row, ...patch };
+  });
+  if (changed) emit();
+}
+
+export function setUploadController(owner: string, controller: AbortController | null) {
+  ownerState(owner).controller = controller;
+  forgetOwnerIfIdle(owner);
+}
+
+export function setUploadBatchRunning(owner: string, running: boolean) {
+  const state = ownerState(owner);
+  state.batchRunning = running;
+  if (!running && !state.mounted) {
+    // The batch ended after its form closed: what it did not reach will not run.
+    rows = rows.map((row) => row.owner === owner && row.status === "pending"
+      ? { ...row, status: "cancelled", message: "Not uploaded. The batch stopped before this file." }
+      : row);
+  }
+  forgetOwnerIfIdle(owner);
+  emit();
+}
+
+/** Stops the owner's current upload. A running batch stops after it. */
+export function stopUploadOwner(owner: string) {
+  owners.get(owner)?.controller?.abort();
+}
+
+/** Clears a finished row. Rows still in flight stay. */
+export function clearUploadRow(owner: string, id: string) {
+  const before = rows.length;
+  rows = rows.filter((row) => row.owner !== owner || row.id !== id || inFlight(row));
+  forgetOwnerIfIdle(owner);
+  if (rows.length !== before) emit();
+}
+
+export function uploadOwnerMounted(owner: string): boolean {
+  return owners.get(owner)?.mounted === true;
+}
+
+export function hasActiveUploads(): boolean {
+  return rows.some(inFlight);
+}
+
+/** Sign-out ends every upload: the next account must not inherit them. */
+export function resetUploadBatches() {
+  for (const state of owners.values()) state.controller?.abort();
+  owners.clear();
+  rows = [];
+  emit();
+}

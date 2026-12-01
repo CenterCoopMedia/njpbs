@@ -34,7 +34,7 @@ import { withMediaTabCounts } from "../lib/media-tab-counts";
 import { mediaShortcutBlocked } from "../lib/media-search";
 import { routedBatchNotice, UNSUPPORTED_UPLOAD_MESSAGE, videoUploadCompletionMessage } from "../lib/upload-destination";
 import type { VideoUploadResult } from "../lib/source-media-upload";
-import { clearRejectedUploads, currentLibraryEpoch, finishLibraryUpload, finishVideoUpload, registerLibraryUpload, routeChosenFiles, subscribeUploadRouter, uploadRouterSnapshot } from "../lib/upload-router";
+import { clearRejectedUploads, currentLibraryEpoch, finishLibraryUpload, finishVideoUpload, libraryUploadRegistered, registerLibraryUpload, routeChosenFiles, subscribeUploadRouter, uploadRouterSnapshot } from "../lib/upload-router";
 import { MediaTabs } from "../components/media/MediaTabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
@@ -1744,7 +1744,6 @@ export function MediaLibrarySurface({
       {blocker.state === "blocked" && !replaceBusy && !bulkSession?.reviewing && !activeImageViewer ? (
         <LeaveGuardDialog
           onConfirm={() => {
-            uploadController.current?.abort();
             setMetadataDirty(false);
             setBulkInspectorDirty(false);
             setBulkReviewDirty(false);
@@ -2017,7 +2016,8 @@ export function MediaRoute({
     ? `videos:${mediaRoute.sourceId ?? "default"}`
     : mediaRoute.kind;
   const deferredGuardProps = {
-    libraryDirty: routedLibraryDirty || Boolean(routedUploads.librarySession),
+    // Held files no form has taken are at risk; after that, the routed form reports its own.
+    libraryDirty: routedLibraryDirty || routedUploads.library.length > 0,
     videoActive: routedVideoActive || Boolean(routedUploads.videoSession),
     onDiscardLibrary: () => { reportRoutedLibraryDirty(false); finishLibraryUpload(); },
     onDiscardVideo: () => finishVideoUpload(),
@@ -2082,7 +2082,7 @@ export function MediaRoute({
             source={source}
             getIdToken={getIdToken}
             userId={user.uid}
-            extraExitRisk={routedLibraryDirty || routedUploads.librarySession}
+            extraExitRisk={routedLibraryDirty || routedUploads.library.length > 0}
             routedLibraryActive={routedUploads.librarySession}
             routedRejectedFiles={routedUploads.rejected}
             routedUploadRevision={routedVideoListRevision.sourceId === source.id ? routedVideoListRevision.revision : 0}
@@ -2139,6 +2139,12 @@ function RoutedLibraryUpload({ guardNavigation, onClose, reportDirty, videoSessi
     setUploadDirty(dirty);
     reportDirty(dirty);
   }, [reportDirty]);
+  // Files taken from the router wait here until the categories load and the form mounts.
+  // Until the form reports its own state, they are unsaved work.
+  const holdingFiles = Boolean(incoming?.length) && categoryRegistry.status === "loading";
+  useEffect(() => {
+    if (holdingFiles) updateDirty(true);
+  }, [holdingFiles, updateDirty]);
   useBeforeUnload((event) => {
     if (!uploadDirty) return;
     event.preventDefault();
@@ -2146,7 +2152,18 @@ function RoutedLibraryUpload({ guardNavigation, onClose, reportDirty, videoSessi
   });
   const receiveRef = useRef<(files: readonly File[]) => void>(() => {});
   receiveRef.current = setIncoming;
-  useEffect(() => registerLibraryUpload((files) => receiveRef.current(files)), []);
+  useEffect(() => {
+    const unregister = registerLibraryUpload((files) => receiveRef.current(files));
+    return () => {
+      unregister();
+      // Leaving Media closes this form while its upload continues in the shell tray. End the
+      // routed session then, or Images would wait for this form. StrictMode registers again
+      // at once, so a session that another form took over stays open.
+      setTimeout(() => {
+        if (!libraryUploadRegistered()) finishLibraryUpload();
+      }, 0);
+    };
+  }, []);
   const uploadMedia = useCallback(async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) => {
     return uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal);
   }, [getIdToken]);

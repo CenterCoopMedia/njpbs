@@ -66,6 +66,10 @@ export function registerVideoUpload(handler: FileHandler) {
   };
 }
 
+export function libraryUploadRegistered() {
+  return libraryHandler !== null;
+}
+
 export function clearRejectedUploads() {
   if (rejectedNames.length === 0) return;
   rejectedNames = [];

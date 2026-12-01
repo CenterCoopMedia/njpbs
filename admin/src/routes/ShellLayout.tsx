@@ -97,6 +97,7 @@ import { useRouteAnnouncer, useRouteFocus } from "./route-focus";
 import { useShell } from "./ShellContext";
 import { canSubmitProblemReport, canUseContentStudio, canViewReports, isGuideOnly } from "../lib/access";
 import { PublicContentStatusProvider } from "../context/PublicContentStatusContext";
+import { ShellUploadTray } from "../components/media/ShellUploadTray";
 
 // A visually hidden but screen-reader-audible live region. Inline so the announcer does not
 // depend on a utility class that may not exist in the admin stylesheet.
@@ -1183,6 +1184,7 @@ function ShellLayoutContents() {
             ) : null}
             {!guideOnly && canUseContentStudio(principal) && <NewRecordRecoveryNotice actorId={user.uid} />}
             <Outlet />
+            <ShellUploadTray />
           </main>
           <EditorWorkspacePane pane="details" />
           </div>
