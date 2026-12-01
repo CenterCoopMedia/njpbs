@@ -12,17 +12,19 @@ import { developmentInputs, developmentValues, renderDevelopmentText, renderDeve
   assertDevelopmentSource, restoreDevelopmentTemplates, renderCommittedDeploymentSource,
   deploymentInputFingerprint, developmentDerivations, productionDeploymentInputs } from "../../scripts/render-development-config.mjs";
 import { developmentInputFixture as inputs } from "../helpers/development-inputs.mjs";
-import { copyImportClosure } from "../helpers/isolated-checkout.mjs";
+import { copyImportClosure, requireClosure } from "../helpers/isolated-checkout.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const script = join(root, "scripts/render-development-config.mjs");
 const files = [...new Set([...Object.values(developmentInputs).flatMap(input => input.files), ...developmentDerivations.flatMap(item => item.consumers)])];
+// Rendered Functions modules the tests require from the fixture.
+const loadedModules = ["functions/lib/publication-runtime-owner.js", "functions/lib/public-deployment.js"];
 const git = (cwd, ...args) => execFileSync("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 async function fixture(run) {
   const directory = mkdtempSync(join(tmpdir(), "development-render-"));
   try {
     await copyImportClosure(root, directory, ["scripts/render-development-config.mjs", "site/scripts/cms-publication-runtime-guard.ts"], {
-      assets: [...files, ".gitignore", "site/package.json", "functions/lib/public-deployment-pointer.js", "functions/lib/operator-refusal.js"],
+      assets: [...files, ".gitignore", "site/package.json", ...requireClosure(root, loadedModules)],
     });
     git(directory, "init", "-q"); git(directory, "add", ".");
     git(directory, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "Templates");

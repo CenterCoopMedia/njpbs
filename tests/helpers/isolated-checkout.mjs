@@ -45,6 +45,25 @@ export async function importClosure(source, entries, { replacements = [], bounda
 }
 
 /**
+ * Local CommonJS files that loading `entries` actually requires. The static
+ * import graph also follows lazy requires into generated, ignored contracts.
+ * @param {string} source
+ * @param {string[]} entries
+ */
+export function requireClosure(source, entries) {
+  const load = createRequire(join(source, "entry.cjs"));
+  const files = new Set();
+  const visit = module => {
+    const file = relative(source, module.filename).split(sep).join("/");
+    if (files.has(file) || file.startsWith("../") || file.split("/").includes("node_modules")) return;
+    files.add(file);
+    module.children.forEach(visit);
+  };
+  for (const entry of entries) { load(`./${entry}`); visit(load.cache[load.resolve(`./${entry}`)]); }
+  return [...files].sort();
+}
+
+/**
  * @param {string} source
  * @param {string} destination
  * @param {string[]} entries
