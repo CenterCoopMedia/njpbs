@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createExecutionContext, env as workerEnv } from "cloudflare:test";
 
 import {
-  fetchPublicPageProjection,
   PublicContentEntrypoint,
   type CmsApiEnv,
 } from "../src/index";
+import { fetchPublicPageProjection } from "../src/public-page-projection";
 import { LIVE } from "./fixtures/published-page";
 import post from "../../site/tests/fixtures/shadow-posts/post.json";
 

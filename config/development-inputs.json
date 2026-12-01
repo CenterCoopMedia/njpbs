@@ -88,6 +88,7 @@
         "admin/src/lib/staff-site-read.ts",
         "admin/tests/staff-site-read.test.ts",
         "cms-api/src/index.ts",
+        "cms-api/src/public-page-projection.ts",
         "cms-api/src/record-code.ts",
         "cms-api/test/code-post-rpc.test.ts",
         "cms-api/test/no-build-post-rpc.test.ts",

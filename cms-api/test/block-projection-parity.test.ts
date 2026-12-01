@@ -5,7 +5,8 @@ import { HOME_NEWSCAST_DEFAULTS } from "../../packages/content-core/src/home-new
 import { publicPage, type PublicPageId } from "../../packages/content-core/src/public-pages";
 import { electionRace } from "../../tests/fixtures/election-results";
 import capturedElectionBlock from "../../site/tests/fixtures/election-results-hub.json";
-import { fetchPublicPageProjection, selectedBlock, type CmsApiEnv } from "../src/index";
+import type { CmsApiEnv } from "../src/index";
+import { fetchPublicPageProjection, selectedBlock } from "../src/public-page-projection";
 import { LIVE } from "./fixtures/published-page";
 
 const doc: RichTextDoc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Published copy" }] }] };

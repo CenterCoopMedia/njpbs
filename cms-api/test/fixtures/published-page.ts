@@ -1,4 +1,4 @@
-import type { PublicPageProjection } from "../../src/index";
+import type { PublicPageProjection } from "../../src/public-page-projection";
 
 // Shared published Page fixture from public-content-rpc.test.ts.
 export const LIVE: Extract<PublicPageProjection, { state: "live" }> = {
