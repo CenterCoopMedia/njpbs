@@ -403,21 +403,24 @@ export function classifyPath(value) {
   return null;
 }
 
-// One package's tests and build can read another package's files through
-// relative paths: imports, ?raw and ?inline imports, CSS url(), globs and
-// fixture reads. Scan the checkout for those references as text (no checked-out
-// code runs) and follow them through the provider's own code files.
+// Tests and builds read files in other packages through relative paths:
+// imports, ?raw and ?inline imports, CSS url(), globs, fixture reads and
+// generated entry points. Scan the checkout for those references as text (no
+// checked-out code runs). A changed path then selects every gate that
+// classifyPath gives to a file that reads it, directly or through other code.
 const READ_SOURCE = /\.(?:[cm]?[jt]sx?|css|html|astro)$/;
 const UNSCANNED_DIRECTORIES = new Set(["node_modules", "dist", "coverage", "test-results", "playwright-report"]);
 const PATH_LITERAL = /["'`(]\s*((?:\.\.?\/|[\w-]+\/)[^"'`)\s]*)/g;
 const MODULE_SUFFIXES = ["", ".ts", ".tsx", ".js", ".mjs", ".jsx", ".cjs", "/index.ts", "/index.js"];
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+// Whole-line comments name paths in prose; they are not reads.
+const COMMENT_LINE = /^\s*(?:\/\/|\/\*|\*).*$/gm;
 
-function sourceFiles(root, directory) {
+function sourceFiles(root) {
   const files = [];
-  if (existingRead(root, directory) !== `${directory}/`) return files;
   const visit = (relative) => {
     for (const entry of readdirSync(join(root, relative), { withFileTypes: true })) {
-      const path = `${relative}/${entry.name}`;
+      const path = relative ? `${relative}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         if (!UNSCANNED_DIRECTORIES.has(entry.name) && !entry.name.startsWith(".")) visit(path);
       } else if (entry.isFile() && READ_SOURCE.test(entry.name)) {
@@ -425,7 +428,7 @@ function sourceFiles(root, directory) {
       }
     }
   };
-  visit(directory);
+  visit("");
   return files;
 }
 
@@ -443,59 +446,83 @@ function existingRead(root, target) {
 }
 
 /**
- * Return the provider paths that the consumer package reads, directly or
- * through provider code it reads. An entry ending in "/" is a directory; an
- * entry ending in "*" matches every path that starts with the text before it.
+ * Map each read in the checkout to the files that read it. `exact` holds
+ * existing files; `prefixes` holds directories, globs, templates and deleted
+ * paths, each matching every path that starts with its text.
  */
-export function packageReads(root, consumer, provider) {
-  const reads = new Set();
-  const pending = sourceFiles(root, consumer);
-  const scanned = new Set(pending);
-  while (pending.length) {
-    const file = pending.pop();
+function readGraph(root) {
+  const exact = new Map();
+  const prefixes = new Map();
+  for (const file of sourceFiles(root)) {
     const owner = file.split("/")[0];
-    for (const [, literal] of readFileSync(join(root, file), "utf8").matchAll(PATH_LITERAL)) {
+    const text = readFileSync(join(root, file), "utf8").replace(COMMENT_LINE, "");
+    for (const [, literal] of text.matchAll(PATH_LITERAL)) {
       let reference = literal.replace(/[?#].*$/, "");
       // A glob or template expression can read any path that starts with its static text.
       const dynamic = reference.search(/[*{[$]/);
       if (dynamic !== -1) reference = reference.slice(0, dynamic);
-      // Relative paths resolve from the file, then from its package root for
-      // working-directory reads. Other paths resolve from the repository root.
-      const bases = reference.startsWith(".") ? [posix.dirname(file), owner] : ["."];
+      // Relative paths resolve from the file, from its package root for
+      // working-directory reads, and from the repository root for generated
+      // entry points. Other paths resolve from the repository root.
+      const bases = reference.startsWith(".") ? [posix.dirname(file), owner, "."] : ["."];
       for (const base of bases) {
         const target = posix.normalize(posix.join(base, reference));
-        if (target !== provider && !target.startsWith(`${provider}/`)) continue;
-        const read = dynamic === -1 && existingRead(root, target.replace(/\/$/, ""));
-        if (!read) {
-          // Keep dynamic and deleted paths: a change at or below them still affects the consumer.
-          reads.add(`${target}*`);
-          continue;
-        }
-        reads.add(read);
-        if (!read.endsWith("/") && READ_SOURCE.test(read) && !scanned.has(read)) {
-          scanned.add(read);
-          pending.push(read);
-        }
+        if (target.startsWith("../") || target === "." || target === "..") continue;
+        const top = target.split("/")[0];
+        const found = dynamic === -1 && existingRead(root, target.replace(/\/$/, ""));
+        // Keep dynamic and deleted paths under an existing top-level directory:
+        // a change at or below them still affects the reader.
+        if (!found && (top === target || existingRead(root, top) !== `${top}/`)) continue;
+        if (found === file) continue;
+        // A directory read covers every path below it, like a prefix.
+        const [map, key] = !found ? [prefixes, target] : found.endsWith("/") ? [prefixes, found] : [exact, found];
+        if (!map.has(key)) map.set(key, new Set());
+        map.get(key).add(file);
       }
     }
   }
-  return reads;
+  return { exact, prefixes };
 }
 
-function isRead(reads, path) {
-  if (reads.has(path)) return true;
-  for (const read of reads) {
-    if (read.endsWith("*") ? path.startsWith(read.slice(0, -1)) : read.endsWith("/") && path.startsWith(read)) return true;
+
+
+/** Gates selected by the files that read `paths`, directly or transitively. */
+function readerGates(graph, paths) {
+  const gates = selected();
+  const counted = new Set();
+  const followed = new Set(paths);
+  const pending = [...paths];
+  const visit = (reader, imported) => {
+    // Follow only exact reads of non-test files: an import passes the change on
+    // to the importer's readers. A test, or a directory, glob or template read,
+    // takes in text, so it selects its own gates and stops there.
+    if (imported && !TEST_FILE.test(reader) && !followed.has(reader)) {
+      followed.add(reader);
+      pending.push(reader);
+    }
+    if (counted.has(reader)) return;
+    counted.add(reader);
+    // A reader with no narrow classification is not filtered on its own, so
+    // it adds no gate; the files that import it still do.
+    const readerSelection = classifyPath(reader);
+    if (readerSelection) mergeSelections(gates, readerSelection);
+  };
+  while (pending.length) {
+    const path = pending.pop();
+    for (const reader of graph.exact.get(path) ?? []) visit(reader, true);
+    for (const [prefix, readers] of graph.prefixes) {
+      if (path.startsWith(prefix)) for (const reader of readers) visit(reader, false);
+    }
   }
-  return false;
+  return gates;
 }
 
 /**
- * Classify a diff. With `root`, a changed Site file that Admin reads in that
- * checkout also selects Admin.
+ * Classify a diff. With `root`, a changed path also selects the gates of every
+ * file in that checkout that reads it.
  */
 export function classifyChangedPaths(changedPaths, { root } = {}) {
-  const adminReads = root === undefined ? new Set() : packageReads(root, "admin", "site");
+  const graph = root === undefined ? null : readGraph(root);
   if (!Array.isArray(changedPaths) || changedPaths.length === 0) {
     return {
       gates: { ...ALL_GATES },
@@ -528,9 +555,9 @@ export function classifyChangedPaths(changedPaths, { root } = {}) {
       };
     }
     mergeSelections(required, pathGates);
-    if (isRead(adminReads, path)) required.admin = true;
   }
 
+  if (graph) mergeSelections(required, readerGates(graph, changedPaths));
   for (const gate of CONSUMER_GATES) {
     if (!required[gate]) gates[gate] = false;
   }
