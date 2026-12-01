@@ -47,13 +47,25 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
     const now = await request({ url: `${API}/${fn.name}`, method: "GET", retry: false }).then((res) => res.data, () => undefined);
     return now?.state === "DEPLOYING" || now?.buildConfig?.onDeployUpdatePolicy ? now : undefined;
   };
+  // providerCall gives up after about 30 s; the write quota refills each minute, so
+  // a refusal for quota waits out the minute before the next round of attempts.
+  const setPolicy = async (fn) => {
+    for (let round = 1; ; round++) {
+      try {
+        return await send(`base image policy ${shortName(fn)}`, { url: `${API}/${fn.name}`, method: "PATCH",
+          params: { updateMask: "buildConfig.onDeployUpdatePolicy" }, data: { buildConfig: { onDeployUpdatePolicy: {} } } }, accepted(fn));
+      } catch (error) {
+        if ((error?.response?.status ?? error?.status) !== 429 || round >= 5) throw error;
+        await wait(60_000);
+      }
+    }
+  };
   try {
     let functions = await list();
     const pending = functionsWithoutOnDeployBaseImage(names, functions);
     for (const [index, fn] of pending.entries()) {
       if (index && index % POLICY_UPDATES_PER_MINUTE === 0) await wait(60_000);
-      await send(`base image policy ${shortName(fn)}`, { url: `${API}/${fn.name}`, method: "PATCH",
-        params: { updateMask: "buildConfig.onDeployUpdatePolicy" }, data: { buildConfig: { onDeployUpdatePolicy: {} } } }, accepted(fn));
+      await setPolicy(fn);
     }
     if (pending.length) console.log(`Setting on-deploy base image updates: ${pending.map(shortName).join(", ")}`);
     while (pending.length) {
@@ -61,6 +73,9 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
       functions = await list();
       if (!functions.some((fn) => names.includes(shortName(fn)) && fn.state === "DEPLOYING")) break;
     }
+    // A rebuild can fail after the policy is saved; the function is then not serving.
+    const failed = pending.filter((fn) => functions.find((value) => value.name === fn.name)?.state !== "ACTIVE");
+    if (failed.length) throw new ComponentReceiptError(`Functions did not rebuild: ${failed.map(shortName).join(", ")}`);
     assertOnDeployBaseImage(names, functions);
     return functions;
   } catch (error) {

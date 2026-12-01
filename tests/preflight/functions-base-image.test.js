@@ -7,7 +7,7 @@ const fn = (name, buildConfig, state = "ACTIVE") => ({ name: `${parent}/function
 
 // A fake Cloud Functions v2 API. A PATCH puts the function into DEPLOYING; the next
 // inventory read finishes every rebuild, adding the policy unless `keepsAutomatic`.
-function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [] } = {}) {
+function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [], quotaRefusals = 0, failsRebuild = [] } = {}) {
   const live = new Map(functions.map((value) => [value.name, structuredClone(value)]));
   const calls = [];
   const waits = [];
@@ -16,6 +16,7 @@ function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [] 
     calls.push(options);
     if (options.method === "PATCH") {
       const name = options.url.slice(`${API}/`.length);
+      if (quotaRefusals > 0) { quotaRefusals--; throw Object.assign(new Error("Quota exceeded"), { response: { status: 429, headers: {} } }); }
       live.get(name).state = "DEPLOYING";
       if (!lostOne) { lostOne = true; throw Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }); }
       return { data: { name: "operations/op", done: false } };
@@ -24,7 +25,7 @@ function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [] 
       const data = { functions: [...live.values()].map((value) => structuredClone(value)) };
       for (const value of live.values()) {
         if (value.state !== "DEPLOYING") continue;
-        value.state = "ACTIVE";
+        value.state = failsRebuild.includes(value.name.split("/").at(-1)) ? "FAILED" : "ACTIVE";
         if (!keepsAutomatic.includes(value.name.split("/").at(-1))) value.buildConfig = { onDeployUpdatePolicy: {} };
       }
       return { data };
@@ -80,6 +81,20 @@ describe("on-deploy base image updates after a Functions deploy", () => {
     const api = fakeApi(functions, { loseFirstPatchAnswer: true });
     await pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait });
     expect(patches(api.calls).map((call) => call.url.split("/").at(-1))).toEqual(["automatic", "unset"]);
+  });
+
+  it("waits out the quota minute when earlier writes used it up", async () => {
+    // providerCall makes five attempts in about 30 s; the quota refills after 60 s.
+    const api = fakeApi(functions, { quotaRefusals: 6 });
+    await pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait });
+    expect(api.waits).toContain(60_000);
+    expect(patches(api.calls).filter((call) => call.url.endsWith("/unset"))).toHaveLength(1);
+  });
+
+  it("fails and names a function whose rebuild failed after the policy was saved", async () => {
+    const api = fakeApi(functions, { failsRebuild: ["unset"] });
+    await expect(pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait }))
+      .rejects.toThrow("Functions did not rebuild: unset");
   });
 
   it("fails and names a function still without the policy after its rebuild", async () => {
