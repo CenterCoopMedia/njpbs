@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "order": 1796169600000,
+  "title": "Image and audio search finds every word and shows best matches first",
+  "body": "Image and audio search now finds items that contain every word you type, in any order and in any field, so \"rob nelson studio\" finds \"Rob Nelson studio profile portrait\" and \"studios\" finds \"studio\". Items with the words in their name come first, then tags, alt text and description. Media pickers in pages and posts search the same way.",
+  "prs": []
+}
