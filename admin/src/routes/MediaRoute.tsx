@@ -162,6 +162,15 @@ const reloadMediaDocument = () => pageReload.now();
 
 type ImageViewerSession = { order: readonly MediaAssetSummary[]; id: string; userId: string; queryKey: string; permalinkId?: string };
 
+// Each finished batch item leaves the selection once per session, so reopening an old receipt,
+// even after the route remounts, keeps a newer selection.
+let reconciledBatch: { key: string; ids: Set<string> } | undefined;
+function reconciledBatchItems(userId: string, operationKey: number) {
+  const key = JSON.stringify([userId, operationKey]);
+  if (reconciledBatch?.key !== key) reconciledBatch = { key, ids: new Set() };
+  return reconciledBatch.ids;
+}
+
 export function MediaLibrarySurface({
   audioLibrary = false,
   principal,
@@ -333,8 +342,6 @@ export function MediaLibrarySurface({
   });
   const [batchOpen, setBatchOpen] = useState(false);
   const submittedBatch = useRef<{ operationKey: number; tags: Map<string, string[]> }>();
-  // Each finished item leaves the selection once, so reopening an old receipt keeps a newer selection.
-  const reconciledBatch = useRef<{ operationKey: number; ids: Set<string> }>();
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
   const [imageViewer, setImageViewer] = useState<ImageViewerSession | null>(null);
   const [pendingViewerOpen, setPendingViewerOpen] = useState<ImageViewerSession | null>(null);
@@ -1192,10 +1199,7 @@ export function MediaLibrarySurface({
       // Tags come from this tab's start; a receipt recovered after a lost response still clears
       // its finished items from the selection so their old versions are not sent again.
       const recorded = submittedBatch.current?.operationKey === batch.operationKey ? submittedBatch.current.tags : undefined;
-      if (reconciledBatch.current?.operationKey !== batch.operationKey) {
-        reconciledBatch.current = { operationKey: batch.operationKey, ids: new Set() };
-      }
-      const reconciled = reconciledBatch.current.ids;
+      const reconciled = reconciledBatchItems(userId, batch.operationKey);
       const completed = new Set<string>();
       const savedTags: string[] = [];
       for (const item of batch.items) {

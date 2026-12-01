@@ -314,6 +314,35 @@ describe("image batch review adapter", () => {
     expect(recovery!.batch).toMatchObject({ status: "completed", items: [{ assetId: first.id, status: "saved" }] });
   });
 
+  it("refreshes again on the next inspect after an unmount cuts off an advance", async () => {
+    const respond = sendBatch.getMockImplementation()!;
+    let finishAdvance!: () => void;
+    sendBatch.mockImplementation(async request => {
+      if (request.action === "advance") await new Promise<void>(resolve => { finishAdvance = resolve; });
+      return respond(request);
+    });
+    const onAdvanced = vi.fn();
+    function Probe({ onStart }: { onStart?: (recovery: ReturnType<typeof useMetadataBatch>) => void }) {
+      const recovery = useMetadataBatch("staff-unsettled", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item", onAdvanced });
+      onStart?.(recovery);
+      return null;
+    }
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    const view = render(<Probe onStart={value => { recovery = value; }} />);
+    await settle();
+    void recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
+    await settle();
+    await settle();
+    view.unmount();
+    await act(async () => { finishAdvance(); });
+    expect(onAdvanced).toHaveBeenCalledTimes(1);
+    render(<Probe />);
+    await settle();
+    await settle();
+    expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance", "inspect"]);
+    expect(onAdvanced).toHaveBeenCalledTimes(2);
+  });
+
   it("holds an item the server refuses for now and saves the rest of the batch", async () => {
     const respond = sendBatch.getMockImplementation()!;
     sendBatch.mockImplementation(async request => {

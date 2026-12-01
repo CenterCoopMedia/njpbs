@@ -26,6 +26,10 @@ type Command =
 
 type Activity = "checking" | "saving" | "canceling";
 type BatchView = { scope: string; batch?: MetadataBatch | null; activity?: Activity; error?: string; pausing?: boolean };
+// Scopes whose last advance lost its response to an unmount; the server may have committed it
+// after the client refreshed, so the next inspect refreshes again once the outcome is settled.
+const unsettledAdvances = new Set<string>();
+
 type Session = { scope: string; controller: AbortController; busy?: boolean; stop?: () => void; refreshNeeded?: boolean };
 
 /** Where a library's batch lives: its endpoint, the request scope it adds and its item noun. */
@@ -80,6 +84,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
       if (paused) return;
       if (command.action === "inspect" || command.action === "cancel") {
         await send(command);
+        if (unsettledAdvances.delete(scope)) onAdvanced.current?.();
         return;
       }
 
@@ -133,6 +138,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
       update({ error: message });
     } finally {
       if (advanced) onAdvanced.current?.();
+      if (advanced && signal.aborted) unsettledAdvances.add(scope);
       signal.removeEventListener("abort", stop);
       owner.busy = false;
       owner.stop = undefined;
