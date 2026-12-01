@@ -2,22 +2,22 @@
 
 ## Decision
 
-Saving a draft never changes the public site; only an explicit publish freezes
-a snapshot. Content admitted to build-free publication publishes without
+Saving a draft never changes the public site; only an explicit publish freezes a
+snapshot. Content admitted to build-free publication publishes without
 rebuilding application code: the public Worker renders the frozen snapshot with
-a compiled renderer. Content outside that admission publishes through the
-serializer path, which can build the site.
-Each publication is bound to its content, code commit and renderer identity.
-Artifacts are immutable, replay is bounded, and recovery state is explicit.
-Promotion is refused when verification is incomplete. Code releases still build
-the site and the renderer.
+a compiled renderer. Other content can publish through the serializer path,
+which builds the site, only when that path is enabled; otherwise publication is
+refused. Each publication is bound to its content, code commit and renderer
+identity. Artifacts are immutable, replay is bounded, and recovery state is
+explicit. Promotion is refused when verification is incomplete. Code releases
+still build the site and the renderer.
 
-A withdrawn output stops serving 60 seconds after its last verification. A
-stale output, one whose source, context or renderer has changed, stops serving
-24 hours after its last verification; a current output has no age limit. Recovery observations go to logs and health. After expiry,
-alert only when the replacement fails, exhausts automatic recovery, or reaches
-the 15-minute rebuild window without progress; minute checks continue while
-replacement work runs.
+Withdrawal and staleness bound how long earlier output keeps serving; a current
+output has no age limit. The deadlines live in
+`functions/lib/post-background-outputs.js`. Recovery observations go to logs and
+health. After expiry, alert only when the replacement fails, exhausts automatic
+recovery, or reaches the 15-minute rebuild window without progress; minute
+checks continue while replacement work runs.
 
 ## Why
 
