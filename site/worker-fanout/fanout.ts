@@ -33,6 +33,12 @@ const DESK_DESTINATIONS = [
   "desk-a@example.org",
 ] as const;
 
+/** Placeholder membership for the admin group, which admin@ and support@ share. */
+const ADMIN_DESTINATIONS = [
+  "admin-a@example.org",
+  ...DEFAULT_DESTINATIONS,
+] as const;
+
 /**
  * The shared addresses that serve the station generally.
  *
@@ -43,8 +49,6 @@ const DESK_DESTINATIONS = [
  */
 export const STATION_ADDRESSES: ReadonlySet<string> = new Set([
   "info",
-  "support",
-  "admin",
   "press",
   "news",
   "tips",
@@ -55,14 +59,31 @@ export const STATION_ADDRESSES: ReadonlySet<string> = new Set([
   "social",
 ]);
 
-/** Configurable destination groups. */
-export const DEPARTMENT_DESTINATIONS: ReadonlyMap<string, readonly string[]> =
-  new Map<string, readonly string[]>([
-    ["info", INFO_DESTINATIONS],
-    ["engineering", ["engineer-a@example.org", "engineer-b@example.org"]],
-    ["programming", PROGRAMMING_DESTINATIONS],
-    ["desk", DESK_DESTINATIONS],
-  ]);
+/** Every configured destination group other than `default`. */
+export type DepartmentGroup = "info" | "engineering" | "programming" | "desk" | "admin";
+
+const PLACEHOLDER_GROUPS: Readonly<Record<DepartmentGroup, readonly string[]>> = {
+  info: INFO_DESTINATIONS,
+  engineering: ["engineer-a@example.org", "engineer-b@example.org"],
+  programming: PROGRAMMING_DESTINATIONS,
+  desk: DESK_DESTINATIONS,
+  admin: ADMIN_DESTINATIONS,
+};
+
+/** The group each department address uses. admin@ and support@ share one group. */
+export const DEPARTMENT_GROUPS: ReadonlyMap<string, DepartmentGroup> = new Map<string, DepartmentGroup>([
+  ["info", "info"],
+  ["engineering", "engineering"],
+  ["programming", "programming"],
+  ["desk", "desk"],
+  ["admin", "admin"],
+  ["support", "admin"],
+]);
+
+/** Placeholder destinations for each department address. */
+export const DEPARTMENT_DESTINATIONS: ReadonlyMap<string, readonly string[]> = new Map(
+  [...DEPARTMENT_GROUPS].map(([local, group]) => [local, PLACEHOLDER_GROUPS[group]]),
+);
 
 /**
  * The one zone whose address list this worker routes on. The same Cloudflare
@@ -139,19 +160,15 @@ export function isKnownAddress(recipient: string): boolean {
  * extending it to `engineering@` on some other zone would forward a stranger
  * zone's mail to people who never agreed to receive it.
  */
-export interface DestinationGroups {
-  default: readonly string[];
-  info: readonly string[];
-  engineering: readonly string[];
-  programming: readonly string[];
-  desk: readonly string[];
-}
+export type DestinationGroups = Readonly<Record<"default" | DepartmentGroup, readonly string[]>>;
+
+const GROUP_NAMES = ["default", ...Object.keys(PLACEHOLDER_GROUPS)];
 
 export function configuredDestinations(raw?: string): DestinationGroups {
   if (!raw?.trim()) throw new Error("FANOUT_DESTINATIONS_JSON is required");
   const value = JSON.parse(raw) as Record<string, unknown>;
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid destination configuration");
-  for (const key of ["default", "info", "engineering", "programming", "desk"]) {
+  for (const key of GROUP_NAMES) {
     const addresses = value[key];
     if (!Array.isArray(addresses) || addresses.length === 0 ||
       addresses.some(address => typeof address !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))) {
@@ -163,9 +180,8 @@ export function configuredDestinations(raw?: string): DestinationGroups {
 
 export function destinationsFor(recipient: string, groups?: DestinationGroups): readonly string[] {
   if (groups) {
-    const local = localPartOf(recipient);
-    return domainOf(recipient) === ZONE && DEPARTMENT_DESTINATIONS.has(local)
-      ? groups[local as "info" | "engineering" | "programming" | "desk"] : groups.default;
+    const group = domainOf(recipient) === ZONE ? DEPARTMENT_GROUPS.get(localPartOf(recipient)) : undefined;
+    return group ? groups[group] : groups.default;
   }
   if (domainOf(recipient) !== ZONE) return DEFAULT_DESTINATIONS;
   return (

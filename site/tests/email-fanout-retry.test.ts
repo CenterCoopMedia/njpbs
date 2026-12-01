@@ -8,7 +8,7 @@ const worker: typeof deployedWorker = {
   email(message, env) {
     return deployedWorker.email(message, { FANOUT_DESTINATIONS_JSON: JSON.stringify({
       default: destinationsFor(`social@${ZONE}`), info: destinationsFor(`info@${ZONE}`), engineering: destinationsFor(`engineering@${ZONE}`),
-      programming: destinationsFor(`programming@${ZONE}`), desk: destinationsFor(`desk@${ZONE}`),
+      programming: destinationsFor(`programming@${ZONE}`), desk: destinationsFor(`desk@${ZONE}`), admin: destinationsFor(`admin@${ZONE}`),
     }), ...env });
   },
 };
