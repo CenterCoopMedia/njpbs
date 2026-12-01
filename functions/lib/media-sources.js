@@ -117,10 +117,13 @@ function mayChangeSharedTranscripts(principal, hasCapabilityFn = hasCapability) 
 // Resolve the requester's stored access level and activation receipt inside the
 // mutation transaction. The user document joins the read set, so a level change
 // that commits first retries the transaction and the retry decides on the new level.
-async function assertTranscriptAuthority(tx, firestore, uid) {
+async function hasTranscriptAuthority(tx, firestore, uid) {
   const user = await tx.get(firestore.collection("users").doc(uid));
-  const principal = await registeredPrincipalFromUserDoc(firestore, uid, user.data(), tx);
-  if (!user.exists || !mayChangeSharedTranscripts(principal)) {
+  return user.exists && mayChangeSharedTranscripts(await registeredPrincipalFromUserDoc(firestore, uid, user.data(), tx));
+}
+
+async function assertTranscriptAuthority(tx, firestore, uid) {
+  if (!(await hasTranscriptAuthority(tx, firestore, uid))) {
     throw new MediaSourceAccessError(403, "Transcript access denied");
   }
 }
@@ -210,6 +213,7 @@ module.exports = {
   buildMediaSourceRegistry,
   hasActiveArchiveCategory,
   assertTranscriptAuthority,
+  hasTranscriptAuthority,
   mayChangeSharedTranscripts,
   mediaSourceSummary,
   objectKeyWithinSource,
