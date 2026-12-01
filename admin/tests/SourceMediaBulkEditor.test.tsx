@@ -7,19 +7,19 @@ import { MediaGrid, restoreMediaFocus, type MediaGridHandle } from "../src/compo
 import { MediaTile } from "../src/components/media/MediaTile";
 import { SourceMediaLibrary } from "../src/routes/SourceMediaLibrary";
 import { BULK_SAVE_INTERVAL_MS, emptyBulkMetadataDraft, type BulkMetadataDraft } from "../src/lib/source-media-bulk";
-import { cmsUpdateMediaMetadata, HttpError, type MediaAssetSummary } from "../src/lib/functions";
+import { HttpError, type MediaAssetSummary } from "../src/lib/functions";
 import { createSourceMediaRead, listSourceMedia, updateSourceMediaMetadata, type MediaSourceSummary, type SourceMediaAssetSummary } from "../src/lib/source-media";
-import type { VideoBatchEntry, VideoMetadataBatch } from "../src/lib/use-video-metadata-batch";
+import { useMetadataBatch, type BatchEntry, type MetadataBatch } from "../src/lib/use-metadata-batch";
 
 const sendBatch = vi.hoisted(() => vi.fn());
+const batchEndpoints = vi.hoisted(() => [] as string[]);
 
 vi.mock("../src/lib/functions", async importOriginal => {
   const actual = await importOriginal<typeof import("../src/lib/functions")>();
   return {
     ...actual,
-    cmsUpdateMediaMetadata: vi.fn(),
-    postFunction: (...args: Parameters<typeof actual.postFunction>) => args[0] === "cmsSourceMediaMetadataBatch"
-      ? sendBatch(args[2])
+    postFunction: (...args: Parameters<typeof actual.postFunction>) => args[0] === "cmsSourceMediaMetadataBatch" || args[0] === "cmsMediaMetadataBatch"
+      ? (batchEndpoints.push(args[0]), sendBatch(args[2]))
       : actual.postFunction(...args),
   };
 });
@@ -50,11 +50,11 @@ const onDirtyChange = vi.fn();
 const onSavingChange = vi.fn();
 const navigation = { navigationBlocked: false, onKeepNavigation: vi.fn(), onDiscardNavigation: vi.fn() };
 const startBatch = vi.fn().mockResolvedValue(undefined);
-let receipt: VideoMetadataBatch | null;
+let receipt: MetadataBatch | null;
 let advanceStatus: (id: string) => "saved" | "stale";
 
 function editor(assets = [first, second]) {
-  return render(<SourceMediaBulkEditor sourceId={source.id} assets={assets} videoBatch={{ nextKey: 1, starting: false, start: startBatch }}
+  return render(<SourceMediaBulkEditor sourceId={source.id} assets={assets} batch={{ nextKey: 1, starting: false, start: startBatch }}
     onClose={onClose} onDirtyChange={onDirtyChange} onSavingChange={onSavingChange} {...navigation} />);
 }
 function imageDraft(): BulkMetadataDraft {
@@ -79,7 +79,7 @@ function imageEditor({
   onBackToEditing?: () => void;
 } = {}) {
   return render(<SourceMediaBulkEditor surface="images" assets={assets} canEdit={canEdit}
-    getIdToken={getIdToken} initialDraft={draft} onBackToEditing={onBackToEditing}
+    batch={{ nextKey: 1, starting: false, start: startBatch }} initialDraft={draft} onBackToEditing={onBackToEditing}
     onClose={onClose} onDirtyChange={onDirtyChange} onSavingChange={onSavingChange} {...navigation} />);
 }
 // The library's wiring in small: the shared grid and tiles select, and the hook owns the bar.
@@ -125,8 +125,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   getIdToken.mockReset().mockResolvedValue("token");
   receipt = null;
+  batchEndpoints.length = 0;
   advanceStatus = () => "saved";
-  sendBatch.mockReset().mockImplementation(async (request: { action: string; entries?: VideoBatchEntry[]; operationKey?: number; assetId?: string }) => {
+  sendBatch.mockReset().mockImplementation(async (request: { action: string; entries?: BatchEntry[]; operationKey?: number; assetId?: string }) => {
     if (request.action === "start") {
       receipt = {
         operationKey: request.operationKey!, status: "active",
@@ -146,9 +147,6 @@ beforeEach(() => {
     return { batch: structuredClone(receipt) };
   });
   vi.mocked(updateSourceMediaMetadata).mockReset().mockImplementation(async (_token, _sourceId, id, expectedVersion, changes) => ({ success: true, asset: { ...(id === first.id ? first : second), ...changes, version: expectedVersion + 1 } }));
-  vi.mocked(cmsUpdateMediaMetadata).mockReset().mockImplementation(async (_token, asset, changes) => ({
-    success: true, changed: true, asset: { ...asset, ...changes, version: asset.version + 1, etag: `${asset.etag}-next` },
-  }));
   vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [first, second], total: 2, nextCursor: null, hasMore: false });
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -287,40 +285,141 @@ describe("image batch review adapter", () => {
     expect(screen.getByRole("button", { name: "Apply to 2 items" })).toBeInTheDocument();
   });
 
-  it("uses each image summary and ETag through one-token serial saves", async () => {
-    vi.useFakeTimers();
+  it("starts one server batch with each item's reviewed version and its own tag spelling", async () => {
     imageEditor();
     fireEvent.click(screen.getByRole("button", { name: "Apply to 2 images" }));
     await settle();
-
-    expect(getIdToken).toHaveBeenCalledTimes(1);
-    expect(cmsUpdateMediaMetadata).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls[0][1]).toBe(firstImage);
-    expect(cmsUpdateMediaMetadata).toHaveBeenCalledWith("token", firstImage, { tags: ["Trenton", "Newark"] });
-    await act(async () => { await vi.advanceTimersByTimeAsync(BULK_SAVE_INTERVAL_MS - 1); });
-    expect(cmsUpdateMediaMetadata).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
-
-    expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls[1][1]).toBe(secondImage);
-    expect(cmsUpdateMediaMetadata).toHaveBeenLastCalledWith("token", secondImage, { tags: ["Studio", "Newark"] });
-    expect(screen.getByText("2 saved · 0 already matched · 0 not confirmed saved.")).toBeInTheDocument();
+    expect(startBatch).toHaveBeenCalledTimes(1);
+    expect(startBatch).toHaveBeenCalledWith(1, [
+      { assetId: firstImage.id, expectedVersion: 3, changes: { tags: ["Trenton", "Newark"] } },
+      { assetId: secondImage.id, expectedVersion: 7, changes: { tags: ["Studio", "Newark"] } },
+    ]);
   });
 
-  it("marks an image ETag conflict, waits, and continues without retrying it", async () => {
-    vi.useFakeTimers();
-    vi.mocked(cmsUpdateMediaMetadata).mockRejectedValueOnce(new HttpError(412, "Precondition failed"));
-    imageEditor();
-    fireEvent.click(screen.getByRole("button", { name: "Apply to 2 images" }));
+  it("checks and resumes the station media batch without a source scope", async () => {
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    function Probe() {
+      recovery = useMetadataBatch("staff", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item" });
+      return null;
+    }
+    render(<Probe />);
     await settle();
+    expect(sendBatch).toHaveBeenLastCalledWith({ action: "inspect" });
+    await act(async () => {
+      await recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
+    });
+    expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance"]);
+    expect(batchEndpoints).toEqual(["cmsMediaMetadataBatch", "cmsMediaMetadataBatch", "cmsMediaMetadataBatch"]);
+    expect(sendBatch.mock.calls.some(call => "sourceId" in call[0])).toBe(false);
+    expect(recovery!.batch).toMatchObject({ status: "completed", items: [{ assetId: first.id, status: "saved" }] });
+  });
 
-    expect(screen.getByText("Changed elsewhere")).toBeInTheDocument();
-    expect(cmsUpdateMediaMetadata).toHaveBeenCalledTimes(1);
-    await act(async () => { await vi.advanceTimersByTimeAsync(BULK_SAVE_INTERVAL_MS); });
+  it("refreshes again once an inspect shows an advance cut off by unmount has settled", async () => {
+    // The server's commit and the client's response are separate: the unmount drops the response
+    // first and the advance commits afterward.
+    const respond = sendBatch.getMockImplementation()!;
+    let dropResponse!: () => void;
+    let commit!: () => void;
+    sendBatch.mockImplementation(async request => {
+      if (request.action !== "advance") return respond(request);
+      return new Promise((_resolve, reject) => {
+        dropResponse = () => reject(new DOMException("The operation was aborted.", "AbortError"));
+        commit = () => { void respond(request); };
+      });
+    });
+    const onAdvanced = vi.fn();
+    function Probe({ onStart }: { onStart?: (recovery: ReturnType<typeof useMetadataBatch>) => void }) {
+      const recovery = useMetadataBatch("staff-unsettled", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item", onAdvanced });
+      onStart?.(recovery);
+      return null;
+    }
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    const view = render(<Probe onStart={value => { recovery = value; }} />);
+    await settle();
+    void recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
+    await settle();
+    await settle();
+    view.unmount();
+    await act(async () => { dropResponse(); });
+    expect(onAdvanced).toHaveBeenCalledTimes(1);
+    expect(onAdvanced).toHaveBeenLastCalledWith(false);
+    // The remount inspect answers before the cut-off advance commits, so nothing settles yet,
+    // and the mounted session checks again on its own.
+    vi.useFakeTimers();
+    render(<Probe onStart={value => { recovery = value; }} />);
+    await settle();
+    await settle();
+    expect(recovery!.batch?.items[0].status).toBe("pending");
+    expect(onAdvanced).toHaveBeenCalledTimes(1);
+    commit();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance", "inspect", "inspect"]);
+    expect(recovery!.batch?.items[0].status).toBe("saved");
+    expect(onAdvanced).toHaveBeenCalledTimes(2);
+    expect(onAdvanced).toHaveBeenLastCalledWith(true);
+    expect(recovery!.takeRefresh()).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(sendBatch).toHaveBeenCalledTimes(5);
+    expect(onAdvanced).toHaveBeenCalledTimes(2);
+  });
 
-    expect(cmsUpdateMediaMetadata).toHaveBeenCalledTimes(2);
-    expect(vi.mocked(cmsUpdateMediaMetadata).mock.calls.map(call => call[1].id)).toEqual([firstImage.id, secondImage.id]);
-    expect(screen.getByText("1 saved · 0 already matched · 1 not confirmed saved.")).toBeInTheDocument();
-    expect(screen.getByText(/Reopen this file and review its latest details/)).toBeInTheDocument();
+  it("stops checking a lost advance once the server can no longer commit it", async () => {
+    const respond = sendBatch.getMockImplementation()!;
+    let dropResponse!: () => void;
+    sendBatch.mockImplementation(async request => request.action !== "advance" ? respond(request)
+      : new Promise((_resolve, reject) => { dropResponse = () => reject(new DOMException("The operation was aborted.", "AbortError")); }));
+    const onAdvanced = vi.fn();
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    function Probe() {
+      recovery = useMetadataBatch("staff-never-settled", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item", onAdvanced });
+      return null;
+    }
+    const view = render(<Probe />);
+    await settle();
+    void recovery!.run({ action: "start", operationKey: 1, entries: [{ assetId: first.id, expectedVersion: 4, changes: { tags: ["Newark"] } }], onStarted: vi.fn() });
+    await settle();
+    await settle();
+    view.unmount();
+    await act(async () => { dropResponse(); });
+    vi.useFakeTimers();
+    render(<Probe />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(120_000); });
+    const checks = sendBatch.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(sendBatch).toHaveBeenCalledTimes(checks);
+    expect(recovery!.batch?.items[0].status).toBe("pending");
+    expect(onAdvanced).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds an item the server refuses for now and saves the rest of the batch", async () => {
+    const respond = sendBatch.getMockImplementation()!;
+    sendBatch.mockImplementation(async request => {
+      if (request.action === "advance" && request.assetId === first.id) {
+        throw new HttpError(409, "A file replacement is in progress. Try again after it finishes.");
+      }
+      return respond(request);
+    });
+    let recovery: ReturnType<typeof useMetadataBatch> | undefined;
+    function Probe() {
+      recovery = useMetadataBatch("staff", true, getIdToken, { endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item" });
+      return null;
+    }
+    vi.useFakeTimers();
+    render(<Probe />);
+    await settle();
+    const entries = [first, second].map(asset => ({ assetId: asset.id, expectedVersion: 4, changes: { tags: ["Newark"] } }));
+    await act(async () => {
+      const run = recovery!.run({ action: "start", operationKey: 1, entries, onStarted: vi.fn() });
+      // Advances share the metadata rate bucket, which refills one request every 2 seconds.
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(sendBatch.mock.calls.filter(call => call[0].action === "advance")).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(Math.max(BULK_SAVE_INTERVAL_MS - 1_999, 0));
+      await run;
+    });
+    vi.useRealTimers();
+    expect(sendBatch.mock.calls.map(call => call[0].action)).toEqual(["inspect", "start", "advance", "inspect", "advance"]);
+    expect(recovery!.batch).toMatchObject({ status: "active", items: [{ assetId: first.id, status: "pending" }, { assetId: second.id, status: "saved" }] });
+    expect(recovery!.error).toBe("1 item is waiting for another change to finish. Resume the batch later to save it.");
   });
 });
 

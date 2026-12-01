@@ -10,6 +10,7 @@ import { resetUploadRouter, routeChosenFiles, uploadRouterSnapshot } from "../sr
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
+import { readRecentTags } from "../src/lib/recent-media-tags";
 import { HttpError, type ListMediaResponse, type MediaAssetSummary, type MediaListQuery } from "../src/lib/functions";
 import { installTestLockManager } from "./helpers/web-locks";
 import { DEFAULT_MEDIA_QUERY } from "../src/lib/media-query";
@@ -18,6 +19,8 @@ import { listSourceMedia, type SourceMediaAssetSummary } from "../src/lib/source
 import * as sourceMediaUpload from "../src/lib/source-media-upload";
 
 const mocks = vi.hoisted(() => ({
+  batch: vi.fn(),
+  clearMeaning: vi.fn(),
   getIdToken: vi.fn(),
   list: vi.fn(),
   listCategories: vi.fn(),
@@ -43,6 +46,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../src/components/MediaMeaningResults", async () => {
   const { useEffect } = await import("react");
   return {
+    clearMediaMeaningSession: mocks.clearMeaning,
     MediaMeaningResults: ({ onSelect, disabled, identity, refreshRevision, query }: { onSelect: (asset: MediaAssetSummary) => void; disabled: boolean; identity: string; refreshRevision: number; query: unknown }) => {
       mocks.meaningProps.push({ identity, refreshRevision, query });
       useEffect(() => { mocks.meaningMounts += 1; }, []);
@@ -97,7 +101,29 @@ vi.mock("../src/lib/functions", async (importOriginal) => ({
   cmsDeleteMedia: mocks.remove,
   cmsListBinnedMedia: mocks.listBin,
   cmsCreateMediaDownload: mocks.download,
+  postFunction: async (...args: Parameters<typeof import("../src/lib/functions").postFunction>) => {
+    if (args[0] === "cmsMediaMetadataBatch") return mocks.batch(args[2]);
+    const actual = await vi.importActual<typeof import("../src/lib/functions")>("../src/lib/functions");
+    return actual.postFunction(...args);
+  },
 }));
+
+type BatchRequest = { action: string; operationKey?: number; assetId?: string; entries?: { assetId: string; changes: object }[] };
+// The station media batch in small: start records each item, advance saves one pending item.
+function fakeMediaBatch() {
+  let receipt: { operationKey: number; status: string; items: { assetId: string; status: string }[] } | null = null;
+  return async (request: BatchRequest) => {
+    if (request.action === "start") {
+      receipt = { operationKey: request.operationKey!, status: "active",
+        items: request.entries!.map(entry => ({ assetId: entry.assetId, status: Object.keys(entry.changes).length ? "pending" : "unchanged" })) };
+    }
+    if (receipt && request.action === "advance") {
+      const items = receipt.items.map(item => item.assetId === request.assetId && item.status === "pending" ? { ...item, status: "saved" } : item);
+      receipt = { ...receipt, items, status: items.some(item => item.status === "pending") ? "active" : "completed" };
+    }
+    return { batch: receipt && structuredClone(receipt) };
+  };
+}
 
 vi.mock("../src/lib/source-media", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/lib/source-media")>();
@@ -332,6 +358,7 @@ beforeEach(() => {
   mocks.tileRenders = 0;
   mocks.sortControlRenders = 0;
   mocks.getIdToken.mockResolvedValue("id-token");
+  mocks.batch.mockImplementation(fakeMediaBatch());
   mocks.listCategories.mockResolvedValue({
     success: true,
     categories: [
@@ -4500,7 +4527,7 @@ describe("MediaRoute images grid", () => {
     expect(mocks.update).not.toHaveBeenCalled();
   });
 
-  it("saves an image batch through its selected ETag and reloads the list once after results close", async () => {
+  it("saves an image batch through the server batch at its reviewed version and reloads the list once after results close", async () => {
     renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
@@ -4511,8 +4538,14 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
     expect(mocks.update).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
-    expect(await screen.findByRole("heading", { name: "Batch results" })).toBeInTheDocument();
-    expect(mocks.update).toHaveBeenCalledWith("id-token", asset, { tags: [] });
+    const results = await screen.findByRole("dialog", { name: "Item batch results" });
+    await within(results).findByText("1 saved · 0 pending");
+    expect(mocks.batch).toHaveBeenCalledWith({ action: "start", operationKey: 1, entries: [{ assetId: asset.id, expectedVersion: asset.version, changes: { tags: [] } }] });
+    expect(mocks.batch).toHaveBeenLastCalledWith({ action: "advance", operationKey: 1, assetId: asset.id });
+    expect(mocks.update).not.toHaveBeenCalled();
+    // The saved item reaches meaning search before the results close, and the mounted search restarts.
+    expect(mocks.clearMeaning).toHaveBeenCalledTimes(1);
+    expect(mocks.meaningProps.at(-1)!.refreshRevision).toBe(1);
     expect(mocks.list).toHaveBeenCalledTimes(before);
 
     fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
@@ -4520,7 +4553,116 @@ describe("MediaRoute images grid", () => {
     expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
   });
 
-  it("does not report unsaved image changes after the batch finishes", async () => {
+  it("keeps an item reselected after a remount when the old receipt is shown again", async () => {
+    const first = renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Replace all tags or clear all tags" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
+    first.unmount();
+
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    const latest = await screen.findByRole("button", { name: "Latest batch" });
+    await waitFor(() => expect(latest).toBeEnabled());
+    fireEvent.click(latest);
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
+    fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
+    expect(within(screen.getByRole("group", { name: "Media selection" })).getByText(/1 selected/)).toBeInTheDocument();
+  });
+
+  it("keeps a selection made after a reload when the old receipt answers later", async () => {
+    // A batch advance can still commit on the server while the new page lists the old version.
+    let answer!: () => void;
+    mocks.batch.mockImplementation(() => new Promise(resolve => {
+      answer = () => resolve({ batch: { operationKey: 99, status: "completed", items: [{ assetId: asset.id, expectedVersion: asset.version, status: "saved" }] } });
+    }));
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    await act(async () => { answer(); });
+    expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
+  });
+
+  it("keeps an item selected again while its batch was paused, and records its tags, when the batch resumes", async () => {
+    const serve = fakeMediaBatch();
+    let held = true;
+    mocks.batch.mockImplementation(async (request: BatchRequest) => {
+      if (request.action === "advance" && held) { held = false; throw new HttpError(409, "A file replacement is in progress."); }
+      return serve(request);
+    });
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    const select = () => fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    select();
+    fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Tags" }), { target: { value: "Archive," } });
+    fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
+    const results = await screen.findByRole("dialog", { name: "Item batch results" });
+    await within(results).findByText(/waiting for another change to finish/);
+    fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
+    select();
+    expect(screen.queryByRole("group", { name: "Media selection" })).toBeNull();
+    select();
+    const latest = screen.getByRole("button", { name: "Latest batch" });
+    await waitFor(() => expect(latest).toBeEnabled());
+    fireEvent.click(latest);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume batch" }));
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
+    fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
+    expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
+    expect(readRecentTags("images", "editor-1")).toContain("Archive");
+  });
+
+  it("keeps a reselected item when a different start for the same key is refused and the first batch resumes", async () => {
+    // The first start commits but its response is lost; a second start with another edit is refused.
+    const serve = fakeMediaBatch();
+    let starts = 0;
+    let held = true;
+    mocks.batch.mockImplementation(async (request: BatchRequest) => {
+      if (request.action === "start" && ++starts === 1) { await serve(request); throw new TypeError("Failed to fetch"); }
+      if (request.action === "start") throw new HttpError(409, "The batch changed.");
+      if (request.action === "inspect" && held) return { batch: null };
+      return serve(request);
+    });
+    renderRoute("/media/images");
+    await screen.findByRole("grid", { name: "Images" });
+    const select = () => fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
+    const apply = async (tag: string) => {
+      fireEvent.click(within(screen.getByRole("group", { name: "Media selection" })).getByRole("button", { name: "Edit tags" }));
+      fireEvent.change(screen.getByRole("combobox", { name: "Tags" }), { target: { value: `${tag},` } });
+      fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
+      fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
+      await screen.findByText(/could not be confirmed/);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      const discard = screen.queryByRole("button", { name: "Discard batch changes" });
+      if (discard) fireEvent.click(discard);
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Apply to 1 image" })).toBeNull());
+    };
+    select();
+    await apply("First");
+    select();
+    select();
+    await apply("Second");
+    expect(starts).toBe(2);
+    held = false;
+    const latest = screen.getByRole("button", { name: /^(Latest|Check) batch$/ });
+    await waitFor(() => expect(latest).toBeEnabled());
+    fireEvent.click(latest);
+    fireEvent.click(await screen.findByRole("button", { name: "Resume batch" }));
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
+    fireEvent.click(screen.getByRole("button", { name: "Back to library" }));
+    expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument();
+    expect(readRecentTags("images", "editor-1")).toContain("First");
+  });
+
+  it("does not report unsaved image changes after the batch starts", async () => {
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
@@ -4529,7 +4671,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("menuitem", { name: "Clear all tags" }));
     fireEvent.click(screen.getByRole("button", { name: "Review 1 changes" }));
     fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
-    await screen.findByRole("heading", { name: "Batch results" });
+    await within(await screen.findByRole("dialog", { name: "Item batch results" })).findByText("1 saved · 0 pending");
 
     await act(async () => { await router.navigate("/media/videos"); });
     expect(router.state.location.pathname).toBe("/media/videos");
@@ -4579,9 +4721,13 @@ describe("MediaRoute images grid", () => {
     }
   });
 
-  it("does not offer leave without saving while an image batch save is in flight", async () => {
-    let finishSave: (value: unknown) => void = () => {};
-    mocks.update.mockReturnValue(new Promise(resolve => { finishSave = resolve; }));
+  it("does not offer leave without saving while an image batch is starting", async () => {
+    let finishStart: () => void = () => {};
+    const serve = fakeMediaBatch();
+    mocks.batch.mockImplementation(async (request: BatchRequest) => {
+      if (request.action === "start") await new Promise<void>(resolve => { finishStart = resolve; });
+      return serve(request);
+    });
     const { router } = renderRoute("/media/images");
     await screen.findByRole("grid", { name: "Images" });
     fireEvent.click(screen.getByRole("checkbox", { name: "Select Studio control room" }));
@@ -4592,13 +4738,7 @@ describe("MediaRoute images grid", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply to 1 image" }));
     await act(async () => { await router.navigate("/media/videos"); });
     expect(screen.queryByRole("button", { name: "Leave without saving" })).toBeNull();
-    await act(async () => {
-      finishSave({
-        success: true,
-        changed: true,
-        asset: { ...asset, tags: [], version: 3, etag: '"saved"' },
-      });
-    });
+    await act(async () => { finishStart(); });
     await waitFor(() => expect(router.state.location.pathname).toBe("/media/videos"));
     expect(screen.queryByRole("button", { name: "Leave without saving" })).toBeNull();
   });

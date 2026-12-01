@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { afterEach, describe, it, vi } from "vitest";
-import { buildBulkMetadataPlan, emptyBulkMetadataDraft, hasBulkMetadataIntent, pendingBulkResults, runBulkMetadataPlan, type BulkPlanEntry, type BulkResult, type BulkFailure } from "../src/lib/source-media-bulk";
-import { BULK_SAVE_INTERVAL_MS, MAX_BULK_IMAGES, buildImageBulkPlan, classifyImageBulkFailure, imageBulkSave, type BulkMetadataDraft, type ImageBulkPatch } from "../src/lib/source-media-bulk";
-import { HttpError, type MediaAssetSummary } from "../src/lib/functions";
+import { describe, it } from "vitest";
+import { buildBulkMetadataPlan, emptyBulkMetadataDraft, hasBulkMetadataIntent, pendingBulkResults } from "../src/lib/source-media-bulk";
+import { MAX_BULK_IMAGES, buildImageBulkPlan, type BulkMetadataDraft } from "../src/lib/source-media-bulk";
+import type { MediaAssetSummary } from "../src/lib/functions";
 import type { SourceMediaAssetSummary } from "../src/lib/source-media";
 
 function video(id: string, extra: Partial<SourceMediaAssetSummary> = {}): SourceMediaAssetSummary {
@@ -11,20 +11,6 @@ function video(id: string, extra: Partial<SourceMediaAssetSummary> = {}): Source
 function tagPlan(mode: "add" | "remove" | "replace" | "clear", value: string, assets = [video("a"), video("b")]) {
   return buildBulkMetadataPlan("video-library", assets, { ...emptyBulkMetadataDraft(), tags: { mode, value } });
 }
-function ports(overrides: Partial<Parameters<typeof runBulkMetadataPlan>[1]> = {}) {
-  const calls: BulkPlanEntry[] = [];
-  const progress: BulkResult[][] = [];
-  let waits = 0;
-  return { calls, progress, waits: () => waits, options: {
-    save: async (entry: BulkPlanEntry) => { calls.push(entry); return { ...entry.asset, ...entry.changes, version: entry.asset.version + 1 }; },
-    classifyFailure: (): BulkFailure => ({ status: "unconfirmed", stop: true, message: "Unconfirmed" }),
-    shouldStop: () => false,
-    wait: async () => { waits += 1; },
-    onProgress: (rows: BulkResult[]) => { progress.push(rows); },
-    ...overrides,
-  } };
-}
-
 describe("bulk metadata planning", () => {
   it("defaults to preserving every video's distinct metadata", () => {
     const draft = emptyBulkMetadataDraft();
@@ -98,94 +84,6 @@ describe("bulk metadata planning", () => {
   });
 });
 
-describe("bounded bulk saves", () => {
-  it("uses one serial write per changed file, exact revisions and waits between writes", async () => {
-    const p = ports();
-    const plan = tagPlan("add", "New");
-    const rows = await runBulkMetadataPlan(plan, p.options);
-    assert.deepEqual(p.calls.map(entry => [entry.asset.id, entry.asset.version]), [["a", 4], ["b", 4]]);
-    assert.equal(p.waits(), 1);
-    assert.deepEqual(rows.map(row => row.status), ["saved", "saved"]);
-    assert.equal(rows[0].asset.version, 5);
-    assert.deepEqual(p.progress[0].map(row => row.status), ["saving", "pending"]);
-    assert.deepEqual(p.progress[1].map(row => row.status), ["saved", "pending"]);
-  });
-  it("skips unchanged files without a token-consuming save", async () => {
-    const p = ports();
-    const rows = await runBulkMetadataPlan(tagPlan("add", "Original"), p.options);
-    assert.equal(p.calls.length, 0);
-    assert.equal(p.waits(), 0);
-    assert.deepEqual(rows.map(row => row.status), ["unchanged", "unchanged"]);
-  });
-  it("rejects an invalid plan before making any write", async () => {
-    const p = ports();
-    await assert.rejects(runBulkMetadataPlan(tagPlan("add", "x".repeat(81)), p.options), /validation/);
-    assert.equal(p.calls.length, 0);
-  });
-  it("continues after a confirmed conflict without retrying or changing the stale version", async () => {
-    const ids: string[] = [];
-    const p = ports({
-      save: async entry => { ids.push(entry.asset.id); if (entry.asset.id === "a") throw new Error("Conflict"); return { ...entry.asset, version: 5 }; },
-      classifyFailure: () => ({ status: "conflict", stop: false, message: "Review current details" }),
-    });
-    const rows = await runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-    assert.deepEqual(ids, ["a", "b"]);
-    assert.deepEqual(rows.map(row => row.status), ["conflict", "saved"]);
-    assert.equal(rows[0].asset.version, 4);
-  });
-  it("stops on an unconfirmed response and leaves later files unattempted", async () => {
-    let calls = 0;
-    const p = ports({ save: async () => { calls += 1; throw new Error("Network disconnected"); } });
-    const rows = await runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-    assert.deepEqual(rows.map(row => row.status), ["unconfirmed", "pending"]);
-    assert.equal(calls, 1);
-  });
-  it("stops after permission or rate-limit failure without automatic retries", async () => {
-    const p = ports({ save: async () => { throw new Error("Stop"); }, classifyFailure: () => ({ status: "failed", stop: true, message: "Limit reached" }) });
-    const rows = await runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-    assert.deepEqual(rows.map(row => row.status), ["failed", "pending"]);
-    assert.equal(p.waits(), 0);
-  });
-  it("can stop before any writes, including while authentication was pending", async () => {
-    const p = ports({ shouldStop: () => true });
-    const rows = await runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-    assert.equal(p.calls.length, 0);
-    assert.deepEqual(rows.map(row => row.status), ["pending", "pending"]);
-  });
-  it("can stop during the pacing delay without sending the next write", async () => {
-    let stop = false;
-    const p = ports({ shouldStop: () => stop, wait: async () => { stop = true; } });
-    const rows = await runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-    assert.equal(p.calls.length, 1);
-    assert.deepEqual(rows.map(row => row.status), ["saved", "pending"]);
-  });
-  it("waits for an in-flight save and reports it before honoring stop", async () => {
-    let stop = false;
-    const p = ports({ shouldStop: () => stop, save: async entry => { stop = true; return { ...entry.asset, version: 5 }; } });
-    const rows = await runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-    assert.deepEqual(rows.map(row => row.status), ["saved", "pending"]);
-    assert.equal(p.waits(), 0);
-  });
-  it("does not accept an unrelated or stale success response as a confirmed save", async () => {
-    for (const extra of [{ id: "other" }, { sourceId: "other" }, { version: 4 }, { version: NaN }]) {
-      const p = ports({ save: async entry => ({ ...entry.asset, version: 5, ...extra }) });
-      const rows = await runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-      assert.deepEqual(rows.map(row => row.status), ["unconfirmed", "pending"]);
-    }
-  });
-  it("never starts a second request until the first settles", async () => {
-    let release!: (asset: SourceMediaAssetSummary) => void;
-    let calls = 0;
-    const p = ports({ save: async entry => { calls += 1; return calls === 1 ? new Promise(resolve => { release = resolve; }) : { ...entry.asset, version: 5 }; } });
-    const work = runBulkMetadataPlan(tagPlan("add", "New"), p.options);
-    await Promise.resolve();
-    assert.equal(calls, 1);
-    release(video("a", { version: 5 }));
-    await work;
-    assert.equal(calls, 2);
-  });
-});
-
 function image(id: string, extra: Partial<MediaAssetSummary> = {}): MediaAssetSummary {
   return {
     id, name: `Image ${id}`, originalName: `${id}.jpg`, category: "news", categories: ["news"], tags: ["Original"],
@@ -253,7 +151,7 @@ describe("bulk tag editing from the inspector", () => {
     assert.deepEqual(plan.excluded.map(row => [row.asset.name, row.reason]), [["Image b", "Your role cannot edit this image."]]);
     assert.deepEqual(buildImageBulkPlan([image("b")], editTags(["New"], []), () => false).errors, ["Your role cannot edit any of the selected images."]);
   });
-  it("the image plan refuses more than MAX_BULK_IMAGES before any write", async () => {
+  it("the image plan refuses more than MAX_BULK_IMAGES before any write", () => {
     assert.equal(MAX_BULK_IMAGES, 100);
     const many = Array.from({ length: 101 }, (_, i) => image(String(i)));
     const plan = buildImageBulkPlan(many, editTags(["New"], []), canEditAll);
@@ -262,71 +160,5 @@ describe("bulk tag editing from the inspector", () => {
     for (const assets of [[], [image("a"), image("a")], [image("a", { version: 0 })], [image("a", { etag: "" })]]) {
       assert.equal(buildImageBulkPlan(assets, editTags(["New"], []), canEditAll).errors.length, 1);
     }
-    let calls = 0;
-    await assert.rejects(runBulkMetadataPlan(plan, {
-      save: async entry => { calls += 1; return entry.asset; },
-      classifyFailure: classifyImageBulkFailure, shouldStop: () => false, wait: async () => {}, onProgress: () => {},
-    }), /validation/);
-    assert.equal(calls, 0);
-  });
-});
-
-describe("image bulk saves", () => {
-  afterEach(() => { vi.useRealTimers(); });
-  function imagePorts(update: (token: string, asset: MediaAssetSummary, metadata: ImageBulkPatch) => Promise<{ asset: MediaAssetSummary }>) {
-    const progress: BulkResult<MediaAssetSummary, ImageBulkPatch>[][] = [];
-    return {
-      progress,
-      options: {
-        save: imageBulkSave("id-token", update),
-        classifyFailure: classifyImageBulkFailure,
-        shouldStop: () => false,
-        wait: () => new Promise<void>(resolve => { setTimeout(resolve, BULK_SAVE_INTERVAL_MS); }),
-        onProgress: (rows: BulkResult<MediaAssetSummary, ImageBulkPatch>[]) => { progress.push(rows); },
-      },
-    };
-  }
-  it("runs the image plan one write at a time, 2.1 seconds apart, with exact ETags", async () => {
-    vi.useFakeTimers();
-    const sent: { at: number; token: string; etag: string; tags?: string[] }[] = [];
-    const p = imagePorts(async (token, asset, metadata) => {
-      sent.push({ at: Date.now(), token, etag: asset.etag, tags: metadata.tags });
-      return { asset: { ...asset, ...metadata, version: asset.version + 1, etag: `"media-${asset.id}-v${asset.version + 1}"` } };
-    });
-    const plan = buildImageBulkPlan([image("a"), image("b", { etag: '"media-b-v7"', version: 7 }), image("c")], editTags(["New"], []), canEditAll);
-    const work = runBulkMetadataPlan(plan, p.options);
-    await vi.runAllTimersAsync();
-    const rows = await work;
-    assert.equal(BULK_SAVE_INTERVAL_MS, 2100);
-    assert.deepEqual(sent.map(call => call.etag), ['"media-a-v3"', '"media-b-v7"', '"media-c-v3"']);
-    assert.deepEqual(sent.map(call => call.at - sent[0].at), [0, 2100, 4200]);
-    assert.ok(sent.every(call => call.token === "id-token"));
-    assert.deepEqual(rows.map(row => [row.status, row.asset.version]), [["saved", 4], ["saved", 8], ["saved", 4]]);
-  });
-  it("confirms an image save by the same id and a higher version, and reports a missing or equal version as unconfirmed", async () => {
-    for (const extra of [{ id: "other" }, { version: 3 }, { version: undefined as unknown as number }, { version: 2 }]) {
-      const p = imagePorts(async (_token, asset) => ({ asset: { ...asset, version: 4, ...extra } }));
-      const rows = await runBulkMetadataPlan(buildImageBulkPlan([image("a"), image("b")], editTags(["New"], []), canEditAll), { ...p.options, wait: async () => {} });
-      assert.deepEqual(rows.map(row => row.status), ["unconfirmed", "pending"]);
-    }
-  });
-  it("treats a 412 as a conflict and continues without retrying", async () => {
-    const ids: string[] = [];
-    const p = imagePorts(async (_token, asset) => {
-      ids.push(asset.id);
-      if (asset.id === "a") throw new HttpError(412, "Precondition failed");
-      return { asset: { ...asset, version: asset.version + 1 } };
-    });
-    const rows = await runBulkMetadataPlan(buildImageBulkPlan([image("a"), image("b")], editTags(["New"], []), canEditAll), { ...p.options, wait: async () => {} });
-    assert.deepEqual(ids, ["a", "b"]);
-    assert.deepEqual(rows.map(row => row.status), ["conflict", "saved"]);
-    assert.equal(rows[0].asset.version, 3);
-    for (const [status, stop] of [[401, true], [403, true], [429, true], [400, false]] as const) {
-      assert.equal(classifyImageBulkFailure(new HttpError(status, "No")).stop, stop);
-    }
-    assert.deepEqual(classifyImageBulkFailure(new HttpError(409, "A file replacement is in progress. Try again after it finishes.")), {
-      status: "failed", stop: false, message: "A file replacement is in progress. Try again after it finishes.",
-    });
-    assert.deepEqual(classifyImageBulkFailure(new Error("offline")).status, "unconfirmed");
   });
 });

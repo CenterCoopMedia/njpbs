@@ -1,15 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ComponentEditorDialog } from "./ComponentEditorDialog";
 import { Button, InlineMessage, Select, TextInput, Textarea } from "./ui/Primitives";
-import { cmsUpdateMediaMetadata, type MediaAssetSummary } from "../lib/functions";
+import type { MediaAssetSummary } from "../lib/functions";
 import type { MediaSourceSummary, SourceMediaAssetSummary } from "../lib/source-media";
-import { useVideoMetadataBatch, type VideoBatchEntry, type VideoMetadataBatch } from "../lib/use-video-metadata-batch";
+import { useMetadataBatch, type BatchEntry, type MetadataBatch } from "../lib/use-metadata-batch";
+import { invalidateVideoSearchCorpus } from "../lib/video-search-session-cache";
 import {
-  BULK_SAVE_INTERVAL_MS, MAX_BULK_VIDEOS, buildBulkMetadataPlan, buildImageBulkPlan,
-  classifyImageBulkFailure, emptyBulkMetadataDraft, hasBulkMetadataIntent, imageBulkSave,
-  pendingBulkResults, runBulkMetadataPlan, type BulkAsset, type BulkFailure,
-  type BulkMetadataDraft, type BulkMetadataPlan, type BulkPlanEntry, type BulkResult,
-  type ImageBulkPatch, type MetadataPatch, type TextField,
+  MAX_BULK_VIDEOS, buildBulkMetadataPlan, buildImageBulkPlan, emptyBulkMetadataDraft,
+  hasBulkMetadataIntent, pendingBulkResults, type BulkAsset, type BulkMetadataDraft,
+  type BulkMetadataPlan, type ImageBulkPatch, type MetadataPatch, type TextField,
 } from "../lib/source-media-bulk";
 import "./SourceMediaBulkEditor.css";
 import { SelectionBar } from "./media/SelectionBar";
@@ -26,7 +25,7 @@ interface NavigationGuard {
   onDiscardNavigation: () => void;
 }
 const fieldLabels = { description: "Description", credit: "Credit", license: "License", tags: "Tags", rightsStatus: "Rights review" };
-const statusLabels = { pending: "Not attempted", saving: "Saving", saved: "Saved", unchanged: "Unchanged", conflict: "Changed elsewhere", failed: "Needs attention", unconfirmed: "Save unconfirmed" };
+const statusLabels = { pending: "Not attempted", unchanged: "Unchanged" };
 
 function displayValue(key: string, value: unknown) {
   if (Array.isArray(value)) return value.length ? value.join(", ") : "No tags";
@@ -42,11 +41,11 @@ interface BulkEditorCommonProps extends NavigationGuard {
   onSavingChange: (saving: boolean) => void;
 }
 
-type VideoBatchStart<P = MetadataPatch> = {
+export type BatchStart<P = MetadataPatch> = {
   nextKey: number | undefined;
   starting: boolean;
   error?: string;
-  start: (operationKey: number, entries: VideoBatchEntry<P>[]) => Promise<void>;
+  start: (operationKey: number, entries: BatchEntry<P>[]) => Promise<void>;
 };
 
 export type SourceMediaBulkEditorProps = BulkEditorCommonProps & (
@@ -55,7 +54,7 @@ export type SourceMediaBulkEditorProps = BulkEditorCommonProps & (
     sourceId: string;
     assets: readonly SourceMediaAssetSummary[];
     canEdit?: never;
-    videoBatch: VideoBatchStart;
+    batch: BatchStart;
     onClose: () => void;
   }
   | {
@@ -63,10 +62,10 @@ export type SourceMediaBulkEditorProps = BulkEditorCommonProps & (
     sourceId?: never;
     assets: readonly MediaAssetSummary[];
     canEdit: (asset: MediaAssetSummary) => boolean;
-    getIdToken: () => Promise<string>;
+    batch: BatchStart<ImageBulkPatch>;
     /** The inspector owns image editing, so image review always starts from its frozen draft. */
     initialDraft: BulkMetadataDraft;
-    onClose: (results?: BulkResult<MediaAssetSummary, ImageBulkPatch>[]) => void;
+    onClose: () => void;
   }
 );
 
@@ -78,22 +77,15 @@ interface BulkEditorCoreProps<T extends ReviewAsset, P extends object> extends B
   buildPlan: (draft: BulkMetadataDraft) => BulkMetadataPlan<T, P> & {
     excluded?: { asset: T; reason: string }[];
   };
-  imageSave?: {
-    getIdToken: () => Promise<string>;
-    save: (token: string, entry: BulkPlanEntry<T, P>) => Promise<T>;
-    classifyFailure: (error: unknown) => BulkFailure;
-  };
-  videoBatch?: VideoBatchStart<P>;
-  onClose: (results?: BulkResult<T, P>[]) => void;
+  batch: BatchStart<P>;
+  onClose: () => void;
 }
 
 export function SourceMediaBulkEditor(props: SourceMediaBulkEditorProps) {
   if (props.surface === "images") {
-    const { assets, canEdit, getIdToken, initialDraft, onClose, ...common } = props;
+    const { assets, canEdit, ...common } = props;
     return <BulkEditorCore<MediaAssetSummary, ImageBulkPatch> {...common} assets={assets}
-      surface="images" initialDraft={initialDraft} onClose={onClose}
-      buildPlan={draft => buildImageBulkPlan(assets, draft, canEdit)}
-      imageSave={{ getIdToken, save: (token, entry) => imageBulkSave(token, cmsUpdateMediaMetadata)(entry), classifyFailure: classifyImageBulkFailure }} />;
+      surface="images" buildPlan={draft => buildImageBulkPlan(assets, draft, canEdit)} />;
   }
   const { assets, sourceId, onClose, ...common } = props;
   return <BulkEditorCore<SourceMediaAssetSummary, MetadataPatch> {...common} assets={assets}
@@ -104,23 +96,14 @@ export function SourceMediaBulkEditor(props: SourceMediaBulkEditorProps) {
 function BulkEditorCore<T extends ReviewAsset, P extends object>({
   surface, assets, initialDraft, onBackToEditing, onClose, onDirtyChange,
   onSavingChange, navigationBlocked, onKeepNavigation, onDiscardNavigation, buildPlan,
-  imageSave, videoBatch,
+  batch,
 }: BulkEditorCoreProps<T, P>) {
   const id = useId();
   const [draft, setDraft] = useState(() => initialDraft ?? emptyBulkMetadataDraft());
   const [reviewing, setReviewing] = useState(Boolean(initialDraft));
   const [validationRequested, setValidationRequested] = useState(false);
-  const [imageSaving, setSaving] = useState(false);
-  const [finished, setFinished] = useState(false);
-  const [stopping, setStopping] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [runError, setRunError] = useState("");
-  const [results, setResults] = useState<BulkResult<T, P>[]>();
-  const busy = useRef(false);
   const submittedKey = useRef<number>();
-  const mounted = useRef(true);
-  const stopRequested = useRef(false);
-  const wake = useRef<() => void>();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const keepEditing = useRef<HTMLButtonElement>(null);
   const plan = useMemo(() => buildPlan(draft), [buildPlan, draft]);
@@ -134,104 +117,57 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
   const [singular, plural] = surface === "images" ? imageNoun : ["video", "videos"];
   const countLabel = (count: number) => count === 1 ? singular : plural;
   const changedCount = plan.entries.filter(entry => Object.keys(entry.changes).length > 0).length;
-  const saving = imageSaving || videoBatch?.starting === true;
-  const unresolvedResults = finished && results?.some(row => row.status !== "saved" && row.status !== "unchanged") === true;
-  const dirty = hasBulkMetadataIntent(draft) && (!finished || unresolvedResults);
+  const saving = batch.starting;
+  const dirty = hasBulkMetadataIntent(draft);
   useEffect(() => { onDirtyChange(dirty); return () => onDirtyChange(false); }, [dirty, onDirtyChange]);
   useEffect(() => { onSavingChange(saving); return () => onSavingChange(false); }, [saving, onSavingChange]);
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; stopRequested.current = true; wake.current?.(); };
-  }, []);
-  useEffect(() => { if (reviewing) reviewHeading.current?.focus(); }, [reviewing, finished]);
+  useEffect(() => { if (reviewing) reviewHeading.current?.focus(); }, [reviewing]);
   useEffect(() => { if (confirmClose) keepEditing.current?.focus(); }, [confirmClose]);
 
   function close() {
-    if (busy.current || saving) return;
+    if (saving) return;
     if (dirty) setConfirmClose(true);
-    else onClose(results);
-  }
-  function stop() { stopRequested.current = true; setStopping(true); wake.current?.(); }
-  function waitBetweenSaves() {
-    return new Promise<void>(resolve => {
-      const finish = () => { window.clearTimeout(timer); wake.current = undefined; resolve(); };
-      const timer = window.setTimeout(finish, BULK_SAVE_INTERVAL_MS);
-      wake.current = finish;
-    });
+    else onClose();
   }
   async function apply() {
-    if (busy.current || saving || finished || !reviewing || plan.errors.length || changedCount === 0) return;
-    if (videoBatch) {
-      const operationKey = submittedKey.current ?? videoBatch.nextKey;
-      if (operationKey === undefined) return;
-      submittedKey.current = operationKey;
-      await videoBatch.start(operationKey, plan.entries.map(({ asset, changes }) => ({
-        assetId: asset.id, expectedVersion: asset.version, changes,
-      })));
-      return;
-    }
-    if (!imageSave) return;
-    busy.current = true;
-    stopRequested.current = false;
-    setSaving(true);
-    setStopping(false);
-    setConfirmClose(false);
-    setRunError("");
-    setResults(pendingBulkResults(plan));
-    try {
-      // One short-lived token in this call only; every save retains server auth and App Check.
-      const token = await imageSave.getIdToken();
-      const next = await runBulkMetadataPlan(plan, {
-        save: entry => imageSave.save(token, entry),
-        classifyFailure: imageSave.classifyFailure,
-        shouldStop: () => stopRequested.current || !mounted.current,
-        wait: waitBetweenSaves,
-        onProgress: next => { if (mounted.current) setResults(next); },
-      });
-      if (mounted.current) { setResults(next); setFinished(true); }
-    } catch {
-      if (mounted.current) setRunError("The batch could not start. No additional saves were sent. Check your connection and try again.");
-    } finally {
-      busy.current = false;
-      if (mounted.current) { setSaving(false); setStopping(false); }
-    }
+    if (saving || !reviewing || plan.errors.length || changedCount === 0) return;
+    const operationKey = submittedKey.current ?? batch.nextKey;
+    if (operationKey === undefined) return;
+    submittedKey.current = operationKey;
+    await batch.start(operationKey, plan.entries.map(({ asset, changes }) => ({
+      assetId: asset.id, expectedVersion: asset.version, changes,
+    })));
   }
   function setText(field: TextField, change: Partial<BulkMetadataDraft[TextField]>) {
     setDraft(previous => ({ ...previous, [field]: { ...previous[field], ...change } }));
   }
-  const rows = results ?? pendingBulkResults(plan);
-  const completed = rows.filter(row => row.status !== "pending" && row.status !== "saving").length;
-  const savedCount = rows.filter(row => row.status === "saved").length;
-  const unchangedCount = rows.filter(row => row.status === "unchanged").length;
-  const remainingCount = rows.length - savedCount - unchangedCount;
+  const rows = pendingBulkResults(plan);
 
   return <ComponentEditorDialog open title={`Edit selected ${plural}`} description={`${assets.length} selected ${plural}. Only the fields you choose will change.`}
-    onClose={close} closeDisabled={saving} closeLabel={finished ? "Back to library" : "Cancel"} focusTargetId={initialDraft ? undefined : `${id}-tags-action`}
-    footerNote={imageSaving ? "Saves run one file at a time. Keep this window open." : "Updates affect staff-library metadata only, not the original files or public site."}
-    footerActions={finished ? undefined : <>
-      {reviewing && !saving && !finished ? <Button onClick={() => {
+    onClose={close} closeDisabled={saving} closeLabel="Cancel" focusTargetId={initialDraft ? undefined : `${id}-tags-action`}
+    footerNote="Updates affect staff-library metadata only, not the original files or public site."
+    footerActions={<>
+      {reviewing && !saving ? <Button onClick={() => {
         if (onBackToEditing) { onBackToEditing(); return; }
         submittedKey.current = undefined;
-        setReviewing(false); setResults(undefined); setRunError("");
+        setReviewing(false);
         requestAnimationFrame(() => document.getElementById(`${id}-tags-action`)?.focus());
       }}>Back to editing</Button> : null}
-      {imageSaving ? <Button disabled={stopping} onClick={stop}>{stopping ? "Stopping after current file" : "Stop after current file"}</Button>
-        : <Button variant="primary" type="submit" form={`${id}-form`}
-          disabled={saving || (reviewing && (changedCount === 0 || plan.errors.length > 0 || Boolean(videoBatch && videoBatch.nextKey === undefined && submittedKey.current === undefined)))}>
-          {reviewing ? `Apply to ${changedCount} ${countLabel(changedCount)}` : "Review changes"}
-        </Button>}
+      <Button variant="primary" type="submit" form={`${id}-form`}
+        disabled={saving || (reviewing && (changedCount === 0 || plan.errors.length > 0 || (batch.nextKey === undefined && submittedKey.current === undefined)))}>
+        {reviewing ? `Apply to ${changedCount} ${countLabel(changedCount)}` : "Review changes"}
+      </Button>
     </>}>
     <div className="source-bulk-editor">
-      {navigationBlocked ? <InlineMessage tone="warning" title={unresolvedResults ? "Leave with unresolved batch results?" : "Leave with unsaved batch changes?"}>
-        <p>{unresolvedResults ? `Some saves are not confirmed. Check each unresolved ${singular} before retrying. Saved files are not undone.` : "Leaving discards this batch form. Already saved files are not undone."}</p>
-        <Button onClick={onDiscardNavigation}>{unresolvedResults ? "Leave this page" : "Leave without saving"}</Button><Button onClick={onKeepNavigation}>{unresolvedResults ? "Keep results open" : "Keep editing"}</Button>
+      {navigationBlocked ? <InlineMessage tone="warning" title="Leave with unsaved batch changes?">
+        <p>Leaving discards this batch form. Already saved files are not undone.</p>
+        <Button onClick={onDiscardNavigation}>Leave without saving</Button><Button onClick={onKeepNavigation}>Keep editing</Button>
       </InlineMessage> : null}
-      {confirmClose ? <InlineMessage tone="warning" title={unresolvedResults ? "Return with unresolved batch results?" : "Discard batch changes?"}>
-        <p>{unresolvedResults ? `Check each unresolved ${singular} before retrying. Saved files are not undone.` : "This discards the unapplied form. Previously saved changes are not undone."}</p><Button onClick={() => onClose(unresolvedResults ? results : undefined)}>{unresolvedResults ? "Return to library" : "Discard batch changes"}</Button><Button ref={keepEditing} onClick={() => { setConfirmClose(false); requestAnimationFrame(() => reviewing ? reviewHeading.current?.focus() : document.getElementById(`${id}-tags-action`)?.focus()); }}>{unresolvedResults ? "Keep results open" : "Keep editing"}</Button>
+      {confirmClose ? <InlineMessage tone="warning" title="Discard batch changes?">
+        <p>This discards the unapplied form. Previously saved changes are not undone.</p><Button onClick={() => onClose()}>Discard batch changes</Button><Button ref={keepEditing} onClick={() => { setConfirmClose(false); requestAnimationFrame(() => reviewing ? reviewHeading.current?.focus() : document.getElementById(`${id}-tags-action`)?.focus()); }}>Keep editing</Button>
       </InlineMessage> : null}
-      {runError ? <InlineMessage tone="error" title="Batch needs attention">{runError}</InlineMessage> : null}
-      {videoBatch?.error ? <InlineMessage tone="error" title="Batch needs attention">{videoBatch.error} Close this review to check the latest batch from the library.</InlineMessage> : null}
-      {videoBatch?.starting ? <p role="status">Starting video batch…</p> : null}
+      {batch.error ? <InlineMessage tone="error" title="Batch needs attention">{batch.error} Close this review to check the latest batch from the library.</InlineMessage> : null}
+      {batch.starting ? <p role="status">Starting {singular} batch…</p> : null}
       <form id={`${id}-form`} onSubmit={event => {
         event.preventDefault();
         if (reviewing) { void apply(); return; }
@@ -266,19 +202,15 @@ function BulkEditorCore<T extends ReviewAsset, P extends object>({
           </details>
           {validationRequested && plan.errors.length ? <InlineMessage tone="error" title="Fix these changes before reviewing"><ul>{plan.errors.map((error, index) => <li key={index}>{error}</li>)}</ul></InlineMessage> : null}
         </div> : <section aria-labelledby={`${id}-review`}>
-          <h3 ref={reviewHeading} id={`${id}-review`} tabIndex={-1}>{finished ? "Batch results" : "Review changes"}</h3>
+          <h3 ref={reviewHeading} id={`${id}-review`} tabIndex={-1}>Review changes</h3>
           {plan.errors.length ? <InlineMessage tone="error" title="Fix these changes before applying"><ul>{plan.errors.map((error, index) => <li key={index}>{error}</li>)}</ul></InlineMessage> : null}
-          {finished ? <p role="status">{savedCount} saved · {unchangedCount} already matched · {remainingCount} not confirmed saved.</p>
-            : imageSaving ? <><p role="status">{completed} of {rows.length} processed · {savedCount} saved{stopping ? " · Stopping" : ""}</p><progress aria-label="Batch save progress" value={completed} max={Math.max(1, rows.length)} /></>
-              : <p>{changedCount} {countLabel(changedCount)} will change; {plan.entries.length - changedCount} already match. Expand a {singular} to compare its current and proposed values. Nothing is saved until you select Apply.</p>}
-          {finished && remainingCount > 0 ? <InlineMessage tone="warning" title={`Some ${plural} still need attention`}>Saved changes are not rolled back. The remaining {plural} stay selected. Reopen conflicts or unconfirmed saves to review current details before starting another batch. No saves are retried automatically.</InlineMessage> : null}
+          <p>{changedCount} {countLabel(changedCount)} will change; {plan.entries.length - changedCount} already match. Expand a {singular} to compare its current and proposed values. Nothing is saved until you select Apply.</p>
           {excluded.length ? <section aria-labelledby={`${id}-excluded`}><h4 id={`${id}-excluded`}>Images left out</h4>
             <ul>{excluded.map(({ asset, reason }) => <li key={asset.id}><strong>{asset.name}</strong>: {reason}</li>)}</ul>
           </section> : null}
           <ul className="source-bulk-review" aria-label={`Selected ${plural} and changes`}>{rows.map((row, index) => <li key={row.asset.id}>
             <div className="source-bulk-review-heading"><strong>{row.asset.name}</strong><span>{statusLabels[row.status]}</span></div>
             <p>{row.asset.originalName}</p>
-            {row.status === "conflict" || row.status === "failed" || row.status === "unconfirmed" ? <p>{row.message}</p> : null}
             {Object.keys(row.changes).length ? <details><summary>Changes for {row.asset.name}</summary><dl>{Object.entries(row.changes).map(([key, value]) => <div key={key}>
               <dt>{fieldLabels[key as keyof typeof fieldLabels]}</dt><dd><span>Before: {displayValue(key, (plan.entries[index].asset as unknown as Record<string, unknown>)[key])}</span><span>After: {displayValue(key, value)}</span></dd>
             </div>)}</dl></details> : <p>Already matches; no save needed.</p>}
@@ -311,7 +243,14 @@ export function useSourceMediaBulkEditing({ source, userId, records, pageTags = 
   const [reviewDirty, setReviewDirty] = useState(false);
   const [focusRequest, setFocusRequest] = useState(0);
   const [saving, setSaving] = useState(false);
-  const recovery = useVideoMetadataBatch(userId, source.id, source.canEditMetadata, getIdToken);
+  const recovery = useMetadataBatch(userId, source.canEditMetadata, getIdToken, {
+    endpoint: "cmsSourceMediaMetadataBatch", scope: { sourceId: source.id }, noun: "video",
+    // A lost advance found settled outside a run refreshes the list now; a run's refresh waits for its results to close.
+    onAdvanced: (recovered) => {
+      invalidateVideoSearchCorpus(source.id);
+      if (recovered && !batchOpen && recovery.takeRefresh()) onRefresh();
+    },
+  });
   const [batchOpenScope, setBatchOpenScope] = useState<string>();
   const batchOpen = batchOpenScope === scope && source.canEditMetadata;
   const submitted = useRef<{ operationKey: number; entries: Map<string, string[]> }>();
@@ -374,7 +313,7 @@ export function useSourceMediaBulkEditing({ source, userId, records, pageTags = 
     setBatchOpenScope(scope);
     void recovery.run({ action: "inspect" });
   }
-  function startBatch(operationKey: number, entries: VideoBatchEntry[]) {
+  function startBatch(operationKey: number, entries: BatchEntry[]) {
     return recovery.run({ action: "start", operationKey, entries, onStarted(batch) {
       submitted.current = { operationKey: batch.operationKey, entries: new Map(entries.map(entry => [entry.assetId, entry.changes.tags ?? []])) };
       close();
@@ -463,23 +402,32 @@ export function useSourceMediaBulkEditing({ source, userId, records, pageTags = 
       surface="video" assets={session.assets} pageTags={pageTags} recentTags={recentTags} offPageCount={offPage} focusRequest={focusRequest}
       onCancel={() => close()} onReview={draft => { setReviewDirty(true); setSession(previous => previous ? { ...previous, draft, reviewing: true } : previous); }}
       onDirtyChange={setInspectorDirty} /> : null,
-    editor: (navigation: NavigationGuard) => batchOpen ? <VideoMetadataBatchDialog key={`batch:${scope}`} recovery={recovery} onClose={closeBatch} />
+    editor: (navigation: NavigationGuard) => batchOpen ? <MetadataBatchDialog key={`batch:${scope}`} recovery={recovery} noun="video" onClose={closeBatch} />
       : reviewOpen && session?.draft ? <SourceMediaBulkEditor key={`review:${scope}`} sourceId={source.id} assets={session.assets}
-      videoBatch={{
-        nextKey: recovery.batch === undefined || recovery.batch?.status === "active" ? undefined : (recovery.batch?.operationKey ?? 0) + 1,
-        starting: recovery.activity === "saving", error: recovery.error, start: startBatch,
-      }}
+      batch={batchStart(recovery, startBatch)}
       initialDraft={session.draft} onBackToEditing={() => { setSession(previous => previous ? { ...previous, reviewing: false } : previous); setFocusRequest(value => value + 1); }}
       onClose={close} onDirtyChange={setReviewDirty} onSavingChange={setSaving} {...navigation} /> : null,
   };
 }
 
-const videoBatchStatus = {
-  pending: "Pending", saved: "Saved", unchanged: "Unchanged", stale: "Changed elsewhere",
-  unavailable: "Video unavailable", canceled: "Canceled",
-} satisfies Record<VideoMetadataBatch["items"][number]["status"], string>;
+/** The review's apply port: the next operation key once the latest batch is known and settled. */
+export function batchStart<P>(recovery: MetadataBatchRecovery, start: BatchStart<P>["start"]): BatchStart<P> {
+  const { batch } = recovery;
+  return {
+    nextKey: batch === undefined || batch?.status === "active" ? undefined : (batch?.operationKey ?? 0) + 1,
+    starting: recovery.activity === "saving", error: recovery.error, start,
+  };
+}
 
-function VideoMetadataBatchDialog({ recovery, onClose }: { recovery: ReturnType<typeof useVideoMetadataBatch>; onClose: () => void }) {
+type MetadataBatchRecovery = ReturnType<typeof useMetadataBatch>;
+
+const batchStatus = {
+  pending: "Pending", saved: "Saved", unchanged: "Unchanged", stale: "Changed elsewhere",
+  unavailable: "Unavailable", canceled: "Canceled",
+} satisfies Record<MetadataBatch["items"][number]["status"], string>;
+
+/** The latest batch for one library: its results, with resume and cancel while items are pending. */
+export function MetadataBatchDialog({ recovery, noun, onClose }: { recovery: MetadataBatchRecovery; noun: string; onClose: () => void }) {
   const { batch, activity, error, pausing, pause, run } = recovery;
   const [confirmKey, setConfirmKey] = useState<number>();
   const summaryId = useId();
@@ -489,36 +437,37 @@ function VideoMetadataBatchDialog({ recovery, onClose }: { recovery: ReturnType<
   const saved = batch?.items.filter(item => item.status === "saved").length ?? 0;
   const canContinue = batch?.status === "active" && !activity && !error;
   const confirming = canContinue && confirmKey === batch.operationKey;
+  const title = `${noun[0].toUpperCase()}${noun.slice(1)}`;
   useEffect(() => {
     if (confirming) keepBatch.current?.focus();
     else summary.current?.focus();
   }, [activity, confirming]);
-  return <ComponentEditorDialog open title="Video batch results" focusTargetId={summaryId}
+  return <ComponentEditorDialog open title={`${title} batch results`} focusTargetId={summaryId}
     onClose={onClose} closeDisabled={activity === "saving" || activity === "canceling"} closeLabel="Back to library"
     footerNote="The library keeps your latest batch results."
-    footerActions={activity === "saving" ? <Button disabled={pausing} onClick={pause}>{pausing ? "Pausing after current video" : "Pause after current video"}</Button>
+    footerActions={activity === "saving" ? <Button disabled={pausing} onClick={pause}>{pausing ? `Pausing after current ${noun}` : `Pause after current ${noun}`}</Button>
       : error ? <Button disabled={Boolean(activity)} onClick={() => void run({ action: "inspect" })}>Check batch status</Button>
       : canContinue && !confirming ? <>
-        <Button onClick={() => setConfirmKey(batch.operationKey)}>Cancel remaining videos</Button>
+        <Button onClick={() => setConfirmKey(batch.operationKey)}>Cancel remaining {noun}s</Button>
         <Button variant="primary" onClick={() => void run({ action: "resume", operationKey: batch.operationKey })}>Resume batch</Button>
       </> : undefined}>
     <div className="source-bulk-editor">
       <p ref={summary} id={summaryId} tabIndex={-1} role="status">
         {activity === "checking" ? "Checking latest batch…"
-          : activity === "canceling" ? "Canceling remaining videos…"
+          : activity === "canceling" ? `Canceling remaining ${noun}s…`
           : batch ? `${saved} saved · ${pending} pending${activity === "saving" ? " · Saving" : ""}`
-          : error ? "Batch results are unavailable." : "No video batch yet."}
+          : error ? "Batch results are unavailable." : `No ${noun} batch yet.`}
       </p>
       {error ? <InlineMessage tone="error" title="Batch needs attention">{error}</InlineMessage> : null}
-      {confirming ? <InlineMessage tone="warning" title="Cancel the remaining videos?">
-        <p>Saved video changes will stay in the library.</p>
+      {confirming ? <InlineMessage tone="warning" title={`Cancel the remaining ${noun}s?`}>
+        <p>Saved {noun} changes will stay in the library.</p>
         <Button onClick={() => { setConfirmKey(undefined); void run({ action: "cancel", operationKey: batch.operationKey }); }}>Confirm cancellation</Button>
         <Button ref={keepBatch} onClick={() => setConfirmKey(undefined)}>Keep batch</Button>
       </InlineMessage> : null}
       {batch ? <ul className="source-bulk-review">{batch.items.map((item, index) => <li key={item.assetId}>
-        <div className="source-bulk-review-heading"><strong>{item.name || item.originalName || `Video ${index + 1}`}</strong><span>{videoBatchStatus[item.status]}</span></div>
+        <div className="source-bulk-review-heading"><strong>{item.name || item.originalName || `${title} ${index + 1}`}</strong><span>{batchStatus[item.status]}</span></div>
         {item.originalName && item.originalName !== item.name ? <p>{item.originalName}</p> : null}
-        {item.status === "stale" ? <p>Open the video to review its latest details before making another change.</p> : null}
+        {item.status === "stale" ? <p>Open the {noun} to review its latest details before making another change.</p> : null}
       </li>)}</ul> : null}
     </div>
   </ComponentEditorDialog>;

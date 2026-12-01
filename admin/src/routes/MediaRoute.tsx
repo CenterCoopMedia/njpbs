@@ -3,7 +3,7 @@ import { mediaPermalink, parseMediaPermalink, unavailableMediaMessage } from "..
 import { downloadMediaAsset, downloadMediaSet, imageDownloadVariant, mediaTileDownload } from "../lib/media-download";
 import { useMediaDownloads } from "../components/media/MediaDownloadNotice";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
-import { MediaMeaningResults } from "../components/MediaMeaningResults";
+import { MediaMeaningResults, clearMediaMeaningSession } from "../components/MediaMeaningResults";
 import { can, hasCapability } from "../../../packages/content-core/src/rbac";
 import { clearFilterChips, filterChips, selectionAnnouncement } from "../lib/media-filters";
 import { useMediaDisplay } from "../lib/use-media-display";
@@ -139,8 +139,9 @@ import { ImageViewer } from "../components/media/ImageViewer";
 import { MediaBulkInspector } from "../components/media/MediaBulkInspector";
 import { QuickLook } from "../components/media/QuickLook";
 import { quickLookImage } from "../lib/media-quick-look";
-import { SourceMediaBulkEditor } from "../components/SourceMediaBulkEditor";
-import { MAX_BULK_IMAGES, type BulkMetadataDraft, type BulkResult, type ImageBulkPatch } from "../lib/source-media-bulk";
+import { MetadataBatchDialog, SourceMediaBulkEditor, batchStart } from "../components/SourceMediaBulkEditor";
+import { MAX_BULK_IMAGES, type BulkMetadataDraft, type ImageBulkPatch } from "../lib/source-media-bulk";
+import { useMetadataBatch, type BatchEntry } from "../lib/use-metadata-batch";
 import { readRecentTags, recordRecentTags } from "../lib/recent-media-tags";
 import {
   mediaImagesPath,
@@ -324,6 +325,24 @@ export function MediaLibrarySurface({
   const [pendingBulkOpen, setPendingBulkOpen] = useState<readonly MediaAssetSummary[] | null>(null);
   const [bulkInspectorDirty, setBulkInspectorDirty] = useState(false);
   const [bulkReviewDirty, setBulkReviewDirty] = useState(false);
+  const canBatchEdit = can(principal, "media.manage");
+  // Saved items change list rows and the meaning search corpus, even if the route closes
+  // mid-batch; a mounted meaning search restarts on its next revision. A run's list restart
+  // waits for its results to close; a lost advance found settled later restarts the list now.
+  const [meaningRevision, setMeaningRevision] = useState(0);
+  const mediaBatch = useMetadataBatch(userId, canBatchEdit, getIdToken, {
+    endpoint: "cmsMediaMetadataBatch", scope: {}, noun: "item",
+    onAdvanced: (recovered) => {
+      invalidateMediaLists();
+      clearMediaMeaningSession();
+      setMeaningRevision(revision => revision + 1);
+      if (recovered && !batchOpen && mediaBatch.takeRefresh()) restartList();
+    },
+  });
+  const [batchOpen, setBatchOpen] = useState(false);
+  // This mount's last start the server did not refuse: the items still to leave the selection,
+  // and the tags of items whose save is not yet recorded in recent tags.
+  const submittedBatch = useRef<{ operationKey: number; selected: Set<string>; tags: Map<string, string[]> }>();
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
   const [imageViewer, setImageViewer] = useState<ImageViewerSession | null>(null);
   const [pendingViewerOpen, setPendingViewerOpen] = useState<ImageViewerSession | null>(null);
@@ -439,8 +458,10 @@ export function MediaLibrarySurface({
     }
   }, [blocker.state, location.selectedId, pendingCursorPaging]);
   useEffect(() => {
-    if (blocker.state === "blocked" && bulkSession?.reviewing && !bulkSaving && !bulkReviewDirty) blocker.proceed();
-  }, [blocker, bulkReviewDirty, bulkSaving, bulkSession]);
+    // A move held while the batch started goes on once the review hands off to the batch dialog.
+    const reviewSettled = bulkSession?.reviewing ? !bulkReviewDirty : batchOpen && !bulkSession;
+    if (blocker.state === "blocked" && reviewSettled && !bulkSaving) blocker.proceed();
+  }, [batchOpen, blocker, bulkReviewDirty, bulkSaving, bulkSession]);
 
   useBeforeUnload((event) => {
     if (!dirty && !replaceBusy && !videoTransferActive) return;
@@ -841,9 +862,9 @@ export function MediaLibrarySurface({
   }, [imageViewer, userId, queryKey, location.selectedId, permalinkId]);
   // Selecting from a card waits while details or an upload hold unsaved work or while a
   // metadata write is in flight.
-  const cardsLocked = dirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || activeImageViewer !== null;
+  const cardsLocked = dirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || batchOpen || activeImageViewer !== null;
   const quickLookLocked = inspectorDirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || activeImageViewer !== null;
-  const selectionBusy = bulkSession !== null;
+  const selectionBusy = bulkSession !== null || batchOpen;
   const allowBulkTransition = metadataDirty && !bulkSession && !metadataSaving && !uploadDirty && !showUpload ? "edit-tags" as const : undefined;
   function changeImageSelection(next: MediaSelection<MediaAssetSummary>) {
     if (cardsLocked) return;
@@ -1139,6 +1160,11 @@ export function MediaLibrarySurface({
       void downloads.run(assets.length, start => downloadMediaSet(assets, getIdToken, start));
     }
     if (id === "edit-tags" && canEditSelection && selectedImages.length > 0 && selectedImages.length <= MAX_BULK_IMAGES && !bulkSession && !metadataSaving && !showUpload) {
+      // An unfinished batch is resumed or canceled before another starts.
+      if (mediaBatch.batch?.status === "active") {
+        inspectMediaBatch();
+        return;
+      }
       const assets = [...selectedImages];
       if (location.selectedId) {
         setPendingBulkOpen(assets);
@@ -1149,23 +1175,66 @@ export function MediaLibrarySurface({
     }
   }
 
-  function closeBulkSession(results?: BulkResult<MediaAssetSummary, ImageBulkPatch>[]) {
+  function closeBulkSession() {
     setBulkSession(null);
     setBulkInspectorDirty(false);
     setBulkReviewDirty(false);
-    if (results) {
-      const completed = new Set(results.filter(row => row.status === "saved" || row.status === "unchanged").map(row => row.asset.id));
-      setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
-      const savedTags = results.filter(row => row.status === "saved").flatMap(row => row.changes.tags ?? []);
-      if (savedTags.length) {
-        recordRecentTags("images", savedTags, userId);
-        setRecentTagsVersion(version => version + 1);
-      }
-      if (results.some(row => row.status !== "pending")) {
-        invalidateMediaLists();
-        restartList();
-      }
+    requestAnimationFrame(returnFocus);
+  }
+  function inspectMediaBatch() {
+    setBatchOpen(true);
+    void mediaBatch.run({ action: "inspect" });
+  }
+  function startMediaBatch(operationKey: number, entries: BatchEntry<ImageBulkPatch>[]) {
+    // Recorded before the request, so a receipt recovered after a lost start response still
+    // clears this submission from the selection. A refused start restores the earlier record.
+    const previous = submittedBatch.current;
+    const attempt = { operationKey, selected: new Set(entries.map(entry => entry.assetId)), tags: new Map(entries.map(entry => [entry.assetId, entry.changes.tags ?? []])) };
+    submittedBatch.current = attempt;
+    return mediaBatch.run({ action: "start", operationKey, entries, onRejected() {
+      if (submittedBatch.current === attempt) submittedBatch.current = previous;
+    }, onStarted() {
+      setBulkSession(null);
+      setBulkInspectorDirty(false);
+      setBulkReviewDirty(false);
+      setBatchOpen(true);
+    } });
+  }
+  // Each item this mount submitted leaves the selection once, when a receipt first shows it
+  // finished. A selection made after a remount or reload is never one the batch read.
+  const shownBatch = mediaBatch.batch;
+  useEffect(() => {
+    const recorded = submittedBatch.current;
+    if (!shownBatch || recorded?.operationKey !== shownBatch.operationKey) return;
+    const completed = new Set<string>();
+    const savedTags: string[] = [];
+    for (const item of shownBatch.items) {
+      if (item.status !== "saved" && item.status !== "unchanged") continue;
+      if (recorded.selected.delete(item.assetId)) completed.add(item.assetId);
+      const tags = recorded.tags.get(item.assetId);
+      if (tags && item.status === "saved") savedTags.push(...tags);
+      recorded.tags.delete(item.assetId);
     }
+    if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
+    if (savedTags.length) {
+      recordRecentTags("images", savedTags, userId);
+      setRecentTagsVersion(version => version + 1);
+    }
+  }, [shownBatch, userId]);
+  // An item cleared from the selection leaves the selection record, so selecting it again keeps
+  // it when a resumed batch later saves it; its tags still reach recent tags.
+  useEffect(() => {
+    const recorded = submittedBatch.current;
+    if (!recorded) return;
+    const selected = new Set(imageSelection.items.map(asset => asset.id));
+    for (const id of [...recorded.selected]) if (!selected.has(id)) recorded.selected.delete(id);
+  }, [imageSelection]);
+  function closeMediaBatch() {
+    if (mediaBatch.takeRefresh()) {
+      invalidateMediaLists();
+      restartList();
+    }
+    setBatchOpen(false);
     requestAnimationFrame(returnFocus);
   }
 
@@ -1419,11 +1488,14 @@ export function MediaLibrarySurface({
           <div className="media-results">
           {/* Related results sits at the top of the results, closed, and stays mounted across
               loads, so its scan and cache are never restarted. */}
-          {!audioLibrary ? <MediaMeaningResults identity={mediaIdentity} refreshRevision={attempt} query={location.query} loadMedia={loadMedia} loadCorpus={loadCorpus} disabled={inspectorDirty || metadataSaving || showUpload || bulkSession !== null} onSelect={asset => {
+          {!audioLibrary ? <MediaMeaningResults identity={mediaIdentity} refreshRevision={attempt + meaningRevision} query={location.query} loadMedia={loadMedia} loadCorpus={loadCorpus} disabled={inspectorDirty || metadataSaving || showUpload || bulkSession !== null} onSelect={asset => {
             if (inspectorDirty || metadataSaving || showUpload || bulkSession) return;
             setRelatedSelection({ context: selectionContext, asset });
             selectAsset(asset.id);
           }} /> : null}
+          {canBatchEdit && (mediaBatch.batch || mediaBatch.error) ? <div>
+            <Button disabled={cardsLocked || Boolean(mediaBatch.activity)} onClick={inspectMediaBatch}>{mediaBatch.batch ? "Latest batch" : "Check batch"}</Button>
+          </div> : null}
           <MediaLibraryResults
             result={result}
             loading={state.status === "loading"}
@@ -1688,7 +1760,7 @@ export function MediaLibrarySurface({
         surface="images"
         assets={[...bulkSession.assets]}
         canEdit={asset => canManageMediaMetadata(principal, asset.category)}
-        getIdToken={getIdToken}
+        batch={batchStart(mediaBatch, startMediaBatch)}
         initialDraft={bulkSession.draft}
         onBackToEditing={() => setBulkSession(previous => previous ? { ...previous, reviewing: false, focusRequest: previous.focusRequest + 1 } : null)}
         onClose={closeBulkSession}
@@ -1703,6 +1775,7 @@ export function MediaLibrarySurface({
           if (blocker.state === "blocked") blocker.proceed();
         }}
       /> : null}
+      {batchOpen && canBatchEdit ? <MetadataBatchDialog recovery={mediaBatch} noun="item" onClose={closeMediaBatch} /> : null}
     </section>
   );
 }

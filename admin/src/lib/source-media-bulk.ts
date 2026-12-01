@@ -35,9 +35,8 @@ export interface ImageBulkPlan extends BulkMetadataPlan<MediaAssetSummary, Image
   /** Selected images the role cannot edit, named in the review and never written. */
   excluded: { asset: MediaAssetSummary; reason: string }[];
 }
-export type BulkResultStatus = "pending" | "saving" | "saved" | "unchanged" | "conflict" | "failed" | "unconfirmed";
-export interface BulkResult<T extends BulkAsset = SourceMediaAssetSummary, P = MetadataPatch> extends BulkPlanEntry<T, P> { status: BulkResultStatus; message: string }
-export interface BulkFailure { status: "conflict" | "failed" | "unconfirmed"; message: string; stop: boolean }
+/** A review row: pending until the server batch applies it, or unchanged when it already matches. */
+export interface BulkResult<T extends BulkAsset = SourceMediaAssetSummary, P = MetadataPatch> extends BulkPlanEntry<T, P> { status: "pending" | "unchanged" }
 
 export function emptyBulkMetadataDraft(): BulkMetadataDraft {
   return {
@@ -107,53 +106,7 @@ export function buildBulkMetadataPlan(sourceId: string, assets: readonly SourceM
 }
 
 export function pendingBulkResults<T extends BulkAsset, P extends object>(plan: BulkMetadataPlan<T, P>): BulkResult<T, P>[] {
-  return plan.entries.map(entry => ({ ...entry,
-    status: Object.keys(entry.changes).length ? "pending" : "unchanged",
-    message: Object.keys(entry.changes).length ? "Not saved yet" : "Already matches; no save needed",
-  }));
-}
-
-export interface BulkRunPorts<T extends BulkAsset = SourceMediaAssetSummary, P = MetadataPatch> {
-  save: (entry: BulkPlanEntry<T, P>) => Promise<T>;
-  classifyFailure: (error: unknown) => BulkFailure;
-  shouldStop: () => boolean;
-  wait: () => Promise<void>;
-  onProgress: (results: BulkResult<T, P>[]) => void;
-}
-
-/** No retries or parallel writes. A lost response cannot be called a failed save. */
-export async function runBulkMetadataPlan<T extends BulkAsset, P extends object>(plan: BulkMetadataPlan<T, P>, ports: BulkRunPorts<T, P>): Promise<BulkResult<T, P>[]>;
-// The video signature stays last, so Parameters<typeof runBulkMetadataPlan> still names video ports.
-export async function runBulkMetadataPlan(plan: BulkMetadataPlan, ports: BulkRunPorts): Promise<BulkResult[]>;
-export async function runBulkMetadataPlan<T extends BulkAsset, P extends object>(plan: BulkMetadataPlan<T, P>, ports: BulkRunPorts<T, P>): Promise<BulkResult<T, P>[]> {
-  if (plan.errors.length) throw new Error("Fix all batch validation errors before saving.");
-  const results = pendingBulkResults(plan);
-  const notify = () => ports.onProgress(results.map(result => ({ ...result })));
-  let attempted = false;
-  for (let index = 0; index < results.length; index += 1) {
-    if (results[index].status === "unchanged") continue;
-    if (ports.shouldStop()) break;
-    if (attempted) await ports.wait();
-    if (ports.shouldStop()) break;
-    const entry = results[index];
-    results[index] = { ...entry, status: "saving", message: "Saving" };
-    notify();
-    attempted = true;
-    try {
-      const saved = await ports.save(entry);
-      // A video must come back from the same source; an image has no source on either side.
-      if (saved.id !== entry.asset.id || saved.sourceId !== entry.asset.sourceId || !Number.isSafeInteger(saved.version) || saved.version <= entry.asset.version) {
-        throw new Error(`The server did not confirm this ${entry.asset.sourceId === undefined ? "image" : "video"}'s new revision.`);
-      }
-      results[index] = { ...entry, asset: saved, status: "saved", message: "Saved" };
-    } catch (error) {
-      const failure = ports.classifyFailure(error);
-      results[index] = { ...entry, status: failure.status, message: failure.message };
-      if (failure.stop) { notify(); break; }
-    }
-    notify();
-  }
-  return results;
+  return plan.entries.map(entry => ({ ...entry, status: Object.keys(entry.changes).length ? "pending" : "unchanged" }));
 }
 
 const IMAGE_TEXT_LIMITS = { description: 2000, credit: 300, license: 120 } as const;
@@ -177,8 +130,7 @@ function dedupeImageTags(tags: readonly string[]) {
 }
 
 /**
- * The image bulk adapter: one cmsUpdateMediaMetadata call per image, written by the same serial
- * runner as video. Images match tags in any letter case, as normalizeMediaTags and the server
+ * The image bulk plan, applied by the cmsMediaMetadataBatch server batch. Images match tags in any letter case, as normalizeMediaTags and the server
  * do, so removing a tag removes whichever spelling an image holds and adding one it holds in
  * another spelling keeps its own. Images the role cannot edit are left out and named.
  */
@@ -231,27 +183,4 @@ export function buildImageBulkPlan(
     return { asset, changes };
   });
   return { entries, errors: [...new Set(errors)], excluded };
-}
-
-/** The runner's save port for images. cmsUpdateMediaMetadata sends the summary's ETag as If-Match. */
-export function imageBulkSave(
-  token: string,
-  update: (token: string, asset: MediaAssetSummary, metadata: ImageBulkPatch) => Promise<{ asset: MediaAssetSummary }>,
-): (entry: BulkPlanEntry<MediaAssetSummary, ImageBulkPatch>) => Promise<MediaAssetSummary> {
-  return async entry => (await update(token, entry.asset, entry.changes)).asset;
-}
-
-function httpStatus(error: unknown): number | null {
-  const status = error instanceof Error ? (error as Error & { status?: unknown }).status : undefined;
-  return typeof status === "number" ? status : null;
-}
-
-/** Image saves use If-Match, so a changed image answers 412. No failure is retried. */
-export function classifyImageBulkFailure(error: unknown): BulkFailure {
-  const status = httpStatus(error);
-  if (status === 412) return { status: "conflict", stop: false, message: "Changed elsewhere. Reopen this file and review its latest details before retrying." };
-  if (status === 401 || status === 403) return { status: "failed", stop: true, message: "Access could not be verified. The batch stopped; check your access before retrying." };
-  if (status === 429) return { status: "failed", stop: true, message: "The save limit was reached. The batch stopped; wait before retrying the remaining files." };
-  if (status !== null && status >= 400 && status < 500 && status !== 408) return { status: "failed", stop: false, message: (error as Error).message || "This file could not be updated. Review its details before retrying." };
-  return { status: "unconfirmed", stop: true, message: "The save was not confirmed and may have completed. The batch stopped. Reopen this file to check before retrying." };
 }
