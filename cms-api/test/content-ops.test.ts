@@ -67,7 +67,7 @@ describe("content operations requests", () => {
     ["an unknown field", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "remove", id: "a" }], force: true }, /unknown field/],
     ["publish with operations", { mode: "publish", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "remove", id: "a" }], expectDigest: "a".repeat(64) }, /no operations/],
     ["apply without a digest", { mode: "apply", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "remove", id: "a" }] }, /dry-run digest/],
-    ["a block operation on a Post", { mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 1, ops: [{ op: "remove", id: "a" }] }, /only setCredits/],
+    ["credits on a Page", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "setCredits", credits: [] }] }, /no credits/],
     ["an unknown operation", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: [{ op: "replaceBlock", id: "a" }] }, /not supported/],
     ["too many operations", { mode: "dry-run", collection: "cmsPages", id: "about", baseVersion: 1, ops: Array(101).fill({ op: "remove", id: "a" }) }, /at most 100/],
   ])("refuses %s before any upstream call", async (_label, request, error) => {
@@ -112,6 +112,23 @@ describe("content operations requests", () => {
       ops: [{ op: "setCredits", credits: [] }] }, fetcher);
     expect(response.status).toBe(200);
     expect((await response.json() as { changes: unknown[] }).changes).toEqual([{ path: "/credits", change: "credits" }]);
+  });
+
+  it("refuses a block type the Post palette does not offer before any save", async () => {
+    const { calls, fetcher } = upstream({ cmsGetContent: () => [200, { found: true, document: { version: 3, type: "post", blocks: [] } }] });
+    const response = await run({ mode: "dry-run", collection: "cmsPosts", id: "post-1", baseVersion: 3,
+      ops: [{ op: "insert", type: "headline" }] }, fetcher);
+    expect(response.status).toBe(400);
+    expect((await response.json() as { error: string }).error).toMatch(/this Post does not take headline/);
+    expect(calls.map(call => call.url)).toEqual([`${FUNCTIONS_ORIGIN}/cmsGetContent`]);
+  });
+
+  it("refuses a block operation on a record that is not a Post before any save", async () => {
+    const { calls, fetcher } = upstream({ cmsGetContent: () => [200, { found: true, document: { version: 3, type: "event", blocks: [] } }] });
+    const response = await run({ mode: "dry-run", collection: "cmsPosts", id: "event-1", baseVersion: 3,
+      ops: [{ op: "remove", id: "a" }] }, fetcher);
+    expect(response.status).toBe(409);
+    expect(calls.map(call => call.url)).toEqual([`${FUNCTIONS_ORIGIN}/cmsGetContent`]);
   });
 
   it("refuses a row width change through setData, which skips the layout rules", async () => {
