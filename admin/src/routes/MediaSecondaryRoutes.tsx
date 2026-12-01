@@ -7,8 +7,6 @@ import { VideoRecycleBin } from "../components/VideoRecycleBin";
 import { DeferredMediaTransferGuard } from "./MediaRouteLeaveGuards";
 
 interface ExitRiskProps {
-  extraExitRisk: boolean;
-  onDiscardExtra: () => void;
   onDiscardVideo: () => void;
 }
 
@@ -25,7 +23,6 @@ type MediaSecondarySurfaceProps =
       routedUploadRevision: number;
       routedVideoActive: boolean;
       suppressUpload: boolean;
-      hasExtraExitRisk: () => boolean;
     } & ExitRiskProps);
 
 function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "source" }>) {
@@ -35,8 +32,7 @@ function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "so
     back.delete("bin");
     return <>
       <VideoRecycleBin sourceId={props.source.id} getIdToken={props.getIdToken} backSearch={back.toString()} />
-      <DeferredMediaTransferGuard libraryDirty={props.extraExitRisk} videoActive={props.routedVideoActive}
-        onDiscardLibrary={props.onDiscardExtra} onDiscardVideo={props.onDiscardVideo} />
+      <DeferredMediaTransferGuard videoActive={props.routedVideoActive} onDiscardVideo={props.onDiscardVideo} />
     </>;
   }
   return <SourceMediaLibrary
@@ -44,14 +40,11 @@ function SourceMediaRoute(props: Extract<MediaSecondarySurfaceProps, { kind: "so
     source={props.source}
     getIdToken={props.getIdToken}
     userId={props.userId}
-    extraExitRisk={props.extraExitRisk}
     routedLibraryActive={props.routedLibraryActive}
     routedRejectedFiles={props.routedRejectedFiles}
     routedUploadRevision={props.routedUploadRevision}
     routedVideoActive={props.routedVideoActive}
     suppressUpload={props.suppressUpload}
-    hasExtraExitRisk={props.hasExtraExitRisk}
-    onDiscardExtra={props.onDiscardExtra}
     onDiscardVideo={props.onDiscardVideo}
   />;
 }

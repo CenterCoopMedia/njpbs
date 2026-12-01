@@ -34,7 +34,9 @@ import {
   publishUploadQueue,
   setUploadBatchRunning,
   setUploadController,
+  setUploadOwnerDirty,
   updateUploadRow,
+  type UploadFormDraftStore,
 } from "../lib/upload-batch-store";
 import {
   AsyncActionButton,
@@ -129,6 +131,19 @@ interface MediaUploadQueueItem {
 interface IntakeError {
   fileName: string;
   message: string;
+}
+
+/** The unsaved part of a closed form: files that are not uploading, and the batch details. */
+interface MediaUploadFormDraft {
+  items: MediaUploadQueueItem[];
+  nextItemId: number;
+  batchTitle: string;
+  batchDescription: string;
+  batchMetadataRequested: boolean;
+  batchLicense: string;
+  initialBatchLicense: string;
+  appliedIncoming: readonly File[] | null;
+  pendingIncoming: readonly File[];
 }
 
 type MediaUploadScope =
@@ -271,6 +286,7 @@ export function MediaUploadForm({
   addFilesRef,
   onQueueChange,
   autoFocusFileInput = true,
+  draftStore,
 }: {
   defaultCategory: string;
   onBatchComplete?: (receipt: MediaUploadBatchReceipt) => void;
@@ -299,6 +315,8 @@ export function MediaUploadForm({
   onQueueChange?: (queue: readonly MediaUploadQueueProjection[]) => void;
   /** Kept-mounted hosts let their sheet heading own focus when opened. */
   autoFocusFileInput?: boolean;
+  /** Keeps unsaved work when the form closes and restores it when it opens again. */
+  draftStore?: UploadFormDraftStore;
 }) {
   const resolvedUploadScope = imagesOnly ? "image" : uploadScope;
   const resolvedHeading = heading ?? uploadHeading(resolvedUploadScope);
@@ -315,15 +333,16 @@ export function MediaUploadForm({
   const activeController = uploadController ?? internalController;
   const stopBatchRequested = useRef(false);
   const [owner] = useState(newUploadOwner);
-  const itemCounter = useRef(1);
+  const [restored] = useState(() => draftStore?.peek() as MediaUploadFormDraft | undefined);
+  const itemCounter = useRef(restored?.nextItemId ?? 1);
   const completionReported = useRef(false);
-  const initialBatchLicense = useRef(initialState?.license ?? "");
+  const initialBatchLicense = useRef(restored?.initialBatchLicense ?? initialState?.license ?? "");
   const [batchLicense, setBatchLicense] = useState(
-    initialBatchLicense.current,
+    restored?.batchLicense ?? initialBatchLicense.current,
   );
-  const [batchTitle, setBatchTitle] = useState("");
-  const [batchDescription, setBatchDescription] = useState("");
-  const [batchMetadataRequested, setBatchMetadataRequested] = useState(false);
+  const [batchTitle, setBatchTitle] = useState(restored?.batchTitle ?? "");
+  const [batchDescription, setBatchDescription] = useState(restored?.batchDescription ?? "");
+  const [batchMetadataRequested, setBatchMetadataRequested] = useState(restored?.batchMetadataRequested ?? false);
   const makeItem = (
     file: File | null,
     seed?: Partial<MediaUploadQueueItem>,
@@ -347,7 +366,7 @@ export function MediaUploadForm({
     asset: seed?.asset ?? null,
     reused: seed?.reused ?? false,
   });
-  const [items, setItems] = useState<MediaUploadQueueItem[]>(() => [
+  const [items, setItems] = useState<MediaUploadQueueItem[]>(() => restored?.items ?? [
     makeItem(initialState?.file ?? null, {
       name: initialState?.name ?? "",
       category: initialState?.category ?? defaultCategory,
@@ -365,11 +384,13 @@ export function MediaUploadForm({
       status: initialState?.uploading ? "uploading" : "pending",
     }),
   ]);
-  const initialItem = useRef(items[0]);
+  // A restored draft is unsaved work, so it is compared with a blank form, not with itself.
+  const [initialItemValue] = useState(() => restored ? makeItem(null) : items[0]);
+  const initialItem = useRef(initialItemValue);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [intakeErrors, setIntakeErrors] = useState<IntakeError[]>([]);
-  const [pendingIncoming, setPendingIncoming] = useState<readonly File[]>([]);
-  const pendingIncomingRef = useRef<readonly File[]>([]);
+  const [pendingIncoming, setPendingIncoming] = useState<readonly File[]>(restored?.pendingIncoming ?? []);
+  const pendingIncomingRef = useRef<readonly File[]>(restored?.pendingIncoming ?? []);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadingBatch, setUploadingBatch] = useState(false);
@@ -405,8 +426,12 @@ export function MediaUploadForm({
 
   useEffect(() => {
     onDirtyChange(dirty);
-    return () => onDirtyChange(false);
-  }, [dirty, onDirtyChange]);
+    if (draftStore) setUploadOwnerDirty(owner, dirty);
+    return () => {
+      onDirtyChange(false);
+      setUploadOwnerDirty(owner, false);
+    };
+  }, [dirty, draftStore, onDirtyChange, owner]);
 
   useEffect(() => attachUploadOwner(owner), [owner]);
 
@@ -584,7 +609,39 @@ export function MediaUploadForm({
   if (addFilesRef) addFilesRef.current = addFiles;
   const pendingAddFiles = useRef(addFiles);
   pendingAddFiles.current = addFiles;
-  const [appliedIncoming, setAppliedIncoming] = useState<readonly File[] | null>(null);
+  const [appliedIncoming, setAppliedIncoming] = useState<readonly File[] | null>(restored?.appliedIncoming ?? null);
+  const latest = useRef({ items, dirty, uploadingBatch, batchTitle, batchDescription, batchMetadataRequested, batchLicense, appliedIncoming, pendingIncoming });
+  latest.current = { items, dirty, uploadingBatch, batchTitle, batchDescription, batchMetadataRequested, batchLicense, appliedIncoming, pendingIncoming };
+  useEffect(() => {
+    if (!draftStore) return;
+    draftStore.claim();
+    return () => {
+      const state = latest.current;
+      if (!state.dirty) {
+        draftStore.release(null);
+        return;
+      }
+      // An upload in flight, and a running batch's remaining files, finish without the form.
+      const kept = state.items.filter((item) => item.file && item.status !== "succeeded"
+        && item.status !== "uploading" && !(state.uploadingBatch && item.status === "pending"));
+      draftStore.release({
+        items: kept.length > 0 ? kept : [makeItem(null, {
+          license: state.batchLicense,
+          metadataUpdateRequested: state.batchMetadataRequested,
+        })],
+        nextItemId: itemCounter.current,
+        batchTitle: state.batchTitle,
+        batchDescription: state.batchDescription,
+        batchMetadataRequested: state.batchMetadataRequested,
+        batchLicense: state.batchLicense,
+        initialBatchLicense: initialBatchLicense.current,
+        appliedIncoming: state.appliedIncoming,
+        pendingIncoming: state.pendingIncoming,
+      } satisfies MediaUploadFormDraft);
+    };
+    // makeItem only reads refs and the batch defaults captured in the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftStore]);
   if (incomingFiles && incomingFiles !== appliedIncoming) {
     setAppliedIncoming(incomingFiles);
     if (incomingFiles.length > 0) {

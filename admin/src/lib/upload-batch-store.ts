@@ -1,10 +1,14 @@
 import type { MediaAssetSummary } from "./functions";
+import { finishLibraryUpload, uploadRouterSnapshot } from "./upload-router";
 
 // Library uploads keep running after the upload form that started them closes, so staff can
 // move to another workspace during a batch (#282). Each form instance is one owner. While a
 // form is mounted it publishes its queue here and shows it in its own tray; the shell tray
-// shows the rows of owners whose form has closed. Files stay in memory, so a reload still
-// ends the batch: hasActiveUploads drives the reload and sign-out warnings.
+// shows the rows of owners whose form has closed.
+//
+// Files routed to Media's upload form live here too, with the form's draft, so leaving Media
+// loses nothing and needs no route guard. Everything stays in memory, so a reload or sign-out
+// still ends it: hasUnsavedUploadWork drives those two warnings.
 
 export type UploadBatchRowStatus = "pending" | "uploading" | "succeeded" | "failed" | "cancelled";
 
@@ -31,10 +35,20 @@ interface OwnerState {
   controller: AbortController | null;
 }
 
+interface RoutedLibrary {
+  files: readonly File[];
+  /** A form applied the files. Before that, the files themselves are the unsaved work. */
+  taken: boolean;
+  draft: unknown;
+}
+
 const owners = new Map<string, OwnerState>();
 const listeners = new Set<() => void>();
+const dirtyOwners = new Set<string>();
 let rows: readonly UploadBatchRow[] = [];
+let routedLibrary: RoutedLibrary | null = null;
 let ownerCounter = 0;
+let routedClaims = 0;
 
 function emit() {
   for (const listener of listeners) listener();
@@ -146,10 +160,81 @@ export function hasActiveUploads(): boolean {
   return rows.some(inFlight);
 }
 
+/** A mounted form whose unsaved work its draft store keeps reports it here. */
+export function setUploadOwnerDirty(owner: string, dirty: boolean) {
+  if (dirtyOwners.has(owner) === dirty) return;
+  if (dirty) dirtyOwners.add(owner);
+  else dirtyOwners.delete(owner);
+  emit();
+}
+
+export function routedLibraryFiles(): readonly File[] | null {
+  return routedLibrary?.files ?? null;
+}
+
+/** Files routed to Media's upload form. They replace earlier routed files a form has not taken. */
+export function setRoutedLibraryFiles(files: readonly File[]) {
+  routedLibrary = { files, taken: false, draft: routedLibrary?.draft ?? null };
+  emit();
+}
+
+/** Staff closed the routed form: its files and draft go. */
+export function closeRoutedLibrary() {
+  if (!routedLibrary) return;
+  routedLibrary = null;
+  emit();
+}
+
+export interface UploadFormDraftStore {
+  /** The saved draft, read while the form first renders. */
+  peek: () => unknown;
+  /** The mounted form now holds the files and the draft. */
+  claim: () => void;
+  /**
+   * The form closed. A draft keeps its unsaved work. With nothing unsaved (null), the session
+   * ends unless the form opens again at once, as a StrictMode remount does.
+   */
+  release: (draft: unknown) => void;
+}
+
+export const routedLibraryDraftStore: UploadFormDraftStore = {
+  peek: () => routedLibrary?.draft ?? undefined,
+  claim: () => {
+    routedClaims += 1;
+    if (!routedLibrary) return;
+    routedLibrary = { ...routedLibrary, taken: true, draft: null };
+    emit();
+  },
+  release: (draft) => {
+    if (!routedLibrary) return;
+    if (draft !== null) {
+      routedLibrary = { ...routedLibrary, draft };
+      emit();
+      return;
+    }
+    const claims = routedClaims;
+    queueMicrotask(() => {
+      if (routedClaims !== claims || !routedLibrary) return;
+      routedLibrary = null;
+      finishLibraryUpload();
+      emit();
+    });
+  },
+};
+
+export function hasUnsavedUploadWork(): boolean {
+  return hasActiveUploads()
+    || dirtyOwners.size > 0
+    || (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null))
+    || uploadRouterSnapshot().library.length > 0;
+}
+
 /** Sign-out ends every upload: the next account must not inherit them. */
 export function resetUploadBatches() {
   for (const state of owners.values()) state.controller?.abort();
   owners.clear();
+  dirtyOwners.clear();
   rows = [];
+  routedLibrary = null;
   emit();
 }

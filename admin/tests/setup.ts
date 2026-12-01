@@ -3,7 +3,6 @@ Object.assign(process.env, repositoryFixture);
 import "@testing-library/jest-dom/vitest";
 import { configure } from "@testing-library/react";
 import { afterAll, beforeEach, vi } from "vitest";
-import { resetUploadBatches } from "../src/lib/upload-batch-store";
 
 // findBy and waitFor give up after 1 s by default. On a shared CI host a heavy
 // editor render can take longer, so allow 5 s before reporting a missing element.
@@ -17,9 +16,10 @@ configure({
 // Each test opens a fresh browser store. Remounts within a test still share it, including
 // drafts written when the previous editor unmounted. Uploads also outlive their form, so a
 // test that leaves one in flight must not hand it to the next test.
-beforeEach(() => {
+// The store loads after the test file, so the test file's module mocks apply to its imports.
+beforeEach(async () => {
   if (typeof window !== "undefined") window.localStorage.clear();
-  resetUploadBatches();
+  (await import("../src/lib/upload-batch-store")).resetUploadBatches();
 });
 
 // jsdom has no layout and omits Range geometry used by ProseMirror's selection

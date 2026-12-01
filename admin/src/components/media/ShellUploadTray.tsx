@@ -5,7 +5,7 @@ import { useBeforeUnload, useNavigate } from "react-router";
 import { mediaImagesPath } from "../../lib/routes";
 import {
   clearUploadRow,
-  hasActiveUploads,
+  hasUnsavedUploadWork,
   stopUploadOwner,
   subscribeUploadBatches,
   uploadBatchRows,
@@ -22,9 +22,9 @@ const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadT
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
   const navigate = useNavigate();
-  // Files live in memory, so a reload ends every upload, including one in an open form.
+  // Files live in memory, so a reload loses every held file, including those in an open form.
   useBeforeUnload(useCallback((event: BeforeUnloadEvent) => {
-    if (!hasActiveUploads()) return;
+    if (!hasUnsavedUploadWork()) return;
     event.preventDefault();
     event.returnValue = "";
   }, []));

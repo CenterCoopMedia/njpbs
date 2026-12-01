@@ -7,6 +7,7 @@ import {
   attachUploadOwner,
   newUploadOwner,
   publishUploadQueue,
+  setRoutedLibraryFiles,
   setUploadBatchRunning,
   updateUploadRow,
 } from "../src/lib/upload-batch-store";
@@ -100,6 +101,29 @@ describe("ShellUploadTray", () => {
     expect(screen.getByText(/the changes are discarded and the upload stops/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Save and leave" })).not.toBeInTheDocument();
     expect(saveEditor).not.toHaveBeenCalled();
+    expect(onExit).not.toHaveBeenCalled();
+  });
+
+  it("updates an open sign-out prompt when the last upload finishes", () => {
+    renderShell(vi.fn(), true);
+    const owner = startClosedBatch();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.queryByRole("button", { name: "Save and leave" })).not.toBeInTheDocument();
+    act(() => updateUploadRow(owner, "c", { status: "succeeded", asset }));
+    expect(screen.getByRole("button", { name: "Save and leave" })).toBeVisible();
+    expect(screen.queryByText(/the upload stops/)).not.toBeInTheDocument();
+  });
+
+  it("warns before reload and sign-out while routed files are not uploaded", () => {
+    const onExit = vi.fn();
+    renderShell(onExit);
+    act(() => setRoutedLibraryFiles([new File(["image"], "routed.png", { type: "image/png" })]));
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    expect(screen.getByText("Some files are not uploaded yet. If you leave now, they are discarded.")).toBeVisible();
     expect(onExit).not.toHaveBeenCalled();
   });
 

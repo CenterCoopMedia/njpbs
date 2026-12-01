@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   attachUploadOwner,
   clearUploadRow,
+  closeRoutedLibrary,
   hasActiveUploads,
+  hasUnsavedUploadWork,
   newUploadOwner,
   publishUploadQueue,
   resetUploadBatches,
+  routedLibraryDraftStore,
+  routedLibraryFiles,
+  setRoutedLibraryFiles,
   setUploadBatchRunning,
   setUploadController,
   stopUploadOwner,
@@ -13,6 +18,7 @@ import {
   uploadBatchRows,
   uploadOwnerMounted,
 } from "../src/lib/upload-batch-store";
+import { routeChosenFiles, uploadRouterSnapshot } from "../src/lib/upload-router";
 
 function queue(...statuses: ("pending" | "uploading" | "succeeded" | "failed")[]) {
   return statuses.map((status, index) => ({ id: `item-${index}`, name: `file-${index}.jpg`, status, asset: null }));
@@ -79,5 +85,41 @@ describe("upload batch store", () => {
     expect(controller.signal.aborted).toBe(true);
     expect(uploadBatchRows()).toEqual([]);
     expect(hasActiveUploads()).toBe(false);
+  });
+
+  it("holds routed files and the form's draft until staff close the routed form", () => {
+    const files = [new File(["image"], "routed.png", { type: "image/png" })];
+    setRoutedLibraryFiles(files);
+    expect(hasUnsavedUploadWork()).toBe(true);
+
+    routedLibraryDraftStore.claim();
+    expect(hasUnsavedUploadWork()).toBe(false);
+    routedLibraryDraftStore.release({ license: "Owned" });
+    expect(hasUnsavedUploadWork()).toBe(true);
+    expect(routedLibraryDraftStore.peek()).toEqual({ license: "Owned" });
+
+    routedLibraryDraftStore.claim();
+    expect(routedLibraryDraftStore.peek()).toBeUndefined();
+    expect(routedLibraryFiles()).toBe(files);
+    closeRoutedLibrary();
+    expect(routedLibraryFiles()).toBeNull();
+    expect(hasUnsavedUploadWork()).toBe(false);
+  });
+
+  it("ends a routed session when its form closes clean, unless the form opens again at once", async () => {
+    routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]);
+    expect(uploadRouterSnapshot().librarySession).toBe(true);
+    setRoutedLibraryFiles(uploadRouterSnapshot().library);
+    routedLibraryDraftStore.claim();
+
+    routedLibraryDraftStore.release(null);
+    routedLibraryDraftStore.claim();
+    await Promise.resolve();
+    expect(routedLibraryFiles()).not.toBeNull();
+
+    routedLibraryDraftStore.release(null);
+    await Promise.resolve();
+    expect(routedLibraryFiles()).toBeNull();
+    expect(uploadRouterSnapshot().librarySession).toBe(false);
   });
 });

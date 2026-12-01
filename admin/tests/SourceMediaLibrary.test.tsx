@@ -2222,11 +2222,9 @@ describe("private video library", () => {
     expect(createSourceMediaRead).not.toHaveBeenCalled();
   });
 
-  it("keeps a routed image queue when leaving a video transfer for another media tab", async () => {
-    const onDiscardExtra = vi.fn();
+  it("leaves a video transfer for another media tab after staff confirm", async () => {
     const router = createMemoryRouter([
-      { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken}
-        extraExitRisk hasExtraExitRisk={() => true} onDiscardExtra={onDiscardExtra} /> },
+      { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} /> },
       { path: "/media/images", element: <h1>Images</h1> },
     ], { initialEntries: ["/media/videos"] });
     render(<RouterProvider router={router} />);
@@ -2240,7 +2238,6 @@ describe("private video library", () => {
     await act(async () => { await router.navigate("/media/images"); });
     fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
     expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
-    expect(onDiscardExtra).not.toHaveBeenCalled();
   });
 
   it("opens the image recycle bin without stopping a routed video", async () => {
@@ -2263,10 +2260,8 @@ describe("private video library", () => {
   it("continues a media tab change after its video transfer finishes", async () => {
     let finishTransfer!: (value: SourceMediaAssetSummary) => void;
     vi.mocked(transferVideo).mockReturnValue(new Promise(resolve => { finishTransfer = resolve; }));
-    const onDiscardExtra = vi.fn();
     const router = createMemoryRouter([
-      { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken}
-        extraExitRisk hasExtraExitRisk={() => true} onDiscardExtra={onDiscardExtra} /> },
+      { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} /> },
       { path: "/media/images", element: <h1>Images</h1> },
     ], { initialEntries: ["/media/videos"] });
     render(<RouterProvider router={router} />);
@@ -2281,7 +2276,6 @@ describe("private video library", () => {
     expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
     await act(async () => { finishTransfer(asset); });
     expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
-    expect(onDiscardExtra).not.toHaveBeenCalled();
   });
 });
 

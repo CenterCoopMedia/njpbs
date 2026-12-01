@@ -6,11 +6,12 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import type { ExitSaveOutcome } from "../lib/exit-save";
-import { hasActiveUploads } from "../lib/upload-batch-store";
+import { hasActiveUploads, hasUnsavedUploadWork, subscribeUploadBatches } from "../lib/upload-batch-store";
 
 // The one place an exit that is not a route change asks about unsaved work (#1032).
 //
@@ -71,8 +72,8 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       setPending({ proceed, mode: "save-hold" });
       return;
     }
-    // Library uploads keep running after their form closes, so they count wherever staff are.
-    if (!current?.hasUnsavedWork() && !hasActiveUploads()) {
+    // Upload work lives in the shell store, outside any route, so it counts wherever staff are.
+    if (!current?.hasUnsavedWork() && !hasUnsavedUploadWork()) {
       proceed();
       return;
     }
@@ -91,6 +92,10 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
   }, [contract, pending, requestExit]);
 
   const value = useMemo(() => ({ register, requestExit }), [register, requestExit]);
+  // The open prompt follows the store, so an upload that ends while it is open updates it.
+  const uploadWorkHeld = useSyncExternalStore(subscribeUploadBatches, hasUnsavedUploadWork);
+  const uploadRunning = useSyncExternalStore(subscribeUploadBatches, hasActiveUploads);
+  const editorDirty = pending?.mode === "confirm" && Boolean(contract?.hasUnsavedWork());
 
   return (
     <ExitGuardContext.Provider value={value}>
@@ -98,13 +103,17 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       {pending?.mode === "confirm" ? (
         <LeaveGuardDialog
           {...pending.prompt}
-          // Saving does not finish an upload, so Save and leave would still stop it. While one
-          // runs, the prompt names both losses and staff save from the editor first.
-          onSave={hasActiveUploads() ? undefined : contract?.save}
-          {...(hasActiveUploads() ? {
-            description: contract?.hasUnsavedWork()
-              ? "You have unsaved changes, and an upload is still running. If you leave now, the changes are discarded and the upload stops."
-              : "An upload is still running. If you leave now, it stops.",
+          // Saving does not upload files, so Save and leave would still lose them. While upload
+          // work is held, the prompt names both losses and staff save from the editor first.
+          onSave={uploadWorkHeld ? undefined : contract?.save}
+          {...(uploadWorkHeld ? {
+            description: uploadRunning
+              ? editorDirty
+                ? "You have unsaved changes, and an upload is still running. If you leave now, the changes are discarded and the upload stops."
+                : "An upload is still running. If you leave now, it stops."
+              : editorDirty
+                ? "You have unsaved changes, and some files are not uploaded yet. If you leave now, the changes and the files are discarded."
+                : "Some files are not uploaded yet. If you leave now, they are discarded.",
           } : {})}
           onConfirm={() => {
             const { proceed } = pending;

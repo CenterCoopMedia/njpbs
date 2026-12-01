@@ -930,15 +930,12 @@ export function VideoPreview({
     />} />;
 }
 
-export function SourceMediaLibrary({ principal, source, getIdToken, userId, onExitRiskChange, extraExitRisk = false, hasExtraExitRisk, onDiscardExtra, onDiscardVideo, routedLibraryActive = false, routedRejectedFiles, routedUploadRevision = 0, routedVideoActive = false, suppressUpload = false }: {
+export function SourceMediaLibrary({ principal, source, getIdToken, userId, onExitRiskChange, onDiscardVideo, routedLibraryActive = false, routedRejectedFiles, routedUploadRevision = 0, routedVideoActive = false, suppressUpload = false }: {
   principal?: Principal;
   source: MediaSourceSummary;
   getIdToken: () => Promise<string>;
   userId: string;
   onExitRiskChange?: (active: boolean) => void;
-  extraExitRisk?: boolean;
-  hasExtraExitRisk?: () => boolean;
-  onDiscardExtra?: () => void;
   onDiscardVideo?: () => void;
   routedLibraryActive?: boolean;
   routedRejectedFiles?: readonly string[];
@@ -1320,8 +1317,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   });
   const contentLocked = metadataDirty || metadataSaving || transfersActive || bulk.dirty || bulk.saving;
   const ownExitRisk = contentLocked || uploadDefaultsDirty;
-  const exitRisk = ownExitRisk || extraExitRisk || routedVideoActive;
-  const discardExtraForNavigation = useRef(false);
+  const exitRisk = ownExitRisk || routedVideoActive;
   const discardVideoForNavigation = useRef(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
     if (currentLocation.pathname === nextLocation.pathname && internalNavigation.current === nextLocation.search) {
@@ -1329,16 +1325,11 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       return false;
     }
     const kind = parseMediaWorkspacePath(nextLocation.pathname).kind;
-    const leavesWorkspace = kind === "not-found";
-    const opensRecycleBin = kind === "images"
-      && new URLSearchParams(nextLocation.search).get("bin") === "1";
-    discardExtraForNavigation.current = leavesWorkspace || opensRecycleBin;
-    discardVideoForNavigation.current = leavesWorkspace;
+    discardVideoForNavigation.current = kind === "not-found";
     const moving = currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search || currentLocation.hash !== nextLocation.hash;
     if (!moving) return false;
     if (ownExitRisk) return true;
-    if (routedVideoActive && discardVideoForNavigation.current) return true;
-    return extraExitRisk && discardExtraForNavigation.current;
+    return routedVideoActive && discardVideoForNavigation.current;
   });
   useBeforeUnload(event => {
     if (!exitRisk) return;
@@ -1352,7 +1343,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const contentLockedRef = useRef(contentLocked);
   contentLockedRef.current = contentLocked;
   const hasExitRisk = useCallback(() => exitRiskRef.current || routedVideoRef.current, []);
-  useRegisterExitGuard(selected || transfersActive || uploadDefaultsDirty || bulk.open || bulk.saving || extraExitRisk || routedVideoActive ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk } : null);
+  useRegisterExitGuard(selected || transfersActive || uploadDefaultsDirty || bulk.open || bulk.saving || routedVideoActive ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk } : null);
   useEffect(() => { onExitRiskChange?.(exitRisk); }, [exitRisk, onExitRiskChange]);
   useEffect(() => () => onExitRiskChange?.(false), [onExitRiskChange]);
   const navigationProceeding = useRef(false);
@@ -1360,12 +1351,11 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     if (blocker.state === "unblocked") navigationProceeding.current = false;
     if (blocker.state === "blocked" && !ownExitRisk &&
       !(discardVideoForNavigation.current && routedVideoActive) &&
-      !(discardExtraForNavigation.current && extraExitRisk) &&
       !metadataSaving && !navigationProceeding.current) {
       navigationProceeding.current = true;
       blocker.proceed();
     }
-  }, [blocker, ownExitRisk, routedVideoActive, extraExitRisk, metadataSaving]);
+  }, [blocker, ownExitRisk, routedVideoActive, metadataSaving]);
   const applyPage = useCallback((result: SourceMediaPage) => {
     const viewerRefreshBlocked = metadataDirtyRef.current || metadataSavingRef.current || viewerBusyRef.current;
     setPage(result);
@@ -1666,7 +1656,6 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     blocker.proceed?.();
     setMetadataDirty(false);
     if (discardVideoForNavigation.current) onDiscardVideo?.();
-    if (discardExtraForNavigation.current) onDiscardExtra?.();
   }
 
   const tagOptions = [...new Set([videoQuery.tag, ...pageVideoTags, ...recentVideoTags].filter((value): value is string => Boolean(value)))].slice(0, 30);
