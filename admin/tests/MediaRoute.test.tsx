@@ -2599,8 +2599,15 @@ describe("MediaRoute", () => {
     await waitFor(() => expect(screen.queryByText("Loading media library")).not.toBeInTheDocument());
     const listCalls = mocks.list.mock.calls.length;
 
+    let finishList: (value: ReturnType<typeof selection>) => void = () => {};
+    mocks.list.mockImplementationOnce(() => new Promise((resolve) => { finishList = resolve; }));
     await act(async () => { finish({ success: true, asset: { ...asset, id: "asset-new", name: "Studio" } }); });
     await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(listCalls));
+    // No asset can open over the page the reload replaces.
+    expect(screen.getByText("Loading media library")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Studio control room/ })).not.toBeInTheDocument();
+    await act(async () => { finishList(selection()); });
+    expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
   });
 
   it("waits to reload the Images list for a closed form's upload while an asset is open", async () => {
