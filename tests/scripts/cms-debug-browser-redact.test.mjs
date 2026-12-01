@@ -24,4 +24,12 @@ test('a namespaced parameter name keeps its credential name', () => {
   // A path with "=" or a URL-valued parameter cannot hide a later credential.
   assert.equal(redactText('#2 [GET] https://cms.example.org/a=b?token=FAKE-1360&view=1'), '#2 [GET] https://cms.example.org/a=b?token=[redacted]&view=1');
   assert.equal(redactText('/sign-in?next=/cms?token=FAKE-1360'), '/sign-in?next=/cms?token=[redacted]');
+  assert.equal(redactText('/login?password=fake?1360'), '/login?password=[redacted]');
+});
+
+test('a long chain of embedded pairs is scanned in linear time', () => {
+  const chain = '#2 [GET] https://cms.example.org/a?next=' + 'a='.repeat(2000) + 'z';
+  assert.equal(redactText(chain), chain);
+  const queries = '?a=' + '?a='.repeat(20000) + '?token=FAKE-1360';
+  assert.ok(redactText(queries).endsWith('?token=[redacted]'));
 });
