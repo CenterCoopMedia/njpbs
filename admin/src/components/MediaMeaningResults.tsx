@@ -154,13 +154,13 @@ function cancelMediaMeaningScan(key: string) {
 }
 
 // The status line beside the closed toggle: what the meaning search can answer now.
-function meaningScanStatus({ settled, capped, prepared, total, modelAvailable }: {
-  settled: boolean; capped: boolean; prepared: number; total: number; modelAvailable: boolean;
+function meaningScanStatus({ settled, capped, prepared, total, modelAvailable, modelStarted }: {
+  settled: boolean; capped: boolean; prepared: number; total: number; modelAvailable: boolean; modelStarted: boolean;
 }) {
   if (!modelAvailable) return "Meaning search is unavailable. Keyword search still works.";
   const ready = Math.min(prepared, total);
   const coverage = capped ? " It covers part of the library." : "";
-  if (settled && ready >= total) return `Search by meaning is ready for ${total} ${total === 1 ? "item" : "items"}.${coverage}`;
+  if (modelStarted && settled && ready >= total) return `Search by meaning is ready for ${total} ${total === 1 ? "item" : "items"}.${coverage}`;
   return `Preparing search by meaning: ${ready} of ${total} ${total === 1 ? "item" : "items"} ready.${coverage}`;
 }
 
@@ -230,6 +230,7 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
       cancelMediaMeaningScan(sessionKey);
     };
     let modelAvailable = true;
+    let modelStarted = false;
     let prepared = 0;
     let preparing = false;
     const selected = JSON.parse(filters) as ScanFilters;
@@ -250,9 +251,11 @@ export function MediaMeaningResults({ identity, query, loadMedia, loadCorpus, on
     const updateStatus = () => {
       if (!active || !allowed) return;
       const visibleCount = filteredDocuments().length;
-      setStatus(meaningScanStatus({ settled: scan.settled, capped: scan.capped, prepared, total: visibleCount, modelAvailable }));
+      setStatus(meaningScanStatus({ settled: scan.settled, capped: scan.capped, prepared, total: visibleCount, modelAvailable, modelStarted }));
     };
-    const started = client.start().catch(() => { modelAvailable = false; updateStatus(); });
+    const started = client.start()
+      .then(() => { modelStarted = true; updateStatus(); })
+      .catch(() => { modelAvailable = false; updateStatus(); });
     async function prepare() {
       if (preparing) return;
       preparing = true;

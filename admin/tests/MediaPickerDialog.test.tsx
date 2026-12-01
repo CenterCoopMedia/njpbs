@@ -1070,6 +1070,13 @@ describe("MediaPickerDialog", () => {
     fireEvent.submit(search.form!);
     expect(await screen.findByText('No images match "harbor"')).toBeVisible();
     expect(screen.getByText("Check the spelling, or try fewer or other words.")).toBeVisible();
+    // While the next search runs, the message still names the search on screen.
+    loadMedia.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent.change(search, { target: { value: "dock" } });
+    fireEvent.submit(search.form!);
+    await waitFor(() => expect(loadMedia).toHaveBeenLastCalledWith(expect.objectContaining({ q: "dock" })));
+    expect(screen.getByText('No images match "harbor"')).toBeVisible();
+    expect(screen.queryByText('No images match "dock"')).toBeNull();
   });
 });
 

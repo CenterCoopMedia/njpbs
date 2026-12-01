@@ -47,6 +47,8 @@ type PickerState =
   | {
       status: "ready";
       result: ListMediaResponse;
+      /** The search text that produced this result. */
+      q: string;
       updating?: boolean;
       error?: string;
     };
@@ -114,11 +116,12 @@ export function MediaPickerDialog({
   onSelectRef.current = onSelect;
   const [searchDraft, setSearchDraft] = useState("");
   const [query, setQuery] = useState<PickerQuery>({ q: "", page: 1 });
-  const emptyMessage = mediaEmptyMessage({ q: query.q, filterCount: 0, plural });
   const [previousCursors, setPreviousCursors] = useState<(string | undefined)[]>([]);
   const [cursorRestartRequired, setCursorRestartRequired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<PickerState>({ status: "loading" });
+  // Names the search of the result on screen, not text whose request is still running.
+  const emptyMessage = mediaEmptyMessage({ q: state.status === "ready" ? state.q : "", filterCount: 0, plural });
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadDirty, setUploadDirty] = useState(false);
   const [activeUploadedAssets, setActiveUploadedAssets] = useState<
@@ -205,7 +208,7 @@ export function MediaPickerDialog({
       .then((result) => {
         if (!current) return;
         setCursorRestartRequired(false);
-        setState({ status: "ready", result });
+        setState({ status: "ready", result, q: query.q });
         const uploaded = pendingUploadedAssetRef.current;
         if (uploaded) {
           pendingUploadedAssetRef.current = null;

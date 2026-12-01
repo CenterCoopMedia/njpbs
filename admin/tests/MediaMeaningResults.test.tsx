@@ -125,6 +125,15 @@ describe('media meaning result selection', () => {
     view.unmount(); await act(async () => resolve(response()));
     expect(onSelect).not.toHaveBeenCalled(); expect(engine.dispose).toHaveBeenCalled();
   });
+  it('reports ready only after the model starts, even when no item fits the filters', async () => {
+    let resolveStart!: () => void;
+    engine.start.mockReturnValueOnce(new Promise<void>(done => { resolveStart = done; }));
+    loadCorpus.mockResolvedValueOnce(corpus([]));
+    render(<MediaMeaningResults {...props} />); openRelated(); await flush();
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing search by meaning: 0 of 0 items ready.');
+    await act(async () => resolveStart());
+    expect(screen.getByRole('status')).toHaveTextContent('Search by meaning is ready for 0 items.');
+  });
   it('reports a model failure that arrives after the media scan', async () => {
     let reject!: (error: Error) => void;
     engine.start.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
