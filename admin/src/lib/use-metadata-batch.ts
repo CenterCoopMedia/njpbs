@@ -22,7 +22,11 @@ type BatchRequest =
 type Command =
   | Exclude<BatchRequest, { action: "advance" | "start" }>
   | { action: "resume"; operationKey: number }
-  | (Extract<BatchRequest, { action: "start" }> & { onStarted: (batch: MetadataBatch) => void });
+  | (Extract<BatchRequest, { action: "start" }> & {
+    onStarted: (batch: MetadataBatch) => void;
+    /** The server answered that this start is not the batch for its key (409); nothing started. */
+    onRejected?: () => void;
+  });
 
 type Activity = "checking" | "saving" | "canceling";
 type BatchView = { scope: string; batch?: MetadataBatch | null; activity?: Activity; error?: string; pausing?: boolean };
@@ -75,6 +79,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
     };
     update({ activity, error: undefined, pausing: false });
     let advanced = false;
+    let started = false;
     let inFlight: { operationKey: number; assetId: string } | undefined;
     try {
       const token = await getToken.current();
@@ -111,6 +116,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
         update({ error: `The latest ${noun} batch changed. Check its results before continuing.` });
         return;
       }
+      started = true;
       if (command.action === "start") {
         if (batch.items.some(item => item.status === "stale" || item.status === "unavailable")) owner.refreshNeeded = true;
         command.onStarted(batch);
@@ -152,6 +158,7 @@ export function useMetadataBatch(userId: string, canEdit: boolean, getIdToken: (
         update({ error: `${held.length} ${noun}${held.length === 1 ? " is" : "s are"} waiting for another change to finish. Resume the batch later to save ${held.length === 1 ? "it" : "them"}.` });
       }
     } catch (error) {
+      if (command.action === "start" && !started && error instanceof HttpError && error.status === 409) command.onRejected?.();
       const message = error instanceof HttpError && error.status === 429
         ? "The request limit was reached. Wait, then check the batch status."
         : "The batch status could not be confirmed. Check the latest results before continuing.";

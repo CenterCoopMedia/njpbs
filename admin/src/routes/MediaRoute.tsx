@@ -340,7 +340,9 @@ export function MediaLibrarySurface({
     },
   });
   const [batchOpen, setBatchOpen] = useState(false);
-  const submittedBatch = useRef<{ operationKey: number; tags: Map<string, string[]> }>();
+  // This mount's last start the server did not refuse: the items still to leave the selection,
+  // and the tags of items whose save is not yet recorded in recent tags.
+  const submittedBatch = useRef<{ operationKey: number; selected: Set<string>; tags: Map<string, string[]> }>();
   const [quickLook, setQuickLook] = useState<{ order: readonly MediaAssetSummary[]; id: string } | null>(null);
   const [imageViewer, setImageViewer] = useState<ImageViewerSession | null>(null);
   const [pendingViewerOpen, setPendingViewerOpen] = useState<ImageViewerSession | null>(null);
@@ -1185,9 +1187,13 @@ export function MediaLibrarySurface({
   }
   function startMediaBatch(operationKey: number, entries: BatchEntry<ImageBulkPatch>[]) {
     // Recorded before the request, so a receipt recovered after a lost start response still
-    // clears this submission from the selection.
-    submittedBatch.current = { operationKey, tags: new Map(entries.map(entry => [entry.assetId, entry.changes.tags ?? []])) };
-    return mediaBatch.run({ action: "start", operationKey, entries, onStarted() {
+    // clears this submission from the selection. A refused start restores the earlier record.
+    const previous = submittedBatch.current;
+    const attempt = { operationKey, selected: new Set(entries.map(entry => entry.assetId)), tags: new Map(entries.map(entry => [entry.assetId, entry.changes.tags ?? []])) };
+    submittedBatch.current = attempt;
+    return mediaBatch.run({ action: "start", operationKey, entries, onRejected() {
+      if (submittedBatch.current === attempt) submittedBatch.current = previous;
+    }, onStarted() {
       setBulkSession(null);
       setBulkInspectorDirty(false);
       setBulkReviewDirty(false);
@@ -1203,9 +1209,10 @@ export function MediaLibrarySurface({
     const completed = new Set<string>();
     const savedTags: string[] = [];
     for (const item of shownBatch.items) {
-      if ((item.status !== "saved" && item.status !== "unchanged") || !recorded.tags.has(item.assetId)) continue;
-      completed.add(item.assetId);
-      if (item.status === "saved") savedTags.push(...recorded.tags.get(item.assetId)!);
+      if (item.status !== "saved" && item.status !== "unchanged") continue;
+      if (recorded.selected.delete(item.assetId)) completed.add(item.assetId);
+      const tags = recorded.tags.get(item.assetId);
+      if (tags && item.status === "saved") savedTags.push(...tags);
       recorded.tags.delete(item.assetId);
     }
     if (completed.size) setImageSelection(previous => ({ ...previous, items: previous.items.filter(asset => !completed.has(asset.id)) }));
@@ -1214,13 +1221,13 @@ export function MediaLibrarySurface({
       setRecentTagsVersion(version => version + 1);
     }
   }, [shownBatch, userId]);
-  // An item cleared from the selection leaves the record, so selecting it again keeps it when
-  // a resumed batch later saves it.
+  // An item cleared from the selection leaves the selection record, so selecting it again keeps
+  // it when a resumed batch later saves it; its tags still reach recent tags.
   useEffect(() => {
     const recorded = submittedBatch.current;
     if (!recorded) return;
     const selected = new Set(imageSelection.items.map(asset => asset.id));
-    for (const id of [...recorded.tags.keys()]) if (!selected.has(id)) recorded.tags.delete(id);
+    for (const id of [...recorded.selected]) if (!selected.has(id)) recorded.selected.delete(id);
   }, [imageSelection]);
   function closeMediaBatch() {
     if (mediaBatch.takeRefresh()) {
