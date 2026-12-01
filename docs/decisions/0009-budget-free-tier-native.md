@@ -1,12 +1,18 @@
 # 0009. Resource budgets
 
-- Status: accepted
-- Date: 2026-06-30
-
 ## Decision
 
-Prefer static output, bounded operations, caching, and services with predictable costs. Track resource use and keep paid integrations behind explicit configuration.
+Prefer static output, bounded operations, caching and services with
+predictable cost. Source must not call metered AI APIs. Paid services, such as
+the publisher containers, run only behind explicit configuration and have their
+usage tracked against a review threshold.
 
-## Consequences
+## Why
 
-Implementations must preserve this boundary and verify changes with focused checks.
+The project runs on a fixed budget. A cost that grows with traffic or editing
+activity must be visible before it becomes a bill.
+
+## Options considered
+
+- Metered AI APIs for editorial features. Not chosen: a CI scan refuses their
+  hosts in source.

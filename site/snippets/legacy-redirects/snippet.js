@@ -1,5 +1,5 @@
 /**
- * Cloudflare edge entrypoint for the legacy-URL 410/301 map (#260, ADR 0010 M7).
+ * Cloudflare edge entrypoint for the legacy-URL 410/301 map (#260).
  *
  * Runs the pure classifier in src/lib/legacy-redirects.ts against each inbound path and:
  *   - 410 Gone   for a retired legacy path (with a short page that links home,

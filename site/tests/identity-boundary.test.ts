@@ -51,7 +51,7 @@ afterEach(() => {
   }
 });
 
-describe("two-identity-system boundary (ADR 0015, #210)", () => {
+describe("two-identity-system boundary (ADR 0008, #210)", () => {
   it("keeps the current repository clean through the canonical guard", () => {
     expect(identityBoundaryViolations()).toEqual([]);
   });

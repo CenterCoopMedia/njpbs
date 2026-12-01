@@ -595,7 +595,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // one after sign-out instead of returning to the last account. Do not set the `hd` hint:
     // any verified address can request access.
     provider.setCustomParameters({ prompt: "select_account" });
-    // Popup avoids the mobile storage-partition redirect bug from ADR 0008.
+    // Popup sign-in: redirect sign-in breaks under mobile browser storage partitioning.
     await signInWithPopup(auth, provider);
   }, []);
 
