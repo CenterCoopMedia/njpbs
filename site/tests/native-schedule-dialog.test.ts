@@ -3,7 +3,12 @@ import { join } from "node:path";
 import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { createModalDialog } from "../src/lib/dialog";
-import { populateProgramDialog } from "../src/lib/native-schedule-dom";
+import {
+  populateProgramDialog,
+  resolveProgramDetailsSource,
+  scrollScheduleGrid,
+  setScheduleView,
+} from "../src/lib/native-schedule-dom";
 
 const source = readFileSync(join(process.cwd(), "src", "components", "NativeSchedule.astro"), "utf8");
 const script = source.match(/<script>([\s\S]*?)<\/script>/)?.[1];
@@ -26,6 +31,9 @@ function runScheduleScript(): void {
     populateProgramDialog,
     resolveJumpToNowTarget: () => null,
     resolvePrimetimeTarget: () => null,
+    resolveProgramDetailsSource,
+    scrollScheduleGrid,
+    setScheduleView,
     resolveScheduleToolbarSticky: () => false,
     updateScheduleDateGridVisibility: () => false,
     updateScheduleSearch: () => false,

@@ -94,6 +94,13 @@ export function formatScheduleRange(
   return `${conciseStart}–${end} ET`;
 }
 
+/** Accessible name for a grid block: title, start and end, spoken plainly. */
+export function scheduleGridProgramName(
+  listing: Pick<ScheduleListing, "title" | "startsAt" | "endsAt">,
+): string {
+  return `${listing.title}, ${formatScheduleTime(listing.startsAt)} to ${formatScheduleTime(listing.endsAt)}`;
+}
+
 export function formatScheduleDateLabel(value: string | Date): string {
   const instant = typeof value === "string"
     ? new Date(`${value}T12:00:00Z`)

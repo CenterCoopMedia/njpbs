@@ -143,6 +143,8 @@ export function activateExpiredScheduleWindow(
   panel.setAttribute("aria-label", `NJ PBS schedule for ${label}`);
   if (headingMeta) headingMeta.textContent = "0 programs · current listings unavailable · ET";
   if (timeline) timeline.hidden = true;
+  const grid = panel.querySelector<HTMLElement>("[data-schedule-grid]");
+  if (grid) grid.hidden = true;
   if (nowLine) nowLine.hidden = true;
   if (kidsList) kidsList.hidden = true;
   if (kidsEmpty) {
@@ -170,6 +172,7 @@ export function updateScheduleNowLine(
   activeDate: string,
   at: Date,
 ): boolean {
+  updateScheduleGridNow(root, activeDate, at);
   const line = root.querySelector<HTMLElement>("[data-schedule-now-line]");
   if (!line) return false;
   line.hidden = true;
@@ -184,6 +187,84 @@ export function updateScheduleNowLine(
   label.textContent = `${formatScheduleTime(at.toISOString())} · Now`;
   line.hidden = false;
   return true;
+}
+
+export type ScheduleView = "list" | "grid";
+
+/** Applies the list or grid view. Anything other than "grid" means the list. */
+export function setScheduleView(root: HTMLElement, view: string | null | undefined): ScheduleView {
+  const next: ScheduleView = view === "grid" ? "grid" : "list";
+  if (next === "grid") root.dataset.scheduleView = "grid";
+  else delete root.dataset.scheduleView;
+  root.querySelectorAll<HTMLElement>("[data-schedule-view-option]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(button.dataset.scheduleViewOption === next));
+  });
+  return next;
+}
+
+/**
+ * Moves the "now" line on the grid and marks the airing program with
+ * aria-current="time". Clears both on any other day.
+ */
+export function updateScheduleGridNow(root: HTMLElement, activeDate: string, at: Date): boolean {
+  const grid = root.querySelector<HTMLElement>("[data-schedule-panel-host] [data-schedule-grid]");
+  const line = grid?.querySelector<HTMLElement>("[data-schedule-grid-now-line]");
+  if (!grid || !line) return false;
+  const minute = scheduleDateKey(at) === activeDate
+    ? easternStartMinute(at.toISOString())
+    : Number.NaN;
+  const isToday = Number.isFinite(minute);
+  line.hidden = !isToday;
+  if (isToday) line.style.setProperty("--schedule-grid-start", minute.toFixed(1));
+  grid.querySelectorAll<HTMLElement>("[data-schedule-grid-program]").forEach((block) => {
+    const start = Number(block.dataset.scheduleGridStart);
+    const end = Number(block.dataset.scheduleGridEnd);
+    if (isToday && start <= minute && minute < end) block.setAttribute("aria-current", "time");
+    else block.removeAttribute("aria-current");
+  });
+  return isToday;
+}
+
+/**
+ * Scrolls the grid sideways. For "now" the airing program starts at the left
+ * edge, unless that would push the "now" line past three quarters of the view.
+ * On a day without a "now" line it goes to midnight. The jump is instant: a
+ * smooth scroll across many hours is slow and moves a lot.
+ */
+export function scrollScheduleGrid(root: HTMLElement, target: "now" | "primetime"): boolean {
+  if (root.dataset.scheduleView !== "grid") return false;
+  const grid = root.querySelector<HTMLElement>("[data-schedule-panel-host] [data-schedule-grid]");
+  if (!grid) return false;
+  const channelWidth = grid.querySelector<HTMLElement>(".schedule-grid__channel")
+    ?.getBoundingClientRect().width ?? 0;
+  const view = grid.clientWidth - channelWidth;
+  // Distance of an element from the left of the time area, in scroll units.
+  const offset = (element: HTMLElement | null) => element
+    ? grid.scrollLeft + element.getBoundingClientRect().left -
+      grid.getBoundingClientRect().left - channelWidth
+    : null;
+
+  let left = 0;
+  if (target === "primetime") {
+    left = (offset(grid.querySelector("[data-schedule-grid-primetime]")) ?? 0) - 8;
+  } else {
+    const now = offset(grid.querySelector("[data-schedule-grid-now-line]:not([hidden])"));
+    const current = offset(grid.querySelector('[data-schedule-grid-program][aria-current="time"]'));
+    if (now !== null) {
+      left = current !== null && now - current <= view * 0.75 ? current - 8 : now - view * 0.25;
+    }
+  }
+  grid.scrollLeft = Math.max(0, left);
+  return true;
+}
+
+/** The list button that carries a program's details, for a list or grid control. */
+export function resolveProgramDetailsSource(control: HTMLElement): HTMLElement | null {
+  if (control.hasAttribute("data-program-details")) return control;
+  const index = Number(control.dataset.scheduleGridProgram);
+  const panel = control.closest<HTMLElement>("[data-schedule-day-panel]");
+  if (!panel || !Number.isInteger(index)) return null;
+  return panel.querySelectorAll<HTMLElement>("[data-program-details]")[index] ?? null;
 }
 
 export function resolveJumpToNowTarget(

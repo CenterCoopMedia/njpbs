@@ -1,0 +1,203 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import ts from "typescript";
+import { afterEach, describe, expect, it } from "vitest";
+import { createModalDialog } from "../src/lib/dialog";
+import * as dom from "../src/lib/native-schedule-dom";
+import type { BakedScheduleData } from "../src/lib/schedule-feed";
+import { buildScheduleRows, scheduleGridProgramName } from "../src/lib/schedule-timeline";
+
+const fixture = JSON.parse(
+  readFileSync(join(process.cwd(), "tests", "fixtures", "schedule-2026-11-15-pbs.json"), "utf8"),
+) as BakedScheduleData;
+const fixtureDay = fixture.days.broadcast[0]!;
+const source = readFileSync(join(process.cwd(), "src", "components", "NativeSchedule.astro"), "utf8");
+const panelSource = readFileSync(join(process.cwd(), "src", "components", "ScheduleDayPanel.astro"), "utf8");
+const script = source.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+const VIEW_KEY = "njpbs-schedule-view";
+
+// 6:30 p.m. ET on the fixture day, inside Nature (6:00-7:00 p.m.).
+const DURING_NATURE = new Date("2026-11-15T18:30:00-05:00");
+
+function runScheduleScript(at: Date): void {
+  expect(script).toBeDefined();
+  const compiled = ts
+    .transpileModule(script!, {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+    })
+    .outputText.replace(/import\s*\{[\s\S]*?\}\s*from\s*["'][^"']+["'];\s*/g, "");
+  const dependencies = {
+    ...dom,
+    activateInitialScheduleState: () => true,
+    createModalDialog,
+    millisecondsToNextMinute: () => 60_000,
+    resolveNowNextClock: () => ({ fixed: true, at }),
+  };
+  new Function(...Object.keys(dependencies), compiled)(...Object.values(dependencies));
+}
+
+// Mirrors ScheduleDayPanel output for three fixture airings: the list button
+// carries the details, the grid block points at it by index.
+function mount(): HTMLElement {
+  const listings = fixtureDay.entries.filter((entry) =>
+    ["Nature", "NOVA", "Kerry: Tides of Time"].includes(entry.title) &&
+    entry.startsAt >= "2026-11-15T18",
+  );
+  const rows = buildScheduleRows(listings);
+  document.body.innerHTML = `
+    <div data-native-schedule data-schedule-active-date="2026-11-15">
+      <div data-schedule-view-toggle role="group" aria-label="Schedule view" hidden>
+        <button type="button" data-schedule-view-option="list" aria-pressed="true">List</button>
+        <button type="button" data-schedule-view-option="grid" aria-pressed="false">Grid</button>
+      </div>
+      <div data-schedule-panel-host>
+        <section data-schedule-day-panel data-schedule-date="2026-11-15">
+          <div data-schedule-timeline>
+            ${rows.map(({ listing }) => `
+              <button type="button" data-program-details
+                data-program-title="${listing.title}"
+                data-program-time="${listing.startsAt}"
+                data-program-description="${listing.description ?? "About"}">${listing.title}</button>`).join("")}
+            <div data-schedule-now-line hidden><span data-schedule-now-label></span></div>
+          </div>
+          <div data-schedule-grid role="region" aria-label="NJ PBS schedule grid">
+            <ol>
+              ${rows.map(({ listing, startMinute, durationMinutes }, index) => `
+                <li><button type="button" data-schedule-grid-program="${index}"
+                  data-schedule-grid-start="${startMinute}"
+                  data-schedule-grid-end="${startMinute + durationMinutes}"
+                  aria-label="${scheduleGridProgramName(listing)}">${listing.title}</button></li>`).join("")}
+            </ol>
+            <div data-schedule-grid-now-line hidden></div>
+          </div>
+        </section>
+      </div>
+      <dialog data-program-dialog aria-labelledby="schedule-dialog-title">
+        <h2 id="schedule-dialog-title" tabindex="-1" data-program-dialog-title>Program details</h2>
+        <p data-program-dialog-episode hidden></p>
+        <button type="button" data-dialog-close>Close</button>
+        <p data-program-dialog-time></p>
+        <p data-program-dialog-meta></p>
+        <p data-program-dialog-episode-description hidden><span data-program-dialog-episode-description-text></span></p>
+        <p><span data-program-dialog-description></span></p>
+      </dialog>
+    </div>
+  `;
+  return document.querySelector<HTMLElement>("[data-native-schedule]")!;
+}
+
+const pressed = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>("[data-schedule-view-option]"))
+    .map((button) => `${button.textContent}:${button.getAttribute("aria-pressed")}`);
+
+afterEach(() => {
+  window.localStorage.clear();
+  document.body.innerHTML = "";
+});
+
+describe("schedule grid blocks", () => {
+  it("follow the fixture day in time order, each named with title, start and end", () => {
+    const rows = buildScheduleRows(fixtureDay.entries);
+    const names = rows.map(({ listing }) => scheduleGridProgramName(listing));
+
+    expect(names.slice(0, 4)).toEqual([
+      "The Caverns Sessions, 12:00 a.m. to 12:30 a.m.",
+      "The Caverns Sessions, 12:30 a.m. to 1:00 a.m.",
+      "Songs at the Center, 1:00 a.m. to 1:30 a.m.",
+      "Songs at the Center, 1:30 a.m. to 2:00 a.m.",
+    ]);
+    expect(names).toContain("Nature, 6:00 p.m. to 7:00 p.m.");
+    expect(names.at(-1)).toBe("NOVA, 11:00 p.m. to 12:00 a.m.");
+    const starts = rows.map(({ startMinute }) => startMinute);
+    expect(starts).toEqual([...starts].sort((a, b) => a - b));
+    expect(rows).toHaveLength(fixtureDay.entries.length);
+  });
+
+  it("renders blocks as buttons in a labeled region, hidden from no-JavaScript readers", () => {
+    expect(panelSource).toMatch(/data-schedule-grid\s+role="region"\s+aria-label=/);
+    expect(panelSource).toContain("aria-label={scheduleGridProgramName(listing)}");
+    expect(source).toMatch(/data-schedule-view-toggle hidden>/);
+    // Only the grid view hides the list; without the script nothing sets it.
+    expect(source).toMatch(
+      /\[data-native-schedule\]\[data-schedule-view="grid"\] \.schedule-timeline \{\s*display: none;/,
+    );
+    expect(source).toMatch(/\.schedule-grid \{[^}]*display: none;/);
+  });
+});
+
+describe("schedule view toggle", () => {
+  it("starts on the list view and leaves the list untouched", () => {
+    const root = mount();
+    runScheduleScript(DURING_NATURE);
+
+    expect(root.dataset.scheduleView).toBeUndefined();
+    expect(pressed(root)).toEqual(["List:true", "Grid:false"]);
+    expect(root.querySelector<HTMLElement>("[data-schedule-view-toggle]")!.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>("[data-schedule-timeline]")!.hidden).toBe(false);
+    expect(root.querySelector<HTMLElement>("[data-schedule-now-line]")!.hidden).toBe(false);
+    expect(window.localStorage.getItem(VIEW_KEY)).toBeNull();
+  });
+
+  it("switches to the grid and back, and remembers the choice", () => {
+    const root = mount();
+    runScheduleScript(DURING_NATURE);
+
+    root.querySelector<HTMLButtonElement>('[data-schedule-view-option="grid"]')!.click();
+    expect(root.dataset.scheduleView).toBe("grid");
+    expect(pressed(root)).toEqual(["List:false", "Grid:true"]);
+    expect(window.localStorage.getItem(VIEW_KEY)).toBe("grid");
+
+    root.querySelector<HTMLButtonElement>('[data-schedule-view-option="list"]')!.click();
+    expect(root.dataset.scheduleView).toBeUndefined();
+    expect(pressed(root)).toEqual(["List:true", "Grid:false"]);
+    expect(window.localStorage.getItem(VIEW_KEY)).toBe("list");
+  });
+
+  it("restores a saved grid choice on the next visit", () => {
+    window.localStorage.setItem(VIEW_KEY, "grid");
+    const root = mount();
+    runScheduleScript(DURING_NATURE);
+
+    expect(root.dataset.scheduleView).toBe("grid");
+    expect(pressed(root)).toEqual(["List:false", "Grid:true"]);
+  });
+});
+
+describe("schedule grid now", () => {
+  it("marks only the airing program and shows the now line on that day", () => {
+    const root = mount();
+    runScheduleScript(DURING_NATURE);
+
+    const current = Array.from(root.querySelectorAll('[data-schedule-grid-program][aria-current="time"]'));
+    expect(current.map((block) => block.getAttribute("aria-label"))).toEqual([
+      "Nature, 6:00 p.m. to 7:00 p.m.",
+    ]);
+    const line = root.querySelector<HTMLElement>("[data-schedule-grid-now-line]")!;
+    expect(line.hidden).toBe(false);
+    expect(line.style.getPropertyValue("--schedule-grid-start")).toBe(String(18.5 * 60) + ".0");
+  });
+
+  it("clears the mark and the line on another day", () => {
+    const root = mount();
+    dom.updateScheduleGridNow(root, "2026-11-15", DURING_NATURE);
+    dom.updateScheduleGridNow(root, "2026-11-16", DURING_NATURE);
+
+    expect(root.querySelector('[aria-current="time"]')).toBeNull();
+    expect(root.querySelector<HTMLElement>("[data-schedule-grid-now-line]")!.hidden).toBe(true);
+  });
+
+  it("opens the shared program dialog from a grid block", () => {
+    const root = mount();
+    runScheduleScript(DURING_NATURE);
+    const block = root.querySelector<HTMLButtonElement>('[aria-label="NOVA, 7:00 p.m. to 8:00 p.m."]')!;
+    block.focus();
+    block.click();
+
+    const dialog = root.querySelector<HTMLDialogElement>("[data-program-dialog]")!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector("[data-program-dialog-title]")!.textContent).toBe("NOVA");
+
+    dialog.querySelector<HTMLButtonElement>("[data-dialog-close]")!.click();
+    expect(document.activeElement).toBe(block);
+  });
+});
