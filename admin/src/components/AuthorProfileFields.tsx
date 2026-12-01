@@ -43,7 +43,7 @@ export interface AuthorProfileFieldsProps {
   photoSubject?: "self" | "other";
   photoSubjectName?: string;
   photoProfileIsPublished?: boolean;
-  /** True while a save or lifecycle response will replace the form, or the profile is archived. */
+  /** True while a save or lifecycle response will replace the form. */
   photoLocked?: boolean;
 }
 

@@ -654,7 +654,7 @@ function AuthorProfilesSurface() {
                 setActionError(null);
               }}
               onPhotoUpload={uploadPhoto}
-              photoLocked={saving || withdrawing || selected.lifecycle === "archived" || lifecycleAction !== null}
+              photoLocked={saving || withdrawing || lifecycleAction !== null}
               photoProfileIsPublished={selected.visibility === "published"}
               photoSubject="other"
               photoSubjectName={selected.displayName}
