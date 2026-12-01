@@ -199,19 +199,18 @@ function AuthorProfilesSurface() {
     void load();
   }, [load]);
 
-  function applyUpdated(profile: AdminAuthorProfile): boolean {
+  function applyUpdated(profile: AdminAuthorProfile): void {
     setProfiles((current) =>
       current.map((entry) =>entry.authorId === profile.authorId ? profile : entry,),
     );
     // A reply for a profile that is no longer open updates only the roster,
     // so it cannot replace the open editor or its pending photo.
-    if (openAuthorId.current !== profile.authorId) return false;
+    if (openAuthorId.current !== profile.authorId) return;
     const filled = authorProfileFormFromProfile(profile);
     setSelected(profile);
     setValues(filled);
     setBaseline(filled);
     setConflict(false);
-    return true;
   }
 
   const dirty = selected ? authorProfileFormChanged(values, baseline) : false;
@@ -274,8 +273,7 @@ function AuthorProfilesSurface() {
                 authorId: selected.authorId,
                 expectedVersion: selected.version,
               });
-      // A reply for a profile that is no longer open shows nothing in this editor.
-      if (!applyUpdated(response.profile)) return;
+      applyUpdated(response.profile);
       if (action === "link") {
         setLinkableUsers((current) =>
           current.filter((entry) => entry.uid !== linkedUid),
@@ -299,7 +297,6 @@ function AuthorProfilesSurface() {
         );
       }
     } catch (error) {
-      if (openAuthorId.current !== selected.authorId) return;
       if (isVersionConflict(error)) setConflict(true);
       else
         setActionError(
@@ -326,7 +323,6 @@ function AuthorProfilesSurface() {
       );
       if (openAuthorId.current === selected.authorId) closeProfile();
     } catch (error) {
-      if (openAuthorId.current !== selected.authorId) return;
       if (isVersionConflict(error)) setConflict(true);
       else
         setActionError(errorMessage(error, "That draft could not be deleted."));
@@ -414,11 +410,9 @@ function AuthorProfilesSurface() {
         ...validation.value,
         expectedVersion: selected.version,
       });
-      // A reply for a profile that is no longer open shows nothing in this editor.
-      if (!applyUpdated(response.profile)) return;
+      applyUpdated(response.profile);
       setNotice("Profile saved. The change is recorded in the activity log.");
     } catch (error) {
-      if (openAuthorId.current !== selected.authorId) return;
       if (isConflictError(error)) {
         setConflict(true);
       } else {
@@ -443,14 +437,12 @@ function AuthorProfilesSurface() {
         authorId: selected.authorId,
         expectedVersion: selected.version,
       });
-      // A reply for a profile that is no longer open shows nothing in this editor.
-      if (!applyUpdated(response.profile)) return;
+      applyUpdated(response.profile);
       setConfirmingWithdraw(false);
       setNotice(
         "The published profile was withdrawn in the CMS. The author's role and access are unchanged.",
       );
     } catch (error) {
-      if (openAuthorId.current !== selected.authorId) return;
       if (isConflictError(error)) {
         setConflict(true);
       } else {
