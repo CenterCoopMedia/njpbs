@@ -67,6 +67,9 @@ const BLOCKS = new Set(["P", "DIV", "LI", "UL", "OL", "DL", "DT", "DD", "H1", "H
 // The words a screen reader should hear for a message: each block or list item as its own
 // sentence, without button labels or hidden content. textContent would run adjacent blocks
 // together and read action labels as part of the result.
+const ELEMENT_NODE = 1;
+const TEXT_NODE = 3;
+
 export function spokenText(parts: Array<string | Element | null | undefined>): string {
   const sentences: string[] = [];
   let current = "";
@@ -75,15 +78,18 @@ export function spokenText(parts: Array<string | Element | null | undefined>): s
     if (sentence) sentences.push(/[.!?:;]$/.test(sentence) ? sentence : `${sentence}.`);
     current = "";
   };
+  // nodeType numbers, not the Node and Element globals: the sealed public contract renders without a DOM.
   const walk = (node: Node) => {
-    if (node.nodeType === Node.TEXT_NODE) {
+    if (node.nodeType === TEXT_NODE) {
       current += node.textContent ?? "";
       return;
     }
-    if (!(node instanceof Element) || node.matches('button, [hidden], [aria-hidden="true"]')) return;
-    const block = BLOCKS.has(node.tagName);
+    if (node.nodeType !== ELEMENT_NODE) return;
+    const element = node as Element;
+    if (element.matches('button, [hidden], [aria-hidden="true"]')) return;
+    const block = BLOCKS.has(element.tagName);
     if (block) flush();
-    node.childNodes.forEach(walk);
+    element.childNodes.forEach(walk);
     if (block) flush();
   };
   for (const part of parts) {
