@@ -84,6 +84,8 @@ jobs:
           npm --prefix premiere-boardwalk-panel run build -- --test
       - name: Ensure supported sandboxed Chrome for the panel
         run: node .github/scripts/ensure-panel-browser-deps.mjs
+      - name: CMS debug browser network output contract
+        run: node --test tests/scripts/cms-debug-browser-network.test.mjs
       - name: Premiere panel browser flows
         run: npm --prefix premiere-boardwalk-panel run test:browser
       - uses: actions/setup-python@v7
