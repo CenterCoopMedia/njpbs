@@ -36,6 +36,7 @@ import { routedBatchNotice, UNSUPPORTED_UPLOAD_MESSAGE, videoUploadCompletionMes
 import type { VideoUploadResult } from "../lib/source-media-upload";
 import { clearRejectedUploads, currentLibraryEpoch, finishLibraryUpload, finishVideoUpload, registerLibraryUpload, routeChosenFiles, subscribeUploadRouter, uploadRouterSnapshot } from "../lib/upload-router";
 import {
+  closedUploadsFinished,
   closeRoutedLibrary as closeRoutedLibraryUpload,
   hasUnsavedUploadWork,
   routedLibraryDraftStore,
@@ -544,6 +545,16 @@ export function MediaLibrarySurface({
     const frame = requestAnimationFrame(() => uploadReceiptRef.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [inspectorDirty, metadataSaving, replaceBusy, state.status, updating, uploadReceipt]);
+
+  // An upload that finishes after its form closed has no host to reload this list, so the list
+  // reloads itself once nothing on the page holds unsaved details.
+  const closedUploads = useSyncExternalStore(subscribeUploadBatches, closedUploadsFinished);
+  const seenClosedUploads = useRef(closedUploads);
+  useEffect(() => {
+    if (closedUploads === seenClosedUploads.current || inspectorDirty || metadataSaving || replaceBusy) return;
+    seenClosedUploads.current = closedUploads;
+    restartList();
+  }, [closedUploads, inspectorDirty, metadataSaving, replaceBusy, restartList]);
 
   useEffect(() => {
     if (

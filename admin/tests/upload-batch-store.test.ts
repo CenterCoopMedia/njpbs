@@ -3,6 +3,7 @@ import {
   attachUploadOwner,
   clearUploadRow,
   closeRoutedLibrary,
+  closedUploadsFinished,
   hasActiveUploads,
   hasUnsavedUploadWork,
   newUploadOwner,
@@ -100,10 +101,34 @@ describe("upload batch store", () => {
 
     routedLibraryDraftStore.claim();
     expect(routedLibraryDraftStore.peek()).toBeUndefined();
-    expect(routedLibraryFiles()).toBe(files);
+    expect(routedLibraryFiles()).toEqual(files);
     closeRoutedLibrary();
     expect(routedLibraryFiles()).toBeNull();
     expect(hasUnsavedUploadWork()).toBe(false);
+  });
+
+  it("adds routed files to earlier ones no form has taken yet", () => {
+    const first = new File(["a"], "first.png", { type: "image/png" });
+    const second = new File(["b"], "second.png", { type: "image/png" });
+    setRoutedLibraryFiles([first]);
+    setRoutedLibraryFiles([second]);
+    expect(routedLibraryFiles()).toEqual([first, second]);
+
+    routedLibraryDraftStore.claim();
+    const third = new File(["c"], "third.png", { type: "image/png" });
+    setRoutedLibraryFiles([third]);
+    expect(routedLibraryFiles()).toEqual([third]);
+  });
+
+  it("counts uploads that finish after their form closed", () => {
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("uploading", "uploading"));
+    updateUploadRow(owner, "item-0", { status: "succeeded" });
+    expect(closedUploadsFinished()).toBe(0);
+    detach();
+    updateUploadRow(owner, "item-1", { status: "succeeded" });
+    expect(closedUploadsFinished()).toBe(1);
   });
 
   it("ends a routed session when its form closes clean, unless the form opens again at once", async () => {

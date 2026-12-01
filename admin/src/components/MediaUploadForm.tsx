@@ -27,6 +27,7 @@ import {
   validateMediaUploadFile,
 } from "../lib/media-upload";
 import { splitUploadFiles, UNIVERSAL_UPLOAD_ACCEPT, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../lib/upload-destination";
+import { invalidateMediaLists } from "../lib/media-session-cache";
 import { routeChosenFiles } from "../lib/upload-router";
 import {
   attachUploadOwner,
@@ -433,7 +434,17 @@ export function MediaUploadForm({
     };
   }, [dirty, draftStore, onDirtyChange, owner]);
 
-  useEffect(() => attachUploadOwner(owner), [owner]);
+  // A closed form's upload keeps running for the shell tray, but its host has moved on: the
+  // host's callbacks must not act on a later form or a surface that is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const detach = attachUploadOwner(owner);
+    return () => {
+      mounted.current = false;
+      detach();
+    };
+  }, [owner]);
 
   useEffect(() => {
     const queued = items.filter((item): item is MediaUploadQueueItem & { file: File } => Boolean(item.file));
@@ -522,7 +533,7 @@ export function MediaUploadForm({
   }
 
   function completeBatch(queue: readonly MediaUploadQueueItem[]) {
-    if (completionReported.current || pendingIncomingRef.current.length > 0) return;
+    if (!mounted.current || completionReported.current || pendingIncomingRef.current.length > 0) return;
     completionReported.current = true;
     onBatchComplete?.(receiptFor(queue));
   }
@@ -622,7 +633,8 @@ export function MediaUploadForm({
         return;
       }
       // An upload in flight, and a running batch's remaining files, finish without the form.
-      const kept = state.items.filter((item) => item.file && item.status !== "succeeded"
+      // A fileless item is the placeholder; its edits are unsaved work too.
+      const kept = state.items.filter((item) => !item.file || item.status !== "succeeded"
         && item.status !== "uploading" && !(state.uploadingBatch && item.status === "pending"));
       draftStore.release({
         items: kept.length > 0 ? kept : [makeItem(null, {
@@ -798,17 +810,21 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(next);
+      // The store update tells a mounted Images list to reload, so the cache goes first.
+      if (!mounted.current) invalidateMediaLists();
       updateUploadRow(owner, item.id, {
         status: "succeeded",
         message: response.reusedDuplicate ? reusedUploadMessage(item.file.name, response.asset.name) : undefined,
         asset: response.asset,
       });
-      onUploaded(
-        response.asset,
-        response.reusedDuplicate
-          ? { fileName: item.file.name, asset: response.asset }
-          : undefined,
-      );
+      if (mounted.current) {
+        onUploaded(
+          response.asset,
+          response.reusedDuplicate
+            ? { fileName: item.file.name, asset: response.asset }
+            : undefined,
+        );
+      }
       onSuccess?.(next);
       return { queue: next, stopped: false };
     } catch (uploadError) {

@@ -2580,6 +2580,29 @@ describe("MediaRoute", () => {
     expect(hasActiveUploads()).toBe(true);
   });
 
+  it("reloads a returned Images list when an upload finishes after its form closed", async () => {
+    let finish: (value: { success: true; asset: MediaAssetSummary }) => void = () => {};
+    mocks.upload.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    renderRoute();
+    fireEvent.click(await screen.findByRole("button", { name: "Upload media" }));
+    fireEvent.change(screen.getByLabelText(/File/), {
+      target: { files: [new File(["image bytes"], "studio.png", { type: "image/png" })] },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Upload" }).closest("form")!);
+    await waitFor(() => expect(hasActiveUploads()).toBe(true));
+
+    fireEvent.click(screen.getByRole("link", { name: /^Videos/ }));
+    expect(await screen.findByRole("heading", { name: "Videos" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: /^Images/ }));
+    expect(await screen.findByRole("button", { name: "Upload media" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Loading media library")).not.toBeInTheDocument());
+    const listCalls = mocks.list.mock.calls.length;
+
+    await act(async () => { finish({ success: true, asset: { ...asset, id: "asset-new", name: "Studio" } }); });
+    await waitFor(() => expect(mocks.list.mock.calls.length).toBeGreaterThan(listCalls));
+  });
+
   it("saves all allowed metadata with the current asset version", async () => {
     const savedAsset = {
       ...asset,

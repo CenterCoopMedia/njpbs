@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../src/lib/functions";
 import { MemoryRouter } from "react-router";
-import { uploadBatchRows } from "../src/lib/upload-batch-store";
+import { uploadBatchRows, type UploadFormDraftStore } from "../src/lib/upload-batch-store";
 import {
   MediaUploadForm,
   type MediaUploadBatchReceipt,
@@ -71,6 +71,8 @@ function renderUploader(overrides: {
   onDirtyChange?: (dirty: boolean) => void;
   onQueueChange?: Parameters<typeof MediaUploadForm>[0]["onQueueChange"];
   uploadController?: Parameters<typeof MediaUploadForm>[0]["uploadController"];
+  onUploaded?: Parameters<typeof MediaUploadForm>[0]["onUploaded"];
+  draftStore?: UploadFormDraftStore;
 } = {}) {
   const uploadMedia =
     overrides.uploadMedia ??
@@ -91,7 +93,8 @@ function renderUploader(overrides: {
       onQueueChange={overrides.onQueueChange}
       uploadController={overrides.uploadController}
       incomingFiles={overrides.incomingFiles}
-      onUploaded={() => {}}
+      onUploaded={overrides.onUploaded ?? (() => {})}
+      draftStore={overrides.draftStore}
       uploadMedia={uploadMedia as MediaUploader}
     /></MemoryRouter>,
   );
@@ -476,7 +479,9 @@ describe("MediaUploadForm batch queue", () => {
     const existing = asset("existing", "Existing");
     let finish: (value: unknown) => void = () => {};
     const uploadMedia = vi.fn().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-    renderUploader({ uploadMedia });
+    const onBatchComplete = vi.fn();
+    const onUploaded = vi.fn();
+    renderUploader({ uploadMedia, onBatchComplete, onUploaded });
     fireEvent.change(screen.getByLabelText(/Files/), {
       target: { files: [new File(["same"], "copy.png", { type: "image/png" })] },
     });
@@ -491,6 +496,27 @@ describe("MediaUploadForm batch queue", () => {
       status: "succeeded",
       message: expect.stringContaining("already in the media library"),
     })]);
+    // The host has moved on, so a later form or picker flow must not receive this result.
+    expect(onUploaded).not.toHaveBeenCalled();
+    expect(onBatchComplete).not.toHaveBeenCalled();
+  });
+
+  it("keeps edits to the empty placeholder in its draft", () => {
+    let saved: unknown;
+    const draftStore: UploadFormDraftStore = {
+      peek: () => saved,
+      claim: vi.fn(),
+      release: vi.fn((draft: unknown) => { saved = draft; }),
+    };
+    renderUploader({ draftStore });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Harbor at dawn" } });
+    cleanup();
+    expect(draftStore.release).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ file: null, name: "Harbor at dawn" })],
+    }));
+
+    renderUploader({ draftStore });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Harbor at dawn");
   });
 
   it("lists an existing asset once when two files reuse it", async () => {

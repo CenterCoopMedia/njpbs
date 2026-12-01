@@ -49,6 +49,7 @@ let rows: readonly UploadBatchRow[] = [];
 let routedLibrary: RoutedLibrary | null = null;
 let ownerCounter = 0;
 let routedClaims = 0;
+let closedUploads = 0;
 
 function emit() {
   for (const listener of listeners) listener();
@@ -112,6 +113,7 @@ export function publishUploadQueue(owner: string, queue: readonly UploadBatchQue
 }
 
 export function updateUploadRow(owner: string, id: string, patch: Partial<Omit<UploadBatchRow, "owner" | "id">>) {
+  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) closedUploads += 1;
   let changed = false;
   rows = rows.map((row) => {
     if (row.owner !== owner || row.id !== id) return row;
@@ -156,6 +158,11 @@ export function uploadOwnerMounted(owner: string): boolean {
   return owners.get(owner)?.mounted === true;
 }
 
+/** Counts uploads that finished after their form closed, so a mounted list knows to reload. */
+export function closedUploadsFinished(): number {
+  return closedUploads;
+}
+
 export function hasActiveUploads(): boolean {
   return rows.some(inFlight);
 }
@@ -172,9 +179,10 @@ export function routedLibraryFiles(): readonly File[] | null {
   return routedLibrary?.files ?? null;
 }
 
-/** Files routed to Media's upload form. They replace earlier routed files a form has not taken. */
+/** Files routed to Media's upload form. They join earlier routed files no form has taken yet. */
 export function setRoutedLibraryFiles(files: readonly File[]) {
-  routedLibrary = { files, taken: false, draft: routedLibrary?.draft ?? null };
+  const waiting = routedLibrary && !routedLibrary.taken ? routedLibrary.files : [];
+  routedLibrary = { files: [...waiting, ...files], taken: false, draft: routedLibrary?.draft ?? null };
   emit();
 }
 
