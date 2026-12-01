@@ -34,6 +34,8 @@ const READER_FAILURE_CODES = new Set(["reader_invalid_snapshot", "reader_unsuppo
   "reader_invalid_version", "reader_media_ineligible", "reader_media_fence"]);
 const SDK_FAILURE_CODES = new Map([[7, "reader_read_denied"], [9, "reader_read_precondition"], [14, "reader_read_unavailable"]]);
 function readerFailure(code) { return Object.assign(new Error("Published content is unavailable"), { readerCode: code }); }
+// Acceptance reads with this same reader, so it can name this cause to staff before publication.
+function responseTooLarge() { return Object.assign(readerFailure("reader_invalid_snapshot"), { tooLarge: true }); }
 function refuseReaderMedia(error, releaseSelector) {
   if (releaseSelector !== undefined && !(error instanceof require("./lib/public-release-pair").PublicReleaseProtocolError)) throw error;
   throw readerFailure("reader_media_fence");
@@ -359,7 +361,7 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
       joinedRecords.push(card);
       if (!require("./lib/content-link").contentLinkReadFits(result, 2 * 1024 * 1024)) joinedRecords.pop();
     }
-    if (!require("./lib/content-link").contentLinkReadFits(result, 2 * 1024 * 1024)) throw readerFailure("reader_invalid_snapshot");
+    if (!require("./lib/content-link").contentLinkReadFits(result, 2 * 1024 * 1024)) throw responseTooLarge();
     return result;
   };
   return transaction ? read(transaction) : firestore.runTransaction(read, { readOnly: true });

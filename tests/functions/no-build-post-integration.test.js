@@ -21,6 +21,7 @@ import outcomeStore from "../../functions/lib/public-deployment-outcome-store.js
 import writeback from "../../functions/lib/cms-public-deployment-writeback.js";
 import context from "../../functions/lib/public-context-revision.js";
 import staticReturn from "../../functions/lib/no-build-post-static-return.js";
+import { recordDocument } from "../../site/tests/fixtures/published-records/fixtures";
 import { createPublicArtifactInventoryReceipt } from "../../site/src/lib/public-artifact-inventory";
 import { preparePublicWorkerArtifact } from "../../site/src/lib/public-worker-artifact";
 import { prepareStaticPostProof } from "../../site/scripts/upload-public-worker-candidate";
@@ -212,6 +213,26 @@ describe("embed publication admission (#4994)", () => {
     const response = await publish();
     expect(response.code, JSON.stringify(response.body)).toBe(200);
     expect((await current()).published.blocks).toEqual(flourishBlocks);
+  });
+
+  it("refuses a Post whose public response with linked Programs exceeds the reader limit before publication", async () => {
+    const blocks = [];
+    for (let index = 0; index < 8; index++) {
+      const program = recordDocument("program", `program-${index}`);
+      delete program.published.metadata.keyArtAssetId; delete program.published.metadata.keyArtAlt;
+      program.published.metadata.description = { type: "doc", content: [{ type: "paragraph",
+        content: [{ type: "text", text: "a".repeat(300_000) }] }] };
+      await db.doc(`cmsPosts/program-${index}`).set({ ...program, version: program.published.sourceVersion,
+        publicSourceVersion: program.published.sourceVersion });
+      blocks.push({ id: `program-card-${index}`, type: "record_card", order: index, visible: true,
+        data: { recordKind: "program", recordId: `program-${index}` } });
+    }
+    await db.doc(`cmsPosts/${config.postId}`).update({ blocks });
+    const response = await publish();
+    expect(response.code).toBe(409);
+    expect(response.body.error).toContain("too large to show on the public site");
+    expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
+    expect((await state()).generation).toBe(0);
   });
 
   it("reports a refused published plank through queue failure and Boardwalk's publication response", async () => {
