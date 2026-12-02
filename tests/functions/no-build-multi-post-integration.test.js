@@ -1,3 +1,4 @@
+import { Timestamp } from "firebase-admin/firestore";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
@@ -479,6 +480,13 @@ describe("independent public routes, catalog and confirmation", () => {
     expect(routes.map(route => route.path)).toEqual(["/about/", "/posts/second-story/"]);
     expect((await get("/posts/first-story/")).status).toBe(503);
     expect((await get("/posts/second-story/")).status).toBe(200);
+    // The active release gives the same catalog while another release holds its lease.
+    await db.doc("system/publicDeployment").set(deployment.assertPublicDeploymentPointer({ ...pointer(), state: "deploying",
+      leaseToken: "lease-fixture", leaseAcquiredAt: Timestamp.now(), lastReservedGeneration: 2, newestEligibleGeneration: 2,
+      newestEligibleBuildBatchId: "release", candidateGeneration: 2, candidateBuildBatchId: "release", candidateCommitSha: "b".repeat(40),
+      predecessorGeneration: 1, predecessorDeploymentId: pointer().activeDeploymentId, predecessorCommitSha: sha }));
+    expect(await publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: sha, log })).toEqual(catalog);
+    await expect(publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: "b".repeat(40), log })).rejects.toThrow();
   });
 
   it.each(["paused", "narrowed"])("serves and settles both accepted operations when valid admission is %s", async mode => {

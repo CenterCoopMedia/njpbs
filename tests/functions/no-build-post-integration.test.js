@@ -2583,6 +2583,16 @@ describe("one-Post static return", () => {
     const publicationReceipt = await (await result.handler.fetch(new Request("https://njpbs.org/_publication.json"))).json();
     const contentStatus = await (await result.handler.fetch(new Request("https://njpbs.org/_content-status.json"))).json();
     expect(readPublicContentStatus(contentStatus, publicationReceipt)).toMatchObject([{ path: "/posts/pilot-story/", sourceVersion: 2 }]);
+    // The next release's lease changes nothing for this active release.
+    const idle = (await db.doc("system/publicDeployment").get()).data();
+    const next = idle.lastReservedGeneration + 1;
+    await db.doc("system/publicDeployment").set(deployment.assertPublicDeploymentPointer({ ...idle, ...leasedPointer(),
+      activeGeneration: idle.activeGeneration, activeDeploymentId: idle.activeDeploymentId, activeCommitSha: idle.activeCommitSha,
+      lastReservedGeneration: next, newestEligibleGeneration: next, candidateGeneration: next, candidateCommitSha: "c".repeat(40),
+      predecessorGeneration: idle.activeGeneration, predecessorDeploymentId: idle.activeDeploymentId, predecessorCommitSha: idle.activeCommitSha }));
+    expect((await result.handler.fetch(new Request("https://njpbs.org/posts/pilot-story/"))).status).toBe(200);
+    expect((await result.handler.fetch(new Request("https://njpbs.org/_publication.json"))).status).toBe(200);
+    await db.doc("system/publicDeployment").set(idle);
     expect((await writeback.settleCmsPublishQueueFromPublicDeployment({ firestore: db, queueId: result.queueId })).outcome).toBe("success");
     expect((await state()).operationId).toBe(owned.operationId);
   });
