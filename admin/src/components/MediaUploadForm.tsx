@@ -287,6 +287,7 @@ export function MediaUploadForm({
   onQueueChange,
   autoFocusFileInput = true,
   draftStore,
+  owner: hostOwner,
 }: {
   defaultCategory: string;
   onBatchComplete?: (receipt: MediaUploadBatchReceipt) => void;
@@ -317,6 +318,8 @@ export function MediaUploadForm({
   autoFocusFileInput?: boolean;
   /** Keeps unsaved work when the form closes and restores it when it opens again. */
   draftStore?: UploadFormDraftStore;
+  /** A host that follows this form's uploads after it closes names its owner. */
+  owner?: string;
 }) {
   const resolvedUploadScope = imagesOnly ? "image" : uploadScope;
   const resolvedHeading = heading ?? uploadHeading(resolvedUploadScope);
@@ -332,7 +335,7 @@ export function MediaUploadForm({
   const internalController = useRef<AbortController | null>(null);
   const activeController = uploadController ?? internalController;
   const stopBatchRequested = useRef(false);
-  const [owner] = useState(newUploadOwner);
+  const [owner] = useState(() => hostOwner ?? newUploadOwner());
   const [restored] = useState(() => draftStore?.peek() as MediaUploadFormDraft | undefined);
   const itemCounter = useRef(restored?.nextItemId ?? 1);
   const completionReported = useRef(false);

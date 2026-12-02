@@ -3,9 +3,11 @@ import {
   attachUploadOwner,
   clearUploadRow,
   closeRoutedLibrary,
+  closedUploadFinished,
   closedUploadsWaiting,
   hasActiveUploads,
   hasUnsavedUploadWork,
+  markClosedUploadHandled,
   markClosedUploadsHandled,
   newUploadOwner,
   publishUploadQueue,
@@ -137,6 +139,11 @@ describe("upload batch store", () => {
     expect(closedUploadsWaiting()).toBe(true);
     markClosedUploadsHandled();
     expect(closedUploadsWaiting()).toBe(false);
+    // A host that follows its own forms sees only its owners, until it handles them.
+    expect(closedUploadFinished([owner])).toBe(true);
+    expect(closedUploadFinished([newUploadOwner()])).toBe(false);
+    markClosedUploadHandled(owner);
+    expect(closedUploadFinished([owner])).toBe(false);
   });
 
   it("ends a routed session when its form closes clean, unless the form opens again at once", async () => {
