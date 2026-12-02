@@ -1058,4 +1058,25 @@ describe("MediaPickerDialog", () => {
       screen.getByRole("button", { name: "Upload image" }),
     ).toHaveFocus();
   });
+
+  it("names the search when it finds nothing", async () => {
+    const loadMedia = vi.fn(async (query: { q: string }) => query.q
+      ? { ...selection(), records: [], total: 0, allCount: 0 }
+      : selection());
+    render(<MediaPickerDialog currentAssetId="" loadMedia={loadMedia} onClose={() => {}} onSelect={() => {}} />);
+    const search = await screen.findByRole("searchbox", { name: "Search images" }) as HTMLInputElement;
+    await screen.findByRole("button", { name: /^News desk/ });
+    fireEvent.change(search, { target: { value: "harbor" } });
+    fireEvent.submit(search.form!);
+    expect(await screen.findByText('No images match "harbor"')).toBeVisible();
+    expect(screen.getByText("Check the spelling, or try fewer or other words.")).toBeVisible();
+    // While the next search runs, the message still names the search on screen.
+    loadMedia.mockImplementationOnce(() => new Promise(() => {}));
+    fireEvent.change(search, { target: { value: "dock" } });
+    fireEvent.submit(search.form!);
+    await waitFor(() => expect(loadMedia).toHaveBeenLastCalledWith(expect.objectContaining({ q: "dock" })));
+    expect(screen.getByText('No images match "harbor"')).toBeVisible();
+    expect(screen.queryByText('No images match "dock"')).toBeNull();
+  });
 });
+

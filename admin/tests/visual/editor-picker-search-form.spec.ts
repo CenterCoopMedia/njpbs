@@ -12,7 +12,7 @@ for (const width of [1280, 1920, 390]) {
     const search = picker.getByRole("searchbox", { name: "Search images", exact: true });
     await search.fill("no-m26-search-match");
     await search.press("Enter");
-    await expect(picker.getByText("No images found", { exact: true })).toBeVisible();
+    await expect(picker.getByText('No images match "no-m26-search-match"', { exact: true })).toBeVisible();
     await expect(page.getByText("Draft saved.", { exact: true })).toHaveCount(0);
     // Once results settle, Enter also exercises the unchanged-query path.
     await search.press("Enter");

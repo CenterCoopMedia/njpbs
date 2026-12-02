@@ -871,8 +871,6 @@ export function MediaLibrarySurface({
     setImageSelection(next);
   }
   const categoryLabel = useCallback((id: string) => mediaCategoryLabel(categories, id), [categories]);
-  const filtered =
-    Boolean(location.query.q) || filterChips(location.query, categoryLabel).length > 0;
 
   function recordUploadedAsset(
     asset: MediaAssetSummary,
@@ -1500,10 +1498,8 @@ export function MediaLibrarySurface({
             result={result}
             loading={state.status === "loading"}
             requestPending={requestPending}
-            keywordFilter={Boolean(location.query.q)}
-            resultKeyword={Boolean(resultQuery.q)}
+            resultQuery={resultQuery.q}
             filterLabels={result ? filterChips(resultQuery, categoryLabel).map((chip) => chip.label) : []}
-            filtered={filtered}
             clearFilters={clearFilters}
             grid={{
               handleRef: gridRef,

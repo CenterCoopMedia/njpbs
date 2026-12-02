@@ -67,15 +67,20 @@ async function exhaust(query, user = editor, labels) {
   let cursor;
   let last;
   let pages = 0;
+  const rankedTotals = [];
   do {
     last = await page({ ...query, ...(cursor ? { cursor } : {}), page: ++pages }, user, labels);
     expect(last.records.length).toBeLessThanOrEqual(30);
-    if (last.nextCursor) expect(last.total).toBeNull();
+    // A search ranks every match before the first page, so each page knows the final total.
+    // Browsing reads a window at a time and knows it only on the last page.
+    if (query.q?.trim()) rankedTotals.push(last.total);
+    else if (last.nextCursor) expect(last.total).toBeNull();
     rows.push(...last.records);
     cursor = last.nextCursor;
     if (pages > 300) throw Error("Continuation did not finish");
   } while (cursor);
   expect(last.total).toBe(rows.length);
+  expect(rankedTotals.every(total => total === rows.length)).toBe(true);
   expect(new Set(rows.map(row => row.id)).size).toBe(rows.length);
   return { rows, last, pages };
 }
@@ -384,6 +389,21 @@ describe("private indexed discovery", () => {
     expect(first.total).toBe(1);
     expect((await exhaust(body({ q: "needle", categories: ["events"], kinds: ["image"] }))).rows.map(row => row.id)).toEqual(["asset-00150"]);
     expect((await exhaust(body({ q: "needle", kinds: ["document"] }))).rows).toEqual([]);
+  });
+
+  it("reports the final total on every page of a ranked search", async () => {
+    const batch = db.batch();
+    for (let index = 0; index < 31; index++) {
+      const id = `light-${String(index).padStart(5, "0")}`;
+      batch.set(db.collection("media_assets").doc(id), withMediaDiscovery(id, asset(index, { name: `Harbor lighthouse ${index}` })));
+    }
+    await batch.commit();
+    const first = await page(body({ q: "lighthouse" }));
+    expect(first.nextCursor).toEqual(expect.any(String));
+    expect(first.total).toBe(31);
+    const { pages, last } = await exhaust(body({ q: "lighthouse" }));
+    expect(pages).toBe(2);
+    expect(last.total).toBe(31);
   });
 
   it("matches every term in any order and plural stems, and ranks by field", async () => {

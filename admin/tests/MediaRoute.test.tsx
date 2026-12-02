@@ -1072,7 +1072,7 @@ describe("MediaRoute", () => {
     const search = screen.getByRole("searchbox", { name: "Search media" });
     fireEvent.change(search, { target: { value: "no matches" } });
     fireEvent.submit(search.closest("form")!);
-    await screen.findByText("No keyword matches");
+    await screen.findByText('No media match "no matches"');
 
     await waitFor(() => expect(screen.getByRole("group", { name: "Media selection" })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByRole("checkbox", { name: "Select this page" })).toBeDisabled());
@@ -3133,9 +3133,9 @@ describe("MediaRoute", () => {
     renderRoute();
 
     expect(await screen.findByText("No media found")).toBeInTheDocument();
-    expect(
-      screen.getByText("Change or clear the current filters."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("This library has no items yet.")).toBeInTheDocument();
+    // Nothing narrows the list, so there is nothing to clear.
+    expect(screen.queryByRole("button", { name: /^Clear (search|filters)/ })).toBeNull();
   });
 
   it("reloads a fresh asset after an ETag conflict", async () => {
@@ -3193,7 +3193,7 @@ it("opens a verified related result outside the keyword page without rewriting t
   mocks.meaningAsset = { ...asset, id: "related-asset", name: "Verified related photo" };
   mocks.list.mockResolvedValue(selection([]));
   const { router } = renderRoute("/media?q=local+taxes");
-  await screen.findByText("No keyword matches");
+  await screen.findByText('No media match "local taxes"');
   fireEvent.click(screen.getByRole("button", { name: "Open related media fixture" }));
   expect(await detailsHeading("Verified related photo")).toBeInTheDocument();
   const params = new URLSearchParams(router.state.location.search);
@@ -3767,7 +3767,7 @@ describe("MediaRoute images toolbar", () => {
 
     expect(await screen.findByText("Search continues")).toBeVisible();
     expect(screen.getByText("No matches on this page. Continue to search more items.")).toBeVisible();
-    expect(screen.queryByText("No keyword matches")).toBeNull();
+    expect(screen.queryByText('No media match "studio"')).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeVisible();
   });
@@ -3782,7 +3782,7 @@ describe("MediaRoute images toolbar", () => {
     fireEvent.click(screen.getByRole("button", { name: "Next page" }));
     expect(await screen.findByText("No matches on this page")).toBeVisible();
     expect(screen.getByText("Return to a previous page.")).toBeVisible();
-    expect(screen.queryByText("No keyword matches")).toBeNull();
+    expect(screen.queryByText('No media match "studio"')).toBeNull();
     expect(screen.getByRole("button", { name: "Previous page" })).toBeEnabled();
   });
 
@@ -3933,10 +3933,11 @@ describe("MediaRoute images toolbar", () => {
     expect(resultStatus()).toHaveTextContent("1 result, updating");
 
     await act(async () => finish(selection([])));
-    await screen.findByText("No media found");
+    await screen.findByText("No media match these filters");
     expect(document.querySelector(".media-results-updating")).toBeNull();
     expect(resultStatus()).toHaveTextContent("Filtered by Type: Documents. 0 results");
-    const empty = screen.getByText("No media found");
+    const empty = screen.getByText("No media match these filters");
+    expect(screen.getByRole("button", { name: "Clear filters" })).toBeVisible();
     expect(empty.compareDocumentPosition(resultStatus()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

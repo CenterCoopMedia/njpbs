@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "order": 1796176800000,
+  "title": "Media search says how many items match and why a search came up empty",
+  "body": "Image and audio search now shows the total number of matching items, such as \"75 keyword results\" for \"studio\", instead of the count on the current page. When nothing matches, the message names your search words or your filters, and the button says what it clears. Media pickers in pages and posts show the same message. Related results now says whether its search by meaning is still preparing or ready.",
+  "prs": []
+}

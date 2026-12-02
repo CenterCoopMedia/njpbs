@@ -207,7 +207,8 @@ async function readRankedMedia(firestore, context) {
     ? await writeCursor(firestore, binding, { offset: end, ids: page.ids }, page.ids.length) : null;
   return {
     records: page.records, paging: "cursor", nextCursor,
-    total: nextCursor === null ? page.ids.length : null, allCount: null, page: query.page, pageCount: null, categoryCounts: null, kindCounts: null,
+    // Every ranked id is known on the first page, so each page reports the final total.
+    total: page.ids.length, allCount: null, page: query.page, pageCount: null, categoryCounts: null, kindCounts: null,
   };
 }
 

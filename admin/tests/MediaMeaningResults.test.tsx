@@ -38,7 +38,7 @@ describe('media meaning result selection', () => {
     fireEvent.click(toggle); await flush(); await flush(181);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(body).toBeVisible();
-    expect(status).toHaveTextContent('Media scan finished. 1 of 1 loaded media items indexed.');
+    expect(status).toHaveTextContent('Search by meaning is ready for 1 item.');
     expect(within(body).getByRole('heading', { name: 'Related media' })).toBeInTheDocument();
     expect(within(body).getByRole('button', { name: 'Original title' })).toBeInTheDocument();
     const reads = loadCorpus.mock.calls.length;
@@ -125,13 +125,22 @@ describe('media meaning result selection', () => {
     view.unmount(); await act(async () => resolve(response()));
     expect(onSelect).not.toHaveBeenCalled(); expect(engine.dispose).toHaveBeenCalled();
   });
+  it('reports ready only after the model starts, even when no item fits the filters', async () => {
+    let resolveStart!: () => void;
+    engine.start.mockReturnValueOnce(new Promise<void>(done => { resolveStart = done; }));
+    loadCorpus.mockResolvedValueOnce(corpus([]));
+    render(<MediaMeaningResults {...props} />); openRelated(); await flush();
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing search by meaning: 0 of 0 items ready.');
+    await act(async () => resolveStart());
+    expect(screen.getByRole('status')).toHaveTextContent('Search by meaning is ready for 0 items.');
+  });
   it('reports a model failure that arrives after the media scan', async () => {
     let reject!: (error: Error) => void;
     engine.start.mockReturnValueOnce(new Promise((_, fail) => { reject = fail; }));
     render(<MediaMeaningResults {...props} />); openRelated(); await flush();
-    expect(screen.getByRole('status')).toHaveTextContent('Media scan finished.');
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing search by meaning: 0 of 1 item ready.');
     await act(async () => reject(new Error('Model download failed')));
-    expect(screen.getByRole('status')).toHaveTextContent('Meaning search is unavailable; keyword search still works.');
+    expect(screen.getByRole('status')).toHaveTextContent('Meaning search is unavailable. Keyword search still works.');
     expect(engine.prepare).not.toHaveBeenCalled();
   });
   it('replaces the searchable set after a successful media mutation', async () => {
@@ -247,8 +256,8 @@ describe('media meaning result selection', () => {
     loadCorpus.mockImplementation(async () => corpus([], loadCorpus.mock.calls.length < 10 ? `cursor-${loadCorpus.mock.calls.length}` : null));
     render(<MediaMeaningResults {...props} />); openRelated(); await flush(); await flush(6000);
     expect(loadCorpus).toHaveBeenCalledTimes(10);
-    expect(screen.getByRole('status')).toHaveTextContent('Media scan finished.');
-    expect(screen.getByRole('status')).not.toHaveTextContent('partial');
+    expect(screen.getByRole('status')).toHaveTextContent('Search by meaning is ready for 0 items.');
+    expect(screen.getByRole('status')).not.toHaveTextContent('part of the library');
   });
 
   it('reads the library again after a failed scan when the search changes', async () => {
