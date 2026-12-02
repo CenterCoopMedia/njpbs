@@ -121,7 +121,7 @@ describe("polite announcer (#720)", () => {
     expect(spoken()).toBe("");
   });
 
-  it("withdraws a result when its section is hidden later and speaks it again when shown (#875)", async () => {
+  it("withdraws a result when its section is hidden later and does not repeat it when shown (#875)", async () => {
     render(<section data-testid="banner"><InlineMessage tone="success">Banner saved.</InlineMessage></section>);
     const section = screen.getByTestId("banner");
     expect(spoken()).toBe("Banner saved.");
@@ -132,7 +132,10 @@ describe("polite announcer (#720)", () => {
     section.toggleAttribute("hidden", false);
     await waitFor(() => expect(spoken()).toBe(""));
     section.toggleAttribute("inert", false);
-    await waitFor(() => expect(spoken()).toBe("Banner saved."));
+    // Showing the section again, or closing the phone navigation, is not a new result.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(spoken()).toBe("");
+    expect(screen.getByText("Banner saved.")).toBeVisible();
   });
 
   it("speaks a result that arrived in a hidden section once the section is shown (#875)", async () => {

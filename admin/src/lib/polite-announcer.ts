@@ -13,8 +13,10 @@
 // rendered frame, so the region exists before its content changes.
 //
 // Settings keeps visited sections mounted and hides the others with `hidden` and `inert` (#875).
-// An announcement from a hidden or inert part of the page is withdrawn while it stays hidden and
-// added again when its source is shown, so staff hear the latest result where they can act on it.
+// An announcement whose source becomes hidden or inert is withdrawn. One that arrives while its
+// source is hidden waits and is added when the source is shown. A result already spoken is not
+// added again: the phone navigation drawer also makes the workspace inert, and closing it is not
+// a new result.
 
 const MODAL = 'dialog, [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
 const priming = new WeakMap<HTMLElement, Set<HTMLElement>>();
@@ -51,6 +53,7 @@ function primeRegion(modal: Element): HTMLElement {
 interface Announcement {
   source: Element;
   queue?: Set<HTMLElement>;
+  spoken?: boolean;
 }
 
 const CONCEALED = "[hidden], [inert]";
@@ -62,6 +65,7 @@ function place(node: HTMLElement, announcement: Announcement) {
   const region = modal
     ? modal.querySelector<HTMLElement>(":scope > [data-polite-announcer]") ?? primeRegion(modal)
     : politeAnnouncer();
+  announcement.spoken = true;
   announcement.queue = priming.get(region);
   if (announcement.queue) announcement.queue.add(node);
   else region.append(node);
@@ -77,7 +81,7 @@ function syncVisibility() {
   for (const [node, announcement] of announcements) {
     const shown = !announcement.source.closest(CONCEALED);
     const placed = node.isConnected || Boolean(announcement.queue?.has(node));
-    if (shown && !placed) place(node, announcement);
+    if (shown && !placed && !announcement.spoken) place(node, announcement);
     else if (!shown && placed) unplace(node, announcement);
   }
 }
