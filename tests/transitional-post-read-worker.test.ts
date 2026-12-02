@@ -452,6 +452,24 @@ describe("transitional public Post authority", () => {
       await h.drain();
     });
 
+    it("refuses without a copy, not with the older 410, when the second read fails", async () => {
+      const h = harness();
+      republished(h);
+      let purges = 1;
+      h.render(async content => {
+        if (purges-- > 0) {
+          sharedPurge(h);
+          h.authority(async () => { throw new Error("Authority unavailable"); });
+        }
+        return `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(503);
+      expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-recheck-failed");
+      expect(h.assetPaths).toEqual([]);
+      await h.drain();
+    });
+
     it("still refuses a copy when every read loses its fence", async () => {
       const h = harness();
       republished(h);
