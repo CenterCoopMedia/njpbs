@@ -78,13 +78,13 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
       (Number.isSafeInteger(document.publicSourceVersion) && document.published.sourceVersion < document.publicSourceVersion)) {
     refuse("published source version is inconsistent");
   }
-  const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now, document, release,
+  const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now, document,
     ...(pointer.schemaVersion === 2 ? { releaseSelector: pointer } : {}) });
   if (result.state !== "live") refuse("Page is not public");
 
   const dependencies = await readPageRenderDependenciesInTransaction({ firestore, transaction, pageId,
     recordIds: plan.recordIds, page: result.page, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs,
-    legacyStaffServing: legacyStaffServing && pointerSnapshot.data()?.schemaVersion !== 2 && !strictPublicReleaseInputs, release });
+    legacyStaffServing: legacyStaffServing && pointerSnapshot.data()?.schemaVersion !== 2 && !strictPublicReleaseInputs });
   const context = { kind: "published-page", page: { ...result.page,
     ...(document.published.metadata.previousSlugs === undefined ? {} : { previousSlugs: plan.previousSlugs }) },
     ...dependencies,
@@ -99,7 +99,7 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
 /** Shared shell, profiles and card dependencies also belong to committed frames.
  * A frame has no editorial snapshot or editorial source version. */
 async function readPageRenderDependenciesInTransaction({ firestore, transaction, pageId, recordIds = [],
-  page = null, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, legacyStaffServing = false, release = null }) {
+  page = null, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, legacyStaffServing = false }) {
   const rows = recordIds.length ? await transaction.getAll(...recordIds.map(id => firestore.doc(`cmsPosts/${id}`))) : [];
   const libraryIds = rows.filter(row => row.exists && ["sponsor", "newsletter"].includes(row.data()?.type)).map(row => row.id);
   const history = await readLibraryHistory(firestore, transaction, libraryIds);
@@ -141,7 +141,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
   const homeHeroPages = [];
   const authors = [];
   const homeNewsletters = pageId === "home"
-    ? await require("./home-newsletter-context").readHomeNewslettersInTransaction({ firestore, transaction, pointer, now, release,
+    ? await require("./home-newsletter-context").readHomeNewslettersInTransaction({ firestore, transaction, pointer, now,
       recordIds: (page?.blocks ?? []).flatMap(block => block.type === "newsletter_signup" && block.section === "home-newsletter" ? block.data.newsletterIds : []) })
     : undefined;
   if (pageId === "staff") {
@@ -166,7 +166,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
       if (!row.exists || row.data()?.deleted === true || !publiclyVisible(row.data())) continue;
       try {
         const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId: pin.sourceId, now,
-          document: row.data(), release,
+          document: row.data(),
           ...(pointer.schemaVersion === 2 ? { releaseSelector: pointer } : {}) });
         if (result.state === "live") homeHeroPages.push(result.page);
       } catch (error) {

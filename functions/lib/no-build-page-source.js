@@ -22,7 +22,7 @@ async function readSelectedNoBuildPageProjection({ firestore, pageId, now = new 
   }, { readOnly: true });
 }
 
-async function readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now = new Date(), document, releaseSelector = undefined, release = null }) {
+async function readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now = new Date(), document, releaseSelector }) {
     const snapshot = document === undefined ? await transaction.get(firestore.doc(`cmsPages/${pageId}`)) : null;
     document = document === undefined ? (snapshot.exists ? snapshot.data() : null) : document;
     // A legacy block-only snapshot has never owned this reader's Page body.

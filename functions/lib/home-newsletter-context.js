@@ -18,16 +18,16 @@ async function getAll(transaction, references) {
 /** A complete bounded approved picker pool, including unselected records.
  * Approval history supplies every public field. Working saves never do.
  * Unavailable optional art is omitted; its private or mismatched bytes never enter Home. */
-async function readHomeNewslettersInTransaction({ firestore, transaction, recordIds, pointer, now = new Date(), release = null }) {
+async function readHomeNewslettersInTransaction({ firestore, transaction, recordIds, pointer, now = new Date() }) {
   try {
-    return await readRoster({ firestore, transaction, recordIds, pointer, now, release });
+    return await readRoster({ firestore, transaction, recordIds, pointer, now });
   } catch {
     // This optional service must never make the rest of Home unavailable.
     // Do not log database messages or private approval/history documents.
     return { status: "error" };
   }
 }
-async function readRoster({ firestore, transaction, recordIds, pointer, now, release }) {
+async function readRoster({ firestore, transaction, recordIds, pointer, now }) {
   const candidates = await transaction.get(firestore.collection("cmsPosts").where("type", "==", "newsletter").limit(1001));
   // Saturation cannot certify a complete pool. Omit only this service rather
   // than letting accumulated library records make the public Home fail.

@@ -66,7 +66,7 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   if (document?.published?.metadata?.dataHubCompositionVersion === 1 && capability?.dataHubCompositionVersion !== 1) {
     refuse("The installed Page renderer does not support Data Hub composition.");
   }
-  const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, document, now, release });
+  const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, document, now });
   const siteFrame = result.state !== "live" && !pageId.startsWith("page-") && Boolean(builtIn);
   const receipt = { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision),
     codeGeneration: activeGeneration, path, source: siteFrame ? "site" : "cms",
@@ -85,7 +85,7 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   const staffServing = legacyStaffServing && !strictPublicReleaseInputs && pointerSnapshot.data()?.schemaVersion !== 2;
   const context = result.state === "live"
     ? await assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument: document, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing, release })
-    : { page: null, ...await readPageRenderDependenciesInTransaction({ firestore, transaction, pageId, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing, release }) };
+    : { page: null, ...await readPageRenderDependenciesInTransaction({ firestore, transaction, pageId, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing }) };
   const codeGeneration = release ? release.generation : await pageContextCodeGeneration({ firestore, transaction, pointer: pointerSnapshot.data(), context });
   const decision = { kind: "context-page", path, receipt: { ...receipt, codeGeneration }, renderContext: { ...context, kind: "published-page-context", pageId, path,
     sourceSeal: { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision),
