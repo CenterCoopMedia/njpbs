@@ -243,7 +243,9 @@ async function acquirePublicDeploymentLease({
 
       // The runner's lease waits while the publisher's journal holds a release
       // job: the publisher after the switch refuses a job of another source.
-      // Once a lease is held no publisher claims a new job (#1047).
+      // Once a lease is held no publisher claims a new job (#1047). An
+      // exhausted job never clears: the runner's run-start check stops on it
+      // before anything is reserved, and its ten-minute bound names the job.
       if (plan.action === "acquire") {
         const journal = await switchJournalJob(firestore, transaction, buildBatchId);
         if (journal) return { action: "busy", idempotent: false, candidate, journal };
