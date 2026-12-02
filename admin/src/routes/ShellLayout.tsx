@@ -286,7 +286,9 @@ function ShellLayoutContents() {
   useEffect(() => {
     // App starts the load during bootstrap. This runs as the shell mounts, before any work can be
     // open, so a stylesheet removed by a release takes the once-per-build reload here.
-    void loadWorkspaceStylesheet().then(error => { if (error) reloadOncePerBuild(error); });
+    let mounted = true;
+    void loadWorkspaceStylesheet().then(error => { if (mounted && error) reloadOncePerBuild(error); });
+    return () => { mounted = false; };
   }, []);
   const { principal, user, userDoc, signOut, getIdToken, navigationShares: injectedShares } = useShell();
   const { shares } = useNavigationShares(injectedShares, Boolean(getIdToken), readNavigationPreferences(userDoc)?.shared);
