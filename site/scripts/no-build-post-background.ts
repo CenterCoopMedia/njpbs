@@ -1,7 +1,7 @@
 // The runtime composes this maintenance pass independently of the serializer. Frozen generation
 // happens before the bounded family owner reads and verifies immutable bytes.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { restoreCloudExternalInputs } from "./cloud-external-refresh";
@@ -133,6 +133,8 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
       if (!index) return;
       const bytes = await artifacts.get(index.key, { signal });
       if (sha256(bytes) !== index.digest) throw new Error("Search index differs");
+      // The previous render wrote this folder. Replace it, so no link from that render is followed.
+      await rm(path.join(distDirectory, "search"), { recursive: true, force: true });
       await mkdir(path.join(distDirectory, "search"), { recursive: true, mode: 0o700 });
       await writeFile(path.join(distDirectory, "search/meaning-index.json"), bytes, { mode: 0o600 });
     } catch { console.error("The last verified search index is unavailable; this render may encode every passage"); }
