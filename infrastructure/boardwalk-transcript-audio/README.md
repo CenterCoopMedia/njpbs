@@ -40,7 +40,8 @@ If `tag` is already in the registry, do not build or push. In step 2, run the `D
 infrastructure/boardwalk-transcript-audio/build-image.sh "$repo:$tag"
 docker run --rm --entrypoint cat "$repo:$tag" /opt/bin/ffmpeg-manifest.json > "$work/ffmpeg-manifest.json"
 new_artifact=$(jq -er .artifactSha256 "$work/ffmpeg-manifest.json")
-export DOCKER_CONFIG="$(mktemp -d -p /dev/shm)"
+DOCKER_CONFIG=$(mktemp -d -p /dev/shm)
+export DOCKER_CONFIG
 trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
 aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
 docker tag "$repo:$tag" "$registry/$repo:$tag"
