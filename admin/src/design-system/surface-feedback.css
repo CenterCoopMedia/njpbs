@@ -162,14 +162,14 @@
   max-width: 32rem;
 }
 
-/* It sits over the top of the page being left, out of the layout flow, so that page does not
-   drop before the new one replaces it. A load still running 2 s after the click (it shows after
-   200 ms) takes room in the flow, so it stops covering that page's top controls. */
+/* It sits over the top of the page being left: the zero-height row lets the indicator overflow
+   onto that page without pushing it, so the page does not drop before the new one replaces it.
+   A load still running 2 s after the click (it shows after 200 ms) gets its full height in the
+   flow, so it stops covering that page's controls. */
 .route-loading {
   position: relative;
   z-index: 2;
   height: 0;
-  min-height: 0;
   padding: 0;
   animation: route-loading-into-flow 0s linear 1.8s forwards;
 }
@@ -177,15 +177,10 @@
 @keyframes route-loading-into-flow {
   to {
     height: auto;
-    min-height: 8rem;
   }
 }
 
 .route-loading > .loading-indicator {
-  position: absolute;
-  top: 0;
-  inset-inline-start: 0;
-  box-sizing: content-box;
   padding: var(--space-6);
   background: var(--cms-surface-workspace);
 }
