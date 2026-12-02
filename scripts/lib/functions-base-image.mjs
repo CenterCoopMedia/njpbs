@@ -10,6 +10,8 @@ import { faultCause, providerCall } from "./provider-call.mjs";
 const API = "https://cloudfunctions.googleapis.com/v2";
 // Cloud Functions allows 60 write calls per region per minute; leave room for others.
 export const POLICY_UPDATES_PER_MINUTE = 50;
+// Rounds of policy updates before a function still without the policy fails the release.
+export const POLICY_ROUNDS = 3;
 const shortName = (fn) => fn.name?.split("/").at(-1);
 
 export function functionsWithoutOnDeployBaseImage(names, functions) {
@@ -17,14 +19,16 @@ export function functionsWithoutOnDeployBaseImage(names, functions) {
 }
 
 export function assertOnDeployBaseImage(names, functions) {
-  const automatic = functionsWithoutOnDeployBaseImage(names, functions).map(shortName);
+  const automatic = functionsWithoutOnDeployBaseImage(names, functions).map((fn) =>
+    [shortName(fn), ...(fn.stateMessages ?? []).map((note) => note.message).filter(Boolean)].join(": "));
   if (automatic.length) throw new ComponentReceiptError(`Functions are not on on-deploy base image updates: ${automatic.join(", ")}`);
 }
 
 /**
  * Sets each named function in `parent` (projects/<p>/locations/<region>) that lacks
- * the on-deploy policy to it, waits until no named function is rebuilding, checks
- * that every named function has the policy, and returns the final inventory.
+ * the on-deploy policy to it, waits until no named function is rebuilding, repeats
+ * for the functions still without it up to POLICY_ROUNDS times, checks that every
+ * named function has the policy, and returns the final inventory.
  * `request(options)` is one Google API call that resolves to { data }.
  */
 export async function pinOnDeployBaseImage({ names, parent, request, wait = pause }) {
@@ -60,24 +64,30 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
       }
     }
   };
+  // Wait on every named function, including one an interrupted earlier run left rebuilding.
+  const rebuilding = (inventory) => inventory.some((fn) => names.includes(shortName(fn)) && fn.state === "DEPLOYING");
   try {
     let functions = await list();
-    const pending = functionsWithoutOnDeployBaseImage(names, functions);
-    for (const [index, fn] of pending.entries()) {
-      if (index && index % POLICY_UPDATES_PER_MINUTE === 0) await wait(60_000);
-      await setPolicy(fn);
+    // A policy update the provider accepted can still end with the function serving
+    // without it (dev release, Dec. 1, 2026: cmsGetPublicPage, after one update of
+    // every function). Each round sends exactly the functions the inventory shows without it.
+    for (let round = 1; ; round++) {
+      const pending = functionsWithoutOnDeployBaseImage(names, functions);
+      if (round > POLICY_ROUNDS || (round > 1 && !pending.length)) break;
+      for (const [index, fn] of pending.entries()) {
+        if (index && index % POLICY_UPDATES_PER_MINUTE === 0) await wait(60_000);
+        await setPolicy(fn);
+      }
+      if (pending.length) console.log(`Setting on-deploy base image updates: ${pending.map(shortName).join(", ")}`);
+      while (pending.length || rebuilding(functions)) {
+        await wait(15_000);
+        functions = await list();
+        if (!rebuilding(functions)) break;
+      }
+      // A rebuild can fail after the policy is saved; the function is then not serving.
+      const failed = functions.filter((fn) => names.includes(shortName(fn)) && fn.state !== "ACTIVE");
+      if (failed.length) throw new ComponentReceiptError(`Functions did not rebuild: ${failed.map(shortName).join(", ")}`);
     }
-    if (pending.length) console.log(`Setting on-deploy base image updates: ${pending.map(shortName).join(", ")}`);
-    // Wait on every named function, including one an interrupted earlier run left rebuilding.
-    const rebuilding = (inventory) => inventory.some((fn) => names.includes(shortName(fn)) && fn.state === "DEPLOYING");
-    while (pending.length || rebuilding(functions)) {
-      await wait(15_000);
-      functions = await list();
-      if (!rebuilding(functions)) break;
-    }
-    // A rebuild can fail after the policy is saved; the function is then not serving.
-    const failed = functions.filter((fn) => names.includes(shortName(fn)) && fn.state !== "ACTIVE");
-    if (failed.length) throw new ComponentReceiptError(`Functions did not rebuild: ${failed.map(shortName).join(", ")}`);
     assertOnDeployBaseImage(names, functions);
     return functions;
   } catch (error) {
