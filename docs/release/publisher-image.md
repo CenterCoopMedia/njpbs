@@ -52,7 +52,12 @@ targets of the last 5 rollouts, every image built in the last 24 hours, and
 every image whose build time it cannot read. A prune failure shows in the run
 and does not stop the release.
 
-To see what it would delete, run it with a token that can read and push the
+It deletes by tag. The registry answers 204 to a delete by digest but keeps the
+image while a tag names it. The script reads the tag list back and counts only
+the images that are gone. The kept images of all four names used about 10 GB on
+December 2, 2026.
+
+To see what it would keep and delete, run it with a token that can read and push the
 registry:
 
 ```sh
