@@ -817,23 +817,30 @@ describe("Data Hub Page composition", () => {
     expect((await db.doc("cmsPages/data-hub").get()).data()).toMatchObject({ version: 1, status: "draft" });
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });
-  it("defers a composition the leased candidate cannot render and publishes it beside one that can", async () => {
-    await draft();
+  async function leaseWithCandidate(extra = {}) {
     const pointer = (await db.doc("system/publicDeployment").get()).data();
     const next = pointer.lastReservedGeneration + 1, candidateSha = "b".repeat(40);
-    const noBuildPage = { schemaVersion: 1, rendererSha: candidateSha, enabled: true, authoritative: true, dataHubReportingVersion: 1 };
+    const noBuildPage = { schemaVersion: 1, rendererSha: candidateSha, enabled: true, authoritative: true, dataHubReportingVersion: 1, ...extra };
     await db.doc("system/publicDeployment/buildBatches/release/candidates/worker").set({ commitSha: candidateSha, generation: next, noBuildPage });
     await db.doc("system/publicDeployment").update({ state: "deploying", leaseToken: "lease-fixture", leaseAcquiredAt: new Date(),
       lastReservedGeneration: next, newestEligibleGeneration: next, newestEligibleBuildBatchId: "release",
       candidateGeneration: next, candidateBuildBatchId: "release", candidateCommitSha: candidateSha,
       predecessorGeneration: pointer.activeGeneration, predecessorDeploymentId: pointer.activeDeploymentId, predecessorCommitSha: pointer.activeCommitSha });
+  }
+  it("defers a composition the leased candidate cannot render and still accepts its schedule", async () => {
+    await draft();
+    await leaseWithCandidate();
     expect((await publish()).body.error).toMatch(/^The site update in progress cannot show this Page yet\./);
     expect((await db.doc("cmsPages/data-hub").get()).data()).toMatchObject({ version: 1, status: "draft" });
     // A schedule is never refused by a lease; the scheduler checks the Page again when it is due.
     const scheduled = await invoke(saveHandler(), { collection: "cmsPages", id: "data-hub", baseVersion: 1,
       scheduleAt: "2026-10-13T12:00:00.000Z", document: {} });
     expect(scheduled.code, JSON.stringify(scheduled.body)).toBe(200);
-    await db.doc("system/publicDeployment/buildBatches/release/candidates/worker").update({ "noBuildPage.dataHubCompositionVersion": 1 });
+    expect((await db.doc("cmsPages/data-hub").get()).data()).toMatchObject({ status: "scheduled" });
+  });
+  it("publishes a composition while a leased candidate that renders it holds the lease", async () => {
+    await draft();
+    await leaseWithCandidate({ dataHubCompositionVersion: 1 });
     const result = await publish();
     expect(result.code, JSON.stringify(result.body)).toBe(200);
   });
