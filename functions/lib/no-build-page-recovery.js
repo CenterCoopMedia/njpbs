@@ -30,7 +30,7 @@ const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPubli
 const { readRenderedRecordSourceReceipt, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
 
 const TRANSPORT = "page-no-build-v1";
-const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry } = require("./background-output-attempt");
+const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry, readReleaseLeased } = require("./background-output-attempt");
 // The real 38-day Schedule renders about 2.35 MiB. Match the public Page
 // Worker's bounded HTML allowance; Home catalog JSON keeps its 2 MiB bound.
 const PUBLIC_PAGE_HTML_MAX_BYTES = 4 * 1024 * 1024;
@@ -349,7 +349,7 @@ async function recoverNoBuildPageDetail({ firestore, operationId, fetchPublic = 
   await firestore.runTransaction(async transaction => {
     const queue = (await transaction.get(queueRef)).data();
     if (queue?.claim !== claim || queue.status === "success" || queue.status === "cancelled") return;
-    transaction.update(queueRef, publicationFailure(queue, "page", now()));
+    transaction.update(queueRef, publicationFailure(queue, "page", now(), await readReleaseLeased(firestore, transaction)));
   });
 }
 
@@ -433,7 +433,7 @@ async function recoverNoBuildHomeRefresh({ firestore, fetchPublic = fetch, now =
     await firestore.runTransaction(async transaction => {
       const task = (await transaction.get(taskRef)).data();
       if (task?.claim !== claim || task.status === "verified" || task.status === "superseded") return;
-      transaction.update(taskRef, publicationFailure(task, "home", now()));
+      transaction.update(taskRef, publicationFailure(task, "home", now(), await readReleaseLeased(firestore, transaction)));
     });
   }
 }

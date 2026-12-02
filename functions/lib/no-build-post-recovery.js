@@ -11,7 +11,7 @@ const { readNoBuildPostOwner, listNoBuildPostOwners, readNoBuildPostCapability, 
 const { settleBuildQueue, settleBuildQueueInTransaction } = require("./publish-build-state");
 const { publishedBlockResourceError } = require("./published-resource-check");
 const { postProofDue } = require("./no-build-post-proof-state");
-const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry } = require("./background-output-attempt");
+const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry, readReleaseLeased } = require("./background-output-attempt");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
 const { publicationTarget, assertPublicationTarget, assertPublicationDatabase, publicationPostCacheTag } = require("./publication-target");
 const { readPublicContextRevisionInTransaction, publicContextDigestInRange } = require("./public-context-revision");
@@ -405,7 +405,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
   await firestore.runTransaction(async transaction => {
     const queue = (await transaction.get(queueRef)).data();
     if (queue?.claim !== claim || queue.status === "success") return;
-    transaction.update(queueRef, publicationFailure(queue, "post", now()));
+    transaction.update(queueRef, publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)));
   });
 }
 

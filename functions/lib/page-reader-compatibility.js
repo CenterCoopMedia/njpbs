@@ -52,7 +52,7 @@ async function assertPreviewPageReader({ firestore, transaction, pageId, blocks,
   if (!requiredVersion) return;
   if (await readPageReaderVersion({ firestore, transaction, role: "preview", rendererSha }) < requiredVersion) refuse();
 }
-async function assertInstalledPageReaders({ firestore, transaction, pageId, blocks, scheduleCopy, preview = false }) {
+async function assertInstalledPageReaders({ firestore, transaction, pageId, blocks, scheduleCopy, preview = false, publishing = true }) {
   const requiredVersion = contract.requiredPageReaderVersion(blocks, pageId, scheduleCopy);
   if (!requiredVersion) return;
   const root = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
@@ -61,6 +61,9 @@ async function assertInstalledPageReaders({ firestore, transaction, pageId, bloc
   const capability = await require("./no-build-page-ownership").readNoBuildPageCapability({ firestore, transaction });
   if (!capability?.servingEnabled || capability.rendererSha !== pointer.activeCommitSha ||
       await readPageReaderVersion({ firestore, transaction, role: "public", rendererSha: pointer.activeCommitSha }) < requiredVersion) refuse();
+  // A leased candidate can serve before settle, and settle refuses content it cannot read.
+  if (typeof publishing !== "boolean" || publishing && pointer.state !== "idle" &&
+      await readPageReaderVersion({ firestore, transaction, role: "public", rendererSha: pointer.candidateCommitSha }) < requiredVersion) refuse();
   await assertApiReader({ firestore, transaction, requiredVersion });
   if (preview) {
     const runtime = (await transaction.get(firestore.doc("system/cmsPreviewRuntime"))).data();

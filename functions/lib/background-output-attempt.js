@@ -34,10 +34,18 @@ function publicationClaim(row, claim, now, leaseMs = 60_000) {
   return { claim, attempts: (row.attempts ?? 0) + 1, nextAttemptAt: now + leaseMs };
 }
 
-function publicationFailure(row, family, now) {
+function publicationFailure(row, family, now, leased = false) {
+  // Before settle a leased candidate can answer the public read; that miss
+  // retries each minute without spending the bounded budget.
+  if (leased === true && ["post", "page", "home"].includes(family)) return { status: "pending", claim: null,
+    attempts: row.attempts - 1, nextAttemptAt: now + 60_000, error: families[family].error };
   const exhausted = row.attempts >= 4;
   return { status: exhausted || ["background", "postProof"].includes(family) ? "failed" : "pending", claim: null,
     nextAttemptAt: exhausted ? null : now + 60_000 * 2 ** (row.attempts - 1), error: families[family].error };
+}
+
+async function readReleaseLeased(firestore, transaction) {
+  return (await transaction.get(firestore.doc("system/publicDeployment"))).data()?.state !== "idle";
 }
 
 function publicationRetry(row, family) {
@@ -65,5 +73,5 @@ function expiredBackgroundClaim(task, time) {
     Number.isFinite(task.nextAttemptAt) && task.nextAttemptAt <= time;
 }
 
-module.exports = { publicationAttempt, publicationClaim, publicationFailure, publicationRetry,
+module.exports = { publicationAttempt, publicationClaim, publicationFailure, publicationRetry, readReleaseLeased,
   SLOW_RETRY_MS, FAILURE_CLASSES, backgroundFailure, slowBackgroundRetryDue, expiredBackgroundClaim };

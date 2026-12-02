@@ -167,6 +167,11 @@ it.each(["deploying", "reconciling"])("keeps draft saves and publication availab
   await expect(db.runTransaction(transaction => publication.prepareNoBuildPagePublication({ firestore: db, transaction,
     collection: "cmsPages", documentId: "contact", nextDocument, queueRef: db.collection("cmsPublishQueue").doc(), actor })))
     .resolves.toBeNull(); // Not build-free owned: no refusal, the serializer publishes it.
+  // A candidate without this reader can serve before settle, so only its publication waits.
+  await db.doc("system/publicDeployment").update({ candidateCommitSha: "b".repeat(40) });
+  await expect(db.runTransaction(transaction => publication.prepareNoBuildPagePublication({ firestore: db, transaction,
+    collection: "cmsPages", documentId: "contact", nextDocument, queueRef: db.collection("cmsPublishQueue").doc(), actor })))
+    .rejects.toMatchObject({ code: "page_reader_contract_unavailable" });
 });
 it("admits a private preview only through its own exact-source versioned reader, without dropping hidden planks", async () => {
   await db.doc("cmsPages/contact").update({ blocks: [ap] });
