@@ -123,13 +123,15 @@ function candidatePageCapability(contract, generation) {
 /** The release whose public Worker is reading: the active one, or the leased
  * candidate after its Worker answers. A lease changes neither one's published
  * content, as for Posts. Null keeps the caller's idle-pointer check. Only
- * public serving uses this; admission and confirmation still need idle. */
-async function readServingPageRelease({ firestore, transaction, rendererSha, deployment }) {
+ * public serving uses this; admission and confirmation still need idle. Two
+ * releases can share a commit. A caller with a CODE receipt names its generation;
+ * without one the active release answers, and both Workers render the same code. */
+async function readServingPageRelease({ firestore, transaction, rendererSha, deployment, generation }) {
   deployment ??= await transaction.get(firestore.doc("system/publicDeployment"));
   const value = deployment.data();
   if (value?.schemaVersion !== 1 || !validSha(rendererSha)) return null;
   const pointer = assertPublicDeploymentPointer(value);
-  if (pointer.activeCommitSha === rendererSha) {
+  if (pointer.activeCommitSha === rendererSha && [undefined, pointer.activeGeneration].includes(generation)) {
     return { deployment, generation: pointer.activeGeneration, deploymentId: pointer.activeDeploymentId,
       capability: await readNoBuildPageCapability({ firestore, transaction }) };
   }

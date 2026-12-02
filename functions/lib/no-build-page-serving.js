@@ -59,7 +59,8 @@ async function readNoBuildPageDecision({ firestore, path, rendererSha, target, c
 
 async function readNoBuildPageDecisionInTransaction({ firestore, transaction, path, rendererSha, target, scheduleCapture, legacyStaffServing = false, pageStatus = false }) {
   const schedules = require("./no-build-page-schedule-reader");
-  const release = await readServingPageRelease({ firestore, transaction, rendererSha });
+  const release = await readServingPageRelease({ firestore, transaction, rendererSha,
+    generation: schedules.capturedCodeGeneration(scheduleCapture) });
   const route = (await transaction.get(pageRouteRef(firestore, path))).data();
   if (!route) {
     if ((await listNoBuildPageOwners({ firestore, transaction, path })).length) refuse();

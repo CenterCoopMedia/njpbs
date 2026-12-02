@@ -86,7 +86,8 @@ async function readScheduleSelectionInTransaction({ firestore, transaction, rend
   const current = context.data();
   const release = pairCode ? { capability: await readNoBuildPageCapability({ firestore, transaction }),
     generation: pointer.activeGeneration, deploymentId: pointer.activeDeploymentId }
-    : await readServingPageRelease({ firestore, transaction, rendererSha, deployment });
+    : await readServingPageRelease({ firestore, transaction, rendererSha, deployment,
+      generation: reference.publication.generation });
   const capability = release?.capability;
   const publication = reference.publication;
   if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !release ||
@@ -125,6 +126,7 @@ function captureData(capture, target, rendererSha) {
   data.signal.throwIfAborted();
   return data;
 }
+const capturedCodeGeneration = capture => captures.get(capture)?.qualifiedCode.publication.generation;
 async function capturePageSchedule({ firestore, target, rendererSha, request, releaseSelector, now = Date.now, deadline = now() + 45_000 }) {
   target = pagePublicationTarget({ firestore, target });
   if (!Number.isFinite(deadline) || deadline <= now()) refuse("The Page schedule deadline expired.");
@@ -231,5 +233,5 @@ function pageScheduleCaptureIdentity({ firestore, target, rendererSha, capture }
   const data = captureData(capture, pagePublicationTarget({ firestore, target }), rendererSha);
   return digest({ reference: data.qualifiedCode.reference, authority: data.authority });
 }
-module.exports = { isPageScheduleAvailabilityError, assertPageScheduleCapture, PageScheduleCaptureRequired, createPageCurrentCodeContextReader, isPageScheduleExportPath, readPageScheduleAuthorityInTransaction,
+module.exports = { capturedCodeGeneration, isPageScheduleAvailabilityError, assertPageScheduleCapture, PageScheduleCaptureRequired, createPageCurrentCodeContextReader, isPageScheduleExportPath, readPageScheduleAuthorityInTransaction,
   capturePageSchedule, captureHistoricalPageSchedule, pageScheduleCaptureIdentity, readCapturedPageScheduleInTransaction, readPageScheduleInputsInTransaction, readNoBuildPageScheduleExport };
