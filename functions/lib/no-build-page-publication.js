@@ -91,7 +91,7 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
   if (collection !== "cmsPages" || typeof documentId !== "string" || !publicPageDefinition(documentId)) return null;
   if (publiclyVisible(nextDocument)) await require("./page-reader-compatibility").assertInstalledPageReaders({
     firestore, transaction, pageId: documentId, blocks: nextDocument.published?.blocks,
-    scheduleCopy: nextDocument.published?.metadata?.scheduleCopy });
+    scheduleCopy: nextDocument.published?.metadata?.scheduleCopy, publishing: !validationOnly });
   const authority = await readPagePublicationAuthority({ firestore, transaction, documentId, nextDocument,
     config: admissionOverride, target });
   if (!authority) return null;

@@ -133,7 +133,7 @@ async function markBuildEnqueuedInTransaction(
         item.snapshot.exists && isPendingPublishChange(item.snapshot.data(), item.change)) {
       await require("./page-reader-compatibility").assertInstalledPageReaders({ firestore, transaction,
         pageId: item.change.id, blocks: item.snapshot.data().published?.blocks,
-        scheduleCopy: item.snapshot.data().published?.metadata?.scheduleCopy });
+        scheduleCopy: item.snapshot.data().published?.metadata?.scheduleCopy, publishing: true });
     }
   }
   for (const item of current) {
