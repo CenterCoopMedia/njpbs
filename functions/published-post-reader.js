@@ -488,10 +488,10 @@ function createCmsGetPublishedPostHandler(deps = {}) {
   };
 }
 
-// Keep one warm instance for reads that cannot wait for a cold start.
-// Dev keeps no warm instance, as in lib/cms-edge.js.
+// No warm instance: signed published reads are rare and can wait for a cold
+// start.
 const cmsGetPublishedPost = onRequest({ invoker: "public", maxInstances: 10, cpu: 1, concurrency: 80,
-  minInstances: process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ? 0 : 1,
+  minInstances: 0,
   serviceAccount: productionServiceAccount("njpbs-published-post-reader"),
   secrets: [PUBLISHED_POST_READER_HMAC_KEY] },
   createCmsGetPublishedPostHandler());

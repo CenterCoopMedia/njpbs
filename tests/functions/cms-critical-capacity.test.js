@@ -21,10 +21,10 @@ const { cmsGetMediaReview, cmsListMediaComments } = mediaFeedbackPkg;
 const { cmsCreateSourceMediaRead, cmsListMediaSources, cmsListSourceMedia } = sourceMediaPkg;
 
 it("keeps the approved deployed Function capacity plan", () => {
-  for (const fn of [cmsSaveSettings, cmsListBylineAuthors]) {
+  for (const fn of [cmsSaveSettings, cmsListBylineAuthors, cmsGetPublishedPost]) {
     expect(fn.__endpoint.minInstances).toBe(0);
   }
-  for (const fn of [cmsListMedia, cmsListSourceMedia, cmsGetPublishedPost]) {
+  for (const fn of [cmsListMedia, cmsListSourceMedia]) {
     expect(fn.__endpoint.minInstances).toBe(1);
   }
   expect(cmsListBylineAuthors.__endpoint.cpu).toBe(1);
