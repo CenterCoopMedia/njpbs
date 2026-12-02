@@ -966,7 +966,9 @@ function createScheduledPublishRunner(deps = {}) {
         } catch (error) {
           // Deterministic blockers (schema rejection, media usage) leave the
           // active due query through the shared disposition. Unexpected
-          // infrastructure errors still abort the run.
+          // infrastructure errors still abort the run. A release in flight is
+          // neither: the candidate waits for the next run (njpbs #999).
+          if (error.scheduleDeferred === true) throw error;
           if (error.code === "serializer_publication_unavailable") {
             return disposition(error.message);
           }

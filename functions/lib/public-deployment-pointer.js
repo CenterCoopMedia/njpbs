@@ -226,12 +226,21 @@ function assertMediaLifecycleDeploymentFence(value) {
     pointer.newestEligibleGeneration === pointer.activeGeneration &&
     pointer.lastReservedGeneration === pointer.activeGeneration,
   );
-  if (!ready) throw new PublicDeploymentFenceError();
+  if (!ready) throw closedFenceError(pointer, pointer.state !== "idle");
   return Object.freeze({
     generation: pointer.activeGeneration,
     deploymentId: pointer.activeDeploymentId,
     commitSha: pointer.activeCommitSha,
   });
+}
+
+// A switch in progress or a reservation that has not ended closes the fence
+// only until that release settles. Callers wait for it, as they wait for the
+// pin, instead of failing the content (njpbs #999). A fence left closed by an
+// ended release, or by lifecycle not ready, has no such end and still fails.
+function closedFenceError(pointer, releaseInFlight) {
+  return Object.assign(new PublicDeploymentFenceError(),
+    releaseInFlight && pointer.mediaLifecycleReady === true && pointer.activeGeneration > 0 ? { scheduleDeferred: true } : {});
 }
 
 // A reservation above the active generation keeps uploaded media closed while it
@@ -242,14 +251,13 @@ async function assertMediaLifecycleFenceInTransaction({ firestore, transaction =
   let pointer;
   try { pointer = assertPublicDeploymentPointer(value); } catch { throw new PublicDeploymentFenceError(); }
   const reserved = pointer.lastReservedGeneration - pointer.activeGeneration;
-  if (reserved === 0 || pointer.newestEligibleGeneration !== pointer.activeGeneration) {
-    return assertMediaLifecycleDeploymentFence(pointer);
-  }
+  if (reserved === 0) return assertMediaLifecycleDeploymentFence(pointer);
   const query = firestore.collection("system/publicDeployment/buildBatches")
     .where("generation", ">", pointer.activeGeneration).orderBy("generation");
   const rows = (await (transaction ? transaction.get(query) : query.get())).docs;
-  if (rows.length !== reserved || rows.some(row => !ENDED_RESERVATION_STATUSES.has(row.get("status")))) {
-    throw new PublicDeploymentFenceError();
+  const inFlight = rows.some(row => !ENDED_RESERVATION_STATUSES.has(row.get("status")));
+  if (rows.length !== reserved || inFlight || pointer.newestEligibleGeneration !== pointer.activeGeneration) {
+    throw closedFenceError(pointer, inFlight || pointer.state !== "idle");
   }
   return assertMediaLifecycleDeploymentFence({ ...pointer, lastReservedGeneration: pointer.activeGeneration });
 }

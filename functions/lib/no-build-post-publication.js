@@ -102,7 +102,7 @@ async function supportsPostMediaInTransaction(transaction, firestore, document, 
     selectedAssets({ assetIds }, projections);
     return true;
   } catch (error) {
-    if (error.status) refuse("This Post media is not ready for instant publication.");
+    if (error.status) refuse("This Post media is not ready for instant publication.", error.scheduleDeferred === true);
     throw error;
   }
 }

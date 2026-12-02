@@ -32,20 +32,36 @@ it.each(["failed", "superseded", "cancelled", "retired"])("opens when every rese
   }
 });
 
+// A release in flight closes the fence until its switch or its end: callers wait (njpbs #999).
+const inFlight = { name: "PublicDeploymentFenceError", scheduleDeferred: true };
+
 it.each(["reserved", "ready", "deploying", "reconciling", "deployed"])("stays closed while a reservation is %s", async status => {
   await batch(8, "failed");
   await batch(9, status);
-  await expect(fence()).rejects.toBeInstanceOf(PublicDeploymentFenceError);
+  await expect(fence()).rejects.toMatchObject(inFlight);
 });
 
 it("stays closed for a missing reservation, a newer eligible release or lifecycle not ready", async () => {
+  // None of these ends by itself, so a scheduled item fails instead of waiting.
+  const closedForGood = async (pointer = POINTER) => {
+    const error = await fence(pointer).catch(value => value);
+    expect(error).toBeInstanceOf(PublicDeploymentFenceError);
+    expect(error.scheduleDeferred).toBeUndefined();
+  };
   await batch(9, "failed");
-  await expect(fence()).rejects.toBeInstanceOf(PublicDeploymentFenceError);
+  await closedForGood();
   await batch(8, "failed");
-  await expect(fence({ ...POINTER, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "cms-9" })).rejects.toBeInstanceOf(PublicDeploymentFenceError);
-  await expect(fence({ ...POINTER, mediaLifecycleReady: false })).rejects.toBeInstanceOf(PublicDeploymentFenceError);
+  // A failed switch leaves its generation eligible with every reservation ended.
+  await closedForGood({ ...POINTER, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "cms-9" });
+  await closedForGood({ ...POINTER, mediaLifecycleReady: false });
   await batch(10, "failed");
-  await expect(fence()).rejects.toBeInstanceOf(PublicDeploymentFenceError);
+  await closedForGood();
+});
+
+it("waits for a staged release that is eligible but not yet switched", async () => {
+  await batch(8, "failed");
+  await batch(9, "ready");
+  await expect(fence({ ...POINTER, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "cms-9" })).rejects.toMatchObject(inFlight);
 });
 
 it("lets the site-wide check before every publish pass after a release ended, not while one is in flight", async () => {
