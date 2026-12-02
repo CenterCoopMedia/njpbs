@@ -104,6 +104,18 @@ describe("polite announcer (#720)", () => {
     expect(spoken()).toBe("");
   });
 
+  it("announces a message with role status through the shared region instead of its own role (#853)", () => {
+    render(
+      <>
+        <InlineMessage tone="success" role="status">Template saved.</InlineMessage>
+        <InlineMessage tone="info" role="status">Updating the site.</InlineMessage>
+      </>,
+    );
+    expect(spoken()).toBe("Template saved. Updating the site.");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getByText("Updating the site.")).toBeVisible();
+  });
+
   it("withdraws a result when the same message stops being a success or warning", () => {
     const view = render(<InlineMessage tone="warning">Update failed. Retrying.</InlineMessage>);
     expect(spoken()).toBe("Update failed. Retrying.");

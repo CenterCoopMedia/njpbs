@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Screen readers read more save and status results",
+  "body": "Screen readers now reliably read results such as a saved Post template, a verification email result, an update notice and site update progress when they appear.",
+  "prs": []
+}

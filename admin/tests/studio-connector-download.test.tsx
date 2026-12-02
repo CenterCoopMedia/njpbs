@@ -6,6 +6,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { LiveProductionWorkspace } from "../src/routes/LiveProductionRoute";
 import { ExitGuardProvider } from "../src/routes/ExitGuard";
 import { fakeClient } from "./live-production-fixtures";
+import { spoken } from "./helpers/announcement";
 
 const sourceSha = "7786c6693887b2d9ecb14c57ce78042d34150a4e";
 const details = { available: true as const, sourceSha,
@@ -51,7 +52,7 @@ describe("Studio connector download", () => {
   });
   it("announces an unavailable release and keeps its download disabled", async () => {
     render(<StudioConnectorDownload send={async () => ({ available: false, sourceSha })} sourceSha={sourceSha} />);
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/not available yet/));
+    await waitFor(() => expect(spoken()).toMatch(/not available yet/));
     expect(screen.getByRole("button", { name: "Download for Windows" })).toBeDisabled();
   });
   it("does not download a changed checksum and permits explicit recovery", async () => {
