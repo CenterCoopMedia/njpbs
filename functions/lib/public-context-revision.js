@@ -1,7 +1,7 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
-const { FieldValue } = require("firebase-admin/firestore");
+const { FieldValue, Transaction } = require("firebase-admin/firestore");
 
 // One identity for every admitted public dependency, updated with its owning
 // transaction. Draft-only writes never advance it. Recovery reads one document.
@@ -29,14 +29,22 @@ function publicContextRevision(state) {
 // (public-revision-cache.js) key on it without another read. Every write to the document,
 // including each revision bump, gives it a new update time, and a recreated document never
 // repeats one.
+// Only a Firestore transaction records a version: a wrapper that observes every read, such as the
+// reader read-set recorder (cms-reader-source-readset.js), must see each document, so it reads
+// directly.
 const versionsRead = new WeakMap();
+function recordContextVersion(transaction, snapshot) {
+  if (transaction instanceof Transaction && snapshot.updateTime) {
+    versionsRead.set(transaction, `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}`);
+  }
+}
 function contextVersionReadInTransaction(transaction) {
   return versionsRead.get(transaction);
 }
 /** The revision in a context snapshot this transaction read; records the snapshot's version. */
 function publicContextRevisionRead(transaction, snapshot) {
   const revision = publicContextRevision(snapshot.data());
-  if (snapshot.updateTime) versionsRead.set(transaction, `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}`);
+  recordContextVersion(transaction, snapshot);
   return revision;
 }
 async function readPublicContextRevisionInTransaction(transaction, firestore) {
@@ -68,7 +76,7 @@ async function readPublicBackgroundContextInTransaction(transaction, firestore) 
   const state = snapshot.data();
   if (state?.schemaVersion !== 1 || !/^[a-f0-9]{40}$/.test(deployment.data()?.activeCommitSha ?? "")) throw new Error("Public context is unavailable");
   const digest = publicContextDigest(state.revision);
-  if (snapshot.updateTime) versionsRead.set(transaction, `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}`);
+  recordContextVersion(transaction, snapshot);
   return { digest, rendererSha: deployment.data().activeCommitSha,
     withdrawalRevision: state.withdrawalRevision ?? 0, homeRevision: state.homeRevision ?? 0,
     changedAt: state.changedAt?.toMillis() ?? null };
