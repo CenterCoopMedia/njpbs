@@ -52,13 +52,13 @@ async function assertUnconfirmedJoinedRecord({ firestore, transaction, row, rend
 /** Both acceptance and serving use the caller's authority transaction. This
  * helper never writes, chooses a provider, or returns a working field. */
 async function assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument,
-  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, releaseSelector, legacyStaffServing = false }) {
+  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, releaseSelector = undefined, legacyStaffServing = false, release = null }) {
   target = pagePublicationTarget({ firestore, target });
   noBuildPageOwnerPath(pageId);
   if (["schedule", "live"].includes(pageId) && !scheduleCapture) refuse("Schedule and Live require qualified sealed schedule authority.");
   if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "")) refuse("renderer identity is invalid");
   const [pointerSnapshot, contextSnapshot, documentSnapshot] = await Promise.all([
-    transaction.get(firestore.doc("system/publicDeployment")),
+    release?.deployment ?? transaction.get(firestore.doc("system/publicDeployment")),
     transaction.get(firestore.doc(PUBLIC_CONTEXT_PATH)),
     nextDocument === undefined || nextDocument === null ? transaction.get(firestore.doc(`cmsPages/${pageId}`)) : null,
   ]);
@@ -69,7 +69,7 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
     ? require("./public-release-media-fence").parseStoredSelector(pointerSnapshot.data())
     : assertPublicDeploymentPointer(pointerSnapshot.data());
   if (releaseSelector !== undefined && pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector)) !== pair.publicReleaseDigest(pointer)) refuse("selected pair changed");
-  if (pointer?.activeCommitSha !== rendererSha || pointer.state !== "idle") refuse("code release is in progress");
+  if (!release && (pointer?.activeCommitSha !== rendererSha || pointer.state !== "idle")) refuse("code release is in progress");
   const contextDigest = publicContextDigest(contextRevision);
   const changedAt = ["home", "data-hub"].includes(pageId) ? contextState.changedAt?.toMillis?.() ?? null : null;
   const document = nextDocument ?? documentSnapshot.data();
@@ -90,7 +90,7 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
     ...dependencies,
     sourceSeal: { rendererSha, contextRevision, contextDigest,
       ...(dependencies.schedule ? { codeGeneration: pointer.schemaVersion === 2
-        ? dependencies.schedule.receipt.code.generation : pointer.activeGeneration } : {}),
+        ? dependencies.schedule.receipt.code.generation : release?.generation ?? pointer.activeGeneration } : {}),
       ...(Number.isFinite(changedAt) && changedAt > 0 ? { cutoffAt: new Date(changedAt).toISOString() } : {}) } };
   if (!require("./content-link").contentLinkReadFits(context, 8 * 1024 * 1024)) refuse("input is too large");
   return context;
@@ -99,13 +99,13 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
 /** Shared shell, profiles and card dependencies also belong to committed frames.
  * A frame has no editorial snapshot or editorial source version. */
 async function readPageRenderDependenciesInTransaction({ firestore, transaction, pageId, recordIds = [],
-  page = null, pointer, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, legacyStaffServing = false }) {
+  page = null, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, legacyStaffServing = false }) {
   const rows = recordIds.length ? await transaction.getAll(...recordIds.map(id => firestore.doc(`cmsPosts/${id}`))) : [];
   const libraryIds = rows.filter(row => row.exists && ["sponsor", "newsletter"].includes(row.data()?.type)).map(row => row.id);
   const history = await readLibraryHistory(firestore, transaction, libraryIds);
   for (const row of rows) {
     if (row.data()?.publicSourceVersion === null && shapeJoinedRecord(row.id, row.data())?.published) {
-      await assertUnconfirmedJoinedRecord({ firestore, transaction, row, rendererSha: pointer.activeCommitSha });
+      await assertUnconfirmedJoinedRecord({ firestore, transaction, row, rendererSha });
     }
   }
   const joinedRecords = rows.flatMap(row => {
@@ -152,7 +152,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
     // Legacy background authors promote independently of this live roster.
     if (legacyStaffServing && !strictPublicReleaseInputs && authors.length) {
       const serving = await require("./staff-author-serving").readServingStaffAuthorPaths({
-        firestore, transaction, rendererSha: pointer.activeCommitSha, now, path: `/authors/${authors[0].slug}/` });
+        firestore, transaction, rendererSha, now, path: `/authors/${authors[0].slug}/` });
       if (serving) for (const author of authors) author.profilePageReady = serving.has(`/authors/${author.slug}/`);
     }
   }
@@ -207,7 +207,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
   const dataHubSources = pageId === "data-hub" ? await require("./data-hub-reporting-context").readReportingContext({firestore,transaction,now,page,readProviderInput,strictPublicReleaseInputs}) : undefined;
   const schedule = ["schedule", "live"].includes(pageId)
     ? await require("./no-build-page-schedule-reader").readPageScheduleInputsInTransaction({
-      firestore, transaction, rendererSha: pointer.activeCommitSha, target, scheduleCapture }) : undefined;
+      firestore, transaction, rendererSha, target, scheduleCapture }) : undefined;
   return { assets: ids.map(id => ({ id, ...safeAssets[id] })), joinedRecords, settings, ...(chrome.contentLinks ? { contentLinks: chrome.contentLinks } : {}), ...(chrome.coverageLabels ? { coverageLabels: chrome.coverageLabels } : {}), navigationPages, posts, authors,
     ...(homeHeroPages.length ? { homeHeroPages } : {}),
     ...(dataHubSources ? {dataHubSources} : {}),

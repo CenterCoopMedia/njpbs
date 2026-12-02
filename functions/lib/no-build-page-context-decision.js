@@ -12,7 +12,7 @@ const { assertNoBuildPageContextInTransaction, readPageRenderDependenciesInTrans
 
 /** Called only after the exclusive Page owner decision. Never turns a claim,
  * alias, owned withdrawal, or unreadable snapshot into an ASSETS fallback. */
-async function readNoBuildPageContextDecision({ firestore, transaction, path, unownedPath = undefined, rendererSha, now = new Date(), target, scheduleCapture, requestScheduleCapture = false, readProviderInput = undefined, strictPublicReleaseInputs = false, legacyStaffServing = false, pageStatus = false }) {
+async function readNoBuildPageContextDecision({ firestore, transaction, path, unownedPath = undefined, rendererSha, now = new Date(), target, scheduleCapture, requestScheduleCapture = false, readProviderInput = undefined, strictPublicReleaseInputs = false, legacyStaffServing = false, pageStatus = false, release = null }) {
   target = pagePublicationTarget({ firestore, target });
   if (typeof path !== "string" || !(path === "/" || /^\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(path))) return { kind: "pass", path };
   // A caller may have already checked this exact path in this transaction.
@@ -39,7 +39,7 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   if (!definition) refuse("The published Page identity is invalid.");
   const [owner, capability] = await Promise.all([
     readNoBuildPageOwner({ firestore, transaction, pageId }),
-    readNoBuildPageCapability({ firestore, transaction }),
+    release ? release.capability : readNoBuildPageCapability({ firestore, transaction }),
   ]);
   if (owner.state) {
     refuse("An exclusive Page owner must decide this logical Page and its aliases.");
@@ -51,15 +51,16 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
     refuse("Schedule and Live require qualified sealed schedule authority.");
   }
   const [pointerSnapshot, contextSnapshot, documentSnapshot] = await Promise.all([
-    transaction.get(firestore.doc("system/publicDeployment")),
+    release?.deployment ?? transaction.get(firestore.doc("system/publicDeployment")),
     transaction.get(firestore.doc(PUBLIC_CONTEXT_PATH)),
     transaction.get(firestore.doc(`cmsPages/${pageId}`)),
   ]);
   const contextState = contextSnapshot.data();
   const contextRevision = publicContextRevision(contextState);
   const pointer = readPublicDeploymentPointer(pointerSnapshot.data());
-  if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || pointer?.activeCommitSha !== rendererSha || pointer.state !== "idle" ||
-      !Number.isSafeInteger(pointer.activeGeneration) || pointer.activeGeneration < 1) refuse("The Page context code release is unavailable.");
+  const activeGeneration = release ? release.generation : pointer.activeGeneration;
+  if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !release && (pointer.activeCommitSha !== rendererSha || pointer.state !== "idle") ||
+      !Number.isSafeInteger(activeGeneration) || activeGeneration < 1) refuse("The Page context code release is unavailable.");
   const changedAt = ["home", "data-hub"].includes(pageId) ? contextState.changedAt?.toMillis?.() ?? null : null;
   const document = documentSnapshot.data();
   if (document?.published?.metadata?.dataHubCompositionVersion === 1 && capability?.dataHubCompositionVersion !== 1) {
@@ -68,7 +69,7 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, document, now });
   const siteFrame = result.state !== "live" && !pageId.startsWith("page-") && Boolean(builtIn);
   const receipt = { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision),
-    codeGeneration: pointer.activeGeneration, path, source: siteFrame ? "site" : "cms",
+    codeGeneration: activeGeneration, path, source: siteFrame ? "site" : "cms",
     ...(siteFrame ? {} : { sourceVersion: document?.published?.sourceVersion }),
     ...(pageStatus ? { contentKey: createHash("sha256").update(`cmsPages/${pageId}`).digest("hex") } : {}) };
   // An unowned built-in withdrawal/scheduled snapshot keeps its committed
@@ -83,9 +84,9 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   }
   const staffServing = legacyStaffServing && !strictPublicReleaseInputs && pointerSnapshot.data()?.schemaVersion !== 2;
   const context = result.state === "live"
-    ? await assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument: document, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing })
+    ? await assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument: document, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing, release })
     : { page: null, ...await readPageRenderDependenciesInTransaction({ firestore, transaction, pageId, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing }) };
-  const codeGeneration = await pageContextCodeGeneration({ firestore, transaction, pointer: pointerSnapshot.data(), context });
+  const codeGeneration = release ? release.generation : await pageContextCodeGeneration({ firestore, transaction, pointer: pointerSnapshot.data(), context });
   const decision = { kind: "context-page", path, receipt: { ...receipt, codeGeneration }, renderContext: { ...context, kind: "published-page-context", pageId, path,
     sourceSeal: { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision),
       codeGeneration,

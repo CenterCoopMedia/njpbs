@@ -21,6 +21,19 @@ it("reads actual current CODE bytes through fixed read-only provider routes with
   expect(Buffer.from(result.bytes).toString("utf8")).toBe(JSON.stringify(fixture.code.input));
   expect(fixture.request.mock.calls.some(([url]) => /noBuildRecords|queue|health|container/.test(String(url)))).toBe(false);
 });
+it("qualifies the active release and the leased candidate, and refuses a candidate whose lease ended", async () => {
+  const lease = { state: "deploying", candidateCommitSha: "c".repeat(40), candidateGeneration: 4 };
+  const candidate = { activeCommitSha: "b".repeat(40), activeGeneration: 2, candidateCommitSha: "a".repeat(40), candidateGeneration: 3 };
+  // Two releases can share a commit; the publication receipt names the one that answers.
+  for (const pointer of [lease, { ...candidate, activeCommitSha: "a".repeat(40), state: "deploying" }, { ...candidate, state: "deploying" }, { ...candidate, state: "reconciling" }]) {
+    const fixture = await currentCodeFixture({ pointer });
+    expect(await readPrivateCurrentCodeReference(env, fixture.rendererSha, fixture.request)).toEqual(fixture.code.reference);
+  }
+  for (const pointer of [{ ...candidate, state: "idle" }, { ...candidate, state: "deploying", candidateGeneration: 4 }]) {
+    const fixture = await currentCodeFixture({ pointer });
+    await expect(readPrivateCurrentCodeReference(env, fixture.rendererSha, fixture.request)).rejects.toThrow();
+  }
+});
 it.each([undefined, "", "invalid/account"])("refuses missing or invalid storage account configuration %s", async accountId => {
   const fixture = await currentCodeFixture();
   await expect(readPrivateCurrentCode({ ...env, CLOUDFLARE_ACCOUNT_ID: accountId }, fixture.rendererSha, fixture.request)).rejects.toThrow();

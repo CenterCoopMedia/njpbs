@@ -213,7 +213,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
         if (scheduleExport || ["/schedule/", "/live/"].includes(path)) return reply(req, res, await read());
         return await cachedDecision(req, res, JSON.stringify([pageStatus ? "page-status" : "page", path, rendererSha, method]), read,
           result => !["schedule-export", "schedule-unavailable"].includes(result.kind) &&
-            !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId));
+            !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId), true);
       }
       if (req.body?.mode === "no-build-post-v1") {
         const { path, rendererSha, method = "GET", probe } = req.body;

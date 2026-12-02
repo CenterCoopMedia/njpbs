@@ -1,6 +1,6 @@
 "use strict";
 
-const { PAGE_CAPABILITY_PATH, candidateNoBuildPageContract, listNoBuildPageOwners,
+const { PAGE_CAPABILITY_PATH, candidateNoBuildPageContract, candidatePageCapability, listNoBuildPageOwners,
   assertPageOwnerSnapshot, pageRouteRef, refuse } = require("./no-build-page-ownership");
 
 function pageTerminalOwnerSeal(rendererSha) {
@@ -48,12 +48,7 @@ function writeNoBuildPageCandidateActivation(transaction, firestore, { contract,
   require("./no-build-record-capability").writeRecordCandidateActivation(transaction, firestore, recordContract, candidate);
   if (!contract) return;
   const terminalOwner = pageTerminalOwnerSeal(candidate.commitSha);
-  transaction.set(firestore.doc(PAGE_CAPABILITY_PATH), { schemaVersion: 1,
-    rendererSha: candidate.commitSha, servingEnabled: contract.enabled, generation: candidate.generation,
-    ...(contract.dataHubReportingVersion === 1 ? { dataHubReportingVersion: 1 } : {}),
-    ...(contract.dataHubCompositionVersion === 1 ? { dataHubCompositionVersion: 1 } : {}),
-    ...(contract.dataFigureVersion === 1 ? { dataFigureVersion: 1 } : {}),
-    ...([1, 2].includes(contract.electionResultsVersion) ? { electionResultsVersion: contract.electionResultsVersion } : {}),
+  transaction.set(firestore.doc(PAGE_CAPABILITY_PATH), { ...candidatePageCapability(contract, candidate.generation),
     ...(terminalOwner ? { terminalOwner } : {}) });
 }
 module.exports = { assertNoBuildPageCandidateInTransaction, writeNoBuildPageCandidateActivation };

@@ -27,9 +27,9 @@ function documentVersion(snapshot) {
 }
 
 /** One small batch read per request. A version switch is not cacheable, except
- * for a Post decision: it depends on these documents and the candidate record,
- * so switchKey names both. Without it every catalog read in a switch reads each
- * Post owner again, and the Worker's 3 s limit ends that read. */
+ * for a Post or Page decision: it depends on these documents and the candidate
+ * record, so switchKey names both. Without it every catalog read in a switch
+ * reads each Post owner again, and the Worker's 3 s limit ends that read. */
 async function readPublicDecisionValidator(firestore) {
   const snapshots = await firestore.getAll(...VALIDATOR_PATHS.map(path => firestore.doc(path)));
   const pointer = snapshots[1]?.data();

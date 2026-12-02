@@ -11,7 +11,7 @@ const field = (v: any): any => v === null ? { nullValue: null } : typeof v === "
   Array.isArray(v) ? { arrayValue: { values: v.map(field) } } : { mapValue: { fields: encode(v) } };
 const encode = (v: any) => Object.fromEntries(Object.entries(v).map(([k, v]) => [k, field(v)]));
 
-export async function currentCodeFixture(options: { race?: string; badBytes?: boolean; large?: boolean } = {}) {
+export async function currentCodeFixture(options: { race?: string; badBytes?: boolean; large?: boolean; pointer?: Record<string, unknown> } = {}) {
   const hash = (value: Buffer | string) => createHash("sha256").update(value).digest("hex");
   const time = { seconds: 1_780_000_000, nanoseconds: 0, toMillis: () => 1_780_000_000_000 };
   const reservation = { schemaVersion: 1 as const, buildBatchId: "cms-" + "C".repeat(20), generation: 3,
@@ -27,7 +27,7 @@ export async function currentCodeFixture(options: { race?: string; badBytes?: bo
     byteLength: bytes.length, sha256: hash(bytes), key: `public-context/${publication.buildBatchId}/${hash(bytes)}.json` };
   const code = { input, reference: { publication, manifest } };
   const pointer: any = { schemaVersion: 1, state: "idle", activeCommitSha: publication.commitSha,
-    activeGeneration: publication.generation };
+    activeGeneration: publication.generation, ...options.pointer };
   if (options.large) manifest.byteLength = RECORD_CODE_WORKER_BYTES + 1;
   const seen = new Map<string, number>();
   const request = vi.fn<typeof fetch>(async (input, init) => {
