@@ -41,7 +41,8 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   const text = await textOf(bytes);
   const format = formatFor(path);
   const named = [...new Set(namedSlugs(text, format))].filter(slug => catalog.has(slug));
-  const absent = await Promise.all(named.map(slug => readAbsence ? readAbsence(postPublicPath(slug)).catch(() => true) : true));
+  const absent = await Promise.all(named.map(slug => readAbsence
+    ? Promise.resolve().then(() => readAbsence(postPublicPath(slug))).catch(() => true) : true));
   const withdrawn = new Set(named.filter((_, index) => absent[index]));
   if (!withdrawn.size) return new Response(bytes, response);
   const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug));
