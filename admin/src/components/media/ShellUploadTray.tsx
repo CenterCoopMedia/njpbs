@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useMemo, useSyncExternalStore } from "react";
 import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
+import { Button, InlineMessage } from "../ui/Primitives";
 import { useBeforeUnload, useNavigate } from "react-router";
 import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
@@ -15,9 +16,8 @@ import type { UploadTrayRow } from "./UploadTray";
 
 // The tray shares a chunk with editor code, so the shell loads it only when a row needs it. If
 // that chunk cannot load, a notice replaces the tray: the shell, its editor and the uploads stay,
-// and staff can still see the progress and stop a running upload without a reload. The notice
-// uses plain markup with the shared classes, and the tray builds asset links itself: the UI
-// primitives and the media link helpers share the editor's chunk.
+// and staff can still see the progress and stop a running upload without a reload. The tray builds
+// asset links itself, because the media link helper shares the editor's chunk.
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
 
@@ -62,9 +62,8 @@ export function ShellUploadTray() {
 
   return (
     <PageFileBoundary automaticReload={false} fallback={() => (
-      <div className="inline-message inline-message-warning" role="status">
-        <strong className="inline-message-title">Upload list unavailable</strong>
-        <div className="inline-message-copy">
+      <InlineMessage tone="warning" title="Upload list unavailable">
+        <div>
           <p>{summary}. Uploads continue in the background. Do not reload the page: a reload discards them.</p>
           {failedRows.length > 0 ? (
             <ul>
@@ -72,10 +71,10 @@ export function ShellUploadTray() {
             </ul>
           ) : null}
           {activeIndex >= 0 ? (
-            <button type="button" className="button button-secondary" onClick={() => stopUploadOwner(closed[activeIndex].owner)}>Stop upload</button>
+            <Button onClick={() => stopUploadOwner(closed[activeIndex].owner)}>Stop upload</Button>
           ) : null}
         </div>
-      </div>
+      </InlineMessage>
     )}>
       <Suspense fallback={null}>
         <ShellUploadTrayView rows={trayRows} summary={summary} />
