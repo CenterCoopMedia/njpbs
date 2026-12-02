@@ -494,6 +494,7 @@
         "scripts/cms-diagnostics.mjs",
         "scripts/deploy-admin.sh",
         "scripts/fixtures/dev-targets.json",
+        "scripts/lib/admin-e2e-guard.mjs",
         "scripts/lib/cms-network-capture.cjs",
         "scripts/lib/cms-reader-bridge-install.mjs",
         "scripts/lib/cms-reader-first-install-adapter.mjs",

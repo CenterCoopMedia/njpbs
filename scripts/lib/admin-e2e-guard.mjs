@@ -62,9 +62,13 @@ const SAFE_PASSTHROUGH_ENV_KEYS = Object.freeze([
   "TEMP",
 ]);
 
+// Configuration rendering replaces this origin. The unrendered placeholder is a reserved name, not production.
+const CONFIGURED_API_HOST = new URL("https://api.example.org").hostname;
+
 export const PRODUCTION_BUILD_MARKERS = Object.freeze([
   "admin.njpbs.org",
   "cms-api.njpbs.org",
+  ...(CONFIGURED_API_HOST.endsWith(".example.org") ? [] : [CONFIGURED_API_HOST]),
   "njpbs-site.firebaseapp.com",
   "njpbs-site.web.app",
   "us-central1-njpbs-site.cloudfunctions.net",
