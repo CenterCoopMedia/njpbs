@@ -281,6 +281,15 @@ it("bounds failed attempts, and an authorized retry resumes only the exact origi
   expect((await queueRef().get()).data().status).toBe("success");
   expect((await firestore.collection("cmsPublishQueue").get()).size).toBe(1);
 });
+it("keeps an expired final claim pending while a release holds its lease", async () => {
+  await queueRef().update({ attempts: 4, claim: "expired-claim", nextAttemptAt: 0 });
+  await firestore.doc("system/publicDeployment").update({ state: "deploying" });
+  await recover();
+  expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 3, claim: null });
+  await firestore.doc("system/publicDeployment").update({ state: "idle" });
+  await recover({ now: () => Date.now() + 120_000 });
+  expect((await queueRef().get()).data().status).toBe("success");
+});
 it("routes accepted Page events through the existing independent confirmation trigger", async () => {
   const handler = confirmation.createNoBuildPostConfirmationHandler({ firestore, readback: () => ({ target, headers }), fetchPublic: fetchPublic(worker()) });
   await handler({ params: { queueId: operationId }, data: { after: { data: () => ({ transport: "page-no-build-v1", status: "pending", nextAttemptAt: 0 }) } } });

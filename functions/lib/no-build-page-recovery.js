@@ -325,7 +325,7 @@ async function recoverNoBuildPageDetail({ firestore, operationId, fetchPublic = 
     if (!owner.state || owner.state.operationId !== operationId || !attempt) return null;
     assertPageQueue(queue, owner.state);
     if (attempt === "exhaust") {
-      transaction.update(queueRef, publicationFailure(queue, "page", now()));
+      transaction.update(queueRef, publicationFailure(queue, "page", now(), await readReleaseLeased(firestore, transaction)));
       return null;
     }
     transaction.update(queueRef, publicationClaim(queue, claim, now()));
@@ -380,7 +380,7 @@ async function recoverNoBuildHomeRefresh({ firestore, fetchPublic = fetch, now =
     if (attempt === "exhaust") {
       if (task.runtime?.owner !== state.runtime.owner || task.runtime?.release !== state.runtime.release) refuse();
       await require("./no-build-home-confirmation").assertHomeRefreshSourceInTransaction({ firestore, transaction, input: task.input });
-      transaction.update(taskRef, publicationFailure(task, "home", now()));
+      transaction.update(taskRef, publicationFailure(task, "home", now(), await readReleaseLeased(firestore, transaction)));
       return null;
     }
     transaction.update(taskRef, publicationClaim(task, claim, now()));

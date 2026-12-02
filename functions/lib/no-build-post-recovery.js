@@ -375,7 +375,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
       if (operation?.schemaVersion !== 1 || ["postId", "operationId", "sourceVersion", "visible", "rendererSha", "generation",
         "slug", "ownedSlugs", "snapshotDigest", "datasetFiguresDigest", "contentRedirectUrl"].some(key => !same(operation[key], current[key])) ||
           !same(current.runtime, queue.backgroundRuntime)) return false;
-      transaction.update(queueRef, publicationFailure(queue, "post", now()));
+      transaction.update(queueRef, publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)));
       return "exhausted";
     }
     transaction.update(queueRef, publicationClaim(queue, claim, now()));
