@@ -56,7 +56,9 @@ export function InlineDataFigure({ block, onChange, readOnly = false, generatedH
   const libraryTrigger = useRef<HTMLButtonElement>(null);
   const pinnedVersion = useRef<HTMLInputElement>(null);
   const latestVersion = useRef<HTMLInputElement>(null);
-  const focusAfterLoad = useRef<"library" | "pinned" | "latest" | null>(null);
+  const focusAfterLoad = useRef<"library" | "pinned" | "latest" | "retry" | null>(null);
+  const surface = useRef<HTMLElement>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setError("");
@@ -91,8 +93,11 @@ export function InlineDataFigure({ block, onChange, readOnly = false, generatedH
     const destination = focusAfterLoad.current;
     if (loading || !destination) return;
     focusAfterLoad.current = null;
+    // A retry unmounts its button while loading: return to it if the load failed again,
+    // otherwise to the figure.
     const target = destination === "library" ? libraryTrigger.current
-      : destination === "pinned" ? pinnedVersion.current : latestVersion.current;
+      : destination === "pinned" ? pinnedVersion.current
+      : destination === "retry" ? retryButton.current ?? surface.current : latestVersion.current;
     if (target?.isConnected && document.activeElement === document.body) target.focus();
   }, [loading]);
 
@@ -142,7 +147,7 @@ export function InlineDataFigure({ block, onChange, readOnly = false, generatedH
     ? renderDataFigure(block.id, data, matchingProjection, generatedHeadingLevel)
     : "";
   const ready = projection && matchingProjection && !loading && !error;
-  return <section className="inline-block-surface inline-data-figure" aria-label="Data figure">
+  return <section ref={surface} tabIndex={-1} className="inline-block-surface inline-data-figure" aria-label="Data figure">
     {!datasetId ? <div className="dataset-figure-empty">
       <p><strong>Choose an approved dataset</strong></p>
       <p>The dataset owns the value, chart text, source values and method.</p>
@@ -150,7 +155,7 @@ export function InlineDataFigure({ block, onChange, readOnly = false, generatedH
     {loading ? <p role="status">Loading approved dataset values…</p> : null}
     {error ? <div className="dataset-figure-message dataset-figure-message--error" role="alert">
       <p>{error}</p><div className="button-row">
-        <Button data-readonly-allowed disabled={loading} onClick={() => setRetry(value => value + 1)}>Try again</Button>
+        <Button ref={retryButton} data-readonly-allowed disabled={loading} onClick={() => { focusAfterLoad.current = "retry"; setRetry(value => value + 1); }}>Try again</Button>
         {!readOnly && supportsFigure(connectedApi) ? <Button onClick={() => setPickerOpen(true)}>Choose another dataset</Button> : null}
       </div></div> : null}
     {ready ? <div className="dataset-figure-summary">
