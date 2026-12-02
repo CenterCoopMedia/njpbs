@@ -11,6 +11,7 @@ import adminPkg from "../helpers/firebase-admin.js";
 import { electionBlock, electionRace } from "../fixtures/election-results.ts";
 import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import outcomeStore from "../../functions/lib/public-deployment-outcome-store.js";
+import coordinator from "../../functions/lib/public-deployment-coordinator.js";
 import { reconcilePublicWorkerDeployment } from "../../site/scripts/reconcile-public-worker-deployment.ts";
 import { runPublicWorkerActivationOperator, runRunnerActivation } from "../../site/scripts/activate-public-worker-candidate.ts";
 
@@ -284,8 +285,8 @@ async function activationOperatorInput() {
   const body = JSON.stringify(publication);
   const publicationReceiptDigest = createHash("sha256").update(body).digest("hex");
   await seed({ candidate: candidate({ publicationReceiptDigest }) });
-  // The held lease's one deployment write was recorded: a retry only reads.
-  await db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`).set({ schemaVersion: 1, leaseToken: LEASE_TOKEN });
+  // The held lease's one deployment write was sent: a retry only reads.
+  await db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`).set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: true });
   const tag = "d".repeat(32);
   const input = {
     firestore: db, cloudflareApiToken: "t".repeat(40),
@@ -1024,26 +1025,46 @@ describe("a lease's deployment write is recorded before it is sent (#1020)", () 
     return { writes, state };
   }
 
-  it("lets the same command send the write an attempt never recorded, once across concurrent runs", async () => {
+  it("sends an unsent write of a held lease once across concurrent retries", async () => {
     const { input } = await activationOperatorInput();
-    await marker().delete();
+    await marker().set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
     const { writes } = await cloudflare(input);
     const results = await Promise.all([runPublicWorkerActivationOperator(input), runPublicWorkerActivationOperator(input)]);
     expect(writes).toEqual([{ strategy: "percentage", versions: [{ version_id: VERSION_ID, percentage: 100 }] }]);
     expect(results.map(result => result.outcome)).toContain("deployed");
     expect((await stored()).pointer).toMatchObject({ state: "idle", activeCommitSha: COMMIT_SHA });
-    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN });
+    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: true });
   });
 
-  it("never sends a recorded write again: it stays reconciling while the predecessor is active", async () => {
+  it.each([
+    ["a sent write", { schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: true }],
+    // A crash between the lease and its first record, an older operator, or the
+    // development publication path, which sends without a record.
+    ["a lease with no record", null],
+    ["a record of another lease", { schemaVersion: 1, leaseToken: LATER_LEASE_TOKEN, sent: false }],
+  ])("never sends %s again: it stays reconciling while the predecessor is active", async (_name, record) => {
     const { input } = await activationOperatorInput();
+    if (record) await marker().set(record);
+    else await marker().delete();
     const { writes } = await cloudflare(input);
     expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "reconciling" });
     expect(writes).toEqual([]);
     expect((await stored()).pointer.state).toBe("reconciling");
   });
 
-  it("only reads a recorded write that landed", async () => {
+  it("records a fresh lease unsent and confirms sent before the write", async () => {
+    await activationOperatorInput();
+    await marker().delete();
+    const lease = { buildBatchId: BUILD_BATCH_ID, leaseToken: LEASE_TOKEN };
+    expect(await coordinator.recordPublicDeploymentLease({ firestore: db, lease })).toBe("recorded");
+    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
+    expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease })).toBe("claimed");
+    expect((await marker().get()).data()).toMatchObject({ sent: true });
+    expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease })).toBe("sent");
+    expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease: { ...lease, leaseToken: LATER_LEASE_TOKEN } })).toBe("not-held");
+  });
+
+  it("only reads a sent write that landed", async () => {
     const { input } = await activationOperatorInput();
     const { writes } = await cloudflare(input, { active: { id: LATER_DEPLOYMENT_ID, version: VERSION_ID } });
     expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "deployed" });

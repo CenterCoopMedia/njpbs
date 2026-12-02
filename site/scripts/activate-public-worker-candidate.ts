@@ -45,8 +45,9 @@ const coordinatorModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<LeaseAcquisition>;
-  claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"claimed" | "recorded" | "not-held">;
-  readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<boolean>;
+  recordPublicDeploymentLease(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"recorded" | "not-held">;
+  claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"claimed" | "sent" | "unrecorded" | "not-held">;
+  readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"unsent" | "sent" | "absent">;
 };
 const activationEvidenceModule = requireModule(
   "../../functions/lib/public-worker-activation.js",
@@ -79,7 +80,7 @@ const outcomeStoreModule = requireModule(
 };
 
 const { parseCloudflareToken } = bootstrapOperatorModule;
-const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite } = coordinatorModule;
+const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite, recordPublicDeploymentLease } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
 
@@ -514,6 +515,7 @@ export async function runPublicWorkerActivationOperator({
   requestPublication = requestPublicPublicationReceipt,
   acquireLeaseFn = acquirePublicDeploymentLease,
   settleOutcomeFn = settlePublicDeploymentOutcome,
+  recordLeaseFn = recordPublicDeploymentLease,
   claimWriteFn = claimPublicDeploymentWrite,
   writeRecordedFn = readPublicDeploymentWrite,
   target,
@@ -532,6 +534,7 @@ export async function runPublicWorkerActivationOperator({
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
   settleOutcomeFn?: SettleOutcome;
+  recordLeaseFn?: typeof recordPublicDeploymentLease;
   claimWriteFn?: typeof claimPublicDeploymentWrite;
   writeRecordedFn?: typeof readPublicDeploymentWrite;
 }): Promise<ActivationResult> {
@@ -610,10 +613,19 @@ export async function runPublicWorkerActivationOperator({
   };
 
   // Cloudflare takes no expected version with a deployment, so a lease sends
-  // one write, recorded before it is sent. A held lease with no record was
-  // never written: this attempt sends it. A recorded write is only read: it
+  // one write, recorded {sent: false} when the lease is taken and {sent: true}
+  // before the write is sent. A held lease still unsent was never written:
+  // this attempt sends it. A sent one, one with no record (older code or the
+  // development publication path) or another lease's is only read: its write
   // can still land, also after a later release (#1020).
-  const recorded = acquisition.idempotent && await writeRecordedFn({ firestore, lease });
+  if (!acquisition.idempotent) {
+    try {
+      await recordLeaseFn({ firestore, lease });
+    } catch (error) {
+      reportActivationFault("deployment write record", error);
+    }
+  }
+  const recorded = acquisition.idempotent ? await writeRecordedFn({ firestore, lease }) : "unsent";
   let claimed = false;
   const claimWrite = async (): Promise<boolean> => {
     if (!await leaseStillHeld()) return false;
@@ -626,7 +638,7 @@ export async function runPublicWorkerActivationOperator({
     return claimed;
   };
   let deploymentResponse: unknown;
-  if (recorded) deploymentResponse = await readDeployments();
+  if (recorded !== "unsent") deploymentResponse = await readDeployments();
   else {
     try {
       const preDeployTriggerResponse = await requestJson({

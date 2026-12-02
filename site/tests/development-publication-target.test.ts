@@ -149,7 +149,8 @@ describe("development activation and reconciliation", () => {
     return { acquireLeaseFn, settleOutcomeFn, requestPublication, input: { firestore: firestore as never, cloudflareApiToken: TOKEN,
       preparedArtifact: prepared, target: development, publicationAccess: access, requestJson, requestPublication,
       acquireLeaseFn: acquireLeaseFn as never, settleOutcomeFn: settleOutcomeFn as never,
-      claimWriteFn: vi.fn(async () => "claimed" as const), writeRecordedFn: vi.fn(async () => false), ...overrides } };
+      recordLeaseFn: vi.fn(async () => "recorded" as const), claimWriteFn: vi.fn(async () => "claimed" as const),
+      writeRecordedFn: vi.fn(async () => "absent" as const), ...overrides } };
   };
   afterEach(() => { log.length = 0; });
 

@@ -307,37 +307,57 @@ function publicDeploymentWriteRef(firestore, buildBatchId) {
 }
 
 // The provider takes no expected version, so a lease sends one deployment
-// write, recorded before it is sent. No record on a held lease proves no
-// write was sent, so the next attempt for that lease may send it. A record
-// is never sent again: a lost write can still land, also after a later
-// release, so its lease stays held until reconciliation reads the outcome.
-async function claimPublicDeploymentWrite({ firestore, lease }) {
+// write, recorded in two steps: {sent: false} right after the lease is
+// taken, {sent: true} committed before the write is sent. Only a held lease
+// whose record says sent: false is proven unwritten, so its next attempt may
+// send it. No record (a lease of older code or of another writer) or a record
+// of another lease proves nothing and is only read: a lost write can still
+// land, also after a later release.
+async function heldDeploymentWrite(firestore, lease, transaction) {
   if (!firestore || typeof firestore.runTransaction !== "function" || !isPublicDeploymentIdentifier(lease?.buildBatchId) ||
       typeof lease.leaseToken !== "string" || !lease.leaseToken) {
-    throw operatorRefusal(new PublicDeploymentStateError("The deployment write claim is invalid"));
+    throw operatorRefusal(new PublicDeploymentStateError("The deployment write record is invalid"));
   }
-  const pointerRef = publicDeploymentRef(firestore);
   const markerRef = publicDeploymentWriteRef(firestore, lease.buildBatchId);
+  const [pointerSnapshot, markerSnapshot] = await transaction.getAll(publicDeploymentRef(firestore), markerRef);
+  const pointer = pointerSnapshot.data();
+  const held = ["deploying", "reconciling"].includes(pointer?.state) && pointer.candidateBuildBatchId === lease.buildBatchId &&
+    pointer.leaseToken === lease.leaseToken;
+  const marker = markerSnapshot.data();
+  return { held, markerRef, marker: marker?.leaseToken === lease.leaseToken ? marker : undefined };
+}
+
+async function recordPublicDeploymentLease({ firestore, lease }) {
   return firestore.runTransaction(async (transaction) => {
-    const [pointerSnapshot, markerSnapshot] = await transaction.getAll(pointerRef, markerRef);
-    const pointer = pointerSnapshot.data();
-    if (!["deploying", "reconciling"].includes(pointer?.state) || pointer.candidateBuildBatchId !== lease.buildBatchId ||
-        pointer.leaseToken !== lease.leaseToken) return "not-held";
-    // A record of another lease of this batch says nothing about this one.
-    if (markerSnapshot.data()?.leaseToken === lease.leaseToken) return "recorded";
-    transaction.set(markerRef, { schemaVersion: 1, leaseToken: lease.leaseToken });
+    const { held, markerRef, marker } = await heldDeploymentWrite(firestore, lease, transaction);
+    if (!held) return "not-held";
+    if (!marker) transaction.set(markerRef, { schemaVersion: 1, leaseToken: lease.leaseToken, sent: false });
+    return "recorded";
+  });
+}
+
+async function claimPublicDeploymentWrite({ firestore, lease }) {
+  return firestore.runTransaction(async (transaction) => {
+    const { held, markerRef, marker } = await heldDeploymentWrite(firestore, lease, transaction);
+    if (!held) return "not-held";
+    if (marker?.sent !== false) return marker ? "sent" : "unrecorded";
+    transaction.update(markerRef, { sent: true });
     return "claimed";
   });
 }
 
+/** "unsent", "sent", or "absent" (no record of this lease). */
 async function readPublicDeploymentWrite({ firestore, lease }) {
-  return (await publicDeploymentWriteRef(firestore, lease.buildBatchId).get()).data()?.leaseToken === lease.leaseToken;
+  const marker = (await publicDeploymentWriteRef(firestore, lease.buildBatchId).get()).data();
+  if (marker?.leaseToken !== lease.leaseToken) return "absent";
+  return marker.sent === false ? "unsent" : "sent";
 }
 
 module.exports = {
   acquirePublicDeploymentLease,
   claimPublicDeploymentWrite,
   readPublicDeploymentWrite,
+  recordPublicDeploymentLease,
   publicBuildBatchRef,
   publicDeploymentRef,
   publicWorkerCandidateRef,
