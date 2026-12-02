@@ -2922,20 +2922,39 @@
   padding: 0;
 }
 
-/* Read-only controls stay focusable and readable; they look unavailable. */
+/* Read-only controls stay focusable and readable; they match the disabled look they replace. */
 .editor-readonly-boundary[data-readonly] :is(input, textarea, select)[data-readonly-set] {
-  background: var(--cms-surface-muted);
+  background-color: var(--cms-surface-muted);
   cursor: default;
 }
 
 .editor-readonly-boundary[data-readonly] :is(button, [role="button"], [role="menuitem"], [role="tab"])[data-readonly-set] {
   cursor: not-allowed;
-  opacity: .6;
+  opacity: 0.55;
+}
+
+.editor-readonly-boundary[data-readonly] :is(.button-secondary, .button-ghost, .button-danger-quiet)[data-readonly-set] {
+  color: var(--cms-ink-disabled);
+}
+
+.editor-readonly-boundary[data-readonly] input:is([type="checkbox"], [type="radio"])[data-readonly-set]:not(.ui-checkbox-input) {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 
 .editor-readonly-boundary[data-readonly] .ui-checkbox:has(.ui-checkbox-input[data-readonly-set]) {
   color: var(--cms-ink-muted);
   cursor: not-allowed;
+}
+
+.editor-readonly-boundary[data-readonly] .ui-checkbox-input[data-readonly-set] + .ui-checkbox-box {
+  border-color: var(--cms-line-strong);
+  background: var(--cms-surface-muted);
+}
+
+.editor-readonly-boundary[data-readonly] .ui-checkbox-input[data-readonly-set]:checked + .ui-checkbox-box {
+  border-color: var(--cms-line-strong);
+  background: var(--cms-line-strong);
 }
 
 .record-field-group legend {
