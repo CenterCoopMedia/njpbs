@@ -4,7 +4,9 @@ import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
  *
- * Functions deploy as the whole codebase first, so Firebase skips each unchanged one.
+ * Functions deploy as the whole codebase first. Firebase skips them only when no file of the
+ * codebase, parameter or secret changed; any change updates every Function. Firebase retries
+ * each "Quota Exceeded" answer itself; the repeat below covers what it still reports as failed.
  * When a live Function that the source no longer exports is in the project, Firebase
  * asks before it deletes it and, without a terminal, stops before any change. The
  * release then names each export: Firebase considers only those, deploys every one

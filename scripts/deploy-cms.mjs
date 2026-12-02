@@ -129,7 +129,8 @@ const steps = {
     await requireSiteTypes();
     await requireOneEdgeSecret();
     await npx(["firebase", "functions:artifacts:setpolicy", "--project", project, "--location", "us-central1", "--days", "7", "--force"]);
-    // Firebase skips each Function whose source, parameters and secrets did not change.
+    // Firebase skips a Function only when the whole Functions codebase, its parameters and its secrets are unchanged:
+    // its hash covers every file of the one codebase. It retries each "Quota Exceeded" answer itself.
     const codebase = JSON.parse(readFileSync(target.firebaseConfig, "utf8")).functions.codebase;
     await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported: Object.keys(await functionSource()),
       wait: ms => new Promise(done => setTimeout(done, ms)),
