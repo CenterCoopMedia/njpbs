@@ -823,8 +823,8 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   activate: () => Promise<ActivationResult>;
   sleep?: (ms: number) => Promise<unknown>; now?: () => number; intervalMs?: number; boundMs?: number;
 }): Promise<ActivationResult> {
-  const deadline = now() + boundMs;
   let result = await activate();
+  const deadline = now() + boundMs;
   while (result.outcome === "reconciling" && now() + intervalMs <= deadline) {
     await sleep(intervalMs);
     try {
