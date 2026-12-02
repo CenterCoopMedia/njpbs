@@ -26,12 +26,17 @@ import { retainCloudPreviewPublicContext } from "./cms-preview-cloud-storage";
 import { publicationFromPrepared } from "../src/lib/public-publication-receipt";
 import { parsePreviewStorageCredential } from "./cms-preview-storage-credential";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
+import { readFileSync } from "node:fs";
+import type { App } from "firebase-admin/app";
+import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
+import { assertProductionFirestoreRouting, parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 const requireModule = createRequire(import.meta.url);
 const { assertPublicationTarget, publicationTarget } = requireModule("../../functions/lib/publication-target.js") as
   typeof import("../../functions/lib/publication-target");
 const { readNoBuildFamilyAdmission } = requireModule("../../functions/lib/no-build-family-admission.js");
 const { listNoBuildPostOwners } = requireModule("../../functions/lib/no-build-post-ownership.js");
 const { writeLiveBlogContractMarker } = requireModule("../../functions/lib/live-blog-compatibility.js");
+const { parseCloudflareToken } = requireModule("../../scripts/bootstrap-public-deployment.cjs") as { parseCloudflareToken(value: string): string };
 const { readPublicReleasePreparation, preparedPublicWorkerCandidateRef, recordPreparedPublicWorkerCandidate,
   assertPreparedPublicReleaseCheckpoint } =
   requireModule("../../functions/lib/public-release-preparation.js");
@@ -625,32 +630,45 @@ export async function lockDetachedReleaseCheckout(directory = path.join(repoRoot
 }
 
 /** The release runner uploads NEW for the Cloudflare publisher and leaves
- * what NEW's container start would write: retained context and the live blog marker. */
-async function uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment, firestore }: {
-  artifactReceiptPath: string; preparedArtifactPath: string; environment: NodeJS.ProcessEnv; firestore?: Firestore;
+ * what NEW's container start would write: retained context and the live blog marker.
+ * Its credentials arrive on descriptors from the wrapper, never in env, argv or files. */
+export async function uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment, credentials,
+  firestore }: {
+  artifactReceiptPath: string; preparedArtifactPath: string; environment: NodeJS.ProcessEnv;
+  credentials: { cloudflareApiToken: string; firebaseServiceAccount: string; previewStorage: string }; firestore?: Firestore;
 }): Promise<PublicWorkerCandidate> {
+  assertProductionFirestoreRouting(environment);
   // Unset is production, as for a prepared release.
   const target = publicationTarget(environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production");
   const scoped = target.environment === "development" ? { target } : {};
   if (target.environment === "development") devCloudflareAccount(environment);
-  const previewStorageCredential = parsePreviewStorageCredential(environment.CMS_PUBLICATION_PREVIEW_R2_CREDENTIAL ?? "");
+  const cloudflareApiToken = parseCloudflareToken(credentials.cloudflareApiToken);
+  // The account must belong to the target project, so a mixed credential refuses.
+  const serviceAccount = parseCmsPublicationFirebaseServiceAccount(credentials.firebaseServiceAccount, target.projectId);
+  const previewStorageCredential = parsePreviewStorageCredential(credentials.previewStorage);
   const prepared = assertPreparedPublicWorkerArtifact(await readJson(preparedArtifactPath, "The prepared public Worker artifact"));
-  const db = firestore ?? initFirebase();
-  const candidate = await uploadPublicWorkerCandidate({
-    artifactReceiptPath, preparedArtifactPath, firestore: db,
-    distDirectory: await restoreDetachedReleaseUploadPaths(preparedArtifactPath),
-    runtime: { owner: "cloudflare", release: prepared.commitSha },
-    publicBuildEnvironment: parseNoBuildPostEnvironment(environment), ...scoped,
-  });
-  await retainCloudPreviewPublicContext({ firestore: db as never, file: path.join(path.dirname(preparedArtifactPath), "public-context.json"),
-    publication: publicationFromPrepared(prepared), ...previewStorageCredential, allowCloudRecovery: true,
-    ...(target.environment === "development" ? { bucket: target.previewBucket, deploymentEnvironment: target.environment } : {}) });
-  if (candidate.noBuildPost?.liveBlogVersion === 1) {
-    await db.runTransaction(async (transaction: unknown) => {
-      writeLiveBlogContractMarker({ firestore: db, transaction, rendererSha: prepared.commitSha });
+  let app: App | undefined;
+  try {
+    const db = firestore ?? firebaseAdminRuntime.getFirestore(app = firebaseAdminRuntime.initializeApp(
+      { credential: firebaseAdminRuntime.cert(serviceAccount), projectId: target.projectId }, "public-worker-upload-operator"));
+    const candidate = await uploadPublicWorkerCandidate({
+      artifactReceiptPath, preparedArtifactPath, firestore: db, cloudflareApiToken,
+      distDirectory: await restoreDetachedReleaseUploadPaths(preparedArtifactPath),
+      runtime: { owner: "cloudflare", release: prepared.commitSha },
+      publicBuildEnvironment: parseNoBuildPostEnvironment(environment), ...scoped,
     });
+    await retainCloudPreviewPublicContext({ firestore: db as never, file: path.join(path.dirname(preparedArtifactPath), "public-context.json"),
+      publication: publicationFromPrepared(prepared), ...previewStorageCredential, allowCloudRecovery: true,
+      ...(target.environment === "development" ? { bucket: target.previewBucket, deploymentEnvironment: target.environment } : {}) });
+    if (candidate.noBuildPost?.liveBlogVersion === 1) {
+      await db.runTransaction(async (transaction: unknown) => {
+        writeLiveBlogContractMarker({ firestore: db, transaction, rendererSha: prepared.commitSha });
+      });
+    }
+    return candidate;
+  } finally {
+    if (app) await firebaseAdminRuntime.deleteApp(app);
   }
-  return candidate;
 }
 
 function parseUploadArguments(argv: string[]) {
@@ -676,7 +694,9 @@ export async function main(argv = process.argv.slice(2), environment: NodeJS.Pro
   const { artifactReceiptPath, preparedArtifactPath, preparationId, cloudflare } = parseUploadArguments(argv);
   const lock = preparationId || cloudflare ? await lockDetachedReleaseCheckout() : undefined;
   try {
-    const candidate = cloudflare ? await uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment })
+    const candidate = cloudflare ? await uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment,
+      credentials: { cloudflareApiToken: readFileSync(3, "utf8"), firebaseServiceAccount: readFileSync(4, "utf8"),
+        previewStorage: readFileSync(5, "utf8") } })
       : await uploadPublicWorkerCandidate({
       artifactReceiptPath,
       preparedArtifactPath,

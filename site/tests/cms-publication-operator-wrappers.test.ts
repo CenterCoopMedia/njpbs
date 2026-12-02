@@ -16,6 +16,16 @@ const wrappers = [
     ],
   },
   {
+    command: "upload:public-worker-release",
+    path: "../../scripts/upload-public-worker-candidate.sh",
+    operator: "upload-public-worker-candidate.ts",
+    descriptors: [
+      [3, "cloudflare-api-token"],
+      [4, "firebase-service-account"],
+      [5, "preview-storage"],
+    ],
+  },
+  {
     command: "activate:public-media-lifecycle",
     path: "../../scripts/activate-public-media-lifecycle.sh",
     operator: "activate-public-media-lifecycle.ts",
