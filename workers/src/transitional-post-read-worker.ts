@@ -462,7 +462,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   async function resolvePostTombstone(request: Request, path: string, slug: string, withdrawal: Withdrawal,
-    branch: string): Promise<Response> {
+    branch: string, reread = false): Promise<Response> {
     if (dependencies.rendererReady === false) return durableGone(withdrawal, "post-tombstone-renderer");
     let visible = false;
     try {
@@ -486,6 +486,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           latest.revision === receipt.generation && visible)) return durableGone(latest, "post-tombstone-race");
       if (!latest || authority.expiresAt <= now() || authority.purgeFence &&
           await fencePresent(withdrawalKeyFor(path), authority.purgeFence) !== true) {
+        // Any Post's publication purges the shared tag and ends this read's
+        // fence (#1017). One read started after that purge decides; a newer
+        // withdrawal still wins there, and a second lost fence still refuses.
+        if (visible && !reread) return resolvePostTombstone(request, path, slug, latest ?? withdrawal, branch, true);
         return visible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, "post-tombstone-recheck");
       }
       if (response?.status === 410 && latest.operationId === receipt.operationId) {
