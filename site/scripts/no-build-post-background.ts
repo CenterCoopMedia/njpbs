@@ -38,6 +38,7 @@ const { enqueuePostWithdrawalBuild, warnFirstHomeFailure } = require("../../func
 const { contextOutputs, outputLimits, CHECKPOINT_FAMILIES, CHECKPOINT_FILES_MAX, CHECKPOINT_MANIFEST_BYTES_MAX } = require("../../functions/lib/no-build-record-namespace");
 const { enqueuePublicContextInTransaction, settlePublicContext, failPublicContextPreparation, verifiedPreparation, frozenContextMatches, canSupersedeFrozenContext,
   readSelectedPublicContextInTransaction, publicContextFollowUpQueuesInTransaction, CURRENT_PATH } = require("../../functions/lib/public-context-publication");
+const CLAIM_MS = 10 * 60_000;
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 interface PreparedBackground { schemaVersion: 2; contextDigest: string;
   routes: { path: string; sourceVersion: number; digest: string }[]; files: FileRecord[] }
@@ -174,7 +175,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         ...(contextOnly && admitted.publicContext?.recordFamilies?.length ? { recordFamilies: admitted.publicContext.recordFamilies } : {}),
         ...(contextOnly && admitted.publicContext?.videoCatalog === true ? { videoCatalog: true } : {}),
         admissionRevision: before?.admissionRevision ?? admission.admissionRevision, backgroundBucket: before?.backgroundBucket ?? admission.backgroundBucket,
-        attempts: (before?.attempts ?? 0) + 1, nextAttemptAt: Date.now() + 10 * 60_000,
+        attempts: (before?.attempts ?? 0) + 1, nextAttemptAt: Date.now() + CLAIM_MS,
         reservation: before?.reservation ?? { schemaVersion: 1, buildBatchId, generation: Math.max(liveState?.generation ?? pointer.activeGeneration, pointer.activeGeneration) + 1, commitSha, status: "reserved",
           reservedAgainstGeneration: pointer.activeGeneration, reservedAgainstDeploymentId: pointer.activeDeploymentId,
           reservedAgainstCommitSha: pointer.activeCommitSha, cutoffAt: FieldValue.serverTimestamp(), reservedAt: FieldValue.serverTimestamp() } });
@@ -195,7 +196,8 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         const current = (await transaction.get(preparation)).data();
         if (!current || !ownsPublication(current, runtime) || current.claim !== claim) throw new Error("Background preparation lease changed");
         // Stage entry is diagnostic timing, not evidence of new durable work.
-        transaction.update(preparation, { stage, timings });
+        // The claim covers one stage. The render is the longest, at 420 s.
+        transaction.update(preparation, { stage, timings, nextAttemptAt: Date.now() + CLAIM_MS });
       });
     }
     try {
@@ -371,10 +373,12 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         return true;
       }
       console.error(`No-build background preparation failed: ${diagnostic}`);
+      timings[stage] = (timings[stage] ?? 0) + Math.max(0, Date.now() - stageStartedAt);
       await firestore.runTransaction(async transaction => {
         const current = (await transaction.get(preparation)).data();
         if (!current || !ownsPublication(current, runtime) || (acquired ? current.claim !== claim : current.status !== "verified")) return;
         transaction.update(preparation, { status: "failed", claim: null, error: "background_preparation_failed", diagnostic,
+          ...(acquired ? { timings } : {}),
           nextAttemptAt: current.attempts >= 4 ? null : Date.now() + 60_000 * 2 ** (current.attempts - 1) });
       });
       if (!contextOnly) await attemptHomeFallback(queueId, true);

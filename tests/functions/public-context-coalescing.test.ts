@@ -418,6 +418,23 @@ it("keeps a live replacement quiet and retains real progress when its lease expi
   expect(messages).toHaveLength(1);
 });
 
+it("alerts a render timeout once, before its automatic retries end", async () => {
+  await enqueue(1); await prepared(1);
+  const preparation = db.doc(`cmsPublishQueue/${id(1)}/backgroundPreparation/${context.publicContextDigest(1)}`);
+  const failure = (failureCode: string | null) => preparation.update({ status: "failed", attempts: 1, claim: null,
+    nextAttemptAt: Date.now() + 60_000, diagnostic: JSON.stringify({ stage: "astro_build", signal: "SIGKILL", failureCode, stderr: "" }) });
+  const family = db.doc("cmsBackgroundOutputs/listings"), state = (await family.get()).data()!;
+  const receipt = { revision: state.revision, rendererSha: runtime.release, contextDigest: state.contextDigest,
+    digest: "d".repeat(64), verifiedAt: Date.now(), withdrawalRevision: 0, manifest: [], assets: [] };
+  await family.update({ lastGood: { receipt, after: state.after } });
+  const messages: string[] = [];
+  const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: Date.now, send: async message => { messages.push(message); } });
+  await failure(null); await check();
+  expect(messages.join("\n")).not.toContain("time limit");
+  await failure("RENDER_TIMEOUT"); await check(); await check();
+  expect(messages.filter(message => message.includes("listings: The listing render reached its time limit"))).toHaveLength(1);
+});
+
 it.each(["preparation", "family"])("alerts a terminal %s failure immediately even during admission pause", async kind => {
   await enqueue(1); await prepared(1);
   const failed = { status: "failed", attempts: 4, nextAttemptAt: null, claim: null };

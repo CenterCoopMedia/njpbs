@@ -1,6 +1,7 @@
 const MAX_BYTES = 2048;
 const REDACTED = "[redacted]";
-const processCodes = new Set(["ENOENT", "EACCES", "EPERM", "EROFS", "ENOSPC", "ENOMEM", "EIO", "EMFILE", "ENFILE", "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"]);
+const processCodes = new Set(["ENOENT", "EACCES", "EPERM", "EROFS", "ENOSPC", "ENOMEM", "EIO", "EMFILE", "ENFILE", "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+  "RENDER_TIMEOUT"]);
 const stages = new Set(["source_checkout", "sandbox_setup", "renderer", "renderer_start", "artifact_input", "astro_build",
   "pagefind", "artifact_inventory", "artifact_receipt", "restore_prepared", "restore_input", "freeze_input",
   "checkpoint_input", "preview_projection", "collect_family_files", "checkpoint_prepared", "verify_prepared", "family_recovery"]);

@@ -22,6 +22,7 @@ const ALERT_MESSAGES = {
   withdrawal_expired: "Withdrawal stale limit reached; old listing output is blocked.",
   stale_expired: "24-hour stale limit reached; old listing output is blocked.",
   output_blocked: "Public listing output is blocked; the publishing operator must restore a verified replacement.",
+  render_timeout: "The listing render reached its time limit; older listings stay public until a render finishes. The publishing operator must check the render time.",
   recovery_exhausted: "Automatic listing recovery is exhausted; the publishing operator must retry or repair the output.",
 };
 
@@ -32,9 +33,13 @@ const replacementFailed = (value, time) => value?.status === "failed" && value.n
 const recoveryExhausted = (value, time) => (value?.status === "failed" && value.nextAttemptAt === null ||
   value?.claim && value.attempts >= 4 && value.nextAttemptAt <= time) && !automaticRecoveryActive(value, time);
 
+// Kept on the preparation through its retries, and cleared when one verifies.
+const renderTimedOut = value => typeof value?.diagnostic === "string" && value.diagnostic.includes('"failureCode":"RENDER_TIMEOUT"');
+
 function actionableReason(health) {
   if (health.reason === "search_capacity") return null;
   if (["release_mismatch", "state_unreadable"].includes(health.reason)) return health.reason;
+  if (health.renderTimedOut && !health.servingBlocked) return "render_timeout";
   if (["withdrawal_expired", "stale_expired"].includes(health.reason)) return health.replacementNeedsAttention ? health.reason : null;
   if (health.terminalFailure) return "recovery_exhausted";
   if (health.reason === "rebuild_delayed" && health.servingBlocked) return "output_blocked";
@@ -78,7 +83,7 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
   const selected = active.some(row => row.data()?.contextOnly === true)
     ? (await transaction.get(firestore.doc("system/publicDeployment/aggregateContexts/current"))).data() : null;
   let progressAt = null;
-  let preparationRunning = false, preparationFailed = false, preparationExhausted = false;
+  let preparationRunning = false, preparationFailed = false, preparationExhausted = false, preparationTimedOut = false;
   if (context && /^[A-Za-z0-9]{20}$/.test(selected?.operationId ?? "") && /^[A-Za-z0-9]{20}$/.test(selected?.preparationOperationId ?? "")) {
     const [queue, preparation] = await transaction.getAll(firestore.doc(`cmsPublishQueue/${selected.operationId}`),
       firestore.doc(`cmsPublishQueue/${selected.preparationOperationId}/backgroundPreparation/${selected.contextDigest}`));
@@ -92,7 +97,8 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
       const prepared = preparation.data();
       const matching = prepared && ownsPublication(prepared, runtime) && prepared.contextDigest === selected.contextDigest;
       preparationRunning = queue.data().status === "pending" && matching && prepared.status === "building" && replacementRunning(prepared, time);
-      preparationFailed = queue.data().status === "failed" || matching && replacementFailed(prepared, time);
+      preparationTimedOut = matching && renderTimedOut(prepared);
+      preparationFailed = queue.data().status === "failed" || preparationTimedOut || matching && replacementFailed(prepared, time);
       preparationExhausted = queue.data().status === "failed" && queue.data().error === "background_preparation_failed" ||
         matching && recoveryExhausted(prepared, time);
     }
@@ -129,6 +135,7 @@ async function readFamilyHealthInTransaction({ firestore, transaction, time }) {
       const running = selectedFamily && preparationRunning || matching && replacementRunning(task, time);
       health = backgroundHealth(state, source, { ...context, progressAt: selectedFamily ? progressAt : null }, time,
         failed ? 0 : running ? Infinity : REBUILD_ALERT_AFTER_MS);
+      health.renderTimedOut = selectedFamily && preparationTimedOut;
       health.terminalFailure = selectedFamily && preparationExhausted || matching && recoveryExhausted(task, time) || postPreparationStopped;
       health.replacementNeedsAttention = failed || health.terminalFailure ||
         time - Math.max(health.pendingSince, selectedFamily ? progressAt ?? 0 : 0) >= REBUILD_ALERT_AFTER_MS;
