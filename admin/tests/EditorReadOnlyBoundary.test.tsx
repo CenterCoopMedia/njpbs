@@ -66,6 +66,15 @@ describe("EditorReadOnlyBoundary", () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it("leaves a control that only reads usable", () => {
+    const onRetry = vi.fn();
+    render(<EditorReadOnlyBoundary readOnly><button type="button" data-readonly-allowed onClick={onRetry}>Try again</button></EditorReadOnlyBoundary>);
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).not.toHaveAttribute("aria-disabled");
+    fireEvent.click(retry);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
   it("restores the controls when the document becomes editable", () => {
     const onClick = vi.fn();
     const view = render(<Fields readOnly onClick={onClick} />);

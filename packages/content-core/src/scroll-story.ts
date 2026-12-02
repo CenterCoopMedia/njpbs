@@ -12,6 +12,11 @@ export interface ScrollStoryStep {
   figure?: DataFigureData;
 }
 
+/** A step's text as published: paragraphs split on blank lines. */
+export function scrollStoryParagraphs(text: string): string[] {
+  return text.trim().split(/\n\s*\n/);
+}
+
 export interface ScrollStoryData {
   steps: ScrollStoryStep[];
 }

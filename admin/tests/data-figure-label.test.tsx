@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BlockEditor } from "../src/components/BlockEditor";
 import { InlineDataFigure } from "../src/components/InlineDataFigure";
+import { EditorReadOnlyBoundary } from "../src/components/EditorReadOnlyBoundary";
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
 import { outlineSummary } from "../src/lib/content-outline";
 import type { AdminBlock } from "../src/lib/block-factory";
@@ -93,4 +94,19 @@ it("clears the title for changed or mismatched releases without changing saved b
 it("keeps opaque pointers out of unresolved outline summaries", () => {
   expect(outlineSummary(block)).toBe("Data figure");
   expect(outlineSummary({ ...block, data: { ...block.data, datasetId: "" } })).toBe("Choose an approved dataset");
+});
+
+it("keeps keyboard focus on a read-only figure's retry while the dataset reloads", async () => {
+  figure.mockReset().mockRejectedValueOnce(new Error("Dataset service unavailable")).mockRejectedValueOnce(new Error("Dataset service unavailable"))
+    .mockResolvedValue(structuredClone(projection));
+  render(<EditorReadOnlyBoundary readOnly><InlineDataFigure block={structuredClone(block)} onChange={vi.fn()} readOnly /></EditorReadOnlyBoundary>);
+  const retry = await screen.findByRole("button", { name: "Try again" });
+  retry.focus();
+  fireEvent.click(retry);
+  // The load fails again: focus returns to the new Try again button.
+  await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus());
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  // The load succeeds: focus lands on the figure.
+  await waitFor(() => expect(screen.getByRole("region", { name: "Data figure" })).toHaveFocus());
+  expect(figure).toHaveBeenCalledTimes(3);
 });
