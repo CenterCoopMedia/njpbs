@@ -1,5 +1,4 @@
 import { liveProductionEnabled } from "../lib/live-production-access";
-import { reloadOncePerBuild } from "../lib/page-file-load";
 import { loadWorkspaceStylesheet } from "../lib/workspace-stylesheet";
 import { BoardwalkUsageAnalytics } from "../components/BoardwalkUsageAnalytics";
 import { useToolbarNavigation } from "../components/ui/useToolbarNavigation";
@@ -34,7 +33,7 @@ import { useDismissibleOverlay } from "../hooks/useDismissibleOverlay";
 import { BrandLockup } from "../components/BrandLockup";
 import { ReportProblemDialog } from "../components/ReportProblemDialog";
 import { WhatsNewDialog } from "../components/WhatsNewDialog";
-import { AdminUpdateNotice } from "../components/AdminUpdateNotice";
+import { ADMIN_UPDATE_CHECK_EVENT, AdminUpdateNotice } from "../components/AdminUpdateNotice";
 import { NewRecordRecoveryNotice } from "../components/NewRecordRecoveryNotice";
 import { SidebarDestination } from "../components/SidebarDestination";
 import { Icon, type IconName } from "../components/ui/Icon";
@@ -284,10 +283,13 @@ function ShellLayoutContents() {
   const editorView = useEditorWorkspaceView()!;
   useToolbarNavigation(editorView.editingTarget);
   useEffect(() => {
-    // App starts the load during bootstrap. This runs as the shell mounts, before any work can be
-    // open, so a stylesheet removed by a release takes the once-per-build reload here.
+    // App starts the load during bootstrap. A stylesheet that fails to load usually means a
+    // release removed it. The workspace never reloads itself, which could cost unsaved edits; the
+    // update notice checks for the newer build and offers the reload behind the exit guard.
     let mounted = true;
-    void loadWorkspaceStylesheet().then(error => { if (mounted && error) reloadOncePerBuild(error); });
+    void loadWorkspaceStylesheet().then(error => {
+      if (mounted && error) window.dispatchEvent(new Event(ADMIN_UPDATE_CHECK_EVENT));
+    });
     return () => { mounted = false; };
   }, []);
   const { principal, user, userDoc, signOut, getIdToken, navigationShares: injectedShares } = useShell();
