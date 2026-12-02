@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from "vitest";
 import sharp from "sharp";
 import { memoryMediaStore } from "../helpers/memory-media-store.js";
 import mediaContract from "../../functions/lib/media-contract.js";
-import { backfillMediaThumbnails, uploadedMediaReleaseReady } from "../../scripts/backfill-media-thumbnails.mjs";
+import { backfillMediaThumbnails, reconcileBinEntries, uploadedMediaReleaseReady } from "../../scripts/backfill-media-thumbnails.mjs";
 
 let db;
 
@@ -185,4 +185,43 @@ it("records the animation flag of a large retryable image and leaves its thumbna
   const stored = (await ref.get()).data();
   expect(stored).toMatchObject({ animated: false, thumbnailStatus: "retryable" });
   expect(stored).not.toHaveProperty("thumbnails");
+});
+
+it("returns a large image the old request budget marked unavailable to the background job once", async () => {
+  const buffer = await sharp({ create: { width: 1, height: 1, channels: 3, background: "blue" } }).png().toBuffer();
+  const large = await seedImage("large-legacy", buffer, { width: 6_000, height: 5_000, animated: false, thumbnailStatus: "unavailable" });
+  const small = await seedImage("small-legacy", buffer, { width: 400, height: 300, animated: false, thumbnailStatus: "unavailable" });
+  const options = { firestore: db, publicOrigin: "https://media.njpbs.org",
+    storage: { get: async () => buffer, putFinal: async () => ({ created: true }) } };
+  expect(await backfillMediaThumbnails(options)).toMatchObject({ requeued: 1 });
+  expect((await large.get()).data().thumbnailStatus).toBe("unavailable");
+  expect(await backfillMediaThumbnails({ ...options, apply: true })).toMatchObject({ requeued: 1, failed: 0 });
+  expect((await large.get()).data()).toMatchObject({ thumbnailStatus: "retryable", thumbnailRequeued: true });
+  expect((await small.get()).data().thumbnailStatus).toBe("unavailable");
+  // The job may refuse it again; a later release leaves it alone.
+  await large.update({ thumbnailStatus: "unavailable" });
+  expect(await backfillMediaThumbnails({ ...options, apply: true })).toMatchObject({ requeued: 0 });
+});
+
+it("adds derived thumbnail keys to a pending purge entry queued before they were derived", async () => {
+  const contentHash = "e".repeat(64);
+  const asset = { kind: "image", lifecycle: "tombstoned", category: "news", width: 2_000, height: 1_000, contentHash,
+    storageKey: `cms-media/news/binned/${contentHash}.png`,
+    thumbnails: [{ storageKey: `cms-media/news/binned/thumbs/${contentHash}-w480.webp` }] };
+  await db.collection("media_assets").doc("binned").set(asset);
+  const older = [{ store: "public", key: asset.storageKey }, { store: "public", key: asset.thumbnails[0].storageKey },
+    { store: "masters", key: "masters/ee/binned.png" }];
+  const entry = db.collection("mediaPurgeQueue").doc("asset:binned");
+  await entry.set({ kind: "image", assetId: "binned", reason: "deleted", state: "pending", objects: older, masterKey: "masters/ee/binned.png" });
+  await db.collection("mediaPurgeQueue").doc("asset:purging").set({ kind: "image", assetId: "binned", reason: "deleted",
+    state: "purging", objects: older });
+
+  expect(await reconcileBinEntries({ firestore: db })).toEqual({ entries: 1, reconciled: 1 });
+  expect((await entry.get()).data().objects).toEqual(older);
+  expect(await reconcileBinEntries({ firestore: db, apply: true })).toEqual({ entries: 1, reconciled: 1 });
+  expect((await entry.get()).data().objects).toEqual([older[0], older[1],
+    { store: "public", key: `cms-media/news/binned/thumbs/${contentHash}-w960.webp` },
+    { store: "public", key: `cms-media/news/binned/thumbs/${contentHash}-w1600.webp` }, older[2]]);
+  expect(await reconcileBinEntries({ firestore: db, apply: true })).toEqual({ entries: 1, reconciled: 0 });
+  expect((await db.collection("mediaPurgeQueue").doc("asset:purging").get()).data().objects).toEqual(older);
 });

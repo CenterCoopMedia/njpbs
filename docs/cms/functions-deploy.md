@@ -256,7 +256,7 @@ this order and each postcondition:
 | Order | Script | Required postcondition before consumer |
 | --- | --- | --- |
 | 1 | `backfill-page-seed-media.mjs` | Referenced launch/seed media resolve through the public projection. |
-| 2 | `backfill-media-thumbnails.mjs` | Existing eligible media gain valid thumbnails without changing originals. |
+| 2 | `backfill-media-thumbnails.mjs` | Existing eligible media gain valid thumbnails without changing originals. Until the #972 steps are deleted, large images that the old request budget marked unavailable return once to the background thumbnail job, and pending purge entries of deleted images list every derived thumbnail key. |
 | 3 | `seed-media-categories.mjs` | Required managed category registry exists and validates. |
 | 4 | `backfill-media-category-assignments.mjs` | Category assignments satisfy the current multi-category contract. |
 | 5 | `backfill-author-profiles.mjs` | Approved mappings and public author/profile foundation exist; ambiguous bylines are reported, never guessed. |

@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { cert, deleteApp, initializeApp } from "firebase-admin/app";
 import { FieldPath, getFirestore } from "firebase-admin/firestore";
 import sharp from "sharp";
+import mediaBin from "../functions/lib/media-bin.js";
 import mediaContract from "../functions/lib/media-contract.js";
 import thumbnailModule from "../functions/lib/media-thumbnails.js";
 import storageModule from "../functions/lib/r2-media.js";
@@ -193,6 +194,63 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
   }
 }
 
+// One-time steps for #972. Delete both, and their calls below, after the first
+// Functions release that runs them; each is idempotent until then.
+//
+// Before the background thumbnail job, the request-time renderer marked images
+// above the web-copy budget unavailable. Return each of those, once, to the job,
+// which renders up to the upload bound. thumbnailRequeued keeps an image that
+// the job then refuses from being requeued by every later release.
+function legacyLargeUnavailable(id, asset) {
+  const pixels = asset?.width * asset?.height;
+  return validImageRecord(id, asset) && asset.lifecycle === "active" && asset.thumbnailStatus === "unavailable" &&
+    asset.thumbnailRequeued !== true && pixels > MAX_WEB_COPY_PIXELS && pixels <= MAX_IMAGE_PIXELS;
+}
+
+async function requeueLegacyLargeImage(firestore, document) {
+  return firestore.runTransaction(async (transaction) => {
+    const current = await transaction.get(document.ref);
+    if (!current.exists || !legacyLargeUnavailable(document.id, current.data()) ||
+        current.data().contentHash !== document.data().contentHash) return false;
+    transaction.update(document.ref, { thumbnailStatus: "retryable", thumbnailRequeued: true });
+    return true;
+  });
+}
+
+// A pending purge entry for a deleted image, queued before thumbnail keys were
+// derived, lists only the original, its attached thumbnails and its master. Add
+// the image's derived thumbnail keys, so a width written but never attached is
+// purged with the image.
+export async function reconcileBinEntries({ firestore, apply = false }) {
+  const result = { entries: 0, reconciled: 0 };
+  const pending = await firestore.collection("mediaPurgeQueue").where("state", "==", "pending")
+    .where("reason", "==", "deleted").get();
+  for (const document of pending.docs) {
+    if (!document.id.startsWith("asset:")) continue;
+    result.entries += 1;
+    const changed = await firestore.runTransaction(async (transaction) => {
+      const entry = (await transaction.get(document.ref)).data();
+      if (entry?.state !== "pending" || entry.kind !== "image" || typeof entry.assetId !== "string") return false;
+      const assetRef = firestore.collection("media_assets").doc(entry.assetId);
+      const asset = (await transaction.get(assetRef)).data();
+      if (asset?.lifecycle !== "tombstoned" || asset.kind !== "image") return false;
+      const listed = new Set(entry.objects.filter(object => object.store === "public").map(object => object.key));
+      const missing = mediaBin.derivedThumbnailKeys(entry.assetId, asset).filter(key => !listed.has(key));
+      if (missing.length === 0) return false;
+      if (apply) {
+        transaction.update(document.ref, { objects: [
+          ...entry.objects.filter(object => object.store === "public"),
+          ...missing.map(key => ({ store: "public", key })),
+          ...entry.objects.filter(object => object.store !== "public"),
+        ] });
+      }
+      return true;
+    });
+    if (changed) result.reconciled += 1;
+  }
+  return result;
+}
+
 export async function backfillMediaThumbnails({
   firestore,
   storage,
@@ -208,7 +266,7 @@ export async function backfillMediaThumbnails({
 
   const result = {
     apply, scanned: 0, eligible: 0, updated: 0, skipped: 0, unavailable: 0, failed: 0,
-    retryable: 0, retryableIds: [], eligibleIds: [],
+    retryable: 0, retryableIds: [], eligibleIds: [], requeued: 0,
   };
   let cursor = null;
   while (true) {
@@ -221,6 +279,9 @@ export async function backfillMediaThumbnails({
     result.unavailable += page.docs.filter((document) =>
       validImageRecord(document.id, document.data()) &&
       document.data().thumbnailStatus === "unavailable").length;
+    for (const document of page.docs.filter((item) => legacyLargeUnavailable(item.id, item.data()))) {
+      if (!apply || await requeueLegacyLargeImage(firestore, document)) result.requeued += 1;
+    }
     const candidates = page.docs.filter((document) =>
       needsBackfill(document.id, document.data()));
     result.eligible += candidates.length;
@@ -234,6 +295,7 @@ export async function backfillMediaThumbnails({
     }
     cursor = page.docs.at(-1).id;
   }
+  result.binEntries = await reconcileBinEntries({ firestore, apply });
   return result;
 }
 
