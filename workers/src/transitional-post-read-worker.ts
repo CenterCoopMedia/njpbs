@@ -492,7 +492,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // fence (#1017). One read started after that purge decides; a newer
         // withdrawal still wins there, and a second lost fence still refuses.
         if (visible && !verifiedVisible) return resolvePostTombstone(request, path, slug, latest ?? withdrawal, branch, true);
-        return visible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, "post-tombstone-recheck");
+        return visible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : olderMarker("post-tombstone-recheck");
       }
       if (response?.status === 410 && latest.operationId === receipt.operationId) {
         response = new Response(null, response);

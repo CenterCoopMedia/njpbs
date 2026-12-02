@@ -470,6 +470,25 @@ describe("transitional public Post authority", () => {
       await h.drain();
     });
 
+    it("refuses without a copy when the second read's absence also loses its fence", async () => {
+      const h = harness();
+      const next = republished(h);
+      // Marker reads: route selection, then one recheck per authority read.
+      let markerReads = 0;
+      h.withdrawals(async () => {
+        if (++markerReads >= 2) {
+          h.route({ kind: "gone", receipt: { ...next.receipt!, visible: false, generation: receipt.generation + 2 } });
+          sharedPurge(h);
+        }
+        return { ...receipt, revision: receipt.generation, verifiedAt: 1234 };
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(503);
+      expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-recheck-failed");
+      expect(markerReads).toBe(3);
+      await h.drain();
+    });
+
     it("still refuses a copy when every read loses its fence", async () => {
       const h = harness();
       republished(h);
