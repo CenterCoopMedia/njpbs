@@ -2,7 +2,7 @@
 
 import { createRequire } from "node:module";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { main, retryWorkerVersionReceipt } from
+import { main, retryWorkerVersionReceipt, uploadCloudflareReleaseCandidate } from
   "../scripts/upload-public-worker-candidate";
 import { findExactRecentWorkerVersion } from
   "../src/lib/public-worker-version-recovery";
@@ -55,6 +55,19 @@ it("projects the renderer seal into the Post candidate and private pair capabili
   expect(privatePairReaderCapabilities(sha).post).toEqual({
     dataFigureVersion: 1, electionResultsVersion: 2, liveBlogVersion: 1, ...spanishPost,
   });
+});
+
+it("refuses a runner upload whose Firebase account belongs to another project before reading the artifact", async () => {
+  const account = (projectId: string) => JSON.stringify({ type: "service_account", project_id: projectId,
+    client_email: "uploader@example.invalid", private_key: "-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n" });
+  const upload = (projectId: string) => uploadCloudflareReleaseCandidate({
+    artifactReceiptPath: "/missing/artifact-inventory.json", preparedArtifactPath: "/missing/prepared-worker.json",
+    environment: { CMS_DEPLOYMENT_ENVIRONMENT: "development", CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CMS_DEV_CLOUDFLARE_ACCOUNT_ID: "a".repeat(32) },
+    credentials: { cloudflareApiToken: "t".repeat(40), firebaseServiceAccount: account(projectId),
+      previewStorage: JSON.stringify({ accessKeyId: "k".repeat(32), secretAccessKey: "s".repeat(64) }) } });
+  await expect(upload("njpbs-site")).rejects.toThrow("Firebase credential");
+  // The development account passes the credential checks and stops only at the missing artifact.
+  await expect(upload("njpbs-site-dev")).rejects.toThrow("prepared public Worker artifact");
 });
 
 describe("public Worker candidate recovery", () => {
