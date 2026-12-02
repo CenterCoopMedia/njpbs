@@ -69,11 +69,11 @@ function operatorError(message: string): never {
   throw new CmsPublicationCloudReleaseOperatorError(message);
 }
 
-type ReleaseArguments = { action: "apply" | "retire"; queueId: string; commitSha: string } |
+type ReleaseArguments = { action: "apply" | "retire"; queueId: string; commitSha: string; runner?: true } |
   { action: "supersede-upload-exhausted" | "end-exhausted"; queueId: string; commitSha: string; apply: boolean } |
   { action: "prepare"; queueId: string; commitSha: string; oldCommitSha: string } |
   { action: "retry"; queueId: string; commitSha: string; oldCommitSha: string; apply: boolean };
-const RELEASE_USAGE = "Usage: stage-cms-publication-cloud-release.sh --apply|--retire <operation-id> <commit-sha> OR --prepare <operation-id> <new-commit-sha> <old-commit-sha> OR --retry <operation-id> <new-commit-sha> <old-commit-sha> [--apply] OR --supersede-upload-exhausted|--end-exhausted <operation-id> <commit-sha> [--apply]";
+const RELEASE_USAGE = "Usage: stage-cms-publication-cloud-release.sh --apply|--apply-runner|--retire <operation-id> <commit-sha> OR --prepare <operation-id> <new-commit-sha> <old-commit-sha> OR --retry <operation-id> <new-commit-sha> <old-commit-sha> [--apply] OR --supersede-upload-exhausted|--end-exhausted <operation-id> <commit-sha> [--apply]";
 export function parseReleaseArguments(args: string[]): ReleaseArguments {
   if (args[0] === "--supersede-upload-exhausted" || args[0] === "--end-exhausted") {
     if (![3, 4].includes(args.length) || !QUEUE_ID.test(args[1] ?? "") || !COMMIT_SHA.test(args[2] ?? "") ||
@@ -90,10 +90,11 @@ export function parseReleaseArguments(args: string[]): ReleaseArguments {
         !COMMIT_SHA.test(args[3] ?? "") || args[2] === args[3] || args.length === 5 && args[4] !== "--apply") operatorError(RELEASE_USAGE);
     return { action: "retry", queueId: args[1], commitSha: args[2], oldCommitSha: args[3], apply: args.length === 5 };
   }
-  if (args.length !== 3 || !["--apply", "--retire"].includes(args[0] ?? "") ||
+  if (args.length !== 3 || !["--apply", "--apply-runner", "--retire"].includes(args[0] ?? "") ||
       !QUEUE_ID.test(args[1] ?? "") || !COMMIT_SHA.test(args[2] ?? "")) {
     operatorError(RELEASE_USAGE);
   }
+  if (args[0] === "--apply-runner") return { action: "apply", queueId: args[1], commitSha: args[2], runner: true };
   return { action: args[0] === "--apply" ? "apply" : "retire", queueId: args[1], commitSha: args[2] };
 }
 
@@ -376,6 +377,8 @@ type StageReleaseInput = {
   interrupted?: () => boolean;
   dependencies?: Partial<StageDependencies>;
   prepareAgainstCommitSha?: string;
+  /** Development: the release runner uploads and activates this directory itself (no pin, no checkpoint, no request). */
+  runner?: boolean;
   target?: PublicationTarget;
 };
 
@@ -438,7 +441,7 @@ export async function stageCmsPublicationCloudRelease(input: StageReleaseInput) 
 async function produceCloudRelease({ firestore, storage, queueId, commitSha, stateDirectory,
   distDirectory = path.join(site, "dist"), rendererDirectory = path.join(site, ".public-post-renderer"),
   buildEnvironment, mediaManagerCredential, prepareAgainstCommitSha, readRetainedVideoCatalog: readCatalog,
-  now = Date.now, interrupted = () => false, dependencies: overrides, target = PRODUCTION }: StageReleaseInput,
+  now = Date.now, interrupted = () => false, dependencies: overrides, runner = false, target = PRODUCTION }: StageReleaseInput,
   setStage: (stage: PrepareStage) => void) {
   if (!QUEUE_ID.test(queueId ?? "") || !COMMIT_SHA.test(commitSha ?? "") || !path.isAbsolute(stateDirectory) ||
       !path.relative(path.resolve(site, ".."), path.resolve(stateDirectory)).startsWith("..")) {
@@ -463,7 +466,11 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   ]);
   if (!control.exists || !pointer.exists) operatorError("The publication control state is missing");
   const cloud = cloudCmsPublicationRuntimeControl(control.data());
-  const expectedPublisher = prepareAgainstCommitSha ?? commitSha;
+  if (runner && (target.environment !== "development" || prepareAgainstCommitSha !== undefined)) {
+    operatorError("Runner staging is for development releases only");
+  }
+  // The runner stages while the active release still publishes; the settle moves the control.
+  const expectedPublisher = runner ? pointer.data()?.activeCommitSha : prepareAgainstCommitSha ?? commitSha;
   if (cloud.serializerId !== target.serializerId || cloud.commitSha !== expectedPublisher) {
     operatorError("The cloud publisher is not pinned to this release");
   }
@@ -558,6 +565,10 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
       inputSha256: identity.inputSha256, artifactCheckpointDigest, preparedArtifact: prepared, publicBuildSettings, ...scoped });
     return { queueId, buildBatchId, commitSha, generation: batch.generation, artifactDigest: prepared.artifactDigest,
       artifactCheckpointDigest, status: "prepared" as const };
+  }
+  if (runner) {
+    return { queueId, buildBatchId, commitSha, generation: batch.generation, artifactDigest: prepared.artifactDigest,
+      directory, status: "staged-for-runner" as const };
   }
   await dependencies.stage({ firestore, storage, serializerId: target.serializerId, identity, directory });
   return { queueId, buildBatchId, commitSha, generation: batch.generation, artifactDigest: prepared.artifactDigest, status: "staged" as const };
@@ -654,6 +665,7 @@ export async function main(args = process.argv.slice(2), environment: NodeJS.Pro
         return readRetainedVideoCatalog(input, createPostBackgroundStorage(target.backgroundBucket, app));
       },
       ...(parsed.action === "prepare" ? { prepareAgainstCommitSha: parsed.oldCommitSha } : {}),
+      ...(parsed.action === "apply" && parsed.runner ? { runner: true } : {}),
       interrupted: installInterruptGuard(),
     });
     process.stdout.write(`${JSON.stringify(result)}\n`);

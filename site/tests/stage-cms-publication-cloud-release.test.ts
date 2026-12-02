@@ -132,7 +132,7 @@ function dependencies({ generation = 298, publicSeal = undefined as object | und
 
 const run = (overrides: { firestore?: object; storage?: object; dependencies?: object; stateDirectory?: string; now?: () => number;
   interrupted?: () => boolean; prepareAgainstCommitSha?: string; buildEnvironment?: Record<string, string>;
-  target?: ReturnType<typeof cloudReleaseTarget> } = {}) =>
+  target?: ReturnType<typeof cloudReleaseTarget>; runner?: boolean } = {}) =>
   stageCmsPublicationCloudRelease({
     firestore: (overrides.firestore ?? database()) as never, storage: (overrides.storage ?? storage()) as never,
     queueId, commitSha: release, stateDirectory: overrides.stateDirectory ?? stateDirectory, distDirectory, rendererDirectory,
@@ -140,6 +140,7 @@ const run = (overrides: { firestore?: object; storage?: object; dependencies?: o
     ...(overrides.interrupted ? { interrupted: overrides.interrupted } : {}),
     ...(overrides.prepareAgainstCommitSha ? { prepareAgainstCommitSha: overrides.prepareAgainstCommitSha } : {}),
     ...(overrides.target ? { target: overrides.target } : {}),
+    ...(overrides.runner ? { runner: true } : {}),
     dependencies: (overrides.dependencies ?? dependencies()) as never,
   });
 
@@ -334,6 +335,26 @@ it.each(["prepare", "apply"])("refuses %s input owned by the other mode before s
   expect(fakes.reserveBatch).not.toHaveBeenCalled();
   expect(fakes.prepareDetached).not.toHaveBeenCalled();
   expect(fakes.stage).not.toHaveBeenCalled();
+});
+
+it("stages a development release for the runner on the active control, with no checkpoint or request", async () => {
+  const development = cloudReleaseTarget({ CMS_DEPLOYMENT_ENVIRONMENT: "development" });
+  const seal = { schemaVersion: 1, rendererSha: release, environment: "development" };
+  const settings = { schemaVersion: 1, commitSha: release, environment: "development", values: {}, overridesAbsent: true };
+  const fakes = dependencies({ publicSeal: seal, server: JSON.stringify({ ...seal, files: {} }), settings });
+  const result = await run({ firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher" }),
+    dependencies: fakes, target: development, runner: true });
+  const directory = path.join(stateDirectory, "releases", queueId);
+  expect(result).toEqual({ queueId, buildBatchId, commitSha: release, generation: 298,
+    artifactDigest: "c".repeat(64), directory, status: "staged-for-runner" });
+  expect(fakes.reserveBatch).toHaveBeenCalledWith(expect.objectContaining({ runtime: { owner: "cloudflare", release } }));
+  expect(fakes.stage).not.toHaveBeenCalled();
+  expect(fakes.checkpoint).not.toHaveBeenCalled();
+  expect(await readFile(path.join(directory, "dist/posts/index.html"), "utf8")).toBe("built from frozen content");
+
+  await expect(run({ firestore: database({ cloudCommit: active }), dependencies: dependencies(), runner: true }))
+    .rejects.toThrow("development releases only");
+  expect(parseReleaseArguments(["--apply-runner", queueId, release])).toEqual({ action: "apply", queueId, commitSha: release, runner: true });
 });
 
 it("builds offline from the frozen input and stages it for the pinned cloud publisher", async () => {
