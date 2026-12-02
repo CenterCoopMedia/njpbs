@@ -5,6 +5,7 @@ const { assertNoBuildCandidateInTransaction } = require("./no-build-post-publica
 const { assertNoBuildPageCandidateInTransaction } = require("./no-build-page-candidate");
 
 const { runtimeFields, assertPublicationOwner, assertRuntimeSource } = require("./publication-runtime-owner");
+const { cmsPublicationRuntimeRef, projectCmsPublicationRuntimeControl } = require("./cms-publication-runtime-control");
 const { randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const {
@@ -161,6 +162,16 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
   return { idempotent, batch };
 }
 
+// The publisher's journal job, when this batch carries the runner's switch intent.
+async function switchJournalJob(firestore, transaction, buildBatchId) {
+  const intent = await transaction.get(publicDeploymentRef(firestore).collection("publisherSwitches").doc(buildBatchId));
+  if (!intent.exists) return null;
+  const control = projectCmsPublicationRuntimeControl(await transaction.get(cmsPublicationRuntimeRef(firestore)));
+  if (!control) return null;
+  const job = (await transaction.get(firestore.doc(`cmsPublicationSerializerJournals/${(control.cloud ?? control).serializerId}`))).data()?.job;
+  return job ? { queueId: job.queueId ?? null, commitSha: job.commitSha ?? null, createdAt: job.createdAt ?? null } : null;
+}
+
 async function acquirePublicDeploymentLease({
   firestore,
   buildBatchId,
@@ -230,6 +241,16 @@ async function acquirePublicDeploymentLease({
         return { action: plan.action, idempotent: true, candidate };
       }
 
+      // The runner's lease waits while the publisher's journal holds a release
+      // job: the publisher after the switch refuses a job of another source.
+      // Once a lease is held no publisher claims a new job (#1047). An
+      // exhausted job never clears: the runner's run-start check stops on it
+      // before anything is reserved, and its ten-minute bound names the job.
+      if (plan.action === "acquire") {
+        const journal = await switchJournalJob(firestore, transaction, buildBatchId);
+        if (journal) return { action: "busy", idempotent: false, candidate, journal };
+      }
+
       const timestamp = FieldValue.serverTimestamp();
       if (plan.action === "supersede") {
         transaction.set(batchRef, {
@@ -274,7 +295,7 @@ async function acquirePublicDeploymentLease({
   );
 
   if (transactionResult.action === "busy") {
-    return { outcome: "busy", idempotent: false };
+    return { outcome: "busy", idempotent: false, ...(transactionResult.journal ? { journal: transactionResult.journal } : {}) };
   }
 
   const batchSnapshot = await batchRef.get();
