@@ -67,6 +67,7 @@ describe("useMediaLibraryList", () => {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
     await act(async () => { await uploadThroughTransport(); });
     await act(async () => { list.finishList(result); });
+    expect(list.setState).toHaveBeenLastCalledWith({ status: "loading" });
     expect(list.restartList).toHaveBeenCalledTimes(1);
   });
 });

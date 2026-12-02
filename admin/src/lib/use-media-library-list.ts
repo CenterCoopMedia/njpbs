@@ -27,7 +27,7 @@ interface MediaLibraryListOptions {
   /**
    * While true, a list response that a media write made stale keeps the shown list instead of
    * restarting it, and the restart runs when the hold ends. Any media write clears the cache,
-   * so without the hold a restart to page one could drop the asset staff have open. The held
+   * so without the hold a restart to page one could drop the asset staff have open. Every stale
    * restart shows the loading state, so staff cannot open an asset from the old page while it runs.
    */
   restartHeld: boolean;
@@ -91,8 +91,12 @@ export function useMediaLibraryList({
             setCursorRestartRequired(false);
             if (mediaListRevision() !== requestRevision) {
               setUpdating(false);
-              if (restartHeldRef.current) restartWaiting.current = true;
-              else restartList();
+              if (restartHeldRef.current) {
+                restartWaiting.current = true;
+              } else {
+                setState({ status: "loading" });
+                restartList();
+              }
               return;
             }
             cacheMediaList(userId, requestQuery, result, requestRevision);
