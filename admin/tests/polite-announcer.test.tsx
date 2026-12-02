@@ -116,6 +116,15 @@ describe("polite announcer (#720)", () => {
     expect(screen.getByText("Updating the site.")).toBeVisible();
   });
 
+  it("speaks the action labels of a role status message so staff hear how to recover (#853)", () => {
+    render(
+      <InlineMessage tone="info" role="status">
+        Finishing the settings action before leaving. <button type="button">Keep editing</button>
+      </InlineMessage>,
+    );
+    expect(spoken()).toBe("Finishing the settings action before leaving. Keep editing.");
+  });
+
   it("withdraws a result when the same message stops being a success or warning", () => {
     const view = render(<InlineMessage tone="warning">Update failed. Retrying.</InlineMessage>);
     expect(spoken()).toBe("Update failed. Retrying.");

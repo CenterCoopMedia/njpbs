@@ -373,7 +373,8 @@ export function InlineMessage({
   // not announced at all is a warning a screen-reader user never learns about, which defeats the
   // point of raising it before the mistake lands.
   // A caller's role="status" asks for the same polite announcement, so it goes through the shared
-  // region too, in place of a live role that mounts together with its text (#853). A caller that
+  // region too, in place of a live role that mounts together with its text (#853). Its action
+  // labels are spoken as they were under its own role, so staff hear how to undo or cancel. A caller that
   // gives the message another live role or aria-live announces it that way instead.
   const status = role === "status";
   const polite = status || ((tone === "success" || tone === "warning") &&
@@ -386,7 +387,7 @@ export function InlineMessage({
     const copy = copyRef.current;
     // A message that is no longer a polite result has nothing to say; withdraw what it said
     // before. The announcer holds back a result while its section is hidden or inert (#875).
-    const text = polite && copy ? spokenText([title, copy]) : "";
+    const text = polite && copy ? spokenText([title, copy], { actions: status }) : "";
     if (text === announced.current) return;
     announced.current = text;
     withdraw.current?.();

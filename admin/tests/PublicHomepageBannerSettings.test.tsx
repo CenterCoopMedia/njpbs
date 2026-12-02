@@ -476,7 +476,7 @@ describe("Public homepage banner settings", () => {
     );
     const pendingStatus = await screen.findByText(/Updating the site/);
     expect(pendingStatus).toBeVisible();
-    expect(pendingStatus.closest('[role="status"]')).not.toHaveTextContent(/live/i);
+    expect(pendingStatus.closest(".inline-message")).not.toHaveTextContent(/live/i);
     expect(screen.getByText("Saved draft version 5")).toBeVisible();
     expect(screen.getByText(/Published version 4/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Publish" })).toBeDisabled();
