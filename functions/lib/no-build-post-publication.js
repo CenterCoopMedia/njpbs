@@ -5,7 +5,7 @@ const { preparePublicReleaseProducerInTransaction, publicContentChange } = requi
 
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
-const { assertPublicDeploymentPointer, assertMediaLifecycleFenceInTransaction, assertPublishedMediaReadiness } = require("./public-deployment-pointer");
+const { assertPublicDeploymentPointer, assertMediaPublicationReady, assertPublishedMediaReadiness } = require("./public-deployment-pointer");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { selectedAssets } = require("./public-content-projection");
 const { mediaReplacementRef } = require("./media-replacement");
@@ -88,7 +88,7 @@ async function supportsPostMediaInTransaction(transaction, firestore, document, 
     let uploadedMediaReady = false;
     if (assetIds.some((_id, index) => assets[index * 3]?.data()?.source === "upload")) {
       const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-      if (accepting) await assertMediaLifecycleFenceInTransaction({ firestore, transaction, pointer });
+      if (accepting) assertMediaPublicationReady(pointer);
       else assertPublishedMediaReadiness(pointer);
       uploadedMediaReady = true;
     }
@@ -102,7 +102,7 @@ async function supportsPostMediaInTransaction(transaction, firestore, document, 
     selectedAssets({ assetIds }, projections);
     return true;
   } catch (error) {
-    if (error.status) refuse("This Post media is not ready for instant publication.", error.scheduleDeferred === true);
+    if (error.status) refuse("This Post media is not ready for instant publication.");
     throw error;
   }
 }

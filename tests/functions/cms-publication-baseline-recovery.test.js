@@ -155,9 +155,10 @@ describe("guarded baseline recovery", () => {
   it("preserves content and live identity, closes media mutation, and reserves one normal serializer batch", async () => {
     const contentBefore = (await db.doc("cmsPosts/post-one").get()).data();
     const mediaBefore = (await db.doc("media_assets/upload-one").get()).data();
+    // The stale reservation alone no longer closes publishing (#1001); recovery closes it.
     await expect(
       safety.assertPublishedMediaSafe({ firestore: db }),
-    ).rejects.toThrow("cannot enter public content");
+    ).resolves.toMatchObject({ assetCount: 1 });
     await expect(recover()).resolves.toMatchObject({
       status: "pending",
       idempotent: false,

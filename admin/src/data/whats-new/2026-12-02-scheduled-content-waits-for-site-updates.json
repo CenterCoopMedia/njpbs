@@ -1,7 +1,0 @@
-{
-  "date": "2026-12-02",
-  "kind": "fixed",
-  "title": "Scheduled content with uploaded images stays scheduled during site updates",
-  "body": "A scheduled Post or Page with an uploaded image no longer goes back to draft when its time comes during a site update. It publishes as soon as the update finishes.",
-  "prs": []
-}

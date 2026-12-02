@@ -22,7 +22,7 @@ const {
 const {
   assertPublishedAssetProjection,
 } = require("./lib/published-media-safety");
-const { assertMediaLifecycleFenceInTransaction, PublicDeploymentFenceError, readPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
+const { assertMediaPublicationReady, PublicDeploymentFenceError, readPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
 const {
   acceptsGzip,
   createPublicDecisionCache,
@@ -57,7 +57,7 @@ async function readPublicPageProjection({ firestore, pageId, now = new Date() })
     let pointer = null;
     try {
       pointer = readPublicDeploymentPointer(deploymentSnapshot?.data());
-      await assertMediaLifecycleFenceInTransaction({ firestore, pointer });
+      assertMediaPublicationReady(pointer);
       uploadedMediaReady = true;
     } catch (error) {
       if (pointer !== null && !(error instanceof PublicDeploymentFenceError)) throw error;

@@ -674,7 +674,7 @@ describe("scheduled publish snapshot", () => {
     ]);
   });
 
-  it("waits for a release in flight before publishing uploaded media (njpbs #999)", async () => {
+  it("publishes uploaded media while a release is in flight (#1001)", async () => {
     await Promise.all([
       seedMediaAsset("uploaded-image", { source: "upload" }),
       db.doc("system/publicDeployment").set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle",
@@ -700,10 +700,9 @@ describe("scheduled publish snapshot", () => {
       log: { info: () => {}, warn: () => {}, error: (message, metadata) => errors.push({ message, metadata }) },
     });
 
-    await expect(run()).resolves.toMatchObject({ publishedCount: 0, changes: [] });
-    expect((await db.collection("cmsPages").doc("contact").get()).data()).toMatchObject({
-      status: "scheduled", publishAt: "2026-07-15T10:00:00.000Z", version: 1,
-    });
+    await expect(run()).resolves.toMatchObject({ publishedCount: 1,
+      changes: [{ collection: "cmsPages", id: "contact", sourceVersion: 2 }] });
+    expect((await db.collection("cmsPages").doc("contact").get()).data()).toMatchObject({ status: "published", version: 2 });
     expect((await db.collection("cmsPages").doc("contact").get()).data()).not.toHaveProperty("scheduledPublishFailure");
     expect(errors).toEqual([]);
   });

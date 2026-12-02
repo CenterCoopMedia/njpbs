@@ -212,6 +212,18 @@ function assertPublishedMediaReadiness(value) {
   return pointer;
 }
 
+// Admitting uploaded media into published content needs a schema-one pointer
+// with media lifecycle on, nothing more. A reserved or leased release does not
+// close it: the publish writes its published usage row in its own transaction,
+// and tombstone and purge keep the strict fence below and refuse while any
+// usage row names the asset (#1001).
+function assertMediaPublicationReady(value) {
+  let pointer;
+  try { pointer = assertPublicDeploymentPointer(value); } catch { throw new PublicDeploymentFenceError(); }
+  if (pointer.mediaLifecycleReady !== true || pointer.activeGeneration < 1) throw new PublicDeploymentFenceError();
+  return pointer;
+}
+
 function assertMediaLifecycleDeploymentFence(value) {
   let pointer;
   try {
@@ -226,7 +238,7 @@ function assertMediaLifecycleDeploymentFence(value) {
     pointer.newestEligibleGeneration === pointer.activeGeneration &&
     pointer.lastReservedGeneration === pointer.activeGeneration,
   );
-  if (!ready) throw closedFenceError(pointer, pointer.state !== "idle");
+  if (!ready) throw new PublicDeploymentFenceError();
   return Object.freeze({
     generation: pointer.activeGeneration,
     deploymentId: pointer.activeDeploymentId,
@@ -234,33 +246,5 @@ function assertMediaLifecycleDeploymentFence(value) {
   });
 }
 
-// A switch in progress or a reservation that has not ended closes the fence
-// only until that release settles. Callers wait for it, as they wait for the
-// pin, instead of failing the content (njpbs #999). A fence left closed by an
-// ended release, or by lifecycle not ready, has no such end and still fails.
-function closedFenceError(pointer, releaseInFlight) {
-  return Object.assign(new PublicDeploymentFenceError(),
-    releaseInFlight && pointer.mediaLifecycleReady === true && pointer.activeGeneration > 0 ? { scheduleDeferred: true } : {});
-}
-
-// A reservation above the active generation keeps uploaded media closed while it
-// can still go live. One that ended cannot, so it no longer keeps media closed.
-
-const ENDED_RESERVATION_STATUSES = new Set(["failed", "superseded", "cancelled", "retired"]);
-async function assertMediaLifecycleFenceInTransaction({ firestore, transaction = null, pointer: value }) {
-  let pointer;
-  try { pointer = assertPublicDeploymentPointer(value); } catch { throw new PublicDeploymentFenceError(); }
-  const reserved = pointer.lastReservedGeneration - pointer.activeGeneration;
-  if (reserved === 0) return assertMediaLifecycleDeploymentFence(pointer);
-  const query = firestore.collection("system/publicDeployment/buildBatches")
-    .where("generation", ">", pointer.activeGeneration).orderBy("generation");
-  const rows = (await (transaction ? transaction.get(query) : query.get())).docs;
-  const inFlight = rows.some(row => !ENDED_RESERVATION_STATUSES.has(row.get("status")));
-  if (rows.length !== reserved || inFlight || pointer.newestEligibleGeneration !== pointer.activeGeneration) {
-    throw closedFenceError(pointer, inFlight || pointer.state !== "idle");
-  }
-  return assertMediaLifecycleDeploymentFence({ ...pointer, lastReservedGeneration: pointer.activeGeneration });
-}
-
 module.exports = {
-  assertMediaLifecycleFenceInTransaction, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer, readPublicDeploymentPointer };
+  assertMediaPublicationReady, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer, readPublicDeploymentPointer };
