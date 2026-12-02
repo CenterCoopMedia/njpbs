@@ -619,6 +619,8 @@ export async function runPublicWorkerActivationOperator({
   // development publication path) or another lease's is only read: its write
   // can still land, also after a later release (#1020).
   if (!acquisition.idempotent) {
+    // A stop between the lease and this record leaves no record, so the lease
+    // is only read, as on main (accepted residual, #1055).
     try {
       await recordLeaseFn({ firestore, lease });
     } catch (error) {

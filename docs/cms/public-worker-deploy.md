@@ -66,15 +66,18 @@ then prove idle pointer, exact public root receipt, body bytes, family/withdrawa
 and media readiness. Failed proof retains the original attempt for diagnosis.
 No second uncoordinated public writer is permitted.
 
-The runner's activation write is recorded at `system/publicDeployment/deploymentWrites/<batch>`
-before it is sent; a predecessor restore's write is not. If a held lease has no record, the runner stopped before
-writing: run the same activation command again and it sends the write. If a
-record exists and Cloudflare still shows the predecessor active, nothing
-automatic acts, because the recorded write may still land. On development, run
-the same activation command again (it only reads). If the lease still
-reconciles, stop and tell the release coordinator. Development has no
-predecessor restore, and dev releases stay blocked until a reviewed step ends
-the lease (#1020).
+The runner's activation write is recorded at `system/publicDeployment/deploymentWrites/<batch>`:
+`{sent: false}` when the lease is taken, and `{sent: true}`, committed, before the
+write is sent; a predecessor restore's write is not recorded. A held lease whose
+record says `sent: false` was never written: run the same activation command again
+and it sends the write. A record that says `sent: true`, no record (older code, the
+development publication path, or a stop between the lease and its first record),
+or a record of another lease is only read, because the write may still land. If
+Cloudflare still shows the predecessor active, nothing automatic acts. On
+development, run the same activation command again (it only reads). If the lease
+still reconciles, stop and tell the release coordinator. Development has no
+predecessor restore, and dev releases stay blocked until a reviewed step ends the
+lease (#1020).
 
 A release whose four attempts failed before a lease keeps its publisher journal
 job, so no other release can start. `stage-cms-publication-cloud-release.sh` ends
