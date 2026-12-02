@@ -13,6 +13,12 @@ function bumpPublicContextRevision(transaction, firestore, { withdrawal = false,
     ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
   }, { merge: true });
 }
+// A legacy published record has no visibility field and is public by its status. The first
+// write that gives it one changes public queries (content links, Home Post candidates), so that
+// write advances the public context like a publication (public-revision-cache.js keys on it).
+function gainsLegacyVisibility(before, after) {
+  return before?.publiclyVisible === undefined && before?.status === "published" && after?.publiclyVisible !== undefined;
+}
 function publicContextRevision(state) {
   if (state?.schemaVersion !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 1) {
     throw new Error("Public context identity is unavailable");
@@ -67,5 +73,5 @@ async function readPublicBackgroundContextInTransaction(transaction, firestore) 
     withdrawalRevision: state.withdrawalRevision ?? 0, homeRevision: state.homeRevision ?? 0,
     changedAt: state.changedAt?.toMillis() ?? null };
 }
-module.exports = { readPublicBackgroundContextInTransaction, PUBLIC_CONTEXT_PATH, bumpPublicContextRevision, readPublicContextInTransaction,
+module.exports = { readPublicBackgroundContextInTransaction, PUBLIC_CONTEXT_PATH, bumpPublicContextRevision, gainsLegacyVisibility, readPublicContextInTransaction,
   readPublicContextRevisionInTransaction, publicContextRevision, publicContextDigest, publicContextDigestInRange, publicContextRevisionRead, contextVersionReadInTransaction };
