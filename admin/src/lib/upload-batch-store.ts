@@ -1,5 +1,4 @@
 import type { MediaAssetSummary } from "./functions";
-import { finishLibraryUpload, uploadRouterSnapshot } from "./upload-router";
 
 // Library uploads keep running after the upload form that started them closes, so staff can
 // move to another workspace during a batch (#282). Each form instance is one owner. While a
@@ -49,6 +48,9 @@ let rows: readonly UploadBatchRow[] = [];
 let routedLibrary: RoutedLibrary | null = null;
 let ownerCounter = 0;
 let routedClaims = 0;
+// The upload router connects here when it loads. The store does not import the router, so the
+// store stays free of the media and Firebase modules the router pulls in.
+let uploadRouter = { holdsLibraryFiles: () => false, finishLibrary: () => {} };
 let routedFormOpen = false;
 let closedUploadPending = false;
 
@@ -243,17 +245,21 @@ export const routedLibraryDraftStore: UploadFormDraftStore = {
     queueMicrotask(() => {
       if (routedClaims !== claims || !routedLibrary) return;
       routedLibrary = null;
-      finishLibraryUpload();
+      uploadRouter.finishLibrary();
       emit();
     });
   },
 };
 
+export function connectUploadRouter(router: typeof uploadRouter) {
+  uploadRouter = router;
+}
+
 export function hasUnsavedUploadWork(): boolean {
   return hasActiveUploads()
     || dirtyOwners.size > 0
     || (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null))
-    || uploadRouterSnapshot().library.length > 0;
+    || uploadRouter.holdsLibraryFiles();
 }
 
 /** Sign-out ends every upload: the next account must not inherit them. */

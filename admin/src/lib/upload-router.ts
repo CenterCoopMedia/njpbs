@@ -1,3 +1,4 @@
+import { connectUploadRouter } from "./upload-batch-store";
 import { splitUploadFiles } from "./upload-destination";
 
 type FileHandler = (files: readonly File[]) => void;
@@ -125,3 +126,5 @@ export function routeChosenFiles(files: Iterable<File>) {
   }
   if (changed) emit();
 }
+
+connectUploadRouter({ holdsLibraryFiles: () => heldLibrary.length > 0, finishLibrary: finishLibraryUpload });
