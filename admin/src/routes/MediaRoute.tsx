@@ -583,6 +583,7 @@ export function MediaLibrarySurface({
     setUpdating,
     setCursorRestartRequired,
     restartList,
+    restartHeld: Boolean(location.selectedId) || inspectorDirty || metadataSaving || replaceBusy,
     onCountChange: (count, revision) => onAllCountChangeRef.current?.(count, revision),
     onLoaded: result => {
       const focusRequest = pendingViewerFocus.current;
