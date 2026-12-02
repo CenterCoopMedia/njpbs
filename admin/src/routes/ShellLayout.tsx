@@ -1,4 +1,5 @@
 import { liveProductionEnabled } from "../lib/live-production-access";
+import { reloadOncePerBuild } from "../lib/page-file-load";
 import { loadWorkspaceStylesheet } from "../lib/workspace-stylesheet";
 import { BoardwalkUsageAnalytics } from "../components/BoardwalkUsageAnalytics";
 import { useToolbarNavigation } from "../components/ui/useToolbarNavigation";
@@ -283,8 +284,9 @@ function ShellLayoutContents() {
   const editorView = useEditorWorkspaceView()!;
   useToolbarNavigation(editorView.editingTarget);
   useEffect(() => {
-    // App starts this during bootstrap; hosts that mount the shell directly start it here.
-    void loadWorkspaceStylesheet();
+    // App starts the load during bootstrap. This runs as the shell mounts, before any work can be
+    // open, so a stylesheet removed by a release takes the once-per-build reload here.
+    void loadWorkspaceStylesheet().then(error => { if (error) reloadOncePerBuild(error); });
   }, []);
   const { principal, user, userDoc, signOut, getIdToken, navigationShares: injectedShares } = useShell();
   const { shares } = useNavigationShares(injectedShares, Boolean(getIdToken), readNavigationPreferences(userDoc)?.shared);

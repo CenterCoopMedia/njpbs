@@ -1,21 +1,29 @@
 import { useSyncExternalStore } from "react";
-import { loadPageFile, reloadOncePerBuild } from "./page-file-load";
+import { loadPageFile } from "./page-file-load";
 
 // The signed-in workspace stylesheet stays out of the signed-out entry. It starts loading as soon
 // as a session exists, so it arrives during the bootstrap checks, and the shell first paints with
-// it applied instead of laying out once without it and jumping. A failed load still opens the
-// workspace (after the once-per-build reload), styled only by the shared sheet.
+// it applied instead of laying out once without it and jumping. A failed or stalled load still
+// opens the workspace, styled only by the shared sheet, as before this wait existed.
+const WAIT_LIMIT_MS = 10_000;
+
 let settled = false;
-let pending: Promise<void> | null = null;
+let pending: Promise<unknown> | null = null;
 const listeners = new Set<() => void>();
 
-export function loadWorkspaceStylesheet(): Promise<void> {
-  pending ??= loadPageFile(() => import("../cms-workspace.css"))
-    .then(() => undefined, (error: unknown) => { reloadOncePerBuild(error); })
-    .finally(() => {
-      settled = true;
-      listeners.forEach(listener => listener());
-    });
+function settle() {
+  if (settled) return;
+  settled = true;
+  listeners.forEach(listener => listener());
+}
+
+/** Resolves to the load error, or null once the stylesheet applies. Never rejects. */
+export function loadWorkspaceStylesheet(): Promise<unknown> {
+  if (!pending) {
+    pending = loadPageFile(() => import("../cms-workspace.css")).then(() => null, (error: unknown) => error);
+    void pending.then(settle);
+    window.setTimeout(settle, WAIT_LIMIT_MS);
+  }
   return pending;
 }
 
