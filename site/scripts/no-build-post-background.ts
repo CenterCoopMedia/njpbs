@@ -128,7 +128,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
       if (!receipt?.fileManifest) return;
       const artifacts = createPostBackgroundStorage(bucket, firebaseApp);
       const signal = AbortSignal.timeout(20_000);
-      const files: { path: string; key: string; digest: string }[] = await readRecordManifest({ receipt, output: "search", artifacts, signal, scope: firestore.projectId });
+      const files: { path: string; key: string; digest: string }[] = await readRecordManifest({ receipt, output: "search", artifacts, signal, scope: bucket });
       const index = files.find(file => file.path === "/search/meaning-index.json");
       if (!index) return;
       const bytes = await artifacts.get(index.key, { signal });
