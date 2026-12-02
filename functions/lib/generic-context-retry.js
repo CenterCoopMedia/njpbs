@@ -58,7 +58,7 @@ async function retryGenericPublicContext({ firestore, actor, operationId, source
         selected?.operationId !== operationId || !ownsPublication(selected, job.runtime) ||
         selected.contextDigest !== job.publicContext.contextDigest || selected.contextRevision !== job.publicContext.contextRevision || context.data()?.schemaVersion !== 1 ||
         publicContextDigest(context.data()?.revision) !== job.publicContext.contextDigest ||
-        deployment.data()?.state !== "idle" || deployment.data()?.activeCommitSha !== job.runtime.release || billing.data()?.disabled === true) refuse();
+        deployment.data()?.activeCommitSha !== job.runtime.release || billing.data()?.disabled === true) refuse();
     assertCmsPublicationCloudAdmission(control.data() ?? null, { commitSha: job.runtime.release });
     const preparationId = selected.preparationOperationId;
     if (!/^[A-Za-z0-9]{20}$/.test(preparationId ?? "")) refuse();

@@ -1863,6 +1863,22 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       status: "success", postProof: { status: "failed", claim: null, nextAttemptAt: null, attempts: 4 } });
     expect((await current()).publicPostProof).toMatchObject({ status: "failed", retryPending: false });
   });
+  it("keeps a Post proof retrying while a release holds its lease", async () => {
+    await publish();
+    const owned = await state();
+    const queueRef = db.doc(`cmsPublishQueue/${owned.operationId}`);
+    await db.doc("system/publicDeployment").set(leasedPointer());
+    // The candidate answers the public read, so the proof fails without spending its budget.
+    await recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, now: () => 1_000,
+      fetchPublic: async () => { throw new Error("Candidate answered"); } });
+    expect((await queueRef.get()).data().postProof).toMatchObject({ status: "failed", attempts: 0, nextAttemptAt: 61_000 });
+    // A lost final claim found during the lease is refunded too.
+    await queueRef.update({ "postProof.status": "pending", "postProof.attempts": 4, "postProof.claim": "lost-process", "postProof.nextAttemptAt": 2_000 });
+    await recovery.recoverNoBuildPostDetail({ firestore: db, operationId: owned.operationId, now: () => 3_000,
+      fetchPublic: async () => { throw new Error("A refunded claim must not read in the same pass"); } });
+    expect((await queueRef.get()).data().postProof).toMatchObject({ status: "failed", attempts: 3, claim: null, nextAttemptAt: 63_000 });
+    expect((await current()).publicPostProof).toMatchObject({ status: "failed", retryPending: true });
+  });
   it.each(["owner", "renderer", "admission"])("refuses early success when %s changes before purge completes", async change => {
     await publish();
     const owned = await state();
@@ -2054,16 +2070,31 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect((await current()).publishBuildPending).toBe(true);
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });
-  it("refuses owned scheduling and release-in-progress publication before acceptance", async () => {
+  it("refuses owned scheduling and publishes for the active renderer during a release lease", async () => {
     expect((await publish()).code).toBe(200);
     await expect(db.runTransaction(transaction => publication.assertNoBuildScheduleInTransaction({ firestore: db,
       transaction, collection: "cmsPosts", documentId: config.postId }))).rejects.toMatchObject({ status: 409 });
-    const previous = await current();
     await db.doc("system/publicDeployment").set(leasedPointer());
-    await expect(db.runTransaction(transaction => publication.prepareNoBuildPostPublication({ firestore: db,
-      transaction, collection: "cmsPosts", documentId: config.postId, nextDocument: previous,
-      queueRef: db.collection("cmsPublishQueue").doc(), actor, config }))).rejects.toThrow();
+    await savePublishedRevision({ title: "Published during the lease" });
+    const republish = async () => invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
+      baseVersion: (await current()).version, publish: true, document: {} });
+    // The leased candidate serves before settle, so a Post it cannot read waits; the shared settle rule decides.
+    const candidateRef = db.doc("system/publicDeployment/buildBatches/release/candidates/worker");
+    const contract = { schemaVersion: 1, rendererSha: "b".repeat(40), postId: "other-post", enabled: true, authoritative: true };
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: contract });
+    const deferred = await republish();
+    expect(deferred.code).toBe(409);
+    expect(deferred.body.error).toContain("The site update in progress cannot show this Post yet.");
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
+    // A candidate returning this Post to static keeps its sealed publication until settle.
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: config.postId },
+      noBuildStatic: { postId: config.postId } });
+    expect((await republish()).code).toBe(409);
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: config.postId } });
+    const republished = await republish();
+    expect(republished.code, JSON.stringify(republished.body)).toBe(200);
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
 });
 
@@ -2935,7 +2966,7 @@ describe("uploaded Post media admission", () => {
     expect((await read("/posts/pilot-story/")).published.assets[0].credit).toBe(uploaded.credit);
   });
   it.each(["missing private", "missing public", "stale credit", "tombstone", "purging", "MIME", "origin", "dimensions",
-    "replacement", "not ready", "deploying"])("refuses %s upload without partial content, usage, owner or queue writes", async kind => {
+    "replacement", "not ready"])("refuses %s upload without partial content, usage, owner or queue writes", async kind => {
     await setup();
     if (kind === "missing private") await db.doc("media_assets/shared-upload").delete();
     if (kind === "missing public") await db.doc("media_assets_public/shared-upload").delete();
@@ -2946,7 +2977,6 @@ describe("uploaded Post media admission", () => {
     }
     if (kind === "replacement") await db.doc("system/media/replacements/shared-upload").set({ version: 1 });
     if (kind === "not ready") await db.doc("system/publicDeployment").update({ mediaLifecycleReady: false });
-    if (kind === "deploying") await db.doc("system/publicDeployment").set(leasedPointer());
     const before = await current();
     const response = await invoke(handler(), request(config.postId));
     expect(response.code, JSON.stringify(response.body)).toBe(409);

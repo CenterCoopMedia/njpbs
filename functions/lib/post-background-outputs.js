@@ -335,7 +335,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       if (!sameRelease) {
         if (!runtime || !samePublicationOwner(state, runtime) || !samePublicationOwner(task, runtime)) return null;
         const active = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-        if (active?.state !== "idle" || active.activeCommitSha !== runtime.release) return null;
+        if (active?.activeCommitSha !== runtime.release) return null;
       }
       const context = await currentContext(transaction, output);
       const contextDigest = context.digest;

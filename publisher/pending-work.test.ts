@@ -350,12 +350,19 @@ describe("failed aggregate retry projection contract (#4616)", () => {
     ["exhausted preparation", aggregatePreparation, { status: "failed", attempts: 4, nextAttemptAt: null }, false],
     ["preparation backoff", aggregatePreparation, { status: "failed", attempts: 1, nextAttemptAt: NOW + 1 }, false],
     ["other active release", "system/publicDeployment", { activeCommitSha: "b".repeat(40) }, false],
-    ["other lease owner", "system/publicDeployment", { state: "deploying", runtime: { ...cloudRuntime, owner: "node-compute" } }, false],
   ])("preserves the %s control guard", async (_name, path, overrides, expected) => {
     vi.spyOn(Date, "now").mockReturnValue(NOW);
     const { docs, request } = fixture();
     docs[path] = { ...docs[path], ...overrides };
     await check(docs, request, expected);
+  });
+
+  it("keeps the active release's due retry while another owner holds the lease", async () => {
+    vi.spyOn(Date, "now").mockReturnValue(NOW);
+    const { docs, request } = fixture();
+    docs["system/publicDeployment"] = { ...docs["system/publicDeployment"], state: "deploying",
+      runtime: { ...cloudRuntime, owner: "node-compute" } };
+    await check(docs, request, true);
   });
 });
 

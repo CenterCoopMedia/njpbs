@@ -13,7 +13,7 @@ const { pagePublicationTarget } = require("./no-build-page-target");
 const { readCmsPublicationRuntimeControlInTransaction, assertCmsPublicationCloudAdmission } = require("./cms-publication-runtime-control");
 const { readPublicContextRevisionInTransaction, publicContextDigest, bumpPublicContextRevision } = require("./public-context-revision");
 const { readNoBuildPageOwner, readNoBuildPageCapability, effectiveNoBuildPageState,
-  preparePageRouteClaimsInTransaction, assertNoBuildPageRouteAvailable, maxOwnedPagePaths, digest, refuse } = require("./no-build-page-ownership");
+  preparePageRouteClaimsInTransaction, assertNoBuildPageRouteAvailable, maxOwnedPagePaths, digest, refuse, candidateNoBuildPageContract } = require("./no-build-page-ownership");
 
 const TRANSPORT = "page-no-build-v1";
 const selectsPagePublication = selectsNoBuildPage;
@@ -76,7 +76,7 @@ async function readPagePublicationAuthority({ firestore, transaction, documentId
   if (!withdrawal && (!config.valid || !config.enabled)) defer("Build-free Page publication is paused.");
   const pointerRef = firestore.doc("system/publicDeployment");
   const pointer = assertPublicDeploymentPointer((await transaction.get(pointerRef)).data());
-  if (pointer.state !== "idle" || pointer.activeCommitSha !== capability.rendererSha) {
+  if (pointer.activeCommitSha !== capability.rendererSha) {
     defer("A public code release is in progress. Try this publication again shortly.");
   }
   const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
@@ -91,7 +91,7 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
   if (collection !== "cmsPages" || typeof documentId !== "string" || !publicPageDefinition(documentId)) return null;
   if (publiclyVisible(nextDocument)) await require("./page-reader-compatibility").assertInstalledPageReaders({
     firestore, transaction, pageId: documentId, blocks: nextDocument.published?.blocks,
-    scheduleCopy: nextDocument.published?.metadata?.scheduleCopy });
+    scheduleCopy: nextDocument.published?.metadata?.scheduleCopy, publishing: !validationOnly });
   const authority = await readPagePublicationAuthority({ firestore, transaction, documentId, nextDocument,
     config: admissionOverride, target });
   if (!authority) return null;
@@ -117,6 +117,18 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
   if (visible && require("./data-figure-compatibility").containsVisibleDataFigure(snapshot) &&
       !require("./data-figure-compatibility").supportsDataFigures(capability)) {
     refuse("The installed Page renderer does not support data figures yet.");
+  }
+  if (visible && !validationOnly && pointer.state !== "idle" && pointer.candidateCommitSha !== capability.rendererSha) {
+    // The leased candidate can serve this Page before settle, and settle refuses a Page it cannot render.
+    const candidate = (await transaction.get(firestore.doc(
+      `system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`))).data();
+    const contract = candidateNoBuildPageContract(candidate?.noBuildPage);
+    if (!contract || contract.rendererSha !== pointer.candidateCommitSha ||
+        await require("./no-build-page-candidate").candidatePageRefusal({ firestore, transaction, candidate: { commitSha: pointer.candidateCommitSha },
+          contract, published: snapshot, state: { pageId: documentId, visible,
+            ...(snapshot.datasetFigures ? { datasetFiguresDigest: require("./dataset-dependencies").digest(snapshot.datasetFigures) } : {}) } })) {
+      defer("The site update in progress cannot show this Page yet. Keep your draft and publish again when the update finishes, in a few minutes.");
+    }
   }
   const plan = validateNoBuildPageSnapshot({ pageId: documentId, snapshot });
   if (visible && !dependencyRefresh && !electionResultsRefresh && !videoReplacementRefresh && snapshot.sourceVersion !== nextDocument.version) refuse("The published Page source does not match its saved version.");

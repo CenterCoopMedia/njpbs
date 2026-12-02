@@ -24,7 +24,7 @@ async function codeAuthority({ firestore, transaction, rendererSha, code }) {
   const [deployment, manifest] = await transaction.getAll(firestore.doc("system/publicDeployment"),
     firestore.doc(`cmsPreviewPublicContexts/${reference.publication.buildBatchId}`));
   const pointer = deployment.data(), stored = manifest.data();
-  if (pointer?.state !== "idle" || pointer.activeCommitSha !== rendererSha ||
+  if (pointer?.activeCommitSha !== rendererSha ||
       pointer.activeGeneration !== reference.publication.generation || reference.publication.commitSha !== rendererSha ||
       Object.keys(reference.manifest).some(key => stored?.[key] !== reference.manifest[key])) refuse();
   return { pointer, manifest: stored };

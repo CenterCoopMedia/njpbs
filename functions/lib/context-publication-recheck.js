@@ -52,8 +52,8 @@ async function readActiveAggregate({ firestore, transaction }) {
     firestore.doc(PUBLIC_CONTEXT_PATH), firestore.doc(CURRENT_PATH));
   const selected = owner.data(), runtime = selected?.runtime;
   if (!operationId.test(selected?.operationId ?? "") || !operationId.test(selected?.namespaceOperationId ?? "") ||
-      selected.finalNamespaceOwner !== true || pointer.data()?.state !== "idle" ||
-      pointer.data().activeCommitSha !== runtime?.release || context.data()?.schemaVersion !== 1 ||
+      selected.finalNamespaceOwner !== true ||
+      pointer.data()?.activeCommitSha !== runtime?.release || context.data()?.schemaVersion !== 1 ||
       context.data().revision !== selected.contextRevision) return null;
   const current = (await transaction.get(firestore.doc(`cmsPublishQueue/${selected.operationId}`))).data();
   if (!validContext(current, selected.operationId) || current.publicContext.contextDigest !== selected.contextDigest ||

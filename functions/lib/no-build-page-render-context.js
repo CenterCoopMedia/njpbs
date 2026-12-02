@@ -69,7 +69,7 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
     ? require("./public-release-media-fence").parseStoredSelector(pointerSnapshot.data())
     : assertPublicDeploymentPointer(pointerSnapshot.data());
   if (releaseSelector !== undefined && pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector)) !== pair.publicReleaseDigest(pointer)) refuse("selected pair changed");
-  if (!release && (pointer?.activeCommitSha !== rendererSha || pointer.state !== "idle")) refuse("code release is in progress");
+  if (!release && pointer?.activeCommitSha !== rendererSha) refuse("code release is in progress");
   const contextDigest = publicContextDigest(contextRevision);
   const changedAt = ["home", "data-hub"].includes(pageId) ? contextState.changedAt?.toMillis?.() ?? null : null;
   const document = nextDocument ?? documentSnapshot.data();

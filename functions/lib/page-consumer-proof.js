@@ -25,8 +25,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
     const [queueRow, proofRow, deployment, context] = await transaction.getAll(queueRef, ref,
       firestore.doc("system/publicDeployment"), firestore.doc(PUBLIC_CONTEXT_PATH));
     const queue = queueRow.data(), pointer = deployment.data(), current = context.data();
-    if (!queue || queue.status === "cancelled" || digest(publicationIdentity(queue) ?? null) !== digest(identity) ||
-        pointer?.state !== "idle") return null;
+    if (!queue || queue.status === "cancelled" || digest(publicationIdentity(queue) ?? null) !== digest(identity)) return null;
     const key = proofKey(queue), stored = proofRow.data();
     const prior = stored?.key === key ? stored : null;
     if (pointer.activeCommitSha !== identity.rendererSha || current?.schemaVersion !== 1 ||

@@ -122,8 +122,8 @@ function candidatePageCapability(contract, generation) {
 }
 /** The release whose public Worker is reading: the active one, or the leased
  * candidate after its Worker answers. A lease changes neither one's published
- * content, as for Posts. Null keeps the caller's idle-pointer check. Only
- * public serving uses this; admission and confirmation still need idle. Two
+ * content, as for Posts. Null keeps the caller's active-commit check. Only
+ * public serving uses this; admission and confirmation check the active commit. Two
  * releases can share a commit. A caller with a CODE receipt names its generation;
  * without one the active release answers, and both Workers render the same code. */
 async function readServingPageRelease({ firestore, transaction, rendererSha, deployment = undefined, generation = undefined }) {

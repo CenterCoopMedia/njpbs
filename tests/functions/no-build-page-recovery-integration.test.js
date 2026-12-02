@@ -281,6 +281,15 @@ it("bounds failed attempts, and an authorized retry resumes only the exact origi
   expect((await queueRef().get()).data().status).toBe("success");
   expect((await firestore.collection("cmsPublishQueue").get()).size).toBe(1);
 });
+it("keeps an expired final claim pending while a release holds its lease", async () => {
+  await queueRef().update({ attempts: 4, claim: "expired-claim", nextAttemptAt: 0 });
+  await firestore.doc("system/publicDeployment").update({ state: "deploying" });
+  await recover();
+  expect((await queueRef().get()).data()).toMatchObject({ status: "pending", attempts: 3, claim: null });
+  await firestore.doc("system/publicDeployment").update({ state: "idle" });
+  await recover({ now: () => Date.now() + 120_000 });
+  expect((await queueRef().get()).data().status).toBe("success");
+});
 it("routes accepted Page events through the existing independent confirmation trigger", async () => {
   const handler = confirmation.createNoBuildPostConfirmationHandler({ firestore, readback: () => ({ target, headers }), fetchPublic: fetchPublic(worker()) });
   await handler({ params: { queueId: operationId }, data: { after: { data: () => ({ transport: "page-no-build-v1", status: "pending", nextAttemptAt: 0 }) } } });
@@ -366,9 +375,10 @@ it.each([["active", "a", 2, "b", 2], ["candidate", "b", 3, "b", 3], ["same-commi
   const schedule = [200, "cms-page-context", String(generation)];
   expect(served).toEqual({ "/proof-page/": owned, "/": owned,
     "/about/": context, "/contact/": context, "/schedule/": schedule, "/live/": schedule });
-  // Serving in a lease does not let a publication confirm in it.
+  // A lease does not stop confirmation for the active commit; a candidate commit waits for settle.
   await recover({ fetchPublic: fetchPublic(instance) });
-  expect((await queueRef().get()).data().status).toBe("pending");
+  expect((await queueRef().get()).data()).toMatchObject(rendererSha === sha ? { status: "success" }
+    : { status: "pending", attempts: 0, claim: null }); // The candidate's read spends no attempt.
 });
 it.each(["Page", "Home"])("exhausts an interrupted final %s confirmation through minute recovery", async family => {
   const home = family === "Home" ? await seedHomeRefresh() : null;

@@ -38,13 +38,13 @@ async function api(version = 1) {
   { readPageReaderSource: async () => version === 0 ? null : JSON.stringify({ schemaVersion: 1, pageReaderVersion: version }) });
 }
 async function ready() { await marker("public"); await marker("preview"); await api(); }
-async function invoke(blocks: unknown[], document: Record<string, unknown> = {}) {
+async function invoke(blocks: unknown[], document: Record<string, unknown> = {}, request: Record<string, unknown> = {}) {
   const handler = save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor,
     now: () => instant, log: { info() {}, warn() {}, error() {} } });
   const res = { code: 200, headersSent: false, body: undefined as any, set() { return this; },
     status(code: number) { this.code = code; return this; }, json(body: unknown) { this.body = body; this.headersSent = true; return this; } };
   await handler({ method: "POST", headers: {}, ip: "127.0.0.1", body: { collection: "cmsPages", id: "contact", baseVersion: 1,
-    document: { blocks, ...document } } }, res);
+    document: { blocks, ...document }, ...request } }, res);
   return res;
 }
 beforeEach(async () => {
@@ -147,7 +147,7 @@ it("keeps legacy saves available and allows removing unsupported planks without 
   expect(result.code, JSON.stringify(result.body)).toBe(200);
   expect(result.body.document.blocks).toEqual([]);
 });
-it.each(["deploying", "reconciling"])("keeps draft saves available during an unrelated %s deployment while publication remains fenced", async state => {
+it.each(["deploying", "reconciling"])("keeps draft saves and publication available during an unrelated %s deployment", async state => {
   await ready();
   const before = (await db.doc("system/publicDeployment").get()).data()!;
   const busy = { ...before, state, lastReservedGeneration: 2, newestEligibleGeneration: 2,
@@ -166,8 +166,36 @@ it.each(["deploying", "reconciling"])("keeps draft saves available during an unr
       publishedAt: instant, publishedBy: actor.uid }) };
   await expect(db.runTransaction(transaction => publication.prepareNoBuildPagePublication({ firestore: db, transaction,
     collection: "cmsPages", documentId: "contact", nextDocument, queueRef: db.collection("cmsPublishQueue").doc(), actor })))
+    .resolves.toBeNull(); // Not build-free owned: no refusal, the serializer publishes it.
+  // A candidate without this reader can serve before settle, so only its publication waits.
+  await db.doc("system/publicDeployment").update({ candidateCommitSha: "b".repeat(40) });
+  await expect(db.runTransaction(transaction => publication.prepareNoBuildPagePublication({ firestore: db, transaction,
+    collection: "cmsPages", documentId: "contact", nextDocument, queueRef: db.collection("cmsPublishQueue").doc(), actor })))
     .rejects.toMatchObject({ code: "page_reader_contract_unavailable" });
-  expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
+});
+// The scheduler's validation (no-build-page-publication.js assertNoBuildPageScheduleInTransaction) and publication itself.
+const prepare = (validationOnly: boolean) => db.runTransaction(transaction => publication.prepareNoBuildPagePublication({ firestore: db, transaction,
+  collection: "cmsPages", documentId: "contact", queueRef: db.collection("cmsPublishQueue").doc(), actor, validationOnly,
+  nextDocument: { version: 2, status: "published", publiclyVisible: true, published: snapshots.createPublishedSnapshot({ collection: "cmsPages",
+    document: { version: 2, title: "Contact", blocks: [ap] }, publishedAt: instant, publishedBy: actor.uid }) } }))
+  .then(() => ({ code: 200, body: null }), error => ({ code: error.status, body: error }));
+// Only publication itself waits for a leased candidate's reader. Draft saves and
+// schedules pass; the scheduler checks the Page again when it is due.
+it.each([
+  ["draft save", () => invoke([ap], { title: "Draft" }), 200],
+  ["schedule save", async () => { await invoke([ap]); return invoke([], {}, { baseVersion: 2, document: {}, scheduleAt: "2026-11-05T12:00:00.000Z" }); }, 200],
+  ["schedule validation", () => prepare(true), 200],
+  ["run-time publication", () => prepare(false), 409],
+] as const)("checks the leased candidate's reader only for %s", async (_path, run, code) => {
+  await ready();
+  const before = (await db.doc("system/publicDeployment").get()).data()!;
+  await db.doc("system/publicDeployment").set({ ...before, state: "deploying", lastReservedGeneration: 2, newestEligibleGeneration: 2,
+    newestEligibleBuildBatchId: "release", leaseToken: "lease-fixture", leaseAcquiredAt: Timestamp.fromMillis(1000),
+    candidateGeneration: 2, candidateBuildBatchId: "release", candidateCommitSha: old,
+    predecessorGeneration: 1, predecessorDeploymentId: before.activeDeploymentId, predecessorCommitSha: sha });
+  const result: { code: number; body: { code?: string } | null } = await run();
+  expect(result.code, JSON.stringify(result.body)).toBe(code);
+  if (code === 409) expect(result.body?.code).toBe("page_reader_contract_unavailable");
 });
 it("admits a private preview only through its own exact-source versioned reader, without dropping hidden planks", async () => {
   await db.doc("cmsPages/contact").update({ blocks: [ap] });

@@ -53,7 +53,7 @@ async function pageProofPrerequisites({ firestore, transaction, rendererSha }) {
   const pointer = deployment.data();
   const publicContext = context.data();
   if (!capability?.servingEnabled || capability.rendererSha !== rendererSha ||
-      pointer?.state !== "idle" || pointer.activeCommitSha !== rendererSha ||
+      pointer?.activeCommitSha !== rendererSha ||
       !Number.isSafeInteger(pointer.activeGeneration) || pointer.activeGeneration < 1 ||
       publicContext?.schemaVersion !== 1 || !Number.isSafeInteger(publicContext.revision) || publicContext.revision < 1) {
     return { missingPages: [...required].sort(), repairHomeCatalog: false };

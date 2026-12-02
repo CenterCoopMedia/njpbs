@@ -132,7 +132,6 @@ async function readSettingsPublication({ firestore, transaction, id, sourceVersi
 
 async function readPublicationPrerequisites(firestore, transaction, rootSnapshot) {
   const pointer = assertPublicDeploymentPointer((rootSnapshot ?? await transaction.get(firestore.doc("system/publicDeployment"))).data());
-  if (pointer.state !== "idle") refuse("A public code release is in progress. Try this publication again shortly.", ADMISSION_PAUSED);
   const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
   assertCmsPublicationCloudAdmission(control, { commitSha: pointer.activeCommitSha,
     serializerId: publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production").serializerId });

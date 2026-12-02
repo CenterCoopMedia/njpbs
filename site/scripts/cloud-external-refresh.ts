@@ -192,7 +192,7 @@ export function cloudExternalRefresh({ firestore, firebaseApp, runtime, backgrou
       const [row, pointer, context, controlRow, reportingPage] = await transaction.getAll(ref, firestore.doc("system/publicDeployment"),
         firestore.doc(PUBLIC_CONTEXT_PATH), firestore.doc("system/cmsPublicationRuntime"), firestore.doc("cmsPages/data-hub"));
       const liveControl = cloudCmsPublicationRuntimeControl(controlRow.data());
-      if (liveControl.phase !== "ready" || liveControl.commitSha !== runtime.release || liveControl.serializerId !== serializerId || pointer.data()?.state !== "idle" ||
+      if (liveControl.phase !== "ready" || liveControl.commitSha !== runtime.release || liveControl.serializerId !== serializerId ||
           pointer.data()?.activeCommitSha !== runtime.release || context.data()?.schemaVersion !== 1) return null;
       const previous = row.data();
       // A release hold fences mapping changes and successor runtimes too.
@@ -313,7 +313,7 @@ export function cloudExternalRefresh({ firestore, firebaseApp, runtime, backgrou
         const liveControl = cloudCmsPublicationRuntimeControl(controlRow.data());
         if (current?.status !== "fetching" || !ownsPublication(current, runtime) || current.operationId !== operationId ||
             current.nextAttemptAt <= clock() || liveControl.phase !== "ready" || liveControl.commitSha !== runtime.release || liveControl.serializerId !== serializerId ||
-            pointer.data()?.state !== "idle" || pointer.data()?.activeCommitSha !== runtime.release) throw new Error("External refresh owner changed");
+            pointer.data()?.activeCommitSha !== runtime.release) throw new Error("External refresh owner changed");
         if (hash(JSON.stringify(publishedReporting(reportingPage.data(),clock()) ?? null)) !== claim.mappingDigest) throw new Error("Reporting mapping changed");
         if (documentVersion(correctionRow.updateTime) !== documentVersion(claim.correctionRow.updateTime)) throw new Error("Schedule corrections changed");
         if (!isDeepStrictEqual(context.data()?.externalInputs, previousInputs)) throw new Error("External refresh context changed");

@@ -164,7 +164,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         : await readPublicContextInTransaction(transaction, firestore);
       if ((!liveTask && !privateRecovery) || !currentAdmission.valid || (!contextOnly && !eligibleState(liveState, null)) ||
           currentAdmission.backgroundBucket !== admission.backgroundBucket ||
-          pointer?.state !== "idle" || pointer.activeCommitSha !== commitSha ||
+          pointer?.activeCommitSha !== commitSha ||
           selectedDigest !== contextDigest) return false;
       if (before?.status === "verified") return false;
       if (before?.attempts >= 4 || before?.nextAttemptAt > Date.now()) return false;
@@ -425,7 +425,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         const [current, context, pointer, control] = await transaction.getAll(firestore.doc(CURRENT_PATH),
           firestore.doc("system/publicDeployment/contexts/public"), firestore.doc("system/publicDeployment"),
           firestore.doc("system/cmsPublicationRuntime"));
-        if (pointer.data()?.state !== "idle" || pointer.data()?.activeCommitSha !== commitSha) return null;
+        if (pointer.data()?.activeCommitSha !== commitSha) return null;
         const digest = await readPublicContextInTransaction(transaction, firestore);
         const previous = current.data();
         let frozenToDrain: typeof previous = undefined;

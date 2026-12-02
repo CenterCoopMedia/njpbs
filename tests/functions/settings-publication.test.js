@@ -200,20 +200,28 @@ describe("atomic public settings acceptance", () => {
     });
   });
 
-  it.each(["cloud paused", "code release", "source mismatch", "billing", "missing context", "role revoked"])(
+  it.each(["deploying", "reconciling"])("publishes for the active renderer while a release holds its %s lease", async state => {
+    await db.doc("system/publicDeployment").update({ state, leaseToken: "fixture-lease",
+      leaseAcquiredAt: Timestamp.now(), candidateGeneration: 2, candidateBuildBatchId: "release", candidateCommitSha: "b".repeat(40),
+      lastReservedGeneration: 2, newestEligibleGeneration: 2, newestEligibleBuildBatchId: "release",
+      predecessorGeneration: 1, predecessorDeploymentId: "fixture-deployment", predecessorCommitSha: sha,
+      ...(state === "reconciling" ? { reconcilingAt: Timestamp.now(), cloudflareEvidenceDigest: "c".repeat(64) } : {}) });
+    const result = await publish("public-site-chrome", 1);
+    expect(result.code).toBe(200);
+    expect((await db.doc(`cmsPublishQueue/${result.body.publication.queueId}`).get()).data().runtime)
+      .toEqual({ owner: "cloudflare", release: sha });
+  });
+
+  it.each(["cloud paused", "source mismatch", "billing", "missing context", "role revoked"])(
     "refuses %s before committing snapshot, queue or audit", async gate => {
       if (gate === "cloud paused") await db.doc("system/cmsPublicationRuntime").update({ "cloud.phase": "paused" });
       if (gate === "source mismatch") await db.doc("system/cmsPublicationRuntime").update({ "cloud.commitSha": "b".repeat(40) });
-      if (gate === "code release") await db.doc("system/publicDeployment").update({ state: "deploying", leaseToken: "fixture-lease",
-        leaseAcquiredAt: Timestamp.now(), candidateGeneration: 2, candidateBuildBatchId: "release", candidateCommitSha: "b".repeat(40),
-        lastReservedGeneration: 2, newestEligibleGeneration: 2, newestEligibleBuildBatchId: "release",
-        predecessorGeneration: 1, predecessorDeploymentId: "fixture-deployment", predecessorCommitSha: sha });
       if (gate === "billing") await db.doc("system/billing").set({ disabled: true });
       if (gate === "missing context") await db.doc(context.PUBLIC_CONTEXT_PATH).delete();
       if (gate === "role revoked") await db.doc(`users/${actor.uid}`).update({ active: false });
       const result = await publish("public-site-chrome", 1);
       expect(result.code).toBeGreaterThanOrEqual(400);
-      if (gate === "code release" || gate === "billing") {
+      if (gate === "billing") {
         expect(result.code).toBe(409);
         expect(result.body.code).toBe("settings_publication_unavailable");
       }

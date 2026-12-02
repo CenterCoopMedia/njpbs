@@ -31,7 +31,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   ]);
   if (rows.size > MAX_POSTS) refuse("the published roster", "exceeds its bound");
   const deployment = pointer.data();
-  if (deployment?.state !== "idle" || deployment.activeCommitSha !== identity.rendererSha ||
+  if (deployment?.activeCommitSha !== identity.rendererSha ||
       revision !== identity.contextRevision || publicContextDigest(revision) !== identity.contextDigest) {
     refuse("the published roster", "has a changed renderer or public context");
   }

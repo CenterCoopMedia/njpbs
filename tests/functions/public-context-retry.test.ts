@@ -47,12 +47,11 @@ it("defaults the operator to dry-run and writes nothing, including update times"
   expect((await db.doc(`cmsPublishQueue/${result.successorId}`).get()).exists).toBe(false);
 });
 
-it.each(["context", "source", "preparation-lease", "family-lease", "deployment-lease"])("refuses a moved or leased %s without writes", async kind => {
+it.each(["context", "source", "preparation-lease", "family-lease"])("refuses a moved or leased %s without writes", async kind => {
   if (kind === "context") await db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 2 });
   if (kind === "source") await db.doc("system/publicDeployment").update({ activeCommitSha: "c".repeat(40) });
   if (kind === "preparation-lease") await db.doc(preparationPath).update({ status: "building", claim: "held", nextAttemptAt: Date.now() + 600_000 });
   if (kind === "family-lease") await db.doc(`cmsPublishQueue/${operationId}/backgroundOutputs/search`).update({ status: "building", claim: "held", nextAttemptAt: Date.now() + 60_000 });
-  if (kind === "deployment-lease") await db.doc("system/publicDeployment").update({ state: "deploying" });
   const before = await snapshot();
   await expect(retryPublicContextPublication({ firestore: db, input: { ...input, apply: true } })).rejects.toThrow("retry refused");
   expect(await snapshot()).toEqual(before);

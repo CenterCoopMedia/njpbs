@@ -48,7 +48,7 @@ export async function retryPublicContextPublication({ firestore, input }: { fire
       job?.transport === TRANSPORT && job.status === "failed" && ownsPublication(job, runtime) &&
       ownsPublication({ runtime: job.backgroundRuntime }, runtime) && job.publicContext?.contextRevision === input.contextRevision &&
       job.publicContext?.contextDigest === contextDigest && context.data()?.schemaVersion === 1 &&
-      context.data()?.revision === input.contextRevision && deployment.data()?.state === "idle");
+      context.data()?.revision === input.contextRevision);
     const pointer = assertPublicDeploymentPointer(deployment.data());
     requireValue(pointer.activeCommitSha === input.sourceSha);
     assertCmsPublicationCloudAdmission(control.data(), { commitSha: input.sourceSha });

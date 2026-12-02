@@ -91,7 +91,7 @@ async function readScheduleSelectionInTransaction({ firestore, transaction, rend
   const capability = release?.capability;
   const publication = reference.publication;
   if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !release ||
-      pairCode && (pointer.state !== "idle" || pointer.activeCommitSha !== rendererSha) || publication.commitSha !== rendererSha ||
+      pairCode && pointer.activeCommitSha !== rendererSha || publication.commitSha !== rendererSha ||
       release.generation < 1 || !pairCode && release.generation !== publication.generation || current?.schemaVersion !== 1 ||
       !capability?.servingEnabled || capability.rendererSha !== rendererSha || !current.externalInputs?.schedulePacket) {
     refuse("The Page schedule context is unavailable.");
@@ -137,7 +137,6 @@ async function capturePageSchedule({ firestore, target, rendererSha, request, re
   }
   if (!rendererSha) {
     const pointer = assertPublicDeploymentPointer((await firestore.doc("system/publicDeployment").get()).data());
-    if (pointer.state !== "idle") refuse("The Page schedule code release is moving.");
     rendererSha = pointer.activeCommitSha;
   }
   if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "")) refuse("The Page renderer is invalid.");

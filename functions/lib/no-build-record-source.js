@@ -77,7 +77,7 @@ async function readPendingRecordFamilyInTransaction({ firestore, transaction, fa
   const raw = (await transaction.get(firestore.doc("system/publicDeployment"))).data(), pair = require("./public-release-pair");
   const pointer = releaseSelector === undefined ? assertPublicDeploymentPointer(raw) : require("./public-release-media-fence").parseStoredSelector(raw);
   if (releaseSelector !== undefined && pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector)) !== pair.publicReleaseDigest(pointer)) refuse("The selected pair changed.");
-  if (pointer.state !== "idle" || pointer.activeCommitSha !== rendererSha || pointer.activeGeneration < 1) refuse("The code release changed.");
+  if (pointer.activeCommitSha !== rendererSha || pointer.activeGeneration < 1) refuse("The code release changed.");
   const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
   const kind = family === "programs" ? "program" : "event";
   const rows = await transaction.get(firestore.collection("cmsPosts").where("published.metadata.type", "==", kind)
