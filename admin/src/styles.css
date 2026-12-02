@@ -2922,6 +2922,22 @@
   padding: 0;
 }
 
+/* Read-only controls stay focusable and readable; they look unavailable. */
+.editor-readonly-boundary[data-readonly] :is(input, textarea, select)[data-readonly-set] {
+  background: var(--cms-surface-muted);
+  cursor: default;
+}
+
+.editor-readonly-boundary[data-readonly] :is(button, [role="button"], [role="menuitem"], [role="tab"])[data-readonly-set] {
+  cursor: not-allowed;
+  opacity: .6;
+}
+
+.editor-readonly-boundary[data-readonly] .ui-checkbox:has(.ui-checkbox-input[data-readonly-set]) {
+  color: var(--cms-ink-muted);
+  cursor: not-allowed;
+}
+
 .record-field-group legend {
   padding-inline: var(--space-2);
   color: var(--color-ink);

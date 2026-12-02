@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { BlockEditor } from "../src/components/BlockEditor";
 import { PageOutline } from "../src/components/PageOutline";
@@ -167,13 +168,12 @@ describe("Row → Column → Content navigation", () => {
     expect(draft.mock.calls.at(-1)?.[0]).toEqual(blocks);
   });
 
-  it("disables row movement in a read-only outline", () => {
+  it("keeps the outline and its row movement closed in a read-only document", () => {
     render(<BlockEditor section="post" initialBlocks={fixture()} readOnly commandsInline />);
+    // The toggle sits in the read-only canvas: a browser never activated it there either.
+    expectReadOnlyControl(screen.getByRole("button", { name: "Outline" }));
     openOutline();
-    const nav = screen.getByRole("navigation", { name: "Content outline" });
-    for (const button of within(nav).getAllByRole("button", { name: /^Move (up|down): Row/ })) {
-      expect(button).toBeDisabled();
-    }
+    expect(screen.queryByRole("navigation", { name: "Content outline" })).toBeNull();
   });
 
   it("provides real column focus targets for a legacy Home document containing rows", () => {

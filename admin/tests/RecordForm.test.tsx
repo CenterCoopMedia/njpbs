@@ -1,4 +1,5 @@
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { StrictMode } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -289,7 +290,7 @@ describe("RecordForm", () => {
       blocks: [{ id: "coverage", type: "coverage_list", order: 0, visible: true, data: { entries } }] }} />);
     const title = screen.getByLabelText(/^Post title/, { selector: "input" });
     expect(title).toHaveValue("Approved update");
-    expect(title).toBeDisabled();
+    expectReadOnlyControl(title);
     expect(document.querySelector("[inert]")).toBeNull();
     // Read-only is a lasting state, not work in progress: nothing defers the notice.
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
@@ -1453,8 +1454,8 @@ describe("RecordForm", () => {
       />,
     );
 
-    expect(screen.getByLabelText(/^Name/)).toBeDisabled();
-    expect(screen.getByLabelText(/^Website/)).toBeDisabled();
+    expectReadOnlyControl(screen.getByLabelText(/^Name/));
+    expectReadOnlyControl(screen.getByLabelText(/^Website/));
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.getByText(/restoring this version/i)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Discarded edit" } });

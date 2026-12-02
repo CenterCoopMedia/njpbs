@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "fixed",
+  "title": "Keyboard users can reach read-only fields",
+  "body": "In approved, scheduled and view-only documents, you can now Tab to each field, move through its text and copy it. The fields still cannot change.",
+  "prs": []
+}

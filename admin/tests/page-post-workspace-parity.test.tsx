@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BlockEditor } from "../src/components/BlockEditor";
@@ -375,10 +376,10 @@ describe("RecordForm page writing portal", () => {
     });
 
     view.rerender(<Workspace readOnly />);
-    expect(writing.getByRole("textbox", { name: /^Page title/ })).toBeDisabled();
-    expect(writing.getByLabelText(/^Page summary/)).toBeDisabled();
-    // Disabled, not inert: assistive technology still reads the locked fields.
-    expect(writing.getByRole("textbox", { name: /^Page title/ }).closest("fieldset")).toBeDisabled();
+    expectReadOnlyControl(writing.getByRole("textbox", { name: /^Page title/ }));
+    expectReadOnlyControl(writing.getByLabelText(/^Page summary/));
+    // Read-only, not inert: assistive technology reads the locked fields and keyboard users reach them.
+    expect(writing.getByRole("textbox", { name: /^Page title/ }).closest("fieldset")).toHaveAttribute("data-readonly");
     expect(writing.getByRole("textbox", { name: /^Page title/ }).closest("[inert]")).toBeNull();
   });
 });
@@ -438,9 +439,9 @@ describe("Page title save and lifecycle through the workspace", () => {
 
     const writing = await screen.findByRole("region", { name: "Main area" });
     const title = within(writing).getByRole("textbox", { name: /^Page title/ });
-    expect(title).toBeDisabled();
-    expect(within(writing).getByLabelText(/^Page summary/)).toBeDisabled();
-    expect(title.closest("fieldset")).toBeDisabled();
+    expectReadOnlyControl(title);
+    expectReadOnlyControl(within(writing).getByLabelText(/^Page summary/));
+    expect(title.closest("fieldset")).toHaveAttribute("data-readonly");
     expect(title.closest("[inert]")).toBeNull();
   });
 });

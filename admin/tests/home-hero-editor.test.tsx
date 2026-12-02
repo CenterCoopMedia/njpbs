@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState, type ContextType } from "react";
 import { loadBoundHomeHeroCatalog } from "../src/lib/home-hero-published-catalog";
@@ -419,7 +420,7 @@ describe("Home hero editor", () => {
     fireEvent.change(heading, { target: { value: "Latest stories from NJ" } });
     view.rerender(<RecordForm canSave kind="page" pageId="home" initial={initial} onSave={save} readOnly />);
     expect(screen.queryByRole("dialog", { name: "Home hero" })).not.toBeInTheDocument();
-    expect(heading).toBeDisabled();
+    expectReadOnlyControl(heading);
     fireEvent.change(heading, { target: { value: "Should not replace the draft" } });
     view.rerender(<RecordForm canSave kind="page" pageId="home" initial={initial} onSave={save} />);
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
@@ -477,10 +478,10 @@ describe("Home hero editor", () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0][0]).toMatchObject({ title: "Home updated", homeHeroTitle: "New fallback", homeHero: { items: [{ title: "Selected title", href: "/watch/" }] } });
     view.rerender(<Workspace readOnly />);
-    expect(main.getByLabelText("Selection")).toBeDisabled();
+    expectReadOnlyControl(main.getByLabelText("Selection"));
     expect(screen.queryByRole("dialog", { name: "Home hero" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit Home hero" })).toBeDisabled();
-    expect(main.getByLabelText("Background crop position")).toBeDisabled();
+    expectReadOnlyControl(main.getByLabelText("Background crop position"));
   });
   it("persists hero-only edits through the existing metadata form while retaining fallback text", async () => {
     const save = vi.fn();
