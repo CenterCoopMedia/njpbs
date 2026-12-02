@@ -66,8 +66,8 @@ then prove idle pointer, exact public root receipt, body bytes, family/withdrawa
 and media readiness. Failed proof retains the original attempt for diagnosis.
 No second uncoordinated public writer is permitted.
 
-Every deployment write is recorded at `system/publicDeployment/deploymentWrites/<batch>`
-before it is sent. If a held lease has no record, the runner stopped before
+The runner's activation write is recorded at `system/publicDeployment/deploymentWrites/<batch>`
+before it is sent; a predecessor restore's write is not. If a held lease has no record, the runner stopped before
 writing: run the same activation command again and it sends the write. If a
 record exists and Cloudflare still shows the predecessor active, nothing
 automatic acts, because the recorded write may still land. On development, run
