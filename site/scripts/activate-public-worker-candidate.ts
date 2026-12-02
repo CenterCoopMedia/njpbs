@@ -45,6 +45,9 @@ const coordinatorModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<LeaseAcquisition>;
+  recordPublicDeploymentLease(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"recorded" | "not-held">;
+  claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"claimed" | "sent" | "unrecorded" | "not-held">;
+  readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"unsent" | "sent" | "absent">;
 };
 const activationEvidenceModule = requireModule(
   "../../functions/lib/public-worker-activation.js",
@@ -77,7 +80,7 @@ const outcomeStoreModule = requireModule(
 };
 
 const { parseCloudflareToken } = bootstrapOperatorModule;
-const { acquirePublicDeploymentLease } = coordinatorModule;
+const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite, recordPublicDeploymentLease } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
 
@@ -512,6 +515,9 @@ export async function runPublicWorkerActivationOperator({
   requestPublication = requestPublicPublicationReceipt,
   acquireLeaseFn = acquirePublicDeploymentLease,
   settleOutcomeFn = settlePublicDeploymentOutcome,
+  recordLeaseFn = recordPublicDeploymentLease,
+  claimWriteFn = claimPublicDeploymentWrite,
+  writeRecordedFn = readPublicDeploymentWrite,
   target,
   publicationAccess,
   switchPublisher = false,
@@ -528,6 +534,9 @@ export async function runPublicWorkerActivationOperator({
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
   settleOutcomeFn?: SettleOutcome;
+  recordLeaseFn?: typeof recordPublicDeploymentLease;
+  claimWriteFn?: typeof claimPublicDeploymentWrite;
+  writeRecordedFn?: typeof readPublicDeploymentWrite;
 }): Promise<ActivationResult> {
   if (
     !firestore ||
@@ -603,10 +612,35 @@ export async function runPublicWorkerActivationOperator({
     }
   };
 
-  // Cloudflare takes no expected version with a deployment, so one attempt per
-  // lease writes: the one whose transaction acquired it. A retry only reads.
+  // Cloudflare takes no expected version with a deployment, so a lease sends
+  // one write, recorded {sent: false} when the lease is taken and {sent: true}
+  // before the write is sent. A held lease still unsent was never written:
+  // this attempt sends it. A sent one, one with no record (older code or the
+  // development publication path) or another lease's is only read: its write
+  // can still land, also after a later release (#1020).
+  if (!acquisition.idempotent) {
+    // A stop between the lease and this record leaves no record, so the lease
+    // is only read, as on main (accepted residual, #1055).
+    try {
+      await recordLeaseFn({ firestore, lease });
+    } catch (error) {
+      reportActivationFault("deployment write record", error);
+    }
+  }
+  const recorded = acquisition.idempotent ? await writeRecordedFn({ firestore, lease }) : "unsent";
+  let claimed = false;
+  const claimWrite = async (): Promise<boolean> => {
+    if (!await leaseStillHeld()) return false;
+    if (claimed) return true;
+    try {
+      claimed = await claimWriteFn({ firestore, lease }) === "claimed";
+    } catch (error) {
+      reportActivationFault("deployment write record", error);
+    }
+    return claimed;
+  };
   let deploymentResponse: unknown;
-  if (acquisition.idempotent) deploymentResponse = await readDeployments();
+  if (recorded !== "unsent") deploymentResponse = await readDeployments();
   else {
     try {
       const preDeployTriggerResponse = await requestJson({
@@ -636,8 +670,8 @@ export async function runPublicWorkerActivationOperator({
     }
     for (let refused = true; refused;) {
       refused = false;
-      if (!await leaseStillHeld()) {
-        reportActivationFault("deployment write", new Error("The lease is no longer held; nothing was written"));
+      if (!await claimWrite()) {
+        reportActivationFault("deployment write", new Error("The lease is no longer held or its write is recorded; nothing was written"));
         return settleWithFallback({ firestore, lease, evidence: { action: "reconcile" }, settleOutcomeFn: settleOwned });
       }
       try {

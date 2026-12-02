@@ -199,6 +199,9 @@ function operator(overrides: Record<string, unknown> = {}) {
     requestPublication,
     acquireLeaseFn,
     settleOutcomeFn,
+    recordLeaseFn: vi.fn(async () => "recorded" as const),
+    claimWriteFn: vi.fn(async () => "claimed" as const),
+    writeRecordedFn: vi.fn(async () => "sent" as const),
     ...overrides,
   };
   return {

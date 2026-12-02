@@ -11,6 +11,7 @@ import adminPkg from "../helpers/firebase-admin.js";
 import { electionBlock, electionRace } from "../fixtures/election-results.ts";
 import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import outcomeStore from "../../functions/lib/public-deployment-outcome-store.js";
+import coordinator from "../../functions/lib/public-deployment-coordinator.js";
 import { reconcilePublicWorkerDeployment } from "../../site/scripts/reconcile-public-worker-deployment.ts";
 import { runPublicWorkerActivationOperator, runRunnerActivation } from "../../site/scripts/activate-public-worker-candidate.ts";
 
@@ -284,6 +285,8 @@ async function activationOperatorInput() {
   const body = JSON.stringify(publication);
   const publicationReceiptDigest = createHash("sha256").update(body).digest("hex");
   await seed({ candidate: candidate({ publicationReceiptDigest }) });
+  // The held lease's one deployment write was sent: a retry only reads.
+  await db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`).set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: true });
   const tag = "d".repeat(32);
   const input = {
     firestore: db, cloudflareApiToken: "t".repeat(40),
@@ -991,6 +994,81 @@ describe("the release runner reconciles its own lease (#1013)", () => {
       if (clock === 0) return { outcome: "reconciling", idempotent: false };
       throw new Error("Cloudflare unavailable");
     }, sleep: async ms => { clock += ms; }, now: () => clock })).rejects.toThrow("Cloudflare unavailable");
+  });
+});
+
+describe("a lease's deployment write is recorded before it is sent (#1020)", () => {
+  const marker = () => db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`);
+  const OLD_VERSION = "66666666-6666-4666-8666-666666666666";
+  async function cloudflare(input, { active = { id: PREDECESSOR_DEPLOYMENT_ID, version: OLD_VERSION } } = {}) {
+    const tag = "d".repeat(32);
+    const writes = [];
+    const state = { active };
+    const deployments = () => ({ success: true, result: { deployments: [{ id: state.active.id, source: "api", strategy: "percentage",
+      annotations: { "workers/triggered_by": "deployment" }, versions: [{ version_id: state.active.version, percentage: 100 }],
+      created_on: "2026-08-14T12:05:00.000Z" }] } });
+    input.requestJson = async ({ url, method, body }) => {
+      if (url.endsWith("/workers/scripts")) return { success: true, result: [{ id: "njpbs-production", tag }] };
+      if (url.endsWith("/triggers")) return { success: true, result: [{
+        trigger_uuid: "11111111-1111-4111-8111-111111111111", external_script_id: tag,
+        deploy_command: "npx wrangler versions upload --config workers/wrangler.jsonc", root_directory: "/",
+        branch_includes: ["production"], branch_excludes: [] }] };
+      if (url.endsWith("/subdomain")) return { success: true, result: { enabled: false, previews_enabled: false } };
+      expect(url.endsWith("/deployments")).toBe(true);
+      if (method === "POST") {
+        writes.push(body);
+        state.active = { id: LATER_DEPLOYMENT_ID, version: body.versions[0].version_id };
+        return { success: true, result: { id: LATER_DEPLOYMENT_ID } };
+      }
+      return deployments();
+    };
+    return { writes, state };
+  }
+
+  it("sends an unsent write of a held lease once across concurrent retries", async () => {
+    const { input } = await activationOperatorInput();
+    await marker().set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
+    const { writes } = await cloudflare(input);
+    const results = await Promise.all([runPublicWorkerActivationOperator(input), runPublicWorkerActivationOperator(input)]);
+    expect(writes).toEqual([{ strategy: "percentage", versions: [{ version_id: VERSION_ID, percentage: 100 }] }]);
+    expect(results.map(result => result.outcome)).toContain("deployed");
+    expect((await stored()).pointer).toMatchObject({ state: "idle", activeCommitSha: COMMIT_SHA });
+    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: true });
+  });
+
+  it.each([
+    ["a sent write", { schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: true }],
+    // A crash between the lease and its first record, an older operator, or the
+    // development publication path, which sends without a record.
+    ["a lease with no record", null],
+    ["a record of another lease", { schemaVersion: 1, leaseToken: LATER_LEASE_TOKEN, sent: false }],
+  ])("never sends %s again: it stays reconciling while the predecessor is active", async (_name, record) => {
+    const { input } = await activationOperatorInput();
+    if (record) await marker().set(record);
+    else await marker().delete();
+    const { writes } = await cloudflare(input);
+    expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "reconciling" });
+    expect(writes).toEqual([]);
+    expect((await stored()).pointer.state).toBe("reconciling");
+  });
+
+  it("records a fresh lease unsent and confirms sent before the write", async () => {
+    await activationOperatorInput();
+    await marker().delete();
+    const lease = { buildBatchId: BUILD_BATCH_ID, leaseToken: LEASE_TOKEN };
+    expect(await coordinator.recordPublicDeploymentLease({ firestore: db, lease })).toBe("recorded");
+    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
+    expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease })).toBe("claimed");
+    expect((await marker().get()).data()).toMatchObject({ sent: true });
+    expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease })).toBe("sent");
+    expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease: { ...lease, leaseToken: LATER_LEASE_TOKEN } })).toBe("not-held");
+  });
+
+  it("only reads a sent write that landed", async () => {
+    const { input } = await activationOperatorInput();
+    const { writes } = await cloudflare(input, { active: { id: LATER_DEPLOYMENT_ID, version: VERSION_ID } });
+    expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "deployed" });
+    expect(writes).toEqual([]);
   });
 });
 
