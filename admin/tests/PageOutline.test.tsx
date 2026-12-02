@@ -186,7 +186,10 @@ describe("Row → Column → Content navigation", () => {
     expect(moves.length).toBeGreaterThan(0);
     draft.mockClear();
     for (const button of moves) {
-      expectReadOnlyControl(button);
+      // The boundary only adds aria-disabled, never disabled, so this is the outline's
+      // own read-only handling, which still applies where the workspace portals the
+      // outline outside the boundary.
+      expect(button).toBeDisabled();
       fireEvent.click(button);
     }
     expect(draft).not.toHaveBeenCalled();
