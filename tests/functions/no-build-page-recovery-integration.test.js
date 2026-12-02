@@ -366,9 +366,9 @@ it.each([["active", "a", 2, "b", 2], ["candidate", "b", 3, "b", 3], ["same-commi
   const schedule = [200, "cms-page-context", String(generation)];
   expect(served).toEqual({ "/proof-page/": owned, "/": owned,
     "/about/": context, "/contact/": context, "/schedule/": schedule, "/live/": schedule });
-  // Serving in a lease does not let a publication confirm in it.
+  // A lease does not stop confirmation for the active commit; a candidate commit waits for settle.
   await recover({ fetchPublic: fetchPublic(instance) });
-  expect((await queueRef().get()).data().status).toBe("pending");
+  expect((await queueRef().get()).data().status).toBe(rendererSha === sha ? "success" : "pending");
 });
 it.each(["Page", "Home"])("exhausts an interrupted final %s confirmation through minute recovery", async family => {
   const home = family === "Home" ? await seedHomeRefresh() : null;
