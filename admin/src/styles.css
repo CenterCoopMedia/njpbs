@@ -3350,6 +3350,11 @@
 
 .sr-only {
   position: absolute;
+  /* Anchored to its containing block. Left at its static position, hidden text deep inside a
+     scrolling panel whose positioned ancestor sits outside the scroller escapes that scroller's
+     clipping and makes the whole page scroll past its end (#1048). */
+  inset-block-start: 0;
+  inset-inline-start: 0;
   width: 1px;
   height: 1px;
   padding: 0;
