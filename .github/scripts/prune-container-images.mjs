@@ -11,8 +11,9 @@
 // - every image whose build time cannot be read;
 // - the image tagged --keep-tag, which this workflow run just selected.
 // Delete every other image by tag: the registry answers 204 to a delete by digest
-// but keeps the image while a tag names it. Then read the tag list back, count
-// only the images that are gone, and ask the registry to collect unused layers.
+// but keeps the image. An image without tags cannot be deleted, so it is only
+// listed. Then read the tag list back, count only the images that are gone, and
+// ask the registry to collect unused layers.
 // --dry-run lists what it would keep and delete.
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -135,12 +136,11 @@ async function inspect({ registry, call }, imageName, ref) {
 const gigabytes = images => ([...new Map(images.flatMap(image => image.layers).map(layer => [layer.digest, layer.size ?? 0])).values()]
   .reduce((sum, size) => sum + size, 0) / 1e9).toFixed(1);
 
-// Deletes each image by its tags, and by its digest last for an image without
-// tags. Returns the images that the tag list no longer names.
+// Deletes each image by its tags. Returns the images that the tag list no longer names.
 async function deleteImages({ registry }, imageName, images, log) {
   for (const image of images) {
     try {
-      for (const ref of [...image.refs].sort((a, b) => digestPattern.test(a) - digestPattern.test(b))) {
+      for (const ref of image.refs.filter(ref => !digestPattern.test(ref))) {
         const response = await registry(`${imageName}/manifests/${ref}`, { method: "DELETE", headers: { Accept: MANIFEST_TYPES } });
         if (!response.ok && response.status !== 404) throw new Error(`HTTP ${response.status}`);
       }
@@ -209,9 +209,13 @@ export async function pruneImages({ account, token, environment, devRenderer, dr
         if (image) byDigest.set(image.digest, { ...image, refs: [...(byDigest.get(image.digest)?.refs ?? []), tag] });
       });
       const images = [...byDigest.values()];
-      const { keep, remove } = planPrune(images, kept, now);
-      log(`${imageName}: ${images.length} images (${gigabytes(images)} GB), keep ${keep.length} (${gigabytes(keep)} GB), ${dryRun ? "would delete" : "delete"} ${remove.length}`);
+      const plan = planPrune(images, kept, now);
+      const untagged = plan.remove.filter(image => image.refs.every(ref => digestPattern.test(ref)));
+      const remove = plan.remove.filter(image => !untagged.includes(image));
+      const { keep } = plan;
+      log(`${imageName}: ${images.length} images (${gigabytes(images)} GB), keep ${keep.length} (${gigabytes(keep)} GB), ${dryRun ? "would delete" : "delete"} ${remove.length}${untagged.length ? `, not deletable ${untagged.length}` : ""}`);
       const line = image => `${image.digest.slice(0, 19)} ${gigabytes([image])} GB, built ${image.created ? new Date(image.created).toISOString().slice(0, 16) : "unknown"}`;
+      for (const image of untagged) log(`  not deletable by the registry (no tag) ${line(image)}`);
       if (dryRun) {
         for (const image of keep) log(`  keep ${line(image)}, ${kept.get(image.digest) ?? (image.created ? "built in the last 24 hours" : "unknown build time")}`);
         for (const image of remove) log(`  would delete ${line(image)}`);
