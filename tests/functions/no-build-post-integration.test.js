@@ -2086,6 +2086,11 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect(deferred.code).toBe(409);
     expect(deferred.body.error).toContain("The site update in progress cannot show this Post yet.");
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
+    // A candidate returning this Post to static keeps its sealed publication until settle.
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: config.postId },
+      noBuildStatic: { postId: config.postId } });
+    expect((await republish()).code).toBe(409);
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
     await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: config.postId } });
     const republished = await republish();
     expect(republished.code, JSON.stringify(republished.body)).toBe(200);

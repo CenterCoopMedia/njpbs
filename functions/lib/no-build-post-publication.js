@@ -203,7 +203,8 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     const candidate = (await transaction.get(firestore.doc(`system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`))).data();
     const contract = candidateNoBuildContract(candidate?.noBuildPost);
     const published = nextDocument.published;
-    if (!contract || await candidatePostRefusal({ firestore, transaction, candidate: { commitSha: pointer.candidateCommitSha }, contract, published,
+    // A candidate returning this Post to static seals its current publication; settle refuses any newer one.
+    if (!contract || candidate?.noBuildStatic?.postId === documentId || await candidatePostRefusal({ firestore, transaction, candidate: { commitSha: pointer.candidateCommitSha }, contract, published,
       state: { postId: documentId, slug: published?.metadata?.slug, visible: true,
         ...(published?.datasetFigures ? { datasetFiguresDigest: canonicalDigest(published.datasetFigures) } : {}) } })) {
       refuse("The site update in progress cannot show this Post yet. Keep your draft and publish again when the update finishes, in a few minutes.", true);
