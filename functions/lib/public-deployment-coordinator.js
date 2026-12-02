@@ -306,7 +306,7 @@ function publicDeploymentWriteRef(firestore, buildBatchId) {
   return publicDeploymentRef(firestore).collection("deploymentWrites").doc(buildBatchId);
 }
 
-// Cloudflare takes no expected version, so a lease sends one deployment
+// The provider takes no expected version, so a lease sends one deployment
 // write, recorded before it is sent. No record on a held lease proves no
 // write was sent, so the next attempt for that lease may send it. A record
 // is never sent again: a lost write can still land, also after a later
