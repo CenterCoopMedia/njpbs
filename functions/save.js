@@ -2735,7 +2735,7 @@ function createCmsSaveHandler(deps = {}) {
             await require("./lib/page-reader-compatibility").assertInstalledPageReaders({
               firestore, transaction: tx, pageId: docId, blocks: composed.blocks, preview: true,
               scheduleCopy: publishesSnapshot || schedulesPublication ? composed.scheduleCopy : undefined,
-              publishing: publishesSnapshot || schedulesPublication });
+              publishing: publishesSnapshot }); // A schedule is checked again when it runs.
           } catch (error) {
             if (error.status) throw new SaveRejection(error.status, error.message, error.code ? { code: error.code } : {});
             throw error;

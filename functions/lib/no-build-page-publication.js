@@ -118,7 +118,7 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       !require("./data-figure-compatibility").supportsDataFigures(capability)) {
     refuse("The installed Page renderer does not support data figures yet.");
   }
-  if (visible && pointer.state !== "idle" && pointer.candidateCommitSha !== capability.rendererSha) {
+  if (visible && !validationOnly && pointer.state !== "idle" && pointer.candidateCommitSha !== capability.rendererSha) {
     // The leased candidate can serve this Page before settle, and settle refuses a Page it cannot render.
     const candidate = (await transaction.get(firestore.doc(
       `system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`))).data();

@@ -829,6 +829,10 @@ describe("Data Hub Page composition", () => {
       predecessorGeneration: pointer.activeGeneration, predecessorDeploymentId: pointer.activeDeploymentId, predecessorCommitSha: pointer.activeCommitSha });
     expect((await publish()).body.error).toMatch(/^The site update in progress cannot show this Page yet\./);
     expect((await db.doc("cmsPages/data-hub").get()).data()).toMatchObject({ version: 1, status: "draft" });
+    // A schedule is never refused by a lease; the scheduler checks the Page again when it is due.
+    const scheduled = await invoke(saveHandler(), { collection: "cmsPages", id: "data-hub", baseVersion: 1,
+      scheduleAt: "2026-10-13T12:00:00.000Z", document: {} });
+    expect(scheduled.code, JSON.stringify(scheduled.body)).toBe(200);
     await db.doc("system/publicDeployment/buildBatches/release/candidates/worker").update({ "noBuildPage.dataHubCompositionVersion": 1 });
     const result = await publish();
     expect(result.code, JSON.stringify(result.body)).toBe(200);
