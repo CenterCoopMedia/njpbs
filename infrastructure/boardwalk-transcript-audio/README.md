@@ -32,7 +32,7 @@ aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageD
   --query 'imageScanFindings.[imageScanCompletedAt,findingSeverityCounts]' --output json
 ```
 
-If `tag` is already in the registry, do not build or push. In step 2, run the `DOCKER_CONFIG` and login lines first and `docker logout` after the pull, replace the build with `docker pull "$registry/$repo:$tag"` and `docker tag "$registry/$repo:$tag" "$repo:$tag"`, read the manifest, and continue with the comparison.
+If `tag` is already in the registry, do not build or push. In step 2, run the `DOCKER_CONFIG`, `trap` and login lines first and `docker logout` after the pull, replace the build with `docker pull "$registry/$repo:$tag"` and `docker tag "$registry/$repo:$tag" "$repo:$tag"`, read the manifest, and continue with the comparison.
 
 ### 2. Build and push
 
@@ -40,7 +40,8 @@ If `tag` is already in the registry, do not build or push. In step 2, run the `D
 infrastructure/boardwalk-transcript-audio/build-image.sh "$repo:$tag"
 docker run --rm --entrypoint cat "$repo:$tag" /opt/bin/ffmpeg-manifest.json > "$work/ffmpeg-manifest.json"
 new_artifact=$(jq -er .artifactSha256 "$work/ffmpeg-manifest.json")
-export DOCKER_CONFIG="$work/docker"
+export DOCKER_CONFIG="$(mktemp -d -p /dev/shm)"
+trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
 aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
 docker tag "$repo:$tag" "$registry/$repo:$tag"
 docker push "$registry/$repo:$tag"
@@ -48,6 +49,8 @@ docker logout "$registry"
 ```
 
 Tags are immutable. A changed build needs a new commit.
+
+The registry token stays in memory (`/dev/shm`), and the trap removes it when the session ends, also after a failure.
 
 To build on a host without AWS credentials, run `build-image.sh` there, move the image with `docker save` and `docker load`, and do the remaining commands on the host that has the profile. Do not copy credentials between hosts.
 
