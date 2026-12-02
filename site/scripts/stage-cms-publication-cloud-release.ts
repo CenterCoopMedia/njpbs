@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { expectedPublicBuildValues, readPreparedPublicBuildSettings } from "./prepared-public-build-settings";
@@ -496,7 +496,10 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   const directory = path.join(stateDirectory, "releases", queueId);
   // The runner keeps its first complete build here instead of an R2 checkpoint.
   const runnerComplete = `${directory}.complete`;
-  const kept = runner ? await readFile(runnerComplete, "utf8").catch(() => "") : "";
+  const kept = runner ? await readFile(runnerComplete, "utf8").catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  }) : "";
   if (!kept) {
     await rm(directory, { recursive: true, force: true });
     await mkdir(directory, { recursive: true, mode: 0o700 });
@@ -576,11 +579,17 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   }
   if (runner) {
     // A publication that went live or became eligible meanwhile supersedes this reservation.
+    // One that does so after this read fails the runner's upload or lease, and the
+    // runner starts a new operation from there (jawn-ops release runner).
     const current = (await firestore.doc("system/publicDeployment").get()).data();
     if (!current || current.activeGeneration >= batch.generation || current.newestEligibleGeneration > batch.generation) {
       operatorError("A newer publication superseded this reservation during staging; use a new operation id");
     }
-    await writeFile(runnerComplete, identity.inputSha256, { mode: 0o600 });
+    if (!kept) {
+      // Written once and whole, so an interrupted retry never truncates it.
+      await writeFile(`${runnerComplete}.partial`, identity.inputSha256, { mode: 0o600 });
+      await rename(`${runnerComplete}.partial`, runnerComplete);
+    }
     return { queueId, buildBatchId, commitSha, generation: batch.generation, artifactDigest: prepared.artifactDigest,
       directory, status: "staged-for-runner" as const };
   }
