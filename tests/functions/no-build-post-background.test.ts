@@ -372,7 +372,21 @@ it("persists and logs the same sanitized renderer diagnostic without altering th
   const diagnostic = backgroundPreparationDiagnostic(Object.assign(new Error("child failed"), { code: 1 }),
     "astro_build", {}, "EROFS: read-only file system; password=synthetic-password");
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  // Any release verified this index. The cold render must start with its vectors.
+  const digestOf = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+  const index = Buffer.from('{"version":1}'), indexPath = "/search/meaning-index.json";
+  const family = "post-background-v1/search/11111111-1111-4111-8111-111111111111";
+  const indexKey = `${family}/${digestOf(indexPath)}`;
+  const manifest = Buffer.from(JSON.stringify([{ path: indexPath, key: indexKey, digest: digestOf(index),
+    size: index.length, contentType: "application/json" }]));
+  boundary.objects.set(indexKey, index);
+  boundary.objects.set(`${family}/manifest.json`, manifest);
+  await firestore.doc("cmsBackgroundOutputs/search").set({ status: "failed", lastGood: { after: null, receipt: {
+    rendererSha: "b".repeat(40), contextDigest: "c".repeat(64), fileManifest: { key: `${family}/manifest.json`,
+      digest: digestOf(manifest), size: manifest.length, count: 1, assetPathHashes: [] } } } });
+  let seeded: Buffer | undefined;
   const build = vi.fn(async () => {
+    seeded = await readFile(path.join(directory, "dist", indexPath));
     await new Promise(resolve => setTimeout(resolve, 20));
     throw new BackgroundPreparationError(diagnostic);
   });
@@ -396,6 +410,7 @@ it("persists and logs the same sanitized renderer diagnostic without altering th
     expect(JSON.parse(stored.diagnostic)).toMatchObject({ stage: "astro_build", exitCode: 1 });
     expect(stored.timings.renderer).toBeGreaterThanOrEqual(19);
     expect(leases.size).toBeGreaterThanOrEqual(3);
+    expect(seeded).toEqual(index);
     expect(build).toHaveBeenCalledOnce();
   } finally { log.mockRestore(); transactions.mockRestore(); }
 });

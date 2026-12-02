@@ -128,9 +128,7 @@ describe("production-sync build environment", () => {
   it("re-encodes only changed search input and regenerates the full roster for a retained background build", async () => {
     const directory = await mkdtemp(path.join(tmpdir(), "background-search-"));
     const directoryUrl = pathToFileURL(`${directory}/`);
-    const inventoryPath = path.join(directory, "artifact-inventory.json");
     const indexPath = path.join(directory, "search/meaning-index.json");
-    const commit = "a".repeat(40);
     const previous = { stable: "Still searchable", edit: "Previous text", remove: "Withdrawn text" };
     const current = { moved: "Still searchable", edit: "Replacement text" };
     const writePages = async (pages: Record<string, string>) => {
@@ -144,8 +142,7 @@ describe("production-sync build environment", () => {
       await (integration.hooks["astro:build:done"] as (options: { dir: URL }) => Promise<void>)({ dir: directoryUrl });
       return readFile(indexPath, "utf8");
     };
-    const configure = async (renderer: string) => {
-      vi.stubEnv("PUBLIC_BUILD_COMMIT_SHA", renderer);
+    const configure = async () => {
       const integration = meaningSearchIndex();
       const setup = integration.hooks["astro:config:done"] as (value: { config: { outDir: URL } }) => Promise<void>;
       await setup({ config: { outDir: directoryUrl } });
@@ -155,15 +152,15 @@ describe("production-sync build environment", () => {
     vi.stubEnv("CMS_OFFLINE_BUILD", "1");
     vi.stubEnv("PUBLIC_ARTIFACT_BATCH_MODE", "background");
     vi.stubEnv("PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH", path.join(directory, "input.json"));
-    vi.stubEnv("PUBLIC_ARTIFACT_INVENTORY_PATH", inventoryPath);
     vi.stubEnv("CMS_PREVIEW_INPUT_PATH", undefined);
     vi.stubEnv("PUBLIC_ONLY", undefined);
     try {
       await writePages(previous);
-      await render();
-      await writeFile(inventoryPath, JSON.stringify({ commitSha: commit }));
-      const matched = await configure(commit);
-      const mismatched = await configure("b".repeat(40));
+      const index = JSON.parse(await render());
+      // No release identity is needed: the model and revision decide reuse.
+      const matched = await configure();
+      await writeFile(indexPath, JSON.stringify({ ...index, revision: "another-revision" }));
+      const mismatched = await configure();
       await rm(directory, { recursive: true });
       await writePages(current);
       encode.mockClear();
