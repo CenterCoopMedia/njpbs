@@ -7,7 +7,7 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "./transitional-post-read-worker";
 import { renderPublishedPost, renderPublishedPage, renderPublicPageContext, rendererSha } from "../../site/.public-post-renderer/server/entry.mjs";
 import type { PublicContentEntrypoint } from "../../cms-api/src/index";
-import { readDurablePostWithdrawal } from "./durable-post-withdrawals";
+import { readDurablePostWithdrawal, readDurableWithdrawnSlugs } from "./durable-post-withdrawals";
 import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
 import { createPublicContentLastGood } from "./public-content-last-good";
 import { createContentBaselineAssetReader } from "./public-content-baseline";
@@ -94,6 +94,7 @@ async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, ta
       store: env.DURABLE_POST_WITHDRAWALS, target, rendererSha }) : undefined,
     fetchAsset,
     readWithdrawal: slug => readDurablePostWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, slug),
+    readWithdrawnSlugs: () => readDurableWithdrawnSlugs(env.DURABLE_POST_WITHDRAWALS, target.workerName),
     readAbsence: path => env.CMS_API.getPublicAbsence(path),
     readCodePost: env.NO_BUILD_CODE_POST_RENDERER_SHA === rendererSha ? codeRequest => codePosts.fetch(codeRequest) : undefined,
     getDecision: (path, method, probe) => {

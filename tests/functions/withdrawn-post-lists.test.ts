@@ -1,0 +1,70 @@
+import { gzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { publicationTarget } from "../../functions/lib/publication-target";
+import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
+
+const target = publicationTarget("production");
+const rendererSha = "a".repeat(40);
+const aclu = "aclu-sues-over-inhumane-conditions-at-delaney-hall";
+const gas = "nj-to-ring-in-the-new-year-with-a-small-cut-in-the-state-gas-tax";
+// Extracts of the live lists of Dec. 2, 2026: the first three Posts of each.
+const saved = (name: string) => readFileSync(new URL(`../fixtures/public-lists/${name}`, import.meta.url), "utf8");
+const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/posts/${aclu}/`, title: "Story" }] });
+
+function list(copy: BodyInit, options: { slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<Set<string>> } = {}) {
+  const asked: string[] = [];
+  const worker = createTransitionalPostReadWorker({ target, rendererSha, rendererReady: true, waitUntil() {}, authorityScope: {},
+    render: async () => "", cache: { async match() { return undefined; }, async put() {} },
+    readWithdrawal: async () => null,
+    readWithdrawnSlugs: options.catalog ?? (async () => new Set(options.slugs ?? [])),
+    readAbsence: async path => { asked.push(path); return (options.absent ?? (async () => true))(); },
+    // The list reader refuses a list from before the removal.
+    getDecision: async () => ({ kind: "background", status: 503, bytes: "", headers: {} }),
+    fetchAsset: async () => new Response(copy, { headers: { etag: '"release"' } }) } as never);
+  return { asked, read: async (path: string, init?: RequestInit) => (await worker.fetch(new Request(`${target.origin}${path}`, init)))! };
+}
+
+describe("a release-time list copy after an unpublish", () => {
+  it.each([
+    ["/posts/", "posts.html", gas, aclu],
+    ["/authors/john-reitmeyer/", "author.html", gas, "njs-pension-portfolio-nvidia-and-other-big-tech"],
+    ["/feeds/news.xml", "feed.xml", aclu, "supreme-court-gun-case-giving-tuesday"],
+    ["/sitemap-0.xml", "sitemap.xml", aclu, "500m-newark-school-lease"],
+  ])("removes only the withdrawn Post from %s", async (path, file, withdrawn, kept) => {
+    const copy = saved(file);
+    expect(copy).toContain(`/posts/${withdrawn}/`);
+    const { read, asked } = list(copy, { slugs: [withdrawn, "never-listed"] });
+    const response = await read(path, { headers: { "if-none-match": '"release"' } });
+    const body = await response.text();
+    expect([response.status, response.headers.get("etag"), response.headers.get("cache-control")]).toEqual([200, null, "no-store"]);
+    expect(body).not.toContain(withdrawn);
+    expect(body).toContain(`/posts/${kept}/`);
+    expect(asked).toEqual([`/posts/${withdrawn}/`]);
+    const removed = copy.length - body.length;
+    expect(removed).toBeGreaterThan(0);
+    expect(removed).toBeLessThan(copy.length * 0.7);
+  });
+
+  it.each([
+    ["/api/v1/content/1.json", json],
+    ["/search/meaning-index.json", json],
+    ["/pagefind/fragment/en_1.pf_fragment", gzipSync(`pagefind_dcd${json}`)],
+    ["/posts/", `<p><a href="/posts/${aclu}/">Story</a></p>`],
+  ])("refuses %s when it names the withdrawn Post outside a removable entry", async (path, copy) => {
+    const refused = await list(copy as BodyInit, { slugs: [aclu] }).read(path);
+    expect([refused.status, refused.headers.get("cache-control")]).toEqual([503, "no-store"]);
+    expect((await list(copy as BodyInit, { slugs: [aclu] }).read(path, { method: "HEAD" })).status).toBe(503);
+    const served = await list(copy as BodyInit, { slugs: [gas] }).read(path);
+    expect(served.status).toBe(200);
+    expect(Buffer.from(await served.arrayBuffer())).toEqual(Buffer.from(copy as never));
+  });
+
+  it("keeps a republished Post, and keeps the removal when the owner or the catalog is unreadable", async () => {
+    const copy = saved("posts.html");
+    expect(await (await list(copy, { slugs: [aclu], absent: async () => false }).read("/posts/")).text()).toBe(copy);
+    expect(await (await list(copy, { slugs: [aclu], absent: async () => { throw new Error("CMS outage"); } }).read("/posts/")).text())
+      .not.toContain(aclu);
+    expect((await list(copy, { catalog: async () => { throw new Error("R2 outage"); } }).read("/posts/")).status).toBe(503);
+  });
+});
