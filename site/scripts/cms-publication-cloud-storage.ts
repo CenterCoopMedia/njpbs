@@ -13,6 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
+import { transferEach } from "./bounded-transfer";
 import { publicationTarget, assertPublicationTarget, type PublicationTarget } from "../../functions/lib/publication-target.js";
 import {
   S3Client,
@@ -59,19 +60,22 @@ interface ArtifactManifest extends CloudPublicationIdentity {
   files: ArtifactFile[];
 }
 
-async function transferFiles(
-  files: ArtifactFile[],
-  transfer: (file: ArtifactFile) => Promise<void>,
-) {
-  // Bound memory and requests, and wait for every active transfer before an
-  // error lets the caller remove its private staging directory.
-  for (let offset = 0; offset < files.length; offset += 4) {
-    const results = await Promise.allSettled(
-      files.slice(offset, offset + 4).map(transfer),
-    );
-    const failure = results.find((result) => result.status === "rejected");
-    if (failure?.status === "rejected") throw failure.reason;
-  }
+// Each file is a few small requests, so the link round trip bounds the time,
+// not bandwidth. The width bounds memory to WIDTH * MAX_OBJECT_BYTES.
+const TRANSFER_WIDTH = 16;
+
+/** One entry per distinct content digest; identical files share one object. */
+function uniqueByDigest(files: ArtifactFile[]): ArtifactFile[] {
+  return [...new Map(files.map((file) => [file.sha256, file])).values()];
+}
+function pathsByDigest(files: ArtifactFile[]): Map<string, string[]> {
+  const paths = new Map<string, string[]>();
+  for (const file of files) paths.set(file.sha256, [...(paths.get(file.sha256) ?? []), file.path]);
+  return paths;
+}
+async function writeNewFile(target: string, payload: Buffer) {
+  await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+  await writeFile(target, payload, { flag: "wx", mode: 0o600 });
 }
 
 function prefix(queueId: string) {
@@ -323,7 +327,8 @@ export function createCmsPublicationCloudStorage({
     const manifest = parseManifest(bytes, identity, includeRenderer);
     const staging = await mkdtemp(path.join(directory, ".restore-"));
     try {
-      await transferFiles(manifest.files, async (file) => {
+      const paths = pathsByDigest(manifest.files);
+      await transferEach(uniqueByDigest(manifest.files), TRANSFER_WIDTH, async (file) => {
         const payload = await read(
           `${prefix(identity.queueId)}/files/${file.sha256}`,
           signal,
@@ -335,9 +340,7 @@ export function createCmsPublicationCloudStorage({
         ) {
           throw new Error("Cloud publication artifact bytes differ");
         }
-        const target = path.join(staging, file.path);
-        await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-        await writeFile(target, payload, { flag: "wx", mode: 0o600 });
+        for (const filePath of paths.get(file.sha256)!) await writeNewFile(path.join(staging, filePath), payload);
       });
       // Only complete, verified files replace disposable job output. If stopped
       // during promotion, the next start restores the same committed manifest.
@@ -374,7 +377,7 @@ export function createCmsPublicationCloudStorage({
       };
       const encoded = Buffer.from(`${JSON.stringify(manifest)}\n`);
       parseManifest(encoded, identity, includeRenderer);
-      await transferFiles(manifest.files, async (file) => {
+      await transferEach(uniqueByDigest(manifest.files), TRANSFER_WIDTH, async (file) => {
         const payload = await readFile(path.join(directory, file.path));
         if (
           payload.length !== file.byteLength ||

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { transferEach } from "./bounded-transfer";
 import type { App } from "firebase-admin/app";
 import { assertRetainedImageCheckpoint, retainedImageManifestFile, MAX_RETAINED_IMAGE_BYTES } from "./retained-public-images";
 
@@ -21,16 +22,8 @@ export type PreparationStage = "input" | "prepared" | "preview";
 export class PreparationIntegrityError extends Error {}
 const inputFiles = ["input.json", "routes.json", "launch-media-manager.json", "spotlight-news.json", "schedule.json"];
 const outputFiles = ["receipt.json", "artifact-inventory.json", "public-context.json"];
-async function transferFiles<T>(files: T[], stage: PreparationStage, transfer: (file: T) => Promise<void>) {
-  // Prepared search/catalog checkpoints contain many independent small files.
-  // Bound concurrency and drain failures before publishing or removing staging.
-  const width = stage === "prepared" ? 8 : 1;
-  for (let offset = 0; offset < files.length; offset += width) {
-    const results = await Promise.allSettled(files.slice(offset, offset + width).map(transfer));
-    const failure = results.find(result => result.status === "rejected");
-    if (failure?.status === "rejected") throw failure.reason;
-  }
-}
+// Prepared search/catalog checkpoints contain many independent small files.
+const transferWidth = (stage: PreparationStage) => stage === "prepared" ? 8 : 1;
 function safePath(value: string) {
   if (typeof value !== "string" || value.includes("\\") || value.includes("\0") ||
       value.split("/").some(part => !part || part === "." || part === "..")) {
@@ -145,7 +138,7 @@ export function createNoBuildPreparationStorage(bucket: string, app: App, identi
     await privateDirectory(directory);
     const staging = await mkdtemp(path.join(directory, ".restore-"));
     try {
-      await transferFiles(manifest.files, stage, async file => {
+      await transferEach(manifest.files, transferWidth(stage), async file => {
         signal?.throwIfAborted();
         const content = await read(`${prefix}/bytes/${file.digest}`, stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES);
         if (!content) throw new PreparationIntegrityError("Preparation checkpoint object is missing");
@@ -186,7 +179,7 @@ export function createNoBuildPreparationStorage(bucket: string, app: App, identi
       const manifest = Buffer.from(JSON.stringify({ schemaVersion: 1, identity, files }));
       parseCheckpoint(manifest, identity, stage);
       await verifyImages(stage, directory, files);
-      await transferFiles(files, stage, async file => {
+      await transferEach(files, transferWidth(stage), async file => {
         const bytes = await readFile(path.join(directory, file.path));
         if (bytes.length !== file.size || digest(bytes) !== file.digest) throw new Error("Preparation file changed");
         const retained = await put(`${prefix}/bytes/${file.digest}`, bytes, stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES);
