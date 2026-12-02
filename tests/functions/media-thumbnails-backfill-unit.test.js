@@ -171,3 +171,18 @@ it.each([
     eligible: candidates, retryable: deferred, retryableIds: ids, failed: 0,
   }, { eligible: deferred, eligibleIds: ids, failed: 0 })).toBe(ready);
 });
+
+it("records the animation flag of a large retryable image and leaves its thumbnails to the background job", async () => {
+  const buffer = await sharp({ create: { width: 5_000, height: 5_001, channels: 3, background: "blue" } }).png().toBuffer();
+  const ref = await seedImage("large", buffer, { width: 5_000, height: 5_001, thumbnailStatus: "retryable" });
+  const writes = [];
+  const applied = await backfillMediaThumbnails({
+    firestore: db, publicOrigin: "https://media.njpbs.org", apply: true,
+    storage: { get: async () => buffer, putFinal: async (value) => { writes.push(value.key); return { created: true }; } },
+  });
+  expect(applied).toMatchObject({ updated: 1, failed: 0 });
+  expect(writes).toEqual([]);
+  const stored = (await ref.get()).data();
+  expect(stored).toMatchObject({ animated: false, thumbnailStatus: "retryable" });
+  expect(stored).not.toHaveProperty("thumbnails");
+});

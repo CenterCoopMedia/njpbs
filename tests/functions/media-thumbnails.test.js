@@ -60,7 +60,7 @@ describe("media thumbnails", () => {
     expect(putFinal).toHaveBeenCalledTimes(3);
   });
 
-  it("marks thumbnails unavailable above 25 megapixels and preserves the committed upload", async () => {
+  it("refuses above 25 megapixels at request time and leaves the upload retryable for the background job", async () => {
     const buffer = await sharp({
       create: { width: 5_000, height: 5_001, channels: 3, background: "blue" },
     }).png().toBuffer();
@@ -99,13 +99,10 @@ describe("media thumbnails", () => {
       publicOrigin: "https://media.njpbs.org",
       log: { warn },
     });
-    expect(result).toMatchObject({ ...record, thumbnailStatus: "unavailable" });
-    expect((await ref.get()).data().thumbnailStatus).toBe("unavailable");
+    expect(result).toEqual(record);
+    expect((await ref.get()).data().thumbnailStatus).toBe("retryable");
     expect(putFinal).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith("Media thumbnails could not be saved", {
-      assetId: "asset-over-limit",
-      error: "MediaThumbnailError",
-    });
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it("returns the committed document when metadata changed after the upload", async () => {
@@ -171,4 +168,20 @@ it("preserves the committed retry state through storage and thumbnail persistenc
   firestore.runTransaction = async () => { throw new Error("Database unavailable"); };
   await expect(addMediaThumbnails(options)).resolves.toMatchObject({ thumbnailStatus: "retryable" });
   expect((await ref.get()).data()).toMatchObject({ lifecycle: "active", thumbnailStatus: "retryable" });
+});
+
+it("purges every derivable thumbnail of an image, attached or not", async () => {
+  const { createImagePurgeEntry } = (await import("../../functions/lib/media-bin.js")).default;
+  const contentHash = "f".repeat(64);
+  const stored = { kind: "image", width: 2000, category: "news", contentHash,
+    storageKey: `cms-media/news/asset-partial/${contentHash}.png`,
+    // A render that failed at a later width attached nothing, but wrote the 480 width.
+    thumbnailStatus: "failed" };
+  const keys = createImagePurgeEntry("asset-partial", stored, "2026-12-01T00:00:00.000Z").objects
+    .filter(object => object.store === "public").map(object => object.key);
+  expect(keys).toEqual([stored.storageKey,
+    ...[480, 960, 1600].map(width => `cms-media/news/asset-partial/thumbs/${contentHash}-w${width}.webp`)]);
+  const legacy = createImagePurgeEntry("asset-legacy", { kind: "image", storageKey: "legacy/original.jpg" },
+    "2026-12-01T00:00:00.000Z").objects;
+  expect(legacy).toEqual([{ store: "public", key: "legacy/original.jpg" }]);
 });

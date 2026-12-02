@@ -492,6 +492,8 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     height,
     url: data.url,
     ...(thumbnails.length ? { thumbnails } : {}),
+    // The background thumbnail job gave up; Boardwalk names it and keeps using the original.
+    ...(data.thumbnailStatus === "failed" || data.thumbnailFailed === true ? { thumbnailFailed: true } : {}),
     ...(typeof data.animated === "boolean" ? { animated: data.animated } : {}),
     // Preserve availability and format when cmsListMedia projects an already-safe summary again.
     ...originalDownload(data),

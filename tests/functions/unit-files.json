@@ -70,6 +70,7 @@
   "tests/functions/media-purge-storage.test.js",
   "tests/functions/media-search-rank.test.js",
   "tests/functions/media-tab-counts.test.js",
+  "tests/functions/media-thumbnail-job.test.js",
   "tests/functions/media-thumbnails-backfill-unit.test.js",
   "tests/functions/media-thumbnails.test.js",
   "tests/functions/media-usage.test.js",

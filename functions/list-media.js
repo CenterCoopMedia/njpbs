@@ -73,6 +73,8 @@ const SUMMARY_FIELDS = Object.freeze([
   "height",
   "url",
   "thumbnails",
+  // Projects to thumbnailFailed only; the summary drops the status itself.
+  "thumbnailStatus",
   "animated",
   // Server-only file identities. The summary projects opaque approval tokens.
   "contentHash",

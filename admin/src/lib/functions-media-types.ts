@@ -52,6 +52,7 @@ export interface MediaAssetSummary {
   height: number | null;
   url: string;
   thumbnails?: { url: string; width: number; height: number }[];
+  thumbnailFailed?: boolean;
   /** True when the stored file has more than one frame. Absent means unclassified. */
   animated?: boolean;
   /** A retained private original is recorded; availability is rechecked on download. */

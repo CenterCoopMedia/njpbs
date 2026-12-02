@@ -108,6 +108,17 @@ describe("media library contract", () => {
     }
   });
 
+  it("names a failed background thumbnail through a second list projection and nothing else of the job", () => {
+    const raw = { ...assets[0], thumbnailStatus: "failed",
+      thumbnailJob: { state: "failed", contentHash: "d".repeat(64), attempts: 5, lastError: "TimeoutError" } };
+    const summary = mediaAssetSummary(raw.id, raw);
+    expect(summary.thumbnailFailed).toBe(true);
+    expect(summary).not.toHaveProperty("thumbnailJob");
+    expect(summary).not.toHaveProperty("thumbnailStatus");
+    expect(mediaAssetSummary(summary.id, summary, { fromSummary: true })).toEqual(summary);
+    expect(mediaAssetSummary(raw.id, { ...raw, thumbnailStatus: "retryable" })).not.toHaveProperty("thumbnailFailed");
+  });
+
   it("projects original availability and opaque approval tokens through a second list projection", () => {
     const contentHash = "b".repeat(64);
     const master = { retained: true, contentHash, key: `masters/bb/${contentHash}.jpg`,

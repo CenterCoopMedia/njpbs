@@ -19,7 +19,7 @@ const CONCURRENCY = 2;
 // optional thumbnails must not block a Functions deployment.
 const MIN_OUTAGE_CANDIDATES = 3;
 const PROJECT_ID = cmsTarget().projectId;
-const { finalObjectKey, MAX_IMAGE_PIXELS, MEDIA_TYPES } = mediaContract;
+const { finalObjectKey, MAX_IMAGE_PIXELS, MAX_WEB_COPY_PIXELS, MEDIA_TYPES } = mediaContract;
 const { createMediaThumbnails, MediaThumbnailError, thumbnailWidths } = thumbnailModule;
 const { R2MediaStorage } = storageModule;
 
@@ -51,9 +51,19 @@ function needsAnimationFlag(id, asset) {
   return validImageRecord(id, asset) && asset.animated !== true && asset.animated !== false;
 }
 
+// An original above the web-copy budget gets its thumbnails from the background
+// job (functions/lib/media-thumbnail-job.js), which renders up to the upload
+// bound. This script renders within the web-copy budget only, so it leaves such
+// an original's thumbnails alone while the job owns it or after the job failed,
+// and still records its animation flag.
+function needsThumbnailsHere(id, asset) {
+  return needsThumbnails(id, asset) &&
+    !(["retryable", "failed"].includes(asset.thumbnailStatus) && asset.width * asset.height > MAX_WEB_COPY_PIXELS);
+}
+
 function needsBackfill(id, asset) {
   return asset?.thumbnailStatus !== "unavailable" &&
-    (needsThumbnails(id, asset) || needsAnimationFlag(id, asset));
+    (needsThumbnailsHere(id, asset) || needsAnimationFlag(id, asset));
 }
 
 async function mapWithConcurrency(values, callback) {
@@ -121,7 +131,7 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
       }
       const checked = await checkedImageWidth(buffer, asset);
       animated = checked.animated;
-      thumbnails = needsThumbnails(document.id, asset)
+      thumbnails = needsThumbnailsHere(document.id, asset)
         ? await createMediaThumbnails({
           buffer,
           width: checked.width,
@@ -154,7 +164,7 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
       if (unavailable) {
         patch.thumbnailStatus = "unavailable";
       } else {
-        if (thumbnails && needsThumbnails(document.id, stored)) {
+        if (thumbnails && needsThumbnailsHere(document.id, stored)) {
           patch.thumbnails = thumbnails;
           patch.thumbnailStatus = "ready";
         }

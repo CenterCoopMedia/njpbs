@@ -253,3 +253,4 @@ lazyExport("onVideoSearchAssetWrite", "./video-search-shards");
 
 lazyExport("onPrivateVideoAssetWrite", "./private-video-copies");
 lazyExport("onPrivateVideoCopyTick", "./private-video-copies");
+lazyExport("onMediaThumbnailTick", "./media-thumbnail-jobs");
