@@ -58,6 +58,7 @@ describe("useMediaLibraryList", () => {
     expect(list.setState).not.toHaveBeenCalledWith(expect.objectContaining({ status: "ready" }));
 
     list.rerender({ restartHeld: false });
+    expect(list.setState).toHaveBeenLastCalledWith({ status: "loading" });
     expect(list.restartList).toHaveBeenCalledTimes(1);
   });
 

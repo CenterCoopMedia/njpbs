@@ -27,7 +27,8 @@ interface MediaLibraryListOptions {
   /**
    * While true, a list response that a media write made stale keeps the shown list instead of
    * restarting it, and the restart runs when the hold ends. Any media write clears the cache,
-   * so without the hold a restart to page one could drop the asset staff have open.
+   * so without the hold a restart to page one could drop the asset staff have open. The held
+   * restart shows the loading state, so staff cannot open an asset from the old page while it runs.
    */
   restartHeld: boolean;
 }
@@ -56,8 +57,9 @@ export function useMediaLibraryList({
   useEffect(() => {
     if (restartHeld || !restartWaiting.current) return;
     restartWaiting.current = false;
+    setState({ status: "loading" });
     restartList();
-  }, [restartHeld, restartList]);
+  }, [restartHeld, restartList, setState]);
   const stateUserId = useRef(userId);
   const statePrincipal = useRef(mediaIdentity);
 
