@@ -49,16 +49,22 @@ docker logout "$registry"
 
 Tags are immutable. A changed build needs a new commit.
 
+To build on a host without AWS credentials, run `build-image.sh` there, move the image with `docker save` and `docker load`, and do the remaining commands on the host that has the profile. Do not copy credentials between hosts.
+
 Compare `new_artifact` with `old_artifact`. If they differ, stop before step 4. The worker refuses an event whose `ffmpegArtifactSha256` does not match its own, and the Functions variable `CMS_MEDIA_TRANSCRIPT_AUDIO_ARTIFACT_SHA256` supplies that value. The stack update and the Functions release must then be planned together.
 
 ### 3. Scan
 
-The repository scans on push.
+The repository scans on push. The waiter fails with `ScanNotFoundException` until the scan starts, so the loop repeats it for up to 15 minutes.
 
 ```bash
+scan_deadline=$((SECONDS + 900))
 new_digest=$(aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$tag" \
   --query 'imageDetails[0].imageDigest' --output text)
-aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageDigest="$new_digest"
+until aws ecr wait image-scan-complete --repository-name "$repo" --image-id imageDigest="$new_digest"; do
+  [ "$SECONDS" -lt "$scan_deadline" ] || exit 1
+  sleep 20
+done
 aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageDigest="$new_digest" \
   --query 'imageScanFindings.[imageScanCompletedAt,findingSeverityCounts]' --output json
 ```
@@ -67,17 +73,18 @@ Compare the HIGH count with step 1. Continue only if it is lower or zero.
 
 ### 4. Create the change set, then stop for review
 
-`--use-previous-template` keeps the change to the image. Template changes need their own change set.
+`--use-previous-template` keeps the change to the image. Template changes need their own change set. Pass `UsePreviousValue` only for parameters that the deployed stack has (step 1 prints them). The deployed template can be older than `template-v1.json`.
 
 ```bash
+aws cloudformation describe-stacks --stack-name "$stack" --query 'Stacks[0].Parameters' --output json |
+  jq --arg image "$registry/$repo@$new_digest" --arg artifact "$new_artifact" '
+    map(if .ParameterKey == "ImageUri" then {ParameterKey, ParameterValue: $image}
+      elif .ParameterKey == "FfmpegArtifactSha256" then {ParameterKey, ParameterValue: $artifact}
+      else {ParameterKey, UsePreviousValue: true} end)' > "$work/parameters.json"
 change="image-$(git rev-parse --short=12 HEAD)-$(date -u +%Y%m%d%H%M%S)"
 aws cloudformation create-change-set --stack-name "$stack" --change-set-name "$change" \
   --change-set-type UPDATE --use-previous-template --capabilities CAPABILITY_NAMED_IAM \
-  --parameters \
-    ParameterKey=ImageUri,ParameterValue="$registry/$repo@$new_digest" \
-    ParameterKey=FfmpegArtifactSha256,ParameterValue="$new_artifact" \
-    ParameterKey=RenditionBucketName,UsePreviousValue=true \
-    ParameterKey=DeploymentAccountId,UsePreviousValue=true
+  --parameters "file://$work/parameters.json"
 aws cloudformation wait change-set-create-complete --stack-name "$stack" --change-set-name "$change"
 aws cloudformation describe-change-set --stack-name "$stack" --change-set-name "$change" \
   --query 'Changes[].ResourceChange.[Action,LogicalResourceId,Replacement]' --output json
