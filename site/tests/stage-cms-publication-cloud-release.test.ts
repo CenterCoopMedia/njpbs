@@ -352,6 +352,17 @@ it("stages a development release for the runner on the active control, with no c
   expect(fakes.checkpoint).not.toHaveBeenCalled();
   expect(await readFile(path.join(directory, "dist/posts/index.html"), "utf8")).toBe("built from frozen content");
 
+  // A retry keeps the first complete build of the frozen input instead of building again.
+  const retry = dependencies({ publicSeal: seal, server: JSON.stringify({ ...seal, files: {} }), settings });
+  expect(await run({ firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher" }),
+    dependencies: retry, target: development, runner: true })).toEqual(result);
+  expect(retry.build).not.toHaveBeenCalled();
+  // A publication that went live meanwhile supersedes the reservation.
+  const live = { "system/publicDeployment": { state: "idle", activeCommitSha: active, activeGeneration: 298, newestEligibleGeneration: 298 } };
+  await expect(run({ firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher", extra: live }),
+    dependencies: retry, target: development, runner: true })).rejects.toThrow("use a new operation id");
+  await rm(`${directory}.complete`, { force: true });
+
   await expect(run({ firestore: database({ cloudCommit: active }), dependencies: dependencies(), runner: true }))
     .rejects.toThrow("development releases only");
   expect(parseReleaseArguments(["--apply-runner", queueId, release])).toEqual({ action: "apply", queueId, commitSha: release, runner: true });

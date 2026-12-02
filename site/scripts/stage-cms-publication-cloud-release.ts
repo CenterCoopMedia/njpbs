@@ -494,8 +494,13 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
     ? await dependencies.prepareDetached({ firestore, preparationId: queueId, commitSha, oldCommitSha: prepareAgainstCommitSha, ...scoped })
     : (await dependencies.reserveBatch({ firestore, buildBatchId, commitSha, runtime })).batch;
   const directory = path.join(stateDirectory, "releases", queueId);
-  await rm(directory, { recursive: true, force: true });
-  await mkdir(directory, { recursive: true, mode: 0o700 });
+  // The runner keeps its first complete build here instead of an R2 checkpoint.
+  const runnerComplete = `${directory}.complete`;
+  const kept = runner ? await readFile(runnerComplete, "utf8").catch(() => "") : "";
+  if (!kept) {
+    await rm(directory, { recursive: true, force: true });
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+  }
   let input = await storage.readInput(queueId);
   if (!input) {
     // Firestore serves the historical read only near the reservation cutoff.
@@ -515,7 +520,10 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   // bytes; a second build can differ, because external feeds change.
   setStage("checkpoint restore");
   let prepared: PreparedArtifact;
-  if (await storage.restoreArtifact(identity, directory)) {
+  if (kept) {
+    if (kept !== identity.inputSha256) operatorError("The kept runner build belongs to another input; use a new operation id");
+    prepared = await dependencies.readPreparedArtifact(directory);
+  } else if (await storage.restoreArtifact(identity, directory)) {
     prepared = await dependencies.readPreparedArtifact(directory);
   } else {
     setStage("input freeze");
@@ -567,6 +575,12 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
       artifactCheckpointDigest, status: "prepared" as const };
   }
   if (runner) {
+    // A publication that went live or became eligible meanwhile supersedes this reservation.
+    const current = (await firestore.doc("system/publicDeployment").get()).data();
+    if (!current || current.activeGeneration >= batch.generation || current.newestEligibleGeneration > batch.generation) {
+      operatorError("A newer publication superseded this reservation during staging; use a new operation id");
+    }
+    await writeFile(runnerComplete, identity.inputSha256, { mode: 0o600 });
     return { queueId, buildBatchId, commitSha, generation: batch.generation, artifactDigest: prepared.artifactDigest,
       directory, status: "staged-for-runner" as const };
   }
