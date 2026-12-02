@@ -556,6 +556,23 @@ describe("cmsSaveContent function", () => {
     );
   }
 
+  it("advances the public context when a legacy published Post gains its visibility field", async () => {
+    const snapshot = { sourceVersion: 4, publishedAt: "2026-09-01T10:00:00.000Z", blocks: [],
+      metadata: { title: "Published", slug: "legacy-post", previousSlugs: [], type: "post", tags: [] } };
+    const ref = db.collection("cmsPosts").doc("legacy-post");
+    await ref.set({ id: "legacy-post", type: "post", tags: [], title: "Working", slug: "legacy-post", previousSlugs: [],
+      section: "station", status: "published", publishAt: snapshot.publishedAt, version: 4, blocks: [], createdBy: "u1", published: snapshot });
+    const context = db.doc("system/publicDeployment/contexts/public");
+    await context.set({ schemaVersion: 1, revision: 3 });
+    const revise = baseVersion => saveThroughProductionBoundary({ collection: "cmsPosts", id: "legacy-post", baseVersion, document: { title: `Revision ${baseVersion}` } });
+    const first = await revise(4);
+    expect(first.statusCode, JSON.stringify(first.body)).toBe(200);
+    expect((await ref.get()).data()).toMatchObject({ status: "draft", publiclyVisible: true, published: snapshot });
+    expect((await context.get()).data().revision).toBe(4);
+    expect((await revise(5)).statusCode).toBe(200);
+    expect((await context.get()).data().revision).toBe(4);
+  });
+
   describe("Schedule copy ownership", () => {
     const page = { id: "schedule", template: "programLanding", title: "Schedule search title",
       description: "Schedule search summary", blocks: [], version: 4, status: "draft" };

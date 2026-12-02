@@ -3103,7 +3103,11 @@ function createCmsSaveHandler(deps = {}) {
         // by its audit), which closes the window in both directions: no unlogged
         // mutation, and no compliance row claiming a change that never wrote.
         writeReleaseChange();
-        if (!noBuildPublication && publishesSnapshot) bumpPublicContextRevision(tx, firestore, {
+        // A legacy published record with no visibility field gains one on its first revision.
+        // That changes public queries (content links, Home Post candidates), so it advances
+        // the public context like a publication (public-revision-cache.js keys on it).
+        const legacyVisibilityChange = revisingPublished && stored.publiclyVisible === undefined;
+        if (!noBuildPublication && (publishesSnapshot || legacyVisibilityChange)) bumpPublicContextRevision(tx, firestore, {
           homePublication: publishesSnapshot && collection === "cmsPages" && docId === "home",
         });
         datasetUsageWrite();
