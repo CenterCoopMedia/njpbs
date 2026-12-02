@@ -37,7 +37,9 @@ function publicationClaim(row, claim, now, leaseMs = 60_000) {
 function publicationFailure(row, family, now, leased = false) {
   // Before settle a leased candidate can answer the public read; that miss
   // retries each minute without spending the bounded budget.
-  if (leased === true && ["post", "page", "home"].includes(family)) return { status: "pending", claim: null,
+  if (leased === true && ["post", "page", "home", "postProof"].includes(family)) return {
+    // A proof that waits keeps status failed, as each proof retry does.
+    status: family === "postProof" ? "failed" : "pending", claim: null,
     attempts: row.attempts - 1, nextAttemptAt: now + 60_000, error: families[family].error };
   const exhausted = row.attempts >= 4;
   return { status: exhausted || ["background", "postProof"].includes(family) ? "failed" : "pending", claim: null,

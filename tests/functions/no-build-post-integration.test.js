@@ -1863,6 +1863,22 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       status: "success", postProof: { status: "failed", claim: null, nextAttemptAt: null, attempts: 4 } });
     expect((await current()).publicPostProof).toMatchObject({ status: "failed", retryPending: false });
   });
+  it("keeps a Post proof retrying while a release holds its lease", async () => {
+    await publish();
+    const owned = await state();
+    const queueRef = db.doc(`cmsPublishQueue/${owned.operationId}`);
+    await db.doc("system/publicDeployment").set(leasedPointer());
+    // The candidate answers the public read, so the proof fails without spending its budget.
+    await recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, now: () => 1_000,
+      fetchPublic: async () => { throw new Error("Candidate answered"); } });
+    expect((await queueRef.get()).data().postProof).toMatchObject({ status: "failed", attempts: 0, nextAttemptAt: 61_000 });
+    // A lost final claim found during the lease is refunded too.
+    await queueRef.update({ "postProof.status": "pending", "postProof.attempts": 4, "postProof.claim": "lost-process", "postProof.nextAttemptAt": 2_000 });
+    await recovery.recoverNoBuildPostDetail({ firestore: db, operationId: owned.operationId, now: () => 3_000,
+      fetchPublic: async () => { throw new Error("A refunded claim must not read in the same pass"); } });
+    expect((await queueRef.get()).data().postProof).toMatchObject({ status: "failed", attempts: 3, claim: null, nextAttemptAt: 63_000 });
+    expect((await current()).publicPostProof).toMatchObject({ status: "failed", retryPending: true });
+  });
   it.each(["owner", "renderer", "admission"])("refuses early success when %s changes before purge completes", async change => {
     await publish();
     const owned = await state();
@@ -2060,8 +2076,18 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       transaction, collection: "cmsPosts", documentId: config.postId }))).rejects.toMatchObject({ status: 409 });
     await db.doc("system/publicDeployment").set(leasedPointer());
     await savePublishedRevision({ title: "Published during the lease" });
-    const republished = await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
+    const republish = async () => invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
       baseVersion: (await current()).version, publish: true, document: {} });
+    // The leased candidate serves before settle, so a Post it cannot read waits; the shared settle rule decides.
+    const candidateRef = db.doc("system/publicDeployment/buildBatches/release/candidates/worker");
+    const contract = { schemaVersion: 1, rendererSha: "b".repeat(40), postId: "other-post", enabled: true, authoritative: true };
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: contract });
+    const deferred = await republish();
+    expect(deferred.code).toBe(409);
+    expect(deferred.body.error).toContain("The site update in progress cannot show this Post yet.");
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: config.postId } });
+    const republished = await republish();
     expect(republished.code, JSON.stringify(republished.body)).toBe(200);
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });

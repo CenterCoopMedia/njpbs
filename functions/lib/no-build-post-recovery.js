@@ -256,7 +256,7 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
     const queue = (await transaction.get(queueRef)).data();
     const document = (await transaction.get(postRef)).data();
     if (queue?.status !== "success" || queue.postProof?.claim !== claim) return;
-    const failure = publicationFailure(queue.postProof, "postProof", now());
+    const failure = publicationFailure(queue.postProof, "postProof", now(), await readReleaseLeased(firestore, transaction));
     const resourceError = document?.published?.sourceVersion === state.sourceVersion
       ? publishedBlockResourceError(document.published.blocks ?? [], "/posts/") : null;
     failure.error = resourceError ?? cause;
@@ -354,11 +354,11 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
         const postRef = firestore.doc(`cmsPosts/${state.postId}`);
         const document = (await transaction.get(postRef)).data();
         // Exhaustion keeps the last attempt's reason instead of the generic one.
-        const failure = publicationFailure(queue.postProof, "postProof", now());
+        const failure = publicationFailure(queue.postProof, "postProof", now(), await readReleaseLeased(firestore, transaction));
         if (queue.postProof.error) failure.error = queue.postProof.error;
         transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
         if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-          transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": false,
+          transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": failure.nextAttemptAt !== null,
             "publicPostProof.error": failure.error });
         }
         return "exhausted";

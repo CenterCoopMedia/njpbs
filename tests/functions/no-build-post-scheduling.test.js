@@ -336,6 +336,12 @@ describe("build-free scheduled Post acceptance", () => {
       newestEligibleGeneration: 2, newestEligibleBuildBatchId: "release", candidateGeneration: 2,
       candidateBuildBatchId: "release", candidateCommitSha: "b".repeat(40), predecessorGeneration: 1,
       predecessorDeploymentId: pointer().activeDeploymentId, predecessorCommitSha: sha });
+    // A candidate that cannot read this Post keeps it due; one that can lets it publish.
+    const candidateRef = db.doc("system/publicDeployment/buildBatches/release/candidates/worker");
+    const contract = { schemaVersion: 1, rendererSha: "b".repeat(40), postId: "other", enabled: true, authoritative: true };
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: contract });
+    expect((await run()).publishedCount).toBe(0);
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: "first" } });
     expect((await run()).publishedCount).toBe(1);
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });

@@ -198,6 +198,17 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   if (!withdrawal && pointer.activeCommitSha !== state.rendererSha) {
     refuse("A public code release is in progress. Try this publication again shortly.", true);
   }
+  if (publiclyVisible(nextDocument) && !validationOnly && pointer.state !== "idle" && pointer.candidateCommitSha !== state.rendererSha) {
+    // The leased candidate can serve this Post before settle, and settle refuses a Post it cannot render.
+    const candidate = (await transaction.get(firestore.doc(`system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`))).data();
+    const contract = candidateNoBuildContract(candidate?.noBuildPost);
+    const published = nextDocument.published;
+    if (!contract || await candidatePostRefusal({ firestore, transaction, candidate: { commitSha: pointer.candidateCommitSha }, contract, published,
+      state: { postId: documentId, slug: published?.metadata?.slug, visible: true,
+        ...(published?.datasetFigures ? { datasetFiguresDigest: canonicalDigest(published.datasetFigures) } : {}) } })) {
+      refuse("The site update in progress cannot show this Post yet. Keep your draft and publish again when the update finishes, in a few minutes.", true);
+    }
+  }
   const snapshot = nextDocument.published;
   require("./dataset-dependencies").validateFrozenDatasetFigures(snapshot);
   if (!snapshot?.metadata || !Number.isSafeInteger(snapshot.sourceVersion)) refuse();
@@ -517,32 +528,39 @@ async function assertNoBuildCandidateInTransaction({ firestore, transaction, can
   return { owners, state: staticOwner?.state ?? activeOwners[0].state, contract, staticOwner, staticReturn };
 }
 
+/** The candidate rule for one Post: settle uses it for every owner, and a publication taking effect while a
+ * candidate holds the lease uses it for that Post. Returns the refusal text, or null. */
+async function candidatePostRefusal({ firestore, transaction, candidate, contract, state, published }) {
+  if (!candidateSupportsPost(contract, state.postId) || contract.rendererSha !== candidate.commitSha) {
+    return "The public candidate does not preserve owned instant Post routes.";
+  }
+  if (isSpanishPostSlug(state.slug) && contract.spanishPostVersion !== 1) return "The public candidate does not preserve Spanish Post routes.";
+  if (!require("./data-figure-compatibility").candidateSupportsOwnedDataFigures(state, contract)) {
+    return "The public candidate does not preserve published data figures.";
+  }
+  if (!require("./election-results-compatibility").candidateSupportsOwnedElectionResults(state, published, contract)) {
+    return "The public candidate does not preserve published election results.";
+  }
+  const liveBlogCompatibility = require("./live-blog-compatibility");
+  const liveBlogContract = liveBlogCompatibility.requiredLiveBlogContractVersion(published?.metadata?.liveBlog) === 1 ? contract : {
+    ...contract, liveBlogContractVersion: await liveBlogCompatibility.readLiveBlogContractForRenderer({ firestore, transaction, rendererSha: candidate.commitSha }),
+  };
+  if (!liveBlogCompatibility.candidateSupportsOwnedLiveBlog(state, published, liveBlogContract)) {
+    return "The public candidate does not preserve published live blogs.";
+  }
+  return null;
+}
+
 async function assertNoBuildOwnerPreservedInTransaction({ firestore, transaction, owner, candidate, contract, staticOwner }) {
   const state = owner.state;
-  if (!candidateSupportsPost(contract, state.postId) || contract.rendererSha !== candidate.commitSha) {
-    refuse("The public candidate does not preserve owned instant Post routes.");
-  }
-  if (isSpanishPostSlug(state.slug) && contract.spanishPostVersion !== 1) {
-    refuse("The public candidate does not preserve Spanish Post routes.");
-  }
-  if (!require("./data-figure-compatibility").candidateSupportsOwnedDataFigures(state, contract)) {
-    refuse("The public candidate does not preserve published data figures.");
-  }
   const current = (await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data();
+  // A missing record passes the election and live blog rules, so this order refuses as before.
+  const refusal = await candidatePostRefusal({ firestore, transaction, candidate, contract, state, published: current?.published });
+  if (refusal) refuse(refusal);
   // A Post deleted outside Boardwalk leaves its owner behind. Name it; the
   // readers and release verification still need that record.
   if (current === undefined && owner !== staticOwner) {
     refuse(`Instant Post ${state.postId} has no Post record. Restore the Post or retire its publication owner.`);
-  }
-  if (!require("./election-results-compatibility").candidateSupportsOwnedElectionResults(state, current?.published, contract)) {
-    refuse("The public candidate does not preserve published election results.");
-  }
-  const liveBlogCompatibility = require("./live-blog-compatibility");
-  const liveBlogContract = liveBlogCompatibility.requiredLiveBlogContractVersion(current?.published?.metadata?.liveBlog) === 1 ? contract : {
-    ...contract, liveBlogContractVersion: await liveBlogCompatibility.readLiveBlogContractForRenderer({ firestore, transaction, rendererSha: candidate.commitSha }),
-  };
-  if (!liveBlogCompatibility.candidateSupportsOwnedLiveBlog(state, current?.published, liveBlogContract)) {
-    refuse("The public candidate does not preserve published live blogs.");
   }
   if (owner === staticOwner) {
     return require("./no-build-post-static-return").assertStaticCandidateInTransaction({ firestore, transaction, state, candidate });
