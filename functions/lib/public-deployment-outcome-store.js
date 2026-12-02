@@ -479,16 +479,35 @@ function reconcilingReceipt(batch) {
   };
 }
 
-// Only the release runner switches the publisher: other activations (a
-// development code refresh, CMS writeback) keep the running publisher's control.
-function switchPublisherControl(transaction, snapshot, commitSha) {
-  const control = projectCmsPublicationRuntimeControl(snapshot);
-  if (!control) return;
+// The release runner records this intent before it takes the lease. Whoever
+// settles that batch (the runner or a reconciler) then moves the publisher
+// control to NEW with the pointer. A development code refresh and CMS
+// writeback record none and keep the running publisher. Delete with the
+// one-publisher design.
+function publisherSwitchRef(firestore, buildBatchId) {
+  return publicDeploymentRef(firestore).collection("publisherSwitches").doc(buildBatchId);
+}
+
+async function recordPublisherSwitchIntent({ firestore, buildBatchId, commitSha }) {
+  assertFirestore(firestore);
+  if (!isPublicDeploymentIdentifier(buildBatchId) || !/^[a-f0-9]{40}$/.test(commitSha ?? "")) {
+    stateError("The publisher switch intent is invalid");
+  }
+  await publisherSwitchRef(firestore, buildBatchId).set({ schemaVersion: 1, commitSha });
+}
+
+function settlePublisherSwitch(transaction, { intent, control, outcome, commitSha }) {
+  if (!intent.exists) return;
+  if (outcome === "reconciling") return;
+  transaction.delete(intent.ref);
+  const value = intent.data();
+  const runtime = projectCmsPublicationRuntimeControl(control);
+  if (outcome !== "deployed" || value?.schemaVersion !== 1 || value.commitSha !== commitSha || !runtime) return;
   const update = {
-    ...(control.commitSha !== commitSha ? { commitSha } : {}),
-    ...(control.cloud && control.cloud.commitSha !== commitSha ? { "cloud.commitSha": commitSha } : {}),
+    ...(runtime.commitSha !== commitSha ? { commitSha } : {}),
+    ...(runtime.cloud && runtime.cloud.commitSha !== commitSha ? { "cloud.commitSha": commitSha } : {}),
   };
-  if (Object.keys(update).length) transaction.update(snapshot.ref, update);
+  if (Object.keys(update).length) transaction.update(control.ref, update);
 }
 
 async function settlePublicDeploymentOutcome({
@@ -497,7 +516,6 @@ async function settlePublicDeploymentOutcome({
   evidence,
   runtime,
   target,
-  switchPublisher = false,
   adminLogEntryFn = publicDeploymentAdminLogEntry,
 } = {}) {
   assertFirestore(firestore);
@@ -536,6 +554,7 @@ async function settlePublicDeploymentOutcome({
       verificationRef,
       candidateRef,
       cmsPublicationRuntimeRef(firestore),
+      publisherSwitchRef(firestore, projectedLease.buildBatchId),
     );
     const [
       pointerSnapshot,
@@ -544,6 +563,7 @@ async function settlePublicDeploymentOutcome({
       verificationSnapshot,
       candidateSnapshot,
       runtimeControlSnapshot,
+      publisherSwitchSnapshot,
     ] = snapshots;
     if (
       !pointerSnapshot.exists ||
@@ -598,11 +618,6 @@ async function settlePublicDeploymentOutcome({
         evidenceDigest: publicDeploymentCloudflareEvidenceDigest(terminalEvidence, projectedLease.buildBatchId),
         manifest,
       });
-      // A runner that lost the first response switches on its re-run while this batch is still live.
-      if (switchPublisher && storedBatch.status === "deployed" && pointer.activeGeneration === storedBatch.generation &&
-          pointer.activeCommitSha === storedBatch.commitSha) {
-        switchPublisherControl(transaction, runtimeControlSnapshot, storedBatch.commitSha);
-      }
       return { outcome: storedBatch.status, idempotent: true, receipt };
     }
 
@@ -753,7 +768,8 @@ async function settlePublicDeploymentOutcome({
       bumpPublicContextRevision(transaction, firestore);
     }
     // The control names NEW in the same commit that makes NEW live. Its phase stays with the publisher.
-    if (switchPublisher && outcome === "deployed") switchPublisherControl(transaction, runtimeControlSnapshot, batch.commitSha);
+    settlePublisherSwitch(transaction, { intent: publisherSwitchSnapshot, control: runtimeControlSnapshot,
+      outcome, commitSha: batch.commitSha });
     transaction.set(pointerRef, nextPointer);
     transaction.set(batchRef, nextBatch);
     transaction.set(
@@ -782,4 +798,5 @@ module.exports = {
   assertPublicDeploymentTerminalBatchStructure,
   settlePublicDeploymentOutcome,
   readPublicDeploymentPredecessorRestore,
+  recordPublisherSwitchIntent,
 };

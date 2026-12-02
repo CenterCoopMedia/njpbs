@@ -73,14 +73,14 @@ const outcomeStoreModule = requireModule(
     evidence: ActivationEvidence;
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
-    switchPublisher?: boolean;
   }): Promise<ActivationResult>;
+  recordPublisherSwitchIntent(input: { firestore: Firestore; buildBatchId: string; commitSha: string }): Promise<void>;
 };
 
 const { parseCloudflareToken } = bootstrapOperatorModule;
 const { acquirePublicDeploymentLease } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
-const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError } = outcomeStoreModule;
+const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
 
 const UPLOAD_ONLY_DEPLOY_COMMAND = "npx wrangler versions upload --config workers/wrangler.jsonc";
 export const PUBLICATION_PROBE_ORIGIN = "https://njpbs.org";
@@ -169,7 +169,6 @@ type AcquireLease = (input: {
 type SettleOutcome = (input: {
   runtime?: PublicationRuntime;
   target?: PublicationTarget;
-  switchPublisher?: boolean;
   firestore: Firestore;
   lease: PublicDeploymentLease;
   evidence: ActivationEvidence;
@@ -524,7 +523,7 @@ export async function runPublicWorkerActivationOperator({
   runtime?: PublicationRuntime;
   target?: PublicationTarget;
   publicationAccess?: PublicationAccess;
-  /** The release runner moves the publisher control to NEW with the pointer. */
+  /** The release runner: whoever settles this lease moves the publisher control to NEW with the pointer. */
   switchPublisher?: boolean;
   requestJson?: RequestJson;
   requestPublication?: RequestPublication;
@@ -544,8 +543,7 @@ export async function runPublicWorkerActivationOperator({
   publicWorkerTag();
   const selected = publicWorkerTarget(target);
   const access = target ? publicationReadAccess(selected, publicationAccess) : undefined;
-  const owned = { ...(runtime ? { runtime } : {}), ...(target ? { target: selected } : {}),
-    ...(switchPublisher ? { switchPublisher } : {}) };
+  const owned = { ...(runtime ? { runtime } : {}), ...(target ? { target: selected } : {}) };
   const prepared = assertPreparedPublicWorkerArtifact(preparedArtifact);
 
   const settleOwned: SettleOutcome = input => settleOutcomeFn({ ...input, ...owned });
@@ -570,6 +568,9 @@ export async function runPublicWorkerActivationOperator({
     ...owned,
   });
   if (acquisition.outcome !== "acquired") return acquisition;
+  if (switchPublisher) {
+    await recordPublisherSwitchIntent({ firestore, buildBatchId: prepared.buildBatchId, commitSha: prepared.commitSha });
+  }
   const { lease, candidate } = acquisition;
   if (!candidateMatchesPrepared(candidate, prepared)) {
     return settleWithFallback({
