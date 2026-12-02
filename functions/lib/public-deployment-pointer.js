@@ -226,12 +226,21 @@ function assertMediaLifecycleDeploymentFence(value) {
     pointer.newestEligibleGeneration === pointer.activeGeneration &&
     pointer.lastReservedGeneration === pointer.activeGeneration,
   );
-  if (!ready) throw new PublicDeploymentFenceError();
+  if (!ready) throw closedFenceError(pointer);
   return Object.freeze({
     generation: pointer.activeGeneration,
     deploymentId: pointer.activeDeploymentId,
     commitSha: pointer.activeCommitSha,
   });
+}
+
+// With lifecycle ready, only a release in flight closes the fence, and the
+// switch or the end of that release opens it again. Callers wait for it, as
+// they wait for the pin, instead of failing the content (njpbs #999).
+function closedFenceError(pointer) {
+  const error = new PublicDeploymentFenceError();
+  if (pointer.mediaLifecycleReady === true && pointer.activeGeneration > 0) error.scheduleDeferred = true;
+  return error;
 }
 
 // A reservation above the active generation keeps uploaded media closed while it
@@ -249,7 +258,7 @@ async function assertMediaLifecycleFenceInTransaction({ firestore, transaction =
     .where("generation", ">", pointer.activeGeneration).orderBy("generation");
   const rows = (await (transaction ? transaction.get(query) : query.get())).docs;
   if (rows.length !== reserved || rows.some(row => !ENDED_RESERVATION_STATUSES.has(row.get("status")))) {
-    throw new PublicDeploymentFenceError();
+    throw closedFenceError(pointer);
   }
   return assertMediaLifecycleDeploymentFence({ ...pointer, lastReservedGeneration: pointer.activeGeneration });
 }

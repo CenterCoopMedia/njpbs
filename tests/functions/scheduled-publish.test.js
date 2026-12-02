@@ -674,6 +674,40 @@ describe("scheduled publish snapshot", () => {
     ]);
   });
 
+  it("waits for a release in flight before publishing uploaded media (njpbs #999)", async () => {
+    await Promise.all([
+      seedMediaAsset("uploaded-image", { source: "upload" }),
+      db.doc("system/publicDeployment").set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle",
+        activeGeneration: 7, activeDeploymentId: "44444444-4444-4444-8444-444444444444", activeCommitSha: "b".repeat(40),
+        lastReservedGeneration: 8, newestEligibleGeneration: 7, newestEligibleBuildBatchId: "cms-active" }),
+      db.doc("system/publicDeployment/buildBatches/cms-8").set({ buildBatchId: "cms-8", generation: 8, status: "reserved" }),
+      db.collection("cmsPages").doc("contact").set({
+        id: "contact",
+        title: "Contact during a release",
+        template: "genericPage",
+        status: "scheduled",
+        publishAt: "2026-07-15T10:00:00.000Z",
+        blocks: [image("uploaded", "uploaded-image")],
+        version: 1,
+      }),
+    ]);
+    const errors = [];
+    const run = createScheduledPublishRunner({
+      firestore: db,
+      assertPublishReadyFn: vi.fn(),
+      enqueuePublishFn: vi.fn(async () => ({ queueId: "queue-1" })),
+      now: () => NOW,
+      log: { info: () => {}, warn: () => {}, error: (message, metadata) => errors.push({ message, metadata }) },
+    });
+
+    await expect(run()).resolves.toMatchObject({ publishedCount: 0, changes: [] });
+    expect((await db.collection("cmsPages").doc("contact").get()).data()).toMatchObject({
+      status: "scheduled", publishAt: "2026-07-15T10:00:00.000Z", version: 1,
+    });
+    expect((await db.collection("cmsPages").doc("contact").get()).data()).not.toHaveProperty("scheduledPublishFailure");
+    expect(errors).toEqual([]);
+  });
+
   it("measures version history at the auto-generated document path it writes", async () => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",

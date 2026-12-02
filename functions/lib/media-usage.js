@@ -426,11 +426,11 @@ async function prepareMediaUsageWrites({
     } catch (error) {
       if (releaseSelector !== undefined && !(error instanceof require("./public-release-pair").PublicReleaseProtocolError)) throw error;
       if (releaseSelector === undefined && !(error instanceof PublicDeploymentFenceError)) throw error;
-      throw new MediaUsageError(
+      throw Object.assign(new MediaUsageError(
         `Media asset ${uploadedPublishedAssetId} cannot be published until public deployment coordination is active.`,
         409,
         "media_publication_unavailable",
-      );
+      ), error.scheduleDeferred === true ? { scheduleDeferred: true } : {});
     }
   }
 
