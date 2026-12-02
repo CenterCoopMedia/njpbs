@@ -12,6 +12,7 @@ const { parsePublishInstant } = require("./lib/publish-instant");
 const { isServerMintableSlugShape, isSpanishPostSlug } = require("./lib/post-slug-contract");
 const { isLinkedSpanishPost, alternatePostId, visibleAlternatePath } = require("./lib/spanish-edition");
 const { parseBlocks } = require("./lib/content-blocks");
+const { homeHeroPostIsVideo } = require("./lib/home-hero");
 const { visibleLayoutBlocks } = require("./lib/content-layout");
 const { validateKnownMetadata } = require("./lib/content-metadata");
 const { POST_METADATA_FIELDS } = require("./lib/publish-snapshot");
@@ -384,16 +385,22 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
   return transaction ? read(transaction) : firestore.runTransaction(read, { readOnly: true });
 }
 
+/** A card carries no body, so the hero's shared video rule reads the body here. */
+function opensWithVideo(blocks) {
+  const parsed = parseBlocks(blocks, { complete: false });
+  return parsed.ok && homeHeroPostIsVideo({ tags: [], blocks: parsed.blocks });
+}
+
 /** Home cards share one fresh authority transaction. Batch their document
  * dependencies without retaining any value for the next request. */
 async function readPublishedHomePostCards({ firestore, transaction, slugs, now, releaseSelector }) {
   const uniqueSlugs = [...new Set(slugs)];
   const chunks = [];
   for (let offset = 0; offset < uniqueSlugs.length; offset += 30) chunks.push(uniqueSlugs.slice(offset, offset + 30));
-  // Cards validate the frozen metadata and version, but never render body blocks.
+  // Cards validate the frozen metadata and version. The body only decides opensWithVideo.
   const posts = firestore.collection("cmsPosts").where("published.metadata.type", "==", "post")
     .select("deleted", "publiclyVisible", "status", "version", "publicSourceVersion",
-      "published.sourceVersion", "published.publishedAt", "published.metadata");
+      "published.sourceVersion", "published.publishedAt", "published.metadata", "published.blocks");
   const matches = await Promise.all(chunks.map(async chunk => {
     const limit = 2 * chunk.length + 1;
     const [canonical, aliases] = await Promise.all([
@@ -450,7 +457,8 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now, 
     }
     const reply = { kind: "published-post-card", document: { id: card.owner.id,
       status: "published", publiclyVisible: true, deleted: false, publishAt: card.published.publishedAt,
-      published: card.published }, assets: card.assetIds.filter(id => assets[id]).map(id => ({ id, ...assets[id] })), joinedRecords: [], authors };
+      published: card.published }, assets: card.assetIds.filter(id => assets[id]).map(id => ({ id, ...assets[id] })), joinedRecords: [], authors,
+      ...(opensWithVideo(card.owner.data().published.blocks) ? { opensWithVideo: true } : {}) };
     if (Buffer.byteLength(JSON.stringify(reply)) > 2 * 1024 * 1024) throw readerFailure("reader_invalid_snapshot");
     return [card.owner.id, reply];
   }));

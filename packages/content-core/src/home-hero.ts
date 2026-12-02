@@ -121,7 +121,7 @@ export function homeHeroPostIsVideo(post: { tags: readonly string[]; leadMedia?:
   const lead = post.leadMedia as { kind?: unknown } | null | undefined;
   if (post.tags.some(tag => tag.trim().toLocaleLowerCase("en-US") === FULL_SHOW_TAG) ||
     (typeof lead?.kind === "string" && lead.kind !== "image")) return true;
-  const first = visibleLayoutBlocks(post.blocks).find(block => block.type !== "row") as (LayoutBlock & { data?: { url?: unknown } }) | undefined;
+  const first = visibleLayoutBlocks([...post.blocks].sort((left, right) => left.order - right.order)).find(block => block.type !== "row") as (LayoutBlock & { data?: { url?: unknown } }) | undefined;
   const url = first?.type === "embed" && typeof first.data?.url === "string" ? first.data.url : "";
   return first?.type === "video" || Boolean(url && (embedPlayer(url) || xVideoLink(url)));
 }

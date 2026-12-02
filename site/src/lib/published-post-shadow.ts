@@ -213,9 +213,11 @@ export function projectPublishedPostCardRead(input: unknown, rendererSha: string
   }
   const published: Record<string, unknown> = { ...input.document.published, blocks: [] };
   delete published.datasetFigures;
-  return projectPublishedPostRead({ ...input, kind: "published-post", document: { ...input.document,
+  const content = projectPublishedPostRead({ ...input, kind: "published-post", document: { ...input.document,
     published }, joinedRecords: [],
   }, String(input.document.published.metadata.slug), rendererSha, now);
+  return content && input.opensWithVideo === true
+    ? freeze({ ...content, posts: [{ ...content.posts[0], opensWithVideo: true }] }) : content;
 }
 
 /** Current referenced records only. A missing or non-public reference is omitted. */
