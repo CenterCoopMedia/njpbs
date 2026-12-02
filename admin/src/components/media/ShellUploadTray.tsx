@@ -1,17 +1,19 @@
-import { lazy, Suspense, useCallback, useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
-import { useBeforeUnload, useNavigate } from "react-router";
+import { useBeforeUnload, useLocation, useNavigate, useNavigationType } from "react-router";
 import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
   clearUploadRow,
   hasUnsavedUploadWork,
+  retryKeptUpload,
   stopUploadOwner,
   subscribeUploadBatches,
   uploadBatchRows,
   uploadOwnerMounted,
 } from "../../lib/upload-batch-store";
+import { routeChosenFiles } from "../../lib/upload-router";
 import type { UploadTrayRow } from "./UploadTray";
 
 // The tray shares a chunk with editor code, so the shell loads it only when a row needs it. If
@@ -25,6 +27,16 @@ const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadT
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
   const navigate = useNavigate();
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  // Retry names its row in the navigation, and the file goes out once Media shows that tab, so
+  // the tab staff leave never takes it. A blocked navigation, Back or a reload hands over nothing.
+  useEffect(() => {
+    const retry = (location.state as { retryUpload?: { owner: string; id: string } } | null)?.retryUpload;
+    if (!retry || navigationType === "POP") return;
+    const file = retryKeptUpload(retry.owner, retry.id);
+    if (file) routeChosenFiles([file]);
+  }, [location, navigationType]);
   // Files live in memory, so a reload loses every held file, including those in an open form.
   useBeforeUnload(useCallback((event: BeforeUnloadEvent) => {
     if (!hasUnsavedUploadWork()) return;
@@ -55,6 +67,13 @@ export function ShellUploadTray() {
     ...(row.status !== "uploading" && row.status !== "pending"
       ? { onClear: () => clearUploadRow(row.owner, row.id) }
       : {}),
+    // Retry opens Media's upload form with the file and the details staff entered for it. The
+    // Images form refuses WAV files, so those open in Audio.
+    ...(row.retryIn && (row.status === "failed" || row.status === "cancelled") ? {
+      onRetry: () => navigate(row.retryIn === "audio" ? mediaVoiceoversPath() : mediaImagesPath(), {
+        state: { retryUpload: { owner: row.owner, id: row.id } },
+      }),
+    } : {}),
     ...(row.asset ? {
       onViewAsset: () => navigate(`${row.asset!.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath()}?asset=${encodeURIComponent(row.asset!.id)}`),
     } : {}),
