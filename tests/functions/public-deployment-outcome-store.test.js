@@ -285,7 +285,7 @@ async function activationOperatorInput() {
   const publicationReceiptDigest = createHash("sha256").update(body).digest("hex");
   await seed({ candidate: candidate({ publicationReceiptDigest }) });
   // The held lease's one deployment write was recorded: a retry only reads.
-  await db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`).set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, attempt: 1 });
+  await db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`).set({ schemaVersion: 1, leaseToken: LEASE_TOKEN });
   const tag = "d".repeat(32);
   const input = {
     firestore: db, cloudflareApiToken: "t".repeat(40),
@@ -1024,31 +1024,23 @@ describe("a lease's deployment write is recorded before it is sent (#1020)", () 
     return { writes, state };
   }
 
-  it("lets the same command send the write an attempt never recorded", async () => {
+  it("lets the same command send the write an attempt never recorded, once across concurrent runs", async () => {
     const { input } = await activationOperatorInput();
     await marker().delete();
     const { writes } = await cloudflare(input);
-    expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "deployed" });
-    expect(writes).toEqual([{ strategy: "percentage", versions: [{ version_id: VERSION_ID, percentage: 100 }] }]);
-    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, attempt: 1 });
-  });
-
-  it("sends a recorded write again only while the predecessor deployment is still active, once across concurrent runs", async () => {
-    const { input } = await activationOperatorInput();
-    const { writes } = await cloudflare(input);
     const results = await Promise.all([runPublicWorkerActivationOperator(input), runPublicWorkerActivationOperator(input)]);
-    expect(writes).toHaveLength(1);
-    expect((await marker().get()).data()).toMatchObject({ attempt: 2 });
+    expect(writes).toEqual([{ strategy: "percentage", versions: [{ version_id: VERSION_ID, percentage: 100 }] }]);
     expect(results.map(result => result.outcome)).toContain("deployed");
     expect((await stored()).pointer).toMatchObject({ state: "idle", activeCommitSha: COMMIT_SHA });
+    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN });
+  });
 
-    // A late first write after settlement re-activates the same version under
-    // another deployment: the live release is unchanged and nothing re-settles.
-    const before = await stored();
-    const late = await cloudflare(input, { active: { id: DEPLOYMENT_ID, version: VERSION_ID } });
-    expect(await reconcilePublicWorkerDeployment(input)).toEqual({ outcome: "idle", idempotent: true });
-    expect(late.writes).toEqual([]);
-    expect(await stored()).toEqual(before);
+  it("never sends a recorded write again: it stays reconciling while the predecessor is active", async () => {
+    const { input } = await activationOperatorInput();
+    const { writes } = await cloudflare(input);
+    expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "reconciling" });
+    expect(writes).toEqual([]);
+    expect((await stored()).pointer.state).toBe("reconciling");
   });
 
   it("only reads a recorded write that landed", async () => {
@@ -1056,7 +1048,6 @@ describe("a lease's deployment write is recorded before it is sent (#1020)", () 
     const { writes } = await cloudflare(input, { active: { id: LATER_DEPLOYMENT_ID, version: VERSION_ID } });
     expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "deployed" });
     expect(writes).toEqual([]);
-    expect((await marker().get()).data()).toMatchObject({ attempt: 1 });
   });
 });
 

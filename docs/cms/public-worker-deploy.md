@@ -66,6 +66,16 @@ then prove idle pointer, exact public root receipt, body bytes, family/withdrawa
 and media readiness. Failed proof retains the original attempt for diagnosis.
 No second uncoordinated public writer is permitted.
 
+Every deployment write is recorded at `system/publicDeployment/deploymentWrites/<batch>`
+before it is sent. If a held lease has no record, the runner stopped before
+writing: run the same activation command again and it sends the write. If a
+record exists and Cloudflare still shows the predecessor active, nothing
+automatic acts, because the recorded write may still land. On development, run
+the same activation command again (it only reads). If the lease still
+reconciles, stop and tell the release coordinator. Development has no
+predecessor restore, and dev releases stay blocked until a reviewed step ends
+the lease (#1020).
+
 A release whose four attempts failed before a lease keeps its publisher journal
 job, so no other release can start. `stage-cms-publication-cloud-release.sh` ends
 it; it only reads without `--apply`. With no candidate,

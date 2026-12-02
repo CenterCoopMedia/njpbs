@@ -45,9 +45,8 @@ const coordinatorModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<LeaseAcquisition>;
-  claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease; after?: number }):
-    Promise<"claimed" | "recorded" | "not-held">;
-  readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<number>;
+  claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"claimed" | "recorded" | "not-held">;
+  readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<boolean>;
 };
 const activationEvidenceModule = requireModule(
   "../../functions/lib/public-worker-activation.js",
@@ -610,30 +609,25 @@ export async function runPublicWorkerActivationOperator({
     }
   };
 
-  // Cloudflare takes no expected version with a deployment, so each write is
-  // recorded before it is sent. A held lease with no record was never
-  // written: this attempt sends it. A recorded write is read; while the
-  // predecessor's exact deployment is still active it never landed, and the
-  // identical version is sent again under the next record. A lost write can
-  // still land late. Before this lease settles it activates the same version;
-  // after a later release it would restore this one. A single write had that
-  // exposure already (coordinator decision on #1020: recorded, not fenced).
-  const recorded = acquisition.idempotent ? await writeRecordedFn({ firestore, lease }) : 0;
+  // Cloudflare takes no expected version with a deployment, so a lease sends
+  // one write, recorded before it is sent. A held lease with no record was
+  // never written: this attempt sends it. A recorded write is only read: it
+  // can still land, also after a later release (#1020).
+  const recorded = acquisition.idempotent && await writeRecordedFn({ firestore, lease });
   let claimed = false;
   const claimWrite = async (): Promise<boolean> => {
     if (!await leaseStillHeld()) return false;
     if (claimed) return true;
     try {
-      claimed = await claimWriteFn({ firestore, lease, after: recorded }) === "claimed";
+      claimed = await claimWriteFn({ firestore, lease }) === "claimed";
     } catch (error) {
       reportActivationFault("deployment write record", error);
     }
     return claimed;
   };
-  let deploymentResponse: unknown = recorded ? await readDeployments() : undefined;
-  const predecessorActive = (response: unknown) => lease.predecessorDeploymentId !== null &&
-    String((activeDeployment(response) as { id?: unknown }).id ?? "").toLowerCase() === lease.predecessorDeploymentId;
-  if (!recorded || predecessorActive(deploymentResponse)) {
+  let deploymentResponse: unknown;
+  if (recorded) deploymentResponse = await readDeployments();
+  else {
     try {
       const preDeployTriggerResponse = await requestJson({
         url: workerApiPath(`/builds/workers/${workerTag}/triggers`),
