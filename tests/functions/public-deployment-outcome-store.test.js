@@ -937,10 +937,9 @@ it("the runner's activation records its switch and settles the control to NEW", 
 
 describe("the release runner reconciles its own lease (#1013)", () => {
   const control = () => db.doc("system/cmsPublicationRuntime");
-  const runner = (input, sleeps = []) => runRunnerActivation({
+  const runner = (input, options = {}) => runRunnerActivation({
     activate: () => runPublicWorkerActivationOperator({ ...input, switchPublisher: true }),
-    reconcile: () => reconcilePublicWorkerDeployment(input),
-    sleep: async ms => { sleeps.push(ms); },
+    sleep: async () => {}, ...options,
   });
 
   it("settles a lease its inconclusive readback left reconciling", async () => {
@@ -953,32 +952,32 @@ describe("the release runner reconciles its own lease (#1013)", () => {
       return body;
     };
     const sleeps = [];
-    expect(await runner(input, sleeps)).toMatchObject({ outcome: "deployed" });
-    expect(reads).toBeGreaterThan(1);
-    expect(sleeps).toEqual([]);
+    expect(await runner(input, { sleep: async ms => { sleeps.push(ms); } })).toMatchObject({ outcome: "deployed" });
+    expect(sleeps).toEqual([30_000]);
     expect((await stored()).pointer).toMatchObject({ state: "idle", activeCommitSha: COMMIT_SHA });
     expect((await control().get()).data()).toMatchObject({ commitSha: COMMIT_SHA, phase: "ready" });
     expect((await db.doc(`system/publicDeployment/publisherSwitches/${BUILD_BATCH_ID}`).get()).exists).toBe(false);
   });
 
-  it("resumes a held reconciling lease with the same command and stops at its bound", async () => {
+  it("resumes a held reconciling lease with the same command, stops at its bound and never settles a busy lease", async () => {
     const { input, body } = await activationOperatorInput();
     await control().set({ schemaVersion: 1, phase: "ready", commitSha: PREDECESSOR_COMMIT_SHA, serializerId: "cloudflare-publisher" });
     input.requestPublication = async () => { throw new Error("public origin unavailable"); };
     let clock = 0;
     const sleeps = [];
-    const bounded = await runRunnerActivation({
-      activate: () => runPublicWorkerActivationOperator({ ...input, switchPublisher: true }),
-      reconcile: () => reconcilePublicWorkerDeployment(input),
-      sleep: async ms => { sleeps.push(ms); clock += ms; }, now: () => clock,
-    });
-    expect(bounded).toMatchObject({ outcome: "reconciling" });
+    expect(await runner(input, { sleep: async ms => { sleeps.push(ms); clock += ms; }, now: () => clock }))
+      .toMatchObject({ outcome: "reconciling" });
     expect(sleeps).toEqual(Array(20).fill(30_000));
     expect((await stored()).pointer.state).toBe("reconciling");
 
     input.requestPublication = async () => body;
     expect(await runner(input)).toMatchObject({ outcome: "deployed" });
     expect((await control().get()).data()).toMatchObject({ commitSha: COMMIT_SHA });
+
+    let activations = 0;
+    expect(await runRunnerActivation({ activate: async () => { activations += 1; return { outcome: "busy", idempotent: false }; },
+      sleep: async () => { throw new Error("a busy lease is not waited on"); } })).toMatchObject({ outcome: "busy" });
+    expect(activations).toBe(1);
   });
 });
 

@@ -813,30 +813,23 @@ export function assertProductionFirestoreRouting(
 
 export const RUNNER_RECONCILE_INTERVAL_MS = 30_000;
 export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
-type RunnerReconciliation = { outcome: "idle"; idempotent: true } | ActivationResult;
 
 /** The release runner owns its lease until it settles: no publisher can
- * reconcile it before the control names NEW (#1013). The same command
- * resumes a held lease, deploying or reconciling. */
-export async function runRunnerActivation({ activate, reconcile, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+ * reconcile it before the control names NEW (#1013). Each activation
+ * retries this batch's own held lease and never writes the deployment
+ * twice. A busy lease belongs to another batch; the runner never settles it. */
+export async function runRunnerActivation({ activate, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = Date.now, intervalMs = RUNNER_RECONCILE_INTERVAL_MS, boundMs = RUNNER_RECONCILE_BOUND_MS }: {
-  activate: () => Promise<ActivationResult>; reconcile: () => Promise<RunnerReconciliation>;
+  activate: () => Promise<ActivationResult>;
   sleep?: (ms: number) => Promise<unknown>; now?: () => number; intervalMs?: number; boundMs?: number;
 }): Promise<ActivationResult> {
-  const result = await activate();
-  if (result.outcome !== "reconciling" && result.outcome !== "busy") return result;
   const deadline = now() + boundMs;
-  let current: RunnerReconciliation = result;
-  // A busy lease that this runtime does not own reads idle: it stays busy.
-  for (let first = true; first || current.outcome === "reconciling"; first = false) {
-    if (!first) {
-      if (now() + intervalMs > deadline) break;
-      await sleep(intervalMs);
-    }
-    current = await reconcile();
-    if (current.outcome === "idle") return result;
+  let result = await activate();
+  while (result.outcome === "reconciling" && now() + intervalMs <= deadline) {
+    await sleep(intervalMs);
+    result = await activate();
   }
-  return current as ActivationResult;
+  return result;
 }
 
 /** The runner names the target as for a prepared release; unset is production. */
@@ -899,9 +892,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       ...(runtime ? { switchPublisher: true, runtime } : {}) });
     const result = !("preparedArtifactPath" in input) ? await (await import("./reconcile-public-worker-deployment")).restorePublicWorkerPredecessor({
       firestore, cloudflareApiToken, ...input,
-    }) : runtime ? await runRunnerActivation({ activate, reconcile: async () =>
-      (await import("./reconcile-public-worker-deployment")).reconcilePublicWorkerDeployment({
-        firestore, cloudflareApiToken, runtime, ...scoped }) }) : await activate();
+    }) : runtime ? await runRunnerActivation({ activate }) : await activate();
     reportActivation(result, runtime !== undefined, args);
   } catch (error) {
     process.stderr.write(`Activation refused: ${controlledErrorMessage(error)}\n`);
