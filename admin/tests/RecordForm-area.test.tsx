@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { RecordForm } from "../src/components/RecordForm";
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
@@ -88,7 +89,7 @@ describe("Post Area discovery", () => {
     const area = screen.getByRole("combobox", { name: /^Area/ });
     expect(area).toBeEnabled();
     view.rerender(form(true));
-    expect(area).toBeDisabled();
+    expectReadOnlyControl(area);
   });
 
   it("reveals and focuses Area validation in its title panel", async () => {

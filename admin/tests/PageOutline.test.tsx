@@ -176,6 +176,22 @@ describe("Row → Column → Content navigation", () => {
     expect(screen.queryByRole("navigation", { name: "Content outline" })).toBeNull();
   });
 
+  it("refuses row movement in an outline opened before the document became read-only", () => {
+    const draft = vi.fn();
+    const view = render(<BlockEditor section="post" initialBlocks={fixture()} onDraftChange={draft} commandsInline />);
+    openOutline();
+    view.rerender(<BlockEditor section="post" initialBlocks={fixture()} onDraftChange={draft} readOnly commandsInline />);
+    const nav = screen.getByRole("navigation", { name: "Content outline" });
+    const moves = within(nav).getAllByRole("button", { name: /^Move (up|down): Row/ });
+    expect(moves.length).toBeGreaterThan(0);
+    draft.mockClear();
+    for (const button of moves) {
+      expectReadOnlyControl(button);
+      fireEvent.click(button);
+    }
+    expect(draft).not.toHaveBeenCalled();
+  });
+
   it("provides real column focus targets for a legacy Home document containing rows", () => {
     const { container } = render(<BlockEditor section="home" pageId="home" initialBlocks={fixture()} commandsInline />);
     openOutline();

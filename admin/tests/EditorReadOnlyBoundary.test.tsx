@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { EditorReadOnlyBoundary } from "../src/components/EditorReadOnlyBoundary";
 
-function Fields({ readOnly, onChange = vi.fn(), onClick = vi.fn(), onKeyDown = vi.fn() }: {
-  readOnly: boolean; onChange?: () => void; onClick?: () => void; onKeyDown?: () => void;
+function Fields({ readOnly, onChange = vi.fn(), onClick = vi.fn(), onKeyDown = vi.fn(), onSelect = vi.fn() }: {
+  readOnly: boolean; onChange?: () => void; onClick?: () => void; onKeyDown?: () => void; onSelect?: () => void;
 }) {
   return <div onKeyDown={onKeyDown}>
     <EditorReadOnlyBoundary readOnly={readOnly}>
@@ -13,6 +13,7 @@ function Fields({ readOnly, onChange = vi.fn(), onClick = vi.fn(), onKeyDown = v
       <label>Desk<select value="news" onChange={onChange}><option value="news">News</option><option value="arts">Arts</option></select></label>
       <button type="button" onClick={onClick}>Remove</button>
       <details><summary>Credits</summary><p>Photo: Staff</p></details>
+      <p onClick={onSelect}>Block preview</p>
     </EditorReadOnlyBoundary>
   </div>;
 }
@@ -56,6 +57,13 @@ describe("EditorReadOnlyBoundary", () => {
     const credits = screen.getByText("Credits");
     fireEvent.click(credits);
     expect(credits.closest("details")).toHaveProperty("open", true);
+  });
+
+  it("lets a click on content that is not a control select it", () => {
+    const onSelect = vi.fn();
+    render(<Fields readOnly onSelect={onSelect} />);
+    fireEvent.click(screen.getByText("Block preview"));
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it("restores the controls when the document becomes editable", () => {

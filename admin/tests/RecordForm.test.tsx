@@ -278,10 +278,10 @@ describe("RecordForm", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const searchTitle = screen.getByLabelText("Search title");
     const fieldBoundary = searchTitle.closest("fieldset");
-    expect(fieldBoundary).toBeDisabled();
-    // Disabled, not inert: assistive technology still reads approved content.
+    expect(fieldBoundary).toHaveAttribute("data-readonly");
+    // Read-only, not inert: assistive technology reads approved content and keyboard users reach it.
     expect(searchTitle.closest("[inert]")).toBeNull();
-    expect(searchTitle).toBeDisabled();
+    expectReadOnlyControl(searchTitle);
   });
 
   it("exposes an approved Post's title and every block item to assistive technology", () => {

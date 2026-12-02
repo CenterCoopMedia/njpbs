@@ -897,7 +897,7 @@ describe("EditorWorkspace surfaces", () => {
     expect(metadataToggle).toBeEnabled();
     expect(metadataToggle.closest("fieldset")).toBeNull();
     expectReadOnlyControl(screen.getByRole("textbox", { name: /^Post title$/ }));
-    expect(screen.getByLabelText("Excerpt")).toBeDisabled();
+    expectReadOnlyControl(screen.getByLabelText("Excerpt"));
     fireEvent.click(publicationToggle);
     expect(publicationToggle).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(publicationToggle);

@@ -62,14 +62,7 @@ export function renderRecordFieldGroup({
         : renderEditorField(field))}</div>
     </div>
   );
-  return (
-    <fieldset
-      className={headless ? "editor-readonly-boundary record-field-group" : "record-field-group"}
-      data-field-group={group.id}
-      aria-label={group.label}
-      disabled={headless ? interactionLocked : undefined}
-      key={group.id}
-    >
+  const groupContent = <>
       <legend className={headless ? "sr-only" : undefined}>
         {group.label}
         {!headless && group.help ? <InfoTooltip label={group.label} content={group.help} /> : null}
@@ -92,8 +85,11 @@ export function renderRecordFieldGroup({
           {groupFields.filter(field => field.key !== "credits" || field.path).map(renderEditorField)}
         </> : groupFields.map(renderEditorField)}
       </div>
-    </fieldset>
-  );
+  </>;
+  // A headless group sits in a workspace pane with no enclosing boundary, so it owns the lock.
+  return headless
+    ? <EditorReadOnlyBoundary className="record-field-group" data-field-group={group.id} aria-label={group.label} readOnly={interactionLocked} key={group.id}>{groupContent}</EditorReadOnlyBoundary>
+    : <fieldset className="record-field-group" data-field-group={group.id} aria-label={group.label} key={group.id}>{groupContent}</fieldset>;
 }
 
 interface RecordSectionFieldsetOptions {
@@ -123,13 +119,8 @@ export function renderRecordSectionFieldset({
   const sectionHelp = sectionIsEditable
     ? "Choose the area this content belongs to. Existing area grants can limit access to it."
     : "This is the record's saved area. Existing area grants can limit access to it.";
-  return sectionField ? (
-    <fieldset
-      className={headless ? "editor-readonly-boundary record-field-group" : "record-field-group"}
-      disabled={headless ? interactionLocked : undefined}
-      key="section"
-      aria-label="Content area"
-    >
+  if (!sectionField) return null;
+  const sectionContent = <>
       <legend className={headless ? "sr-only" : undefined}>
         Content area
         {!headless ? <InfoTooltip label="Content area" content={sectionHelp} /> : null}
@@ -159,6 +150,8 @@ export function renderRecordSectionFieldset({
           />
         )}
       </div>
-    </fieldset>
-  ) : null;
+  </>;
+  return headless
+    ? <EditorReadOnlyBoundary className="record-field-group" key="section" aria-label="Content area" readOnly={interactionLocked}>{sectionContent}</EditorReadOnlyBoundary>
+    : <fieldset className="record-field-group" key="section" aria-label="Content area">{sectionContent}</fieldset>;
 }
