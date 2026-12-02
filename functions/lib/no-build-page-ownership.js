@@ -126,7 +126,7 @@ function candidatePageCapability(contract, generation) {
  * public serving uses this; admission and confirmation still need idle. Two
  * releases can share a commit. A caller with a CODE receipt names its generation;
  * without one the active release answers, and both Workers render the same code. */
-async function readServingPageRelease({ firestore, transaction, rendererSha, deployment, generation }) {
+async function readServingPageRelease({ firestore, transaction, rendererSha, deployment = undefined, generation = undefined }) {
   deployment ??= await transaction.get(firestore.doc("system/publicDeployment"));
   const value = deployment.data();
   if (value?.schemaVersion !== 1 || !validSha(rendererSha)) return null;

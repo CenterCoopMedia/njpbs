@@ -52,7 +52,7 @@ async function assertUnconfirmedJoinedRecord({ firestore, transaction, row, rend
 /** Both acceptance and serving use the caller's authority transaction. This
  * helper never writes, chooses a provider, or returns a working field. */
 async function assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument,
-  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, releaseSelector, legacyStaffServing = false, release = null }) {
+  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, releaseSelector = undefined, legacyStaffServing = false, release = null }) {
   target = pagePublicationTarget({ firestore, target });
   noBuildPageOwnerPath(pageId);
   if (["schedule", "live"].includes(pageId) && !scheduleCapture) refuse("Schedule and Live require qualified sealed schedule authority.");
