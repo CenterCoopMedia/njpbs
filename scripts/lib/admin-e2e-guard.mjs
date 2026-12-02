@@ -117,10 +117,24 @@ const FORBIDDEN_EMULATOR_OUTPUT_MARKERS = Object.freeze([
   ...PRODUCTION_BUILD_MARKERS,
 ]);
 
-// Guide text, help messages, links and origin lists name the Admin address without contacting it.
-// Only a request to it is a production endpoint. Every other marker is refused wherever it appears.
-const ADMIN_ORIGIN_REQUEST =
-  /(?:\b(?:fetch|Request|sendBeacon|WebSocket|EventSource|Worker|import)\(\s*|\.open\(\s*["'`]\w+["'`]\s*,\s*|\b(?:src|action)\s*=\s*)["'`](?:https?:|wss?:)?\/\/admin\.njpbs\.org/i;
+// The build refuses every URL on the Admin address except these, which contact nothing when a page loads.
+// The address without "//" is text. Every other marker is refused wherever it appears.
+const ADMIN_ORIGIN_URL = /(?:\\?\/){2}admin\.njpbs\.org/i;
+const INERT_ADMIN_URLS = Object.freeze([
+  // The signed-out document's canonical address.
+  [/^index\.html$/, /<meta property="og:url" content="https:\/\/admin\.njpbs\.org\/" \/>/g],
+  // Guide pages link to the Admin and name it in inline code.
+  [/^guide-content\/pages\/.+\.md$/, /<a href="https:\/\/admin\.njpbs\.org\/"|`https:\/\/admin\.njpbs\.org`/g],
+  // The guide search index holds page text only.
+  [/^guide-content\/search\.json$/, /https:\/\/admin\.njpbs\.org/g],
+  // The staff site origin list, and the base that resolves relative guide links.
+  [/\.js$/, /\[(["'`])https:\/\/admin\.njpbs\.org\1,|new URL\(\w+,\s*["'`]https:\/\/admin\.njpbs\.org\/guide\//g],
+]);
+
+function containsAdminUrl(file, text) {
+  const rest = INERT_ADMIN_URLS.reduce((body, [path, inert]) => path.test(file) ? body.replace(inert, " ") : body, text);
+  return ADMIN_ORIGIN_URL.test(rest);
+}
 
 function present(value) {
   return typeof value === "string" && value.trim() !== "";
@@ -481,9 +495,10 @@ export function productionBuildFindings(directory) {
     const body = readFileSync(file);
     if (body.includes(0)) continue;
     const text = body.toString("utf8");
+    const name = relative(root, file);
     for (const marker of PRODUCTION_BUILD_MARKERS) {
-      if (marker === "admin.njpbs.org" ? ADMIN_ORIGIN_REQUEST.test(text) : text.includes(marker)) {
-        findings.push({ file: relative(root, file), marker });
+      if (marker === "admin.njpbs.org" ? containsAdminUrl(name, text) : text.includes(marker)) {
+        findings.push({ file: name, marker });
       }
     }
   }

@@ -515,27 +515,30 @@ describe("Admin E2E fail-closed guard", () => {
     );
   });
 
-  it("permits text that names the Admin address and refuses a request to it", () => {
-    const directory = temporaryDirectory();
-    const page = join(directory, "index.html");
-    const bundle = join(directory, "app.js");
-    writeFileSync(page, '<meta property="og:url" content="https://admin.njpbs.org/" /><link rel="preconnect" href="https://api.example.org" />');
-    writeFileSync(join(directory, "guide.md"), 'Open <a href="https://admin.njpbs.org/">Boardwalk</a> at admin.njpbs.org.');
-    writeFileSync(bundle, "var i=[`https://admin.njpbs.org`],u=new URL(e,`https://admin.njpbs.org/guide/`)");
-    expect(productionBuildFindings(directory)).toEqual([]);
-
-    for (const request of [
-      'fetch("https://admin.njpbs.org/")',
-      "x.open(`POST`,`https://admin.njpbs.org/media`)",
-      "new WebSocket('wss://admin.njpbs.org/')",
-      "import(`https://admin.njpbs.org/app.js`)",
-    ]) {
-      writeFileSync(bundle, request);
-      expect(() => assertProductionEndpointsAbsent(directory), request).toThrow(/app\.js/);
-    }
-    writeFileSync(bundle, "console.log('local')");
-    writeFileSync(page, '<script src="https://admin.njpbs.org/app.js"></script>');
-    expect(() => assertProductionEndpointsAbsent(directory)).toThrow(/index\.html/);
+  it("permits only the named inert Admin URLs and refuses every other one", () => {
+    const findings = (file, text) => {
+      const directory = temporaryDirectory();
+      mkdirSync(join(directory, "guide-content/pages"), { recursive: true });
+      writeFileSync(join(directory, file), text);
+      return productionBuildFindings(directory);
+    };
+    for (const [file, text] of [
+      ["index.html", '<meta property="og:url" content="https://admin.njpbs.org/" /><link rel="preconnect" href="https://api.example.org" />'],
+      ["guide-content/pages/overview.md", 'Open <a href="https://admin.njpbs.org/" rel="noopener">Boardwalk</a> at `https://admin.njpbs.org`.'],
+      ["guide-content/search.json", '{"text":"accepted from https://admin.njpbs.org and"}'],
+      ["app.js", "var help='a blocker is on for admin.njpbs.org',i=[`https://admin.njpbs.org`,`x`]"],
+      ["guide.js", "n=new URL(e,`https://admin.njpbs.org/guide/${t}/`)"],
+    ]) expect(findings(file, text), text).toEqual([]);
+    for (const [file, text] of [
+      ["index.html", '<link rel="stylesheet" href="https://admin.njpbs.org/app.css">'],
+      ["index.html", '<script src="//admin.njpbs.org/app.js"></script>'],
+      ["guide-content/pages/overview.md", '<img src="https://admin.njpbs.org/a.png">'],
+      ["app.js", 'import "https://admin.njpbs.org/app.js"'],
+      ["app.js", "import(`https://admin.njpbs.org/app.js`)"],
+      ["app.js", 'fetch("https://admin.njpbs.org/")'],
+      ["app.js", 'const base="https:\\/\\/admin.njpbs.org"'],
+      ["app.css", "a{background:url(https://admin.njpbs.org/a.png)}"],
+    ]) expect(findings(file, text), text).toEqual([{ file, marker: "admin.njpbs.org" }]);
   });
 });
 
