@@ -1603,7 +1603,7 @@ export function cmsSetNavigationPreferences(
   idToken: string,
   navigation: NavigationPreferences | null,
   sharedItemIds?: readonly string[],
-): Promise<{ success: true }> {
+): Promise<{ success: true; navigation?: NavigationPreferences }> {
   const body = navigation === null
     ? { action: "reset" }
     : sharedItemIds === undefined
