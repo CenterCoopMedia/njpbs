@@ -636,7 +636,7 @@ describe("transitional public Post authority", () => {
     h.authority(async () => { throw new Error("Private provider error details"); });
     const failed = await h.request();
     expect(failed!.status).toBe(503);
-    expect(failed!.headers.get("x-njpbs-publication-refresh")).toBe("pending");
+    expect([failed!.headers.get("x-njpbs-publication-refresh"), failed!.headers.get("x-njpbs-unavailable-reason")]).toEqual(["pending", "post-decision-pending"]);
     await h.drain();
     for (let index = 0; index < 4; index++) expect((await h.request())!.status).toBe(503);
     expect(h.calls).toHaveLength(1);

@@ -13,6 +13,7 @@ import type { PageWithdrawal } from "./durable-page-withdrawals";
 import { readScheduleSourceSnapshot } from "../../packages/content-core/src/schedule-source-snapshot";
 import { createPublicPageResponseCache, cacheablePageRequest, cacheablePageDecision, pageDecisionIdentity } from "./public-page-response-cache";
 import { readAssetCodeGeneration, reportLastGoodRetentionFailure, type PublicContentLastGood } from "./public-content-last-good";
+import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 
 export const isPageScheduleExportPath = (path: string) =>
   ["/_schedule-sources.json", "/schedule/downloads/nj-pbs-schedule.pdf"].includes(path);
@@ -36,12 +37,14 @@ async function bounded<T>(work: Promise<T>, milliseconds = 10_000): Promise<T> {
     })]);
   } finally { if (timer !== undefined) clearTimeout(timer); }
 }
-function unavailable(head: boolean, status = 503): Response {
+function plainResponse(head: boolean, status: number): Response {
   return new Response(head ? null : "Page unavailable", { status, headers: {
     ...SECURITY_HEADER_BASELINE, "cache-control": "no-store", "content-type": "text/plain; charset=utf-8",
     ...(status === 405 ? { allow: "GET, HEAD" } : {}),
   } });
 }
+const refusal = (head: boolean, status: 404 | 405) => plainResponse(head, status);
+const unavailable = (head: boolean, reason: UnavailableReason) => withUnavailableReason(plainResponse(head, 503), reason);
 function pagePath(path: string): string | null {
   for (let count = 0; count < 32 && /%[a-f0-9]{2}/i.test(path); count++) path = decodeURIComponent(path);
   if (/%|\\|\/\//.test(path) || path.length > 512) throw new Error("Invalid Page path");
@@ -155,7 +158,7 @@ export function createNoBuildPageWorker(deps: {
       const known = () => measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500)).then(
         latest => ({ latest }), () => null);
       const first = await known();
-      if (!first) return unavailable(request.method === "HEAD");
+      if (!first) return unavailable(request.method === "HEAD", "page-fallback-withdrawal-unknown");
       if (first.latest) return durableGone(first.latest);
       if (deps.lastGood) {
         let retained: Response | null | undefined;
@@ -166,7 +169,7 @@ export function createNoBuildPageWorker(deps: {
         if (retained) {
           // Read withdrawal state again after storage I/O.
           const current = await known();
-          if (!current) return unavailable(request.method === "HEAD");
+          if (!current) return unavailable(request.method === "HEAD", "page-fallback-withdrawal-unknown");
           return current.latest ? durableGone(current.latest) : retained;
         }
       }
@@ -179,7 +182,7 @@ export function createNoBuildPageWorker(deps: {
     headers.set("x-njpbs-content-source", "assets");
     headers.set("x-njpbs-publication-refresh", "pending");
     headers.set("retry-after", "1");
-    return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers });
+    return withUnavailableReason(new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers }), "page-assets-unavailable");
   }
   return { async fetch(request: Request): Promise<Response | null> {
     const url = new URL(request.url);
@@ -187,7 +190,7 @@ export function createNoBuildPageWorker(deps: {
     const head = request.method === "HEAD";
     const statusProbe = head && url.search === "?cms-page-status=1";
     let parsedPath;
-    try { parsedPath = pagePath(url.pathname); } catch { return unavailable(head, 404); }
+    try { parsedPath = pagePath(url.pathname); } catch { return refusal(head, 404); }
     if (!parsedPath) return null;
     const path = parsedPath;
     if (isPageScheduleExportPath(path)) {
@@ -197,8 +200,8 @@ export function createNoBuildPageWorker(deps: {
       const refreshQuery = query.length === 1 && query[0][0] === "_njpbs_refresh" &&
         /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(query[0][1]);
       const validQuery = query.length === 0 || adminRefresh || refreshQuery;
-      if (url.pathname !== path || !validQuery) return unavailable(head, 404);
-      if (!["GET", "HEAD"].includes(request.method)) return unavailable(false, 405);
+      if (url.pathname !== path || !validQuery) return refusal(head, 404);
+      if (!["GET", "HEAD"].includes(request.method)) return refusal(false, 405);
       if (!scheduleProof && (!deps.rendererReady || deps.withdrawalsOnly)) return null;
       try {
         const reply = await bounded(deps.getDecision(path, head ? "HEAD" : "GET"));
@@ -250,7 +253,7 @@ export function createNoBuildPageWorker(deps: {
           "x-njpbs-schedule-projection-sha256": receipt.projectionJson.digest,
           "x-njpbs-schedule-pdf-sha256": receipt.retainedPdf.digest, "x-njpbs-schedule-exported-at": receipt.exportedAt,
         } });
-      } catch { return scheduleProof ? unavailable(head, 503) : null; }
+      } catch { return scheduleProof ? unavailable(head, "page-schedule-proof") : null; }
     }
     const publicPageRequest = ["GET", "HEAD"].includes(request.method) && path !== "/_home-sources.json";
     const readDecision = () => statusProbe ? deps.getDecision(path, "HEAD", true) : deps.getDecision(path, head ? "HEAD" : "GET");
@@ -300,7 +303,7 @@ export function createNoBuildPageWorker(deps: {
         try { withdrawal = await measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500)); }
         catch { withdrawalKnown = false; } // Fresh authority may still decide; static copies may not.
       }
-      if (deps.withdrawalsOnly && !withdrawalKnown) return unavailable(head);
+      if (deps.withdrawalsOnly && !withdrawalKnown) return unavailable(head, "page-withdrawal-unknown");
       if (deps.withdrawalsOnly && !withdrawal) return null;
       // The binding is a compiled-code capability marker, never admission. An
       // older dev release has no Page lane and keeps its frozen Assets contract.
@@ -359,7 +362,7 @@ export function createNoBuildPageWorker(deps: {
           }
           if (reply.kind === "schedule-unavailable") return pageFallback();
           if (reply.kind === "pass") return null;
-          if (!["GET", "HEAD"].includes(request.method)) return unavailable(false, 405);
+          if (!["GET", "HEAD"].includes(request.method)) return refusal(false, 405);
           renderStarted = Date.now();
           if (reply.contextReceipt) {
             const receipt = reply.contextReceipt;

@@ -6,6 +6,7 @@ import type { NoBuildPostReply } from "../../cms-api/src/index";
 import { assertPublicationTarget, publicationTarget, publicationPostCacheTag, type PublicationTarget } from "../../functions/lib/publication-target.js";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
+import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { isPostRouteSlug, isPublicContentSlug, postPublicPath } from "../../site/src/lib/public-content-routes";
 import { projectPublishedPostRead, type PublishedPostContent, type PublishedPostReader } from "../../site/src/lib/published-post-shadow";
 
@@ -20,7 +21,7 @@ export const NO_BUILD_POST_DEFAULTS: Readonly<NoBuildPostConfig> = Object.freeze
   allowlist: Object.freeze([]),
 });
 
-function unavailable(status: number, head: boolean): Response {
+function plainResponse(status: number, head: boolean): Response {
   return new Response(head ? null : "Post unavailable", { status, headers: {
     ...SECURITY_HEADER_BASELINE, "Content-Type": "text/plain; charset=utf-8",
     "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow",
@@ -28,6 +29,8 @@ function unavailable(status: number, head: boolean): Response {
     ...(status === 410 ? { [PUBLIC_GONE_BRANCH_HEADER]: "post-reader-deleted" } : {}),
   } });
 }
+const refusal = (status: 404 | 405 | 410, head: boolean) => plainResponse(status, head);
+const unavailable = (head: boolean, reason: UnavailableReason) => withUnavailableReason(plainResponse(503, head), reason);
 
 /** Public serving factory. The production entry delegates admission and retained
  * route decisions to the authoritative private reader; deployment stays separate.
@@ -70,17 +73,17 @@ export function createNoBuildPostWorker(dependencies: {
       const slug = /^\/posts\/([^/]+)(?:\/(?:index\.html\/?)?)?$/.exec(path)?.[1];
       if (slug !== post.slug) return null;
       const head = request.method === "HEAD";
-      if (!enabled) return unavailable(503, head);
-      if (request.method !== "GET" && !head) return unavailable(405, false);
+      if (!enabled) return unavailable(head, "post-pilot-disabled");
+      if (request.method !== "GET" && !head) return refusal(405, false);
       try {
         const input = await dependencies.reader?.read(slug);
         if (input !== null && typeof input === "object" && "kind" in input && input.kind === "gone") {
-          return unavailable(410, head);
+          return refusal(410, head);
         }
         const content = projectPublishedPostRead(input, slug, dependencies.rendererSha,
           (dependencies.now ?? (() => new Date()))());
-        if (!content) return unavailable(404, head);
-        if (content.target.documentId !== post.documentId) return unavailable(503, head);
+        if (!content) return refusal(404, head);
+        if (content.target.documentId !== post.documentId) return unavailable(head, "post-pilot-identity-changed");
         const redirect = contentLinkRedirect(content.posts[0]);
         if (redirect) return redirect;
         const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(content)));
@@ -106,7 +109,7 @@ export function createNoBuildPostWorker(dependencies: {
         headers.set("Cache-Control", "no-store");
         return new Response(head ? null : cached.body, { status: cached.status, headers });
       } catch {
-        return unavailable(503, head);
+        return unavailable(head, "post-pilot-render-failed");
       }
     },
   };
@@ -398,7 +401,7 @@ async function serveBackground(request: Request, path: string, dependencies: Aut
       headers.get("x-njpbs-record-visible") === "true" && headers.get("content-type") === "text/html; charset=utf-8") {
     headers.set("x-njpbs-html-sha256", await sha256(bytes));
   }
-  const response = new Response(bytes, { status: reply.status, headers });
+  const response = withUnavailableReason(new Response(bytes, { status: reply.status, headers }), "listing-origin-unavailable");
   const staleDeadline = headers.has("x-njpbs-background-expires-at") ? Number(headers.get("x-njpbs-background-expires-at")) : Infinity;
   const expiresAt = Math.min(started + 15_000, staleDeadline);
   if (staleDeadline <= Date.now() || Number.isNaN(staleDeadline)) throw new Error("Background reply expired");
@@ -443,7 +446,7 @@ async function serveAuthoritativePost(request: Request, dependencies: Authoritat
     if (!isVideoCatalogPath(path) && !/^\/(?:$|index\.html\/?$|(?:es\/)?posts(?:\/|$)|authors(?:\/|$)|programs(?:\/|$)|shows(?:\/|$)|events(?:\/|$)|feeds\/|api\/v1\/|sitemap|pagefind\/|search\/|_astro\/|_home-sources\.json$|_publication\.json$|_content-status\.json$)/.test(path)) return null;
     if (/%|\\|\/\//.test(path)) throw new Error("Invalid public path");
     if (path.startsWith("/posts/_no-build-assets/")) return null;
-    if (!head && request.method !== "GET") return unavailable(405, false);
+    if (!head && request.method !== "GET") return refusal(405, false);
     if (path === "/_publication.json" && url.searchParams.get("cms-context") === "code") return null;
     path = path.replace(/\/index\.html\/?$/, "/");
     if (/^\/(?:es\/)?posts\/[^/]+$/.test(path) || /^\/(programs|shows|events)(?:\/[^/]+)?$/.test(path) ||
@@ -483,5 +486,5 @@ async function serveAuthoritativePost(request: Request, dependencies: Authoritat
     if (!content || content.target.documentId !== reply.receipt!.postId ||
         content.target.sourceVersion !== reply.receipt!.sourceVersion) throw new Error("Post source changed");
     return await serveRenderedPost(request, path, reply, content, dependencies, head);
-  } catch { return unavailable(503, head); }
+  } catch { return unavailable(head, "post-reader-failed"); }
 }
