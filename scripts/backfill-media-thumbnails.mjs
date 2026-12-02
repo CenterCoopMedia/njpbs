@@ -279,10 +279,18 @@ export async function backfillMediaThumbnails({
     result.unavailable += page.docs.filter((document) =>
       validImageRecord(document.id, document.data()) &&
       document.data().thumbnailStatus === "unavailable").length;
-    for (const document of page.docs.filter((item) => legacyLargeUnavailable(item.id, item.data()))) {
-      if (!apply || await requeueLegacyLargeImage(firestore, document)) result.requeued += 1;
-    }
-    const candidates = page.docs.filter((document) =>
+    // A requeued image is read again, so this pass still records its animation flag.
+    const docs = await Promise.all(page.docs.map(async (document) => {
+      if (!legacyLargeUnavailable(document.id, document.data())) return document;
+      if (!apply) {
+        result.requeued += 1;
+        return document;
+      }
+      if (!await requeueLegacyLargeImage(firestore, document)) return document;
+      result.requeued += 1;
+      return document.ref.get();
+    }));
+    const candidates = docs.filter((document) =>
       needsBackfill(document.id, document.data()));
     result.eligible += candidates.length;
     result.eligibleIds.push(...candidates.map((document) => document.id));

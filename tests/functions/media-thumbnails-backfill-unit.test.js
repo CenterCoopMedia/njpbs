@@ -225,3 +225,14 @@ it("adds derived thumbnail keys to a pending purge entry queued before they were
   expect(await reconcileBinEntries({ firestore: db, apply: true })).toEqual({ entries: 1, reconciled: 0 });
   expect((await db.collection("mediaPurgeQueue").doc("asset:purging").get()).data().objects).toEqual(older);
 });
+
+it("records the animation flag of a requeued legacy image in the same pass", async () => {
+  const buffer = await sharp({ create: { width: 5_000, height: 5_001, channels: 3, background: "blue" } }).png().toBuffer();
+  const ref = await seedImage("legacy-unflagged", buffer, { width: 5_000, height: 5_001, thumbnailStatus: "unavailable" });
+  const options = { firestore: db, publicOrigin: "https://media.njpbs.org",
+    storage: { get: async () => buffer, putFinal: async () => ({ created: true }) } };
+  const applied = await backfillMediaThumbnails({ ...options, apply: true });
+  expect(applied).toMatchObject({ requeued: 1, updated: 1, failed: 0 });
+  expect((await ref.get()).data()).toMatchObject({ thumbnailStatus: "retryable", thumbnailRequeued: true, animated: false });
+  expect(uploadedMediaReleaseReady(applied, await backfillMediaThumbnails(options))).toBe(true);
+});
