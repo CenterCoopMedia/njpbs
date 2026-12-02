@@ -60,6 +60,26 @@ describe("a release-time list copy after an unpublish", () => {
     expect(Buffer.from(await served.arrayBuffer())).toEqual(Buffer.from(copy as never));
   });
 
+  it("keeps a published story that links to the withdrawn one, and the other language of the withdrawn story", async () => {
+    const link = `<content:encoded><![CDATA[<a href="https://njpbs.org/posts/${aclu}/">Earlier story</a>`;
+    const feed = saved("feed.xml").replace("<content:encoded><![CDATA[", () => link);
+    const items = (text: string) => text.match(/<item>/g)!.length;
+    const body = await (await list(feed, { slugs: [aclu] }).read("/feeds/news.xml")).text();
+    expect(items(body)).toBe(items(feed) - 1);
+    expect(body).toContain("Earlier story");
+    const api = JSON.stringify({ items: [{ url: "https://njpbs.org/posts/other/", contentHtml: `<a href="/posts/${aclu}/">Earlier</a>` }] });
+    expect((await list(api, { slugs: [aclu] }).read("/api/v1/content/1.json")).status).toBe(200);
+
+    const url = (path: string, other: string) => `<url><loc>https://njpbs.org${path}</loc><xhtml:link rel="alternate" hreflang="es" href="https://njpbs.org${other}"/></url>`;
+    const sitemap = `<urlset>${url("/posts/story/", "/es/posts/story/")}${url("/es/posts/story/", "/posts/story/")}</urlset>`;
+    const { read, asked } = list(sitemap, { slugs: ["story"] });
+    expect(await (await read("/sitemap-0.xml")).text()).toBe(`<urlset><url><loc>https://njpbs.org/es/posts/story/</loc></url></urlset>`);
+    expect(asked).toEqual(["/posts/story/"]);
+    const spanish = list(sitemap, { slugs: ["es/story"] });
+    expect(await (await spanish.read("/sitemap-0.xml")).text()).toBe(`<urlset><url><loc>https://njpbs.org/posts/story/</loc></url></urlset>`);
+    expect(spanish.asked).toEqual(["/es/posts/story/"]);
+  });
+
   it("keeps a republished Post, and keeps the removal when the owner or the catalog is unreadable", async () => {
     const copy = saved("posts.html");
     expect(await (await list(copy, { slugs: [aclu], absent: async () => false }).read("/posts/")).text()).toBe(copy);

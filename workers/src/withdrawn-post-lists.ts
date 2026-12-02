@@ -1,15 +1,25 @@
+import { postPublicPath, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import type { ReadAbsence } from "./public-absence";
 
-const NAMED_POST = /\/posts\/([^/"'<>?#\s\\]+)/g;
-/** One entry of each list format. Formats without an entry here are only checked. */
-const ENTRIES: [RegExp, RegExp][] = [
-  [/^\/(?:posts|authors)(?:\/|$)/, /<li(?: [^>]*)?>\s*<article[\s\S]*?<\/article>\s*<\/li>|<article class="featured-post"[\s\S]*?<\/article>/g],
-  [/^\/feeds\/news\.xml$/, /<item>[\s\S]*?<\/item>/g],
-  [/^\/sitemap[^/]*\.xml$/, /<url>[\s\S]*?<\/url>/g],
-];
+/** The address that identifies an entry, and the elements that can be removed
+ * with it. Links inside an article's own text do not identify an entry. */
+type Format = { address: RegExp; entries: RegExp[] };
+const ADDRESS = String.raw`(?:https://[^/"<]+)?(/[^"<?#\s]+)`;
+const HTML: Format = { address: new RegExp(`href="${ADDRESS}`, "g"),
+  entries: [/<li(?: [^>]*)?>\s*<article[\s\S]*?<\/article>\s*<\/li>|<article class="featured-post"[\s\S]*?<\/article>/g] };
+const FEED: Format = { address: new RegExp(`<link>${ADDRESS}`, "g"), entries: [/<item>[\s\S]*?<\/item>/g] };
+const SITEMAP: Format = { address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g"),
+  entries: [/<xhtml:link [^>]*>/g, /<url>[\s\S]*?<\/url>/g] };
+/** The content API, the meaning index and Pagefind fragments. */
+const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [] };
 
-export function namesWithdrawnPost(text: string, withdrawn: ReadonlySet<string>): boolean {
-  return [...text.matchAll(NAMED_POST)].some(match => withdrawn.has(match[1]));
+function formatFor(path: string): Format {
+  if (/^\/(?:posts|authors)(?:\/|$)/.test(path)) return HTML;
+  if (path === "/feeds/news.xml") return FEED;
+  return path.startsWith("/sitemap") ? SITEMAP : JSON_LIST;
+}
+function namedSlugs(text: string, { address }: Format): string[] {
+  return [...text.matchAll(address)].flatMap(match => postSlugForPath(match[1]) ?? []);
 }
 
 async function textOf(bytes: ArrayBuffer): Promise<string> {
@@ -29,13 +39,14 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   if (response.status !== 200 || !response.body) return response;
   const [bytes, catalog] = await Promise.all([response.arrayBuffer(), readWithdrawnSlugs()]);
   const text = await textOf(bytes);
-  const named = [...new Set([...text.matchAll(NAMED_POST)].map(match => match[1]))].filter(slug => catalog.has(slug));
-  const absent = await Promise.all(named.map(slug => readAbsence ? readAbsence(`/posts/${slug}/`).catch(() => true) : true));
+  const format = formatFor(path);
+  const named = [...new Set(namedSlugs(text, format))].filter(slug => catalog.has(slug));
+  const absent = await Promise.all(named.map(slug => readAbsence ? readAbsence(postPublicPath(slug)).catch(() => true) : true));
   const withdrawn = new Set(named.filter((_, index) => absent[index]));
   if (!withdrawn.size) return new Response(bytes, response);
-  const entry = ENTRIES.find(([paths]) => paths.test(path))?.[1];
-  const rest = entry && text.replace(entry, item => namesWithdrawnPost(item, withdrawn) ? "" : item);
-  if (!rest || namesWithdrawnPost(rest, withdrawn)) return null;
+  const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug));
+  const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), text);
+  if (names(rest)) return null;
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);
   return new Response(rest, { status: 200, headers });
