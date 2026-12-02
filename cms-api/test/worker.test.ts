@@ -3,7 +3,6 @@ import { createRemoteJWKSet, customFetch, exportJWK, generateKeyPair, SignJWT } 
 import { FirebaseTokenError, verifyFirebaseIdToken } from "../src/firebase-auth";
 import { createCmsApiHandler, validateStaffSiteAccess, type CmsApiEnv } from "../src/index";
 import { ENDPOINTS, RATE_POLICIES } from "../src/config";
-import { DEV_WITHHELD_ENDPOINTS } from "../src/dev-endpoints";
 import type { CmsRateLimiter, ConsumeResult } from "../src/rate-limiter";
 
 const ALLOWED: ConsumeResult = {
@@ -366,13 +365,15 @@ describe("CMS API edge", () => {
     expect(unavailable.status).toBe(404);
     expect(unavailable.headers.get("access-control-allow-origin")).toBe("https://dev-admin.example.org");
     expect(unavailable.headers.get("x-njpbs-request-id")).toBe("request-id");
-    // Every other endpoint passes the dev gate, and an upload reaches the dev Function.
+    // Dev withholds every Cuez endpoint and each one that sends messages. It serves the rest.
+    const sendsMessages = ["submitStaffAccessRequest", "requestStaffPasswordReset", "decideStaffAccessRequest",
+      "cmsNudgeBugReport", "cmsResolveBugReport"];
     const fetchOrigin = vi.fn<typeof fetch>(async () => Response.json({ success: true }));
-    for (const endpoint of Object.keys(ENDPOINTS).filter(name => !DEV_WITHHELD_ENDPOINTS.has(name))) {
+    for (const endpoint of Object.keys(ENDPOINTS)) {
       const policy = ENDPOINTS[endpoint as keyof typeof ENDPOINTS];
       const response = await handler(fetchOrigin).fetch(request(endpoint, { headers: { origin: dev.ADMIN_ORIGIN,
         "content-type": policy.contentType === "multipart" ? "multipart/form-data; boundary=test" : "application/json" } }), dev);
-      expect(response.status, endpoint).not.toBe(404);
+      expect(response.status === 404, endpoint).toBe(endpoint.startsWith("cmsCuez") || sendsMessages.includes(endpoint));
     }
     const forwarded = fetchOrigin.mock.calls.map(([url]) => String(url));
     expect(forwarded).toContain(`${dev.FUNCTIONS_ORIGIN}/cmsUploadMedia`);
