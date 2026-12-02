@@ -102,6 +102,22 @@
   font-size: var(--font-size-sm);
 }
 
+/* The line shows for one round trip while this tab claims the edit lease. Out of the layout flow
+   it keeps its place and look without pushing the editor down and back. A slow claim
+   (editor-lock-status-slow) returns to the flow so it stops covering the editor's top row. */
+.editor-lock-status:not(.editor-lock-status-slow) {
+  position: relative;
+  z-index: 2;
+  height: 0;
+}
+
+.editor-lock-status:not(.editor-lock-status-slow) > .loading-indicator {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  background: var(--cms-surface-workspace);
+}
+
 /* The presence states have to be tellable apart at a glance, not only by reading the sentence:
    somebody else has the record, this tab asked for it, this tab was displaced, somebody is
    asking this tab for it, and this tab handed it over. Tone carries the colour; the accent bar
@@ -144,6 +160,29 @@
    loading longer than the delay in ShellLayout, so a fast route never flashes it. */
 .route-loading .loading-indicator {
   max-width: 32rem;
+}
+
+/* It sits over the top of the page being left: the zero-height row lets the indicator overflow
+   onto that page without pushing it, so the page does not drop before the new one replaces it.
+   A load still running 2 s after the click (it shows after 200 ms) gets its full height in the
+   flow, so it stops covering that page's controls. */
+.route-loading {
+  position: relative;
+  z-index: 2;
+  height: 0;
+  padding: 0;
+  animation: route-loading-into-flow 0s linear 1.8s forwards;
+}
+
+@keyframes route-loading-into-flow {
+  to {
+    height: auto;
+  }
+}
+
+.route-loading > .loading-indicator {
+  padding: var(--space-6);
+  background: var(--cms-surface-workspace);
 }
 
 .empty-state {

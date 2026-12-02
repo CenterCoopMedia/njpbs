@@ -89,6 +89,7 @@ import { normalizeLoadedEditorBlocks } from "../lib/block-editor-state";
 import { editorSectionCount } from "../lib/content-outline";
 import { normalizeEditorRecordDates } from "../lib/content-records";
 import { recordsEqual } from "../lib/record-equality";
+import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { useEditorLock } from "../hooks/useEditorLock";
 import type {
   EditorLockActor,
@@ -1417,6 +1418,10 @@ function EditorWorkspaceContent({
       : surface.kind === "record" &&
         surface.id !== null &&
         recordLoad.status === "ready");
+  // A normal lease claim takes one round trip, so its status line overlays the editor's top row
+  // instead of pushing the editor. A claim still pending after this returns to the layout flow,
+  // where it covers nothing a person needs.
+  const editorLockClaimSlow = useDelayedFlag(editorLockCanGateActiveEditor && editorLock.claiming, 2000);
 
   // The half-written record held for a surface, if this session has edited one. Seeds the form on
   // mount through `initial`, which already fills any field a partial record omits, so a draft
@@ -3681,7 +3686,7 @@ function EditorWorkspaceContent({
                     saved from another session.
                   </InlineMessage>
                 ) : editorLockCanGateActiveEditor && editorLock.claiming ? (
-                  <div className="editor-lock-status">
+                  <div className={editorLockClaimSlow ? "editor-lock-status editor-lock-status-slow" : "editor-lock-status"}>
                     <LoadingIndicator
                       label="Reserving this editor"
                       stages={[

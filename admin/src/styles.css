@@ -361,6 +361,8 @@
   animation: none;
 }
 
+.loading-indicator-pause-reserve { visibility: hidden; }
+
 .loading-indicator-pause {
   justify-self: start;
   min-height: 24px;
