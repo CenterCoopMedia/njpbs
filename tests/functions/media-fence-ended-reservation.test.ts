@@ -42,15 +42,26 @@ it.each(["reserved", "ready", "deploying", "reconciling", "deployed"])("stays cl
 });
 
 it("stays closed for a missing reservation, a newer eligible release or lifecycle not ready", async () => {
+  // None of these ends by itself, so a scheduled item fails instead of waiting.
+  const closedForGood = async (pointer = POINTER) => {
+    const error = await fence(pointer).catch(value => value);
+    expect(error).toBeInstanceOf(PublicDeploymentFenceError);
+    expect(error.scheduleDeferred).toBeUndefined();
+  };
   await batch(9, "failed");
-  await expect(fence()).rejects.toMatchObject(inFlight);
+  await closedForGood();
   await batch(8, "failed");
-  await expect(fence({ ...POINTER, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "cms-9" })).rejects.toMatchObject(inFlight);
-  const notReady = await fence({ ...POINTER, mediaLifecycleReady: false }).catch(error => error);
-  expect(notReady).toBeInstanceOf(PublicDeploymentFenceError);
-  expect(notReady.scheduleDeferred).toBeUndefined();
+  // A failed switch leaves its generation eligible with every reservation ended.
+  await closedForGood({ ...POINTER, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "cms-9" });
+  await closedForGood({ ...POINTER, mediaLifecycleReady: false });
   await batch(10, "failed");
-  await expect(fence()).rejects.toMatchObject(inFlight);
+  await closedForGood();
+});
+
+it("waits for a staged release that is eligible but not yet switched", async () => {
+  await batch(8, "failed");
+  await batch(9, "ready");
+  await expect(fence({ ...POINTER, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "cms-9" })).rejects.toMatchObject(inFlight);
 });
 
 it("lets the site-wide check before every publish pass after a release ended, not while one is in flight", async () => {
