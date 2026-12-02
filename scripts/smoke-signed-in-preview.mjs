@@ -59,6 +59,7 @@ class PreviewSmokeFailure extends Error {}
 export async function checkSignedInPreview(browser, { admin, preview, credential, editor, heading, access },
   { stageMs = STAGE_HANG_BACKSTOP_MS, previewMs = PREVIEW_HANG_BACKSTOP_MS, noteMs, note = text => console.error(text) } = {}) {
   let phase = "admin_unavailable";
+  let context;
   let page;
   let popup;
   let watchTab;
@@ -69,7 +70,7 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     note(`Still waiting: ${phase}, ${JSON.stringify({ ...saw, ...shown })}`);
   }, noteMs);
   try {
-    const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
+    context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
     // Every wait below ends on what the browser, Admin or the preview reports; the backstop only ends a hang.
     // The clock is off per page and per context wait, never on the context: context.request, which
     // route.fetch uses, shares the context's setting, and with it off a stalled Access fetch never failed.
@@ -222,14 +223,20 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     // The tab history is read after the tab description, so events that arrive while it settles are in it
     // (a browser that exits closes Admin first and reports the tab and the disconnect later).
     const tab = await describePopup(popup, { admin, preview });
+    // Admin queues this text with the tab's terminal state, so React can commit it just after the stop.
+    // Only an Admin stop the tab does not already name waits, and 5 s is the most it adds.
+    const refreshing = code === "preview_admin_stopped" && tab?.progress !== "refresh-failed" && await page.getByRole("alert")
+      .filter({ hasText: refreshingAlert }).first().waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
       // A copy: closing the browser afterward fires the tab's close and disconnect into the live list.
-      popup: tab, ...(saw.tab ? { tab: [...saw.tab] } : {}) };
+      popup: tab, ...(saw.tab ? { tab: [...saw.tab] } : {}), ...(refreshing ? { alert: "context_refreshing" } : {}) };
   } finally {
     clearInterval(watchTab);
     clearInterval(notes);
     hang.clear();
+    // Ends this try's editor session, so its lease heartbeat stops before another try signs in.
+    await Promise.race([context?.close(), new Promise(resolve => setTimeout(resolve, 10_000).unref())]).catch(() => {});
   }
 }
 
@@ -318,6 +325,32 @@ function hangBackstop() {
   };
 }
 
+// A publish during the smoke can leave the preview job without a settled context inside its 240 s
+// window; Admin then says "Previews are refreshing after a recent publish. Try again in a minute."
+// (SavedPreview.tsx shows refresh-failed only for that). Dec. 2, 2026: a dev release stopped in the
+// CMS step that way. That one failure starts the smoke again, as staff would; every other result
+// is final. A new try starts only within 20 min, and its preview backstop is shortened by the time
+// already spent, so all tries end inside one smoke's limit. The receipt names the tries and time.
+// The pause outlasts the editor lease (EDITOR_LOCK_LEASE_MS, 120 s, admin/src/lib/editor-locks.ts),
+// so a try whose exit release did not land cannot lock the next one out of the record.
+export const REFRESH_RETRY = { tries: 3, pauseMs: 150_000, totalMs: 20 * 60_000 };
+// Only the addressed operation's refresh failure counts: Admin skips an older blocking job's result
+// (saved-preview-operation.ts), then shows refresh-failed in the tab and this text in the editor
+// (SavedPreview.tsx). The job error alone can belong to that older job, so it never decides.
+const contextRefreshing = ({ code, popup, alert }) => code === "preview_admin_stopped" &&
+  (popup?.progress === "refresh-failed" || alert === "context_refreshing");
+export async function retryPreviewRefresh(run, { tries = REFRESH_RETRY.tries, pauseMs = REFRESH_RETRY.pauseMs,
+  totalMs = REFRESH_RETRY.totalMs, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  const started = now();
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await run(now() - started);
+    if (result.ok || !contextRefreshing(result) || attempt >= tries || now() - started + pauseMs >= totalMs) {
+      return { ...result, tries: attempt, ms: now() - started };
+    }
+    await sleep(pauseMs);
+  }
+}
+
 // Hang backstops only; they end a smoke that no reported state ends. Both start at their stage.
 // Sign-in and editor, and the opened document's heading: the whole smoke measured 25 s
 // (run 45191230409) and 15 s (dev run 45310500950); 5 min is 12 times the longer one.
@@ -342,6 +375,7 @@ const disabledReasons = new Map([
   ["Finish or cancel the media changes before previewing.", "media_changes_open"],
 ]);
 // The errors that Admin's Preview action shows in the editor when it stops (SavedPreview.tsx).
+const refreshingAlert = /Previews are refreshing after a recent publish\./;
 const editorStop = /(?:Allow pop-ups for this CMS|Preview could not open\.|Preview is temporarily unavailable\.|The preview service is updating\.|Previews are refreshing after a recent publish\.|Private preview access is taking longer)/;
 const jobStatuses = new Set(["pending", "building", "ready", "failed", "expired"]);
 
@@ -447,7 +481,9 @@ async function main() {
       result = { ok: false, code: "browser_unavailable" };
       const { chromium } = createRequire(import.meta.url)("@playwright/test");
       browser = await launchCmsBrowser(chromium);
-      result = await checkSignedInPreview(browser, settings, mode === "--wait" ? DEPLOY_WAIT : {});
+      const wait = mode === "--wait" ? DEPLOY_WAIT : {};
+      result = await retryPreviewRefresh(spent => checkSignedInPreview(browser, settings,
+        { ...wait, previewMs: (wait.previewMs ?? PREVIEW_HANG_BACKSTOP_MS) - spent }));
     }
   } catch { /* Browser errors and settings never enter the smoke receipt. */ }
   finally { await browser?.close().catch(() => {}); }
