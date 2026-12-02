@@ -656,7 +656,7 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
       // Staff keep publishing during the lease, so a mismatch may be a newer
       // publication of this Post. Judge its current owner once more.
       if (stopped.aborted) throw error;
-      const current = (await readNoBuildPostOwner({ firestore, postId: state.postId })).state;
+      const current = (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state;
       if (!current?.operationId || current.operationId === state.operationId && current.sourceVersion === state.sourceVersion) throw error;
       await verifyOwner(current, stopped);
     }
