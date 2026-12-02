@@ -28,7 +28,8 @@ const { retryDue, cloudBillingPaused } = require("../../functions/lib/no-build-c
 const { slowBackgroundRetryDue, expiredBackgroundClaim } = require("../../functions/lib/background-output-attempt");
 const { assertCmsPublicationCloudAdmission, CmsPublicationRuntimeControlError } = require("../../functions/lib/cms-publication-runtime-control");
 const { FieldValue } = firebaseAdminRuntime;
-const { OUTPUTS: legacyFamilies, createPostBackgroundOutputs, backgroundOutputForPath: outputForPath, dependency, isBackgroundAssetPath } = require("../../functions/lib/post-background-outputs");
+const { OUTPUTS: legacyFamilies, createPostBackgroundOutputs, backgroundOutputForPath: outputForPath, dependency, isBackgroundAssetPath, lastGood } = require("../../functions/lib/post-background-outputs");
+const { readRecordManifest } = require("../../functions/lib/post-background-record-manifest");
 const { readPublicContextInTransaction, readPublicBackgroundContextInTransaction } = require("../../functions/lib/public-context-revision") as {
   readPublicContextInTransaction(transaction: unknown, firestore: Firestore): Promise<string>;
   readPublicBackgroundContextInTransaction(transaction: unknown, firestore: Firestore): Promise<unknown> };
@@ -118,6 +119,23 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
   async function attemptHomeFallback(queueId: string, preparationFailed = false) {
     try { await warnFirstHomeFailure({ firestore, operationId: queueId, preparationFailed }); }
     catch { console.error("First Home withdrawal warning receipt failed"); }
+  }
+  // A new release, a fresh container and a killed render all start without a
+  // finished index. Give the render the last verified one, so it encodes only new text.
+  async function seedSearchVectors(bucket: string) {
+    try {
+      const receipt = lastGood((await firestore.doc("cmsBackgroundOutputs/search").get()).data())?.receipt;
+      if (!receipt?.fileManifest) return;
+      const artifacts = createPostBackgroundStorage(bucket, firebaseApp);
+      const signal = AbortSignal.timeout(20_000);
+      const files: { path: string; key: string; digest: string }[] = await readRecordManifest({ receipt, output: "search", artifacts, signal, scope: firestore.projectId });
+      const index = files.find(file => file.path === "/search/meaning-index.json");
+      if (!index) return;
+      const bytes = await artifacts.get(index.key, { signal });
+      if (sha256(bytes) !== index.digest) throw new Error("Search index differs");
+      await mkdir(path.join(distDirectory, "search"), { recursive: true, mode: 0o700 });
+      await writeFile(path.join(distDirectory, "search/meaning-index.json"), bytes, { mode: 0o600 });
+    } catch { console.error("The last verified search index is unavailable; this render may encode every passage"); }
   }
   async function prepareJob({ state, queueId, contextOnly = false }: BackgroundJob, contextDigest: string, admission: BackgroundAdmission) {
     const queueRef = firestore.doc(`cmsPublishQueue/${queueId}`);
@@ -288,6 +306,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
           }
         }
         await advanceStage("renderer");
+        if (runtime.owner === "cloudflare") await seedSearchVectors(stored.backgroundBucket);
         await buildPublication({ buildBatchId, commitSha, artifactReceiptPath: path.join(retained, "artifact-inventory.json"),
           retainedInputDirectory: retained,
           buildEnvironment: { ...buildEnvironment, PUBLIC_POST_RENDERER_COMPILE: "0", PUBLIC_ARTIFACT_BATCH_MODE: "background" } },

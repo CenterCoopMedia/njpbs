@@ -18,13 +18,11 @@ import { extractPassages, type SearchPassage } from "./passages";
 const searchIndexPath = "search/meaning-index.json";
 const encoderInput = ({ title, text }: Pick<SearchPassage, "title" | "text">) => `${title}\n${text}`;
 
-async function previousVectors(output: URL, inventoryPath: string, commitSha: string) {
+async function previousVectors(output: URL) {
   const empty = new Map<string, number[]>();
   try {
-    // The background sandbox owns both files. The inventory is finalized only
-    // after the renderer writes the index and is cleared with the same dist tree.
-    const inventory = JSON.parse(await readFile(inventoryPath, "utf8"));
-    if (inventory?.commitSha !== commitSha) return empty;
+    // The publisher writes the last verified public index here before a render.
+    // A vector depends on the encoder input, model and revision, not the release.
     const file = new URL(searchIndexPath, output);
     const status = await lstat(file);
     if (!status.isFile() || status.size > 16 * 1024 * 1024) return empty;
@@ -42,7 +40,7 @@ async function previousVectors(output: URL, inventoryPath: string, commitSha: st
     }
     return vectors;
   } catch {
-    // Cold starts and unusable prior indexes take the full encoding path.
+    // A missing or unusable prior index takes the full encoding path.
     return empty;
   }
 }
@@ -71,14 +69,13 @@ export function meaningSearchIndex(): AstroIntegration {
       "astro:config:done": async ({ config }) => {
         baseline = undefined;
         baselineReadMs = 0;
-        // config-input: CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH, PUBLIC_ARTIFACT_INVENTORY_PATH, PUBLIC_BUILD_COMMIT_SHA
-        const { CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH,
-          PUBLIC_ARTIFACT_INVENTORY_PATH, PUBLIC_BUILD_COMMIT_SHA } = process.env;
+        // config-input: CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH
+        const { CMS_OFFLINE_BUILD, PUBLIC_ARTIFACT_BATCH_MODE, PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH } = process.env;
         if (CMS_OFFLINE_BUILD === "1" && PUBLIC_ARTIFACT_BATCH_MODE === "background" &&
-          PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH && PUBLIC_ARTIFACT_INVENTORY_PATH && PUBLIC_BUILD_COMMIT_SHA) {
+          PUBLIC_ARTIFACT_RETAINED_BUNDLE_PATH) {
           // Astro empties outDir during the build. Read the previous render first.
           const started = performance.now();
-          baseline = await previousVectors(config.outDir, PUBLIC_ARTIFACT_INVENTORY_PATH, PUBLIC_BUILD_COMMIT_SHA);
+          baseline = await previousVectors(config.outDir);
           baselineReadMs = performance.now() - started;
         }
       },
