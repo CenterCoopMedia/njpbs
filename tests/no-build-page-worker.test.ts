@@ -618,6 +618,8 @@ it.each([true, false])("refuses Assets and last-good copies when Page withdrawal
     const response = (await worker.fetch(new Request("https://dev-public.example.org/contact/", { method })))!;
     expect(response.status).toBe(503);
     expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-njpbs-unavailable-reason"))
+      .toBe(withdrawalsOnly ? "page-withdrawal-unknown" : "page-fallback-withdrawal-unknown");
   }
   expect(fetchAsset).not.toHaveBeenCalled();
   expect(lastGood.read).not.toHaveBeenCalled();

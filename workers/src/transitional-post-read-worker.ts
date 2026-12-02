@@ -10,6 +10,7 @@ import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-po
 import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal } from "./durable-post-withdrawals";
+import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { isVerifiedLastGoodResponse, readAssetCodeGeneration, reportLastGoodRetentionFailure, type PublicContentLastGood } from "./public-content-last-good";
 
 const TTL_MS = 10_000;
@@ -158,13 +159,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (!dependencies.readWithdrawal) throw new Error("Post withdrawal authority unavailable");
       let marker: Withdrawal | null;
       try { marker = await timed(dependencies.readWithdrawal(slug), 500); }
-      catch { return unavailable(request); }
+      catch { return unavailable(request, "last-good-withdrawal-unknown"); }
       return marker ? resolvePostTombstone(request, path, slug, marker, "post-last-good-tombstone") : null;
     }
     if (!dependencies.readRecordAuthority) throw new Error("Record withdrawal authority unavailable");
     let authority: RecordRouteAuthority | null;
     try { authority = await timed(dependencies.readRecordAuthority(path), 500); }
-    catch { return unavailable(request); }
+    catch { return unavailable(request, "last-good-record-withdrawal-unknown"); }
     if (!authority) throw new Error("Record withdrawal authority unavailable");
     if (authority.withdrawal) return recordGone(authority.withdrawal);
     if (!authority.owned) throw new Error("Record namespace unavailable");
@@ -361,16 +362,15 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     } catch { return unavailableAuthority(catalogId); }
   }
 
-  function unavailable(request: Request, status = 503): Response {
-    return new Response(request.method === "HEAD" ? null : "Content is being updated.", { status, headers: {
+  function unavailable(request: Request, reason: UnavailableReason): Response {
+    return withUnavailableReason(new Response(request.method === "HEAD" ? null : "Content is being updated.", { status: 503, headers: {
       ...SECURITY_HEADER_BASELINE, "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Retry-After": "1",
-      ...(status === 405 ? { Allow: "GET, HEAD" } : {}),
-    } });
+    } }), reason);
   }
 
-  function unavailableWithoutCopy(request: Request): Response {
-    const response = unavailable(request);
+  function unavailableWithoutCopy(request: Request, reason: UnavailableReason): Response {
+    const response = unavailable(request, reason);
     response.headers.set(WITHDRAWAL_UNKNOWN_HEADER, "unknown");
     return response;
   }
@@ -458,7 +458,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     try {
       const authority = await withdrawalAuthority(path, withdrawal, slug);
       const reply = authority.reply, receipt = reply?.receipt;
-      if (authority.retry) return unavailableWithoutCopy(request);
+      if (authority.retry) return unavailableWithoutCopy(request, "tombstone-authority-retry");
       if (!reply || !receipt || authority.expiresAt <= now()) return durableGone(withdrawal, branch);
       const currentAbsence = reply.kind === "gone" && receipt.visible === false &&
         Number.isSafeInteger(receipt.generation) && receipt.generation >= withdrawal.revision &&
@@ -476,11 +476,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           latest.revision === receipt.generation && visible)) return durableGone(latest, "post-tombstone-race");
       if (!latest || authority.expiresAt <= now() || authority.purgeFence &&
           await fencePresent(withdrawalKeyFor(path), authority.purgeFence) !== true) {
-        return visible ? unavailableWithoutCopy(request) : durableGone(withdrawal, "post-tombstone-recheck");
+        return visible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, "post-tombstone-recheck");
       }
       if (response && (visible ? [200, 302, 308].includes(response.status) : response.status === 410)) return response;
     } catch { /* An accepted visible revision never falls back to an older 410. */ }
-    return visible ? unavailableWithoutCopy(request) : durableGone(withdrawal, branch);
+    return visible ? unavailableWithoutCopy(request, "tombstone-render-failed") : durableGone(withdrawal, branch);
   }
 
   async function codeContext(request: Request): Promise<Response | null> {
@@ -512,13 +512,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     // The current no-build reader can confirm a publication that the code
     // context could not qualify. Check before allowing a static copy.
     const path = new URL(request.url).pathname, slug = postSlugForPath(path);
-    if (!slug || !dependencies.readWithdrawal) return unavailable(request);
+    if (!slug || !dependencies.readWithdrawal) return unavailable(request, "code-context-unverifiable");
     try {
       const marker = await timed(dependencies.readWithdrawal(slug), 500);
       if (marker) return resolvePostTombstone(request, path, slug, marker, "post-code-context-tombstone");
-      return codeWithdrawal ? unavailableWithoutCopy(request) : unavailable(request);
+      return codeWithdrawal ? unavailableWithoutCopy(request, "code-context-withdrawal-unconfirmed") : unavailable(request, "code-context-unqualified");
     } catch {
-      return unavailableWithoutCopy(request);
+      return unavailableWithoutCopy(request, "code-context-withdrawal-unknown");
     }
   }
 
@@ -539,13 +539,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     const response = staticMiss ?? await dependencies.fetchAsset(request);
     if (response.status === 410 && postSlugForPath(publicPath(new URL(request.url).pathname) ?? "")) {
       void response.body?.cancel().catch(() => {});
-      return unavailable(request);
+      return unavailable(request, "post-static-gone");
     }
     // An unread authority cannot prove that a Post is absent: a Post newer than
     // this code's Assets would answer 404 for the length of a version switch.
     if (pending && response.status === 404 && postSlugForPath(publicPath(new URL(request.url).pathname) ?? "")) {
       void response.body?.cancel().catch(() => {});
-      const refusal = unavailable(request);
+      const refusal = unavailable(request, "post-decision-pending");
       refusal.headers.set("x-njpbs-publication-refresh", "pending");
       return refusal;
     }
@@ -560,7 +560,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       headers.set("x-njpbs-publication-origin", target.workerName);
       headers.set("cache-control", "no-store");
     }
-    return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, statusText: response.statusText, headers });
+    return withUnavailableReason(new Response(request.method === "HEAD" ? null : response.body, { status: response.status, statusText: response.statusText, headers }), "post-assets-unavailable");
   }
 
   const publicReader = {
@@ -570,7 +570,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // Static copies predate later withdrawals. Unknown durable state never
       // authorizes an Assets or last-good copy; fresh authority may still decide.
       const copy = (pending: boolean, codeRequest?: Request) =>
-        withdrawalKnown ? assets(request, pending, codeRequest, staticMiss) : unavailable(request);
+        withdrawalKnown ? assets(request, pending, codeRequest, staticMiss) : unavailable(request, "post-withdrawal-unknown");
       const url = new URL(request.url);
       if (url.origin !== target.origin) return null;
       let path: string | null;
@@ -624,7 +624,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       if (catalog.state === "unavailable") return copy(true);
       if (slug && catalog.reply.catalog?.refusedPosts?.some(post => post.ownedSlugs.includes(slug))) {
-        return unavailable(request);
+        return unavailable(request, "post-refused");
       }
       const posts = independent ? [] : catalogPosts(catalog.reply);
       if (!independent && !posts.length) return copy(refreshes.has(catalogKey.url), slug && catalog.expiresAt > now() ? workerRequest : undefined);
@@ -638,7 +638,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const route = routeKey.url === authorityKey.url ? catalog : await decision(routeKey, path, "GET", catalog.catalogId);
       if (route.state === "unavailable" || slug && route.reply.kind === "pass") return copy(true);
       const withdrawn = route.reply.kind === "gone";
-      if (withdrawn && route.retryAt !== undefined) return unavailableWithoutCopy(request);
+      if (withdrawn && route.retryAt !== undefined) return unavailableWithoutCopy(request, "post-withdrawal-retry");
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const expiresAt = withdrawalKnown ? Math.min(catalog.staleUntil, route.staleUntil)
         : Math.min(catalog.expiresAt, route.expiresAt);
@@ -679,16 +679,16 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       if (await current(authorityKey, catalog) !== true || await current(routeKey, route) !== true) {
         if (retryExpired) return publicReader.fetch(request, false);
-        return withdrawn ? unavailableWithoutCopy(request) : copy(true);
+        return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
       }
       if (expiresAt <= now()) {
         // A route read or render can outlive a nearly expired last-good
         // catalog. Retry once with current authority before refusing the reply.
         if (retryExpired) return publicReader.fetch(request, false);
-        return unavailable(request);
+        return unavailable(request, "post-decision-expired");
       }
       if (!response || useAssetsForUnavailablePost(response.status)) {
-        return withdrawn ? unavailableWithoutCopy(request) : copy(false);
+        return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);
       }
       return response;
     },
@@ -722,7 +722,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     if (!path || !publicRecordFamily(path)) return retain(request, await publicReader.fetch(request));
     // Unknown withdrawal state refuses every Record answer, live or static.
     let before: RecordRouteAuthority | null;
-    try { before = await recordAuthority(path); } catch { return unavailable(request); }
+    try { before = await recordAuthority(path); } catch { return unavailable(request, "record-withdrawal-unknown"); }
     const marker = before?.withdrawal;
     // A compiled capability is default-off. R2 ownership is the dispatch hint;
     // it grants no content authority and makes unregistered routes cost no RPC.
@@ -735,7 +735,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // A marker observed before or during the fallback keeps its 410.
       if (marker) return recordGone(marker);
       return response?.status === 410 && response.headers.get("x-njpbs-content-source") === "durable-record-withdrawal"
-        ? response : unavailable(request);
+        ? response : unavailable(request, "record-withdrawal-unknown");
     }
     const latest = after?.withdrawal;
     if (marker && !latest) return recordGone(marker);

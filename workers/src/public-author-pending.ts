@@ -1,5 +1,6 @@
 import type { NoBuildPageReply } from "../../cms-api/src/index";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { withUnavailableReason } from "./public-unavailable-reason";
 
 const heading = "This profile is being published.";
 const description = "Check back in a few minutes.";
@@ -52,9 +53,9 @@ export async function pendingAuthorResponse(request: Request, response: Response
       .transform(shell).text();
     if (!main || new TextEncoder().encode(html).length > 4 * 1024 * 1024) return response;
     await response.body?.cancel();
-    return new Response(request.method === "HEAD" ? null : html, { status: 503, headers: {
+    return withUnavailableReason(new Response(request.method === "HEAD" ? null : html, { status: 503, headers: {
       ...SECURITY_HEADER_BASELINE, "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store", "retry-after": "120", "x-robots-tag": "noindex, nofollow",
-    } });
+    } }), "author-profile-pending");
   } catch { return response; }
 }

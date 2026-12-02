@@ -14,6 +14,7 @@ import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
+import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
 
 type PublicEnv = Omit<Env, "CMS_API"> & IsolateStartEnvironment & {
   CMS_API: Service<typeof PublicContentEntrypoint>;
@@ -41,17 +42,17 @@ export default {
     const read = target.environment === "development" ? rollbackRead(url, request.method) : null;
     const probe = request.headers.get(rollbackProbe);
     if (!read || !probe || request.headers.get("cache-control") !== rollbackCacheControl) {
-      return serveDonationDocument(request, document => serve(document, env, ctx, target, false),
-        donationHealth[target.environment], ctx);
+      return attributeUnavailable(await serveDonationDocument(request, document => serve(document, env, ctx, target, false),
+        donationHealth[target.environment], ctx));
     }
     const version = env.CF_VERSION_METADATA?.id;
     if (!version || probe !== (read === "edge" ? "current" : version)) {
-      return versionedProof(new Response(null, { status: 503 }), version);
+      return versionedProof(withUnavailableReason(new Response(null, { status: 503 }), "proof-version-mismatch"), version);
     }
     try {
-      return versionedProof(await serve(request, env, ctx, target, read === "schedule"), version);
+      return attributeUnavailable(versionedProof(await serve(request, env, ctx, target, read === "schedule"), version));
     } catch {
-      return versionedProof(new Response(null, { status: 503 }), version);
+      return versionedProof(withUnavailableReason(new Response(null, { status: 503 }), "proof-serve-failed"), version);
     }
   },
 } satisfies ExportedHandler<PublicEnv>;
