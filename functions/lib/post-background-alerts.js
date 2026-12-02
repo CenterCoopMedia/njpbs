@@ -39,7 +39,7 @@ const renderTimedOut = value => typeof value?.diagnostic === "string" && value.d
 function actionableReason(health) {
   if (health.reason === "search_capacity") return null;
   if (["release_mismatch", "state_unreadable"].includes(health.reason)) return health.reason;
-  if (health.renderTimedOut && !health.servingBlocked) return "render_timeout";
+  if (health.renderTimedOut && !health.servingBlocked && !health.terminalFailure) return "render_timeout";
   if (["withdrawal_expired", "stale_expired"].includes(health.reason)) return health.replacementNeedsAttention ? health.reason : null;
   if (health.terminalFailure) return "recovery_exhausted";
   if (health.reason === "rebuild_delayed" && health.servingBlocked) return "output_blocked";

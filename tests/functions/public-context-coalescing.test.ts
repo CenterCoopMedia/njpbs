@@ -433,6 +433,11 @@ it("alerts a render timeout once, before its automatic retries end", async () =>
   expect(messages.join("\n")).not.toContain("time limit");
   await failure("RENDER_TIMEOUT"); await check(); await check();
   expect(messages.filter(message => message.includes("listings: The listing render reached its time limit"))).toHaveLength(1);
+  // The last attempt also times out: say that automatic recovery has stopped.
+  await preparation.update({ attempts: 4, nextAttemptAt: null });
+  await db.doc(`cmsPublishQueue/${id(1)}`).update({ status: "failed", error: "background_preparation_failed" });
+  await check(); await check();
+  expect(messages.filter(message => message.includes("Automatic listing recovery is exhausted"))).toHaveLength(1);
 });
 
 it.each(["preparation", "family"])("alerts a terminal %s failure immediately even during admission pause", async kind => {
