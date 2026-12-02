@@ -1804,7 +1804,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
       id={formId}
       className="record-form"
       data-record-kind={kind}
-      aria-busy={readOnly || duplicatingPost}
+      aria-busy={duplicatingPost}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
