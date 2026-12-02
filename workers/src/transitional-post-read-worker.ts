@@ -563,8 +563,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     let response = staticMiss ?? await dependencies.fetchAsset(list ? new Request(request.url) : request);
     if (list) {
       // This copy predates later removals, and a removal wins over the copy.
-      const current = await withoutWithdrawnPosts(new URL(request.url), list, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence).catch(() => null);
-      if (!current) return unavailable(request);
+      let current: Response | null;
+      try {
+        current = await withoutWithdrawnPosts(new URL(request.url), list, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence);
+      } catch { return unavailable(request, "list-withdrawal-unknown"); }
+      if (!current) return unavailable(request, "list-names-withdrawn-post");
       response = current;
     }
     if (response.status === 410 && postSlugForPath(publicPath(new URL(request.url).pathname) ?? "")) {

@@ -53,7 +53,8 @@ describe("a release-time list copy after an unpublish", () => {
     ["/posts/", `<p><a href="/posts/${aclu}/">Story</a></p>`],
   ])("refuses %s when it names the withdrawn Post outside a removable entry", async (path, copy) => {
     const refused = await list(copy as BodyInit, { slugs: [aclu] }).read(path);
-    expect([refused.status, refused.headers.get("cache-control")]).toEqual([503, "no-store"]);
+    expect([refused.status, refused.headers.get("cache-control"), refused.headers.get("x-njpbs-unavailable-reason")])
+      .toEqual([503, "no-store", "list-names-withdrawn-post"]);
     expect((await list(copy as BodyInit, { slugs: [aclu] }).read(path, { method: "HEAD" })).status).toBe(503);
     const served = await list(copy as BodyInit, { slugs: [gas] }).read(path);
     expect(served.status).toBe(200);
@@ -91,6 +92,7 @@ describe("a release-time list copy after an unpublish", () => {
     expect(await (await list(copy, { slugs: [aclu], absent: async () => false }).read("/posts/")).text()).toBe(copy);
     expect(await (await list(copy, { slugs: [aclu], absent: async () => { throw new Error("CMS outage"); } }).read("/posts/")).text())
       .not.toContain(aclu);
-    expect((await list(copy, { catalog: async () => { throw new Error("R2 outage"); } }).read("/posts/")).status).toBe(503);
+    const unknown = await list(copy, { catalog: async () => { throw new Error("R2 outage"); } }).read("/posts/");
+    expect([unknown.status, unknown.headers.get("x-njpbs-unavailable-reason")]).toEqual([503, "list-withdrawal-unknown"]);
   });
 });
