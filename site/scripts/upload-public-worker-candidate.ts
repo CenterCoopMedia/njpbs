@@ -23,6 +23,7 @@ import { publicWorkerCandidateRendererContract, publicWorkerCandidateRendererSea
 import { writeDevelopmentPublicWorkerConfig } from "./development-public-worker-config.ts";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { retainCloudPreviewPublicContext } from "./cms-preview-cloud-storage";
+import { publicationFromPrepared } from "../src/lib/public-publication-receipt";
 import { parsePreviewStorageCredential } from "./cms-preview-storage-credential";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
 const requireModule = createRequire(import.meta.url);
@@ -641,9 +642,8 @@ async function uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedA
     runtime: { owner: "cloudflare", release: prepared.commitSha },
     publicBuildEnvironment: parseNoBuildPostEnvironment(environment), ...scoped,
   });
-  const { publicationReceiptDigest: _digest, artifactFileCount: _count, artifactBytes: _bytes, ...publication } = prepared;
   await retainCloudPreviewPublicContext({ firestore: db as never, file: path.join(path.dirname(preparedArtifactPath), "public-context.json"),
-    publication, ...previewStorageCredential, allowCloudRecovery: true,
+    publication: publicationFromPrepared(prepared), ...previewStorageCredential, allowCloudRecovery: true,
     ...(target.environment === "development" ? { bucket: target.previewBucket, deploymentEnvironment: target.environment } : {}) });
   if (candidate.noBuildPost?.liveBlogVersion === 1) {
     await db.runTransaction(async (transaction: unknown) => {
@@ -653,7 +653,7 @@ async function uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedA
   return candidate;
 }
 
-export async function main(argv = process.argv.slice(2), environment: NodeJS.ProcessEnv = process.env): Promise<void> {
+function parseUploadArguments(argv: string[]) {
   const [artifactReceiptPath, preparedArtifactPath, ...extra] = argv;
   const preparationId = extra.length === 2 && extra[0] === "--preparation" && /^[A-Za-z0-9]{20}$/.test(extra[1])
     ? extra[1] : undefined;
@@ -669,6 +669,11 @@ export async function main(argv = process.argv.slice(2), environment: NodeJS.Pro
       "Absolute artifact inventory and prepared Worker receipt paths are required",
     );
   }
+  return { artifactReceiptPath, preparedArtifactPath, preparationId, cloudflare };
+}
+
+export async function main(argv = process.argv.slice(2), environment: NodeJS.ProcessEnv = process.env): Promise<void> {
+  const { artifactReceiptPath, preparedArtifactPath, preparationId, cloudflare } = parseUploadArguments(argv);
   const lock = preparationId || cloudflare ? await lockDetachedReleaseCheckout() : undefined;
   try {
     const candidate = cloudflare ? await uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment })
