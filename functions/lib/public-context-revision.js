@@ -1,7 +1,7 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
-const { FieldValue } = require("firebase-admin/firestore");
+const { FieldValue, Transaction } = require("firebase-admin/firestore");
 
 // One identity for every admitted public dependency, updated with its owning
 // transaction. Draft-only writes never advance it. Recovery reads one document.
@@ -13,14 +13,42 @@ function bumpPublicContextRevision(transaction, firestore, { withdrawal = false,
     ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
   }, { merge: true });
 }
+// A legacy published record has no visibility field and is public by its status. The first
+// write that gives it one changes public queries (content links, Home Post candidates), so that
+// write advances the public context like a publication (public-revision-cache.js keys on it).
+function gainsLegacyVisibility(before, after) {
+  return before?.publiclyVisible === undefined && before?.status === "published" && after?.publiclyVisible !== undefined;
+}
 function publicContextRevision(state) {
   if (state?.schemaVersion !== 1 || !Number.isSafeInteger(state.revision) || state.revision < 1) {
     throw new Error("Public context identity is unavailable");
   }
   return state.revision;
 }
+// The context document version each transaction read, so per-instance caches of public reads
+// (public-revision-cache.js) key on it without another read. Every write to the document,
+// including each revision bump, gives it a new update time, and a recreated document never
+// repeats one.
+// Only a Firestore transaction records a version: a wrapper that observes every read, such as the
+// reader read-set recorder (cms-reader-source-readset.js), must see each document, so it reads
+// directly.
+const versionsRead = new WeakMap();
+function recordContextVersion(transaction, snapshot) {
+  if (transaction instanceof Transaction && snapshot.updateTime) {
+    versionsRead.set(transaction, `${snapshot.updateTime.seconds}.${snapshot.updateTime.nanoseconds}`);
+  }
+}
+function contextVersionReadInTransaction(transaction) {
+  return versionsRead.get(transaction);
+}
+/** The revision in a context snapshot this transaction read; records the snapshot's version. */
+function publicContextRevisionRead(transaction, snapshot) {
+  const revision = publicContextRevision(snapshot.data());
+  recordContextVersion(transaction, snapshot);
+  return revision;
+}
 async function readPublicContextRevisionInTransaction(transaction, firestore) {
-  return publicContextRevision((await transaction.get(firestore.doc(PUBLIC_CONTEXT_PATH))).data());
+  return publicContextRevisionRead(transaction, await transaction.get(firestore.doc(PUBLIC_CONTEXT_PATH)));
 }
 function publicContextDigest(revision) {
   if (!Number.isSafeInteger(revision) || revision < 1) throw new Error("Public context identity is unavailable");
@@ -47,9 +75,11 @@ async function readPublicBackgroundContextInTransaction(transaction, firestore) 
     firestore.doc("system/publicDeployment"));
   const state = snapshot.data();
   if (state?.schemaVersion !== 1 || !/^[a-f0-9]{40}$/.test(deployment.data()?.activeCommitSha ?? "")) throw new Error("Public context is unavailable");
-  return { digest: publicContextDigest(state.revision), rendererSha: deployment.data().activeCommitSha,
+  const digest = publicContextDigest(state.revision);
+  recordContextVersion(transaction, snapshot);
+  return { digest, rendererSha: deployment.data().activeCommitSha,
     withdrawalRevision: state.withdrawalRevision ?? 0, homeRevision: state.homeRevision ?? 0,
     changedAt: state.changedAt?.toMillis() ?? null };
 }
-module.exports = { readPublicBackgroundContextInTransaction, PUBLIC_CONTEXT_PATH, bumpPublicContextRevision, readPublicContextInTransaction,
-  readPublicContextRevisionInTransaction, publicContextRevision, publicContextDigest, publicContextDigestInRange };
+module.exports = { readPublicBackgroundContextInTransaction, PUBLIC_CONTEXT_PATH, bumpPublicContextRevision, gainsLegacyVisibility, readPublicContextInTransaction,
+  readPublicContextRevisionInTransaction, publicContextRevision, publicContextDigest, publicContextDigestInRange, publicContextRevisionRead, contextVersionReadInTransaction };

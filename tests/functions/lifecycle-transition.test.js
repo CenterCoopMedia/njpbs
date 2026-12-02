@@ -311,6 +311,18 @@ describe("cmsTransitionContent", () => {
       .toEqual(liveMediaUsage(4));
   });
 
+  it("advances the public context when editing a legacy published record gives it a visibility field", async () => {
+    const before = publishedPage({ status: "published" });
+    delete before.publiclyVisible;
+    await db.collection("cmsPages").doc("watch").set(before);
+    const context = db.doc("system/publicDeployment/contexts/public");
+    await context.set({ schemaVersion: 1, revision: 3 });
+    const res = await transition(db, { collection: "cmsPages", id: "watch", baseVersion: 4, action: "edit" });
+    expect(res.statusCode).toBe(200);
+    expect(res.body.document).toMatchObject({ status: "draft", publiclyVisible: true });
+    expect((await context.get()).data().revision).toBe(4);
+  });
+
   it.each(["approved", "scheduled", "published"])(
     "opens %s content with one edit action",
     async (status) => {

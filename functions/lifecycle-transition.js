@@ -9,7 +9,7 @@ const { preparePublicReleaseProducerInTransaction, publicContentChange, publicRe
 
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 const { prepareNoBuildContentPublication } = require("./lib/no-build-content-publication");
-const { bumpPublicContextRevision } = require("./lib/public-context-revision");
+const { bumpPublicContextRevision, gainsLegacyVisibility } = require("./lib/public-context-revision");
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
 const { isLibraryCard, operationIdFor, readLibraryCardPublication, prepareLibraryCardPublication,
   prepareLibraryCardRetry } = require("./lib/no-build-library-card-publication");
@@ -657,6 +657,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         if (cardPublication) cardPublication.write();
         else if (noBuildPublication) noBuildPublication.write();
         else if (withdrawal) bumpPublicContextRevision(tx, firestore, { withdrawal: true });
+        else if (gainsLegacyVisibility(current, changed)) bumpPublicContextRevision(tx, firestore);
         datasetUsageWrite();
         tx.set(ref, changed);
         if (publishedUsageRef) {

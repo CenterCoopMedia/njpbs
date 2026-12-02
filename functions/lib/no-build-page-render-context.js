@@ -1,11 +1,12 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
+const { readForPublicRevision } = require("./public-revision-cache");
 
 const { Filter } = require("firebase-admin/firestore");
 
 const { readNoBuildPageProjectionInTransaction } = require("./no-build-page-source");
 const { validateNoBuildPageSnapshot, noBuildPageOwnerPath } = require("./no-build-page-contract");
-const { publicContextRevision, publicContextDigest, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
+const { publicContextRevisionRead, publicContextDigest, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { assertMediaLifecycleFenceInTransaction, assertPublicDeploymentPointer, PublicDeploymentFenceError } = require("./public-deployment-pointer");
 const { readPublishedHomePostCards, readPublishedChrome, publicAuthorSnapshot, publicRichText } = require("../published-post-reader");
@@ -62,7 +63,7 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
     nextDocument === undefined || nextDocument === null ? transaction.get(firestore.doc(`cmsPages/${pageId}`)) : null,
   ]);
   const contextState = contextSnapshot.data();
-  const contextRevision = publicContextRevision(contextState);
+  const contextRevision = publicContextRevisionRead(transaction, contextSnapshot);
   const pair = require("./public-release-pair");
   const pointer = pointerSnapshot.data()?.schemaVersion === 2
     ? require("./public-release-media-fence").parseStoredSelector(pointerSnapshot.data())
@@ -179,9 +180,12 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
     // then apply the repository visibility predicate before counting current
     // dependencies. Hitting the candidate cap refuses the entire context,
     // so a bounded read can never hide live rows behind retained history.
-    const candidates = await transaction.get(firestore.collection("cmsPosts").where("published.metadata.type", "==", "post")
-      .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published"))).limit(1001)
-      .select("deleted", "publiclyVisible", "status", "publishAt", "published.publishedAt", "published.metadata.slug"));
+    // The candidate rows are the same for every Home request in one public context revision;
+    // the visibility clock below still runs with this request's time.
+    const candidates = await readForPublicRevision(transaction, "home-post-candidates", () =>
+      transaction.get(firestore.collection("cmsPosts").where("published.metadata.type", "==", "post")
+        .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published"))).limit(1001)
+        .select("deleted", "publiclyVisible", "status", "publishAt", "published.publishedAt", "published.metadata.slug")));
     if (candidates.size >= 1001) refuse("Home Post candidate reads exceed the current bound");
     const visible = candidates.docs.filter(row => {
       const document = row.data();

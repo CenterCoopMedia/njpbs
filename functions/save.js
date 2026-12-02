@@ -9,7 +9,7 @@ const { readNoBuildPostOwner } = require("./lib/no-build-post-ownership");
 const { resolveDatasetFiguresInTransaction } = require("./lib/dataset-dependencies");
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 const { prepareNoBuildContentPublication, assertNoBuildContentScheduleInTransaction } = require("./lib/no-build-content-publication");
-const { bumpPublicContextRevision } = require("./lib/public-context-revision");
+const { bumpPublicContextRevision, gainsLegacyVisibility } = require("./lib/public-context-revision");
 const { contentVersion, hasContentChanges } = require("./lib/content-version");
 const { DEFAULT_SCHEDULE_COPY, parseScheduleCopy } = require("./lib/schedule-copy");
 const { parsePublishInstant } = require("./lib/publish-instant");
@@ -3103,7 +3103,7 @@ function createCmsSaveHandler(deps = {}) {
         // by its audit), which closes the window in both directions: no unlogged
         // mutation, and no compliance row claiming a change that never wrote.
         writeReleaseChange();
-        if (!noBuildPublication && publishesSnapshot) bumpPublicContextRevision(tx, firestore, {
+        if (!noBuildPublication && (publishesSnapshot || gainsLegacyVisibility(stored, composed))) bumpPublicContextRevision(tx, firestore, {
           homePublication: publishesSnapshot && collection === "cmsPages" && docId === "home",
         });
         datasetUsageWrite();

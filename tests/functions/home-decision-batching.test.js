@@ -2,7 +2,7 @@ import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import content from "../../functions/public-content.js";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
 import { pageDocument, publishedAt, rendererSha, seedHomeDecisionFixture, seedOwnedHomeDecisionFixture } from "./fixtures/home-decision-3441.js";
@@ -107,5 +107,7 @@ it("shows Post publication, withdrawal, alias conflict and replacement changes w
   expect((await call()).statusCode).toBe(503);
   await firestore.doc("cmsPosts/conflicting-alias").delete();
   await ref.update({ publiclyVisible: false });
+  // A withdrawal advances the public context revision in production (lifecycle-transition.js).
+  await firestore.doc("system/publicDeployment/contexts/public").update({ revision: FieldValue.increment(1) });
   expect((await call()).body.renderContext.posts).toHaveLength(19);
 });
