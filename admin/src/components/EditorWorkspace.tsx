@@ -2890,6 +2890,9 @@ function EditorWorkspaceContent({
             ) : undefined
           }
           saveDisabledReason={recordSaveDisabledReason}
+          // While the lease is checked or claimed the editor body shows that wait; the same reason
+          // beside Save would widen the header for a round trip and move its actions.
+          saveDisabledReasonShown={saveDecision.allowed && editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)}
           publishLiveBlogUpdate={liveBlogUpdateTarget
             ? async (liveBlog, baseVersion) => {
                 await reserveEditorForSave();
@@ -3815,6 +3818,7 @@ function EditorWorkspaceContent({
                     section={surface.section}
                     canSave={canSaveInActiveEditor}
                     saveDisabledReason={editorLockSaveDisabledReason}
+                    saveDisabledReasonShown={editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)}
                     newId={newId}
                     loadMedia={loadMedia}
                     mediaPickerUnavailable={mediaPickerUnavailable}

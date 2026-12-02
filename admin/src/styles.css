@@ -325,6 +325,10 @@
   font-weight: 700;
 }
 
+.loading-indicator-label-frame { display: grid; }
+.loading-indicator-label-frame > .loading-indicator-label { grid-area: 1 / 1; }
+.loading-indicator-label-reserve { visibility: hidden; }
+
 .loading-indicator-inline .loading-indicator-label {
   color: inherit;
   font-weight: inherit;

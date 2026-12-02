@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "The editor stays still while you work",
+  "body": "Typing after a save no longer adds a line above the editor that pushes your writing down. When a publishing action is unavailable, Review & publish explains why next to that action. Review & publish now appears together with Save draft, so Save draft no longer moves just after the editor opens. The What's new window opens at the top and grows downward, and the sign-in checklist keeps its size as each step changes.",
+  "prs": []
+}

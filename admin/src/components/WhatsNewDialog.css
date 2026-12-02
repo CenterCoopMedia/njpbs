@@ -34,7 +34,9 @@ button.whats-new-launch:not(.ui-menu-item) {
   width: min(40rem, calc(100vw - (2 * var(--space-4))));
   max-width: none;
   max-height: calc(100dvh - (2 * var(--space-4)));
-  margin: auto;
+  /* Top-anchored: the notes load after the dialog opens and grow it downward, where a centered
+     dialog would move its heading and close control up. Loaded notes fill the height either way. */
+  margin: var(--space-4) auto auto;
   overflow: auto;
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-surface);

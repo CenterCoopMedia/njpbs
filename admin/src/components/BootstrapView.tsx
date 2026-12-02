@@ -75,7 +75,7 @@ export function BootstrapView({ stage }: { stage: BootstrapStage }) {
         <p className="muted">Your account and permissions are being checked.</p>
       </div>
       <div className="bootstrap-status">
-        <LoadingIndicator label={active.title} size="lg">
+        <LoadingIndicator label={active.title} labelReserve={phases.map(phase => phase.title)} size="lg">
           <BootstrapWaitNote slow={slow} />
         </LoadingIndicator>
         <ol aria-label="Sign-in progress" className="bootstrap-phases">

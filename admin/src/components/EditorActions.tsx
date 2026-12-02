@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { PostTemplateActions } from "./PostTemplateActions";
 import { WorkspaceActions, WorkspaceSecondaryActions } from "./WorkspaceActions";
@@ -27,7 +27,8 @@ export function EditorActionsProvider({ label, children }: { label: string | nul
       setHasActions(Boolean(routine?.childElementCount || destructive?.childElementCount));
     };
     update();
-    const observer = new MutationObserver(update);
+    // Commit before the next paint: a menu revealed a frame late moves Save draft and the status.
+    const observer = new MutationObserver(() => flushSync(update));
     for (const target of [publishing, routine, destructive]) {
       if (target) observer.observe(target, { childList: true });
     }
