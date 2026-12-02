@@ -428,4 +428,12 @@ it("moves each distinct file once with up to 16 requests in flight", async () =>
   for (const index of [0, 20, 39]) {
     await expect(readFile(path.join(restored, `dist/pages/${index}.html`), "utf8")).resolves.toBe(`page ${index % 20}\n`);
   }
+
+  // A manifest that gives one digest two sizes is refused before any file moves.
+  const manifest = storedManifest(cloud.objects);
+  const shared = manifest.files.find((file) => file.path === "dist/pages/20.html")!;
+  shared.byteLength = 0;
+  cloud.store(`${PREFIX}/manifest.json`, Buffer.from(`${JSON.stringify(manifest)}\n`));
+  await expect(cloud.storage.restoreArtifact(IDENTITY, await privateDirectory("pool-conflict")))
+    .rejects.toThrow("Invalid cloud publication artifact file");
 });

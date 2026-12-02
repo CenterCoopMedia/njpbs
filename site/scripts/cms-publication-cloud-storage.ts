@@ -127,6 +127,8 @@ function parseManifest(
     throw new Error("Cloud publication artifact identity differs");
   }
   const paths = new Set<string>();
+  // One digest is one object, so every entry for it declares one size.
+  const sizes = new Map<string, number>();
   let total = 0;
   for (const file of manifest.files) {
     if (!file || typeof file.path !== "string")
@@ -138,10 +140,12 @@ function parseManifest(
       file.byteLength < 0 ||
       file.byteLength > MAX_OBJECT_BYTES ||
       typeof file.sha256 !== "string" ||
-      !DIGEST.test(file.sha256)
+      !DIGEST.test(file.sha256) ||
+      (sizes.get(file.sha256) ?? file.byteLength) !== file.byteLength
     ) {
       throw new Error("Invalid cloud publication artifact file");
     }
+    sizes.set(file.sha256, file.byteLength);
     paths.add(file.path);
     total += file.byteLength;
   }
