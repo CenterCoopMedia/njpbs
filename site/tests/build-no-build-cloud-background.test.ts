@@ -54,7 +54,7 @@ it("retains the child exit and failing stage while removing credentials and ever
     "synthetic-private-value", "G-FIXTURE123", "fixture-sitekey", "report.example.test", "synthetic-key-material",
     "1234567890abcdefghijklmnopqrstuv"]) expect(text).not.toContain(value);
   expect(failure.message).not.toContain(raw);
-  expect(boundary.execFile.mock.calls[0][2]).toMatchObject({ timeout: 300_000, killSignal: "SIGKILL" });
+  expect(boundary.execFile.mock.calls[0][2]).toMatchObject({ timeout: 420_000, killSignal: "SIGKILL" });
 });
 
 it("keeps the last stderr lines under 2 KiB and reports a signal with no exit code", async () => {
@@ -67,6 +67,22 @@ it("keeps the last stderr lines under 2 KiB and reports a signal with no exit co
   expect(text).toContain("entry-49:");
   expect(text).not.toContain("entry-0:");
   expect(text).not.toContain("�");
+});
+
+it("names a render timeout and keeps the render times that finished before it", async () => {
+  boundary.execFile.mockImplementation((_command, _args, _options, done) => done(
+    Object.assign(new Error("deadline"), { code: null, signal: "SIGKILL", killed: true }), [
+      { stage: "meaning_search_complete", elapsedMs: 119_000 }, { stage: "astro_build_started", at: "2026-12-02T15:01:55Z" },
+    ].map(row => JSON.stringify({ event: "cms_public_build_timing", ...row })).join("\n"), ""));
+  const timings = vi.fn();
+  const text = backgroundPreparationDiagnostic(await run(timings).catch(error => error), "renderer", {});
+  expect(JSON.parse(text)).toEqual({ stage: "astro_build", exitCode: null, signal: "SIGKILL", failureCode: "RENDER_TIMEOUT",
+    stderr: "Render timeout after 420 s" });
+  expect(timings).toHaveBeenCalledExactlyOnceWith({ render_meaning_search: 119_000 });
+  // Another kill, such as the memory limit, is not a timeout.
+  boundary.execFile.mockImplementation((_command, _args, _options, done) => done(
+    Object.assign(new Error("killed"), { code: null, signal: "SIGKILL", killed: false }), "", ""));
+  expect(JSON.parse(backgroundPreparationDiagnostic(await run().catch(error => error), "renderer", {})).failureCode).toBeNull();
 });
 
 it("captures spawn failure without retaining the command or trusting arbitrary child stages", async () => {

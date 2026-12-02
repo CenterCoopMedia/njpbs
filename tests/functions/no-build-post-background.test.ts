@@ -372,7 +372,19 @@ it("persists and logs the same sanitized renderer diagnostic without altering th
   const diagnostic = backgroundPreparationDiagnostic(Object.assign(new Error("child failed"), { code: 1 }),
     "astro_build", {}, "EROFS: read-only file system; password=synthetic-password");
   const log = vi.spyOn(console, "error").mockImplementation(() => {});
-  const build = vi.fn(async () => { throw new BackgroundPreparationError(diagnostic); });
+  const build = vi.fn(async () => {
+    await new Promise(resolve => setTimeout(resolve, 20));
+    throw new BackgroundPreparationError(diagnostic);
+  });
+  // Each stage entry renews the claim: keep every distinct expiry that a transaction left.
+  const leases = new Set<number>();
+  const run = firestore.runTransaction.bind(firestore);
+  const transactions = vi.spyOn(firestore, "runTransaction").mockImplementation(async (...args: Parameters<typeof run>) => {
+    const result = await run(...args);
+    const row = (await preparation.get()).data()!;
+    if (row.status === "building") leases.add(row.nextAttemptAt);
+    return result;
+  });
   try {
     await noBuildPostMaintenance({ firestore, firebaseApp: app, commitSha, runtime, stateDirectory: directory,
       distDirectory: path.join(directory, "dist"), buildEnvironment: {}, buildPublication: build })();
@@ -382,6 +394,8 @@ it("persists and logs the same sanitized renderer diagnostic without altering th
     expect(log).toHaveBeenCalledWith(`No-build background preparation failed: ${stored.diagnostic}`);
     expect(stored.diagnostic).not.toContain("synthetic-password");
     expect(JSON.parse(stored.diagnostic)).toMatchObject({ stage: "astro_build", exitCode: 1 });
+    expect(stored.timings.renderer).toBeGreaterThanOrEqual(19);
+    expect(leases.size).toBeGreaterThanOrEqual(3);
     expect(build).toHaveBeenCalledOnce();
-  } finally { log.mockRestore(); }
+  } finally { log.mockRestore(); transactions.mockRestore(); }
 });
