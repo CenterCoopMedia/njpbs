@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Posts that open with a video say Watch on the homepage",
+  "body": "A homepage hero story now says Watch when the first item in the Post body is a video or video embed, with or without the full episodes tag. The live homepage checked only the tag and the Lead media field before. A story that starts with text still says Read the story. Button text you enter for a story still replaces it.",
+  "prs": []
+}

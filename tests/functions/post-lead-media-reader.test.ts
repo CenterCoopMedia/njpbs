@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import reader from "../../functions/published-post-reader.js";
-import { projectPublishedPostRead } from "../../site/src/lib/published-post-shadow";
+import { projectPublishedPostCardRead, projectPublishedPostRead } from "../../site/src/lib/published-post-shadow";
+import { resolveHomeHeroItems } from "../../site/src/lib/home-hero-items";
 
 const now = new Date("2026-10-15T12:00:00Z");
 const slug = "lead-reader-fixture";
@@ -70,5 +71,30 @@ describe("lead media through the real published Post reader", () => {
     const cards = await reader.readPublishedHomePostCards({ ...boundary, slugs: [slug], now });
     expect(cards[0].document.published.metadata.title).toBe("County meeting");
     expect(cards[0].assets).toEqual([]);
+  });
+
+  // Home reads cards, not bodies. Block shapes match published Posts: a Media Library clip or a
+  // YouTube embed first, or a two-column row with the show first.
+  const youtube = { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" };
+  const clip = { sourceId: "video-library", assetId: "clip-one", title: "Clip" };
+  const prose = { type: "prose", data: { content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Body" }] }] } } };
+  const inRow = { layout: { rowId: "block-0", column: 0 } };
+  it.each([
+    ["an uploaded lead video", { kind: "library-video", data: clip }, [prose], "Watch"],
+    ["a YouTube lead video", { kind: "linked-video", data: { ...youtube, title: "Lead" } }, [prose], "Watch"],
+    ["an embedded lead video", { kind: "embed", data: { ...youtube, title: "Lead" } }, [prose], "Watch"],
+    ["a body that opens with an uploaded video", lead, [{ type: "video", data: clip }, prose], "Watch"],
+    ["a body that opens with a YouTube embed", lead, [{ type: "embed", data: youtube }, prose], "Watch"],
+    ["a body that opens with a video in a row", lead, [{ type: "row", data: { columns: [12] } }, { type: "embed", data: youtube, ...inRow }], "Watch"],
+    ["a body that ends with a video", lead, [prose, { type: "embed", data: youtube }], undefined],
+    ["a body with no video", lead, [prose], undefined],
+  ])("labels a live Home hero card for %s", async (_name, leadMedia, blocks, label) => {
+    const boundary = database(leadMedia);
+    boundary.stored.published.blocks = blocks.map((block, order) => ({ id: `block-${order}`, order, visible: true, ...block })) as any;
+    const [card] = await reader.readPublishedHomePostCards({ ...boundary, slugs: [slug], now });
+    expect(card.document.published.blocks).toEqual([]);
+    const { posts } = projectPublishedPostCardRead(card, "a".repeat(40), now)!;
+    const [hero] = resolveHomeHeroItems({ mode: "manual", items: [{ itemId: "one", title: "", summary: "", href: "", source: "cms_posts", sourceId: "fixture" }] }, undefined, posts);
+    expect(hero.actionLabel).toBe(label);
   });
 });

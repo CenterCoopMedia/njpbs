@@ -21,7 +21,7 @@ export function homeHeroCatalog(sources: HomeSourceSnapshot | undefined, posts: 
         ...(post.spotlightNews === true ? { spotlightNews: true } : {}),
         ...(post.displayDate ? { displayDate: post.displayDate } : {}),
         ...(post.showInHomeHero === true ? { showInHomeHero: true } : {}),
-        ...(homeHeroPostIsVideo(post) ? { video: true } : {}),
+        ...(post.opensWithVideo === true || homeHeroPostIsVideo(post) ? { video: true } : {}),
         categories: post.categories, tags: post.tags, eyebrow: post.spotlightNews === true ? SPOTLIGHT_PUBLICATION_LABEL : "NJ PBS",
         ...(selectedImage ? { image: { url: selectedImage.image.url, width: selectedImage.image.width,
           height: selectedImage.image.height, alt: selectedImage.alt, ...(selectedImage.image.thumbnails?.length ? { thumbnails: selectedImage.image.thumbnails } : {}),
