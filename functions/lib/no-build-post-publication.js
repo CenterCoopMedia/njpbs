@@ -404,7 +404,8 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
   const contextDigest = await readPublicContextInTransaction(transaction, firestore);
   const context = { firestore, transaction, pointer, capability, candidate, rendererSha, admission, contextDigest };
   if (slug) return readOwnedPostDecision({ ...context, owner: owners[0], path, slug });
-  const canSkipUnverifiedSnapshot = pointer.state === "idle" && pointer.activeCommitSha === rendererSha && admission.valid;
+  // A lease changes nothing for the active renderer. The leased candidate must qualify every owner.
+  const canSkipUnverifiedSnapshot = !candidate && pointer.activeCommitSha === rendererSha && admission.valid;
   if (!canSkipUnverifiedSnapshot && malformedOwners.length) refuse("Instant Post ownership is unavailable.");
   const posts = [];
   const refusedPosts = [];
