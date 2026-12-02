@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Costs, the editor and page changes stay in place while they load",
+  "body": "The cost ledger shows its month, Save changes and task tabs in place while it loads, so the page no longer drops when the ledger arrives. On a phone, \"Reserving this editor\" no longer pushes the story down while Boardwalk reserves your editing lock. \"Opening this workspace\" no longer pushes the page you are leaving down. The sign-in checklist keeps its size when it shows that sign-in is taking longer than usual.",
+  "prs": []
+}

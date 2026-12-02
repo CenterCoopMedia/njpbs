@@ -57,6 +57,41 @@ const tasks = [
   { value: "hardware", label: "Hardware", panelId: "cost-panel-hardware" },
 ] as const;
 
+/**
+ * The loaded chrome's controls while the ledger loads: the same header actions and task tabs in
+ * the same places, inert and hidden from assistive technology, so the page does not drop when the
+ * ledger arrives. Save changes assumes an editor, as most people who open the ledger are.
+ */
+export function CostWorkspaceChromeShape() {
+  const shared = useWorkspaceActionsAvailable();
+  if (!shared) return null;
+  return (
+    <>
+      <WorkspaceActions>
+        <div className="cost-ledger-header-actions" aria-hidden="true" {...{ inert: "" }}>
+          <div className="cost-ledger-month-controls">
+            <select className="field-control field-size-compact" disabled aria-label="Ledger month">
+              <option>Loading months</option>
+            </select>
+          </div>
+          <AsyncActionButton className="cost-ledger-global-save" size="standard" variant="secondary"
+            label="Save changes" pending={false} pendingLabel="Saving costs…" disabled />
+          <Button size="standard" variant="secondary" disabled aria-label="Download CSV">CSV</Button>
+          <Menu label="More cost actions" disabled items={[]} />
+        </div>
+      </WorkspaceActions>
+      <WorkspaceBrowseToolbar>
+        <div className="control-tabs" aria-hidden="true" {...{ inert: "" }}>
+          {tasks.map((option) => (
+            <button key={option.value} type="button" className="control-tab" tabIndex={-1}
+              aria-selected={option.value === "ledger"}>{option.label}</button>
+          ))}
+        </div>
+      </WorkspaceBrowseToolbar>
+    </>
+  );
+}
+
 export function CostWorkspaceChrome({
   view,
   periods,
