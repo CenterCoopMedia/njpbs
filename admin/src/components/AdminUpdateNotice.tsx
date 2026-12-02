@@ -6,6 +6,8 @@ import { Button, InlineMessage } from "./ui/Primitives";
 import "./AdminUpdateNotice.css";
 
 const CHECK_INTERVAL_MS = 5 * 60_000;
+// Asks for the check at once, for example when a file a release removed fails to load.
+export const ADMIN_UPDATE_CHECK_EVENT = "boardwalk:admin-update-check";
 
 export function AdminUpdateNotice() {
   const [available, setAvailable] = useState(false);
@@ -42,11 +44,13 @@ export function AdminUpdateNotice() {
     const timer = window.setInterval(() => void check(), CHECK_INTERVAL_MS);
     const onFocus = () => void check();
     window.addEventListener("focus", onFocus);
+    window.addEventListener(ADMIN_UPDATE_CHECK_EVENT, onFocus);
     document.addEventListener("visibilitychange", onFocus);
     return () => {
       disposed = true;
       window.clearInterval(timer);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener(ADMIN_UPDATE_CHECK_EVENT, onFocus);
       document.removeEventListener("visibilitychange", onFocus);
       pending?.abort();
     };

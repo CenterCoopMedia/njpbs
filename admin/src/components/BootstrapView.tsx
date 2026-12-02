@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { BrandLockup } from "./BrandLockup";
 import { BootstrapWaitNote } from "./BootstrapWaitNote";
 import { Icon } from "./ui/Icon";
@@ -10,6 +10,7 @@ import {
   bootstrapPhaseViews,
   type BootstrapStage,
 } from "../lib/bootstrap-phases";
+import { markBootstrapScreen } from "../lib/workspace-stylesheet";
 import "./AuthFrame.css";
 
 // The signed-out frame and bootstrap screen stay independent of App's router/auth startup,
@@ -64,6 +65,11 @@ const phaseNotes: Record<BootstrapStage, { active: string; done: string; pending
 };
 
 export function BootstrapView({ stage }: { stage: BootstrapStage }) {
+  // Layout effect: the mark clears in the same commit that replaces this screen, before paint.
+  useLayoutEffect(() => {
+    markBootstrapScreen(true);
+    return () => markBootstrapScreen(false);
+  }, []);
   const phases = bootstrapPhaseViews(stage);
   const active = bootstrapPhase(stage);
   const slow = useElapsed(BOOTSTRAP_SLOW_AFTER_MS);
