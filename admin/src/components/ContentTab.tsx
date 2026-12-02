@@ -19,10 +19,8 @@ import type {
   PageContent,
   Surface,
 } from "./EditorWorkspace";
-import {
-  ContentBrowseWorkspace,
-  type BrowseSurface,
-} from "./ContentBrowseWorkspace";
+import { ContentBrowseWorkspace } from "./ContentBrowseWorkspace";
+import type { BrowseSurface } from "../lib/browse-surface-copy";
 import type { RecordSaveReceipt } from "./RecordForm";
 import type { RecordListPage } from "./RecordList";
 import { useAuth } from "../context/AuthContext";
