@@ -46,9 +46,9 @@ test("deletes only old images that are not kept, and keeps images with no build 
 });
 
 // Registry behavior read from registry.cloudflare.com on Dec. 2, 2026: a delete by
-// digest answers 204 but does nothing while a tag names the image, and a delete by
-// tag removes the tag and its digest entry from the tag list.
-function fakeCloudflare({ stuck = [], dropOnce = [], broken = [] } = {}) {
+// digest answers 204 but does nothing, with or without a tag, and a delete by tag
+// removes the tag and its digest entry from the tag list.
+function fakeCloudflare({ stuck = [], dropOnce = [], broken = [], untagged = [] } = {}) {
   const name = "njpbs-cms-publisher";
   const tags = new Map([1, 2, 3, 4].map(n => [`tag${n}`, digest(n)]));
   const dropped = new Set();
@@ -62,7 +62,7 @@ function fakeCloudflare({ stuck = [], dropOnce = [], broken = [] } = {}) {
     if (path === "/v2/gc/layers") return answer(searchParams.get("last") ? { deleted: ["LAYER_2"], last: "" } : { deleted: ["LAYER_1"], last: "sha256:1" });
     const [, repository, kind, ref] = path.match(/^\/v2\/[a-f0-9]+\/([^/]+)\/(manifests|blobs|tags)\/(.+)$/);
     if (repository !== name && kind === "tags") return answer({ tags: [] });
-    if (kind === "tags") return answer({ tags: [...tags.keys(), ...new Set(tags.values())] });
+    if (kind === "tags") return answer({ tags: [...tags.keys(), ...new Set(tags.values()), ...untagged] });
     if (kind === "blobs") return answer({ created: "2026-01-01T00:00:00Z" });
     if (method === "DELETE") {
       if (broken.includes(ref)) throw new TypeError("fetch failed");
@@ -70,7 +70,7 @@ function fakeCloudflare({ stuck = [], dropOnce = [], broken = [] } = {}) {
       if (!stuck.includes(ref)) tags.delete(ref);
       return answer(null, 204);
     }
-    const found = tags.get(ref) ?? ([...tags.values()].includes(ref) ? ref : repository === name ? null : digest(1));
+    const found = tags.get(ref) ?? ([...tags.values(), ...untagged].includes(ref) ? ref : repository === name ? null : digest(1));
     return found ? answer({ config: { digest: found }, layers: [{ digest: found, size: 1e9 }] }, 200, { "Docker-Content-Digest": found }) : answer({}, 404);
   };
   return { request, tags };
@@ -93,4 +93,11 @@ test("counts only deletions the registry confirms, and a failed image does not s
   const { ok, left, output } = await prune({ stuck: ["tag3"], broken: ["tag2"] });
   assert.deepEqual([ok, left], [false, ["tag1", "tag2", "tag3"]]);
   assert.match(output, /Confirmed 1 deleted images/);
+});
+
+test("lists an untagged image as not deletable without failing the run", async () => {
+  const { ok, left, output } = await prune({ untagged: [digest(5)] });
+  assert.deepEqual([ok, left], [true, ["tag1"]]);
+  assert.match(output, /not deletable by the registry \(no tag\) sha256:555555555555/);
+  assert.match(output, /Confirmed 3 deleted images/);
 });
