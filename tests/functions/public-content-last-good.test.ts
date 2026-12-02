@@ -578,8 +578,9 @@ it.each([
     // The publisher has not confirmed the removal, so no durable marker exists.
     getDecision: async () => { throw new Error("Public authority unavailable"); } };
   let assetsOnly = false;
+  let buildCopy = async () => new Response("Build copy");
   const fetchAsset = async (asset: Request) => new URL(asset.url).pathname === "/_publication.json" && !assetsOnly
-    ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 1 }) : new Response("Build copy");
+    ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 1 }) : buildCopy();
   const read = (method = "GET") => (kind === "Page" ? createNoBuildPageWorker({ ...shared, fetchAsset })
     : createTransitionalPostReadWorker({ ...shared, fetchAsset, waitUntil() {}, authorityScope: {}, recordRendererReady: true,
       readRecordAuthority: async () => ({ owned: true, withdrawal: null }) })).fetch(new Request(`${target.origin}${path}`, { method }));
@@ -595,4 +596,8 @@ it.each([
     owner = async () => { throw new Error("CMS outage"); };
     expect(await (await read())!.text()).toBe(copy);
   }
+  // A known removal does not depend on the build copy.
+  owner = async () => true;
+  for (buildCopy of [async () => { throw new Error("Assets outage"); }, () => new Promise<Response>(() => {})])
+    expect((await read())!.status).toBe(410);
 });
