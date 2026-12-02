@@ -168,7 +168,7 @@ function renderLibraryWithNotices(
 }
 
 function videoSearch() {
-  return screen.getByRole("searchbox", { name: "Search video names by prefix" });
+  return screen.getByRole("searchbox", { name: "Search video names, tags and descriptions" });
 }
 
 function videoDropTarget() {
@@ -1778,6 +1778,21 @@ describe("private video library", () => {
     invalidate.mockRestore();
   });
 
+  it("returns to the first page when a page continuation expired", async () => {
+    vi.mocked(listSourceMedia)
+      .mockResolvedValueOnce({ success: true, records: [asset], nextCursor: "page-two", hasMore: true, total: 2 })
+      .mockRejectedValueOnce(new HttpError(410, "Media continuation expired. Return to the first page."))
+      .mockResolvedValue({ success: true, records: [asset], nextCursor: "page-two", hasMore: true, total: 2 });
+    renderLibrary();
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    await screen.findByText("Media continuation expired. Return to the first page.");
+    const callsBefore = vi.mocked(listSourceMedia).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Return to first page" }));
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(callsBefore + 1));
+    expect((vi.mocked(listSourceMedia).mock.calls.at(-1)?.[1] as { cursor?: string }).cursor).toBeUndefined();
+    await screen.findByRole("button", { name: card("News update") });
+  });
+
   it("keeps paging mounted and moves focus to the loaded page summary", async () => {
     const second = { ...asset, id: "video-2", name: "Second video", originalName: "second.mp4" };
     let finishPage!: (page: Awaited<ReturnType<typeof listSourceMedia>>) => void;
@@ -2328,8 +2343,8 @@ describe("video library organization", () => {
     chooseVideoFilter("Uploader", "Me");
     fireEvent.change(videoSearch(), { target: { value: "News" } });
     fireEvent.submit(screen.getByRole("search", { name: "Video search" }));
-    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "News", limit: 24, createdBy: "staff", sort: "name_asc", posters: true }));
-    expect(screen.getByRole("button", { name: "Sort: Name A–Z while searching" })).toHaveAttribute("aria-disabled", "true");
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "News", limit: 24, createdBy: "staff", posters: true }));
+    expect(screen.getByRole("button", { name: "Sort: Best match while searching" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove filter Uploader: Me" }));
     await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "", limit: 24 , posters: true }));
@@ -2351,7 +2366,7 @@ describe("video library organization", () => {
     expect(listSourceMedia).toHaveBeenCalledTimes(calls + 1);
     expect(screen.getByRole("region", { name: "Video text search" })).toBeInTheDocument();
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News", limit: 24, sort: "name_asc", posters: true,
+      sourceId: "video-library", q: "News", limit: 24, posters: true,
     });
   });
 
@@ -2364,7 +2379,7 @@ describe("video library organization", () => {
     chooseVideoFilter("Rights review", "Needs review");
     await act(async () => { await Promise.resolve(); });
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News", limit: 24, rightsStatus: "pending", sort: "name_asc", posters: true,
+      sourceId: "video-library", q: "News", limit: 24, rightsStatus: "pending", posters: true,
     });
   });
 
@@ -2375,13 +2390,13 @@ describe("video library organization", () => {
     fireEvent.change(videoSearch(), { target: { value: "News " } });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News", limit: 24, sort: "name_asc", posters: true,
+      sourceId: "video-library", q: "News", limit: 24, posters: true,
     });
     expect(videoSearch()).toHaveValue("News ");
     fireEvent.change(videoSearch(), { target: { value: "News report" } });
     await act(async () => { await vi.advanceTimersByTimeAsync(300); });
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News report", limit: 24, sort: "name_asc", posters: true,
+      sourceId: "video-library", q: "News report", limit: 24, posters: true,
     });
   });
 
@@ -2404,7 +2419,7 @@ describe("video library organization", () => {
     fireEvent.change(videoSearch(), { target: { value: "News" } });
     fireEvent.submit(screen.getByRole("search", { name: "Video search" }));
     await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News", limit: 24, rightsStatus: "pending", sort: "name_asc", posters: true,
+      sourceId: "video-library", q: "News", limit: 24, rightsStatus: "pending", posters: true,
     }));
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
 
@@ -2428,12 +2443,12 @@ describe("video library organization", () => {
     expect(videoSearch()).toHaveValue("News");
     expect(screen.getByRole("button", { name: "Edit filter Rights: Needs review" })).toBeInTheDocument();
     expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News", limit: 48, rightsStatus: "pending", sort: "name_asc", posters: true,
+      sourceId: "video-library", q: "News", limit: 48, rightsStatus: "pending", posters: true,
     });
 
     chooseVideoFilter("Uploader", "Me");
     await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", {
-      sourceId: "video-library", q: "News", limit: 48, createdBy: "staff", sort: "name_asc", posters: true,
+      sourceId: "video-library", q: "News", limit: 48, createdBy: "staff", posters: true,
     }));
     expect(screen.getByRole("button", { name: "Edit filter Uploader: Me" })).toBeInTheDocument();
 
@@ -2464,7 +2479,6 @@ describe("video library organization", () => {
       q: "News",
       limit: 48,
       rightsStatus: "pending",
-      sort: "name_asc",
       posters: true,
     });
     expect(videoSearch()).toHaveValue("News");
@@ -2553,7 +2567,7 @@ describe("video library organization", () => {
     fireEvent.submit(screen.getByRole("search", { name: "Video search" }));
     fireEvent.change(videoSearch(), { target: { value: "Weather" } });
     chooseVideoFilter("Rights review", "Needs review");
-    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "Weather", limit: 24, rightsStatus: "pending", sort: "name_asc", posters: true }));
+    await waitFor(() => expect(listSourceMedia).toHaveBeenLastCalledWith("staff-token", { sourceId: "video-library", q: "Weather", limit: 24, rightsStatus: "pending", posters: true }));
   });
 
   it("rejects an empty tag instead of silently submitting an unfiltered search", async () => {

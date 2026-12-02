@@ -59,6 +59,7 @@ import { videoFilterProperties } from "../components/media/video-filter-properti
 import { mediaAspect } from "../lib/media-browse-metadata";
 import { SourceMediaLibraryBrowse } from "./SourceMediaLibraryBrowse";
 import { MediaSearchAll } from "../components/media/MediaSearchAll";
+import { continuationRestartRequired } from "../lib/media-continuation";
 import { DEFAULT_VIDEO_MEDIA_QUERY, parseVideoMediaLocation, encodeVideoMediaLocation, type VideoMediaLocationQuery, type VideoMediaSort } from "../lib/media-query";
 import { clearVideoFilterChips, setVideoStructuredFilter, videoFilterChips, type VideoStructuredFilter } from "../lib/media-filters";
 import { useMediaDisplay } from "../lib/use-media-display";
@@ -995,8 +996,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
           : { updatedFrom: videoQuery.updatedFrom, updatedTo: videoQuery.updatedTo, minDuration: videoQuery.minDuration,
               maxDuration: videoQuery.maxDuration, aspect: videoQuery.aspect };
   const requestQuery: SourceMediaQuery = { sourceId: source.id, q: search, cursor, limit: videoQuery.limit, ...activeFilter };
-  if (search) requestQuery.sort = "name_asc";
-  else if (videoQuery.sort !== "updated_desc") requestQuery.sort = videoQuery.sort;
+  // A search orders results by best match on the server, so it sends no sort.
+  if (!search && videoQuery.sort !== "updated_desc") requestQuery.sort = videoQuery.sort;
   const queryKey = JSON.stringify(requestQuery);
   function resetPaging() { setPaging({ key: videoQueryKey, previous: [] }); }
   function writeVideoQuery(next: VideoMediaLocationQuery, replace = false) {
@@ -1113,6 +1114,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const loadedCursor = loadedPageKey ? (JSON.parse(loadedPageKey) as SourceMediaQuery).cursor : undefined;
   const [recentTagsVersion, setRecentTagsVersion] = useState(0);
   const [error, setError] = useState("");
+  const [restartRequired, setRestartRequired] = useState(false);
   const downloads = useMediaDownloads();
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -1439,9 +1441,14 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
         setRefreshingCompletion(false);
         setLoading(false);
       } })
-      .catch(() => { if (current) {
+      .catch((loadError: unknown) => { if (current) {
         setRefreshingCompletion(false);
-        if (!background) { pendingViewerFocus.current = undefined; setPage(undefined); setError("Videos could not be loaded. Try again."); setLoading(false); }
+        if (!background) {
+          const restart = continuationRestartRequired((JSON.parse(queryKey) as SourceMediaQuery).cursor, loadError);
+          pendingViewerFocus.current = undefined; setPage(undefined); setRestartRequired(restart);
+          setError(restart && loadError instanceof Error ? loadError.message : "Videos could not be loaded. Try again.");
+          setLoading(false);
+        }
       } });
     return () => { current = false; };
   }, [queryKey, attempt, getIdToken, applyPage, source.id]);
@@ -1714,8 +1721,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       },
       onDraftChange: (value) => { searchDraft.current = value; }, syncKey: `${userId}:${source.id}`,
       locked: metadataDirty || metadataSaving || bulk.open, id: "video-search", maxLength: 160,
-      label: "Search video names by prefix", landmarkLabel: "Video search",
-      placeholder: "Search video names", title: "Search video names by prefix · /",
+      label: "Search video names, tags and descriptions", landmarkLabel: "Video search",
+      placeholder: "Search videos", title: "Search video names, tags and descriptions · /",
     },
     filter: {
       properties: videoFilterProperties(videoQuery, {
@@ -1730,7 +1737,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     },
     sort: {
       model: { value: currentSortOption, direction: videoListSort(currentSort).direction, options: [...sortOptions],
-        locked: search ? { label: "Name A–Z while searching", reason: "Clear search to choose another sort" } : undefined },
+        locked: search ? { label: "Best match while searching", reason: "Clear search to choose another sort" } : undefined },
       onChange: ({ value, direction }) => {
         if (!search) applyDraftQuery({
           sort: value === "size_desc" && direction === "asc" ? "size_asc" : value as VideoMediaSort,
@@ -1863,7 +1870,9 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
         canUpload: source.canUpload && !suppressUpload && uploadCanIntake && !metadataSaving && !bulk.open && (!selected || metadataDirty) && !quickLook && !visibleUploadOpen && !routedLibraryActive,
         destination: source.label, onFiles: routeVideoDrop,
       }}
-      loading={loading} error={error} onRetry={() => setAttempt(value => value + 1)}
+      loading={loading} error={error}
+      onRetry={restartRequired ? () => { setRestartRequired(false); resetPaging(); } : () => setAttempt(value => value + 1)}
+      retryLabel={restartRequired ? "Return to first page" : undefined}
       page={page} filtered={Boolean(search || chips.length > 0)}
       grid={{ className: "source-video-tiles", handleRef: gridRef, inert: bulk.open, label: "Videos", layout: view, onEscape: escapeResults,
         onOpen: asset => openVideo(asset), onQuickLook: cardsLocked ? undefined : openQuickLook, onSelectionChange: bulk.changeSelection,

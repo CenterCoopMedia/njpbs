@@ -1,4 +1,5 @@
 import { useOverlayOwner } from "./ComponentEditorDialog";
+import { continuationRestartRequired } from "../lib/media-continuation";
 import { RetainedEditorHost } from "./RetainedEditorHost";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { AssetImage } from "./ui/AssetImage";
@@ -15,7 +16,6 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
-  HttpError,
   type ListMediaResponse,
   type MediaListQuery,
   type MediaAssetSummary,
@@ -217,8 +217,7 @@ export function MediaPickerDialog({
       })
       .catch((error: unknown) => {
         if (!current) return;
-        setCursorRestartRequired(Boolean(query.cursor) && error instanceof HttpError &&
-          (error.status === 409 || error.status === 410 || error.status === 503));
+        setCursorRestartRequired(continuationRestartRequired(query.cursor, error));
         const message =
           error instanceof Error
             ? error.message

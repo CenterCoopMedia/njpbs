@@ -14,15 +14,16 @@ filters for its tab or video source and reopens on the first page.
 | Uploader | Each video source | Your uploads or, with staff-directory access, those of a selected uploader. |
 
 In Videos, choose one filter property at a time. Either range counts as one
-property. A name-prefix search can be combined with any one property. In Images
+property. A search can be combined with any one property. In Images
 and Audio, metadata filters can be combined with one another and with the
 existing search and browse filters. Related image and video search uses the
 active metadata filters when showing or opening a result.
 
 Browse APIs apply filters on the server before returning each page. A bounded
-page can have no matches and still offer **Next**. Video name search uses name
-order. Other video lists use the selected sort. Ties break by asset ID in the
-same direction. Images and Audio use the selected sort, then normalized name,
+page can have no matches and still offer **Next**. A video search matches every
+word in the name, tags or description and lists the best matches first
+(`functions/lib/source-media-search.js`). Other video lists use the selected
+sort. Ties break by asset ID in the same direction. Images and Audio use the selected sort, then normalized name,
 then asset ID, all in the same direction. An exact ID match in a keyword search
 can appear first when it meets the filters. Cursors apply to their original
 query and filters.

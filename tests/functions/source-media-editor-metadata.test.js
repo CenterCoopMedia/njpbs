@@ -106,7 +106,7 @@ describe("bounded source-relative editor metadata", () => {
     const next = await read("complete", { cursor: first.nextCursor });
     expect(next.records.map(record => record.id)).toEqual([second.id]);
     expect(next.hasMore).toBe(false);
-    expect(() => read("Needs review", { cursor: first.nextCursor })).toThrow("Cursor is invalid");
+    await expect(read("Needs review", { cursor: first.nextCursor })).rejects.toMatchObject({ status: 409 });
     expect(() => read("cleared")).toThrow("Rights status must be pending or complete");
     expect((await read("Needs review")).records.map(record => record.id)).toEqual([pending.id]);
   });
@@ -133,9 +133,8 @@ describe("bounded source-relative editor metadata", () => {
     const first = await read(filters);
     expect(first.records.map(record => record.id)).toEqual([docs[0].id]);
     expect(first.hasMore).toBe(true);
-    expect(() => contract.parseSourceMediaListRequest({
-      ...filters, metadataUpdateRequested: undefined, cursor: first.nextCursor,
-    })).toThrow("Cursor is invalid");
+    await expect(read({ ...filters, metadataUpdateRequested: undefined, cursor: first.nextCursor }))
+      .rejects.toMatchObject({ status: 409 });
     const next = await read({ ...filters, cursor: first.nextCursor });
     expect(next.records.map(record => record.id)).toEqual([docs[1].id]);
     expect(next).toMatchObject({ hasMore: false, nextCursor: null });
