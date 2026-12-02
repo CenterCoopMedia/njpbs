@@ -30,13 +30,14 @@ import { splitUploadFiles, UNIVERSAL_UPLOAD_ACCEPT, UNSUPPORTED_UPLOAD_MESSAGE, 
 import { routeChosenFiles } from "../lib/upload-router";
 import {
   attachUploadOwner,
+  acceptRetriedUpload,
   keepFailedUpload,
   newUploadOwner,
   publishUploadQueue,
   setUploadBatchRunning,
   setUploadController,
   setUploadOwnerDirty,
-  takeRetryDetails,
+  retryDetailsFor,
   updateUploadRow,
   type UploadFormDraftStore,
 } from "../lib/upload-batch-store";
@@ -467,6 +468,11 @@ export function MediaUploadForm({
     onQueueChange?.(queue);
   }, [items, onQueueChange, owner]);
 
+  // A retried file this form committed no longer needs its kept row in the shell tray.
+  useEffect(() => {
+    for (const item of items) if (item.file) acceptRetriedUpload(item.file);
+  }, [items]);
+
   useEffect(() => {
     setPreviewUrl(null);
     if (
@@ -576,6 +582,8 @@ export function MediaUploadForm({
         rejected.push({ fileName: file.name, message: validationError });
         return;
       }
+      // A file retried twice from the shell tray arrives twice; the form holds it once.
+      if (accepted.includes(file) || realItems.some((item) => item.file === file)) return;
       if (accepted.length >= available) {
         rejected.push({
           fileName: file.name,
@@ -588,10 +596,10 @@ export function MediaUploadForm({
     setIntakeErrors(rejected);
     if (accepted.length === 0) return;
     if (completedQueue) onDirtyChange(true);
-    // A file retried from the shell tray brings back the details staff entered for it. It is read
-    // once here, not in the updater, which StrictMode runs twice.
+    // A file retried from the shell tray brings back the details staff entered for it. They are
+    // read here, not in the updater, which StrictMode runs twice.
     const retried = new Map(accepted.map((file) => {
-      const kept = takeRetryDetails(file) as MediaUploadQueueItem | undefined;
+      const kept = retryDetailsFor(file) as MediaUploadQueueItem | undefined;
       return [file, kept && { ...kept, status: "pending" as const, error: null, asset: null, reused: false }];
     }));
     setItems((existing) => {

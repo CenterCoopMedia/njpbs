@@ -4,13 +4,14 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { ExitGuardProvider, useExitGuard, useRegisterExitGuard } from "../src/routes/ExitGuard";
 import {
+  acceptRetriedUpload,
   attachUploadOwner,
   keepFailedUpload,
   newUploadOwner,
   publishUploadQueue,
   setRoutedLibraryFiles,
   setUploadBatchRunning,
-  takeRetryDetails,
+  retryDetailsFor,
   updateUploadRow,
 } from "../src/lib/upload-batch-store";
 import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
@@ -125,7 +126,10 @@ describe("ShellUploadTray", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Retry dock.jpg" }));
     expect(router.state.location.pathname).toBe("/media/images");
     expect(uploadRouterSnapshot().library).toEqual([file]);
-    expect(takeRetryDetails(file)).toEqual({ name: "Dock at noon" });
+    expect(retryDetailsFor(file)).toEqual({ name: "Dock at noon" });
+    // The row stays until a form accepts the file, so a full form loses nothing.
+    expect(screen.getByRole("button", { name: "Retry dock.jpg" })).toBeVisible();
+    act(() => acceptRetriedUpload(file));
     expect(screen.queryByRole("button", { name: "Retry dock.jpg" })).not.toBeInTheDocument();
     // The router outlives this test's shell; the next test must not inherit the held file.
     resetUploadRouter();

@@ -58,8 +58,8 @@ let closedUploadPending = false;
 // Owners whose upload finished after their form closed, for a host that tracks its own forms.
 const closedUploadOwners = new Set<string>();
 // A closed form's upload that failed, or that its batch never reached, keeps its file and the
-// details staff entered (#992). Retry hands the file to Media's upload form, and the form takes
-// the details for that file.
+// details staff entered (#992). Retry hands the file to Media's upload form, which reads the
+// details for that file. The row stays until a form accepts the file, so a full form loses nothing.
 const keptUploads = new Map<string, { file: File; details: unknown }>();
 const retryDetails = new WeakMap<File, unknown>();
 
@@ -182,22 +182,31 @@ export function keepFailedUpload(owner: string, id: string, file: File, details:
   emit();
 }
 
-/** Removes a kept row and returns its file. The next form that takes the file takes its details. */
+/** Returns a kept file for a retry. Its row stays until a form accepts the file. */
 export function retryKeptUpload(owner: string, id: string): File | null {
   const kept = keptUploads.get(rowKey(owner, id));
   if (!kept) return null;
-  keptUploads.delete(rowKey(owner, id));
   retryDetails.set(kept.file, kept.details);
-  rows = rows.filter((row) => row.owner !== owner || row.id !== id);
-  forgetOwnerIfIdle(owner);
-  emit();
   return kept.file;
 }
 
-export function takeRetryDetails(file: File): unknown {
-  const details = retryDetails.get(file);
+/** The details kept for a retried file. A read does not consume them: a render can be discarded. */
+export function retryDetailsFor(file: File): unknown {
+  return retryDetails.get(file);
+}
+
+/** A form committed a retried file, so its kept row and details go. */
+export function acceptRetriedUpload(file: File) {
+  if (!retryDetails.has(file)) return;
   retryDetails.delete(file);
-  return details;
+  for (const [key, kept] of keptUploads) {
+    if (kept.file !== file) continue;
+    keptUploads.delete(key);
+    const [owner, id] = key.split("\u0000");
+    rows = rows.filter((row) => row.owner !== owner || row.id !== id);
+    forgetOwnerIfIdle(owner);
+  }
+  emit();
 }
 
 export function uploadOwnerMounted(owner: string): boolean {
