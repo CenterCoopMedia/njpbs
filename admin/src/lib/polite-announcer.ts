@@ -111,12 +111,13 @@ export function announcePolitely(text: string, source?: Element | null): () => v
 const BLOCKS = new Set(["P", "DIV", "LI", "UL", "OL", "DL", "DT", "DD", "H1", "H2", "H3", "H4", "H5", "H6", "BR"]);
 
 // The words a screen reader should hear for a message: each block or list item as its own
-// sentence, without button labels or hidden content. textContent would run adjacent blocks
-// together and read action labels as part of the result.
+// sentence, without hidden content. textContent would run adjacent blocks together and read
+// action labels as part of the result. Button labels are left out unless `actions` is set; then
+// each visible label is its own sentence, so a notice such as "Undo removal" names its way out.
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 
-export function spokenText(parts: Array<string | Element | null | undefined>): string {
+export function spokenText(parts: Array<string | Element | null | undefined>, { actions = false } = {}): string {
   const sentences: string[] = [];
   let current = "";
   const flush = () => {
@@ -132,8 +133,8 @@ export function spokenText(parts: Array<string | Element | null | undefined>): s
     }
     if (node.nodeType !== ELEMENT_NODE) return;
     const element = node as Element;
-    if (element.matches('button, [hidden], [aria-hidden="true"]')) return;
-    const block = BLOCKS.has(element.tagName);
+    if (element.matches('[hidden], [aria-hidden="true"]') || (!actions && element.tagName === "BUTTON")) return;
+    const block = BLOCKS.has(element.tagName) || element.tagName === "BUTTON";
     if (block) flush();
     element.childNodes.forEach(walk);
     if (block) flush();

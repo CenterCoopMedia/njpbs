@@ -24,6 +24,7 @@ import {
 import type { Principal } from "../../packages/content-core/src/rbac";
 import type { PublicPageId } from "../../packages/content-core/src/public-pages";
 import type { SectionId } from "../../packages/content-core/src/editor-admin";
+import { spoken } from "./helpers/announcement";
 
 afterEach(() => {
   cleanup();
@@ -41,7 +42,7 @@ function doneEditing() {
 }
 
 function removalNotice() {
-  return document.querySelector<HTMLElement>('.block-editor-removal-notice[role="status"]');
+  return document.querySelector<HTMLElement>(".block-editor-removal-notice");
 }
 
 function counterIds() {
@@ -462,7 +463,8 @@ describe("recovering a removed collection item (#1035)", () => {
     expect(screen.queryByRole("textbox", { name: "Notice title 1" })).not.toBeInTheDocument();
     const undo = screen.getByRole("button", { name: "Undo removal" });
     await waitFor(() => expect(undo).toHaveFocus());
-    expect(undo.closest('[role="status"]')).toHaveTextContent('Removed notice 1 “October meeting”.');
+    expect(undo.closest(".block-editor-removal-notice")).toHaveTextContent('Removed notice 1 “October meeting”.');
+    expect(spoken()).toContain('Removed notice 1 “October meeting”. Undo removal.');
     fireEvent.click(undo);
     editComponent("PDF notices 1");
     expect(screen.getByRole("textbox", { name: "Notice title 1" })).toHaveValue("October meeting");

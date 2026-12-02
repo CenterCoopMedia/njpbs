@@ -112,7 +112,7 @@ test("pending departure feedback preserves the outline and form columns", async 
   await page.getByRole("textbox", { name: "Message", exact: true }).fill("Save before leaving");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await page.getByRole("link", { name: "Costs", exact: true }).click();
-  await expect(page.getByText(/Finishing the settings action before leaving/)).toBeVisible();
+  await expect(page.locator(".settings-workspace-notice").getByText(/Finishing the settings action before leaving/)).toBeVisible();
   const outline = await page.getByRole("navigation", { name: "Settings sections" }).boundingBox();
   const fields = await page.locator(".settings-section-fields").boundingBox();
   expect(outline!.x + outline!.width).toBeLessThanOrEqual(fields!.x);
