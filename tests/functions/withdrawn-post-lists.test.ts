@@ -70,6 +70,12 @@ describe("a release-time list copy after an unpublish", () => {
     const api = JSON.stringify({ items: [{ url: "https://njpbs.org/posts/other/", contentHtml: `<a href="/posts/${aclu}/">Earlier</a>` }] });
     expect((await list(api, { slugs: [aclu] }).read("/api/v1/content/1.json")).status).toBe(200);
 
+    // A custom link to another site does not name this site's Post.
+    const card = `<ol><li><article class="post-card"><a href="https://example.org/posts/${aclu}/">Partner story</a></article></li></ol>`;
+    for (const path of ["/posts/", "/authors/reporter/"]) expect(await (await list(card, { slugs: [aclu] }).read(path)).text()).toBe(card);
+    const partner = JSON.stringify({ items: [{ url: `https://example.org/posts/${aclu}/` }] });
+    expect((await list(partner, { slugs: [aclu] }).read("/api/v1/content/1.json")).status).toBe(200);
+
     const url = (path: string, other: string) => `<url><loc>https://njpbs.org${path}</loc><xhtml:link rel="alternate" hreflang="es" href="https://njpbs.org${other}"/></url>`;
     const sitemap = `<urlset>${url("/posts/story/", "/es/posts/story/")}${url("/es/posts/story/", "/posts/story/")}</urlset>`;
     const { read, asked } = list(sitemap, { slugs: ["story"] });
