@@ -846,6 +846,9 @@ export function assertProductionFirestoreRouting(
 }
 
 export const RUNNER_RECONCILE_INTERVAL_MS = 30_000;
+type JournalJob = { queueId: string | null; commitSha: string | null; createdAt: string | null };
+const journalJob = (result: ActivationResult): JournalJob | null =>
+  plainObject(result.journal) ? result.journal as JournalJob : null;
 export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
 
 /** The release runner owns its lease until it settles: no publisher can
@@ -853,13 +856,24 @@ export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
  * retries this batch's own held lease and never writes the deployment
  * twice. A busy lease belongs to another batch; the runner never settles it. */
 export async function runRunnerActivation({ activate, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
-  now = Date.now, intervalMs = RUNNER_RECONCILE_INTERVAL_MS, boundMs = RUNNER_RECONCILE_BOUND_MS }: {
+  now = Date.now, intervalMs = RUNNER_RECONCILE_INTERVAL_MS, boundMs = RUNNER_RECONCILE_BOUND_MS,
+  log = line => process.stderr.write(`${line}\n`) }: {
   activate: () => Promise<ActivationResult>;
   sleep?: (ms: number) => Promise<unknown>; now?: () => number; intervalMs?: number; boundMs?: number;
+  log?: (line: string) => void;
 }): Promise<ActivationResult> {
   let result = await activate();
   const deadline = now() + boundMs;
-  while (result.outcome === "reconciling" && now() + intervalMs <= deadline) {
+  // A lease refused while the publisher's journal holds a release job is
+  // asked again; that job ends on its own (#1047).
+  const waiting = () => result.outcome === "reconciling" || result.outcome === "busy" && journalJob(result) !== null;
+  while (waiting() && now() + intervalMs <= deadline) {
+    const job = journalJob(result);
+    if (job) {
+      const created = Date.parse(job.createdAt ?? "");
+      log(`The lease waits: the publisher's journal holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}` +
+        (Number.isFinite(created) ? `, ${Math.round((now() - created) / 1000)} s old` : ""));
+    }
     await sleep(intervalMs);
     try {
       result = await activate();
@@ -891,11 +905,13 @@ export function parsePublicationAccess(raw: string): PublicationAccess {
   return { clientId: value.clientId, clientSecret: value.clientSecret };
 }
 
-function reportActivation(result: { outcome: string; receipt?: Record<string, unknown> }, runner: boolean, args: string[]): void {
+function reportActivation(result: { outcome: string; receipt?: Record<string, unknown>; journal?: unknown }, runner: boolean, args: string[]): void {
   process.stdout.write(`${JSON.stringify(projectActivationOperatorResult(result))}\n`);
   if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
-    process.stderr.write(`The public deployment lease is still ${result.outcome}. Run the same command again: ` +
-      `activate-public-worker-candidate.sh ${args.join(" ")}\n`);
+    const job = plainObject(result.journal) ? result.journal as JournalJob : null;
+    process.stderr.write((job ? `Nothing was leased: the publisher's journal still holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}. `
+      : `The public deployment lease is still ${result.outcome}. `) +
+      `Run the same command again: activate-public-worker-candidate.sh ${args.join(" ")}\n`);
   }
   if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor)) process.exitCode = 2;
 }

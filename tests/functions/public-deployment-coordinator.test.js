@@ -426,6 +426,44 @@ describe("acquirePublicDeploymentLease", () => {
     });
   });
 
+  it("refuses the runner's lease while the publisher's journal holds a release job, then acquires (#1047)", async () => {
+    const pointerRef = db.collection("system").doc("publicDeployment");
+    await pointerRef.set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle", activeGeneration: 5,
+      activeDeploymentId: "deployment-5", activeCommitSha: "a".repeat(40), lastReservedGeneration: 5,
+      newestEligibleGeneration: 5, newestEligibleBuildBatchId: "build-five" });
+    await reserve("build-six", "b".repeat(40));
+    await markReady("build-six");
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40),
+      serializerId: "local-serializer", cloud: { phase: "ready", commitSha: "a".repeat(40), serializerId: "cloudflare-publisher" } });
+    const journal = db.doc("cmsPublicationSerializerJournals/cloudflare-publisher");
+    const job = { queueId: "OLDJOB", commitSha: "a".repeat(40), createdAt: "2026-12-02T20:00:00.000Z" };
+    await journal.set({ job });
+
+    // The runner records its switch intent before it asks for the lease.
+    const before = (await pointerRef.get()).data();
+    await pointerRef.collection("publisherSwitches").doc("build-six").set({ schemaVersion: 1, commitSha: "b".repeat(40) });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect(await acquire("build-six", "b".repeat(40))).toEqual({ outcome: "busy", idempotent: false, journal: job });
+    }
+    expect((await pointerRef.get()).data()).toEqual(before);
+    expect((await storedBatch("build-six")).status).toBe("ready");
+
+    await journal.set({ job: null });
+    expect(await acquire("build-six", "b".repeat(40))).toMatchObject({ outcome: "acquired" });
+  });
+
+  it("acquires without a switch intent whatever the publisher's journal holds", async () => {
+    await db.collection("system").doc("publicDeployment").set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle",
+      activeGeneration: 5, activeDeploymentId: "deployment-5", activeCommitSha: "a".repeat(40), lastReservedGeneration: 5,
+      newestEligibleGeneration: 5, newestEligibleBuildBatchId: "build-five" });
+    await reserve("build-six", "b".repeat(40));
+    await markReady("build-six");
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40),
+      serializerId: "cloudflare-publisher" });
+    await db.doc("cmsPublicationSerializerJournals/cloudflare-publisher").set({ job: { queueId: "OLDJOB", commitSha: "a".repeat(40) } });
+    expect(await acquire("build-six", "b".repeat(40))).toMatchObject({ outcome: "acquired" });
+  });
+
   it("returns the exact persisted lease on an exact retry", async () => {
     await reserve("build-one", "a".repeat(40));
     await markReady("build-one");
