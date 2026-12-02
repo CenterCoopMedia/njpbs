@@ -2444,15 +2444,11 @@ describe("EditorWorkspace RBAC gate", () => {
         name: "Save page",
       });
       expect(saveButton).toBeDisabled();
-      // A scheduled page states its frozen status; otherwise each pane's read-only notice
-      // repeats the Save reason.
-      const notice = status === "scheduled" ? "This page is scheduled" : "You can view this page";
-      expect(screen.getAllByText(notice)).toHaveLength(2);
       expect(
         screen.getAllByText(
           /publish access is required to create this page from its legacy content/i,
         ),
-      ).toHaveLength(status === "scheduled" ? 2 : 4);
+      ).toHaveLength(2);
       fireEvent.click(saveButton);
       expect(savePage).not.toHaveBeenCalled();
     },
@@ -2476,12 +2472,11 @@ describe("EditorWorkspace RBAC gate", () => {
 
     const saveButton = await screen.findByRole("button", { name: "Save page" });
     expect(saveButton).toBeDisabled();
-    expect(screen.getAllByText("You can view this page")).toHaveLength(2);
     expect(
       screen.getAllByText(
         /unpublish access is required to create this archived page from its legacy content/i,
       ),
-    ).toHaveLength(4);
+    ).toHaveLength(2);
     fireEvent.click(saveButton);
     expect(savePage).not.toHaveBeenCalled();
   });

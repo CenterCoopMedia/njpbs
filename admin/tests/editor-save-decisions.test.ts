@@ -242,8 +242,10 @@ describe("readOnlyNotice", () => {
 
   it("names why a person may view but not change a document, after a frozen status", () => {
     expect(viewOnlyReason(false, { allowed: true })).toBe("Your access level lets you view content but not change it.");
-    expect(viewOnlyReason(true, { allowed: false, reason: "Your role cannot save this record." }))
+    expect(viewOnlyReason(true, { allowed: false, reason: "Your role cannot save this record.", viewOnly: true }))
       .toBe("Your role cannot save this record.");
+    // A refused save the person can still prepare (Home desk, legacy publish) keeps the editor open.
+    expect(viewOnlyReason(true, { allowed: false, reason: "Home requires edit access in the Station area." })).toBeNull();
     expect(viewOnlyReason(true, { allowed: true })).toBeNull();
     expect(readOnlyNotice({ status: "draft", restoring: false, changingLifecycle: false, noun: "post",
       viewOnly: "Your role cannot save this record." })).toEqual({

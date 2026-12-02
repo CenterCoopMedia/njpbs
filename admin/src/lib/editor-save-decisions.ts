@@ -14,7 +14,8 @@
 import { can, type Principal, type Resource } from "../../../packages/content-core/src/rbac";
 import { contentSectionForPublicPage } from "../../../packages/content-core/src/content-sections";
 
-export type SaveDecision = { allowed: true } | { allowed: false; reason: string };
+// `viewOnly` marks a refusal that means this person cannot change the document at all.
+export type SaveDecision = { allowed: true } | { allowed: false; reason: string; viewOnly?: true };
 
 /** The lifecycle status a record must be in for own-content authority to cover it. */
 const OWN_EDIT_STATUS = "draft";
@@ -73,12 +74,13 @@ export function readOnlyNotice(input: {
 
 /**
  * Why a person may open but not change a document, or null when they may change it. A Viewer,
- * or a Contributor on another person's record, gets the same inert canvas as frozen content:
- * fields cannot change, so no draft or leave prompt starts, and no editing lease is claimed.
+ * a Contributor on another person's record, or a Writer on a submitted one gets the same
+ * read-only canvas as frozen content: fields cannot change, so no draft or leave prompt starts,
+ * and no editing lease is claimed. Other refused saves keep the editor open with Save disabled.
  */
 export function viewOnlyReason(canSave: boolean, decision: SaveDecision): string | null {
   if (!canSave) return "Your access level lets you view content but not change it.";
-  return decision.allowed ? null : decision.reason;
+  return !decision.allowed && decision.viewOnly ? decision.reason : null;
 }
 
 /**
@@ -156,12 +158,13 @@ export function recordSaveDecision(
     };
   }
   if (!can(principal, "content.edit.own", resource)) {
-    return { allowed: false, reason: "Your role cannot save this record." };
+    return { allowed: false, reason: "Your role cannot save this record.", viewOnly: true };
   }
   if (record.status !== OWN_EDIT_STATUS) {
     return {
       allowed: false,
       reason: "Submitted records are read-only for Writers.",
+      viewOnly: true,
     };
   }
   return { allowed: true };
@@ -227,12 +230,13 @@ export function pageSaveDecision(
     };
   }
   if (!can(principal, "content.edit.own", resource)) {
-    return { allowed: false, reason: "Your role cannot save this page." };
+    return { allowed: false, reason: "Your role cannot save this page.", viewOnly: true };
   }
   if (page.pageStatus !== OWN_EDIT_STATUS) {
     return {
       allowed: false,
       reason: "Submitted pages are read-only for Writers.",
+      viewOnly: true,
     };
   }
   return homeDecision;
