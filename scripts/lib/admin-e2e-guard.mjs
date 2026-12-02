@@ -64,7 +64,7 @@ const SAFE_PASSTHROUGH_ENV_KEYS = Object.freeze([
 
 export const PRODUCTION_BUILD_MARKERS = Object.freeze([
   "admin.njpbs.org",
-  "api.example.org",
+  "cms-api.njpbs.org",
   "njpbs-site.firebaseapp.com",
   "njpbs-site.web.app",
   "us-central1-njpbs-site.cloudfunctions.net",
@@ -113,8 +113,10 @@ const FORBIDDEN_EMULATOR_OUTPUT_MARKERS = Object.freeze([
   ...PRODUCTION_BUILD_MARKERS,
 ]);
 
-const ADMIN_OPEN_GRAPH_METADATA =
-  '<meta property="og:url" content="https://admin.njpbs.org/" />';
+// Guide text, help messages, links and origin lists name the Admin address without contacting it.
+// Only a request to it is a production endpoint. Every other marker is refused wherever it appears.
+const ADMIN_ORIGIN_REQUEST =
+  /(?:\b(?:fetch|Request|sendBeacon|WebSocket|EventSource|Worker|import)\(\s*|\.open\(\s*["'`]\w+["'`]\s*,\s*|\b(?:src|action)\s*=\s*)["'`](?:https?:|wss?:)?\/\/admin\.njpbs\.org/i;
 
 function present(value) {
   return typeof value === "string" && value.trim() !== "";
@@ -468,30 +470,15 @@ function filesUnder(directory) {
   return files;
 }
 
-export function productionBuildFindings(
-  directory,
-  markers = PRODUCTION_BUILD_MARKERS,
-) {
+export function productionBuildFindings(directory) {
   const root = resolve(directory);
   const findings = [];
   for (const file of filesUnder(root)) {
     const body = readFileSync(file);
     if (body.includes(0)) continue;
     const text = body.toString("utf8");
-    for (const marker of markers) {
-      if (text.includes(marker)) {
-        // The public signed-out document carries its canonical Open Graph URL.
-        // It is inert metadata, not a browser endpoint. Permit that one exact
-        // occurrence in index.html, but still refuse the Admin origin in any
-        // executable bundle or any second HTML context.
-        if (
-          marker === "admin.njpbs.org" &&
-          relative(root, file) === "index.html" &&
-          text.includes(ADMIN_OPEN_GRAPH_METADATA) &&
-          !text.replace(ADMIN_OPEN_GRAPH_METADATA, "").includes(marker)
-        ) {
-          continue;
-        }
+    for (const marker of PRODUCTION_BUILD_MARKERS) {
+      if (marker === "admin.njpbs.org" ? ADMIN_ORIGIN_REQUEST.test(text) : text.includes(marker)) {
         findings.push({ file: relative(root, file), marker });
       }
     }

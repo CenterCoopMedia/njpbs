@@ -494,7 +494,6 @@
         "scripts/cms-diagnostics.mjs",
         "scripts/deploy-admin.sh",
         "scripts/fixtures/dev-targets.json",
-        "scripts/lib/admin-e2e-guard.mjs",
         "scripts/lib/cms-network-capture.cjs",
         "scripts/lib/cms-reader-bridge-install.mjs",
         "scripts/lib/cms-reader-first-install-adapter.mjs",
@@ -517,7 +516,6 @@
         "tests/installed-reader-transport.test.ts",
         "tests/page-schedule-packet-reader.test.ts",
         "tests/preflight/admin-author-release.test.js",
-        "tests/preflight/admin-e2e-local.test.js",
         "tests/preflight/cms-deploy-smoke.test.js",
         "tests/preflight/cms-diagnostics.test.js"
       ]

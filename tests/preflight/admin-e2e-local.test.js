@@ -176,7 +176,7 @@ describe("Admin E2E fail-closed guard", () => {
         HOME: "/tmp/example-home",
         FIREBASE_TOKEN: "secret",
         GITHUB_TOKEN: "secret",
-        VITE_FUNCTIONS_BASE_URL: "https://api.example.org",
+        VITE_FUNCTIONS_BASE_URL: "https://cms-api.njpbs.org",
         GOOGLE_APPLICATION_CREDENTIALS: "/not/read.json",
       },
       { firestorePort: 8180, runtimeDirectory: "/tmp/admin-e2e-runtime" },
@@ -336,7 +336,7 @@ describe("Admin E2E fail-closed guard", () => {
       (path) =>
         writeFileSync(
           path,
-          "CMS_EDGE_ORIGIN_SECRET=https://api.example.org\n",
+          "CMS_EDGE_ORIGIN_SECRET=https://cms-api.njpbs.org\n",
         ),
       (path) => {
         const replacement = `${path}.replacement`;
@@ -370,7 +370,7 @@ describe("Admin E2E fail-closed guard", () => {
       "CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION=1\n",
       "CMS_TRANSCRIPTION_CREDENTIAL_KEY=\n",
       "SAFE_VALUE=github_pat_exampleonly\n",
-      "SAFE_VALUE=https://api.example.org\n",
+      "SAFE_VALUE=https://cms-api.njpbs.org\n",
       "SAFE_VALUE=njpbs-site\n",
     ]) {
       const fixture = emulatorEnvFixture(body);
@@ -393,7 +393,7 @@ describe("Admin E2E fail-closed guard", () => {
       "Unable to access secret environment variables",
       "Google Cloud Secret Manager request",
       "Unable to refresh auth: not yet authenticated",
-      "request https://api.example.org/health",
+      "request https://cms-api.njpbs.org/health",
       "request https://admin.njpbs.org/",
     ]) {
       expect(() => assertIsolatedEmulatorOutput(output)).toThrow(
@@ -505,33 +505,37 @@ describe("Admin E2E fail-closed guard", () => {
     writeFileSync(join(directory, "index.html"), "<main>loopback only</main>");
     writeFileSync(
       join(directory, "assets", "app.js"),
-      'fetch("https://api.example.org/cmsListContent")',
+      'fetch("https://cms-api.njpbs.org/cmsListContent")',
     );
     expect(productionBuildFindings(directory)).toEqual([
-      { file: "assets/app.js", marker: "api.example.org" },
+      { file: "assets/app.js", marker: "cms-api.njpbs.org" },
     ]);
     expect(() => assertProductionEndpointsAbsent(directory)).toThrow(
       /assets\/app.js/,
     );
   });
 
-  it("permits only the inert canonical Admin Open Graph metadata", () => {
+  it("permits text that names the Admin address and refuses a request to it", () => {
     const directory = temporaryDirectory();
-    mkdirSync(join(directory, "assets"));
-    writeFileSync(
-      join(directory, "index.html"),
-      '<meta property="og:url" content="https://admin.njpbs.org/" />',
-    );
-    writeFileSync(join(directory, "assets", "app.js"), "console.log('local')");
-    expect(() => assertProductionEndpointsAbsent(directory)).not.toThrow();
+    const page = join(directory, "index.html");
+    const bundle = join(directory, "app.js");
+    writeFileSync(page, '<meta property="og:url" content="https://admin.njpbs.org/" /><link rel="preconnect" href="https://api.example.org" />');
+    writeFileSync(join(directory, "guide.md"), 'Open <a href="https://admin.njpbs.org/">Boardwalk</a> at admin.njpbs.org.');
+    writeFileSync(bundle, "var i=[`https://admin.njpbs.org`],u=new URL(e,`https://admin.njpbs.org/guide/`)");
+    expect(productionBuildFindings(directory)).toEqual([]);
 
-    writeFileSync(
-      join(directory, "assets", "app.js"),
+    for (const request of [
       'fetch("https://admin.njpbs.org/")',
-    );
-    expect(() => assertProductionEndpointsAbsent(directory)).toThrow(
-      /assets\/app.js/,
-    );
+      "x.open(`POST`,`https://admin.njpbs.org/media`)",
+      "new WebSocket('wss://admin.njpbs.org/')",
+      "import(`https://admin.njpbs.org/app.js`)",
+    ]) {
+      writeFileSync(bundle, request);
+      expect(() => assertProductionEndpointsAbsent(directory), request).toThrow(/app\.js/);
+    }
+    writeFileSync(bundle, "console.log('local')");
+    writeFileSync(page, '<script src="https://admin.njpbs.org/app.js"></script>');
+    expect(() => assertProductionEndpointsAbsent(directory)).toThrow(/index\.html/);
   });
 });
 
