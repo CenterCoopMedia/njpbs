@@ -38,6 +38,7 @@ export function ShellUploadTray() {
   const uploaded = closed.filter((row) => row.status === "succeeded").length;
   const notUploaded = closed.filter((row) => row.status === "failed" || row.status === "cancelled").length;
   const activeIndex = closed.findIndex((row) => row.status === "uploading");
+  const failedRows = closed.filter((row) => row.status === "failed" || row.status === "cancelled");
   const summary = activeIndex >= 0
     ? `Uploading ${activeIndex + 1} of ${total}`
     : closed.some((row) => row.status === "pending")
@@ -62,7 +63,12 @@ export function ShellUploadTray() {
   return (
     <PageFileBoundary automaticReload={false} fallback={() => (
       <InlineMessage tone="warning" title="Upload list unavailable">
-        <p>{summary}. Uploads continue in the background. Reload the page after they finish to see the full list.</p>
+        <p>{summary}. Uploads continue in the background. Do not reload the page: a reload discards them.</p>
+        {failedRows.length > 0 ? (
+          <ul>
+            {failedRows.map((row) => <li key={`${row.owner}:${row.id}`}>{row.name}: {row.message ?? "Not uploaded."}</li>)}
+          </ul>
+        ) : null}
         {activeIndex >= 0 ? (
           <Button onClick={() => stopUploadOwner(closed[activeIndex].owner)}>Stop upload</Button>
         ) : null}
