@@ -1,0 +1,275 @@
+import type { MediaAssetSummary } from "./functions";
+
+// Library uploads keep running after the upload form that started them closes, so staff can
+// move to another workspace during a batch (#282). Each form instance is one owner. While a
+// form is mounted it publishes its queue here and shows it in its own tray; the shell tray
+// shows the rows of owners whose form has closed.
+//
+// Files routed to Media's upload form live here too, with the form's draft, so leaving Media
+// loses nothing and needs no route guard. Everything stays in memory, so a reload or sign-out
+// still ends it: hasUnsavedUploadWork drives those two warnings.
+
+export type UploadBatchRowStatus = "pending" | "uploading" | "succeeded" | "failed" | "cancelled";
+
+export interface UploadBatchRow {
+  owner: string;
+  id: string;
+  name: string;
+  status: UploadBatchRowStatus;
+  message?: string;
+  asset: MediaAssetSummary | null;
+}
+
+export interface UploadBatchQueueRow {
+  id: string;
+  name: string;
+  status: Exclude<UploadBatchRowStatus, "cancelled">;
+  message?: string;
+  asset: MediaAssetSummary | null;
+}
+
+interface OwnerState {
+  mounted: boolean;
+  batchRunning: boolean;
+  controller: AbortController | null;
+}
+
+interface RoutedLibrary {
+  files: readonly File[];
+  /** A form applied the files. Before that, the files themselves are the unsaved work. */
+  taken: boolean;
+  draft: unknown;
+}
+
+const owners = new Map<string, OwnerState>();
+const listeners = new Set<() => void>();
+const dirtyOwners = new Set<string>();
+let rows: readonly UploadBatchRow[] = [];
+let routedLibrary: RoutedLibrary | null = null;
+let ownerCounter = 0;
+let routedClaims = 0;
+// The upload router connects here when it loads. The store does not import the router, so the
+// store stays free of the media and Firebase modules the router pulls in.
+let uploadRouter = { holdsLibraryFiles: () => false, finishLibrary: () => {} };
+let routedFormOpen = false;
+let closedUploadPending = false;
+
+function emit() {
+  for (const listener of listeners) listener();
+}
+
+function ownerState(owner: string): OwnerState {
+  let state = owners.get(owner);
+  if (!state) {
+    state = { mounted: false, batchRunning: false, controller: null };
+    owners.set(owner, state);
+  }
+  return state;
+}
+
+function inFlight(row: UploadBatchRow): boolean {
+  return row.status === "uploading"
+    || (row.status === "pending" && owners.get(row.owner)?.batchRunning === true);
+}
+
+function forgetOwnerIfIdle(owner: string) {
+  const state = owners.get(owner);
+  if (state && !state.mounted && !state.batchRunning && !state.controller
+    && !rows.some((row) => row.owner === owner)) owners.delete(owner);
+}
+
+export function subscribeUploadBatches(listener: () => void) {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function uploadBatchRows(): readonly UploadBatchRow[] {
+  return rows;
+}
+
+export function newUploadOwner(): string {
+  ownerCounter += 1;
+  return `upload-owner-${ownerCounter}`;
+}
+
+/** Marks a form as mounted. The returned function runs when it unmounts. */
+export function attachUploadOwner(owner: string): () => void {
+  ownerState(owner).mounted = true;
+  return () => {
+    const state = ownerState(owner);
+    state.mounted = false;
+    // Only a running batch or an upload in flight continues, and the shell tray then shows the
+    // whole batch. A file the closed form held but had not started can no longer start.
+    const continues = rows.some((row) => row.owner === owner && inFlight(row));
+    rows = rows.filter((row) => row.owner !== owner
+      || (continues && (row.status !== "pending" || state.batchRunning)));
+    forgetOwnerIfIdle(owner);
+    emit();
+  };
+}
+
+/** Replaces the owner's rows with the mounted form's queue. */
+export function publishUploadQueue(owner: string, queue: readonly UploadBatchQueueRow[]) {
+  const others = rows.filter((row) => row.owner !== owner);
+  rows = [...others, ...queue.map((row) => ({ ...row, owner }))];
+  emit();
+}
+
+export function updateUploadRow(owner: string, id: string, patch: Partial<Omit<UploadBatchRow, "owner" | "id">>) {
+  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) closedUploadPending = true;
+  let changed = false;
+  rows = rows.map((row) => {
+    if (row.owner !== owner || row.id !== id) return row;
+    changed = true;
+    return { ...row, ...patch };
+  });
+  if (changed) emit();
+}
+
+export function setUploadController(owner: string, controller: AbortController | null) {
+  ownerState(owner).controller = controller;
+  forgetOwnerIfIdle(owner);
+}
+
+export function setUploadBatchRunning(owner: string, running: boolean) {
+  const state = ownerState(owner);
+  state.batchRunning = running;
+  if (!running && !state.mounted) {
+    // The batch ended after its form closed: what it did not reach will not run.
+    rows = rows.map((row) => row.owner === owner && row.status === "pending"
+      ? { ...row, status: "cancelled", message: "Not uploaded. The batch stopped before this file." }
+      : row);
+  }
+  forgetOwnerIfIdle(owner);
+  emit();
+}
+
+/** Stops the owner's current upload. A running batch stops after it. */
+export function stopUploadOwner(owner: string) {
+  owners.get(owner)?.controller?.abort();
+}
+
+/** Clears a finished row. Rows still in flight stay. */
+export function clearUploadRow(owner: string, id: string) {
+  const before = rows.length;
+  rows = rows.filter((row) => row.owner !== owner || row.id !== id || inFlight(row));
+  forgetOwnerIfIdle(owner);
+  if (rows.length !== before) emit();
+}
+
+export function uploadOwnerMounted(owner: string): boolean {
+  return owners.get(owner)?.mounted === true;
+}
+
+/**
+ * An upload finished after its form closed, and no Images list has reloaded for it yet. The
+ * list reloads only when no asset is open, because a reload can drop the open asset's page.
+ */
+export function closedUploadsWaiting(): boolean {
+  return closedUploadPending;
+}
+
+export function markClosedUploadsHandled() {
+  if (!closedUploadPending) return;
+  closedUploadPending = false;
+  emit();
+}
+
+export function hasActiveUploads(): boolean {
+  return rows.some(inFlight);
+}
+
+/** A mounted form whose unsaved work its draft store keeps reports it here. */
+export function setUploadOwnerDirty(owner: string, dirty: boolean) {
+  if (dirtyOwners.has(owner) === dirty) return;
+  if (dirty) dirtyOwners.add(owner);
+  else dirtyOwners.delete(owner);
+  emit();
+}
+
+export function routedLibraryFiles(): readonly File[] | null {
+  return routedLibrary?.files ?? null;
+}
+
+/**
+ * Files routed to Media's upload form. An open form applies them at once. Otherwise they join
+ * earlier routed files no form has taken yet.
+ */
+export function setRoutedLibraryFiles(files: readonly File[]) {
+  if (routedFormOpen && routedLibrary) {
+    routedLibrary = { ...routedLibrary, files };
+  } else {
+    const waiting = routedLibrary && !routedLibrary.taken ? routedLibrary.files : [];
+    routedLibrary = { files: [...waiting, ...files], taken: false, draft: routedLibrary?.draft ?? null };
+  }
+  emit();
+}
+
+/** Staff closed the routed form: its files and draft go. */
+export function closeRoutedLibrary() {
+  if (!routedLibrary) return;
+  routedLibrary = null;
+  emit();
+}
+
+export interface UploadFormDraftStore {
+  /** The saved draft, read while the form first renders. */
+  peek: () => unknown;
+  /** The mounted form now holds the files and the draft. */
+  claim: () => void;
+  /**
+   * The form closed. A draft keeps its unsaved work. With nothing unsaved (null), the session
+   * ends unless the form opens again at once, as a StrictMode remount does.
+   */
+  release: (draft: unknown) => void;
+}
+
+export const routedLibraryDraftStore: UploadFormDraftStore = {
+  peek: () => routedLibrary?.draft ?? undefined,
+  claim: () => {
+    routedClaims += 1;
+    routedFormOpen = true;
+    if (!routedLibrary) return;
+    routedLibrary = { ...routedLibrary, taken: true, draft: null };
+    emit();
+  },
+  release: (draft) => {
+    routedFormOpen = false;
+    if (!routedLibrary) return;
+    if (draft !== null) {
+      routedLibrary = { ...routedLibrary, draft };
+      emit();
+      return;
+    }
+    const claims = routedClaims;
+    queueMicrotask(() => {
+      if (routedClaims !== claims || !routedLibrary) return;
+      routedLibrary = null;
+      uploadRouter.finishLibrary();
+      emit();
+    });
+  },
+};
+
+export function connectUploadRouter(router: typeof uploadRouter) {
+  uploadRouter = router;
+}
+
+export function hasUnsavedUploadWork(): boolean {
+  return hasActiveUploads()
+    || dirtyOwners.size > 0
+    || (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null))
+    || uploadRouter.holdsLibraryFiles();
+}
+
+/** Sign-out ends every upload: the next account must not inherit them. */
+export function resetUploadBatches() {
+  for (const state of owners.values()) state.controller?.abort();
+  owners.clear();
+  dirtyOwners.clear();
+  rows = [];
+  routedLibrary = null;
+  routedFormOpen = false;
+  closedUploadPending = false;
+  emit();
+}

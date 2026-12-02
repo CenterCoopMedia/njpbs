@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Files you send to Media wait for you when you leave",
+  "body": "When you drop images or documents outside the Images tab, Media opens an upload form for them. You can now leave Media or open the Recycle bin without losing that form. When you come back, your files and details are still there. Boardwalk warns you before you reload the page or sign out while files are not uploaded yet.",
+  "prs": []
+}

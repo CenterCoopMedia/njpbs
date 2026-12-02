@@ -5,48 +5,25 @@ import { finishVideoUpload } from "../lib/upload-router";
 import { useRegisterExitGuard } from "./ExitGuard";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 
-export function DeferredMediaTransferGuard({
-  libraryDirty,
-  videoActive,
-  onDiscardLibrary,
-  onDiscardVideo,
-}: {
-  libraryDirty: boolean;
+export function DeferredMediaTransferGuard({ videoActive, onDiscardVideo }: {
   videoActive: boolean;
-  onDiscardLibrary: () => void;
   onDiscardVideo: () => void;
 }) {
-  const libraryDirtyRef = useRef(libraryDirty);
   const videoActiveRef = useRef(videoActive);
-  libraryDirtyRef.current = libraryDirty;
   videoActiveRef.current = videoActive;
-  const hasUnsavedWork = useCallback(
-    () => libraryDirtyRef.current || videoActiveRef.current,
-    [],
-  );
-  const hasRisk = libraryDirty || videoActive;
-  useRegisterExitGuard(hasRisk ? { saving: false, hasUnsavedWork } : null);
+  const hasUnsavedWork = useCallback(() => videoActiveRef.current, []);
+  useRegisterExitGuard(videoActive ? { saving: false, hasUnsavedWork } : null);
   useBeforeUnload((event) => {
-    if (!hasRisk) return;
+    if (!videoActive) return;
     event.preventDefault();
     event.returnValue = "";
   });
-  const discardLibrary = useRef(false);
-  const discardVideo = useRef(false);
-  const blocker = useBlocker(({ nextLocation }) => {
-    const nextRoute = parseMediaWorkspacePath(nextLocation.pathname);
-    const leavesWorkspace = nextRoute.kind === "not-found";
-    const opensRecycleBin = nextRoute.kind === "images"
-      && new URLSearchParams(nextLocation.search).get("bin") === "1";
-    discardLibrary.current = libraryDirty && (leavesWorkspace || opensRecycleBin);
-    discardVideo.current = videoActive && leavesWorkspace;
-    return discardLibrary.current || discardVideo.current;
-  });
+  const blocker = useBlocker(({ nextLocation }) =>
+    videoActive && parseMediaWorkspacePath(nextLocation.pathname).kind === "not-found");
   if (blocker.state !== "blocked") return null;
   return <LeaveGuardDialog
     onConfirm={() => {
-      if (discardLibrary.current) onDiscardLibrary();
-      if (discardVideo.current) onDiscardVideo();
+      onDiscardVideo();
       blocker.proceed();
     }}
     onCancel={() => blocker.reset()}
@@ -72,24 +49,4 @@ export function RoutedVideoLeaveGuard() {
     }}
     onCancel={() => blocker.reset()}
   />;
-}
-
-export function RoutedLibraryLeaveGuard({ dirty, onDiscard }: {
-  dirty: boolean;
-  onDiscard: () => void;
-}) {
-  const dirtyRef = useRef(dirty);
-  dirtyRef.current = dirty;
-  const hasUnsavedWork = useCallback(() => dirtyRef.current, []);
-  useRegisterExitGuard(dirty ? { saving: false, hasUnsavedWork } : null);
-  const blocker = useBlocker(({ nextLocation }) => {
-    const nextRoute = parseMediaWorkspacePath(nextLocation.pathname);
-    const opensRecycleBin = nextRoute.kind === "images"
-      && new URLSearchParams(nextLocation.search).get("bin") === "1";
-    return dirty && (opensRecycleBin || nextRoute.kind === "not-found");
-  });
-  return blocker.state === "blocked" ? <LeaveGuardDialog
-    onConfirm={() => { onDiscard(); blocker.proceed(); }}
-    onCancel={() => blocker.reset()}
-  /> : null;
 }

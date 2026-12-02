@@ -23,10 +23,21 @@ import {
   MAX_MEDIA_UPLOAD_BATCH_FILES,
   duplicateUploadAssetId,
   normalizeMediaTags,
+  reusedUploadMessage,
   validateMediaUploadFile,
 } from "../lib/media-upload";
 import { splitUploadFiles, UNIVERSAL_UPLOAD_ACCEPT, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../lib/upload-destination";
 import { routeChosenFiles } from "../lib/upload-router";
+import {
+  attachUploadOwner,
+  newUploadOwner,
+  publishUploadQueue,
+  setUploadBatchRunning,
+  setUploadController,
+  setUploadOwnerDirty,
+  updateUploadRow,
+  type UploadFormDraftStore,
+} from "../lib/upload-batch-store";
 import {
   AsyncActionButton,
   Button,
@@ -120,6 +131,19 @@ interface MediaUploadQueueItem {
 interface IntakeError {
   fileName: string;
   message: string;
+}
+
+/** The unsaved part of a closed form: files that are not uploading, and the batch details. */
+interface MediaUploadFormDraft {
+  items: MediaUploadQueueItem[];
+  nextItemId: number;
+  batchTitle: string;
+  batchDescription: string;
+  batchMetadataRequested: boolean;
+  batchLicense: string;
+  initialBatchLicense: string;
+  appliedIncoming: readonly File[] | null;
+  pendingIncoming: readonly File[];
 }
 
 type MediaUploadScope =
@@ -262,6 +286,7 @@ export function MediaUploadForm({
   addFilesRef,
   onQueueChange,
   autoFocusFileInput = true,
+  draftStore,
 }: {
   defaultCategory: string;
   onBatchComplete?: (receipt: MediaUploadBatchReceipt) => void;
@@ -290,6 +315,8 @@ export function MediaUploadForm({
   onQueueChange?: (queue: readonly MediaUploadQueueProjection[]) => void;
   /** Kept-mounted hosts let their sheet heading own focus when opened. */
   autoFocusFileInput?: boolean;
+  /** Keeps unsaved work when the form closes and restores it when it opens again. */
+  draftStore?: UploadFormDraftStore;
 }) {
   const resolvedUploadScope = imagesOnly ? "image" : uploadScope;
   const resolvedHeading = heading ?? uploadHeading(resolvedUploadScope);
@@ -305,15 +332,17 @@ export function MediaUploadForm({
   const internalController = useRef<AbortController | null>(null);
   const activeController = uploadController ?? internalController;
   const stopBatchRequested = useRef(false);
-  const itemCounter = useRef(1);
+  const [owner] = useState(newUploadOwner);
+  const [restored] = useState(() => draftStore?.peek() as MediaUploadFormDraft | undefined);
+  const itemCounter = useRef(restored?.nextItemId ?? 1);
   const completionReported = useRef(false);
-  const initialBatchLicense = useRef(initialState?.license ?? "");
+  const initialBatchLicense = useRef(restored?.initialBatchLicense ?? initialState?.license ?? "");
   const [batchLicense, setBatchLicense] = useState(
-    initialBatchLicense.current,
+    restored?.batchLicense ?? initialBatchLicense.current,
   );
-  const [batchTitle, setBatchTitle] = useState("");
-  const [batchDescription, setBatchDescription] = useState("");
-  const [batchMetadataRequested, setBatchMetadataRequested] = useState(false);
+  const [batchTitle, setBatchTitle] = useState(restored?.batchTitle ?? "");
+  const [batchDescription, setBatchDescription] = useState(restored?.batchDescription ?? "");
+  const [batchMetadataRequested, setBatchMetadataRequested] = useState(restored?.batchMetadataRequested ?? false);
   const makeItem = (
     file: File | null,
     seed?: Partial<MediaUploadQueueItem>,
@@ -337,7 +366,7 @@ export function MediaUploadForm({
     asset: seed?.asset ?? null,
     reused: seed?.reused ?? false,
   });
-  const [items, setItems] = useState<MediaUploadQueueItem[]>(() => [
+  const [items, setItems] = useState<MediaUploadQueueItem[]>(() => restored?.items ?? [
     makeItem(initialState?.file ?? null, {
       name: initialState?.name ?? "",
       category: initialState?.category ?? defaultCategory,
@@ -355,11 +384,13 @@ export function MediaUploadForm({
       status: initialState?.uploading ? "uploading" : "pending",
     }),
   ]);
-  const initialItem = useRef(items[0]);
+  // A restored draft is unsaved work, so it is compared with a blank form, not with itself.
+  const [initialItemValue] = useState(() => restored ? makeItem(null) : items[0]);
+  const initialItem = useRef(initialItemValue);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [intakeErrors, setIntakeErrors] = useState<IntakeError[]>([]);
-  const [pendingIncoming, setPendingIncoming] = useState<readonly File[]>([]);
-  const pendingIncomingRef = useRef<readonly File[]>([]);
+  const [pendingIncoming, setPendingIncoming] = useState<readonly File[]>(restored?.pendingIncoming ?? []);
+  const pendingIncomingRef = useRef<readonly File[]>(restored?.pendingIncoming ?? []);
   const [draggingFiles, setDraggingFiles] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [uploadingBatch, setUploadingBatch] = useState(false);
@@ -373,18 +404,21 @@ export function MediaUploadForm({
   const completedQueue = realItems.length > 0 && realItems.every((item) => item.status === "succeeded");
   const acceptsFiles =
     !busy && (completedQueue || realItems.length < MAX_MEDIA_UPLOAD_BATCH_FILES);
+  // An upload in flight, and a running batch with its details and remaining files, finish
+  // after the form closes, so they are not unsaved work.
   const dirty =
-    batchTitle !== "" || batchDescription !== "" || batchMetadataRequested ||
-    batchLicense !== initialBatchLicense.current ||
+    (!uploadingBatch && (batchTitle !== "" || batchDescription !== "" || batchMetadataRequested ||
+      batchLicense !== initialBatchLicense.current)) ||
     pendingIncoming.length > 0 ||
     items.some((item) => {
-      if (item.status === "succeeded") return false;
+      if (item.status === "succeeded" || item.status === "uploading") return false;
+      if (uploadingBatch && item.status === "pending") return false;
       // Removing the last queued file deliberately returns the form to its pristine empty
       // placeholder. Its generated id is implementation detail, not an unsaved user change.
       if (itemIsBlankPlaceholder(item, defaultCategory, batchLicense)) {
         return false;
       }
-      if (item.status === "uploading" || item.id !== initialItem.current.id) {
+      if (item.id !== initialItem.current.id) {
         return true;
       }
       return !itemMatchesInitialState(item, initialItem.current);
@@ -392,27 +426,41 @@ export function MediaUploadForm({
 
   useEffect(() => {
     onDirtyChange(dirty);
-    return () => onDirtyChange(false);
-  }, [dirty, onDirtyChange]);
+    if (draftStore) setUploadOwnerDirty(owner, dirty);
+    return () => {
+      onDirtyChange(false);
+      setUploadOwnerDirty(owner, false);
+    };
+  }, [dirty, draftStore, onDirtyChange, owner]);
+
+  // A closed form's upload keeps running for the shell tray, but its host has moved on: the
+  // host's callbacks must not act on a later form or a surface that is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const detach = attachUploadOwner(owner);
+    return () => {
+      mounted.current = false;
+      detach();
+    };
+  }, [owner]);
 
   useEffect(() => {
-    onQueueChange?.(items.flatMap((item) => item.file ? [{
+    const queued = items.filter((item): item is MediaUploadQueueItem & { file: File } => Boolean(item.file));
+    const queue = queued.map((item) => ({
       id: item.id,
       name: item.file.name,
       status: item.status,
       ...(item.error ? { message: item.error } : {}),
       asset: item.asset,
-    }] : []));
-  }, [items, onQueueChange]);
-
-  useEffect(
-    () => () => {
-      stopBatchRequested.current = true;
-      activeController.current?.abort();
-      activeController.current = null;
-    },
-    [activeController],
-  );
+    }));
+    // The shell tray may outlive this form's receipt, so its row carries the reuse warning.
+    publishUploadQueue(owner, queue.map((row, index) => {
+      const asset = queued[index].reused ? row.asset : null;
+      return asset && !row.message ? { ...row, message: reusedUploadMessage(row.name, asset.name) } : row;
+    }));
+    onQueueChange?.(queue);
+  }, [items, onQueueChange, owner]);
 
   useEffect(() => {
     setPreviewUrl(null);
@@ -484,7 +532,7 @@ export function MediaUploadForm({
   }
 
   function completeBatch(queue: readonly MediaUploadQueueItem[]) {
-    if (completionReported.current || pendingIncomingRef.current.length > 0) return;
+    if (!mounted.current || completionReported.current || pendingIncomingRef.current.length > 0) return;
     completionReported.current = true;
     onBatchComplete?.(receiptFor(queue));
   }
@@ -571,7 +619,40 @@ export function MediaUploadForm({
   if (addFilesRef) addFilesRef.current = addFiles;
   const pendingAddFiles = useRef(addFiles);
   pendingAddFiles.current = addFiles;
-  const [appliedIncoming, setAppliedIncoming] = useState<readonly File[] | null>(null);
+  const [appliedIncoming, setAppliedIncoming] = useState<readonly File[] | null>(restored?.appliedIncoming ?? null);
+  const latest = useRef({ items, dirty, uploadingBatch, batchTitle, batchDescription, batchMetadataRequested, batchLicense, appliedIncoming, pendingIncoming });
+  latest.current = { items, dirty, uploadingBatch, batchTitle, batchDescription, batchMetadataRequested, batchLicense, appliedIncoming, pendingIncoming };
+  useEffect(() => {
+    if (!draftStore) return;
+    draftStore.claim();
+    return () => {
+      const state = latest.current;
+      if (!state.dirty) {
+        draftStore.release(null);
+        return;
+      }
+      // An upload in flight, and a running batch's remaining files, finish without the form.
+      // A fileless item is the placeholder; its edits are unsaved work too.
+      const kept = state.items.filter((item) => !item.file || item.status !== "succeeded"
+        && item.status !== "uploading" && !(state.uploadingBatch && item.status === "pending"));
+      draftStore.release({
+        items: kept.length > 0 ? kept : [makeItem(null, {
+          license: state.batchLicense,
+          metadataUpdateRequested: state.batchMetadataRequested,
+        })],
+        nextItemId: itemCounter.current,
+        batchTitle: state.batchTitle,
+        batchDescription: state.batchDescription,
+        batchMetadataRequested: state.batchMetadataRequested,
+        batchLicense: state.batchLicense,
+        initialBatchLicense: initialBatchLicense.current,
+        appliedIncoming: state.appliedIncoming,
+        pendingIncoming: state.pendingIncoming,
+      } satisfies MediaUploadFormDraft);
+    };
+    // makeItem only reads refs and the batch defaults captured in the draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftStore]);
   if (incomingFiles && incomingFiles !== appliedIncoming) {
     setAppliedIncoming(incomingFiles);
     if (incomingFiles.length > 0) {
@@ -667,6 +748,7 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(failedQueue);
+      updateUploadRow(owner, item.id, { status: "failed", message: validationError });
       return { queue: failedQueue, stopped: false };
     }
 
@@ -678,6 +760,8 @@ export function MediaUploadForm({
     setItems(uploadingQueue);
     const controller = new AbortController();
     activeController.current = controller;
+    setUploadController(owner, controller);
+    updateUploadRow(owner, item.id, { status: "uploading", message: undefined });
     try {
       const response = await uploadMedia(
         item.file,
@@ -710,6 +794,7 @@ export function MediaUploadForm({
             : candidate,
         );
         setItems(stoppedQueue);
+        updateUploadRow(owner, item.id, { status: "failed", message: "The upload was canceled." });
         return { queue: stoppedQueue, stopped: true };
       }
       const next = uploadingQueue.map((candidate, candidateIndex) =>
@@ -724,12 +809,19 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(next);
-      onUploaded(
-        response.asset,
-        response.reusedDuplicate
-          ? { fileName: item.file.name, asset: response.asset }
-          : undefined,
-      );
+      updateUploadRow(owner, item.id, {
+        status: "succeeded",
+        message: response.reusedDuplicate ? reusedUploadMessage(item.file.name, response.asset.name) : undefined,
+        asset: response.asset,
+      });
+      if (mounted.current) {
+        onUploaded(
+          response.asset,
+          response.reusedDuplicate
+            ? { fileName: item.file.name, asset: response.asset }
+            : undefined,
+        );
+      }
       onSuccess?.(next);
       return { queue: next, stopped: false };
     } catch (uploadError) {
@@ -750,11 +842,13 @@ export function MediaUploadForm({
           : candidate,
       );
       setItems(failedQueue);
+      updateUploadRow(owner, item.id, { status: "failed", message });
       return { queue: failedQueue, stopped: controller.signal.aborted };
     } finally {
       if (activeController.current === controller) {
         activeController.current = null;
       }
+      setUploadController(owner, null);
     }
   }
 
@@ -781,18 +875,23 @@ export function MediaUploadForm({
     if (busy || pending.length < 2) return;
     stopBatchRequested.current = false;
     setUploadingBatch(true);
+    setUploadBatchRunning(owner, true);
     let queue = [...items];
     let stopped = false;
-    while (!stopBatchRequested.current) {
-      const nextIndex = queue.findIndex((item) => item.status === "pending");
-      if (nextIndex < 0) break;
-      setCurrentIndex(nextIndex);
-      const result = await uploadItem(queue, nextIndex);
-      queue = result.queue;
-      if (result.stopped) {
-        stopped = true;
-        break;
+    try {
+      while (!stopBatchRequested.current) {
+        const nextIndex = queue.findIndex((item) => item.status === "pending");
+        if (nextIndex < 0) break;
+        setCurrentIndex(nextIndex);
+        const result = await uploadItem(queue, nextIndex);
+        queue = result.queue;
+        if (result.stopped) {
+          stopped = true;
+          break;
+        }
       }
+    } finally {
+      setUploadBatchRunning(owner, false);
     }
     setUploadingBatch(false);
     if (stopped || stopBatchRequested.current) return;

@@ -35,6 +35,16 @@ import { mediaShortcutBlocked } from "../lib/media-search";
 import { routedBatchNotice, UNSUPPORTED_UPLOAD_MESSAGE, videoUploadCompletionMessage } from "../lib/upload-destination";
 import type { VideoUploadResult } from "../lib/source-media-upload";
 import { clearRejectedUploads, currentLibraryEpoch, finishLibraryUpload, finishVideoUpload, registerLibraryUpload, routeChosenFiles, subscribeUploadRouter, uploadRouterSnapshot } from "../lib/upload-router";
+import {
+  closedUploadsWaiting,
+  closeRoutedLibrary as closeRoutedLibraryUpload,
+  hasUnsavedUploadWork,
+  markClosedUploadsHandled,
+  routedLibraryDraftStore,
+  routedLibraryFiles,
+  setRoutedLibraryFiles,
+  subscribeUploadBatches,
+} from "../lib/upload-batch-store";
 import { MediaTabs } from "../components/media/MediaTabs";
 import { WorkspaceUploadButton } from "../components/media/WorkspaceUploadButton";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
@@ -150,7 +160,7 @@ import {
   mediaVoiceoversPath,
   parseMediaWorkspacePath,
 } from "../lib/routes";
-import { DeferredMediaTransferGuard, RoutedLibraryLeaveGuard, RoutedVideoLeaveGuard } from "./MediaRouteLeaveGuards";
+import { DeferredMediaTransferGuard, RoutedVideoLeaveGuard } from "./MediaRouteLeaveGuards";
 import { createMediaSecondarySurface, type MediaSecondaryLoader } from "./MediaRouteLoading";
 import { lazyPage, PageFileBoundary, PageFileMessage } from "../components/PageFileRecovery";
 import { pageReload } from "../lib/page-file-load";
@@ -573,6 +583,8 @@ export function MediaLibrarySurface({
     setUpdating,
     setCursorRestartRequired,
     restartList,
+    // A selection holds the restart only while a list shows it; a first load has nothing to keep.
+    restartHeld: (state.status === "ready" && Boolean(location.selectedId)) || inspectorDirty || metadataSaving || replaceBusy,
     onCountChange: (count, revision) => onAllCountChangeRef.current?.(count, revision),
     onLoaded: result => {
       const focusRequest = pendingViewerFocus.current;
@@ -865,6 +877,19 @@ export function MediaLibrarySurface({
   const cardsLocked = dirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || batchOpen || activeImageViewer !== null;
   const quickLookLocked = inspectorDirty || metadataSaving || bulkSaving || showUpload || bulkSession !== null || activeImageViewer !== null;
   const selectionBusy = bulkSession !== null || batchOpen;
+  // An upload that finishes after its form closed has no host to reload this list. The cache
+  // is cleared and the list reloads to page one only here, while no asset is open and the cards
+  // are free, so no list request can drop an open asset. The list shows its loading state until
+  // the request returns, so no asset can open over a page the reload replaces.
+  const closedUploadReloadWaiting = useSyncExternalStore(subscribeUploadBatches, closedUploadsWaiting);
+  const closedUploadReloadHeld = cardsLocked || replaceBusy || Boolean(location.selectedId);
+  useEffect(() => {
+    if (!closedUploadReloadWaiting || closedUploadReloadHeld) return;
+    markClosedUploadsHandled();
+    invalidateMediaLists();
+    setState({ status: "loading" });
+    restartList();
+  }, [closedUploadReloadWaiting, closedUploadReloadHeld, restartList]);
   const allowBulkTransition = metadataDirty && !bulkSession && !metadataSaving && !uploadDirty && !showUpload ? "edit-tags" as const : undefined;
   function changeImageSelection(next: MediaSelection<MediaAssetSummary>) {
     if (cardsLocked) return;
@@ -1740,7 +1765,6 @@ export function MediaLibrarySurface({
       {blocker.state === "blocked" && !replaceBusy && !bulkSession?.reviewing && !activeImageViewer ? (
         <LeaveGuardDialog
           onConfirm={() => {
-            uploadController.current?.abort();
             setMetadataDirty(false);
             setBulkInspectorDirty(false);
             setBulkReviewDirty(false);
@@ -1892,14 +1916,17 @@ export function MediaRoute({
   const [attempt, setAttempt] = useState(0);
   const needsVideoSources = mediaRoute.kind === "videos";
   const routedUploads = useSyncExternalStore(subscribeUploadRouter, uploadRouterSnapshot);
-  const [routedLibraryDirty, setRoutedLibraryDirty] = useState(false);
+  const uploadWorkHeld = useSyncExternalStore(subscribeUploadBatches, hasUnsavedUploadWork);
+  // The Recycle bin belongs to Images. It opens over a routed upload, whose draft waits in the
+  // upload store until the bin closes.
+  const libraryBinOpen = mediaRoute.kind === "images" && new URLSearchParams(location.search).get("bin") === "1";
+  const routedLibraryShown = routedUploads.librarySession && !libraryBinOpen;
   const [routedVideoActive, setRoutedVideoActive] = useState(false);
   const [routedVideoListRevision, setRoutedVideoListRevision] = useState({ sourceId: "", revision: 0 });
   const DeferredMediaSecondarySurface = useMemo(
     () => createMediaSecondarySurface(loadSecondaryModule),
     [loadSecondaryModule],
   );
-  const routedLibraryDirtyRef = useRef(false);
   const workspaceUploadRef = useRef<HTMLButtonElement>(null);
   const restoreUploadFocus = useRef(false);
   const focusWorkspaceUpload = useCallback(() => {
@@ -1914,11 +1941,6 @@ export function MediaRoute({
       upload?.focus();
     });
   }, [mediaRoute.kind, routedUploads.librarySession]);
-  const reportRoutedLibraryDirty = useCallback((dirty: boolean) => {
-    routedLibraryDirtyRef.current = dirty;
-    setRoutedLibraryDirty(dirty);
-  }, []);
-  const hasRoutedLibraryRisk = useCallback(() => routedLibraryDirtyRef.current, []);
   // Tab counts live in the session cache. They arrive only on the Images list or video sources
   // call this page already makes, and an account change clears them before this render reads.
   const principalKey = JSON.stringify(principal);
@@ -2013,12 +2035,10 @@ export function MediaRoute({
     ? `videos:${mediaRoute.sourceId ?? "default"}`
     : mediaRoute.kind;
   const deferredGuardProps = {
-    libraryDirty: routedLibraryDirty || Boolean(routedUploads.librarySession),
     videoActive: routedVideoActive || Boolean(routedUploads.videoSession),
-    onDiscardLibrary: () => { reportRoutedLibraryDirty(false); finishLibraryUpload(); },
     onDiscardVideo: () => finishVideoUpload(),
   };
-  const secondaryReloadBlocked = deferredGuardProps.libraryDirty || deferredGuardProps.videoActive;
+  const secondaryReloadBlocked = deferredGuardProps.videoActive || uploadWorkHeld;
   const workspaceContent = (
     <VideoUploadResults key={user.uid} userId={user.uid} getIdToken={getIdToken}>
       {routedUploads.rejected.length > 0 ? <InlineMessage tone="error" title="Some files were not added">
@@ -2031,12 +2051,7 @@ export function MediaRoute({
         </ul>
         <Button onClick={clearRejectedUploads}>Dismiss</Button>
       </InlineMessage> : null}
-      {routedUploads.librarySession ? <RoutedLibraryUpload
-        guardNavigation={mediaRoute.kind === "images" || (mediaRoute.kind === "videos" && !source)}
-        onClose={focusWorkspaceUpload}
-        reportDirty={reportRoutedLibraryDirty}
-        videoSession={routedUploads.videoSession}
-      /> : null}
+      {routedLibraryShown ? <RoutedLibraryUpload onClose={focusWorkspaceUpload} /> : null}
       {routedUploads.videoSession && !videoUploadOnPage ? <RoutedVideoUpload onActiveChange={setRoutedVideoActive} onDestinationUpdated={(sourceId) => {
         setRoutedVideoListRevision(previous => ({
           sourceId,
@@ -2064,7 +2079,7 @@ export function MediaRoute({
           <LoadingIndicator label="Loading media workspace" />
           <DeferredMediaTransferGuard {...deferredGuardProps} />
         </>}>
-          {routedUploads.librarySession && mediaRoute.kind === "images" ? null
+          {routedLibraryShown && mediaRoute.kind === "images" ? null
           : mediaRoute.kind === "submissions" ? <DeferredMediaSecondarySurface kind="submissions" />
           : mediaRoute.kind === "images" || mediaRoute.kind === "voiceovers" ? <ImageMediaRoute
             audioLibrary={mediaRoute.kind === "voiceovers"}
@@ -2078,21 +2093,18 @@ export function MediaRoute({
             source={source}
             getIdToken={getIdToken}
             userId={user.uid}
-            extraExitRisk={routedLibraryDirty || routedUploads.librarySession}
             routedLibraryActive={routedUploads.librarySession}
             routedRejectedFiles={routedUploads.rejected}
             routedUploadRevision={routedVideoListRevision.sourceId === source.id ? routedVideoListRevision.revision : 0}
             routedVideoActive={routedVideoActive || routedUploads.videoSession}
             suppressUpload={routedUploads.videoSession}
-            hasExtraExitRisk={hasRoutedLibraryRisk}
-            onDiscardExtra={() => { reportRoutedLibraryDirty(false); finishLibraryUpload(); }}
             onDiscardVideo={() => finishVideoUpload()}
           />
           : loading ? <LoadingIndicator label="Loading media sources" />
           : !sourceError ? <EmptyState title="No video sources available" description="Your staff account has no enabled video sources yet." /> : null}
         </Suspense>
       </PageFileBoundary>
-      {routedUploads.videoSession && !routedUploads.librarySession && !(
+      {routedUploads.videoSession && !(
         mediaRoute.kind === "images"
         || mediaRoute.kind === "voiceovers"
         || mediaRoute.kind === "submissions"
@@ -2111,11 +2123,8 @@ export function MediaRoute({
   </RequireCapability>;
 }
 
-function RoutedLibraryUpload({ guardNavigation, onClose, reportDirty, videoSession }: {
-  guardNavigation: boolean;
+function RoutedLibraryUpload({ onClose }: {
   onClose: () => void;
-  reportDirty: (dirty: boolean) => void;
-  videoSession: boolean;
 }) {
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -2128,28 +2137,17 @@ function RoutedLibraryUpload({ guardNavigation, onClose, reportDirty, videoSessi
   const { principal } = useShell();
   const { getIdToken } = useAuth();
   const { state: categoryRegistry } = useMediaCategories();
-  const [incoming, setIncoming] = useState<readonly File[] | null>(null);
+  // The files and the form's draft live in the upload store, so leaving Media keeps them.
+  const incoming = useSyncExternalStore(subscribeUploadBatches, routedLibraryFiles);
   const [uploadDirty, setUploadDirty] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
-  const updateDirty = useCallback((dirty: boolean) => {
-    setUploadDirty(dirty);
-    reportDirty(dirty);
-  }, [reportDirty]);
-  useBeforeUnload((event) => {
-    if (!uploadDirty) return;
-    event.preventDefault();
-    event.returnValue = "";
-  });
-  const receiveRef = useRef<(files: readonly File[]) => void>(() => {});
-  receiveRef.current = setIncoming;
-  useEffect(() => registerLibraryUpload((files) => receiveRef.current(files)), []);
+  useEffect(() => registerLibraryUpload(setRoutedLibraryFiles), []);
   const uploadMedia = useCallback(async (file: File, metadata: UploadMediaMetadata, signal: AbortSignal) => {
     return uploadMediaReusingDuplicates(await getIdToken(), file, metadata, signal);
   }, [getIdToken]);
   function closeRoutedLibrary() {
-    setIncoming(null);
+    closeRoutedLibraryUpload();
     setUploadDirty(false);
-    reportDirty(false);
     finishLibraryUpload();
     onClose();
   }
@@ -2174,7 +2172,8 @@ function RoutedLibraryUpload({ guardNavigation, onClose, reportDirty, videoSessi
         if (uploadDirty) setConfirmClose(true);
         else closeRoutedLibrary();
       }}
-      onDirtyChange={updateDirty}
+      onDirtyChange={setUploadDirty}
+      draftStore={routedLibraryDraftStore}
       onBatchComplete={(receipt) => {
         invalidateMediaLists();
         if (parseMediaWorkspacePath(locationRef.current.pathname).kind === "images") return;
@@ -2195,7 +2194,7 @@ function RoutedLibraryUpload({ guardNavigation, onClose, reportDirty, videoSessi
             onClick: () => {
               navigate(path);
               if (currentLibraryEpoch() !== token) return;
-              reportDirty(false);
+              closeRoutedLibraryUpload();
               finishLibraryUpload();
             },
           },
@@ -2206,10 +2205,6 @@ function RoutedLibraryUpload({ guardNavigation, onClose, reportDirty, videoSessi
       }}
       uploadMedia={uploadMedia}
     />
-    {guardNavigation ? <RoutedLibraryLeaveGuard
-      dirty={uploadDirty || videoSession}
-      onDiscard={() => { closeRoutedLibrary(); finishVideoUpload(); }}
-    /> : null}
     {confirmClose ? <LeaveGuardDialog
       onConfirm={closeRoutedLibrary}
       onCancel={() => setConfirmClose(false)}

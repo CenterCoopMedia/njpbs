@@ -25,6 +25,13 @@ interface MediaLibraryListOptions {
   onLoaded: (result: ListMediaResponse) => void;
   onFailed: () => void;
   onCorrectPage: (result: ListMediaResponse) => void;
+  /**
+   * While true, a list response that a media write made stale keeps the shown list instead of
+   * restarting it, and the restart runs when the hold ends. Any media write clears the cache,
+   * so without the hold a restart to page one could drop the asset staff have open. Every stale
+   * restart shows the loading state, so staff cannot open an asset from the old page while it runs.
+   */
+  restartHeld: boolean;
 }
 
 export function useMediaLibraryList({
@@ -43,7 +50,17 @@ export function useMediaLibraryList({
   onLoaded,
   onFailed,
   onCorrectPage,
+  restartHeld,
 }: MediaLibraryListOptions) {
+  const restartHeldRef = useRef(restartHeld);
+  restartHeldRef.current = restartHeld;
+  const restartWaiting = useRef(false);
+  useEffect(() => {
+    if (restartHeld || !restartWaiting.current) return;
+    restartWaiting.current = false;
+    setState({ status: "loading" });
+    restartList();
+  }, [restartHeld, restartList, setState]);
   const stateUserId = useRef(userId);
   const statePrincipal = useRef(mediaIdentity);
 
@@ -75,7 +92,12 @@ export function useMediaLibraryList({
             setCursorRestartRequired(false);
             if (mediaListRevision() !== requestRevision) {
               setUpdating(false);
-              restartList();
+              if (restartHeldRef.current) {
+                restartWaiting.current = true;
+              } else {
+                setState({ status: "loading" });
+                restartList();
+              }
               return;
             }
             cacheMediaList(userId, requestQuery, result, requestRevision);

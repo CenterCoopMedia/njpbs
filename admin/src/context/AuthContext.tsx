@@ -5,6 +5,7 @@ import { clearMediaSessionCache, setMediaCachePrincipal, setMediaCacheUser } fro
 import { MediaTagTokenContext } from "../lib/shared-media-tags";
 import { clearOwnAvatarPhoto } from "../lib/own-author-photo-cache";
 import { resetUploadRouter } from "../lib/upload-router";
+import { resetUploadBatches } from "../lib/upload-batch-store";
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -236,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ) {
           clearConsoleLogs();
           resetUploadRouter();
+          resetUploadBatches();
           clearOwnAvatarPhoto();
         }
         consoleIdentity = nextConsoleIdentity;
