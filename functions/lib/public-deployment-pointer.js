@@ -239,9 +239,8 @@ function assertMediaLifecycleDeploymentFence(value) {
 // pin, instead of failing the content (njpbs #999). A fence left closed by an
 // ended release, or by lifecycle not ready, has no such end and still fails.
 function closedFenceError(pointer, releaseInFlight) {
-  const error = new PublicDeploymentFenceError();
-  if (releaseInFlight && pointer.mediaLifecycleReady === true && pointer.activeGeneration > 0) error.scheduleDeferred = true;
-  return error;
+  return Object.assign(new PublicDeploymentFenceError(),
+    releaseInFlight && pointer.mediaLifecycleReady === true && pointer.activeGeneration > 0 ? { scheduleDeferred: true } : {});
 }
 
 // A reservation above the active generation keeps uploaded media closed while it
