@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
 
-const target = publicationTarget("production");
+const production = publicationTarget("production");
 const rendererSha = "a".repeat(40);
 const aclu = "aclu-sues-over-inhumane-conditions-at-delaney-hall";
 const gas = "nj-to-ring-in-the-new-year-with-a-small-cut-in-the-state-gas-tax";
@@ -12,7 +12,8 @@ const gas = "nj-to-ring-in-the-new-year-with-a-small-cut-in-the-state-gas-tax";
 const saved = (name: string) => readFileSync(new URL(`../fixtures/public-lists/${name}`, import.meta.url), "utf8");
 const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/posts/${aclu}/`, title: "Story" }] });
 
-function list(copy: BodyInit, options: { slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<Set<string>> } = {}) {
+function list(copy: BodyInit, options: { slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<Set<string>>; target?: typeof production } = {}) {
+  const target = options.target ?? production;
   const asked: string[] = [];
   const worker = createTransitionalPostReadWorker({ target, rendererSha, rendererReady: true, waitUntil() {}, authorityScope: {},
     render: async () => "", cache: { async match() { return undefined; }, async put() {} },
@@ -85,6 +86,17 @@ describe("a release-time list copy after an unpublish", () => {
     const spanish = list(sitemap, { slugs: ["es/story"] });
     expect(await (await spanish.read("/sitemap-0.xml")).text()).toBe(`<urlset><url><loc>https://njpbs.org/posts/story/</loc></url></urlset>`);
     expect(spanish.asked).toEqual(["/es/posts/story/"]);
+  });
+
+  it.each([["/feeds/news.xml", "feed.xml"], ["/sitemap-0.xml", "sitemap.xml"]])("finds the public address in a development copy of %s", async (path, file) => {
+    const body = await (await list(saved(file), { slugs: [aclu], target: publicationTarget("development") }).read(path)).text();
+    expect(body).not.toContain(aclu);
+    expect(body).toContain("https://njpbs.org/posts/");
+  });
+
+  it.each(["/pagefind/pagefind.js", "/pagefind/wasm.en.pagefind", "/sitemap-index.xml"])("serves %s when the catalog is unreadable", async path => {
+    const served = await list("asset", { catalog: async () => { throw new Error("R2 outage"); } }).read(path);
+    expect([served.status, await served.text()]).toEqual([200, "asset"]);
   });
 
   it("keeps a republished Post, and keeps the removal when the owner or the catalog is unreadable", async () => {

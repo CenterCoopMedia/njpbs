@@ -155,10 +155,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       !["authorization", "cookie", "range"].some(header => request.headers.has(header)) &&
       (postSlugForPath(url.pathname) || /^\/(programs|shows|events)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)) ? url.pathname : null;
   };
+  /** Pagefind's own scripts and indexes, and the sitemap index, hold no Post address. */
   const listPath = (request: Request) => {
     const path = publicPath(new URL(request.url).pathname);
     return path && ["GET", "HEAD"].includes(request.method) && isIndependentPostBackgroundPath(path) &&
-      !/^\/(?:_astro|watch)\//.test(path) && !publicRecordFamily(path) ? path : null;
+      !/^\/(?:_astro\/|watch\/|pagefind\/(?!fragment\/)|sitemap-index\.xml$)/.test(path) && !publicRecordFamily(path) ? path : null;
   };
   /** A 410, a 503 for unknown withdrawal state, or null when no withdrawal
    * applies. Rejects when the route has no last-good authority. */
@@ -565,7 +566,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // This copy predates later removals, and a removal wins over the copy.
       let current: Response | null;
       try {
-        current = await withoutWithdrawnPosts(new URL(request.url), list, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence);
+        current = await withoutWithdrawnPosts(list, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence);
       } catch { return unavailable(request, "list-withdrawal-unknown"); }
       if (!current) return unavailable(request, "list-names-withdrawn-post");
       response = current;
