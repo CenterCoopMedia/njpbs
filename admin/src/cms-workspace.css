@@ -344,7 +344,7 @@
 /* Keep observers and scoped live regions mounted without painting an empty band. */
 .workspace-feedback:has(> .lifecycle-feedback):not(:has(
   > :not(.lifecycle-feedback),
-  > .lifecycle-feedback > :not(.lifecycle-video-rights-probe, .lifecycle-publication-feedback:empty)
+  > .lifecycle-feedback > :not(.lifecycle-video-rights-probe, .lifecycle-publication-feedback:empty, .sr-only)
 )) {
   display: contents;
 }
