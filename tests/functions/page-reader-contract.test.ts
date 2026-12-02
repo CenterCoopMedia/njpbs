@@ -193,9 +193,9 @@ it.each([
     newestEligibleBuildBatchId: "release", leaseToken: "lease-fixture", leaseAcquiredAt: Timestamp.fromMillis(1000),
     candidateGeneration: 2, candidateBuildBatchId: "release", candidateCommitSha: old,
     predecessorGeneration: 1, predecessorDeploymentId: before.activeDeploymentId, predecessorCommitSha: sha });
-  const result: any = await run();
+  const result: { code: number; body: { code?: string } | null } = await run();
   expect(result.code, JSON.stringify(result.body)).toBe(code);
-  if (code === 409) expect(result.body.code).toBe("page_reader_contract_unavailable");
+  if (code === 409) expect(result.body?.code).toBe("page_reader_contract_unavailable");
 });
 it("admits a private preview only through its own exact-source versioned reader, without dropping hidden planks", async () => {
   await db.doc("cmsPages/contact").update({ blocks: [ap] });
