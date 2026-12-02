@@ -291,6 +291,8 @@ describe("RecordForm", () => {
     expect(title).toHaveValue("Approved update");
     expect(title).toBeDisabled();
     expect(document.querySelector("[inert]")).toBeNull();
+    // Read-only is a lasting state, not work in progress: nothing defers the notice.
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
     const items = within(view.container).getAllByRole("listitem").map(item => item.textContent ?? "");
     for (const entry of entries) expect(items.some(text => text.includes(entry.title))).toBe(true);
   });

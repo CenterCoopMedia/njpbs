@@ -2393,6 +2393,25 @@ describe("EditorWorkspace RBAC gate", () => {
     expect(transitionContent).not.toHaveBeenCalled();
   });
 
+  it("opens another person's draft read-only for a contributor", async () => {
+    render(
+      <MemoryRouter>
+        <EditorWorkspace
+          loadRecord={async () => ({
+            status: "ready",
+            record: { id: "post-2", type: "post", title: "Their draft", status: "draft", createdBy: "someone-else", version: 1 },
+          })}
+          principal={siteWideContributor}
+          saveRecord={vi.fn()}
+          surface={{ kind: "record", record: "post", id: "post-2" }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findAllByText("You can view this post")).not.toHaveLength(0);
+    expect(screen.getByRole("textbox", { name: "Post title" })).toBeDisabled();
+  });
+
   it.each(["published", "scheduled"] as const)(
     "keeps a %s legacy-seeded page read-only for a contributor",
     async (status) => {

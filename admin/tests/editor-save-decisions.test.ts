@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import {
   readOnlyNotice,
+  viewOnlyReason,
   pageLifecycleResource,
   pageSaveDecision,
   recordLifecycleResource,
@@ -237,6 +238,20 @@ describe("readOnlyNotice", () => {
       readOnlyNotice({ status: "scheduled", restoring: false, changingLifecycle: false, noun: "post" })
         ?.message,
     ).toMatch(/^Cancel scheduled publication before editing\./);
+  });
+
+  it("names why a person may view but not change a document, after a frozen status", () => {
+    expect(viewOnlyReason(false, { allowed: true })).toBe("Your access level lets you view content but not change it.");
+    expect(viewOnlyReason(true, { allowed: false, reason: "Your role cannot save this record.", viewOnly: true }))
+      .toBe("Your role cannot save this record.");
+    // A refused save the person can still prepare (Home desk, legacy publish) keeps the editor open.
+    expect(viewOnlyReason(true, { allowed: false, reason: "Home requires edit access in the Station area." })).toBeNull();
+    expect(viewOnlyReason(true, { allowed: true })).toBeNull();
+    expect(readOnlyNotice({ status: "draft", restoring: false, changingLifecycle: false, noun: "post",
+      viewOnly: "Your role cannot save this record." })).toEqual({
+      title: "You can view this post", message: "Your role cannot save this record." });
+    expect(readOnlyNotice({ status: "approved", restoring: false, changingLifecycle: false, noun: "post",
+      viewOnly: "Your role cannot save this record." })?.title).toBe("This post is approved");
   });
 
   it("says nothing for a document that can be edited", () => {

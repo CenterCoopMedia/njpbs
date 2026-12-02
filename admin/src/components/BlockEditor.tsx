@@ -1416,7 +1416,6 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
       <div
         className="block-editor"
         data-content-rows={pageId !== "home" || homeCompositionVersion !== undefined || undefined}
-        aria-busy={readOnly}
         onKeyDown={handleHistoryShortcut}
         // Programmatically focusable, never a tab stop: it is where focus parks when a history
         // action destroys the control that held it, so the shortcut stays in scope.
