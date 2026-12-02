@@ -9,7 +9,7 @@ const logger = require("firebase-functions/logger");
 const { db } = require("./lib/firebase");
 const { assertBillingEnabled } = require("./lib/billing-state");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
-const { MEDIA_RETENTION_MS, MEDIA_PURGE_CONTROL_PATH } = require("./lib/media-bin");
+const { MEDIA_RETENTION_MS, MEDIA_PURGE_CONTROL_PATH, derivedThumbnailKeys } = require("./lib/media-bin");
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { readRetainedPairMediaHoldInTransaction } = require("./lib/public-release-media-retention");
 const { assertMediaLifecycleDeploymentFence } = require("./lib/public-deployment-pointer");
@@ -174,6 +174,14 @@ async function inspectEntry({ firestore, entryRef, nowMs, config, prepare, confi
       if (object.store === "masters" && masterReason) {
         result.skips.push({ reason: masterReason, key: object.key });
       } else result.wouldDelete.push(object);
+    }
+    // Thumbnail keys derive from the image, so a width written but never attached
+    // is deleted with it, even when the entry was queued before keys were derived.
+    if (assetEntry) {
+      const listed = new Set(entry.objects.map((object) => object.key));
+      for (const key of derivedThumbnailKeys(entry.assetId, asset)) {
+        if (!listed.has(key)) result.wouldDelete.push({ store: "public", key });
+      }
     }
     return prepare ? prepare({ transaction, firestore, entryRef, entry, assetRef, asset, result }) : result;
   });

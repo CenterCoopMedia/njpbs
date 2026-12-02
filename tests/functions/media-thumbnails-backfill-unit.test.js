@@ -3,7 +3,7 @@ import { beforeEach, expect, it } from "vitest";
 import sharp from "sharp";
 import { memoryMediaStore } from "../helpers/memory-media-store.js";
 import mediaContract from "../../functions/lib/media-contract.js";
-import { backfillMediaThumbnails, reconcileBinEntries, uploadedMediaReleaseReady } from "../../scripts/backfill-media-thumbnails.mjs";
+import { backfillMediaThumbnails, uploadedMediaReleaseReady } from "../../scripts/backfill-media-thumbnails.mjs";
 
 let db;
 
@@ -201,29 +201,6 @@ it("returns a large image the old request budget marked unavailable to the backg
   // The job may refuse it again; a later release leaves it alone.
   await large.update({ thumbnailStatus: "unavailable" });
   expect(await backfillMediaThumbnails({ ...options, apply: true })).toMatchObject({ requeued: 0 });
-});
-
-it("adds derived thumbnail keys to a pending purge entry queued before they were derived", async () => {
-  const contentHash = "e".repeat(64);
-  const asset = { kind: "image", lifecycle: "tombstoned", category: "news", width: 2_000, height: 1_000, contentHash,
-    storageKey: `cms-media/news/binned/${contentHash}.png`,
-    thumbnails: [{ storageKey: `cms-media/news/binned/thumbs/${contentHash}-w480.webp` }] };
-  await db.collection("media_assets").doc("binned").set(asset);
-  const older = [{ store: "public", key: asset.storageKey }, { store: "public", key: asset.thumbnails[0].storageKey },
-    { store: "masters", key: "masters/ee/binned.png" }];
-  const entry = db.collection("mediaPurgeQueue").doc("asset:binned");
-  await entry.set({ kind: "image", assetId: "binned", reason: "deleted", state: "pending", objects: older, masterKey: "masters/ee/binned.png" });
-  await db.collection("mediaPurgeQueue").doc("asset:purging").set({ kind: "image", assetId: "binned", reason: "deleted",
-    state: "purging", objects: older });
-
-  expect(await reconcileBinEntries({ firestore: db })).toEqual({ entries: 1, reconciled: 1 });
-  expect((await entry.get()).data().objects).toEqual(older);
-  expect(await reconcileBinEntries({ firestore: db, apply: true })).toEqual({ entries: 1, reconciled: 1 });
-  expect((await entry.get()).data().objects).toEqual([older[0], older[1],
-    { store: "public", key: `cms-media/news/binned/thumbs/${contentHash}-w960.webp` },
-    { store: "public", key: `cms-media/news/binned/thumbs/${contentHash}-w1600.webp` }, older[2]]);
-  expect(await reconcileBinEntries({ firestore: db, apply: true })).toEqual({ entries: 1, reconciled: 0 });
-  expect((await db.collection("mediaPurgeQueue").doc("asset:purging").get()).data().objects).toEqual(older);
 });
 
 it("records the animation flag of a requeued legacy image in the same pass", async () => {

@@ -623,7 +623,12 @@ describe("immediate image purge", () => {
     const older = entry.objects.filter(object => object.store !== "public" || attached.has(object.key));
     await entryRef().update({ objects: older });
     expect(bin.createImagePurgeEntry(assetId, asset, entry.queuedAt).objects.length).toBeGreaterThan(older.length);
+    // A width written but never attached is deleted with the image.
+    const unattached = bin.derivedThumbnailKeys(assetId, asset).find(derived => !attached.has(derived));
+    expect(unattached).toMatch(/-w\d+\.webp$/);
+    objects.add(unattached);
     expect(await request()).toEqual({ status: 200, body: { success: true, outcome: "purged" } });
+    expect([...objects]).toEqual([neighborKey]);
   });
 
   it("removes the confirmed objects and verifies only their public delivery before retention is due", async () => {
