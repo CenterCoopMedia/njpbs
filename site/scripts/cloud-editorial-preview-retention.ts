@@ -45,7 +45,7 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
     const pointerBefore = (await firestore.doc("system/publicDeployment").get()).data();
     const preparationBefore = /^[A-Za-z0-9]{20}$/.test(selected.preparationOperationId ?? "")
       ? (await firestore.doc(`cmsPublishQueue/${selected.preparationOperationId}/backgroundPreparation/${selected.contextDigest}`).get()).data() : null;
-    if (pointerBefore?.activeCommitSha !== runtime.release ||
+    if (pointerBefore?.state !== "idle" || pointerBefore.activeCommitSha !== runtime.release ||
         queueBefore?.transport !== "public-context-no-build-v1" || queueBefore.runtime?.owner !== runtime.owner ||
         queueBefore.runtime.release !== runtime.release || queueBefore.publicContext?.contextDigest !== selected.contextDigest ||
         !previewContextDue(queueBefore, pointerBefore, clock(), false, preparationBefore)) return false;
@@ -58,7 +58,7 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
           firestore.doc(CURRENT), firestore.doc(CONTROL));
         const value = queue.data()?.previewContext;
         if (!ready(control.data(), runtime.release, serializerId) || !["pending", "failed", "success"].includes(queue.data()?.status) ||
-            pointer.data()?.activeCommitSha !== runtime.release ||
+            pointer.data()?.state !== "idle" || pointer.data()?.activeCommitSha !== runtime.release ||
             pointer.data()?.activeGeneration !== pointerBefore.activeGeneration ||
             currentRow.data()?.operationId !== selected.operationId || currentRow.data()?.contextDigest !== selected.contextDigest ||
             value?.claim !== queueBefore.previewContext.claim || value?.status !== "building" ||
@@ -125,7 +125,7 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
           // Receipt/selector failures precede the qualified claim. Record only
           // bounded failure metadata for the unchanged server-owned selection.
           const live = currentRow.data();
-          if (!ready(control.data(), runtime.release, serializerId) ||
+          if (!ready(control.data(), runtime.release, serializerId) || pointer.data()?.state !== "idle" ||
               pointer.data()?.activeCommitSha !== runtime.release || pointer.data()?.activeGeneration !== pointerBefore.activeGeneration ||
               !live || live.operationId !== selected.operationId || live.contextDigest !== selected.contextDigest ||
               live.runtime?.owner !== runtime.owner || live.runtime.release !== runtime.release ||
