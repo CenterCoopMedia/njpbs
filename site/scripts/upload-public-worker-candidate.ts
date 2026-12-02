@@ -25,7 +25,6 @@ import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { retainCloudPreviewPublicContext } from "./cms-preview-cloud-storage";
 import { parsePreviewStorageCredential } from "./cms-preview-storage-credential";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
-import { preparedReleaseTarget } from "./prepared-cms-publication-cloud-release";
 const requireModule = createRequire(import.meta.url);
 const { assertPublicationTarget, publicationTarget } = requireModule("../../functions/lib/publication-target.js") as
   typeof import("../../functions/lib/publication-target");
@@ -629,7 +628,8 @@ export async function lockDetachedReleaseCheckout(directory = path.join(repoRoot
 async function uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment, firestore }: {
   artifactReceiptPath: string; preparedArtifactPath: string; environment: NodeJS.ProcessEnv; firestore?: Firestore;
 }): Promise<PublicWorkerCandidate> {
-  const target = preparedReleaseTarget(environment);
+  // Unset is production, as for a prepared release.
+  const target = publicationTarget(environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production");
   const scoped = target.environment === "development" ? { target } : {};
   if (target.environment === "development") devCloudflareAccount(environment);
   const previewStorageCredential = parsePreviewStorageCredential(environment.CMS_PUBLICATION_PREVIEW_R2_CREDENTIAL ?? "");

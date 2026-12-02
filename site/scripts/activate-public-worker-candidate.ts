@@ -18,7 +18,6 @@ import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { PUBLIC_WORKER_NAME, cloudflareApiUrl, publicWorkerTag, workerApiPath } from "./public-worker-cloudflare.ts";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
-import { preparedReleaseTarget } from "./prepared-cms-publication-cloud-release";
 import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
@@ -812,10 +811,10 @@ export function assertProductionFirestoreRouting(
   }
 }
 
-/** The runner names the target exactly as for a prepared release; unset is production. */
+/** The runner names the target as for a prepared release; unset is production. */
 export function activationTarget(environment: NodeJS.ProcessEnv): PublicationTarget {
   try {
-    const target = preparedReleaseTarget(environment);
+    const target = publicationTarget(environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production");
     if (target.environment === "development") devCloudflareAccount(environment);
     return target;
   } catch (error) {
