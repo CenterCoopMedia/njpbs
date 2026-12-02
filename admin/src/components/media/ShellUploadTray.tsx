@@ -1,4 +1,6 @@
 import { lazy, Suspense, useCallback, useMemo, useSyncExternalStore } from "react";
+import { loadPageFile } from "../../lib/page-file-load";
+import { PageFileBoundary } from "../PageFileRecovery";
 import { useBeforeUnload, useNavigate } from "react-router";
 import { mediaImagesPath } from "../../lib/routes";
 import {
@@ -11,8 +13,10 @@ import {
 } from "../../lib/upload-batch-store";
 import type { UploadTrayRow } from "./UploadTray";
 
-// The tray shares a chunk with editor code, so the shell loads it only when a row needs it.
-const ShellUploadTrayView = lazy(() => import("./ShellUploadTrayView").then((module) => ({ default: module.ShellUploadTrayView })));
+// The tray shares a chunk with editor code, so the shell loads it only when a row needs it. If
+// that chunk cannot load, only the tray is missing: the shell, its editor and the uploads stay.
+const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
+  .then((module) => ({ default: module.ShellUploadTrayView })));
 
 /** Library uploads whose upload form has closed, shown in every workspace until cleared. */
 export function ShellUploadTray() {
@@ -53,8 +57,10 @@ export function ShellUploadTray() {
   }));
 
   return (
-    <Suspense fallback={null}>
-      <ShellUploadTrayView rows={trayRows} summary={summary} />
-    </Suspense>
+    <PageFileBoundary automaticReload={false} fallback={() => null}>
+      <Suspense fallback={null}>
+        <ShellUploadTrayView rows={trayRows} summary={summary} />
+      </Suspense>
+    </PageFileBoundary>
   );
 }
