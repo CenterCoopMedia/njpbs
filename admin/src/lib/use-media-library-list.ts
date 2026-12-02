@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { continuationRestartRequired } from "./media-continuation";
 import { HttpError, type ListMediaResponse, type MediaListQuery } from "./functions";
 import { cacheMediaList, cachedMediaList, invalidateMediaLists, mediaListRevision } from "./media-session-cache";
 
@@ -91,8 +92,7 @@ export function useMediaLibraryList({
               loadError instanceof Error
                 ? loadError.message
                 : "The media library could not be loaded.";
-            setCursorRestartRequired(Boolean(requestQuery.cursor) && loadError instanceof HttpError &&
-              (loadError.status === 409 || loadError.status === 410 || loadError.status === 503));
+            setCursorRestartRequired(continuationRestartRequired(requestQuery.cursor, loadError));
             onCountChange(null, mediaListRevision());
             if (loadError instanceof HttpError && (loadError.status === 401 || loadError.status === 403)) {
               invalidateMediaLists();

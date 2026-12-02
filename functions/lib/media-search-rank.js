@@ -14,10 +14,14 @@ const VOWEL = /[aeiouy]/u;
 const INVARIANT = new Set(["news", "atlas", "cosmos", "bias", "andes", "howe"]);
 const MIN_FORM_LENGTH = 3;
 // Search text splits into terms at spaces and at punctuation that separates words, as in
-// "dusk,harbor" or "dusk/harbor". Hyphens, apostrophes, periods and underscores stay inside a
-// term ("b-roll", "o'brien", "u.s.", "101526_news"), and other punctuation at either end of a
-// term drops. Text of punctuation alone stays as typed.
-const TERM_SEPARATOR = /[\s,;:/\\|+&()[\]{}<>"“”«»!?]+/u;
+// "dusk,harbor", "dusk/harbor" or "dusk—harbor". Other punctuation at either end of a term
+// drops, and text of punctuation alone stays as typed.
+//
+// Hyphens, apostrophes, periods and underscores stay inside a term, and the term matches as
+// typed: "b-roll" (184 production videos), "o'brien", "u.s.", "101526_news". Splitting them
+// would turn "b-roll" into a one-letter term that matches nearly every record. "dusk.harbor"
+// therefore does not find "Dusk harbor" (coordinator decision, Dec. 1, 2026, review round 3).
+const TERM_SEPARATOR = /[\s,;:/\\|+&()[\]{}<>"“”«»!?\u2013\u2014]+/u;
 const EDGE_PUNCTUATION = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 
 function lower(text) {

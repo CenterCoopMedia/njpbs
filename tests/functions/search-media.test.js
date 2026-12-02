@@ -132,7 +132,7 @@ describe("cross-source media search", () => {
     const { request } = fixture([
       asset(videos, "wide", "Ｃｏｕｎｔｙ meeting, harbor"), asset(videos, "other", "County roads"),
     ]);
-    for (const q of ["county, harbor.", "county/harbor", "(county)harbor"]) {
+    for (const q of ["county, harbor.", "county/harbor", "(county)harbor", "county—harbor"]) {
       expect((await request({ q })).body.records.map(record => record.id)).toEqual(["wide"]);
     }
   });

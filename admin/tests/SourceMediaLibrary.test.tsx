@@ -1778,6 +1778,21 @@ describe("private video library", () => {
     invalidate.mockRestore();
   });
 
+  it("returns to the first page when a page continuation expired", async () => {
+    vi.mocked(listSourceMedia)
+      .mockResolvedValueOnce({ success: true, records: [asset], nextCursor: "page-two", hasMore: true, total: 2 })
+      .mockRejectedValueOnce(new HttpError(410, "Media continuation expired. Return to the first page."))
+      .mockResolvedValue({ success: true, records: [asset], nextCursor: "page-two", hasMore: true, total: 2 });
+    renderLibrary();
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    await screen.findByText("Media continuation expired. Return to the first page.");
+    const callsBefore = vi.mocked(listSourceMedia).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Return to first page" }));
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalledTimes(callsBefore + 1));
+    expect((vi.mocked(listSourceMedia).mock.calls.at(-1)?.[1] as { cursor?: string }).cursor).toBeUndefined();
+    await screen.findByRole("button", { name: card("News update") });
+  });
+
   it("keeps paging mounted and moves focus to the loaded page summary", async () => {
     const second = { ...asset, id: "video-2", name: "Second video", originalName: "second.mp4" };
     let finishPage!: (page: Awaited<ReturnType<typeof listSourceMedia>>) => void;
