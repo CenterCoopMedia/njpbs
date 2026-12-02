@@ -8,7 +8,7 @@ Run the adjacent focused tests before changing a template or worker. Deployment 
 
 Use these steps after a change to the Dockerfile base digests or `worker.py`. Run them in one Bash session with `set -euo pipefail`, from a clean checkout of the reviewed commit on an amd64 host with Docker. No CI job builds this image.
 
-Set `AWS_PROFILE` to the profile authorized for this deployment. It needs ECR push and scan reads, CloudFormation change set actions, the Lambda reads and invoke in steps 5 and 6, and versioned reads and one delete under the `transcripts/inputs/audio/` prefix. CloudFormation also needs permission to update the worker function.
+Set `AWS_PROFILE` to the profile authorized for this deployment. It needs ECR push and scan reads, CloudFormation change set actions, the Lambda reads and invoke in steps 5 and 6, and `s3:GetObject`, `s3:GetObjectVersion` and `s3:DeleteObjectVersion` under the `transcripts/inputs/audio/` prefix. CloudFormation also needs permission to update the worker function.
 
 ### 1. Read the current state
 
@@ -32,7 +32,7 @@ aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageD
   --query 'imageScanFindings.[imageScanCompletedAt,findingSeverityCounts]' --output json
 ```
 
-If `tag` is already in the registry, do not build or push. In step 2, log in, replace the build with `docker pull "$registry/$repo:$tag"`, read the manifest from that image, and continue with the comparison.
+If `tag` is already in the registry, do not build or push. In step 2, log in, replace the build with `docker pull "$registry/$repo:$tag"` and `docker tag "$registry/$repo:$tag" "$repo:$tag"`, read the manifest, and continue with the comparison.
 
 ### 2. Build and push
 
@@ -112,7 +112,7 @@ bucket=$(jq -er .output.bucket "$work/event.json")
 receipt_key=$(jq -er .output.receiptKey "$work/event.json")
 ```
 
-Invoke once. Wait for the worker to finish (at most 15 minutes), then read the receipt. A missing receipt does not permit a second invocation; read the worker log and the failure queue.
+Invoke once and keep `$work`. The event can wait in the queue for 15 minutes and then run for 15 minutes, so allow 30 minutes for the receipt. Scheduled transcript work can hold the single concurrent execution. A missing receipt does not permit a second invocation. After 30 minutes, read the worker log and the failure queue. A receipt that appears late uses the same commands below, including the delete.
 
 ```bash
 aws s3api get-object --bucket "$bucket" --key "$receipt_key" "$work/receipt.json"
