@@ -947,6 +947,12 @@ function ConnectedReports() {
             ? <IssueRows issues={issues} selectedNumber={selectedIssueNumber} />
             : <ReportRows reports={reports} selectedId={selectedReportId} nudgeActions={nudgeActions} onNudge={sharedReportsActive ? nudgeReport : undefined} />}
         </section>
+        {detailLoading && selectedId && !issue && report?.id !== selectedReportId ? (
+          // The selected item's wait sits in the detail column the item will fill.
+          <div className="report-detail">
+            <LoadingIndicator label={selectedIssueNumber ? "Loading GitHub issue" : "Loading report"} />
+          </div>
+        ) : null}
         {selectedIssueNumber && issue ? <IssueDetail issue={issue} error={error} /> : null}
         {selectedReportId && report?.id === selectedReportId ? (
           <ReportDetail
