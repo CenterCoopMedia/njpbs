@@ -87,6 +87,7 @@ describe("lead media through the real published Post reader", () => {
     ["a body that opens with a YouTube embed", lead, [{ type: "embed", data: youtube }, prose], "Watch"],
     ["a body that opens with a video in a row", lead, [{ type: "row", data: { columns: [12] } }, { type: "embed", data: youtube, ...inRow }], "Watch"],
     ["a body that ends with a video", lead, [prose, { type: "embed", data: youtube }], undefined],
+    ["a body stored out of order that opens with a video", lead, [{ ...prose, order: 1 }, { type: "embed", data: youtube, order: 0 }], "Watch"],
     ["a body with no video", lead, [prose], undefined],
   ])("labels a live Home hero card for %s", async (_name, leadMedia, blocks, label) => {
     const boundary = database(leadMedia);
