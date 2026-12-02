@@ -148,7 +148,12 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
       ...first(alerts),
       filter({ hasText }) {
         if (hasText.test("Previews are refreshing after a recent publish. Try again in a minute.") && !hasText.test("Allow pop-ups for this CMS")) {
-          return { count: async () => refreshAlert ? 1 : 0 };
+          // The editor commits its text a moment after the stop; without it the bounded wait ends.
+          return { first: () => ({ waitFor: async ({ timeout }) => {
+            assert.equal(timeout, 5_000);
+            if (!refreshAlert) throw new Error("Timeout");
+            await new Promise(resolve => setTimeout(resolve, 20));
+          } }) };
         }
         assert.equal(hasText.test("Allow pop-ups for this CMS, then select Preview again. Your edits have not changed."), true);
         assert.equal(hasText.test("This draft has no preview yet."), false);

@@ -223,8 +223,10 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     // The tab history is read after the tab description, so events that arrive while it settles are in it
     // (a browser that exits closes Admin first and reports the tab and the disconnect later).
     const tab = await describePopup(popup, { admin, preview });
-    // Read once, without waiting: Admin sets this text with the tab's terminal state, which the stop already saw.
-    const refreshing = await Promise.race([page.getByRole("alert").filter({ hasText: refreshingAlert }).count(), readCap()]).catch(() => 0);
+    // Admin queues this text with the tab's terminal state, so React can commit it just after the stop.
+    // Only an Admin stop the tab does not already name waits, and 5 s is the most it adds.
+    const refreshing = code === "preview_admin_stopped" && tab?.progress !== "refresh-failed" && await page.getByRole("alert")
+      .filter({ hasText: refreshingAlert }).first().waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
       // A copy: closing the browser afterward fires the tab's close and disconnect into the live list.
