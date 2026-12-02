@@ -614,7 +614,10 @@ export async function runPublicWorkerActivationOperator({
   // recorded before it is sent. A held lease with no record was never
   // written: this attempt sends it. A recorded write is read; while the
   // predecessor's exact deployment is still active it never landed, and the
-  // identical version is sent again under the next record.
+  // identical version is sent again under the next record. A lost write can
+  // still land late. Before this lease settles it activates the same version;
+  // after a later release it would restore this one. A single write had that
+  // exposure already (coordinator decision on #1020: recorded, not fenced).
   const recorded = acquisition.idempotent ? await writeRecordedFn({ firestore, lease }) : 0;
   let claimed = false;
   const claimWrite = async (): Promise<boolean> => {
