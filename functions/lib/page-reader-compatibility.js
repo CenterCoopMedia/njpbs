@@ -52,13 +52,12 @@ async function assertPreviewPageReader({ firestore, transaction, pageId, blocks,
   if (!requiredVersion) return;
   if (await readPageReaderVersion({ firestore, transaction, role: "preview", rendererSha }) < requiredVersion) refuse();
 }
-async function assertInstalledPageReaders({ firestore, transaction, pageId, blocks, scheduleCopy, preview = false, requireIdle = true }) {
+async function assertInstalledPageReaders({ firestore, transaction, pageId, blocks, scheduleCopy, preview = false }) {
   const requiredVersion = contract.requiredPageReaderVersion(blocks, pageId, scheduleCopy);
   if (!requiredVersion) return;
   const root = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
   const pointer = root?.schemaVersion === 2 ? require("./public-release-media-fence").parseStoredSelector(root)
     : require("./public-deployment-pointer").assertPublicDeploymentPointer(root);
-  if (typeof requireIdle !== "boolean" || requireIdle && pointer.state !== "idle") refuse();
   const capability = await require("./no-build-page-ownership").readNoBuildPageCapability({ firestore, transaction });
   if (!capability?.servingEnabled || capability.rendererSha !== pointer.activeCommitSha ||
       await readPageReaderVersion({ firestore, transaction, role: "public", rendererSha: pointer.activeCommitSha }) < requiredVersion) refuse();

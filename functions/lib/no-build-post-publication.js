@@ -195,7 +195,7 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   }
   const pointerRef = firestore.doc("system/publicDeployment");
   const pointer = assertPublicDeploymentPointer((await transaction.get(pointerRef)).data());
-  if (!withdrawal && (pointer.state !== "idle" || pointer.activeCommitSha !== state.rendererSha)) {
+  if (!withdrawal && pointer.activeCommitSha !== state.rendererSha) {
     refuse("A public code release is in progress. Try this publication again shortly.", true);
   }
   const snapshot = nextDocument.published;

@@ -329,16 +329,22 @@ describe("build-free scheduled Post acceptance", () => {
     expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
   });
 
-  it.each(["pause", "lease", "cloud"])("keeps the due version during a %s without a build", async kind => {
+  it("publishes the due version for the active renderer while a release holds its lease", async () => {
     expect((await schedule("first")).code).toBe(200);
-    const before = (await db.doc("cmsPosts/first").get()).data();
-    if (kind === "pause") await db.doc(admission.ADMISSION_PATH).update({ enabled: false, revision: 2 });
-    if (kind === "cloud") await db.doc("system/cmsPublicationRuntime").update({ "cloud.phase": "paused" });
-    if (kind === "lease") await db.doc("system/publicDeployment").set({ ...pointer(), state: "deploying",
+    await db.doc("system/publicDeployment").set({ ...pointer(), state: "deploying",
       leaseToken: "fixture-lease", leaseAcquiredAt: new Date(), lastReservedGeneration: 2,
       newestEligibleGeneration: 2, newestEligibleBuildBatchId: "release", candidateGeneration: 2,
       candidateBuildBatchId: "release", candidateCommitSha: "b".repeat(40), predecessorGeneration: 1,
       predecessorDeploymentId: pointer().activeDeploymentId, predecessorCommitSha: sha });
+    expect((await run()).publishedCount).toBe(1);
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
+  });
+
+  it.each(["pause", "cloud"])("keeps the due version during a %s without a build", async kind => {
+    expect((await schedule("first")).code).toBe(200);
+    const before = (await db.doc("cmsPosts/first").get()).data();
+    if (kind === "pause") await db.doc(admission.ADMISSION_PATH).update({ enabled: false, revision: 2 });
+    if (kind === "cloud") await db.doc("system/cmsPublicationRuntime").update({ "cloud.phase": "paused" });
     expect((await run()).publishedCount).toBe(0);
     expect((await db.doc("cmsPosts/first").get()).data()).toEqual(before);
     expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);

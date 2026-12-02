@@ -15,7 +15,7 @@ async function readPageAuthorityInTransaction({ firestore, transaction, state, r
   const pointer = (release?.deployment ?? await transaction.get(firestore.doc("system/publicDeployment"))).data();
   const codeGeneration = release ? release.generation : pointer?.activeGeneration;
   if (!capability || !Number.isSafeInteger(codeGeneration) || codeGeneration < 1 || effective.rendererSha !== rendererSha ||
-      !release && (pointer.state !== "idle" || pointer.activeCommitSha !== rendererSha)) refuse("Public Page authority is unavailable.");
+      !release && pointer.activeCommitSha !== rendererSha) refuse("Public Page authority is unavailable.");
   const document = (await transaction.get(firestore.doc(`cmsPages/${state.pageId}`))).data();
   assertPageOwnerSnapshot(state, document);
   if (document?.published?.metadata?.dataHubCompositionVersion === 1 && capability?.dataHubCompositionVersion !== 1) {

@@ -21,7 +21,7 @@ async function familyAuthority({ firestore, transaction, accepted }) {
   const [output, pointer, context, ...claims] = await transaction.getAll(firestore.doc(`cmsBackgroundOutputs/${identity.family}`),
     firestore.doc("system/publicDeployment"), firestore.doc(PUBLIC_CONTEXT_PATH), ...state.ownedPaths.map(path => recordRouteRef(firestore, path)));
   const value = output.data(), receipt = value?.receipt, aggregate = queue.aggregateReceipt;
-  if (queue.status !== "success" || pointer.data()?.state !== "idle" || pointer.data()?.activeCommitSha !== identity.rendererSha ||
+  if (queue.status !== "success" || pointer.data()?.activeCommitSha !== identity.rendererSha ||
       publicContextDigest(context.data()?.revision) !== identity.contextDigest || value?.owner !== "post-background-v1" || value.contextOnly !== true ||
       value.status !== "verified" || receipt?.rendererSha !== identity.rendererSha || receipt.contextDigest !== identity.contextDigest ||
       value.revision !== receipt.revision || !receipt.fileManifest || aggregate?.outputs?.[identity.family]?.digest !== receipt.digest ||

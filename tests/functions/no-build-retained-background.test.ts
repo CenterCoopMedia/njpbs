@@ -72,7 +72,7 @@ it.each(["paused", "narrowed"])("attempts the accepted pending operation after v
   expect((await firestore.doc(preparationPath).get()).data()).toEqual(stored);
 });
 
-it.each(["wrong owner", "wrong queue owner", "different queue operation", "different active source", "leased pointer"])(
+it.each(["wrong owner", "wrong queue owner", "different queue operation", "different active source"])(
   "retains the %s fence while admission is paused", async mode => {
     await firestore.doc("system/noBuildPostAdmission").update({ enabled: false, revision: 2 });
     if (mode === "wrong owner") await firestore.doc(`system/publicDeployment/noBuildPostOwners/${postId}`).update({
@@ -82,7 +82,6 @@ it.each(["wrong owner", "wrong queue owner", "different queue operation", "diffe
     if (mode === "different queue operation") await firestore.doc(`cmsPublishQueue/${operationId}`).update({
       "noBuildPost.operationId": "Z1y2X3w4V5u6T7s8R9q0" });
     if (mode === "different active source") await firestore.doc("system/publicDeployment").update({ activeCommitSha: "b".repeat(40) });
-    if (mode === "leased pointer") await firestore.doc("system/publicDeployment").update({ state: "reconciling" });
     await expect(maintain()).resolves.toBeUndefined();
     expect((await firestore.doc(preparationPath).get()).exists).toBe(false);
   });

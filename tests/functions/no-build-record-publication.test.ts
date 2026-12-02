@@ -202,7 +202,15 @@ async function pausePrerequisite(pause: string) {
       predecessorDeploymentId: "fixture-release", predecessorCommitSha: sha });
   }
 }
-it.each(["release", "billing", "runtime", "capability"])("defers a temporary %s prerequisite refusal", async pause => {
+it("publishes and withdraws for the active renderer while a release holds its lease", async () => {
+  await pausePrerequisite("release");
+  await accept(document());
+  expect((await db.doc(`cmsPublishQueue/${operationId}`).get()).data()!.runtime).toEqual({ owner: "cloudflare", release: sha });
+  const stored = (await db.doc(`cmsPosts/${id}`).get()).data()!;
+  await expect(accept({ ...stored, version: 11, publiclyVisible: false, status: "draft" }, { operationId: "B".repeat(20) }))
+    .resolves.toMatchObject({ visible: false });
+});
+it.each(["billing", "runtime", "capability"])("defers a temporary %s prerequisite refusal", async pause => {
   await pausePrerequisite(pause);
   const failure = await accept(document()).then(() => null, error => error);
   expect(failure).toBeInstanceOf(Error); expect(failure.scheduleDeferred).toBe(true);

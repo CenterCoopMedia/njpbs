@@ -147,7 +147,7 @@ it("keeps legacy saves available and allows removing unsupported planks without 
   expect(result.code, JSON.stringify(result.body)).toBe(200);
   expect(result.body.document.blocks).toEqual([]);
 });
-it.each(["deploying", "reconciling"])("keeps draft saves available during an unrelated %s deployment while publication remains fenced", async state => {
+it.each(["deploying", "reconciling"])("keeps draft saves and publication available during an unrelated %s deployment", async state => {
   await ready();
   const before = (await db.doc("system/publicDeployment").get()).data()!;
   const busy = { ...before, state, lastReservedGeneration: 2, newestEligibleGeneration: 2,
@@ -166,8 +166,7 @@ it.each(["deploying", "reconciling"])("keeps draft saves available during an unr
       publishedAt: instant, publishedBy: actor.uid }) };
   await expect(db.runTransaction(transaction => publication.prepareNoBuildPagePublication({ firestore: db, transaction,
     collection: "cmsPages", documentId: "contact", nextDocument, queueRef: db.collection("cmsPublishQueue").doc(), actor })))
-    .rejects.toMatchObject({ code: "page_reader_contract_unavailable" });
-  expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
+    .resolves.toBeNull(); // Not build-free owned: no refusal, the serializer publishes it.
 });
 it("admits a private preview only through its own exact-source versioned reader, without dropping hidden planks", async () => {
   await db.doc("cmsPages/contact").update({ blocks: [ap] });

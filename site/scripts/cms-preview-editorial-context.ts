@@ -75,15 +75,15 @@ export async function readEditorialPreviewSelection(transaction: Transaction, fi
   const receipt = canonicalPublicationReceipt(publication);
   const runtime = { owner: "cloudflare", release: receipt.commitSha };
   if (current.contextRevision !== context?.revision || !isDeepStrictEqual(current.runtime, runtime) ||
-      deployment?.state !== "idle" || deployment.activeCommitSha !== receipt.commitSha ||
+      deployment?.activeCommitSha !== receipt.commitSha ||
       deployment.activeGeneration !== receipt.generation) throw new EditorialPreviewContextNotReadyError();
   requireValue(/^[A-Za-z0-9]{20}$/.test(current.operationId ?? "") &&
     (operationId === undefined || operationId === current.operationId) &&
     context?.schemaVersion === 1 && Number.isSafeInteger(context.revision) && context.revision > 0 &&
     current.contextRevision === context.revision &&
     current.contextDigest === hash(`njpbs-public-context-v1:${context.revision}`) &&
-    isDeepStrictEqual(current.runtime, runtime) && deployment?.state === "idle" &&
-    deployment.activeCommitSha === receipt.commitSha && deployment.activeGeneration === receipt.generation);
+    isDeepStrictEqual(current.runtime, runtime) &&
+    deployment?.activeCommitSha === receipt.commitSha && deployment.activeGeneration === receipt.generation);
   return readEditorialPreviewPreparation(transaction, firestore, receipt, current);
 }
 
@@ -149,7 +149,7 @@ export async function readSealedEditorialPreviewSelection(transaction: Transacti
   if (pointer?.schemaVersion !== 1 || !DIGEST.test(pointer.manifestId ?? "") ||
       !isDeepStrictEqual(pointer.publication, receipt) || context?.schemaVersion !== 1 ||
       !Number.isSafeInteger(context.revision) || context.revision < 1 ||
-      deployment?.state !== "idle" || deployment.activeCommitSha !== receipt.commitSha ||
+      deployment?.activeCommitSha !== receipt.commitSha ||
       deployment.activeGeneration !== receipt.generation) return null;
   const manifestId = selectedManifestId ?? pointer.manifestId;
   requireValue(DIGEST.test(manifestId));

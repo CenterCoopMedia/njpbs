@@ -63,7 +63,7 @@ async function readHomeSourcesInTransaction({ firestore, transaction, state, ren
   const home = page.data();
   const publicContext = context.data();
   const codeGeneration = release ? release.generation : pointer?.activeGeneration;
-  if (!release && (pointer?.state !== "idle" || pointer.activeCommitSha !== rendererSha) ||
+  if (!release && pointer?.activeCommitSha !== rendererSha ||
       !Number.isSafeInteger(codeGeneration) || codeGeneration < 1 ||
       home?.published?.sourceVersion !== owner.sourceVersion || publiclyVisible(home) !== owner.visible ||
       publicContext?.schemaVersion !== 1 || !Number.isSafeInteger(publicContext.revision) || publicContext.revision < 1) refuse();

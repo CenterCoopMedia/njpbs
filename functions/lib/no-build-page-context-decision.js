@@ -59,7 +59,7 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   const contextRevision = publicContextRevision(contextState);
   const pointer = readPublicDeploymentPointer(pointerSnapshot.data());
   const activeGeneration = release ? release.generation : pointer.activeGeneration;
-  if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !release && (pointer.activeCommitSha !== rendererSha || pointer.state !== "idle") ||
+  if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !release && pointer.activeCommitSha !== rendererSha ||
       !Number.isSafeInteger(activeGeneration) || activeGeneration < 1) refuse("The Page context code release is unavailable.");
   const changedAt = ["home", "data-hub"].includes(pageId) ? contextState.changedAt?.toMillis?.() ?? null : null;
   const document = documentSnapshot.data();

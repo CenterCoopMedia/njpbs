@@ -130,11 +130,14 @@ export async function checkCloudWorkContract() {
   await check(true); // Admission pause never abandons withdrawal.
   docs["system/publicDeployment"].state = "deploying";
   docs["system/publicDeployment"].runtime = { owner: "node-compute", release };
-  await check(false);
+  await check(true); // The active release keeps publishing through a lease.
   docs["system/publicDeployment"].runtime = runtime;
-  await check(false, true);
+  await check(true, true);
   docs["system/publicDeployment"].runtime = { ...runtime, release: "b".repeat(40) };
+  await check(true);
+  docs["system/publicDeployment"].activeCommitSha = "b".repeat(40);
   await check(false);
+  docs["system/publicDeployment"].activeCommitSha = release;
   docs["system/publicDeployment"].state = "idle";
   docs["system/publicDeployment/noBuildPosts/current"].runtime = { owner: "node-compute", release };
   await check(false); // Post-only work cannot claim a node-compute owner.

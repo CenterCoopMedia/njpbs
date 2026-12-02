@@ -179,7 +179,7 @@ async function assertCurrentPostReceipt(firestore, transaction, state, receipt, 
   const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
   const serving = effectiveNoBuildPostState(current, await readNoBuildPostCapability({ firestore, transaction }));
   if (admission.admissionRevision !== receipt.admissionRevision) throw new Error("Public admission changed");
-  if (pointer?.state !== "idle" || current?.operationId !== receipt.operationId ||
+  if (current?.operationId !== receipt.operationId ||
       current.sourceVersion !== receipt.sourceVersion || current.visible !== receipt.visible ||
       current.snapshotDigest !== receipt.snapshotDigest || current.datasetFiguresDigest !== receipt.datasetFiguresDigest ||
       serving?.rendererSha !== receipt.rendererSha || serving.rendererSha !== pointer.activeCommitSha) throw new Error("Public Post receipt changed");
@@ -640,7 +640,7 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
   const admission = await readNoBuildFamilyAdmission({ firestore });
   const options = { candidate, admission, fetchPublic, target, previousRendererSha, rollout,
     headers: { ...Object.fromEntries(readHeaders), "cache-control": "no-cache" } };
-  await readTogether(owners, async ({ state }, stopped) => {
+  const verifyOwner = async (state, stopped) => {
     const staticProof = candidate.noBuildStatic?.postId === state.postId ? candidate.noBuildStatic
       : state.mode === "static" ? state.staticProof : null;
     let contentRedirectUrl = state.contentRedirectUrl;
@@ -650,6 +650,16 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
     }
     await verifyOwnedPostRoutes({ ...options, stopped, state, staticProof, contentRedirectUrl });
     if (staticProof) await verifyStaticPostOutputs({ ...options, stopped, staticProof });
+  };
+  await readTogether(owners, async ({ state }, stopped) => {
+    try { await verifyOwner(state, stopped); } catch (error) {
+      // Staff keep publishing during the lease, so a mismatch may be a newer
+      // publication of this Post. Judge its current owner once more.
+      if (stopped.aborted) throw error;
+      const current = (await readNoBuildPostOwner({ firestore, postId: state.postId })).state;
+      if (!current?.operationId || current.operationId === state.operationId && current.sourceVersion === state.sourceVersion) throw error;
+      await verifyOwner(current, stopped);
+    }
   });
   if (JSON.stringify(await readNoBuildFamilyAdmission({ firestore })) !== JSON.stringify(admission)) {
     throw new Error("Public admission changed during code verification");

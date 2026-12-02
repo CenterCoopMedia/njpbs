@@ -34,7 +34,7 @@ async function authority({ firestore, transaction, rendererSha, reference, pairC
     firestore.doc(PUBLIC_CONTEXT_PATH), firestore.doc(`cmsPreviewPublicContexts/${reference.publication.buildBatchId}`));
   const pointer = readPublicDeploymentPointer(deployment.data());
   const stored = manifest.data();
-  if (pointer.state !== "idle" || pointer.activeCommitSha !== rendererSha ||
+  if (pointer.activeCommitSha !== rendererSha ||
       reference.publication.commitSha !== rendererSha || pointer.activeGeneration !== reference.publication.generation ||
       context.data()?.schemaVersion !== 1 || !Number.isSafeInteger(context.data().revision) || context.data().revision < 1 ||
       Object.keys(reference.manifest).some(key => stored?.[key] !== reference.manifest[key])) {

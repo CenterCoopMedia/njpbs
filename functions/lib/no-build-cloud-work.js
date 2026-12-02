@@ -108,7 +108,7 @@ async function currentCloudPostStates({ read, listOwners, runtime }) {
   if (!pointer || !["idle", "deploying", "reconciling"].includes(pointer.state)) {
     throw new Error("Cloud publication coordinator is invalid");
   }
-  if (pointer.state !== "idle" || pointer.activeCommitSha !== runtime.release) return [];
+  if (pointer.activeCommitSha !== runtime.release) return [];
   const [legacy, records, rawCapability] = await Promise.all([
     read(STATE), listOwners ? listOwners() : [], read(CAPABILITY),
   ]);
@@ -151,8 +151,8 @@ async function activeCloudPostStates({ read, listOwners, runtime, now = Date.now
 /** Read-only hints shared by the Node operator and the minute Worker. Claims,
  * admission and activation still revalidate their durable transactions. */
 async function readNoBuildCloudWork({ read, listOwners, runtime, now = Date.now() }) {
-  let previewContext = false;
-  const result = (maintenance, reconcile = false) => ({ maintenance, reconcile,
+  let previewContext = false, leaseRuntime = false;
+  const result = (maintenance, reconcile = leaseRuntime) => ({ maintenance, reconcile,
     ...(previewContext ? { previewContext: true } : {}) });
   publicationRuntime(runtime);
   if (runtime.owner !== "cloudflare") throw new Error("Cloud work requires its cloud owner");
@@ -161,7 +161,9 @@ async function readNoBuildCloudWork({ read, listOwners, runtime, now = Date.now(
   if (!pointer || !["idle", "deploying", "reconciling"].includes(pointer.state)) {
     throw new Error("Cloud publication coordinator is invalid");
   }
-  if (pointer.state !== "idle") return result(false, ownsPublication(pointer, runtime));
+  // The active release keeps publishing through a lease; the lease's own
+  // runtime is woken to reconcile it.
+  leaseRuntime = pointer.state !== "idle" && ownsPublication(pointer, runtime);
   // A new cloud release must reach its activation owner before it can prepare
   // successors for the active release. Historical context queues stay untouched.
   if (pointer.activeCommitSha !== runtime.release) return result(false);

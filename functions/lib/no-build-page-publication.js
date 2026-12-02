@@ -76,7 +76,7 @@ async function readPagePublicationAuthority({ firestore, transaction, documentId
   if (!withdrawal && (!config.valid || !config.enabled)) defer("Build-free Page publication is paused.");
   const pointerRef = firestore.doc("system/publicDeployment");
   const pointer = assertPublicDeploymentPointer((await transaction.get(pointerRef)).data());
-  if (pointer.state !== "idle" || pointer.activeCommitSha !== capability.rendererSha) {
+  if (pointer.activeCommitSha !== capability.rendererSha) {
     defer("A public code release is in progress. Try this publication again shortly.");
   }
   const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
