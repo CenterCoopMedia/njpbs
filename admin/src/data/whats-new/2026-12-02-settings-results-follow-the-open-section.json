@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Screen readers hear Settings results in the open section",
+  "body": "In Settings, a screen reader no longer keeps reading a save result from a section you left. A result that finished while its section was closed is read when you open that section again.",
+  "prs": []
+}
