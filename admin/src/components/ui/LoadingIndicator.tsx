@@ -53,6 +53,9 @@ export interface LoadingIndicatorProps {
   className?: string;
   // Extra content under the label, for a hint or an action while the wait continues.
   children?: ReactNode;
+  // Every label this indicator moves through. The label keeps the size of the longest, so a
+  // stage name that wraps to a second line does not move the content below it.
+  labelReserve?: readonly string[];
 }
 
 export function LoadingIndicator({
@@ -63,6 +66,7 @@ export function LoadingIndicator({
   layout = "row",
   className,
   children,
+  labelReserve,
 }: LoadingIndicatorProps) {
   const showTips = activeStage === undefined && stages.length > 1;
   const stageIndex = Math.min(Math.max(activeStage ?? 0, 0), Math.max(stages.length - 1, 0));
@@ -82,7 +86,16 @@ export function LoadingIndicator({
     >
       <Spinner size={resolvedSize} />
       <span className="loading-indicator-copy">
-        <span className="loading-indicator-label" aria-live="polite" aria-atomic="true">{label}</span>
+        {labelReserve?.length ? (
+          <span className="loading-indicator-label-frame">
+            <span className="loading-indicator-label" aria-live="polite" aria-atomic="true">{label}</span>
+            {labelReserve.map(reserve => (
+              <span key={reserve} className="loading-indicator-label loading-indicator-label-reserve" aria-hidden="true">{reserve}</span>
+            ))}
+          </span>
+        ) : (
+          <span className="loading-indicator-label" aria-live="polite" aria-atomic="true">{label}</span>
+        )}
         {stage ? (
           <span className="loading-indicator-stage" key={stageIndex}>
             {stage}

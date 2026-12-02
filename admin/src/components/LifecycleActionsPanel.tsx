@@ -133,6 +133,8 @@ const ACTION_ICONS: Record<PanelAction, IconName> = {
 };
 
 type PanelAction = Exclude<LifecycleAction, "revise"> | "publish" | "schedule";
+// Actions that sit in the header publishing menu when the editor groups its actions.
+const GROUPED_MENU_ACTIONS: readonly PanelAction[] = ["publish", "schedule", "unschedule", "unpublish", "archive"];
 
 function isSecondaryWorkspaceAction(action: PanelAction): boolean {
   return ["unschedule", "unpublish", "archive", "approve"].includes(action);
@@ -589,6 +591,12 @@ export function LifecycleActionsPanel({
   }
 
   // The disabled actions and their reasons, one entry per distinct reason, in action order.
+  // In the header menu each unavailable action shows its own reason. Painting it in the workspace
+  // band too would add and remove a band above the editor on every edit and save, so the band
+  // keeps it only for screen readers: disabled menu items take no focus, so this copy stays
+  // reachable when every publishing action is unavailable.
+  const reasonsInMenu = groupedActions && actions.every(action => GROUPED_MENU_ACTIONS.includes(action));
+  const reasonClass = reasonsInMenu ? "lifecycle-actions-disabled sr-only" : "lifecycle-actions-disabled";
   const unavailableActionGroups = actions.reduce<Array<{ reason: string; labels: string[] }>>(
     (groups, action) => {
       const reason = permissionReason(action) ?? connectionReason(action);
@@ -605,7 +613,7 @@ export function LifecycleActionsPanel({
   const actionButtons = actions.map((action) => {
     const definition = definitions[action];
     const menuItem = groupedActions
-      ? ["publish", "schedule", "unschedule", "unpublish", "archive"].includes(action)
+      ? GROUPED_MENU_ACTIONS.includes(action)
       : secondaryMenu && isSecondaryWorkspaceAction(action);
     const variant = menuItem ? definition.variant === "danger" ? "menu-danger" : "menu"
       : workspaceActions && definition.variant === "primary" && action !== "edit" ? "secondary" : definition.variant;
@@ -809,10 +817,10 @@ export function LifecycleActionsPanel({
           <span>{formatPublicationTime(scheduledAt)} (New York). Cancel scheduled publication to change the time. Edit cancels the schedule and returns the content to draft.</span>
         </InlineMessage>
       ) : null}
-      {sharedReason ? <p className="lifecycle-actions-disabled">{sharedReason}</p> : null}
+      {sharedReason ? <p className={reasonClass}>{sharedReason}</p> : null}
       {!sharedReason
         ? unavailableActionGroups.map(({ reason, labels }) => (
-            <p className="lifecycle-actions-disabled" key={reason}>
+            <p className={reasonClass} key={reason}>
               <span className="lifecycle-actions-disabled-names">{labels.join(", ")}:</span>{" "}{reason}
             </p>
           ))

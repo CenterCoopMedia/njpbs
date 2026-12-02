@@ -157,6 +157,8 @@ interface BlockEditorProps {
   // the default, while the workspace can explain a courtesy-lock claim without falsely saying
   // the signed-in role lacks permission.
   saveDisabledReason?: string;
+  /** The host shows the save reason in the editor body, so the toolbar adds no text beside Save. */
+  saveDisabledReasonShown?: boolean;
   /** Why the canvas is inert. Null hides the notice when an embedding form already shows it. */
   readOnlyNotice?: ReadOnlyNotice | null;
   // Raised true while an async save is in flight and false when it settles, so the workspace
@@ -343,6 +345,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
       allowConflictOverwrite = true,
       canSave = true,
       saveDisabledReason,
+      saveDisabledReasonShown = false,
       readOnlyNotice,
       onSavingChange,
       onDraftChange,
@@ -1256,7 +1259,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
           {commandsInline ? editingCommands : (
             <WorkspaceSecondaryActions>{editingCommands}</WorkspaceSecondaryActions>
           )}
-          {showSaveAction && onSave && !canSave ? (
+          {showSaveAction && onSave && !canSave && !saveDisabledReasonShown ? (
             <span className="muted">
               {saveDisabledReason ?? "Your role cannot save this page."}
             </span>
