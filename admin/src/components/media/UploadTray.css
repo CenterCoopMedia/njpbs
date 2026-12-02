@@ -1,13 +1,3 @@
-.media-upload-tray-dock {
-  position: sticky;
-  z-index: var(--cms-z-selection-bar);
-  bottom: var(--cms-space-4);
-  display: flex;
-  justify-content: flex-end;
-  min-width: 0;
-  pointer-events: none;
-}
-
 .media-upload-tray {
   display: grid;
   width: min(22rem, 100%);

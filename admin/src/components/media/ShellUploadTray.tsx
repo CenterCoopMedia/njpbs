@@ -15,6 +15,7 @@ import {
 } from "../../lib/upload-batch-store";
 import { routeChosenFiles } from "../../lib/upload-router";
 import type { UploadTrayRow } from "./UploadTray";
+import "./UploadTrayDock.css";
 
 // The tray shares a chunk with editor code, so the shell loads it only when a row needs it. If
 // that chunk cannot load, a notice replaces the tray: the shell, its editor and the uploads stay,
@@ -81,7 +82,7 @@ export function ShellUploadTray() {
 
   return (
     <PageFileBoundary automaticReload={false} fallback={() => (
-      <InlineMessage tone="warning" title="Upload list unavailable">
+      <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Upload list unavailable">
         <div>
           <p>{summary}. Uploads continue in the background. Do not reload the page: a reload discards them.</p>
           {failedRows.length > 0 ? (
@@ -93,7 +94,7 @@ export function ShellUploadTray() {
             <Button onClick={() => stopUploadOwner(closed[activeIndex].owner)}>Stop upload</Button>
           ) : null}
         </div>
-      </InlineMessage>
+      </InlineMessage></div>
     )}>
       <Suspense fallback={null}>
         <ShellUploadTrayView rows={trayRows} summary={summary} />

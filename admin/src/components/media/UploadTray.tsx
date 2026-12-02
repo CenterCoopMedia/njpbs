@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef } from "react";
 import { useMediaQuery } from "../ui/floating";
 import { Button, StatusBadge, type StatusTone } from "../ui/Primitives";
+import "./UploadTrayDock.css";
 import "./UploadTray.css";
 
 export type UploadTrayRowStatus =
