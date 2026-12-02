@@ -83,7 +83,7 @@ async function readStaticDecision({ firestore, transaction, state, pointer, rend
     proof = (await assertStaticCandidateInTransaction({ firestore, transaction, state, candidate })).proof;
     receipt.generation = candidate.generation;
   } else {
-    if (rendererSha !== state.rendererSha || pointer.activeCommitSha !== rendererSha) refuse();
+    if (rendererSha !== state.rendererSha || pointer.state === "reconciling" || pointer.activeCommitSha !== rendererSha) refuse();
     proof = projectStaticProof(state.staticProof);
     const expected = staticProofInput(proof);
     if (!isDeepStrictEqual(input, expected)) refuse();
