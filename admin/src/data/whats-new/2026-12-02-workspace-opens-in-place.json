@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Boardwalk opens without the page jumping into place",
+  "body": "Boardwalk now finishes loading its page styles before it opens your workspace. The header, side menu and page appear in their final places instead of jumping a moment after they show. On a slow connection the sign-in checklist stays up a little longer instead.",
+  "prs": []
+}
