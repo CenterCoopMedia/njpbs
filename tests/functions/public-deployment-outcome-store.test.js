@@ -978,6 +978,19 @@ describe("the release runner reconciles its own lease (#1013)", () => {
     expect(await runRunnerActivation({ activate: async () => { activations += 1; return { outcome: "busy", idempotent: false }; },
       sleep: async () => { throw new Error("a busy lease is not waited on"); } })).toMatchObject({ outcome: "busy" });
     expect(activations).toBe(1);
+
+    const results = [{ outcome: "reconciling", idempotent: false }, new Error("Cloudflare unavailable"),
+      { outcome: "deployed", idempotent: false }];
+    expect(await runRunnerActivation({ activate: async () => {
+      const next = results.shift();
+      if (next instanceof Error) throw next;
+      return next;
+    }, sleep: async () => {} })).toMatchObject({ outcome: "deployed" });
+    clock = 0;
+    await expect(runRunnerActivation({ activate: async () => {
+      if (clock === 0) return { outcome: "reconciling", idempotent: false };
+      throw new Error("Cloudflare unavailable");
+    }, sleep: async ms => { clock += ms; }, now: () => clock })).rejects.toThrow("Cloudflare unavailable");
   });
 });
 

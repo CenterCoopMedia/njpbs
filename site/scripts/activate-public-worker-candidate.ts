@@ -827,7 +827,12 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   let result = await activate();
   while (result.outcome === "reconciling" && now() + intervalMs <= deadline) {
     await sleep(intervalMs);
-    result = await activate();
+    try {
+      result = await activate();
+    } catch (error) {
+      // A failed read leaves the lease reconciling; only the bound ends the wait.
+      if (now() + intervalMs > deadline) throw error;
+    }
   }
   return result;
 }
