@@ -431,9 +431,11 @@ test("starts again only after a context refresh, inside the total limit, and nam
   assert.deepEqual((await retry([refreshing, refreshing, refreshing, { ok: true }])).result, { ...refreshing, tries: 3, ms: 2 * pause + 3_000 });
   const tab = progress => ({ ok: false, code: "preview_admin_stopped", popup: { place: "about:blank", progress } });
   assert.equal((await retry([tab("refresh-failed"), { ok: true }])).result.tries, 2);
+  // An older Admin folds refresh-failed into "error"; the addressed job's 2xx error decides then.
+  assert.equal((await retry([{ ...tab("error"), job: refreshing.job }, { ok: true }])).result.tries, 2);
   // Final: other failures, another terminal tab state over a stale job error, and an error kept past a refused reply.
   for (const other of [{ ok: false, code: "preview_admin_stopped", job: { error: "preview_build_failed" } }, { ok: false, code: "editor_locked" },
-    { ...tab("updating"), job: refreshing.job }, { ...refreshing, job: { ...refreshing.job, http: 503 } }]) {
+    { ...tab("updating"), job: refreshing.job }, { ...refreshing, job: { ...refreshing.job, http: 503 } }, tab("error")]) {
     assert.deepEqual((await retry([other, { ok: true }])).result, { ...other, tries: 1, ms: 1_000 });
   }
   assert.deepEqual((await retry([refreshing, { ok: true }], { totalMs: pause + 1_000 })).result, { ...refreshing, tries: 1, ms: 1_000 });

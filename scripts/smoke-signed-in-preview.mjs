@@ -330,9 +330,10 @@ function hangBackstop() {
 // The pause outlasts the editor lease (EDITOR_LOCK_LEASE_MS, 120 s, admin/src/lib/editor-locks.ts),
 // so a try whose exit release did not land cannot lock the next one out of the record.
 export const REFRESH_RETRY = { tries: 3, pauseMs: 150_000, totalMs: 20 * 60_000 };
-// The tab follows the addressed operation, so its terminal state decides. Without one, the job
-// error counts only from a 2xx reply: a later refused reply keeps an older job's error (readJob).
-const contextRefreshing = ({ code, popup, job }) => code === "preview_admin_stopped" && (popup?.progress
+// The tab follows the addressed operation, so a specific terminal state decides. Older Admin builds
+// fold refresh-failed into "error" (readProgress), so "error" or no state falls back to the job error,
+// counted only from a 2xx reply: a later refused reply keeps an older job's error (readJob).
+const contextRefreshing = ({ code, popup, job }) => code === "preview_admin_stopped" && (popup?.progress && popup.progress !== "error"
   ? popup.progress === "refresh-failed" : job?.error === "preview_context_refreshing" && job.http === undefined);
 export async function retryPreviewRefresh(run, { tries = REFRESH_RETRY.tries, pauseMs = REFRESH_RETRY.pauseMs,
   totalMs = REFRESH_RETRY.totalMs, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
