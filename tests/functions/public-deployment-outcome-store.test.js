@@ -12,7 +12,7 @@ import { electionBlock, electionRace } from "../fixtures/election-results.ts";
 import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import outcomeStore from "../../functions/lib/public-deployment-outcome-store.js";
 import { reconcilePublicWorkerDeployment } from "../../site/scripts/reconcile-public-worker-deployment.ts";
-import { runPublicWorkerActivationOperator } from "../../site/scripts/activate-public-worker-candidate.ts";
+import { runPublicWorkerActivationOperator, runRunnerActivation } from "../../site/scripts/activate-public-worker-candidate.ts";
 
 const admin = adminPkg;
 const PROJECT = process.env.GCLOUD_PROJECT ?? "demo-njpbs";
@@ -880,6 +880,119 @@ it("retains the exact cloud owner through reconciliation and terminal retries", 
   expect((await stored()).batch.runtime).toEqual(runtime);
 });
 
+it("moves the publication runtime control to NEW only when the runner recorded the switch", async () => {
+  const control = db.doc("system/cmsPublicationRuntime");
+  const intent = db.doc(`system/publicDeployment/publisherSwitches/${BUILD_BATCH_ID}`);
+  const runtime = (commitSha, phase = "ready") => ({ schemaVersion: 1, phase, commitSha, serializerId: "local-serializer",
+    cloud: { phase, commitSha, serializerId: "cloudflare-publisher" } });
+  const reset = async (value, { switchPublisher = true } = {}) => {
+    await clearEmulatorFirestore(
+      `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+      { method: "DELETE" }, db,
+    );
+    await seed();
+    await control.set(value);
+    if (switchPublisher) {
+      await outcomeStore.recordPublisherSwitchIntent({ firestore: db, buildBatchId: BUILD_BATCH_ID, commitSha: COMMIT_SHA });
+    }
+  };
+
+  // A development refresh or CMS writeback records no intent and keeps the running publisher.
+  await reset(runtime(PREDECESSOR_COMMIT_SHA), { switchPublisher: false });
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+
+  // The intent survives reconciliation; the reconciler's settlement switches and consumes it.
+  await reset(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await settle({ action: "reconcile" })).toMatchObject({ outcome: "reconciling" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  expect((await intent.get()).exists).toBe(true);
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed", idempotent: false });
+  expect((await control.get()).data()).toEqual(runtime(COMMIT_SHA));
+  expect((await intent.get()).exists).toBe(false);
+
+  // A failed release keeps OLD and clears the intent.
+  await reset(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await settle(failureEvidence())).toMatchObject({ outcome: "failed" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  expect((await intent.get()).exists).toBe(false);
+
+  // A pinned release already names NEW; its settlement leaves the control untouched.
+  await reset(runtime(COMMIT_SHA, "paused"));
+  const before = await control.get();
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  const after = await control.get();
+  expect(after.data()).toEqual(runtime(COMMIT_SHA, "paused"));
+  expect(after.updateTime.isEqual(before.updateTime)).toBe(true);
+});
+
+it("the runner's activation records its switch and settles the control to NEW", async () => {
+  const { input } = await activationOperatorInput();
+  const control = db.doc("system/cmsPublicationRuntime");
+  await control.set({ schemaVersion: 1, phase: "ready", commitSha: PREDECESSOR_COMMIT_SHA, serializerId: "cloudflare-publisher" });
+  expect(await runPublicWorkerActivationOperator({ ...input, switchPublisher: true })).toMatchObject({ outcome: "deployed" });
+  expect((await control.get()).data()).toEqual({ schemaVersion: 1, phase: "ready", commitSha: COMMIT_SHA,
+    serializerId: "cloudflare-publisher" });
+});
+
+describe("the release runner reconciles its own lease (#1013)", () => {
+  const control = () => db.doc("system/cmsPublicationRuntime");
+  const runner = (input, options = {}) => runRunnerActivation({
+    activate: () => runPublicWorkerActivationOperator({ ...input, switchPublisher: true }),
+    sleep: async () => {}, ...options,
+  });
+
+  it("settles a lease its inconclusive readback left reconciling", async () => {
+    const { input, body } = await activationOperatorInput();
+    await control().set({ schemaVersion: 1, phase: "ready", commitSha: PREDECESSOR_COMMIT_SHA, serializerId: "cloudflare-publisher" });
+    let reads = 0;
+    input.requestPublication = async () => {
+      reads += 1;
+      if (reads === 1) throw new Error("public origin unavailable");
+      return body;
+    };
+    const sleeps = [];
+    expect(await runner(input, { sleep: async ms => { sleeps.push(ms); } })).toMatchObject({ outcome: "deployed" });
+    expect(sleeps).toEqual([30_000]);
+    expect((await stored()).pointer).toMatchObject({ state: "idle", activeCommitSha: COMMIT_SHA });
+    expect((await control().get()).data()).toMatchObject({ commitSha: COMMIT_SHA, phase: "ready" });
+    expect((await db.doc(`system/publicDeployment/publisherSwitches/${BUILD_BATCH_ID}`).get()).exists).toBe(false);
+  });
+
+  it("resumes a held reconciling lease with the same command, stops at its bound and never settles a busy lease", async () => {
+    const { input, body } = await activationOperatorInput();
+    await control().set({ schemaVersion: 1, phase: "ready", commitSha: PREDECESSOR_COMMIT_SHA, serializerId: "cloudflare-publisher" });
+    input.requestPublication = async () => { throw new Error("public origin unavailable"); };
+    let clock = 0;
+    const sleeps = [];
+    expect(await runner(input, { sleep: async ms => { sleeps.push(ms); clock += ms; }, now: () => clock }))
+      .toMatchObject({ outcome: "reconciling" });
+    expect(sleeps).toEqual(Array(20).fill(30_000));
+    expect((await stored()).pointer.state).toBe("reconciling");
+
+    input.requestPublication = async () => body;
+    expect(await runner(input)).toMatchObject({ outcome: "deployed" });
+    expect((await control().get()).data()).toMatchObject({ commitSha: COMMIT_SHA });
+
+    let activations = 0;
+    expect(await runRunnerActivation({ activate: async () => { activations += 1; return { outcome: "busy", idempotent: false }; },
+      sleep: async () => { throw new Error("a busy lease is not waited on"); } })).toMatchObject({ outcome: "busy" });
+    expect(activations).toBe(1);
+
+    const results = [{ outcome: "reconciling", idempotent: false }, new Error("Cloudflare unavailable"),
+      { outcome: "deployed", idempotent: false }];
+    expect(await runRunnerActivation({ activate: async () => {
+      const next = results.shift();
+      if (next instanceof Error) throw next;
+      return next;
+    }, sleep: async () => {} })).toMatchObject({ outcome: "deployed" });
+    clock = 0;
+    await expect(runRunnerActivation({ activate: async () => {
+      if (clock === 0) return { outcome: "reconciling", idempotent: false };
+      throw new Error("Cloudflare unavailable");
+    }, sleep: async ms => { clock += ms; }, now: () => clock })).rejects.toThrow("Cloudflare unavailable");
+  });
+});
 
 async function seedOwnedPage({ visible = true, noBuildPage = true } = {}) {
   await seed({ candidate: candidate(noBuildPage ? { noBuildPage: {

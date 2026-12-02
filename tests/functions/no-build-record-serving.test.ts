@@ -1,7 +1,7 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import capability from "../../functions/lib/no-build-record-capability.js";
 import ownership from "../../functions/lib/no-build-record-ownership.js";
 import contract from "../../functions/lib/no-build-record-contract.js";
@@ -54,11 +54,11 @@ async function prepare(revision = 4) {
       files: paths.map(path => ({ path, bytes: Buffer.from(html(path)), contentType: "text/html; charset=utf-8" })) }) });
   await owner.recover();
 }
-async function request(path: string) {
+async function request(path: string, rendererSha = sha) {
   const response: any = { statusCode: 0, body: null, headers: {}, set(name: string, value: string) { this.headers[name] = value; return this; },
     status(code: number) { this.statusCode = code; return this; }, json(value: any) { this.body = value; return this; } };
   await publicContent.createCmsGetPublicPageHandler({ firestore, backgroundArtifacts: artifacts,
-    log: { error() {}, warn() {} } })({ method: "POST", body: { mode: "no-build-post-v1", path, rendererSha: sha } }, response);
+    log: { error() {}, warn() {} } })({ method: "POST", body: { mode: "no-build-post-v1", path, rendererSha } }, response);
   return response;
 }
 beforeAll(() => {
@@ -89,6 +89,20 @@ it("serves the exact prepared detail, indexes, retained aliases and shows files 
   const result = await request(state.canonicalPath);
   expect(result.body.headers).toMatchObject({ "x-njpbs-record-id": "program-one", "x-njpbs-record-visible": "true",
     "x-njpbs-publication-operation": operationId, "x-njpbs-source-version": "7", "x-njpbs-record-generation": "3" });
+});
+it("serves prepared records to both renderers while a release holds its lease", async () => {
+  const state = await admit(); await prepare();
+  await db.doc("system/publicDeployment").update({ state: "deploying", leaseToken: "lease-fixture", leaseAcquiredAt: Timestamp.now(),
+    lastReservedGeneration: 9, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "release",
+    candidateGeneration: 9, candidateBuildBatchId: "release", candidateCommitSha: "b".repeat(40),
+    ...Object.fromEntries(Object.entries((await db.doc("system/publicDeployment").get()).data()!)
+      .filter(([key]) => key.startsWith("active")).map(([key, value]) => [key.replace("active", "predecessor"), value])) });
+  for (const rendererSha of [sha, "b".repeat(40)]) {
+    for (const path of [state.canonicalPath, "/programs/"]) {
+      const response = await request(path, rendererSha);
+      expect([response.statusCode, response.body.status]).toEqual([200, 200]);
+    }
+  }
 });
 it("returns absence before any replacement preparation or artifact is available", async () => {
   const state = await admit(false);

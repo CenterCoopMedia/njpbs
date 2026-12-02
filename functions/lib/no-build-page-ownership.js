@@ -5,6 +5,7 @@ const { createHash } = require("node:crypto");
 const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition, publicPagePath, isAvailablePageSlug } = require("./public-page-contract");
 const { publiclyVisible } = require("./public-video-references");
 const { publicationRuntime } = require("./publication-runtime-owner");
+const { assertPublicDeploymentPointer } = require("./public-deployment-pointer");
 
 const PAGE_OWNER_COLLECTION = "system/publicDeployment/noBuildPageOwners";
 const PAGE_ROUTE_COLLECTION = "system/publicDeployment/noBuildPageRoutes";
@@ -113,6 +114,37 @@ async function listNoBuildPageOwners({ firestore, transaction, path }) {
 async function readNoBuildPageCapability({ firestore, transaction }) {
   return validateNoBuildPageCapability((await readSnapshot(firestore.doc(PAGE_CAPABILITY_PATH), transaction)).data());
 }
+/** The exact capability that activating this candidate installs. */
+function candidatePageCapability(contract, generation) {
+  return { schemaVersion: 1, rendererSha: contract.rendererSha, servingEnabled: contract.enabled, generation,
+    ...Object.fromEntries(["dataHubReportingVersion", "dataHubCompositionVersion", "dataFigureVersion", "electionResultsVersion"]
+      .filter(key => contract[key] !== undefined).map(key => [key, contract[key]])) };
+}
+/** The release whose public Worker is reading: the active one, or the leased
+ * candidate after its Worker answers. A lease changes neither one's published
+ * content, as for Posts. Null keeps the caller's idle-pointer check. Only
+ * public serving uses this; admission and confirmation still need idle. Two
+ * releases can share a commit. A caller with a CODE receipt names its generation;
+ * without one the active release answers, and both Workers render the same code. */
+async function readServingPageRelease({ firestore, transaction, rendererSha, deployment = undefined, generation = undefined }) {
+  deployment ??= await transaction.get(firestore.doc("system/publicDeployment"));
+  const value = deployment.data();
+  if (value?.schemaVersion !== 1 || !validSha(rendererSha)) return null;
+  const pointer = assertPublicDeploymentPointer(value);
+  if (pointer.activeCommitSha === rendererSha && [undefined, pointer.activeGeneration].includes(generation)) {
+    return { deployment, generation: pointer.activeGeneration, deploymentId: pointer.activeDeploymentId,
+      capability: await readNoBuildPageCapability({ firestore, transaction }) };
+  }
+  if (pointer.state === "idle" || pointer.candidateCommitSha !== rendererSha) return null;
+  const candidate = (await transaction.get(firestore.doc(
+    `system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`))).data();
+  const contract = candidateNoBuildPageContract(candidate?.noBuildPage);
+  if (!contract || contract.rendererSha !== rendererSha || candidate.commitSha !== rendererSha ||
+      candidate.generation !== pointer.candidateGeneration) refuse();
+  // The provider deployment has no recorded id until settlement.
+  return { deployment, generation: candidate.generation, deploymentId: candidate.workerVersionId,
+    capability: candidatePageCapability(contract, candidate.generation) };
+}
 function pageRouteRef(firestore, path) {
   return firestore.doc(`${PAGE_ROUTE_COLLECTION}/${createHash("sha256").update(path).digest("hex")}`);
 }
@@ -152,5 +184,6 @@ function assertPageOwnerSnapshot(state, document) {
 }
 module.exports = { PAGE_OWNER_COLLECTION, PAGE_ROUTE_COLLECTION, PAGE_CAPABILITY_PATH, digest, refuse,
   maxOwnedPagePaths, validateNoBuildPageState, validateNoBuildPageCapability, candidateNoBuildPageContract, effectiveNoBuildPageState,
+  candidatePageCapability, readServingPageRelease,
   readNoBuildPageOwner, listNoBuildPageOwners, readNoBuildPageCapability, pageRouteRef,
   assertNoBuildPageRouteAvailable, preparePageRouteClaimsInTransaction, assertPageOwnerSnapshot };

@@ -97,8 +97,12 @@ async function readPrivateCodeSource(env: RecordCodeSourceEnv, rendererSha: stri
   const observe = async () => {
     const pointer = await read("system/publicDeployment");
     const deployment = pointer?.data;
-    if (deployment?.schemaVersion !== 1 || deployment.state !== "idle" || deployment.activeCommitSha !== rendererSha ||
-        !Number.isSafeInteger(deployment.activeGeneration) || deployment.activeGeneration < 1) refuse();
+    if (deployment?.schemaVersion !== 1 || !["idle", "deploying", "reconciling"].includes(deployment.state)) refuse();
+    // A leased candidate's public Worker answers before settlement. The exact
+    // publication receipt and its retained manifest still decide the CODE.
+    const { generation } = beforePublication;
+    if (generation < 1 || !(deployment.activeCommitSha === rendererSha && deployment.activeGeneration === generation ||
+        deployment.state !== "idle" && deployment.candidateCommitSha === rendererSha && deployment.candidateGeneration === generation)) refuse();
     return { pointer };
   };
   const before = await observe();
@@ -108,7 +112,7 @@ async function readPrivateCodeSource(env: RecordCodeSourceEnv, rendererSha: stri
   if (typeof sourcePublication?.buildBatchId !== "string" || !/^cms-[A-Za-z0-9]{20}$/.test(sourcePublication.buildBatchId)) refuse();
   const manifest = await read(manifestPath);
   const reference = codeContexts.validateCurrentCodeReference({ publication: sourcePublication, manifest: manifest?.data });
-  if (reference.publication.commitSha !== rendererSha || reference.publication.generation !== before.pointer!.data.activeGeneration ||
+  if (reference.publication.commitSha !== rendererSha ||
       reference.manifest.byteLength > RECORD_CODE_WORKER_BYTES) refuse();
   const assertCurrent = async () => {
     const [after, afterManifest, afterPublication] = await Promise.all([observe(), read(manifestPath), publication()]);

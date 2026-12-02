@@ -1121,6 +1121,10 @@
 .workspace-browse-toolbar .content-library-view-row :is(input, select).field-control { width: 100%; }
 .workspace-browse-toolbar .content-library-sort select { width: auto; }
 .workspace-browse-toolbar .content-library-primary-actions { align-self: center; }
+/* Loading shapes for the Filters button (icon only on phones) and the Post templates link. */
+.content-library-filters-shape { width: 5.4rem; }
+.content-library-templates-shape { width: 7.1rem; }
+@media (max-width: 48rem) { .content-library-filters-shape { width: 2.625rem; } }
 @media (max-width: 619px) {
   .workspace-browse-main > :not(.media-chrome) { padding-inline: 12px; }
   .workspace-browse-trailing > .media-workspace-upload { padding-inline: 0 12px; }

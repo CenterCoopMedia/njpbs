@@ -517,7 +517,6 @@
         "tests/installed-reader-transport.test.ts",
         "tests/page-schedule-packet-reader.test.ts",
         "tests/preflight/admin-author-release.test.js",
-        "tests/preflight/admin-e2e-local.test.js",
         "tests/preflight/cms-deploy-smoke.test.js",
         "tests/preflight/cms-diagnostics.test.js"
       ]

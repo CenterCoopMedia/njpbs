@@ -7,7 +7,7 @@ import { RecordList, type RecordListPage } from "./RecordList";
 import { Button, Panel } from "./ui/Primitives";
 import { WorkspaceActions, WorkspaceTargetsScope, WorkspaceTitle } from "./WorkspaceActions";
 import { canSaveContent } from "../lib/access";
-import { recordDestination } from "../lib/content-nav";
+import { browseSurfaceDescription, browseSurfaceLabel, type BrowseSurface } from "../lib/browse-surface-copy";
 import type { ContentQuery } from "../lib/content-query";
 import type { LibrarySelection } from "../lib/content-library";
 import type {
@@ -22,11 +22,6 @@ import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { RecordKind } from "../../../packages/content-core/src/editor-admin";
 
 const DatasetLibrary = lazyPage(() => import("./DatasetLibraryDialog"));
-
-export type BrowseSurface =
-  | { kind: "page-list" }
-  | { kind: "library" }
-  | { kind: "record-list"; record: RecordKind };
 
 interface ContentBrowseWorkspaceProps {
   pageDirectoryApi?: PageDirectoryApi;
@@ -51,26 +46,6 @@ interface ContentBrowseWorkspaceProps {
   persistentEditorDirty?: boolean;
 }
 
-function labelForSurface(surface: BrowseSurface): string {
-  if (surface.kind === "page-list") return "Site pages";
-  if (surface.kind === "library") return "All content";
-  if (surface.record === "post") return "Posts";
-  return recordDestination(surface.record).label;
-}
-
-function descriptionForSurface(surface: BrowseSurface): string {
-  if (surface.kind === "page-list") {
-    return "Manage the pages on your public website.";
-  }
-  if (surface.kind === "library") {
-    return "Browse records, check their public state, and continue editing.";
-  }
-  if (surface.record === "post") {
-    return "Manage stories without losing track of drafts or live versions.";
-  }
-  return `Review and continue editing ${recordDestination(surface.record).label.toLocaleLowerCase()}.`;
-}
-
 // Direct browse addresses deliberately import no editor component. ContentTab swaps this
 // shell for the persistent EditorWorkspace on the first page or record edit (#1129).
 export function ContentBrowseWorkspace({
@@ -88,8 +63,8 @@ export function ContentBrowseWorkspace({
 }: ContentBrowseWorkspaceProps) {
   const canCreate = canSaveContent(principal);
   const [params, setParams] = useSearchParams();
-  const title = labelForSurface(surface);
-  const description = descriptionForSurface(surface);
+  const title = browseSurfaceLabel(surface);
+  const description = browseSurfaceDescription(surface);
   const [headingActionsTarget, setHeadingActionsTarget] =
     useState<HTMLDivElement | null>(null);
   const [headingTitleTarget, setHeadingTitleTarget] =

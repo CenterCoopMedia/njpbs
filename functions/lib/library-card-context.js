@@ -4,7 +4,7 @@ const { operatorRefusal } = require("./operator-refusal");
 const { createHash } = require("node:crypto");
 const { shapeJoinedRecord, joinedAssetIds } = require("./joined-records");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
-const { assertMediaLifecycleFenceInTransaction } = require("./public-deployment-pointer");
+const { assertMediaPublicationReady } = require("./public-deployment-pointer");
 const { selectedAssets } = require("./public-content-projection");
 const { mediaReplacementRef } = require("./media-replacement");
 
@@ -18,7 +18,7 @@ async function assertLibraryCardMedia({ firestore, transaction, record }) {
   ]));
   let uploadedMediaReady = false;
   if (assetIds.some((_id, index) => rows[index * 3].data()?.source === "upload")) {
-    await assertMediaLifecycleFenceInTransaction({ firestore, transaction, pointer: (await transaction.get(firestore.doc("system/publicDeployment"))).data() });
+    assertMediaPublicationReady((await transaction.get(firestore.doc("system/publicDeployment"))).data());
     uploadedMediaReady = true;
   }
   const assets = new Map(assetIds.map((id, index) => {

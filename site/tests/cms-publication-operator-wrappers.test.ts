@@ -12,6 +12,7 @@ const wrappers = [
     descriptors: [
       [3, "cloudflare-api-token"],
       [4, "firebase-service-account"],
+      [5, "cloudflare-access-service-token"],
     ],
   },
   {

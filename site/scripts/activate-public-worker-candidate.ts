@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { App, ServiceAccount } from "firebase-admin/app";
+import type { App } from "firebase-admin/app";
 import type { Firestore } from "firebase-admin/firestore";
 import {
   assertPreparedPublicWorkerArtifact,
@@ -17,6 +17,8 @@ import {
 import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { PUBLIC_WORKER_NAME, cloudflareApiUrl, publicWorkerTag, workerApiPath } from "./public-worker-cloudflare.ts";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
+import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
+import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
 const requireModule = createRequire(import.meta.url);
@@ -28,9 +30,6 @@ const bootstrapOperatorModule = requireModule(
   "../../scripts/bootstrap-public-deployment.cjs",
 ) as {
   parseCloudflareToken(value: string): string;
-  parseFirebaseServiceAccount(value: string): ServiceAccount & {
-    project_id: string;
-  };
 };
 const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
   verifyNoBuildPostPublicRoute(input: { firestore: Firestore; candidate: PublicWorkerCandidate; target?: PublicationTarget;
@@ -74,15 +73,14 @@ const outcomeStoreModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<ActivationResult>;
+  recordPublisherSwitchIntent(input: { firestore: Firestore; buildBatchId: string; commitSha: string }): Promise<void>;
 };
 
-const { parseCloudflareToken, parseFirebaseServiceAccount } =
-  bootstrapOperatorModule;
+const { parseCloudflareToken } = bootstrapOperatorModule;
 const { acquirePublicDeploymentLease } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
-const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError } = outcomeStoreModule;
+const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
 
-const FIREBASE_PROJECT_ID = "njpbs-site";
 const UPLOAD_ONLY_DEPLOY_COMMAND = "npx wrangler versions upload --config workers/wrangler.jsonc";
 export const PUBLICATION_PROBE_ORIGIN = "https://njpbs.org";
 // The probe must attest the real public root served by the exact active Worker.
@@ -516,6 +514,7 @@ export async function runPublicWorkerActivationOperator({
   settleOutcomeFn = settlePublicDeploymentOutcome,
   target,
   publicationAccess,
+  switchPublisher = false,
 }: {
   firestore: Firestore;
   cloudflareApiToken: string;
@@ -523,6 +522,8 @@ export async function runPublicWorkerActivationOperator({
   runtime?: PublicationRuntime;
   target?: PublicationTarget;
   publicationAccess?: PublicationAccess;
+  /** The release runner: whoever settles this lease moves the publisher control to NEW with the pointer. */
+  switchPublisher?: boolean;
   requestJson?: RequestJson;
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
@@ -559,6 +560,11 @@ export async function runPublicWorkerActivationOperator({
   assertPublicWorkerTriggers(triggerResponse, workerTag, selected);
   await assertDevelopmentWorkerPrivate(selected, requestJson, cloudflareApiToken);
 
+  // Before the lease: a failed write leaves nothing held. An intent for a
+  // batch that is already terminal is never read.
+  if (switchPublisher) {
+    await recordPublisherSwitchIntent({ firestore, buildBatchId: prepared.buildBatchId, commitSha: prepared.commitSha });
+  }
   const acquisition = await acquireLeaseFn({
     firestore,
     buildBatchId: prepared.buildBatchId,
@@ -753,7 +759,7 @@ export function projectActivationOperatorResult(
   return projected;
 }
 
-export function parseApplyArguments(args: string[]): { preparedArtifactPath: string } |
+export function parseApplyArguments(args: string[]): { preparedArtifactPath: string; cloudflare: boolean } |
   { buildBatchId: string; predecessorBuildBatchId: string } {
   if (args.length === 3 && args[0] === "--restore-predecessor" &&
       /^[A-Za-z0-9._:-]{1,128}$/.test(args[1]) && /^[A-Za-z0-9._:-]{1,128}$/.test(args[2]) &&
@@ -761,15 +767,16 @@ export function parseApplyArguments(args: string[]): { preparedArtifactPath: str
     return { buildBatchId: args[1], predecessorBuildBatchId: args[2] };
   }
   if (
-    args.length !== 2 ||
+    ![2, 3].includes(args.length) ||
     args[0] !== "--apply" ||
-    !path.isAbsolute(args[1])
+    !path.isAbsolute(args[1]) ||
+    args.length === 3 && args[2] !== "--cloudflare"
   ) {
     operatorError(
-      "Usage: activate:public-worker-candidate --apply <absolute-prepared-artifact-path> or --restore-predecessor <leased-build-batch-id> <predecessor-build-batch-id>",
+      "Usage: activate:public-worker-candidate --apply <absolute-prepared-artifact-path> [--cloudflare] or --restore-predecessor <leased-build-batch-id> <predecessor-build-batch-id>",
     );
   }
-  return { preparedArtifactPath: args[1] };
+  return { preparedArtifactPath: args[1], cloudflare: args.length === 3 };
 }
 
 async function readPreparedArtifact(inputPath: string): Promise<unknown> {
@@ -804,34 +811,94 @@ export function assertProductionFirestoreRouting(
   }
 }
 
+export const RUNNER_RECONCILE_INTERVAL_MS = 30_000;
+export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
+
+/** The release runner owns its lease until it settles: no publisher can
+ * reconcile it before the control names NEW (#1013). Each activation
+ * retries this batch's own held lease and never writes the deployment
+ * twice. A busy lease belongs to another batch; the runner never settles it. */
+export async function runRunnerActivation({ activate, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
+  now = Date.now, intervalMs = RUNNER_RECONCILE_INTERVAL_MS, boundMs = RUNNER_RECONCILE_BOUND_MS }: {
+  activate: () => Promise<ActivationResult>;
+  sleep?: (ms: number) => Promise<unknown>; now?: () => number; intervalMs?: number; boundMs?: number;
+}): Promise<ActivationResult> {
+  let result = await activate();
+  const deadline = now() + boundMs;
+  while (result.outcome === "reconciling" && now() + intervalMs <= deadline) {
+    await sleep(intervalMs);
+    try {
+      result = await activate();
+    } catch (error) {
+      // A failed read leaves the lease reconciling; only the bound ends the wait.
+      if (now() + intervalMs > deadline) throw error;
+    }
+  }
+  return result;
+}
+
+/** The runner names the target as for a prepared release; unset is production. */
+export function activationTarget(environment: NodeJS.ProcessEnv): PublicationTarget {
+  try {
+    const target = publicationTarget(environment.CMS_DEPLOYMENT_ENVIRONMENT ?? "production");
+    if (target.environment === "development") devCloudflareAccount(environment);
+    return target;
+  } catch (error) {
+    operatorError(error instanceof Error ? error.message : "The activation target is invalid");
+  }
+}
+
+/** Development reads its private origin with one Access service token, given as JSON on its own descriptor. */
+export function parsePublicationAccess(raw: string): PublicationAccess {
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { operatorError("The development Access credential is invalid"); }
+  if (!plainObject(value) || Object.keys(value).length !== 2 || typeof value.clientId !== "string" ||
+      typeof value.clientSecret !== "string") operatorError("The development Access credential is invalid");
+  return { clientId: value.clientId, clientSecret: value.clientSecret };
+}
+
+function reportActivation(result: { outcome: string; receipt?: Record<string, unknown> }, runner: boolean, args: string[]): void {
+  process.stdout.write(`${JSON.stringify(projectActivationOperatorResult(result))}\n`);
+  if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
+    process.stderr.write(`The public deployment lease is still ${result.outcome}. Run the same command again: ` +
+      `activate-public-worker-candidate.sh ${args.join(" ")}\n`);
+  }
+  if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor)) process.exitCode = 2;
+}
+
 export async function main(args = process.argv.slice(2)): Promise<void> {
   let app: App | undefined;
   try {
     assertProductionFirestoreRouting(process.env);
     const input = parseApplyArguments(args);
+    const target = activationTarget(process.env);
+    if (target.environment === "development" && !("preparedArtifactPath" in input)) {
+      operatorError("Predecessor restore supports only production");
+    }
     const cloudflareApiToken = parseCloudflareToken(readFileSync(3, "utf8"));
-    const serviceAccount = parseFirebaseServiceAccount(
-      readFileSync(4, "utf8"),
-    );
+    // The account must belong to the target project.
+    const serviceAccount = parseCmsPublicationFirebaseServiceAccount(readFileSync(4, "utf8"), target.projectId);
+    const publicationAccess = target.environment === "development"
+      ? parsePublicationAccess(readFileSync(5, "utf8")) : undefined;
     const preparedArtifact = "preparedArtifactPath" in input ? await readPreparedArtifact(input.preparedArtifactPath) : undefined;
     app = firebaseAdminRuntime.initializeApp(
       {
         credential: firebaseAdminRuntime.cert(serviceAccount),
-        projectId: FIREBASE_PROJECT_ID,
+        projectId: target.projectId,
       },
       "public-worker-activation-operator",
     );
-    const result = "preparedArtifactPath" in input ? await runPublicWorkerActivationOperator({
-      firestore: firebaseAdminRuntime.getFirestore(app),
-      cloudflareApiToken,
-      preparedArtifact,
-    }) : await (await import("./reconcile-public-worker-deployment")).restorePublicWorkerPredecessor({
-      firestore: firebaseAdminRuntime.getFirestore(app), cloudflareApiToken, ...input,
-    });
-    process.stdout.write(
-      `${JSON.stringify(projectActivationOperatorResult(result))}\n`,
-    );
-    if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor)) process.exitCode = 2;
+    const firestore = firebaseAdminRuntime.getFirestore(app);
+    // Shared release records treat an absent target as production.
+    const scoped = target.environment === "development" ? { target, publicationAccess } : {};
+    const runtime = "preparedArtifactPath" in input && input.cloudflare
+      ? { owner: "cloudflare" as const, release: assertPreparedPublicWorkerArtifact(preparedArtifact).commitSha } : undefined;
+    const activate = () => runPublicWorkerActivationOperator({ firestore, cloudflareApiToken, preparedArtifact, ...scoped,
+      ...(runtime ? { switchPublisher: true, runtime } : {}) });
+    const result = !("preparedArtifactPath" in input) ? await (await import("./reconcile-public-worker-deployment")).restorePublicWorkerPredecessor({
+      firestore, cloudflareApiToken, ...input,
+    }) : runtime ? await runRunnerActivation({ activate }) : await activate();
+    reportActivation(result, runtime !== undefined, args);
   } catch (error) {
     process.stderr.write(`Activation refused: ${controlledErrorMessage(error)}\n`);
     process.exitCode = 1;

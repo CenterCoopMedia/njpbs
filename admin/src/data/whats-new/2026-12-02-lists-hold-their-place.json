@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Lists hold their place while they load",
+  "body": "Site pages, Posts, All content and the other lists show their heading, search bar and filters in place while records load, so the table no longer drops when the list arrives. Reports shows its loading message where the reports will appear, and its Refresh button keeps its width while it works.",
+  "prs": []
+}

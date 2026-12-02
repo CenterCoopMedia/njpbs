@@ -909,20 +909,15 @@ function ConnectedReports() {
             ))}
           </div>
         ) : null}
-        <Button disabled={loading} onClick={() => void Promise.all([loadList(), loadDetail()])}>
-          {loading ? "Refreshing" : "Refresh"}
-        </Button>
+        <AsyncActionButton
+          label="Refresh"
+          pending={loading}
+          pendingLabel="Refreshing"
+          onClick={() => void Promise.all([loadList(), loadDetail()])}
+        />
       </div>
       {(listError || detailError) ? <InlineMessage tone="warning">Last shown information may be out of date. {listError || detailError} Use Refresh to try again.</InlineMessage> : null}
       {screenshotError && !report && !issue ? <InlineMessage tone="error">{screenshotError}</InlineMessage> : null}
-      {loading && !report && !issue ? (
-        <LoadingIndicator
-          label={githubView ? "Loading GitHub issues" : "Loading reports"}
-          stages={githubView
-            ? ["Asking GitHub for issues", "Sorting by most recently updated"]
-            : ["Asking the CMS for problem reports", "Sorting by most recent"]}
-        />
-      ) : null}
       <div className={selectedId ? "reports-layout reports-layout-detail" : "reports-layout"}>
         <section className="reports-list" aria-labelledby="reports-list-title">
           <div className="reports-list-heading">
@@ -939,10 +934,25 @@ function ConnectedReports() {
           {!githubView && listTruncated ? (
             <InlineMessage tone="warning">Showing the newest 100 reports. Older reports are not shown.</InlineMessage>
           ) : null}
-          {githubView
+          {/* The wait takes the place of the rows it stands for. Above the layout it pushed
+              the list and detail down and then let them jump back up. */}
+          {listLoading && (githubView ? issues.length === 0 : reports.length === 0) ? (
+            <LoadingIndicator
+              label={githubView ? "Loading GitHub issues" : "Loading reports"}
+              stages={githubView
+                ? ["Asking GitHub for issues", "Sorting by most recently updated"]
+                : ["Asking the CMS for problem reports", "Sorting by most recent"]}
+            />
+          ) : githubView
             ? <IssueRows issues={issues} selectedNumber={selectedIssueNumber} />
             : <ReportRows reports={reports} selectedId={selectedReportId} nudgeActions={nudgeActions} onNudge={sharedReportsActive ? nudgeReport : undefined} />}
         </section>
+        {detailLoading && selectedId && !issue && report?.id !== selectedReportId ? (
+          // The selected item's wait sits in the detail column the item will fill.
+          <div className="report-detail">
+            <LoadingIndicator label={selectedIssueNumber ? "Loading GitHub issue" : "Loading report"} />
+          </div>
+        ) : null}
         {selectedIssueNumber && issue ? <IssueDetail issue={issue} error={error} /> : null}
         {selectedReportId && report?.id === selectedReportId ? (
           <ReportDetail

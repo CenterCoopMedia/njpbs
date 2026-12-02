@@ -2901,6 +2901,22 @@ describe("uploaded Post media admission", () => {
     }
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
+  it("publishes and unpublishes a Post with an upload while the next release is reserved (#1001)", async () => {
+    await setup();
+    const { activeGeneration } = (await db.doc("system/publicDeployment").get()).data();
+    await db.doc("system/publicDeployment").update({ lastReservedGeneration: activeGeneration + 1 });
+    await db.doc("system/publicDeployment/buildBatches/cms-next").set({ buildBatchId: "cms-next",
+      generation: activeGeneration + 1, status: "reserved" });
+    const published = await invoke(handler(), request(config.postId));
+    expect(published.code, JSON.stringify(published.body)).toBe(200);
+    expect((await db.doc(`cmsPosts/${config.postId}/mediaUsage/published`).get()).data())
+      .toMatchObject({ assetIds: ["shared-upload"], state: "published" });
+    const removed = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
+      requirePrincipalFn: async () => actor, noBuildConfig: config, log: quiet }),
+    { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
+    expect(removed.code, JSON.stringify(removed.body)).toBe(200);
+    expect(await current()).toMatchObject({ status: "draft" });
+  });
   it("keeps a published upload readable through the next real reservation, lease, candidate probe and activation", async () => {
     await db.doc("media_assets/shared-upload").set(uploaded);
     await db.doc("media_assets_public/shared-upload").set(projection);
@@ -2919,7 +2935,7 @@ describe("uploaded Post media admission", () => {
     expect((await read("/posts/pilot-story/")).published.assets[0].credit).toBe(uploaded.credit);
   });
   it.each(["missing private", "missing public", "stale credit", "tombstone", "purging", "MIME", "origin", "dimensions",
-    "replacement", "not ready", "deploying", "generation"])("refuses %s upload without partial content, usage, owner or queue writes", async kind => {
+    "replacement", "not ready", "deploying"])("refuses %s upload without partial content, usage, owner or queue writes", async kind => {
     await setup();
     if (kind === "missing private") await db.doc("media_assets/shared-upload").delete();
     if (kind === "missing public") await db.doc("media_assets_public/shared-upload").delete();
@@ -2931,7 +2947,6 @@ describe("uploaded Post media admission", () => {
     if (kind === "replacement") await db.doc("system/media/replacements/shared-upload").set({ version: 1 });
     if (kind === "not ready") await db.doc("system/publicDeployment").update({ mediaLifecycleReady: false });
     if (kind === "deploying") await db.doc("system/publicDeployment").set(leasedPointer());
-    if (kind === "generation") await db.doc("system/publicDeployment").update({ newestEligibleGeneration: 2, lastReservedGeneration: 2 });
     const before = await current();
     const response = await invoke(handler(), request(config.postId));
     expect(response.code, JSON.stringify(response.body)).toBe(409);

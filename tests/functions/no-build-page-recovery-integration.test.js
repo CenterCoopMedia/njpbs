@@ -336,6 +336,40 @@ async function seedHomeRefresh(custom = false) {
     ? { schemaVersion: 1, ...sources.publication } : sources);
   return { homeState, fetchAsset, postId, postOperationId };
 }
+it.each([["active", "a", 2, "b", 2], ["candidate", "b", 3, "b", 3], ["same-commit candidate", "a", 3, "a", 2]])("serves every published Page to the %s renderer while a release holds its lease", async (_name, letter, generation, candidateLetter, pageGeneration) => {
+  const rendererSha = letter.repeat(40), candidateSha = candidateLetter.repeat(40);
+  await seedHomeRefresh();
+  scheduleFixture = await schedulePacketFixture({ firestore, rendererSha, generation, boundary: pageStorageBoundary, includeHomeSources: true });
+  const image = { source: "upload", lifecycle: "active", kind: "image", url: "https://media.njpbs.org/cms-media/page-image/fixture.webp",
+    altText: "Page image fixture", mimeType: "image/webp", width: 640, height: 360 };
+  await firestore.doc("media_assets/page-image").set(image);
+  await firestore.doc("media_assets_public/page-image").set(JSON.parse(JSON.stringify(require("../../functions/lib/media-contract.js").mediaProjection(image))));
+  for (const id of ["about", "contact"]) await firestore.doc(`cmsPages/${id}`).set(pageDocument(id));
+  // Only the candidate's own record names its capability before settlement.
+  await firestore.doc(ownership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: sha, servingEnabled: true, generation: 2 });
+  await firestore.doc("system/publicDeployment/buildBatches/release/candidates/worker").set({ commitSha: candidateSha, generation: 3,
+    workerVersionId: "candidate-version", noBuildPage: { schemaVersion: 1, rendererSha: candidateSha, enabled: true, authoritative: true } });
+  await firestore.doc("system/publicDeployment").update({ mediaLifecycleReady: true, state: "deploying", leaseToken: "lease-fixture",
+    leaseAcquiredAt: Timestamp.now(), lastReservedGeneration: 3, newestEligibleGeneration: 3, newestEligibleBuildBatchId: "release",
+    candidateGeneration: 3, candidateBuildBatchId: "release", candidateCommitSha: candidateSha,
+    predecessorGeneration: 2, predecessorDeploymentId: "fixture", predecessorCommitSha: sha });
+  const title = content => `<!doctype html><html><body>${content.pages[0]?.title ?? content.target.pagePath}</body></html>`;
+  const instance = worker({ rendererSha, pageHtml: title, contextHtml: title });
+  const served = {};
+  for (const path of ["/proof-page/", "/about/", "/contact/", "/schedule/", "/live/", "/"]) {
+    const response = await instance.fetch(new Request(`${target.origin}${path}`));
+    served[path] = [response.status, response.headers.get("x-njpbs-content-source"), response.headers.get("x-njpbs-code-generation")];
+    if (["/about/", "/contact/"].includes(path)) expect(await response.text()).toContain("Published Page & context");
+  }
+  // Only Schedule and Live have a CODE receipt that separates two releases of one commit.
+  const context = [200, "cms-page-context", String(pageGeneration)], owned = [200, "cms-page-no-build", String(pageGeneration)];
+  const schedule = [200, "cms-page-context", String(generation)];
+  expect(served).toEqual({ "/proof-page/": owned, "/": owned,
+    "/about/": context, "/contact/": context, "/schedule/": schedule, "/live/": schedule });
+  // Serving in a lease does not let a publication confirm in it.
+  await recover({ fetchPublic: fetchPublic(instance) });
+  expect((await queueRef().get()).data().status).toBe("pending");
+});
 it.each(["Page", "Home"])("exhausts an interrupted final %s confirmation through minute recovery", async family => {
   const home = family === "Home" ? await seedHomeRefresh() : null;
   const ref = home ? firestore.doc(home.homeState.homeRefresh.taskPath) : queueRef();

@@ -22,7 +22,7 @@ const {
 const {
   assertPublishedAssetProjection,
 } = require("./lib/published-media-safety");
-const { assertMediaLifecycleFenceInTransaction, PublicDeploymentFenceError, readPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
+const { assertMediaPublicationReady, PublicDeploymentFenceError, readPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
 const {
   acceptsGzip,
   createPublicDecisionCache,
@@ -57,7 +57,7 @@ async function readPublicPageProjection({ firestore, pageId, now = new Date() })
     let pointer = null;
     try {
       pointer = readPublicDeploymentPointer(deploymentSnapshot?.data());
-      await assertMediaLifecycleFenceInTransaction({ firestore, pointer });
+      assertMediaPublicationReady(pointer);
       uploadedMediaReady = true;
     } catch (error) {
       if (pointer !== null && !(error instanceof PublicDeploymentFenceError)) throw error;
@@ -213,7 +213,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
         if (scheduleExport || ["/schedule/", "/live/"].includes(path)) return reply(req, res, await read());
         return await cachedDecision(req, res, JSON.stringify([pageStatus ? "page-status" : "page", path, rendererSha, method]), read,
           result => !["schedule-export", "schedule-unavailable"].includes(result.kind) &&
-            !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId));
+            !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId), true);
       }
       if (req.body?.mode === "no-build-post-v1") {
         const { path, rendererSha, method = "GET", probe } = req.body;

@@ -62,9 +62,13 @@ const SAFE_PASSTHROUGH_ENV_KEYS = Object.freeze([
   "TEMP",
 ]);
 
+// Configuration rendering replaces this origin. The unrendered placeholder is a reserved name, not production.
+const CONFIGURED_API_HOST = new URL("https://api.example.org").hostname;
+
 export const PRODUCTION_BUILD_MARKERS = Object.freeze([
   "admin.njpbs.org",
-  "api.example.org",
+  "cms-api.njpbs.org",
+  ...(CONFIGURED_API_HOST.endsWith(".example.org") ? [] : [CONFIGURED_API_HOST]),
   "njpbs-site.firebaseapp.com",
   "njpbs-site.web.app",
   "us-central1-njpbs-site.cloudfunctions.net",
@@ -113,8 +117,24 @@ const FORBIDDEN_EMULATOR_OUTPUT_MARKERS = Object.freeze([
   ...PRODUCTION_BUILD_MARKERS,
 ]);
 
-const ADMIN_OPEN_GRAPH_METADATA =
-  '<meta property="og:url" content="https://admin.njpbs.org/" />';
+// The build refuses every URL on the Admin address except these, which contact nothing when a page loads.
+// The address without "//" is text. Every other marker is refused wherever it appears.
+const ADMIN_ORIGIN_URL = /(?:\\?\/){2}admin\.njpbs\.org/i;
+const INERT_ADMIN_URLS = Object.freeze([
+  // The signed-out document's canonical address.
+  [/^index\.html$/, /<meta property="og:url" content="https:\/\/admin\.njpbs\.org\/" \/>/g],
+  // Guide pages link to the Admin and name it in inline code.
+  [/^guide-content\/pages\/.+\.md$/, /<a href="https:\/\/admin\.njpbs\.org\/"|`https:\/\/admin\.njpbs\.org`/g],
+  // The guide search index holds page text only.
+  [/^guide-content\/search\.json$/, /https:\/\/admin\.njpbs\.org/g],
+  // The staff site origin list, and the base that resolves relative guide links.
+  [/\.js$/, /\[(["'`])https:\/\/admin\.njpbs\.org\1,|new URL\(\w+,\s*["'`]https:\/\/admin\.njpbs\.org\/guide\//g],
+]);
+
+function containsAdminUrl(file, text) {
+  const rest = INERT_ADMIN_URLS.reduce((body, [path, inert]) => path.test(file) ? body.replace(inert, " ") : body, text);
+  return ADMIN_ORIGIN_URL.test(rest);
+}
 
 function present(value) {
   return typeof value === "string" && value.trim() !== "";
@@ -468,31 +488,17 @@ function filesUnder(directory) {
   return files;
 }
 
-export function productionBuildFindings(
-  directory,
-  markers = PRODUCTION_BUILD_MARKERS,
-) {
+export function productionBuildFindings(directory) {
   const root = resolve(directory);
   const findings = [];
   for (const file of filesUnder(root)) {
     const body = readFileSync(file);
     if (body.includes(0)) continue;
     const text = body.toString("utf8");
-    for (const marker of markers) {
-      if (text.includes(marker)) {
-        // The public signed-out document carries its canonical Open Graph URL.
-        // It is inert metadata, not a browser endpoint. Permit that one exact
-        // occurrence in index.html, but still refuse the Admin origin in any
-        // executable bundle or any second HTML context.
-        if (
-          marker === "admin.njpbs.org" &&
-          relative(root, file) === "index.html" &&
-          text.includes(ADMIN_OPEN_GRAPH_METADATA) &&
-          !text.replace(ADMIN_OPEN_GRAPH_METADATA, "").includes(marker)
-        ) {
-          continue;
-        }
-        findings.push({ file: relative(root, file), marker });
+    const name = relative(root, file);
+    for (const marker of PRODUCTION_BUILD_MARKERS) {
+      if (marker === "admin.njpbs.org" ? containsAdminUrl(name, text) : text.includes(marker)) {
+        findings.push({ file: name, marker });
       }
     }
   }
