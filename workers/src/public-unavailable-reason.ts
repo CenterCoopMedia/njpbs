@@ -30,6 +30,8 @@ export type UnavailableReason =
   | "post-pilot-render-failed"
   | "post-reader-failed"
   | "listing-origin-unavailable"
+  | "list-withdrawal-unknown"
+  | "list-names-withdrawn-post"
   | "code-post-unavailable"
   | "code-post-withdrawn-unrendered"
   | "code-post-withdrawal-unknown"

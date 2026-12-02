@@ -12,6 +12,7 @@ import type { PublishedPostContent } from "../../site/src/lib/published-post-sha
 import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal } from "./durable-post-withdrawals";
 import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
+import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
 import { isVerifiedLastGoodResponse, readAssetCodeGeneration, reportLastGoodRetentionFailure, type PublicContentLastGood } from "./public-content-last-good";
 
 const TTL_MS = 10_000;
@@ -52,6 +53,7 @@ type Dependencies = {
   now?: () => number;
   readWithdrawal?: (slug: string) => Promise<Withdrawal | null>;
   readAbsence?: ReadAbsence;
+  readWithdrawnSlugs?: () => Promise<ReadonlySet<string>>;
   readCodePost?: (request: Request) => Promise<Response | null>;
   lastGood?: PublicContentLastGood;
 };
@@ -152,6 +154,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     return !url.search && ["GET", "HEAD"].includes(request.method) &&
       !["authorization", "cookie", "range"].some(header => request.headers.has(header)) &&
       (postSlugForPath(url.pathname) || /^\/(programs|shows|events)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)) ? url.pathname : null;
+  };
+  /** Pagefind's own scripts and indexes, and the sitemap index, hold no Post address. */
+  const listPath = (request: Request) => {
+    const path = publicPath(new URL(request.url).pathname);
+    return path && ["GET", "HEAD"].includes(request.method) && isIndependentPostBackgroundPath(path) &&
+      !/^\/(?:_astro\/|watch\/|pagefind\/(?!fragment\/)|sitemap-index\.xml$)/.test(path) && !publicRecordFamily(path) ? path : null;
   };
   /** A 410, a 503 for unknown withdrawal state, or null when no withdrawal
    * applies. Rejects when the route has no last-good authority. */
@@ -552,7 +560,17 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const retained = await lastGoodFallback(request);
       if (retained) return retained;
     }
-    const response = staticMiss ?? await dependencies.fetchAsset(request);
+    const list = dependencies.readWithdrawnSlugs && listPath(request);
+    let response = staticMiss ?? await dependencies.fetchAsset(list ? new Request(request.url) : request);
+    if (list) {
+      // This copy predates later removals, and a removal wins over the copy.
+      let current: Response | null;
+      try {
+        current = await withoutWithdrawnPosts(list, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence);
+      } catch { return unavailable(request, "list-withdrawal-unknown"); }
+      if (!current) return unavailable(request, "list-names-withdrawn-post");
+      response = current;
+    }
     if (response.status === 410 && postSlugForPath(publicPath(new URL(request.url).pathname) ?? "")) {
       void response.body?.cancel().catch(() => {});
       return unavailable(request, "post-static-gone");
