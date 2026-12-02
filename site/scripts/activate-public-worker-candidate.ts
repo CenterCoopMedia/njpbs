@@ -45,6 +45,9 @@ const coordinatorModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<LeaseAcquisition>;
+  claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease; after?: number }):
+    Promise<"claimed" | "recorded" | "not-held">;
+  readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<number>;
 };
 const activationEvidenceModule = requireModule(
   "../../functions/lib/public-worker-activation.js",
@@ -77,7 +80,7 @@ const outcomeStoreModule = requireModule(
 };
 
 const { parseCloudflareToken } = bootstrapOperatorModule;
-const { acquirePublicDeploymentLease } = coordinatorModule;
+const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
 
@@ -512,6 +515,8 @@ export async function runPublicWorkerActivationOperator({
   requestPublication = requestPublicPublicationReceipt,
   acquireLeaseFn = acquirePublicDeploymentLease,
   settleOutcomeFn = settlePublicDeploymentOutcome,
+  claimWriteFn = claimPublicDeploymentWrite,
+  writeRecordedFn = readPublicDeploymentWrite,
   target,
   publicationAccess,
   switchPublisher = false,
@@ -528,6 +533,8 @@ export async function runPublicWorkerActivationOperator({
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
   settleOutcomeFn?: SettleOutcome;
+  claimWriteFn?: typeof claimPublicDeploymentWrite;
+  writeRecordedFn?: typeof readPublicDeploymentWrite;
 }): Promise<ActivationResult> {
   if (
     !firestore ||
@@ -603,11 +610,27 @@ export async function runPublicWorkerActivationOperator({
     }
   };
 
-  // Cloudflare takes no expected version with a deployment, so one attempt per
-  // lease writes: the one whose transaction acquired it. A retry only reads.
-  let deploymentResponse: unknown;
-  if (acquisition.idempotent) deploymentResponse = await readDeployments();
-  else {
+  // Cloudflare takes no expected version with a deployment, so each write is
+  // recorded before it is sent. A held lease with no record was never
+  // written: this attempt sends it. A recorded write is read; while the
+  // predecessor's exact deployment is still active it never landed, and the
+  // identical version is sent again under the next record.
+  const recorded = acquisition.idempotent ? await writeRecordedFn({ firestore, lease }) : 0;
+  let claimed = false;
+  const claimWrite = async (): Promise<boolean> => {
+    if (!await leaseStillHeld()) return false;
+    if (claimed) return true;
+    try {
+      claimed = await claimWriteFn({ firestore, lease, after: recorded }) === "claimed";
+    } catch (error) {
+      reportActivationFault("deployment write record", error);
+    }
+    return claimed;
+  };
+  let deploymentResponse: unknown = recorded ? await readDeployments() : undefined;
+  const predecessorActive = (response: unknown) => lease.predecessorDeploymentId !== null &&
+    String((activeDeployment(response) as { id?: unknown }).id ?? "").toLowerCase() === lease.predecessorDeploymentId;
+  if (!recorded || predecessorActive(deploymentResponse)) {
     try {
       const preDeployTriggerResponse = await requestJson({
         url: workerApiPath(`/builds/workers/${workerTag}/triggers`),
@@ -636,8 +659,8 @@ export async function runPublicWorkerActivationOperator({
     }
     for (let refused = true; refused;) {
       refused = false;
-      if (!await leaseStillHeld()) {
-        reportActivationFault("deployment write", new Error("The lease is no longer held; nothing was written"));
+      if (!await claimWrite()) {
+        reportActivationFault("deployment write", new Error("The lease is no longer held or its write is recorded; nothing was written"));
         return settleWithFallback({ firestore, lease, evidence: { action: "reconcile" }, settleOutcomeFn: settleOwned });
       }
       try {

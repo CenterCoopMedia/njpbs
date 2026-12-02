@@ -302,8 +302,46 @@ async function acquirePublicDeploymentLease({
   };
 }
 
+function publicDeploymentWriteRef(firestore, buildBatchId) {
+  return publicDeploymentRef(firestore).collection("deploymentWrites").doc(buildBatchId);
+}
+
+// Cloudflare takes no expected version, so each deployment write of a lease
+// is recorded before it is sent. No record on a held lease proves no write
+// was sent. A recorded write that Cloudflare does not show is sent again
+// under the next attempt; `after` names the attempt the caller saw, so
+// concurrent callers send it once.
+async function claimPublicDeploymentWrite({ firestore, lease, after = 0 }) {
+  if (!firestore || typeof firestore.runTransaction !== "function" || !isPublicDeploymentIdentifier(lease?.buildBatchId) ||
+      typeof lease.leaseToken !== "string" || !lease.leaseToken || !Number.isSafeInteger(after) || after < 0) {
+    throw operatorRefusal(new PublicDeploymentStateError("The deployment write claim is invalid"));
+  }
+  const pointerRef = publicDeploymentRef(firestore);
+  const markerRef = publicDeploymentWriteRef(firestore, lease.buildBatchId);
+  return firestore.runTransaction(async (transaction) => {
+    const [pointerSnapshot, markerSnapshot] = await transaction.getAll(pointerRef, markerRef);
+    const pointer = pointerSnapshot.data();
+    if (!["deploying", "reconciling"].includes(pointer?.state) || pointer.candidateBuildBatchId !== lease.buildBatchId ||
+        pointer.leaseToken !== lease.leaseToken) return "not-held";
+    // A record of another lease of this batch says nothing about this one.
+    const marker = markerSnapshot.data();
+    const attempt = marker?.leaseToken === lease.leaseToken && Number.isSafeInteger(marker.attempt) ? marker.attempt : 0;
+    if (attempt !== after) return "recorded";
+    transaction.set(markerRef, { schemaVersion: 1, leaseToken: lease.leaseToken, attempt: attempt + 1 });
+    return "claimed";
+  });
+}
+
+/** The last recorded write attempt of a lease, or 0. */
+async function readPublicDeploymentWrite({ firestore, lease }) {
+  const marker = (await publicDeploymentWriteRef(firestore, lease.buildBatchId).get()).data();
+  return marker?.leaseToken === lease.leaseToken && Number.isSafeInteger(marker.attempt) ? marker.attempt : 0;
+}
+
 module.exports = {
   acquirePublicDeploymentLease,
+  claimPublicDeploymentWrite,
+  readPublicDeploymentWrite,
   publicBuildBatchRef,
   publicDeploymentRef,
   publicWorkerCandidateRef,

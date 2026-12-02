@@ -284,6 +284,8 @@ async function activationOperatorInput() {
   const body = JSON.stringify(publication);
   const publicationReceiptDigest = createHash("sha256").update(body).digest("hex");
   await seed({ candidate: candidate({ publicationReceiptDigest }) });
+  // The held lease's one deployment write was recorded: a retry only reads.
+  await db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`).set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, attempt: 1 });
   const tag = "d".repeat(32);
   const input = {
     firestore: db, cloudflareApiToken: "t".repeat(40),
@@ -991,6 +993,70 @@ describe("the release runner reconciles its own lease (#1013)", () => {
       if (clock === 0) return { outcome: "reconciling", idempotent: false };
       throw new Error("Cloudflare unavailable");
     }, sleep: async ms => { clock += ms; }, now: () => clock })).rejects.toThrow("Cloudflare unavailable");
+  });
+});
+
+describe("a lease's deployment write is recorded before it is sent (#1020)", () => {
+  const marker = () => db.doc(`system/publicDeployment/deploymentWrites/${BUILD_BATCH_ID}`);
+  const OLD_VERSION = "66666666-6666-4666-8666-666666666666";
+  async function cloudflare(input, { active = { id: PREDECESSOR_DEPLOYMENT_ID, version: OLD_VERSION } } = {}) {
+    const tag = "d".repeat(32);
+    const writes = [];
+    const state = { active };
+    const deployments = () => ({ success: true, result: { deployments: [{ id: state.active.id, source: "api", strategy: "percentage",
+      annotations: { "workers/triggered_by": "deployment" }, versions: [{ version_id: state.active.version, percentage: 100 }],
+      created_on: "2026-08-14T12:05:00.000Z" }] } });
+    input.requestJson = async ({ url, method, body }) => {
+      if (url.endsWith("/workers/scripts")) return { success: true, result: [{ id: "njpbs-production", tag }] };
+      if (url.endsWith("/triggers")) return { success: true, result: [{
+        trigger_uuid: "11111111-1111-4111-8111-111111111111", external_script_id: tag,
+        deploy_command: "npx wrangler versions upload --config workers/wrangler.jsonc", root_directory: "/",
+        branch_includes: ["production"], branch_excludes: [] }] };
+      if (url.endsWith("/subdomain")) return { success: true, result: { enabled: false, previews_enabled: false } };
+      expect(url.endsWith("/deployments")).toBe(true);
+      if (method === "POST") {
+        writes.push(body);
+        state.active = { id: LATER_DEPLOYMENT_ID, version: body.versions[0].version_id };
+        return { success: true, result: { id: LATER_DEPLOYMENT_ID } };
+      }
+      return deployments();
+    };
+    return { writes, state };
+  }
+
+  it("lets the same command send the write an attempt never recorded", async () => {
+    const { input } = await activationOperatorInput();
+    await marker().delete();
+    const { writes } = await cloudflare(input);
+    expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "deployed" });
+    expect(writes).toEqual([{ strategy: "percentage", versions: [{ version_id: VERSION_ID, percentage: 100 }] }]);
+    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, attempt: 1 });
+  });
+
+  it("sends a recorded write again only while the predecessor deployment is still active, once across concurrent runs", async () => {
+    const { input } = await activationOperatorInput();
+    const { writes } = await cloudflare(input);
+    const results = await Promise.all([runPublicWorkerActivationOperator(input), runPublicWorkerActivationOperator(input)]);
+    expect(writes).toHaveLength(1);
+    expect((await marker().get()).data()).toMatchObject({ attempt: 2 });
+    expect(results.map(result => result.outcome)).toContain("deployed");
+    expect((await stored()).pointer).toMatchObject({ state: "idle", activeCommitSha: COMMIT_SHA });
+
+    // A late first write after settlement re-activates the same version under
+    // another deployment: the live release is unchanged and nothing re-settles.
+    const before = await stored();
+    const late = await cloudflare(input, { active: { id: DEPLOYMENT_ID, version: VERSION_ID } });
+    expect(await reconcilePublicWorkerDeployment(input)).toEqual({ outcome: "idle", idempotent: true });
+    expect(late.writes).toEqual([]);
+    expect(await stored()).toEqual(before);
+  });
+
+  it("only reads a recorded write that landed", async () => {
+    const { input } = await activationOperatorInput();
+    const { writes } = await cloudflare(input, { active: { id: LATER_DEPLOYMENT_ID, version: VERSION_ID } });
+    expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "deployed" });
+    expect(writes).toEqual([]);
+    expect((await marker().get()).data()).toMatchObject({ attempt: 1 });
   });
 });
 
