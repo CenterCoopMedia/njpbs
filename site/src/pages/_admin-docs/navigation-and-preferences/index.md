@@ -139,7 +139,6 @@ The default rail can include:
 - Publish activity and Activity, grouped as Workflow
 - Resources, Staff profiles, and Staff access, grouped as Team
 - Analytics, Reports, and Admin settings, grouped as Administration
-- Around NJ
 
 Inside **Media library**, choose a tab: **Images**, **Videos**, **Public submissions**
 or **Audio**. **Images** also holds PDF

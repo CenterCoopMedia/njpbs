@@ -255,14 +255,6 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
       { id: "costs", label: "Costs", to: adminCostsPath() },
     ],
   },
-  {
-    id: "around-nj",
-    label: "Around NJ",
-    icon: "external-link",
-    to: "https://centercoopmedia.github.io/around-nj/",
-    external: true,
-    visible: () => true,
-  },
 ];
 
 /**

@@ -810,11 +810,14 @@ describe("custom navigation preferences", () => {
     const builtInIds = [
       "home", "pages", "posts", "library", "media", "editorial-queue", "activity",
       "resources", "staff-profiles", "staff-access", "analytics",
-      "reports", "admin-settings", "around-nj",
+      "reports", "admin-settings",
     ];
     const allIds = [...builtInIds, section.id, ...links.map((item) => item.id)];
     const fullArrangement = { ...navigation([section]), order: allIds };
-    await seedNavigation(fullArrangement);
+    // Profiles saved before Around NJ left the rail still store its id.
+    await seedNavigation({ ...fullArrangement, order: [...allIds, "around-nj"], hidden: ["around-nj"] });
+    await assertSucceeds(updateDoc(doc(db("regular"), "users/regular"), { displayName: "Reg Renamed" }));
+    await assertFails(write({ ...fullArrangement, order: [...allIds, "around-nj"] }));
     await assertSucceeds(write({
       ...rearranged(fullArrangement),
       hidden: allIds.filter((id) => id !== "home"),

@@ -15,7 +15,6 @@ const SELECTION_FIELDS = {
   transcript: [...VIDEO_FIELDS, "transcriptId", "expectedEditRevision", "expectedJobUpdateTime"],
   image: ["kind", "assetId", "expectedVersion", "expectedUpdateTime"],
   post: ["kind", "recordId", "expectedVersion", "expectedUpdateTime"],
-  "around-nj": ["kind", "recordId", "expectedUpdateTime"],
 };
 const SAFE_ERROR_CODES = Object.freeze([
   "invalid_request", "invalid_transition", "not_authorized", "not_configured", "selection_changed",
@@ -83,10 +82,8 @@ function parseSelection(value) {
   onlyFields(value, SELECTION_FIELDS[value.kind]);
   const result = { kind: value.kind, expectedUpdateTime: opaque(value.expectedUpdateTime) };
   if (["video", "clip", "transcript", "image"].includes(value.kind)) result.assetId = id(value.assetId);
-  if (value.kind === "post" || value.kind === "around-nj") {
-    result.recordId = id(value.recordId, value.kind === "around-nj" ? CONTENT_ID_PATTERN : ID_PATTERN);
-  }
-  if (value.kind !== "around-nj") result.expectedVersion = integer(value.expectedVersion);
+  if (value.kind === "post") result.recordId = id(value.recordId);
+  result.expectedVersion = integer(value.expectedVersion);
   if (["video", "clip", "transcript"].includes(value.kind)) {
     if (value.sourceId !== "video-library") throw invalidRequest();
     result.sourceId = value.sourceId;
@@ -113,7 +110,7 @@ function parseExportRequest(value) {
   if (!target || !["story-asset", "new-story", "dossier"].includes(target.kind)) throw invalidRequest();
   onlyFields(target, target.kind === "new-story" ? ["kind"] : ["kind", "storyId"]);
   const supported = { video: ["story-asset", "new-story"], clip: ["story-asset", "new-story"], image: ["story-asset", "new-story"],
-    transcript: ["dossier", "new-story"], post: ["new-story"], "around-nj": ["new-story"] };
+    transcript: ["dossier", "new-story"], post: ["new-story"] };
   if (!supported[selection.kind].includes(target.kind)) throw invalidRequest();
   return {
     workspaceId: opaque(value.workspaceId), selection,

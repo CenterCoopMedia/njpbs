@@ -12,6 +12,7 @@ import {
   type NavigationPreferences,
   type OrganizableDestination,
 } from "../src/lib/navigation-preferences";
+import { NAV_DESTINATIONS } from "../src/lib/nav-destinations";
 
 // A small catalog stands in for the real rail so the ordering rules are proven on data the test
 // owns. `required` marks the destinations an account may never hide.
@@ -307,10 +308,15 @@ describe("navigation preferences: what gets stored", () => {
   });
 
   it("forgets an id that is no longer in the catalog at all", () => {
-    const stored = preferences(["retired", "home"], ["retired"]);
-    const rows = resolveNavigation(stored, CATALOG);
-    const next = storedFromResolved(rows, stored, CATALOG);
-    expect(next.order).not.toContain("retired");
-    expect(next.hidden).not.toContain("retired");
+    // Profiles saved before Around NJ left the real rail still store its id.
+    const stored = readNavigationPreferences({
+      preferences: { navigation: { version: 4, order: ["around-nj", "home"], hidden: ["around-nj"], custom: [] } },
+    })!;
+    const rows = resolveNavigation(stored, NAV_DESTINATIONS);
+    expect(ids(rows)).not.toContain("around-nj");
+    const next = storedFromResolved(rows, stored, NAV_DESTINATIONS);
+    expect(next.order).not.toContain("around-nj");
+    expect(next.hidden).not.toContain("around-nj");
+    expect(parseNavigationPreferences(next)).toEqual(next);
   });
 });

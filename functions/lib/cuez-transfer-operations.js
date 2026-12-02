@@ -10,7 +10,7 @@ const { originMarker } = require("./cuez-transfer-selection");
 const OPERATIONS = "cuezTransferOperations";
 const MAPPINGS = "cuezMappings";
 const HASH = /^[a-f0-9]{64}$/;
-const COLLECTIONS = ["mediaSourceAssets", "mediaSourceClipJobs", "mediaSourceTranscriptJobs", "media_assets", "cmsPosts", "aroundNjStories"];
+const COLLECTIONS = ["mediaSourceAssets", "mediaSourceClipJobs", "mediaSourceTranscriptJobs", "media_assets", "cmsPosts"];
 
 function requireId(value) {
   if (typeof value !== "string" || !HASH.test(value)) throw transferError("invalid_request");
@@ -78,7 +78,7 @@ function normalizePrepared(value) {
 
 function assertResolvedSelection(s, resolved) {
   const collections = { video: "mediaSourceAssets", clip: "mediaSourceAssets", transcript: "mediaSourceAssets",
-    image: "media_assets", post: "cmsPosts", "around-nj": "aroundNjStories" };
+    image: "media_assets", post: "cmsPosts" };
   if (resolved.record.collection !== collections[s.kind] || resolved.record.recordId !== (s.assetId ?? s.recordId) ||
       resolved.record.updateTime !== s.expectedUpdateTime || resolved.record.version !== s.expectedVersion) {
     throw transferError("selection_changed");

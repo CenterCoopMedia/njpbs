@@ -10,7 +10,7 @@ const MAX_NAVIGATION_URL_LENGTH = 2048;
 const BUILTIN_NAVIGATION_IDS = Object.freeze([
   "home", "pages", "posts", "library", "media", "editorial-queue", "cuez-storydesk", "activity",
   "live-production", "resources", "staff-profiles", "staff-access", "analytics", "reports",
-  "admin-settings", "around-nj",
+  "admin-settings",
 ]);
 const ICON_NAMES = Object.freeze([
   "page", "pen-square", "stack", "history", "book",

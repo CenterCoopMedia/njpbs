@@ -734,8 +734,8 @@ describe("navigation share writes on the Firestore emulator", () => {
     const retired = link("old", { kind: "url", url: "/schedule" });
     const storedNav = {
       version: 4,
-      order: ["home", "schedule", "custom:old", "custom:desk"],
-      hidden: [],
+      order: ["home", "schedule", "around-nj", "custom:old", "custom:desk"],
+      hidden: ["around-nj"],
       custom: [retired, desk],
     };
     const profile = staffProfile("Profile Name", storedNav);
@@ -750,6 +750,13 @@ describe("navigation share writes on the Firestore emulator", () => {
     const old = await submitOwned({ action: "share", itemId: "custom:old", shared: true });
     expect(old.statusCode).toBe(400);
     expect(await readShare("custom:old")).toBeNull();
+    // A tab loaded before the release still lists Around NJ. Its save is refused unchanged.
+    const stale = await submitOwned({
+      action: "save",
+      navigation: { version: 4, order: ["home", "around-nj", "custom:desk"], hidden: [], custom: [desk] },
+    });
+    expect(stale.statusCode).toBe(400);
+    expect(await readUser(ownerCaller.uid)).toEqual(profile);
   });
 
   it("toggles one share from the stored record and does not write navigation", async () => {

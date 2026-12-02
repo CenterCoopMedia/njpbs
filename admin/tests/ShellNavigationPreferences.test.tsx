@@ -105,7 +105,6 @@ describe("primary navigation with per-account preferences", () => {
       "StoryDesk",
       "Resources",
       "Reports",
-      "Around NJ",
     ]);
     expect(
       screen.queryByRole("button", { name: "Report a problem" }),
@@ -126,21 +125,8 @@ describe("primary navigation with per-account preferences", () => {
     expect(railLabels()).toEqual([
       "Home", "Pages", "Posts", "All content", "Media library",
       "Publish activity", "StoryDesk", "Activity", "Resources", "Staff profiles", "Staff access",
-      "Analytics", "Reports", "Admin settings", "Around NJ",
+      "Analytics", "Reports", "Admin settings",
     ]);
-    const around = screen.getByRole("link", { name: "Open Around NJ in a new tab" });
-    expect(around).toHaveAttribute("href", "https://centercoopmedia.github.io/around-nj/");
-    expect(around).toHaveAttribute("target", "_blank");
-  });
-
-  it("hides Around NJ when this account takes it out of the rail", () => {
-    renderShell(shell(superAdmin, {
-      version: NAVIGATION_PREFERENCES_VERSION,
-      order: ["around-nj", "home"],
-      hidden: ["around-nj"],
-    }));
-    expect(railLabels()).not.toContain("Around NJ");
-    expect(screen.queryByRole("link", { name: "Open Around NJ in a new tab" })).toBeNull();
   });
 
   it("applies this account's stored order and leaves hidden destinations out", () => {
@@ -203,7 +189,7 @@ describe("primary navigation with per-account preferences", () => {
     );
 
     expect(railLabels()).toContain("Media library");
-    expect(railLabels()).toHaveLength(15);
+    expect(railLabels()).toHaveLength(14);
   });
 
   it("still opens a hidden destination at its own address", () => {
