@@ -13,7 +13,7 @@ const now = Date.parse("2026-10-29T15:00:00Z");
 const source = { id: "video-library", bucket: "test-originals", prefix: "objects/", writable: true, access: "active_staff" };
 const newsdeskId = "test-newsdesk";
 const registry = new Map([[source.id, source]]);
-let asset, clip, transcript, aroundId;
+let asset, clip, transcript;
 const ref = (collection, id) => db.collection(collection).doc(id);
 const prepare = request => selection.prepareExportSelection({ firestore: db, request, actorUid: "staff",
   newsdeskId, registry, renditionBucket: "test-renditions", now });
@@ -27,20 +27,19 @@ async function request(kind, targetKind) {
     sizeBytes: clip.output.sizeBytes }, expectedJobUpdateTime: selection.documentRevision(await ref(clips.CLIP_JOBS, clip.id).get()) });
   if (kind === "transcript") Object.assign(chosen, { transcriptId: transcript.id, expectedEditRevision: transcript.editRevision,
     expectedJobUpdateTime: selection.documentRevision(await ref("mediaSourceTranscriptJobs", transcript.id).get()) });
-  if (["image", "post", "around-nj"].includes(kind)) {
-    const collection = { image: "media_assets", post: "cmsPosts", "around-nj": "aroundNjStories" }[kind];
-    const id = { image: "image", post: "post", "around-nj": aroundId }[kind];
-    chosen = { kind, ...(kind === "image" ? { assetId: id } : { recordId: id }),
-      ...(kind === "around-nj" ? {} : { expectedVersion: 1 }),
+  if (["image", "post"].includes(kind)) {
+    const collection = { image: "media_assets", post: "cmsPosts" }[kind];
+    const id = kind;
+    chosen = { kind, ...(kind === "image" ? { assetId: id } : { recordId: id }), expectedVersion: 1,
       expectedUpdateTime: selection.documentRevision(await ref(collection, id).get()) };
   }
-  const target = targetKind ?? ({ transcript: "dossier", post: "new-story", "around-nj": "new-story" }[kind] ?? "story-asset");
+  const target = targetKind ?? ({ transcript: "dossier", post: "new-story" }[kind] ?? "story-asset");
   return { workspaceId: newsdeskId, selection: chosen,
     target: { kind: target, ...(target === "new-story" ? {} : { storyId: "story-one" }) }, mappingVersion: 1 };
 }
 beforeEach(async () => {
   await Promise.all(["mediaSourceAssets", clips.CLIP_JOBS, "mediaSourceTranscriptJobs", "media_assets", "cmsPosts",
-    "aroundNjStories", "users", "mediaSourceOriginalStatus", "system/media/replacements"].map(name => db.recursiveDelete(db.collection(name))));
+    "users", "mediaSourceOriginalStatus", "system/media/replacements"].map(name => db.recursiveDelete(db.collection(name))));
   asset = { id: "asset", sourceId: source.id, lifecycle: "active", name: "Selected video", originalName: "source.mp4",
     nameSort: "selected video", updatedAtSort: "2026-10-29T12:00:00Z", mimeType: "video/mp4", kind: "video",
     sizeBytes: 1000, preview: "browser", rightsStatus: "complete", tags: [], version: 1,
@@ -63,8 +62,6 @@ beforeEach(async () => {
     sourceBucket: source.bucket, sourceObjectKey: asset.objectKey, sourceObjectVersionId: asset.objectVersionId,
     sourceSizeBytes: asset.sizeBytes, ...settings, phase: "ready", editRevision: 0,
     outputs: { "segments.json": "segments-v1", txt: "text-v1" }, speakerNames: { spk_0: "Reporter" } };
-  const canonicalUrl = "https://outlet.example.test/story";
-  aroundId = createHash("sha256").update(canonicalUrl).digest("hex");
   await Promise.all([
     ref("users", "staff").set({ active: true, accessTier: "admin", emailVerified: true }),
     ref("system", "staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true }),
@@ -74,8 +71,6 @@ beforeEach(async () => {
       category: "news", kind: "image", mimeType: "image/png", sizeBytes: 100, width: 10, height: 10,
       storageKey: "cms-media/news/image/hash.png", url: "https://media.example.test/image.png" }),
     ref("cmsPosts", "post").set({ title: "Post", version: 1, status: "draft", authorUid: "staff", section: "news" }),
-    ref("aroundNjStories", aroundId).set({ canonicalUrl, headline: "Partner headline", outlet: "Example outlet",
-      partner: true, summary: "Feed summary", lastSeenAt: "2026-10-29T12:00:00Z" }),
   ]);
 });
 describe("server selection preparation", () => {
@@ -101,14 +96,14 @@ describe("server selection preparation", () => {
     await ref("mediaSourceAssets", asset.id).update({ rendition: null });
     await expect(prepare(await request("video"))).rejects.toMatchObject({ code: "output_unavailable" });
   });
-  it.each(["video", "clip", "image", "transcript", "post", "around-nj"])("resolves %s with identities only and rejects a subsequent edit", async kind => {
+  it.each(["video", "clip", "image", "transcript", "post"])("resolves %s with identities only and rejects a subsequent edit", async kind => {
     const input = await request(kind);
     const result = await prepare(input);
     expect(result.selectionSnapshot).toEqual(input);
     expect(result.initiatedBy).toBe("staff");
     const record = result.resolvedSelection.record;
     expect(record.updateTime).toBe(input.selection.expectedUpdateTime);
-    expect(JSON.stringify(result)).not.toMatch(/Feed summary|Partner headline|Reporter|https:|Selected video/);
+    expect(JSON.stringify(result)).not.toMatch(/Reporter|https:|Selected video/);
     await ref(record.collection, record.recordId).update({ description: "Changed without version increment" });
     await expect(prepare(input)).rejects.toMatchObject({ code: "selection_changed" });
   });
@@ -152,12 +147,7 @@ describe("server selection preparation", () => {
     await ref("users", "staff").set({ active: false, accessTier: "admin", emailVerified: true });
     await expect(prepare(await request("video"))).rejects.toMatchObject({ code: "not_authorized" });
   });
-  it("refuses absent or expired Around NJ records and mismatched configured newsdesks", async () => {
-    const input = await request("around-nj");
-    await ref("aroundNjStories", aroundId).update({ lastSeenAt: "2025-01-01T00:00:00Z" });
-    await expect(prepare(await request("around-nj"))).rejects.toMatchObject({ code: "output_unavailable" });
-    await ref("aroundNjStories", aroundId).delete();
-    await expect(prepare(input)).rejects.toMatchObject({ code: "selection_changed" });
+  it("refuses mismatched configured newsdesks", async () => {
     await expect(prepare({ ...await request("video"), workspaceId: "other" })).rejects.toMatchObject({ code: "not_configured" });
   });
   it("uses the transcript owner's edited output identities and refuses missing cached text", async () => {

@@ -31,21 +31,18 @@ function editorialText(value, maximum = 10000) {
 }
 
 function storyFields(record, kind) {
-  const title = editorialText(kind === "around-nj" ? record.headline : record.title ?? record.name, 250).trim();
+  const title = editorialText(record.title ?? record.name, 250).trim();
   if (!title) throw transferError("output_unavailable");
   const lines = [editorialText(record.summary ?? record.excerpt ?? record.description)];
-  if (kind === "around-nj") lines.push(`Source: ${editorialText(record.outlet, 120)}`, safeUrl(record.canonicalUrl));
-  else {
-    lines.push("Source: Boardwalk, NJ PBS");
-    if (record.credit) lines.push(`Credit: ${editorialText(record.credit, 1000)}`);
-    if (record.license) lines.push(`License: ${editorialText(record.license, 1000)}`);
-    if (record.rightsStatus) lines.push(`Rights: ${editorialText(record.rightsStatus, 1000)}`);
-    if (Array.isArray(record.tags) && record.tags.length) lines.push(`Tags: ${record.tags.map(tag => editorialText(tag, 100)).join(", ")}`);
-    // A draft with an old published snapshot still has an existing public story.
-    const publishedSlug = record.published?.metadata?.slug;
-    if (kind === "post" && typeof publishedSlug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(publishedSlug)) {
-      lines.push(`Public story: https://njpbs.org/posts/${publishedSlug}/`);
-    }
+  lines.push("Source: Boardwalk, NJ PBS");
+  if (record.credit) lines.push(`Credit: ${editorialText(record.credit, 1000)}`);
+  if (record.license) lines.push(`License: ${editorialText(record.license, 1000)}`);
+  if (record.rightsStatus) lines.push(`Rights: ${editorialText(record.rightsStatus, 1000)}`);
+  if (Array.isArray(record.tags) && record.tags.length) lines.push(`Tags: ${record.tags.map(tag => editorialText(tag, 100)).join(", ")}`);
+  // A draft with an old published snapshot still has an existing public story.
+  const publishedSlug = record.published?.metadata?.slug;
+  if (kind === "post" && typeof publishedSlug === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(publishedSlug)) {
+    lines.push(`Public story: https://njpbs.org/posts/${publishedSlug}/`);
   }
   return { title, description: lines.filter(Boolean).join("\n") };
 }
@@ -114,8 +111,6 @@ function createExportFlow({ firestore, client, actorUid, newsdeskId, registry = 
 
   async function content(prepared) {
     const s = prepared.selectionSnapshot.selection;
-    // No ingestion owner exists. A stray document cannot enable this surface.
-    if (s.kind === "around-nj") throw transferError("output_unavailable");
     const identity = prepared.resolvedSelection.record;
     const snapshot = await firestore.collection(identity.collection).doc(identity.recordId).get();
     if (!snapshot.exists || documentRevision(snapshot) !== identity.updateTime) throw transferError("selection_changed");

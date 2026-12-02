@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import selection from "../../functions/lib/cuez-transfer-selection.js";
 import sourceContract from "../../functions/lib/source-media-contract.js";
 import renditions from "../../functions/lib/source-media-rendition.js";
@@ -55,13 +54,12 @@ export async function boardwalkFixture(db) {
     expectedJobUpdateTime: selection.documentRevision(await ref("mediaSourceClipJobs", clip.id).get()) });
     if (kind === "transcript") Object.assign(chosen, { transcriptId: transcript.id, expectedEditRevision: 0,
       expectedJobUpdateTime: selection.documentRevision(await ref("mediaSourceTranscriptJobs", transcript.id).get()) });
-    if (["image", "post", "around-nj"].includes(kind)) {
-      const collection = { image: "media_assets", post: "cmsPosts", "around-nj": "aroundNjStories" }[kind];
-      const id = kind === "around-nj" ? createHash("sha256").update("https://outlet.example.test/story").digest("hex") : kind;
-      chosen = { kind, [kind === "image" ? "assetId" : "recordId"]: id, ...(kind === "around-nj" ? {} : { expectedVersion: 1 }),
-        expectedUpdateTime: selection.documentRevision(await ref(collection, id).get()) };
+    if (["image", "post"].includes(kind)) {
+      const collection = { image: "media_assets", post: "cmsPosts" }[kind];
+      chosen = { kind, [kind === "image" ? "assetId" : "recordId"]: kind, expectedVersion: 1,
+        expectedUpdateTime: selection.documentRevision(await ref(collection, kind).get()) };
     }
-    const target = newStory || ["post", "around-nj"].includes(kind) ? { kind: "new-story" }
+    const target = newStory || kind === "post" ? { kind: "new-story" }
       : { kind: kind === "transcript" ? "dossier" : "story-asset", storyId: "selected-story" };
     return { workspaceId: newsdeskId, selection: chosen, target, mappingVersion: 1 };
   }

@@ -2,6 +2,7 @@ import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { beforeEach, describe, expect, it } from "vitest";
 import { FieldValue } from "firebase-admin/firestore";
 import endpoint from "../../functions/navigation-preferences.js";
+import navigationContract from "../../functions/lib/navigation-preferences.js";
 import auth from "../../functions/lib/auth.js";
 import firebase from "../../functions/lib/firebase.js";
 import { createRequire } from "node:module";
@@ -142,7 +143,7 @@ describe("navigation preferences server write boundary", () => {
     const saved = navigation([link("post", { kind: "post", id: "post-immutable-id" }), link("page", { kind: "page", id: "page-immutable-id" })]);
     const response = await submit(database, { action: "save", navigation: saved });
     expect(response.statusCode).toBe(200);
-    expect(response.body).toEqual({ success: true });
+    expect(response.body).toEqual({ success: true, navigation: saved });
     expect(database.documents.get("users/staff-1")).toEqual({ ...before, preferences: { ...before.preferences, navigation: saved } });
     expect(database.documents.get("users/other-staff")).toEqual(other);
     expect(database.reads).toEqual(["users/staff-1", "navigationShares?ownerUid=staff-1"]);
@@ -175,7 +176,7 @@ describe("navigation preferences server write boundary", () => {
     const database = firestore();
     const response = await submit(database, { action: "save", navigation: saved });
     expect(response.statusCode).toBe(200);
-    expect(response.body).toEqual({ success: true });
+    expect(response.body).toEqual({ success: true, navigation: saved });
     expect(database.documents.get("users/staff-1").preferences.navigation).toEqual(saved);
     expect(database.reads).toEqual(["users/staff-1", "navigationShares?ownerUid=staff-1"]);
 
@@ -268,7 +269,7 @@ describe("navigation preferences server write boundary", () => {
     const section = { id: "custom:section", kind: "section", label: "Group", links: [link()] };
     const invalid = [
       { ...navigation(), extra: true }, { ...navigation(), version: 3 }, { ...navigation(), custom: undefined },
-      { ...navigation(), order: ["invented"] }, { ...navigation(), order: ["home", "home"] }, { ...navigation(), hidden: ["custom:missing"] },
+      { ...navigation(), order: ["Not an id"] }, { ...navigation(), order: [7] }, { ...navigation(), order: ["home", "home"] }, { ...navigation(), hidden: ["custom:missing"] },
       navigation([link(), link()]), navigation([{ ...link(), label: " " }]), navigation([{ ...link(), label: "x".repeat(61) }]),
       navigation([{ ...link(), icon: "invented" }]), navigation([{ ...link(), id: "home" }]), navigation([{ ...link(), role: "admin" }]),
       navigation([link("bad", { kind: "url", url: `https://example.test/${"x".repeat(2048)}` })]),
@@ -462,7 +463,7 @@ describe("navigation share writes on the Firestore emulator", () => {
       action: "save", navigation: created, sharedItemIds: ["custom:desk"],
     });
     expect(createdResponse.statusCode).toBe(200);
-    expect(createdResponse.body).toEqual({ success: true });
+    expect(createdResponse.body).toEqual({ success: true, navigation: created });
     expect((await readUser(ownerCaller.uid)).preferences.navigation).toEqual(created);
     expectShare(await readShare("custom:desk"), {
       ownerUid: ownerCaller.uid,
@@ -734,8 +735,8 @@ describe("navigation share writes on the Firestore emulator", () => {
     const retired = link("old", { kind: "url", url: "/schedule" });
     const storedNav = {
       version: 4,
-      order: ["home", "schedule", "custom:old", "custom:desk"],
-      hidden: [],
+      order: ["home", "schedule", "around-nj", "custom:old", "custom:desk"],
+      hidden: ["around-nj"],
       custom: [retired, desk],
     };
     const profile = staffProfile("Profile Name", storedNav);
@@ -750,6 +751,20 @@ describe("navigation share writes on the Firestore emulator", () => {
     const old = await submitOwned({ action: "share", itemId: "custom:old", shared: true });
     expect(old.statusCode).toBe(400);
     expect(await readShare("custom:old")).toBeNull();
+  });
+
+  it("saves the full order of a tab opened before a destination was removed", async () => {
+    const desk = link("desk");
+    await seedUser(ownerCaller.uid, staffProfile("Profile Name", null));
+    const order = [...navigationContract.BUILTIN_NAVIGATION_IDS, "custom:desk"];
+    const saved = await submitOwned({
+      action: "save",
+      navigation: { version: 4, order: [...order, "around-nj"], hidden: ["reports", "around-nj"], custom: [desk] },
+    });
+    const cleaned = { version: 4, order, hidden: ["reports"], custom: [desk] };
+    expect(saved.statusCode).toBe(200);
+    expect(saved.body).toEqual({ success: true, navigation: cleaned });
+    expect((await readUser(ownerCaller.uid)).preferences.navigation).toEqual(cleaned);
   });
 
   it("toggles one share from the stored record and does not write navigation", async () => {
