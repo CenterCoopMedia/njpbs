@@ -13,7 +13,7 @@ import { LiveProductionRelay, LIVE_STREAM_PATH, streamBinding, readLiveReply, is
 import { parseLiveCommand } from "../../packages/content-core/src/live-production";
 import { endpointPolicy, RATE_POLICIES, type RateClass } from "./config";
 import { cmsReaderVersion, dispatchCmsReaderMount, READER_POLICY } from "./cms-reader-mount";
-import { DEV_API_ENDPOINTS } from "./dev-endpoints";
+import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import {
@@ -813,10 +813,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       if (request.method === "OPTIONS") {
         return respond(new Response(null, { status: 204 }), route.endpoint);
       }
-      // DEV_API_ENDPOINTS lists deployed dev Functions. The content API route is not a Function;
-      // it calls dev Functions with the caller's token.
-      if (env.FIREBASE_PROJECT_ID === "njpbs-site-dev" && !readerVersion && !DEV_API_ENDPOINTS.has(route.endpoint) &&
-          route.endpoint !== CONTENT_OPS_ENDPOINT) {
+      if (isDev && DEV_WITHHELD_ENDPOINTS.has(route.endpoint)) {
         return respond(jsonResponse(404, { error: "Endpoint not found" }), route.endpoint);
       }
       if (request.method !== "POST") {
