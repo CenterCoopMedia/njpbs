@@ -8,13 +8,15 @@ const TEXT_FIELDS = ["text", "search", "url", "email", "tel", "number", "date", 
 const CONTROLS = 'button, input, select, textarea, [role="button"], [role="checkbox"], [role="radio"], [role="switch"], '
   + '[role="menuitem"], [role="option"], [role="slider"], [role="tab"], [draggable="true"]';
 const MARK = "data-readonly-set";
+// A control that only reads (retrying a failed load, for instance) opts out of the lock.
+const ALLOWED = "[data-readonly-allowed]";
 const PASS_KEYS = new Set(["Tab", "Escape", "Shift", "Control", "Alt", "Meta"]);
 const POINTER = new Set(["click", "auxclick", "dblclick", "pointerdown", "mousedown"]);
 const GUARDED = ["beforeinput", "input", "change", "paste", "cut", "drop", "dragstart", "submit", "keydown", ...POINTER];
 
 function lock(root: Element) {
   for (const control of root.querySelectorAll(CONTROLS)) {
-    if (control.hasAttribute(MARK)) continue;
+    if (control.hasAttribute(MARK) || control.closest(ALLOWED)) continue;
     const attribute = control.matches(TEXT_FIELDS) ? "readonly" : "aria-disabled";
     if (control.hasAttribute(attribute) && control.getAttribute(attribute) !== "false") continue;
     control.setAttribute(attribute, attribute === "readonly" ? "" : "true");
@@ -40,7 +42,7 @@ function guard(event: Event) {
   const interaction = event.type === "keydown" || POINTER.has(event.type);
   // Clicks and keys on content that is not a control (selecting a block to see its
   // details, for instance) reach their handlers, as they did under a disabled fieldset.
-  if (interaction && !control) return;
+  if (interaction && (!control || control.closest(ALLOWED))) return;
   if (event.type === "keydown") {
     const key = (event as KeyboardEvent).key;
     if (PASS_KEYS.has(key)) return;

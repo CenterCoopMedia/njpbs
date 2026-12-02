@@ -6,6 +6,7 @@ import { createElement, Suspense, type ReactNode } from "react";
 import { isRichTextDoc, parseBlocks, renderRichText, richTextRendersEmpty, type RichTextNode } from "../../../packages/content-core/src/content-model";
 import { clampHeadingLevel, renderBlock } from "../../../packages/content-core/src/content-render";
 import { parseDataTable } from "../../../packages/content-core/src/data-table";
+import { scrollStoryParagraphs } from "../../../packages/content-core/src/scroll-story";
 import { pageSeedAsset } from "../../../packages/content-core/src/page-composition-seeds";
 import type { AdminBlock } from "../lib/block-factory";
 import { outlineSummary } from "../lib/content-outline";
@@ -197,7 +198,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
       content = complete ? <><strong>Scroll story</strong><ol>{steps.map((step, index) => {
         const video = step.video && typeof step.video === "object" ? step.video as Record<string, unknown> : null;
         return <li key={index}>
-          <p>{text(step.text)}</p>
+          {scrollStoryParagraphs(text(step.text)).map((paragraph, part) => <p key={part}>{paragraph}</p>)}
           {text(step.assetId) ? image(step.assetId, text(step.caption), text(step.alt)) : null}
           {video ? <p>Video: {text(video.title) || "Untitled video"}{text(video.caption) ? ` · ${text(video.caption)}` : ""}</p> : null}
           {step.figure && typeof step.figure === "object" ? <Suspense fallback={<p>Loading data figure…</p>}><InlineDataFigure readOnly onChange={() => {}}

@@ -106,6 +106,14 @@ describe("block preview", () => {
     expect(screen.getByText("Image preview unavailable: Voters in line")).toBeInTheDocument();
   });
 
+  it("keeps a scroll story step's published paragraph breaks", () => {
+    const block: AdminBlock = { id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [
+      { text: "Polls opened at six.\n\nLines formed by seven.", assetId: "", alt: "", caption: "" }] } };
+    render(<BlockPreview block={block} complete />);
+    const step = screen.getByRole("listitem");
+    expect([...step.querySelectorAll("p")].map(paragraph => paragraph.textContent)).toEqual(["Polls opened at six.", "Lines formed by seven."]);
+  });
+
   it("renders a scroll story step's data figure in a read-only document", async () => {
     const figure = { datasetId: "turnout", version: { mode: "latestApproved" }, display: "expanded" };
     const block: AdminBlock = { id: "story", type: "scroll_story", order: 0, visible: true, data: { steps: [{ text: "Turnout rose", assetId: "", alt: "", caption: "", figure }] } };

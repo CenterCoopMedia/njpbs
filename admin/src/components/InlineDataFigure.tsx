@@ -150,7 +150,7 @@ export function InlineDataFigure({ block, onChange, readOnly = false, generatedH
     {loading ? <p role="status">Loading approved dataset values…</p> : null}
     {error ? <div className="dataset-figure-message dataset-figure-message--error" role="alert">
       <p>{error}</p><div className="button-row">
-        <Button disabled={loading} onClick={() => setRetry(value => value + 1)}>Try again</Button>
+        <Button data-readonly-allowed disabled={loading} onClick={() => setRetry(value => value + 1)}>Try again</Button>
         {!readOnly && supportsFigure(connectedApi) ? <Button onClick={() => setPickerOpen(true)}>Choose another dataset</Button> : null}
       </div></div> : null}
     {ready ? <div className="dataset-figure-summary">
