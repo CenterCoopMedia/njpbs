@@ -385,18 +385,10 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
   return transaction ? read(transaction) : firestore.runTransaction(read, { readOnly: true });
 }
 
-/** Card reads carry no body, so the hero's shared video rule reads each body here. Bodies are
- * read once per public context revision; only the matching Post ids are kept. */
-function readVideoOpeningPostIds(firestore, transaction, chunks) {
-  return readForPublicRevision(transaction, `home-post-video:${chunks.flat().join()}`, async () => {
-    const rows = await Promise.all(chunks.map(chunk => transaction.get(firestore.collection("cmsPosts")
-      .where("published.metadata.type", "==", "post").where("published.metadata.slug", "in", chunk)
-      .select("published.blocks"))));
-    return new Set(rows.flatMap(result => result.docs).filter(row => {
-      const parsed = parseBlocks(row.data().published?.blocks, { complete: false });
-      return parsed.ok && homeHeroPostIsVideo({ tags: [], blocks: parsed.blocks });
-    }).map(row => row.id));
-  });
+/** A card carries no body, so the hero's shared video rule reads the body here. */
+function opensWithVideo(blocks) {
+  const parsed = parseBlocks(blocks, { complete: false });
+  return parsed.ok && homeHeroPostIsVideo({ tags: [], blocks: parsed.blocks });
 }
 
 /** Home cards share one fresh authority transaction. Batch their document
@@ -405,10 +397,10 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now, 
   const uniqueSlugs = [...new Set(slugs)];
   const chunks = [];
   for (let offset = 0; offset < uniqueSlugs.length; offset += 30) chunks.push(uniqueSlugs.slice(offset, offset + 30));
-  // Cards validate the frozen metadata and version, but never render body blocks.
+  // Cards validate the frozen metadata and version. The body only decides opensWithVideo.
   const posts = firestore.collection("cmsPosts").where("published.metadata.type", "==", "post")
     .select("deleted", "publiclyVisible", "status", "version", "publicSourceVersion",
-      "published.sourceVersion", "published.publishedAt", "published.metadata");
+      "published.sourceVersion", "published.publishedAt", "published.metadata", "published.blocks");
   const matches = await Promise.all(chunks.map(async chunk => {
     const limit = 2 * chunk.length + 1;
     const [canonical, aliases] = await Promise.all([
@@ -428,7 +420,6 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now, 
     }
   }
   const selected = slugs.map(slug => projectPublishedPostSnapshot(owners.get(slug), slug, now, true));
-  const videoOpeningIds = await readVideoOpeningPostIds(firestore, transaction, chunks);
   const cards = selected.filter(result => result.kind === "snapshot").map(result => {
     const authorIds = registeredAuthorIds(result.published.metadata.credits ?? []);
     const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: result.published });
@@ -467,7 +458,7 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now, 
     const reply = { kind: "published-post-card", document: { id: card.owner.id,
       status: "published", publiclyVisible: true, deleted: false, publishAt: card.published.publishedAt,
       published: card.published }, assets: card.assetIds.filter(id => assets[id]).map(id => ({ id, ...assets[id] })), joinedRecords: [], authors,
-      ...(videoOpeningIds.has(card.owner.id) ? { opensWithVideo: true } : {}) };
+      ...(opensWithVideo(card.owner.data().published.blocks) ? { opensWithVideo: true } : {}) };
     if (Buffer.byteLength(JSON.stringify(reply)) > 2 * 1024 * 1024) throw readerFailure("reader_invalid_snapshot");
     return [card.owner.id, reply];
   }));

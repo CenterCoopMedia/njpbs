@@ -91,7 +91,7 @@ describe("lead media through the real published Post reader", () => {
     ["a body with no video", lead, [prose], undefined],
   ])("labels a live Home hero card for %s", async (_name, leadMedia, blocks, label) => {
     const boundary = database(leadMedia);
-    boundary.stored.published.blocks = blocks.map((block, order) => ({ id: `block-${order}`, order, visible: true, ...block })) as any;
+    Object.assign(boundary.stored.published, { blocks: blocks.map((block, order) => ({ id: `block-${order}`, order, visible: true, ...block })) });
     const [card] = await reader.readPublishedHomePostCards({ ...boundary, slugs: [slug], now });
     expect(card.document.published.blocks).toEqual([]);
     const { posts } = projectPublishedPostCardRead(card, "a".repeat(40), now)!;
