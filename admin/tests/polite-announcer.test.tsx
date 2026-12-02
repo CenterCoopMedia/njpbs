@@ -121,6 +121,34 @@ describe("polite announcer (#720)", () => {
     expect(spoken()).toBe("");
   });
 
+  it("withdraws a result when its section is hidden later and does not repeat it when shown (#875)", async () => {
+    render(<section data-testid="banner"><InlineMessage tone="success">Banner saved.</InlineMessage></section>);
+    const section = screen.getByTestId("banner");
+    expect(spoken()).toBe("Banner saved.");
+    // Settings toggles the attributes without rerendering the message.
+    section.toggleAttribute("hidden", true);
+    section.toggleAttribute("inert", true);
+    await waitFor(() => expect(spoken()).toBe(""));
+    section.toggleAttribute("hidden", false);
+    await waitFor(() => expect(spoken()).toBe(""));
+    section.toggleAttribute("inert", false);
+    // Showing the section again, or closing the phone navigation, is not a new result.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(spoken()).toBe("");
+    expect(screen.getByText("Banner saved.")).toBeVisible();
+  });
+
+  it("speaks a result that arrived in a hidden section once the section is shown (#875)", async () => {
+    const view = render(<section hidden data-testid="footer"><InlineMessage tone="warning">Check the links.</InlineMessage></section>);
+    expect(spoken()).toBe("");
+    view.rerender(<section hidden data-testid="footer"><InlineMessage tone="warning">Footer saved.</InlineMessage></section>);
+    expect(spoken()).toBe("");
+    screen.getByTestId("footer").toggleAttribute("hidden", false);
+    await waitFor(() => expect(spoken()).toBe("Footer saved."));
+    view.unmount();
+    expect(spoken()).toBe("");
+  });
+
   it("speaks each block and list item as its own sentence, without button labels", () => {
     render(
       <InlineMessage tone="success" title="Upload finished">

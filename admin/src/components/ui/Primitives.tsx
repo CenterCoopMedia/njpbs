@@ -380,9 +380,9 @@ export function InlineMessage({
 
   useEffect(() => {
     const copy = copyRef.current;
-    // A message that is no longer a polite result, or sits in a hidden or inert section, has
-    // nothing to say; withdraw what it said before.
-    const text = polite && copy && !copy.closest("[hidden], [inert]") ? spokenText([title, copy]) : "";
+    // A message that is no longer a polite result has nothing to say; withdraw what it said
+    // before. The announcer holds back a result while its section is hidden or inert (#875).
+    const text = polite && copy ? spokenText([title, copy]) : "";
     if (text === announced.current) return;
     announced.current = text;
     withdraw.current?.();

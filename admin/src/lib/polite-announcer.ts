@@ -11,6 +11,12 @@
 // announces through a region inside that modal. That region is created on the modal's first
 // announcement, and everything announced to it before it has rendered is added after the next
 // rendered frame, so the region exists before its content changes.
+//
+// Settings keeps visited sections mounted and hides the others with `hidden` and `inert` (#875).
+// An announcement whose source becomes hidden or inert is withdrawn. One that arrives while its
+// source is hidden waits and is added when the source is shown. A result already spoken is not
+// added again: the phone navigation drawer also makes the workspace inert, and closing it is not
+// a new result.
 
 const MODAL = 'dialog, [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]';
 const priming = new WeakMap<HTMLElement, Set<HTMLElement>>();
@@ -44,21 +50,61 @@ function primeRegion(modal: Element): HTMLElement {
   return region;
 }
 
+interface Announcement {
+  source: Element;
+  queue?: Set<HTMLElement>;
+  spoken?: boolean;
+}
+
+const CONCEALED = "[hidden], [inert]";
+const announcements = new Map<HTMLElement, Announcement>();
+let visibility: MutationObserver | null = null;
+
+function place(node: HTMLElement, announcement: Announcement) {
+  const modal = announcement.source.closest(MODAL);
+  const region = modal
+    ? modal.querySelector<HTMLElement>(":scope > [data-polite-announcer]") ?? primeRegion(modal)
+    : politeAnnouncer();
+  announcement.spoken = true;
+  announcement.queue = priming.get(region);
+  if (announcement.queue) announcement.queue.add(node);
+  else region.append(node);
+}
+
+function unplace(node: HTMLElement, announcement: Announcement) {
+  announcement.queue?.delete(node);
+  announcement.queue = undefined;
+  node.remove();
+}
+
+function syncVisibility() {
+  for (const [node, announcement] of announcements) {
+    const shown = !announcement.source.closest(CONCEALED);
+    const placed = node.isConnected || Boolean(announcement.queue?.has(node));
+    if (shown && !placed && !announcement.spoken) place(node, announcement);
+    else if (!shown && placed) unplace(node, announcement);
+  }
+}
+
 // Speaks `text` from `source`'s place in the page and returns a function that withdraws it, so
 // a message that leaves the page does not stay readable in the region.
 export function announcePolitely(text: string, source?: Element | null): () => void {
   const node = document.createElement("p");
   node.textContent = text;
-  const modal = source?.closest(MODAL);
-  const region = modal
-    ? modal.querySelector<HTMLElement>(":scope > [data-polite-announcer]") ?? primeRegion(modal)
-    : politeAnnouncer();
-  const queue = priming.get(region);
-  if (queue) queue.add(node);
-  else region.append(node);
+  const announcement: Announcement = { source: source ?? document.body };
+  announcements.set(node, announcement);
+  if (!announcement.source.closest(CONCEALED)) place(node, announcement);
+  if (!visibility) {
+    visibility = new MutationObserver(syncVisibility);
+    visibility.observe(document.documentElement, { attributes: true, attributeFilter: ["hidden", "inert"], subtree: true });
+  }
   return () => {
-    queue?.delete(node);
-    node.remove();
+    unplace(node, announcement);
+    announcements.delete(node);
+    if (announcements.size === 0) {
+      visibility?.disconnect();
+      visibility = null;
+    }
   };
 }
 
