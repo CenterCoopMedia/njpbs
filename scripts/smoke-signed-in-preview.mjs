@@ -59,6 +59,7 @@ class PreviewSmokeFailure extends Error {}
 export async function checkSignedInPreview(browser, { admin, preview, credential, editor, heading, access },
   { stageMs = STAGE_HANG_BACKSTOP_MS, previewMs = PREVIEW_HANG_BACKSTOP_MS, noteMs, note = text => console.error(text) } = {}) {
   let phase = "admin_unavailable";
+  let context;
   let page;
   let popup;
   let watchTab;
@@ -69,7 +70,7 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     note(`Still waiting: ${phase}, ${JSON.stringify({ ...saw, ...shown })}`);
   }, noteMs);
   try {
-    const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
+    context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
     // Every wait below ends on what the browser, Admin or the preview reports; the backstop only ends a hang.
     // The clock is off per page and per context wait, never on the context: context.request, which
     // route.fetch uses, shares the context's setting, and with it off a stalled Access fetch never failed.
@@ -230,6 +231,8 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     clearInterval(watchTab);
     clearInterval(notes);
     hang.clear();
+    // Ends this try's editor session, so its lease heartbeat stops before another try signs in.
+    await Promise.race([context?.close(), new Promise(resolve => setTimeout(resolve, 10_000).unref())]).catch(() => {});
   }
 }
 
@@ -324,9 +327,13 @@ function hangBackstop() {
 // CMS step that way. That one failure starts the smoke again, as staff would; every other result
 // is final. A new try starts only within 20 min, and its preview backstop is shortened by the time
 // already spent, so all tries end inside one smoke's limit. The receipt names the tries and time.
-export const REFRESH_RETRY = { tries: 3, pauseMs: 60_000, totalMs: 20 * 60_000 };
-const contextRefreshing = result => result.code === "preview_admin_stopped" &&
-  (result.job?.error === "preview_context_refreshing" || result.popup?.progress === "refresh-failed");
+// The pause outlasts the editor lease (EDITOR_LOCK_LEASE_MS, 120 s, admin/src/lib/editor-locks.ts),
+// so a try whose exit release did not land cannot lock the next one out of the record.
+export const REFRESH_RETRY = { tries: 3, pauseMs: 150_000, totalMs: 20 * 60_000 };
+// The tab follows the addressed operation, so its terminal state decides. Without one, the job
+// error counts only from a 2xx reply: a later refused reply keeps an older job's error (readJob).
+const contextRefreshing = ({ code, popup, job }) => code === "preview_admin_stopped" && (popup?.progress
+  ? popup.progress === "refresh-failed" : job?.error === "preview_context_refreshing" && job.http === undefined);
 export async function retryPreviewRefresh(run, { tries = REFRESH_RETRY.tries, pauseMs = REFRESH_RETRY.pauseMs,
   totalMs = REFRESH_RETRY.totalMs, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   const started = now();

@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { abortCode, checkSignedInPreview, PREVIEW_HANG_BACKSTOP_MS, previewSmokeSettings, retryPreviewRefresh, routePreviewSmokeAccess, STAGE_HANG_BACKSTOP_MS } from "./smoke-signed-in-preview.mjs";
+import { abortCode, checkSignedInPreview, PREVIEW_HANG_BACKSTOP_MS, previewSmokeSettings, REFRESH_RETRY, retryPreviewRefresh, routePreviewSmokeAccess, STAGE_HANG_BACKSTOP_MS } from "./smoke-signed-in-preview.mjs";
 
 const credential = { email: "preview@example.org", password: "fixture-password" };
 const access = { "CF-Access-Client-Id": "preview.access", "CF-Access-Client-Secret": "fixture-secret" };
@@ -205,11 +205,11 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
         if (documentStatus !== 200) context.emit("response", response(artifact, 200, "GET", true));
       },
   });
-  Object.assign(context, { newPage: async () => page, waitForEvent: (event, options) => {
+  Object.assign(context, { closed: 0, close: async () => { context.closed += 1; }, newPage: async () => page, waitForEvent: (event, options) => {
     assert.equal(options.timeout, 0);
     return wait(context, event, options.predicate);
   } });
-  const browser = Object.assign(new EventEmitter(), { newContext: async () => context });
+  const browser = Object.assign(new EventEmitter(), { context, newContext: async () => context });
   return browser;
 }
 
@@ -221,7 +221,10 @@ const untimed = receipt => receipt.tab
 test("requires staff session, first private document response and fixture heading", async () => {
   const settings = previewSmokeSettings("production", env);
   const atArtifact = { place: "preview", progress: null };
-  assert.deepEqual(await checkSignedInPreview(fixtureBrowser(settings), settings), { ok: true, code: "signed_in_private_preview" });
+  const browser = fixtureBrowser(settings);
+  assert.deepEqual(await checkSignedInPreview(browser, settings), { ok: true, code: "signed_in_private_preview" });
+  // Each try ends its own editor session, so a later try is not locked out of the record.
+  assert.equal(browser.context.closed, 1);
   for (const [input, receipt] of [
     [{ sessionStatus: 403 }, { code: "preview_session_failed", missing: [],
       session: { status: 403 }, job: null, document: { status: 200 }, popup: atArtifact, tab: OPENED }],
@@ -414,6 +417,7 @@ test("aborts a failed Access fetch with the upstream failure class", async () =>
 });
 
 test("starts again only after a context refresh, inside the total limit, and names the tries", async () => {
+  const pause = REFRESH_RETRY.pauseMs;
   const refreshing = { ok: false, code: "preview_admin_stopped", job: { error: "preview_context_refreshing" } };
   const retry = async (results, options = {}) => {
     let clock = 0;
@@ -422,13 +426,15 @@ test("starts again only after a context refresh, inside the total limit, and nam
       { now: () => clock, sleep: async ms => { clock += ms; }, ...options });
     return { result, spent };
   };
-  assert.deepEqual(await retry([refreshing, { ok: true, code: "preview_ready" }]),
-    { result: { ok: true, code: "preview_ready", tries: 2, ms: 62_000 }, spent: [0, 61_000] });
-  assert.deepEqual((await retry([refreshing, refreshing, refreshing, { ok: true }])).result, { ...refreshing, tries: 3, ms: 123_000 });
-  const popup = { ok: false, code: "preview_admin_stopped", popup: { progress: "refresh-failed" } };
-  assert.equal((await retry([popup, { ok: true }])).result.tries, 2);
-  for (const other of [{ ok: false, code: "preview_admin_stopped", job: { error: "preview_build_failed" } }, { ok: false, code: "editor_locked" }]) {
+  assert.deepEqual(await retry([refreshing, { ok: true, code: "signed_in_private_preview" }]),
+    { result: { ok: true, code: "signed_in_private_preview", tries: 2, ms: pause + 2_000 }, spent: [0, pause + 1_000] });
+  assert.deepEqual((await retry([refreshing, refreshing, refreshing, { ok: true }])).result, { ...refreshing, tries: 3, ms: 2 * pause + 3_000 });
+  const tab = progress => ({ ok: false, code: "preview_admin_stopped", popup: { place: "about:blank", progress } });
+  assert.equal((await retry([tab("refresh-failed"), { ok: true }])).result.tries, 2);
+  // Final: other failures, another terminal tab state over a stale job error, and an error kept past a refused reply.
+  for (const other of [{ ok: false, code: "preview_admin_stopped", job: { error: "preview_build_failed" } }, { ok: false, code: "editor_locked" },
+    { ...tab("updating"), job: refreshing.job }, { ...refreshing, job: { ...refreshing.job, http: 503 } }]) {
     assert.deepEqual((await retry([other, { ok: true }])).result, { ...other, tries: 1, ms: 1_000 });
   }
-  assert.deepEqual((await retry([refreshing, { ok: true }], { totalMs: 61_000 })).result, { ...refreshing, tries: 1, ms: 1_000 });
+  assert.deepEqual((await retry([refreshing, { ok: true }], { totalMs: pause + 1_000 })).result, { ...refreshing, tries: 1, ms: 1_000 });
 });
