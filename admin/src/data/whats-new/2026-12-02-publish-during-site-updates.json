@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Publish and unpublish during most of a site update",
+  "body": "While the public site updates, you can now publish and unpublish Posts and Pages, including ones with uploaded images. A pause of a few minutes remains at the end of an update. Scheduled content with uploaded images no longer goes back to draft during an update.",
+  "prs": []
+}

@@ -11,7 +11,7 @@ const {
 const { isDeepStrictEqual } = require("node:util");
 const { mediaProjection } = require("./media-contract");
 const { PAGE_EDITOR_TEMPLATES, editorTemplateForPage } = require("./public-page-contract");
-const { assertMediaLifecycleFenceInTransaction, PublicDeploymentFenceError } = require("./public-deployment-pointer");
+const { assertMediaPublicationReady, PublicDeploymentFenceError } = require("./public-deployment-pointer");
 const { recordKindHasPublicRoute } = require("./public-record-kinds");
 const { parsePublishInstant } = require("./publish-instant");
 
@@ -221,7 +221,7 @@ async function assertPublishedMediaSafe({ firestore, transaction = null }) {
       firestore.collection("system").doc("publicDeployment"),
     ]);
     try {
-      await assertMediaLifecycleFenceInTransaction({ firestore, transaction, pointer: deploymentSnapshot?.data() });
+      assertMediaPublicationReady(deploymentSnapshot?.data());
       uploadedMediaReady = true;
     } catch (error) {
       if (!(error instanceof PublicDeploymentFenceError)) throw error;
