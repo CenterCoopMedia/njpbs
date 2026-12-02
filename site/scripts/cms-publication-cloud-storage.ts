@@ -70,7 +70,11 @@ function uniqueByDigest(files: ArtifactFile[]): ArtifactFile[] {
 }
 function pathsByDigest(files: ArtifactFile[]): Map<string, string[]> {
   const paths = new Map<string, string[]>();
-  for (const file of files) paths.set(file.sha256, [...(paths.get(file.sha256) ?? []), file.path]);
+  for (const file of files) {
+    const list = paths.get(file.sha256);
+    if (list) list.push(file.path);
+    else paths.set(file.sha256, [file.path]);
+  }
   return paths;
 }
 async function writeNewFile(target: string, payload: Buffer) {

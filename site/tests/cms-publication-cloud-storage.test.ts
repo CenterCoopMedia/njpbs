@@ -396,10 +396,18 @@ it("moves each distinct file once with up to 16 requests in flight", async () =>
   // 40 pages share 20 distinct contents.
   await Promise.all(Array.from({ length: 40 }, (_, index) =>
     writeFile(path.join(source, `dist/pages/${index}.html`), `page ${index % 20}\n`, { mode: 0o600 })));
-  let active = 0, maximum = 0;
-  cloud.intercept(async () => {
+  // The first 16 file requests wait until all 16 are in flight together.
+  let active = 0, maximum = 0, arrived = 0, release = () => {};
+  let full = new Promise<void>((resolve) => { release = resolve; });
+  const hold = () => {
+    arrived = 0;
+    full = new Promise<void>((resolve) => { release = resolve; });
+  };
+  cloud.intercept(async (command) => {
+    if (!command.input.Key!.startsWith(`${PREFIX}/files/`)) return;
     maximum = Math.max(maximum, ++active);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    if (++arrived === 16) release();
+    if (arrived <= 16) await full;
     active--;
   });
   await cloud.storage.checkpointArtifact(IDENTITY, source);
@@ -412,6 +420,7 @@ it("moves each distinct file once with up to 16 requests in flight", async () =>
 
   cloud.send.mockClear();
   maximum = 0;
+  hold();
   const restored = await privateDirectory("pool-restored");
   await expect(cloud.storage.restoreArtifact(IDENTITY, restored)).resolves.toBe(true);
   expect(objectKeys().filter((key) => key.startsWith(`${PREFIX}/files/`))).toHaveLength(distinct.size);
