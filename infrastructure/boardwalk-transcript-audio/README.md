@@ -32,7 +32,7 @@ aws ecr describe-image-scan-findings --repository-name "$repo" --image-id imageD
   --query 'imageScanFindings.[imageScanCompletedAt,findingSeverityCounts]' --output json
 ```
 
-If `tag` is already in the registry, do not build or push. In step 2, log in, replace the build with `docker pull "$registry/$repo:$tag"` and `docker tag "$registry/$repo:$tag" "$repo:$tag"`, read the manifest, and continue with the comparison.
+If `tag` is already in the registry, do not build or push. In step 2, run the `DOCKER_CONFIG` and login lines first and `docker logout` after the pull, replace the build with `docker pull "$registry/$repo:$tag"` and `docker tag "$registry/$repo:$tag" "$repo:$tag"`, read the manifest, and continue with the comparison.
 
 ### 2. Build and push
 
