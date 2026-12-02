@@ -880,27 +880,38 @@ it("retains the exact cloud owner through reconciliation and terminal retries", 
   expect((await stored()).batch.runtime).toEqual(runtime);
 });
 
-it("moves the publication runtime control to NEW only in the activating settlement", async () => {
+it("moves the publication runtime control to NEW only in the runner's activating settlement", async () => {
   const control = db.doc("system/cmsPublicationRuntime");
   const runtime = (commitSha, phase = "ready") => ({ schemaVersion: 1, phase, commitSha, serializerId: "local-serializer",
     cloud: { phase, commitSha, serializerId: "cloudflare-publisher" } });
+  const runner = evidence => settlePublicDeploymentOutcome({ firestore: db, lease: lease(), evidence, switchPublisher: true });
+  const reset = async value => {
+    await clearEmulatorFirestore(
+      `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+      { method: "DELETE" }, db,
+    );
+    await seed();
+    await control.set(value);
+  };
 
-  await seed();
-  await control.set(runtime(PREDECESSOR_COMMIT_SHA));
-  expect(await settle({ action: "reconcile" })).toMatchObject({ outcome: "reconciling" });
-  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  // Other activations (development refresh, CMS writeback) keep the running publisher.
+  await reset(runtime(PREDECESSOR_COMMIT_SHA));
   expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  // A runner re-run after a lost response switches while this batch is still live.
+  expect(await runner(activateEvidence())).toMatchObject({ outcome: "deployed", idempotent: true });
+  expect((await control.get()).data()).toEqual(runtime(COMMIT_SHA));
+
+  await reset(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await runner({ action: "reconcile" })).toMatchObject({ outcome: "reconciling" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await runner(activateEvidence())).toMatchObject({ outcome: "deployed", idempotent: false });
   expect((await control.get()).data()).toEqual(runtime(COMMIT_SHA));
 
   // A pinned release already names NEW; its settlement leaves the control untouched.
-  await clearEmulatorFirestore(
-    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
-    { method: "DELETE" }, db,
-  );
-  await seed();
-  await control.set(runtime(COMMIT_SHA, "paused"));
+  await reset(runtime(COMMIT_SHA, "paused"));
   const before = await control.get();
-  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  expect(await runner(activateEvidence())).toMatchObject({ outcome: "deployed" });
   const after = await control.get();
   expect(after.data()).toEqual(runtime(COMMIT_SHA, "paused"));
   expect(after.updateTime.isEqual(before.updateTime)).toBe(true);

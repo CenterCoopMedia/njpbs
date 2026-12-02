@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { App, ServiceAccount } from "firebase-admin/app";
+import type { App } from "firebase-admin/app";
 import type { Firestore } from "firebase-admin/firestore";
 import {
   assertPreparedPublicWorkerArtifact,
@@ -19,6 +19,7 @@ import { PUBLIC_WORKER_NAME, cloudflareApiUrl, publicWorkerTag, workerApiPath } 
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
 import { preparedReleaseTarget } from "./prepared-cms-publication-cloud-release";
+import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-credentials";
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
 const requireModule = createRequire(import.meta.url);
@@ -30,9 +31,6 @@ const bootstrapOperatorModule = requireModule(
   "../../scripts/bootstrap-public-deployment.cjs",
 ) as {
   parseCloudflareToken(value: string): string;
-  parseFirebaseServiceAccount(value: string): ServiceAccount & {
-    project_id: string;
-  };
 };
 const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
   verifyNoBuildPostPublicRoute(input: { firestore: Firestore; candidate: PublicWorkerCandidate; target?: PublicationTarget;
@@ -75,11 +73,11 @@ const outcomeStoreModule = requireModule(
     evidence: ActivationEvidence;
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
+    switchPublisher?: boolean;
   }): Promise<ActivationResult>;
 };
 
-const { parseCloudflareToken, parseFirebaseServiceAccount } =
-  bootstrapOperatorModule;
+const { parseCloudflareToken } = bootstrapOperatorModule;
 const { acquirePublicDeploymentLease } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError } = outcomeStoreModule;
@@ -171,6 +169,7 @@ type AcquireLease = (input: {
 type SettleOutcome = (input: {
   runtime?: PublicationRuntime;
   target?: PublicationTarget;
+  switchPublisher?: boolean;
   firestore: Firestore;
   lease: PublicDeploymentLease;
   evidence: ActivationEvidence;
@@ -517,6 +516,7 @@ export async function runPublicWorkerActivationOperator({
   settleOutcomeFn = settlePublicDeploymentOutcome,
   target,
   publicationAccess,
+  switchPublisher = false,
 }: {
   firestore: Firestore;
   cloudflareApiToken: string;
@@ -524,6 +524,8 @@ export async function runPublicWorkerActivationOperator({
   runtime?: PublicationRuntime;
   target?: PublicationTarget;
   publicationAccess?: PublicationAccess;
+  /** The release runner moves the publisher control to NEW with the pointer. */
+  switchPublisher?: boolean;
   requestJson?: RequestJson;
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
@@ -542,7 +544,8 @@ export async function runPublicWorkerActivationOperator({
   publicWorkerTag();
   const selected = publicWorkerTarget(target);
   const access = target ? publicationReadAccess(selected, publicationAccess) : undefined;
-  const owned = { ...(runtime ? { runtime } : {}), ...(target ? { target: selected } : {}) };
+  const owned = { ...(runtime ? { runtime } : {}), ...(target ? { target: selected } : {}),
+    ...(switchPublisher ? { switchPublisher } : {}) };
   const prepared = assertPreparedPublicWorkerArtifact(preparedArtifact);
 
   const settleOwned: SettleOutcome = input => settleOutcomeFn({ ...input, ...owned });
@@ -836,9 +839,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       operatorError("Predecessor restore supports only production");
     }
     const cloudflareApiToken = parseCloudflareToken(readFileSync(3, "utf8"));
-    const serviceAccount = parseFirebaseServiceAccount(
-      readFileSync(4, "utf8"),
-    );
+    // The account must belong to the target project.
+    const serviceAccount = parseCmsPublicationFirebaseServiceAccount(readFileSync(4, "utf8"), target.projectId);
     const publicationAccess = target.environment === "development"
       ? parsePublicationAccess(readFileSync(5, "utf8")) : undefined;
     const preparedArtifact = "preparedArtifactPath" in input ? await readPreparedArtifact(input.preparedArtifactPath) : undefined;
@@ -853,7 +855,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       firestore: firebaseAdminRuntime.getFirestore(app),
       cloudflareApiToken,
       preparedArtifact,
-      ...(input.cloudflare ? { runtime: { owner: "cloudflare" as const,
+      ...(input.cloudflare ? { switchPublisher: true, runtime: { owner: "cloudflare" as const,
         release: assertPreparedPublicWorkerArtifact(preparedArtifact).commitSha } } : {}),
       // Shared release records treat an absent target as production.
       ...(target.environment === "development" ? { target, publicationAccess } : {}),

@@ -479,12 +479,25 @@ function reconcilingReceipt(batch) {
   };
 }
 
+// Only the release runner switches the publisher: other activations (a
+// development code refresh, CMS writeback) keep the running publisher's control.
+function switchPublisherControl(transaction, snapshot, commitSha) {
+  const control = projectCmsPublicationRuntimeControl(snapshot);
+  if (!control) return;
+  const update = {
+    ...(control.commitSha !== commitSha ? { commitSha } : {}),
+    ...(control.cloud && control.cloud.commitSha !== commitSha ? { "cloud.commitSha": commitSha } : {}),
+  };
+  if (Object.keys(update).length) transaction.update(snapshot.ref, update);
+}
+
 async function settlePublicDeploymentOutcome({
   firestore,
   lease,
   evidence,
   runtime,
   target,
+  switchPublisher = false,
   adminLogEntryFn = publicDeploymentAdminLogEntry,
 } = {}) {
   assertFirestore(firestore);
@@ -585,6 +598,11 @@ async function settlePublicDeploymentOutcome({
         evidenceDigest: publicDeploymentCloudflareEvidenceDigest(terminalEvidence, projectedLease.buildBatchId),
         manifest,
       });
+      // A runner that lost the first response switches on its re-run while this batch is still live.
+      if (switchPublisher && storedBatch.status === "deployed" && pointer.activeGeneration === storedBatch.generation &&
+          pointer.activeCommitSha === storedBatch.commitSha) {
+        switchPublisherControl(transaction, runtimeControlSnapshot, storedBatch.commitSha);
+      }
       return { outcome: storedBatch.status, idempotent: true, receipt };
     }
 
@@ -734,16 +752,8 @@ async function settlePublicDeploymentOutcome({
       writeNoBuildCandidateActivation(transaction, firestore, noBuild, candidate);
       bumpPublicContextRevision(transaction, firestore);
     }
-    // The publisher follows the pointer: the control names NEW in the same
-    // commit that makes NEW live. Its phase stays with the publisher.
-    const runtimeControl = outcome === "deployed" ? projectCmsPublicationRuntimeControl(runtimeControlSnapshot) : null;
-    if (runtimeControl) {
-      const switchControl = {
-        ...(runtimeControl.commitSha !== batch.commitSha ? { commitSha: batch.commitSha } : {}),
-        ...(runtimeControl.cloud && runtimeControl.cloud.commitSha !== batch.commitSha ? { "cloud.commitSha": batch.commitSha } : {}),
-      };
-      if (Object.keys(switchControl).length) transaction.update(runtimeControlSnapshot.ref, switchControl);
-    }
+    // The control names NEW in the same commit that makes NEW live. Its phase stays with the publisher.
+    if (switchPublisher && outcome === "deployed") switchPublisherControl(transaction, runtimeControlSnapshot, batch.commitSha);
     transaction.set(pointerRef, nextPointer);
     transaction.set(batchRef, nextBatch);
     transaction.set(
