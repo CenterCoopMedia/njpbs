@@ -1,20 +1,21 @@
 "use strict";
 
 const { listNoBuildPageOwners, readNoBuildPageOwner, readNoBuildPageCapability,
-  effectiveNoBuildPageState, assertPageOwnerSnapshot, pageRouteRef, refuse } = require("./no-build-page-ownership");
+  effectiveNoBuildPageState, readServingPageRelease, assertPageOwnerSnapshot, pageRouteRef, refuse } = require("./no-build-page-ownership");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
 const { readPublicContextInTransaction } = require("./public-context-revision");
 const { pagePublicationTarget } = require("./no-build-page-target");
 
-async function readPageAuthorityInTransaction({ firestore, transaction, state, rendererSha, target }) {
+async function readPageAuthorityInTransaction({ firestore, transaction, state, rendererSha, target, release = null }) {
   pagePublicationTarget({ firestore, target });
   if (state.pageId === "home" && state.visible !== true) refuse("Home cannot be unpublished.");
-  const capability = await readNoBuildPageCapability({ firestore, transaction });
+  const capability = release ? release.capability : await readNoBuildPageCapability({ firestore, transaction });
   const effective = effectiveNoBuildPageState(state, capability);
   if (state.pageId === "data-hub" && capability?.dataHubReportingVersion !== 1) refuse("The Data Hub publication gate is closed.");
-  const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-  if (!capability || pointer?.state !== "idle" || !Number.isSafeInteger(pointer.activeGeneration) || pointer.activeGeneration < 1 || effective.rendererSha !== rendererSha ||
-      pointer.activeCommitSha !== rendererSha) refuse("Public Page authority is unavailable.");
+  const pointer = (release?.deployment ?? await transaction.get(firestore.doc("system/publicDeployment"))).data();
+  const codeGeneration = release ? release.generation : pointer?.activeGeneration;
+  if (!capability || !Number.isSafeInteger(codeGeneration) || codeGeneration < 1 || effective.rendererSha !== rendererSha ||
+      !release && (pointer.state !== "idle" || pointer.activeCommitSha !== rendererSha)) refuse("Public Page authority is unavailable.");
   const document = (await transaction.get(firestore.doc(`cmsPages/${state.pageId}`))).data();
   assertPageOwnerSnapshot(state, document);
   if (document?.published?.metadata?.dataHubCompositionVersion === 1 && capability?.dataHubCompositionVersion !== 1) {
@@ -28,7 +29,7 @@ async function readPageAuthorityInTransaction({ firestore, transaction, state, r
   const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
   const contextDigest = await readPublicContextInTransaction(transaction, firestore);
   if (state.visible && (!admission.valid || !effective.servingEnabled)) refuse();
-  return { document, effective, admission, contextDigest, codeGeneration: pointer.activeGeneration };
+  return { document, effective, admission, contextDigest, codeGeneration };
 }
 
 /** An accepted route retains authority when admission is paused or unselected.
@@ -58,12 +59,13 @@ async function readNoBuildPageDecision({ firestore, path, rendererSha, target, c
 
 async function readNoBuildPageDecisionInTransaction({ firestore, transaction, path, rendererSha, target, scheduleCapture, legacyStaffServing = false, pageStatus = false }) {
   const schedules = require("./no-build-page-schedule-reader");
+  const release = await readServingPageRelease({ firestore, transaction, rendererSha });
   const route = (await transaction.get(pageRouteRef(firestore, path))).data();
   if (!route) {
     if ((await listNoBuildPageOwners({ firestore, transaction, path })).length) refuse();
     const decision = await require("./no-build-page-context-decision").readNoBuildPageContextDecision({
       firestore, transaction, path: path === "/_home-sources.json" ? "/" : path, unownedPath: path,
-      rendererSha, target, scheduleCapture, requestScheduleCapture: true, legacyStaffServing, pageStatus });
+      rendererSha, target, scheduleCapture, requestScheduleCapture: true, legacyStaffServing, pageStatus, release });
     if (decision.kind === "pass") return decision;
     const { receipt, ...context } = decision;
     return { ...context, contextReceipt: receipt,
@@ -72,7 +74,7 @@ async function readNoBuildPageDecisionInTransaction({ firestore, transaction, pa
   if (route.schemaVersion !== 1 || route.path !== path) refuse();
   const { state } = await readNoBuildPageOwner({ firestore, transaction, pageId: route.pageId });
   if (!state || !state.ownedPaths.includes(path)) refuse();
-  const authority = await readPageAuthorityInTransaction({ firestore, transaction, state, rendererSha, target });
+  const authority = await readPageAuthorityInTransaction({ firestore, transaction, state, rendererSha, target, release });
   const receipt = { schemaVersion: 1, pageId: state.pageId, operationId: state.operationId,
     sourceVersion: state.sourceVersion, snapshotDigest: state.snapshotDigest, path: state.path,
     ...(state.datasetFiguresDigest ? { datasetFiguresDigest: state.datasetFiguresDigest } : {}),
@@ -88,12 +90,12 @@ async function readNoBuildPageDecisionInTransaction({ firestore, transaction, pa
   }
   if (path !== state.path && path !== "/_home-sources.json") return { kind: "alias", location: state.path, receipt };
   const published = await require("./no-build-page-render-context").assertNoBuildPageContextInTransaction({ firestore, transaction,
-    pageId: state.pageId, rendererSha, nextDocument: authority.document, target, scheduleCapture, legacyStaffServing });
+    pageId: state.pageId, rendererSha, nextDocument: authority.document, target, scheduleCapture, legacyStaffServing, release });
   // Home retained provider bytes have a separate owner; that owner supplies
   // their sealed snapshot before this decision can serve either Home output.
   if (state.pageId === "home") {
     const home = await require("./no-build-home-ownership").readHomeSourcesInTransaction({
-      firestore, transaction, state, rendererSha, target });
+      firestore, transaction, state, rendererSha, target, release });
     return { kind: path === "/_home-sources.json" ? "home-sources" : "page", receipt, published, ...home,
       publication: home.publication ?? { buildBatchId: state.operationId,
         generation: Math.max(state.generation, authority.codeGeneration), commitSha: rendererSha } };

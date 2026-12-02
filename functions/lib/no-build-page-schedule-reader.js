@@ -5,7 +5,7 @@ const { isDeepStrictEqual } = require("node:util");
 const { assertPublicDeploymentPointer } = require("./public-deployment");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-revision");
-const { refuse, digest, readNoBuildPageCapability } = require("./no-build-page-ownership");
+const { refuse, digest, readNoBuildPageCapability, readServingPageRelease } = require("./no-build-page-ownership");
 const { readCachedPageSchedule } = require("./page-schedule-immutable-cache");
 const { withinDeadline } = require("./no-build-post-recovery");
 
@@ -84,23 +84,26 @@ async function readScheduleSelectionInTransaction({ firestore, transaction, rend
       firestore, transaction, selector: deployment.data(), rendererSha, reference, environment: target.environment }) : null;
   const pointer = pairCode?.selector ?? assertPublicDeploymentPointer(deployment.data());
   const current = context.data();
-  const capability = await readNoBuildPageCapability({ firestore, transaction });
+  const release = pairCode ? { capability: await readNoBuildPageCapability({ firestore, transaction }),
+    generation: pointer.activeGeneration, deploymentId: pointer.activeDeploymentId }
+    : await readServingPageRelease({ firestore, transaction, rendererSha, deployment });
+  const capability = release?.capability;
   const publication = reference.publication;
-  if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || pointer.state !== "idle" ||
-      pointer.activeCommitSha !== rendererSha || publication.commitSha !== rendererSha ||
-      pointer.activeGeneration < 1 || !pairCode && pointer.activeGeneration !== publication.generation || current?.schemaVersion !== 1 ||
+  if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !release ||
+      pairCode && (pointer.state !== "idle" || pointer.activeCommitSha !== rendererSha) || publication.commitSha !== rendererSha ||
+      release.generation < 1 || !pairCode && release.generation !== publication.generation || current?.schemaVersion !== 1 ||
       !capability?.servingEnabled || capability.rendererSha !== rendererSha || !current.externalInputs?.schedulePacket) {
     refuse("The Page schedule context is unavailable.");
   }
   publicContextDigest(current.revision);
-  return { deployment: structuredClone(deployment.data()), context: structuredClone(current), capability,
+  return { deployment: structuredClone(deployment.data()), context: structuredClone(current), capability, deploymentId: release.deploymentId,
     ...(pairCode ? { pairCodeReference: pairCode.pairCodeReference } : {}) };
 }
 async function readPageScheduleAuthorityInTransaction({ firestore, transaction, rendererSha, qualifiedCode, target }) {
   const selection = await readScheduleSelectionInTransaction({ firestore, transaction, rendererSha, reference: qualifiedCode.reference, target });
-  const current = selection.context, pointer = selection.deployment, publication = qualifiedCode.publication;
+  const current = selection.context, publication = qualifiedCode.publication;
   return { contextRevision: current.revision, contextDigest: publicContextDigest(current.revision),
-    code: { ...publication, deploymentId: pointer.activeDeploymentId,
+    code: { ...publication, deploymentId: selection.deploymentId,
       contextDigest: createHash("sha256").update(JSON.stringify(qualifiedCode.publicContext)).digest("hex") },
     inputs: current.externalInputs,
     // Full private selection is compared after IO; the packet adapter projects
@@ -203,7 +206,8 @@ async function readNoBuildPageScheduleExport({ firestore, path, target, renderer
   target = pagePublicationTarget({ firestore, target });
   if (!isPageScheduleExportPath(path)) refuse("The Page schedule route is invalid.");
   const enabled = async (transaction, sha) => {
-    const capability = await require("./no-build-page-ownership").readNoBuildPageCapability({ firestore, transaction });
+    const capability = (await readServingPageRelease({ firestore, transaction, rendererSha: sha }))?.capability ??
+      await readNoBuildPageCapability({ firestore, transaction });
     return capability?.servingEnabled === true && capability.rendererSha === sha;
   };
   if (rendererSha !== undefined &&
