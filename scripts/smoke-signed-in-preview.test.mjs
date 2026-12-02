@@ -51,7 +51,7 @@ test("adds Access headers on one origin and refuses to forward them on redirects
 
 function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, headingVisible = true,
   sessionFailure, noDocument = false, progress = "building", later, job, reader = false, jobStatus = 200, hasProgress = true,
-  noPopup = false, editorAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false, tabClosed = false, tabNoise = 0, browserExit = false,
+  noPopup = false, editorAlert = false, refreshAlert = false, signInStatus, editorError, documentFailure, stalled = false, disabledReason, archived = false, locked = false, lockedAfterPreview = false, tabClosed = false, tabNoise = 0, browserExit = false,
   authScreen, signInAlert, adminLoadFailure = false, scriptError = false, stuckOn } = {}) {
   const context = new EventEmitter();
   const page = new EventEmitter();
@@ -147,6 +147,9 @@ function fixtureBrowser(settings, { sessionStatus = 204, documentStatus = 200, h
     } : role === "alert" ? {
       ...first(alerts),
       filter({ hasText }) {
+        if (hasText.test("Previews are refreshing after a recent publish. Try again in a minute.") && !hasText.test("Allow pop-ups for this CMS")) {
+          return { count: async () => refreshAlert ? 1 : 0 };
+        }
         assert.equal(hasText.test("Allow pop-ups for this CMS, then select Preview again. Your edits have not changed."), true);
         assert.equal(hasText.test("This draft has no preview yet."), false);
         return { first: () => ({ waitFor: () => editorAlert ? new Promise(resolve => setTimeout(resolve, 5)) : new Promise(() => {}) }) };
@@ -338,6 +341,8 @@ test("names the missing wait and where the preview tab settled", async () => {
   assert.deepEqual(await check({ noPopup: true, editorAlert: true }), {
     ok: false, code: "preview_admin_stopped", missing: ["popup", "session", "document"], session: null, job: null, document: null, popup: null,
   });
+  // The editor's refresh text names the addressed operation's failure in the receipt.
+  assert.equal((await check({ noPopup: true, editorAlert: true, refreshAlert: true })).alert, "context_refreshing");
   // The browser's own failure of the session request ends the wait: nothing else in this fixture can.
   assert.deepEqual(await check({ sessionFailure: "net::ERR_HTTP2_PROTOCOL_ERROR", noDocument: true, progress: "session-slow" }), {
     ok: false, code: "preview_session_failed", missing: ["document"],
@@ -418,7 +423,7 @@ test("aborts a failed Access fetch with the upstream failure class", async () =>
 
 test("starts again only after a context refresh, inside the total limit, and names the tries", async () => {
   const pause = REFRESH_RETRY.pauseMs;
-  const refreshing = { ok: false, code: "preview_admin_stopped", job: { error: "preview_context_refreshing" } };
+  const refreshing = { ok: false, code: "preview_admin_stopped", popup: { place: "about:blank", progress: "refresh-failed" } };
   const retry = async (results, options = {}) => {
     let clock = 0;
     const spent = [];
@@ -429,13 +434,12 @@ test("starts again only after a context refresh, inside the total limit, and nam
   assert.deepEqual(await retry([refreshing, { ok: true, code: "signed_in_private_preview" }]),
     { result: { ok: true, code: "signed_in_private_preview", tries: 2, ms: pause + 2_000 }, spent: [0, pause + 1_000] });
   assert.deepEqual((await retry([refreshing, refreshing, refreshing, { ok: true }])).result, { ...refreshing, tries: 3, ms: 2 * pause + 3_000 });
-  const tab = progress => ({ ok: false, code: "preview_admin_stopped", popup: { place: "about:blank", progress } });
-  assert.equal((await retry([tab("refresh-failed"), { ok: true }])).result.tries, 2);
-  // An older Admin folds refresh-failed into "error"; the addressed job's 2xx error decides then.
-  assert.equal((await retry([{ ...tab("error"), job: refreshing.job }, { ok: true }])).result.tries, 2);
-  // Final: other failures, another terminal tab state over a stale job error, and an error kept past a refused reply.
-  for (const other of [{ ok: false, code: "preview_admin_stopped", job: { error: "preview_build_failed" } }, { ok: false, code: "editor_locked" },
-    { ...tab("updating"), job: refreshing.job }, { ...refreshing, job: { ...refreshing.job, http: 503 } }, tab("error")]) {
+  // An older Admin folds refresh-failed into "error"; the editor's refresh text still names it.
+  const folded = { ok: false, code: "preview_admin_stopped", popup: { place: "about:blank", progress: "error" } };
+  assert.equal((await retry([{ ...folded, alert: "context_refreshing" }, { ok: true }])).result.tries, 2);
+  // Final: other failures, and a refresh error that only the job receipt shows (it can be an older blocking job's).
+  for (const other of [folded, { ok: false, code: "editor_locked" },
+    { ...folded, job: { status: "failed", error: "preview_context_refreshing" } }]) {
     assert.deepEqual((await retry([other, { ok: true }])).result, { ...other, tries: 1, ms: 1_000 });
   }
   assert.deepEqual((await retry([refreshing, { ok: true }], { totalMs: pause + 1_000 })).result, { ...refreshing, tries: 1, ms: 1_000 });

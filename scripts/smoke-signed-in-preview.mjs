@@ -223,10 +223,12 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     // The tab history is read after the tab description, so events that arrive while it settles are in it
     // (a browser that exits closes Admin first and reports the tab and the disconnect later).
     const tab = await describePopup(popup, { admin, preview });
+    // Read once, without waiting: Admin sets this text with the tab's terminal state, which the stop already saw.
+    const refreshing = await Promise.race([page.getByRole("alert").filter({ hasText: refreshingAlert }).count(), readCap()]).catch(() => 0);
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
       // A copy: closing the browser afterward fires the tab's close and disconnect into the live list.
-      popup: tab, ...(saw.tab ? { tab: [...saw.tab] } : {}) };
+      popup: tab, ...(saw.tab ? { tab: [...saw.tab] } : {}), ...(refreshing ? { alert: "context_refreshing" } : {}) };
   } finally {
     clearInterval(watchTab);
     clearInterval(notes);
@@ -330,11 +332,11 @@ function hangBackstop() {
 // The pause outlasts the editor lease (EDITOR_LOCK_LEASE_MS, 120 s, admin/src/lib/editor-locks.ts),
 // so a try whose exit release did not land cannot lock the next one out of the record.
 export const REFRESH_RETRY = { tries: 3, pauseMs: 150_000, totalMs: 20 * 60_000 };
-// The tab follows the addressed operation, so a specific terminal state decides. Older Admin builds
-// fold refresh-failed into "error" (readProgress), so "error" or no state falls back to the job error,
-// counted only from a 2xx reply: a later refused reply keeps an older job's error (readJob).
-const contextRefreshing = ({ code, popup, job }) => code === "preview_admin_stopped" && (popup?.progress && popup.progress !== "error"
-  ? popup.progress === "refresh-failed" : job?.error === "preview_context_refreshing" && job.http === undefined);
+// Only the addressed operation's refresh failure counts: Admin skips an older blocking job's result
+// (saved-preview-operation.ts), then shows refresh-failed in the tab and this text in the editor
+// (SavedPreview.tsx). The job error alone can belong to that older job, so it never decides.
+const contextRefreshing = ({ code, popup, alert }) => code === "preview_admin_stopped" &&
+  (popup?.progress === "refresh-failed" || alert === "context_refreshing");
 export async function retryPreviewRefresh(run, { tries = REFRESH_RETRY.tries, pauseMs = REFRESH_RETRY.pauseMs,
   totalMs = REFRESH_RETRY.totalMs, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   const started = now();
@@ -371,6 +373,7 @@ const disabledReasons = new Map([
   ["Finish or cancel the media changes before previewing.", "media_changes_open"],
 ]);
 // The errors that Admin's Preview action shows in the editor when it stops (SavedPreview.tsx).
+const refreshingAlert = /Previews are refreshing after a recent publish\./;
 const editorStop = /(?:Allow pop-ups for this CMS|Preview could not open\.|Preview is temporarily unavailable\.|The preview service is updating\.|Previews are refreshing after a recent publish\.|Private preview access is taking longer)/;
 const jobStatuses = new Set(["pending", "building", "ready", "failed", "expired"]);
 
