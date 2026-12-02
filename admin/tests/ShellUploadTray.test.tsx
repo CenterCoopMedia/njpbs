@@ -1,6 +1,7 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useEffect } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { ExitGuardProvider, useExitGuard, useRegisterExitGuard } from "../src/routes/ExitGuard";
 import {
@@ -14,7 +15,7 @@ import {
   retryDetailsFor,
   updateUploadRow,
 } from "../src/lib/upload-batch-store";
-import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
+import { registerLibraryUpload, resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
 import type { MediaAssetSummary } from "../src/lib/functions";
 
 const asset = { id: "asset-1", name: "Harbor" } as MediaAssetSummary;
@@ -133,6 +134,40 @@ describe("ShellUploadTray", () => {
     expect(screen.queryByRole("button", { name: "Retry dock.jpg" })).not.toBeInTheDocument();
     // The router outlives this test's shell; the next test must not inherit the held file.
     resetUploadRouter();
+  });
+
+  it("hands a retry to the tab that accepts it, not to the tab staff leave", async () => {
+    setViewport(false);
+    const received: string[] = [];
+    function MediaTab({ name }: { name: string }) {
+      useEffect(() => registerLibraryUpload((files) => received.push(`${name}: ${files[0].name}`)), [name]);
+      return null;
+    }
+    const router = createMemoryRouter([{
+      element: <ExitGuardProvider><Outlet /><ShellUploadTray /></ExitGuardProvider>,
+      children: [
+        { path: "/media/images", element: <MediaTab key="images" name="Images" /> },
+        { path: "/media/voiceovers", element: <MediaTab key="audio" name="Audio" /> },
+      ],
+    }], { initialEntries: ["/media/voiceovers"] });
+    render(<RouterProvider router={router} />);
+    const owner = startClosedBatch();
+    act(() => {
+      publishUploadQueue(owner, [
+        { id: "c", name: "dock.jpg", status: "failed", asset: null },
+        { id: "w", name: "tide.wav", status: "failed", asset: null },
+      ]);
+      keepFailedUpload(owner, "c", new File(["dock"], "dock.jpg", { type: "image/jpeg" }), {});
+      keepFailedUpload(owner, "w", new File(["tide"], "tide.wav", { type: "audio/wav" }), {});
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Retry dock.jpg" }));
+    await waitFor(() => expect(received).toEqual(["Images: dock.jpg"]));
+    fireEvent.click(screen.getByRole("button", { name: "Retry tide.wav" }));
+    await waitFor(() => expect(received).toEqual(["Images: dock.jpg", "Audio: tide.wav"]));
+    // Back returns to the retry's history entry and hands over nothing.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe("/media/images");
+    expect(received).toHaveLength(2);
   });
 
   it("names both losses at sign-out and offers no save that would still stop the upload", () => {

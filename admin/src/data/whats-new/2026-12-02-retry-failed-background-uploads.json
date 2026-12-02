@@ -2,6 +2,6 @@
   "date": "2026-12-02",
   "kind": "improved",
   "title": "Retry an upload that failed after you left Media",
-  "body": "When an image, audio or document upload fails after you open another workspace, the Uploads tray keeps the file and the details you entered. Select Retry to open Media's upload form with both. Files that a stopped batch did not reach are kept too. Boardwalk warns you before you reload the page or sign out while the tray holds a file, because either one removes it.",
+  "body": "When an image, audio or document upload fails after you open another workspace, the Uploads tray keeps the file and the details you entered. Select Retry to open the upload form in Images, or in Audio for a WAV file, with both. Files that a stopped batch did not reach are kept too. Boardwalk warns you before you reload the page or sign out while the tray holds a file, because either one removes it.",
   "prs": []
 }

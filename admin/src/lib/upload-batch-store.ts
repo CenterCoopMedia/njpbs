@@ -18,8 +18,8 @@ export interface UploadBatchRow {
   status: UploadBatchRowStatus;
   message?: string;
   asset: MediaAssetSummary | null;
-  /** A closed form kept the file and its details, so staff can retry it. */
-  retryable?: boolean;
+  /** A closed form kept the file and its details: the Media tab whose form takes a retry. */
+  retryIn?: "images" | "audio";
 }
 
 export interface UploadBatchQueueRow {
@@ -178,7 +178,8 @@ export function clearUploadRow(owner: string, id: string) {
 export function keepFailedUpload(owner: string, id: string, file: File, details: unknown) {
   if (uploadOwnerMounted(owner) || !rows.some((row) => row.owner === owner && row.id === id)) return;
   keptUploads.set(rowKey(owner, id), { file, details });
-  rows = rows.map((row) => row.owner === owner && row.id === id ? { ...row, retryable: true } : row);
+  const retryIn = file.type.startsWith("audio/") ? "audio" : "images";
+  rows = rows.map((row) => row.owner === owner && row.id === id ? { ...row, retryIn } : row);
   emit();
 }
 

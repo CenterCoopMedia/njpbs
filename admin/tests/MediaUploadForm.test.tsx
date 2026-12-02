@@ -518,7 +518,7 @@ describe("MediaUploadForm batch queue", () => {
 
     await act(async () => { fail(new Error("The network dropped.")); });
     const [row] = uploadBatchRows();
-    expect(row).toEqual(expect.objectContaining({ status: "failed", retryable: true }));
+    expect(row).toEqual(expect.objectContaining({ status: "failed", retryIn: "images" }));
     expect(hasUnsavedUploadWork()).toBe(true);
 
     expect(retryKeptUpload(row.owner, row.id)).toBe(file);
@@ -544,9 +544,9 @@ describe("MediaUploadForm batch queue", () => {
     cleanup();
 
     await act(async () => { stopUploadOwner(uploadBatchRows()[0].owner); });
-    expect(uploadBatchRows().map(({ name, status, retryable }) => ({ name, status, retryable }))).toEqual([
-      { name: "a.png", status: "failed", retryable: true },
-      { name: "b.png", status: "cancelled", retryable: true },
+    expect(uploadBatchRows().map(({ name, status, retryIn }) => ({ name, status, retryIn }))).toEqual([
+      { name: "a.png", status: "failed", retryIn: "images" },
+      { name: "b.png", status: "cancelled", retryIn: "images" },
     ]);
   });
 
@@ -855,7 +855,7 @@ describe("MediaUploadForm batch queue", () => {
       "Upload recovery is still in progress. Retry with attempt attempt-1.",
     ],
     ["library-capacity 503", "The active media library is full."],
-  ])("keeps a %s failure retryable while the batch continues", async (_case, failureMessage) => {
+  ])("keeps a %s failure retryIn while the batch continues", async (_case, failureMessage) => {
     const secondAsset = asset("second", "Second");
     const uploadMedia = vi
       .fn()
