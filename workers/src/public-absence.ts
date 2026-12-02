@@ -21,7 +21,8 @@ export async function unlessWithdrawn(path: string, readAbsence: ReadAbsence | u
   if (!readAbsence) return readCopy();
   const copy = readCopy();
   copy.catch(() => {}); // Awaited below, after the owner decides.
-  const absent = await within(readAbsence(path), OWNER_READ_MS).catch(() => false);
+  // A missing CMS binding throws before it returns a promise. It is an unreadable owner too.
+  const absent = await within(Promise.resolve().then(() => readAbsence(path)), OWNER_READ_MS).catch(() => false);
   if (!absent) return copy;
   // A durable 410 carries the removal receipt. A slow or failed copy never delays the removal.
   const gone = await within(copy, DURABLE_READ_MS).catch(() => null);
