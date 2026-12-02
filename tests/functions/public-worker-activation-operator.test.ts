@@ -655,7 +655,10 @@ describe("activation operator output and credential boundary", () => {
     });
   });
   it("bounds explicit predecessor restore and preserves the ordinary apply command", () => {
-    expect(parseApplyArguments(["--apply", "/tmp/prepared-worker.json"])).toEqual({ preparedArtifactPath: "/tmp/prepared-worker.json" });
+    expect(parseApplyArguments(["--apply", "/tmp/prepared-worker.json"]))
+      .toEqual({ preparedArtifactPath: "/tmp/prepared-worker.json", cloudflare: false });
+    expect(parseApplyArguments(["--apply", "/tmp/prepared-worker.json", "--cloudflare"]))
+      .toEqual({ preparedArtifactPath: "/tmp/prepared-worker.json", cloudflare: true });
     expect(parseApplyArguments(["--restore-predecessor", "cms-current", "cms-previous"]))
       .toEqual({ buildBatchId: "cms-current", predecessorBuildBatchId: "cms-previous" });
     for (const args of [["--restore-predecessor", "cms-current"], ["--restore-predecessor", "../escape", "cms-previous"],

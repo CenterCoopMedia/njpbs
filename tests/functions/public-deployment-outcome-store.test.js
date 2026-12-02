@@ -880,6 +880,60 @@ it("retains the exact cloud owner through reconciliation and terminal retries", 
   expect((await stored()).batch.runtime).toEqual(runtime);
 });
 
+it("moves the publication runtime control to NEW only when the runner recorded the switch", async () => {
+  const control = db.doc("system/cmsPublicationRuntime");
+  const intent = db.doc(`system/publicDeployment/publisherSwitches/${BUILD_BATCH_ID}`);
+  const runtime = (commitSha, phase = "ready") => ({ schemaVersion: 1, phase, commitSha, serializerId: "local-serializer",
+    cloud: { phase, commitSha, serializerId: "cloudflare-publisher" } });
+  const reset = async (value, { switchPublisher = true } = {}) => {
+    await clearEmulatorFirestore(
+      `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+      { method: "DELETE" }, db,
+    );
+    await seed();
+    await control.set(value);
+    if (switchPublisher) {
+      await outcomeStore.recordPublisherSwitchIntent({ firestore: db, buildBatchId: BUILD_BATCH_ID, commitSha: COMMIT_SHA });
+    }
+  };
+
+  // A development refresh or CMS writeback records no intent and keeps the running publisher.
+  await reset(runtime(PREDECESSOR_COMMIT_SHA), { switchPublisher: false });
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+
+  // The intent survives reconciliation; the reconciler's settlement switches and consumes it.
+  await reset(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await settle({ action: "reconcile" })).toMatchObject({ outcome: "reconciling" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  expect((await intent.get()).exists).toBe(true);
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed", idempotent: false });
+  expect((await control.get()).data()).toEqual(runtime(COMMIT_SHA));
+  expect((await intent.get()).exists).toBe(false);
+
+  // A failed release keeps OLD and clears the intent.
+  await reset(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await settle(failureEvidence())).toMatchObject({ outcome: "failed" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  expect((await intent.get()).exists).toBe(false);
+
+  // A pinned release already names NEW; its settlement leaves the control untouched.
+  await reset(runtime(COMMIT_SHA, "paused"));
+  const before = await control.get();
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  const after = await control.get();
+  expect(after.data()).toEqual(runtime(COMMIT_SHA, "paused"));
+  expect(after.updateTime.isEqual(before.updateTime)).toBe(true);
+});
+
+it("the runner's activation records its switch and settles the control to NEW", async () => {
+  const { input } = await activationOperatorInput();
+  const control = db.doc("system/cmsPublicationRuntime");
+  await control.set({ schemaVersion: 1, phase: "ready", commitSha: PREDECESSOR_COMMIT_SHA, serializerId: "cloudflare-publisher" });
+  expect(await runPublicWorkerActivationOperator({ ...input, switchPublisher: true })).toMatchObject({ outcome: "deployed" });
+  expect((await control.get()).data()).toEqual({ schemaVersion: 1, phase: "ready", commitSha: COMMIT_SHA,
+    serializerId: "cloudflare-publisher" });
+});
 
 async function seedOwnedPage({ visible = true, noBuildPage = true } = {}) {
   await seed({ candidate: candidate(noBuildPage ? { noBuildPage: {
