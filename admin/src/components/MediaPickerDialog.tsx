@@ -12,6 +12,7 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
@@ -35,6 +36,7 @@ import { LoadingIndicator, Spinner } from "./ui/LoadingIndicator";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import { reusedUploadMessage } from "../lib/media-upload";
 import { MediaPaging } from "./media/MediaPaging";
+import { closedUploadFinished, markClosedUploadHandled, newUploadOwner, subscribeUploadBatches } from "../lib/upload-batch-store";
 
 export type MediaPickerLoader = (
   query: MediaListQuery,
@@ -123,6 +125,11 @@ export function MediaPickerDialog({
   // Names the search of the result on screen, not text whose request is still running.
   const emptyMessage = mediaEmptyMessage({ q: state.status === "ready" ? state.q : "", filterCount: 0, plural });
   const [uploadOpen, setUploadOpen] = useState(false);
+  // Owners of the upload forms this picker opened. A form that closes before its upload finishes
+  // no longer calls back, so the store records the finish and the picker reloads for it.
+  const uploadOwners = useRef(new Set<string>());
+  const [uploadOwner, setUploadOwner] = useState<string | null>(null);
+  const closedUploadWaiting = useSyncExternalStore(subscribeUploadBatches, () => closedUploadFinished(uploadOwners.current));
   const [uploadDirty, setUploadDirty] = useState(false);
   const [activeUploadedAssets, setActiveUploadedAssets] = useState<
     MediaAssetSummary[]
@@ -232,6 +239,25 @@ export function MediaPickerDialog({
       current = false;
     };
   }, [attempt, loadMedia, query, kind]);
+
+  // Reruns the current search, and its page unless that page is a cursor: a new upload moves the
+  // media discovery revision, which ends every cursor, so a cursor page restarts at page one.
+  // The grid stays until the result lands. An open upload form or close prompt holds it, so it
+  // never closes or selects into a newer upload flow.
+  useEffect(() => {
+    if (!closedUploadWaiting || uploadOpen || closeIntent) return;
+    for (const owner of uploadOwners.current) markClosedUploadHandled(owner);
+    if (query.cursor) {
+      setPreviousCursors([]);
+      setCursorRestartRequired(false);
+      setQuery({ q: query.q, page: 1 });
+    } else setAttempt((value) => value + 1);
+  }, [closedUploadWaiting, uploadOpen, closeIntent, query.cursor, query.q]);
+
+  useEffect(() => {
+    const owners = uploadOwners.current;
+    return () => { for (const owner of owners) markClosedUploadHandled(owner); };
+  }, []);
 
   useEffect(() => {
     if (!uploadOpen && focusUploadAction) {
@@ -445,7 +471,12 @@ export function MediaPickerDialog({
               <Button
                 ref={uploadActionRef}
                 variant="primary"
-                onClick={() => setUploadOpen(true)}
+                onClick={() => {
+                  const owner = newUploadOwner();
+                  uploadOwners.current.add(owner);
+                  setUploadOwner(owner);
+                  setUploadOpen(true);
+                }}
               >
                 Upload {noun}
               </Button>
@@ -480,6 +511,7 @@ export function MediaPickerDialog({
               }}
               onDirtyChange={setUploadDirty}
               onUploaded={recordUploadedAsset}
+              owner={uploadOwner ?? undefined}
               uploadMedia={uploadMedia}
             />
             {uploadDirty ? (

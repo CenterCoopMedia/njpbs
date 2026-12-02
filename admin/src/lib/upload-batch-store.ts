@@ -53,6 +53,8 @@ let routedClaims = 0;
 let uploadRouter = { holdsLibraryFiles: () => false, finishLibrary: () => {} };
 let routedFormOpen = false;
 let closedUploadPending = false;
+// Owners whose upload finished after their form closed, for a host that tracks its own forms.
+const closedUploadOwners = new Set<string>();
 
 function emit() {
   for (const listener of listeners) listener();
@@ -116,7 +118,10 @@ export function publishUploadQueue(owner: string, queue: readonly UploadBatchQue
 }
 
 export function updateUploadRow(owner: string, id: string, patch: Partial<Omit<UploadBatchRow, "owner" | "id">>) {
-  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) closedUploadPending = true;
+  if (patch.status === "succeeded" && !uploadOwnerMounted(owner)) {
+    closedUploadPending = true;
+    closedUploadOwners.add(owner);
+  }
   let changed = false;
   rows = rows.map((row) => {
     if (row.owner !== owner || row.id !== id) return row;
@@ -167,6 +172,16 @@ export function uploadOwnerMounted(owner: string): boolean {
  */
 export function closedUploadsWaiting(): boolean {
   return closedUploadPending;
+}
+
+/** Whether one of these owners had an upload finish after its form closed. */
+export function closedUploadFinished(owners: Iterable<string>): boolean {
+  for (const owner of owners) if (closedUploadOwners.has(owner)) return true;
+  return false;
+}
+
+export function markClosedUploadHandled(owner: string) {
+  if (closedUploadOwners.delete(owner)) emit();
 }
 
 export function markClosedUploadsHandled() {
@@ -271,5 +286,6 @@ export function resetUploadBatches() {
   routedLibrary = null;
   routedFormOpen = false;
   closedUploadPending = false;
+  closedUploadOwners.clear();
   emit();
 }
