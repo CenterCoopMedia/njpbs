@@ -22,11 +22,16 @@ import { assertCmsPublicationSourceCheckout } from "./cms-publication-runtime-gu
 import { publicWorkerCandidateRendererContract, publicWorkerCandidateRendererSeal } from "./public-post-renderer-release.ts";
 import { writeDevelopmentPublicWorkerConfig } from "./development-public-worker-config.ts";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
+import { retainCloudPreviewPublicContext } from "./cms-preview-cloud-storage";
+import { parsePreviewStorageCredential } from "./cms-preview-storage-credential";
+import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
+import { preparedReleaseTarget } from "./prepared-cms-publication-cloud-release";
 const requireModule = createRequire(import.meta.url);
 const { assertPublicationTarget, publicationTarget } = requireModule("../../functions/lib/publication-target.js") as
   typeof import("../../functions/lib/publication-target");
 const { readNoBuildFamilyAdmission } = requireModule("../../functions/lib/no-build-family-admission.js");
 const { listNoBuildPostOwners } = requireModule("../../functions/lib/no-build-post-ownership.js");
+const { writeLiveBlogContractMarker } = requireModule("../../functions/lib/live-blog-compatibility.js");
 const { readPublicReleasePreparation, preparedPublicWorkerCandidateRef, recordPreparedPublicWorkerCandidate,
   assertPreparedPublicReleaseCheckpoint } =
   requireModule("../../functions/lib/public-release-preparation.js");
@@ -619,12 +624,42 @@ export async function lockDetachedReleaseCheckout(directory = path.join(repoRoot
   }
 }
 
-export async function main(argv = process.argv.slice(2)): Promise<void> {
+/** The release runner uploads NEW for the Cloudflare publisher and leaves
+ * what NEW's container start would write: retained context and the live blog marker. */
+async function uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment, firestore }: {
+  artifactReceiptPath: string; preparedArtifactPath: string; environment: NodeJS.ProcessEnv; firestore?: Firestore;
+}): Promise<PublicWorkerCandidate> {
+  const target = preparedReleaseTarget(environment);
+  const scoped = target.environment === "development" ? { target } : {};
+  if (target.environment === "development") devCloudflareAccount(environment);
+  const previewStorageCredential = parsePreviewStorageCredential(environment.CMS_PUBLICATION_PREVIEW_R2_CREDENTIAL ?? "");
+  const prepared = assertPreparedPublicWorkerArtifact(await readJson(preparedArtifactPath, "The prepared public Worker artifact"));
+  const db = firestore ?? initFirebase();
+  const candidate = await uploadPublicWorkerCandidate({
+    artifactReceiptPath, preparedArtifactPath, firestore: db,
+    distDirectory: await restoreDetachedReleaseUploadPaths(preparedArtifactPath),
+    runtime: { owner: "cloudflare", release: prepared.commitSha },
+    publicBuildEnvironment: parseNoBuildPostEnvironment(environment), ...scoped,
+  });
+  const { publicationReceiptDigest: _digest, artifactFileCount: _count, artifactBytes: _bytes, ...publication } = prepared;
+  await retainCloudPreviewPublicContext({ firestore: db as never, file: path.join(path.dirname(preparedArtifactPath), "public-context.json"),
+    publication, ...previewStorageCredential, allowCloudRecovery: true,
+    ...(target.environment === "development" ? { bucket: target.previewBucket, deploymentEnvironment: target.environment } : {}) });
+  if (candidate.noBuildPost?.liveBlogVersion === 1) {
+    await db.runTransaction(async (transaction: unknown) => {
+      writeLiveBlogContractMarker({ firestore: db, transaction, rendererSha: prepared.commitSha });
+    });
+  }
+  return candidate;
+}
+
+export async function main(argv = process.argv.slice(2), environment: NodeJS.ProcessEnv = process.env): Promise<void> {
   const [artifactReceiptPath, preparedArtifactPath, ...extra] = argv;
   const preparationId = extra.length === 2 && extra[0] === "--preparation" && /^[A-Za-z0-9]{20}$/.test(extra[1])
     ? extra[1] : undefined;
+  const cloudflare = extra.length === 1 && extra[0] === "--cloudflare";
   if (
-    (extra.length > 0 && preparationId === undefined) ||
+    (extra.length > 0 && preparationId === undefined && !cloudflare) ||
     !artifactReceiptPath ||
     !preparedArtifactPath ||
     !path.isAbsolute(artifactReceiptPath) ||
@@ -634,18 +669,19 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       "Absolute artifact inventory and prepared Worker receipt paths are required",
     );
   }
-  const lock = preparationId ? await lockDetachedReleaseCheckout() : undefined;
+  const lock = preparationId || cloudflare ? await lockDetachedReleaseCheckout() : undefined;
   try {
-    const candidate = await uploadPublicWorkerCandidate({
+    const candidate = cloudflare ? await uploadCloudflareReleaseCandidate({ artifactReceiptPath, preparedArtifactPath, environment })
+      : await uploadPublicWorkerCandidate({
       artifactReceiptPath,
       preparedArtifactPath,
       ...(preparationId ? { preparationId, distDirectory: await restoreDetachedReleaseUploadPaths(preparedArtifactPath) } : {}),
-      publicBuildEnvironment: parseNoBuildPostEnvironment(process.env),
+      publicBuildEnvironment: parseNoBuildPostEnvironment(environment),
       recoveryVersionId:
-        (process.env.PUBLIC_WORKER_RECOVERY_VERSION_ID ?? "").trim() || null,
+        (environment.PUBLIC_WORKER_RECOVERY_VERSION_ID ?? "").trim() || null,
     });
     console.log(
-      `Recorded ${preparationId ? "detached" : "public"} Worker candidate ${candidate.workerVersionId} for generation ${candidate.generation}`,
+      `Recorded ${preparationId ? "detached" : cloudflare ? "Cloudflare release" : "public"} Worker candidate ${candidate.workerVersionId} for generation ${candidate.generation}`,
     );
   } finally {
     await lock?.close();

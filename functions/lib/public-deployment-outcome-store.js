@@ -17,6 +17,7 @@ const { currentStaticInput, projectStaticProof, staticProofInput } = require("./
 // the exact lease, candidate, reservation, and public-media readiness receipts.
 
 const { runtimeFields, assertPublicationOwner, assertRuntimeSource } = require("./publication-runtime-owner");
+const { cmsPublicationRuntimeRef, projectCmsPublicationRuntimeControl } = require("./cms-publication-runtime-control");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
 const {
@@ -521,6 +522,7 @@ async function settlePublicDeploymentOutcome({
       manifestRef,
       verificationRef,
       candidateRef,
+      cmsPublicationRuntimeRef(firestore),
     );
     const [
       pointerSnapshot,
@@ -528,6 +530,7 @@ async function settlePublicDeploymentOutcome({
       manifestSnapshot,
       verificationSnapshot,
       candidateSnapshot,
+      runtimeControlSnapshot,
     ] = snapshots;
     if (
       !pointerSnapshot.exists ||
@@ -730,6 +733,16 @@ async function settlePublicDeploymentOutcome({
     if (noBuild) {
       writeNoBuildCandidateActivation(transaction, firestore, noBuild, candidate);
       bumpPublicContextRevision(transaction, firestore);
+    }
+    // The publisher follows the pointer: the control names NEW in the same
+    // commit that makes NEW live. Its phase stays with the publisher.
+    const runtimeControl = outcome === "deployed" ? projectCmsPublicationRuntimeControl(runtimeControlSnapshot) : null;
+    if (runtimeControl) {
+      const switchControl = {
+        ...(runtimeControl.commitSha !== batch.commitSha ? { commitSha: batch.commitSha } : {}),
+        ...(runtimeControl.cloud && runtimeControl.cloud.commitSha !== batch.commitSha ? { "cloud.commitSha": batch.commitSha } : {}),
+      };
+      if (Object.keys(switchControl).length) transaction.update(runtimeControlSnapshot.ref, switchControl);
     }
     transaction.set(pointerRef, nextPointer);
     transaction.set(batchRef, nextBatch);

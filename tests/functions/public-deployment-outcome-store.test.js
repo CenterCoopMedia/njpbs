@@ -880,6 +880,31 @@ it("retains the exact cloud owner through reconciliation and terminal retries", 
   expect((await stored()).batch.runtime).toEqual(runtime);
 });
 
+it("moves the publication runtime control to NEW only in the activating settlement", async () => {
+  const control = db.doc("system/cmsPublicationRuntime");
+  const runtime = (commitSha, phase = "ready") => ({ schemaVersion: 1, phase, commitSha, serializerId: "local-serializer",
+    cloud: { phase, commitSha, serializerId: "cloudflare-publisher" } });
+
+  await seed();
+  await control.set(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await settle({ action: "reconcile" })).toMatchObject({ outcome: "reconciling" });
+  expect((await control.get()).data()).toEqual(runtime(PREDECESSOR_COMMIT_SHA));
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  expect((await control.get()).data()).toEqual(runtime(COMMIT_SHA));
+
+  // A pinned release already names NEW; its settlement leaves the control untouched.
+  await clearEmulatorFirestore(
+    `http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+    { method: "DELETE" }, db,
+  );
+  await seed();
+  await control.set(runtime(COMMIT_SHA, "paused"));
+  const before = await control.get();
+  expect(await settle(activateEvidence())).toMatchObject({ outcome: "deployed" });
+  const after = await control.get();
+  expect(after.data()).toEqual(runtime(COMMIT_SHA, "paused"));
+  expect(after.updateTime.isEqual(before.updateTime)).toBe(true);
+});
 
 async function seedOwnedPage({ visible = true, noBuildPage = true } = {}) {
   await seed({ candidate: candidate(noBuildPage ? { noBuildPage: {

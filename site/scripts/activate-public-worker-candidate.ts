@@ -17,6 +17,8 @@ import {
 import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { PUBLIC_WORKER_NAME, cloudflareApiUrl, publicWorkerTag, workerApiPath } from "./public-worker-cloudflare.ts";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
+import { devCloudflareAccount } from "./dev-cloudflare-account.mjs";
+import { preparedReleaseTarget } from "./prepared-cms-publication-cloud-release";
 export { PUBLIC_WORKER_NAME, workerApiPath } from "./public-worker-cloudflare.ts";
 
 const requireModule = createRequire(import.meta.url);
@@ -82,7 +84,6 @@ const { acquirePublicDeploymentLease } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError } = outcomeStoreModule;
 
-const FIREBASE_PROJECT_ID = "njpbs-site";
 const UPLOAD_ONLY_DEPLOY_COMMAND = "npx wrangler versions upload --config workers/wrangler.jsonc";
 export const PUBLICATION_PROBE_ORIGIN = "https://njpbs.org";
 // The probe must attest the real public root served by the exact active Worker.
@@ -753,7 +754,7 @@ export function projectActivationOperatorResult(
   return projected;
 }
 
-export function parseApplyArguments(args: string[]): { preparedArtifactPath: string } |
+export function parseApplyArguments(args: string[]): { preparedArtifactPath: string; cloudflare: boolean } |
   { buildBatchId: string; predecessorBuildBatchId: string } {
   if (args.length === 3 && args[0] === "--restore-predecessor" &&
       /^[A-Za-z0-9._:-]{1,128}$/.test(args[1]) && /^[A-Za-z0-9._:-]{1,128}$/.test(args[2]) &&
@@ -761,15 +762,16 @@ export function parseApplyArguments(args: string[]): { preparedArtifactPath: str
     return { buildBatchId: args[1], predecessorBuildBatchId: args[2] };
   }
   if (
-    args.length !== 2 ||
+    ![2, 3].includes(args.length) ||
     args[0] !== "--apply" ||
-    !path.isAbsolute(args[1])
+    !path.isAbsolute(args[1]) ||
+    args.length === 3 && args[2] !== "--cloudflare"
   ) {
     operatorError(
-      "Usage: activate:public-worker-candidate --apply <absolute-prepared-artifact-path> or --restore-predecessor <leased-build-batch-id> <predecessor-build-batch-id>",
+      "Usage: activate:public-worker-candidate --apply <absolute-prepared-artifact-path> [--cloudflare] or --restore-predecessor <leased-build-batch-id> <predecessor-build-batch-id>",
     );
   }
-  return { preparedArtifactPath: args[1] };
+  return { preparedArtifactPath: args[1], cloudflare: args.length === 3 };
 }
 
 async function readPreparedArtifact(inputPath: string): Promise<unknown> {
@@ -804,20 +806,46 @@ export function assertProductionFirestoreRouting(
   }
 }
 
+/** The runner names the target exactly as for a prepared release; unset is production. */
+export function activationTarget(environment: NodeJS.ProcessEnv): PublicationTarget {
+  try {
+    const target = preparedReleaseTarget(environment);
+    if (target.environment === "development") devCloudflareAccount(environment);
+    return target;
+  } catch (error) {
+    operatorError(error instanceof Error ? error.message : "The activation target is invalid");
+  }
+}
+
+/** Development reads its private origin with one Access service token, given as JSON on its own descriptor. */
+export function parsePublicationAccess(raw: string): PublicationAccess {
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { operatorError("The development Access credential is invalid"); }
+  if (!plainObject(value) || Object.keys(value).length !== 2 || typeof value.clientId !== "string" ||
+      typeof value.clientSecret !== "string") operatorError("The development Access credential is invalid");
+  return { clientId: value.clientId, clientSecret: value.clientSecret };
+}
+
 export async function main(args = process.argv.slice(2)): Promise<void> {
   let app: App | undefined;
   try {
     assertProductionFirestoreRouting(process.env);
     const input = parseApplyArguments(args);
+    const target = activationTarget(process.env);
+    if (target.environment === "development" && !("preparedArtifactPath" in input)) {
+      operatorError("Predecessor restore supports only production");
+    }
     const cloudflareApiToken = parseCloudflareToken(readFileSync(3, "utf8"));
     const serviceAccount = parseFirebaseServiceAccount(
       readFileSync(4, "utf8"),
     );
+    const publicationAccess = target.environment === "development"
+      ? parsePublicationAccess(readFileSync(5, "utf8")) : undefined;
     const preparedArtifact = "preparedArtifactPath" in input ? await readPreparedArtifact(input.preparedArtifactPath) : undefined;
     app = firebaseAdminRuntime.initializeApp(
       {
         credential: firebaseAdminRuntime.cert(serviceAccount),
-        projectId: FIREBASE_PROJECT_ID,
+        projectId: target.projectId,
       },
       "public-worker-activation-operator",
     );
@@ -825,6 +853,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       firestore: firebaseAdminRuntime.getFirestore(app),
       cloudflareApiToken,
       preparedArtifact,
+      ...(input.cloudflare ? { runtime: { owner: "cloudflare" as const,
+        release: assertPreparedPublicWorkerArtifact(preparedArtifact).commitSha } } : {}),
+      // Shared release records treat an absent target as production.
+      ...(target.environment === "development" ? { target, publicationAccess } : {}),
     }) : await (await import("./reconcile-public-worker-deployment")).restorePublicWorkerPredecessor({
       firestore: firebaseAdminRuntime.getFirestore(app), cloudflareApiToken, ...input,
     });
