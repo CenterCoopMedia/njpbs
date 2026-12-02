@@ -37,8 +37,9 @@ const { isApprovedActiveAccount } = require("./lib/active-account");
 const { computeMediaTabCounts } = require("./lib/media-tab-counts");
 const { MEDIA_TAG_SAMPLE_SIZE, savedMediaTagSample } = require("./lib/media-tag-sample");
 const { sourceMediaQuery } = require("./lib/source-media-query");
-const { rankedAfter, rankedSourceAssets } = require("./lib/source-media-search");
-const { hasMetadataBounds, matchesMediaMetadata } = require("./lib/media-browse-metadata");
+const { rankedSourceAssets, rankedVideoPage } = require("./lib/source-media-search");
+const { discoveryDigest } = require("./lib/media-discovery-cursor");
+const { METADATA_BOUND_FIELDS, hasMetadataBounds, matchesMediaMetadata } = require("./lib/media-browse-metadata");
 
 const { createOriginalStorage, refreshListedOriginals } = require("./lib/source-originals");
 
@@ -198,22 +199,20 @@ function matchesAssetMetadata(request, asset) {
   return matchesMediaMetadata(request, { updatedAt: asset.updatedAt, duration: durationSeconds, width, height });
 }
 
-// A search ranks every matching video before paging (source-media-search.js). The cursor keeps
-// the score and id of the last result shown, so the next page resumes after that position.
+// A search ranks every matching video, then pages through the ranked list
+// (source-media-search.js). Its cursor is a continuation token bound to the search.
 async function readRankedSourceMediaPage(firestore, source, request, documentIdField) {
-  const ranked = rankedAfter(
-    await rankedSourceAssets(firestore, source, request, documentIdField,
+  const binding = discoveryDigest({
+    scope: "source-video-list-search", sourceId: source.id, prefix: source.prefix, q: request.q,
+    filters: [request.tag, request.createdBy, request.rightsStatus, request.metadataUpdateRequested,
+      ...METADATA_BOUND_FIELDS.map((field) => request[field])],
+  });
+  const { assets, nextCursor } = await rankedVideoPage(firestore, {
+    token: request.cursor, binding, limit: request.limit, sources: [source],
+    rank: () => rankedSourceAssets(firestore, source, request, documentIdField,
       (asset) => !hasMetadataBounds(request) || matchesAssetMetadata(request, asset)),
-    request.cursor && { score: request.cursor.sort, id: request.cursor.id },
-  );
-  const page = ranked.slice(0, request.limit);
-  const assets = page.map(({ asset }) => asset);
-  const hasMore = ranked.length > request.limit;
-  const last = page.at(-1);
-  const nextCursor = hasMore
-    ? encodeCursor({ ...request, sourceId: source.id, order: "relevance", id: last.asset.id, sort: last.score })
-    : null;
-  return { records: assets.map(sourceMediaAssetSummary), assets, hasMore, nextCursor };
+  });
+  return { records: assets.map(sourceMediaAssetSummary), assets, hasMore: nextCursor !== null, nextCursor };
 }
 
 async function readSourceMediaPage(firestore, source, request, documentIdField) {

@@ -154,12 +154,19 @@ function normalizeSourceMediaNameSort(value) {
 }
 
 function validCursorSort(value, order) {
-  // A search cursor holds the position of the next ranked result.
-  if (order === "size_desc" || order === "size_asc" || order === "relevance") {
+  if (order === "size_desc" || order === "size_asc") {
     return Number.isSafeInteger(value) && value >= 0;
   }
   return typeof value === "string" && value.length > 0 &&
     value.length <= MAX_NAME_SORT_LENGTH && Buffer.byteLength(value, "utf8") <= MAX_NAME_SORT_BYTES;
+}
+
+function parseSearchContinuation(value) {
+  if (value === undefined) return null;
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{32}$/.test(value)) {
+    throw new SourceMediaValidationError("Cursor is invalid");
+  }
+  return value;
 }
 
 function parseCursor(value, request) {
@@ -198,7 +205,7 @@ function parseCursor(value, request) {
  * }} cursor
  */
 function encodeCursor({ sourceId, q, tag = "", createdBy = "", rightsStatus = "", metadataUpdateRequested,
-  updatedFrom, updatedTo, minDuration, maxDuration, aspect, order = q ? "relevance" : "updated_desc", id, sort }) {
+  updatedFrom, updatedTo, minDuration, maxDuration, aspect, order = "updated_desc", id, sort }) {
   return Buffer.from(JSON.stringify({ sourceId, q, tag, createdBy, rightsStatus, metadataUpdateRequested,
     updatedFrom, updatedTo, minDuration, maxDuration, aspect, order, id, sort }), "utf8")
     .toString("base64url");
@@ -283,7 +290,9 @@ function parseSourceMediaListRequest(value) {
     );
   }
   const request = { sourceId, q, tag, createdBy, rightsStatus, metadataUpdateRequested, ...bounds, sort, limit };
-  return { ...request, cursor: parseCursor(value.cursor, request), ...posters };
+  // A search pages through a stored ranked list (source-media-search.js) by continuation token.
+  const cursor = q ? parseSearchContinuation(value.cursor) : parseCursor(value.cursor, request);
+  return { ...request, cursor, ...posters };
 }
 
 function parseSourceMediaReadRequest(value) {

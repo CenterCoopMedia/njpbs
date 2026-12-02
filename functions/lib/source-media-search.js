@@ -5,14 +5,11 @@
 // All media Videos column and the image library match and order the same search text the same
 // way: every term in any order and field, plural forms, name matches first.
 
+const { readCursor, writeCursor } = require("./media-discovery-cursor");
 const { mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const { objectKeyWithinSource } = require("./media-sources");
 const { parseSourceMediaAsset } = require("./source-media-contract");
 const { sourceMediaQuery } = require("./source-media-query");
-
-// A search reads every active video of a source, page by page, and keeps only the matches. The
-// video library held 456 active videos on Dec. 1, 2026: one read of about 280 ms.
-const READ_PAGE_SIZE = 1_000;
 
 // Search text is NFKC-normalized and lowercased (normalizeSearchPrefix), so stored text is too.
 function normalized(text) {
@@ -26,46 +23,71 @@ function searchFields(asset) {
   return { fields, text };
 }
 
-/** Best match first; equal scores in document id order, which edits never change. */
+/** Best match first; equal scores in document id order. */
 function compareRanked(left, right) {
   return right.score - left.score || Buffer.compare(Buffer.from(left.asset.id), Buffer.from(right.asset.id));
 }
 
-/** The ranked entries after a page boundary `{ score, id }`, or all of them without one. */
-function rankedAfter(ranked, boundary) {
-  if (!boundary) return ranked;
-  const position = { score: boundary.score, asset: { id: boundary.id } };
-  return ranked.filter((entry) => compareRanked(entry, position) > 0);
+function sourceAsset(sourcesById, id, data) {
+  const asset = parseSourceMediaAsset(id, data);
+  const source = asset && sourcesById.get(asset.sourceId);
+  return source && objectKeyWithinSource(source, asset.objectKey) ? asset : null;
 }
 
 /**
  * Every active video of the source that matches each term of `request.q`, as `{ asset, score }`
- * in `compareRanked` order. `request` may carry the Videos tab's equality filters; `accept`
- * filters a parsed asset further.
+ * in `compareRanked` order. One query reads the whole source at one point in time; the video
+ * library held 456 active videos on Dec. 1, 2026 (about 280 ms). `request` may carry the Videos
+ * tab's equality filters; `accept` filters a parsed asset further.
  */
 async function rankedSourceAssets(firestore, source, request, documentIdField, accept = () => true) {
   const terms = mediaSearchTerms(request.q);
   if (!terms.length) return [];
+  const { query } = sourceMediaQuery(firestore, source.id, { ...request, cursor: null, sort: "updated_desc" }, documentIdField);
+  const { docs } = await query.get();
+  const sources = new Map([[source.id, source]]);
   const ranked = [];
-  let cursor = null;
-  for (;;) {
-    const { query } = sourceMediaQuery(firestore, source.id,
-      { ...request, cursor, sort: "updated_desc" }, documentIdField);
-    const { docs } = await query.limit(READ_PAGE_SIZE).get();
-    for (const document of docs) {
-      const asset = parseSourceMediaAsset(document.id, document.data());
-      if (!asset || asset.sourceId !== source.id || !objectKeyWithinSource(source, asset.objectKey) || !accept(asset)) {
-        continue;
-      }
-      const { fields, text } = searchFields(asset);
-      const score = mediaSearchScore(fields, terms, text);
-      if (score > 0) ranked.push({ asset, score });
-    }
-    if (docs.length < READ_PAGE_SIZE) break;
-    const last = docs.at(-1);
-    cursor = { sort: last.data().updatedAtSort, id: last.id };
+  for (const document of docs) {
+    const asset = sourceAsset(sources, document.id, document.data());
+    if (!asset || !accept(asset)) continue;
+    const { fields, text } = searchFields(asset);
+    const score = mediaSearchScore(fields, terms, text);
+    if (score > 0) ranked.push({ asset, score });
   }
   return ranked.sort(compareRanked);
 }
 
-module.exports = { READ_PAGE_SIZE, compareRanked, rankedAfter, rankedSourceAssets };
+/**
+ * One page of a ranked video search. The first page calls `rank` and stores the ranked ids in a
+ * continuation, so a later page reads only its own records and keeps the order staff saw first,
+ * whatever edits happen in between. A record deleted or moved out of the sources since then is
+ * left out of its page. No continuation is written when `canContinue()` is false after ranking.
+ */
+async function rankedVideoPage(firestore, { token, binding, limit, sources, rank, canContinue = () => true }) {
+  let ids;
+  let offset = 0;
+  let assets;
+  if (token === undefined || token === null) {
+    const ranked = await rank();
+    ids = ranked.map(({ asset }) => asset.id);
+    assets = ranked.slice(0, limit).map(({ asset }) => asset);
+  } else {
+    ({ ids, offset } = (await readCursor(firestore, token, binding)).after);
+    const sourcesById = new Map(sources.map((source) => [source.id, source]));
+    const pageIds = ids.slice(offset, offset + limit);
+    const documents = pageIds.length
+      ? await firestore.getAll(...pageIds.map((id) => firestore.collection("mediaSourceAssets").doc(id)))
+      : [];
+    assets = documents.flatMap((document) => {
+      const asset = document.exists ? sourceAsset(sourcesById, document.id, document.data()) : null;
+      return asset ? [asset] : [];
+    });
+  }
+  const end = offset + limit;
+  const nextCursor = canContinue() && ids.length > end
+    ? await writeCursor(firestore, binding, { ids, offset: end }, ids.length)
+    : null;
+  return { assets, nextCursor };
+}
+
+module.exports = { compareRanked, rankedSourceAssets, rankedVideoPage };

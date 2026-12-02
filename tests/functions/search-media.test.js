@@ -24,6 +24,7 @@ function fixture(input) {
   const documents = input;
   const cursors = new Map();
   const reads = [];
+  const gets = [];
   const failedSources = new Set();
   const log = { warn: vi.fn(), error: vi.fn() };
   const actor = {
@@ -45,10 +46,12 @@ function fixture(input) {
       }
       expect(collection).toBe("mediaSourceAssets");
       const conditions = [];
+      const doc = id => ({ id });
       const order = [];
       let after;
       let limit;
       const query = {
+        doc,
         where(...condition) { conditions.push(condition); return this; },
         orderBy(...field) { order.push(field); return this; },
         startAfter(...position) { after = position; return this; },
@@ -64,10 +67,17 @@ function fixture(input) {
           })).sort((a, b) => compare(b.data().updatedAtSort, a.data().updatedAtSort) || compare(b.id, a.id));
           const next = after ? candidates.filter(document =>
             (compare(document.data().updatedAtSort, after[0]) || compare(document.id, after[1])) < 0) : candidates;
-          return { docs: next.slice(0, limit) };
+          return { docs: next.slice(0, limit ?? next.length) };
         },
       };
       return query;
+    },
+    async getAll(...refs) {
+      gets.push(refs.map(ref => ref.id));
+      return refs.map(ref => {
+        const document = documents.find(candidate => candidate.id === ref.id);
+        return document ? { id: ref.id, exists: true, data: document.data } : { id: ref.id, exists: false };
+      });
     },
   };
   const handler = createCmsSearchMediaHandler({
@@ -81,7 +91,7 @@ function fixture(input) {
     await handler({ method: "POST", body, headers: { "content-type": "application/json" } }, res);
     return res;
   }
-  return { request, actor, reads, failedSources, documents };
+  return { request, actor, reads, gets, failedSources, documents };
 }
 
 describe("cross-source media search", () => {
@@ -100,7 +110,7 @@ describe("cross-source media search", () => {
       records: [{ id: "valid", sourceId: videos.id, kind: "video", name: "county meeting" }],
       sources: [{ id: videos.id, label: videos.label, fields: ["name", "tags", "description"], status: "searched" }],
     });
-    expect(reads).toEqual([{ sourceId: videos.id, limit: 1000, after: undefined }]);
+    expect(reads).toEqual([{ sourceId: videos.id, limit: undefined, after: undefined }]);
     actor.approvedActive = false;
     expect(await request({ q: "county" })).toMatchObject({ code: 403, body: { error: expect.any(String) } });
     expect(reads).toHaveLength(1);
@@ -118,68 +128,26 @@ describe("cross-source media search", () => {
     expect(result.body.records.map(record => record.id)).toEqual(["inside", "new-name", "old-name", "tagged", "described"]);
   });
 
-  it("reads a source past one read page and normalizes stored text and query punctuation", async () => {
-    const filler = Array.from({ length: 1000 }, (_, index) => asset(videos, `filler-${index}`, "Ferry", {
-      updatedAtSort: "2026-11-01T00:00:00.000Z",
-    }));
-    const { request, reads } = fixture([...filler,
-      asset(videos, "oldest", "Ｃｏｕｎｔｙ meeting, harbor", { updatedAtSort: "2026-01-01T00:00:00.000Z" })]);
-    const result = await request({ q: "county, harbor." });
-    expect(result.body.records.map(record => record.id)).toEqual(["oldest"]);
-    const videoReads = reads.filter(read => read.sourceId === videos.id);
-    expect(videoReads.map(read => read.limit)).toEqual([1000, 1000]);
-    expect(videoReads[1].after).toEqual(["2026-11-01T00:00:00.000Z", "filler-0"]);
+  it("matches normalized stored text and splits search words at separating punctuation", async () => {
+    const { request } = fixture([
+      asset(videos, "wide", "Ｃｏｕｎｔｙ meeting, harbor"), asset(videos, "other", "County roads"),
+    ]);
+    for (const q of ["county, harbor.", "county/harbor", "(county)harbor"]) {
+      expect((await request({ q })).body.records.map(record => record.id)).toEqual(["wide"]);
+    }
   });
 
-  it("keeps an unedited result on the next page after an edit reorders updates", async () => {
-    const { request, documents } = fixture([asset(videos, "a"), asset(videos, "b"), asset(videos, "c")]);
+  it("keeps the first page's order after edits and leaves out a record deleted since", async () => {
+    const { request, documents } = fixture([asset(videos, "a"), asset(videos, "b"), asset(videos, "c"), asset(videos, "d")]);
     const first = await request({ q: "county", limit: 1 });
     expect(first.body.records.map(record => record.id)).toEqual(["a"]);
-    const edited = documents.findIndex(document => document.id === "c");
-    documents[edited] = asset(videos, "c", "county meeting", { updatedAtSort: "2026-12-01T00:00:00.000Z" });
-    const second = await request({ q: "county", limit: 2, cursor: first.body.nextCursor });
-    expect(second.body.records.map(record => record.id)).toEqual(["b", "c"]);
+    const replace = (id, value) => { documents[documents.findIndex(document => document.id === id)] = value; };
+    replace("d", asset(videos, "d", "County county", { updatedAtSort: "2026-12-01T00:00:00.000Z", tags: ["county"] }));
+    replace("b", asset(videos, "b", "Harbor"));
+    replace("c", asset(videos, "c", "county meeting", { lifecycle: "deleted" }));
+    const second = await request({ q: "county", limit: 3, cursor: first.body.nextCursor });
+    expect(second.body.records.map(record => record.id)).toEqual(["b", "d"]);
     expect(second.body.nextCursor).toBeNull();
-  });
-
-  it("pages the ranked results by position and never discloses a rejected record", async () => {
-    const { request, reads } = fixture([
-      asset(originals, "a"), asset(videos, "b"), asset(working, "c"),
-      asset(originals, "hidden", "county first", { objectKey: "wrong/source.mp4" }),
-      asset(videos, "clip", "county\u{1F3A5}"),
-    ]);
-    const first = await request({ q: " ＣＯＵＮＴＹ ", limit: 2 });
-    const second = await request({ q: "county", limit: 2, cursor: first.body.nextCursor });
-    expect([first.code, second.code]).toEqual([200, 200]);
-    expect(first.body.records.map(record => record.id)).toEqual(["a", "b"]);
-    expect(first.body.nextCursor).toMatch(/^[A-Za-z0-9_-]{32}$/);
-    expect(second.body.records.map(record => record.id)).toEqual(["c", "clip"]);
-    expect(second.body.nextCursor).toBeNull();
-    expect(JSON.stringify([first.body, second.body])).not.toContain("hidden");
-    expect(first.body.sources.map(source => source.id)).toEqual([originals.id, working.id, videos.id]);
-    expect(reads).toHaveLength(6);
-  });
-
-  it("retains healthy results and retries a failed source from the same continuation", async () => {
-    const { request, failedSources } = fixture([
-      asset(videos, "a"), asset(originals, "b"), asset(working, "c"), asset(videos, "d"),
-    ]);
-    const first = await request({ q: "county", limit: 1 });
-    const body = { q: "county", limit: 1, cursor: first.body.nextCursor };
-    failedSources.add(originals.id);
-    const partial = await request(body);
-    expect(partial.code).toBe(200);
-    expect(partial.body.records.map(record => record.id)).toEqual(["c"]);
-    expect(partial.body.nextCursor).toBeNull();
-    expect(partial.body.sources.map(({ id, status }) => [id, status])).toEqual([
-      [originals.id, "unavailable"], [working.id, "searched"], [videos.id, "searched"],
-    ]);
-    expect(partial.body.sources[0].error).toContain("Retry this page");
-    expect(JSON.stringify(partial.body)).not.toContain("Fixture source read failed");
-    failedSources.clear();
-    const retried = await request(body);
-    expect(retried.body.records.map(record => record.id)).toEqual(["b"]);
-    expect(retried.body.nextCursor).toEqual(expect.any(String));
   });
 
   it("rejects a continuation when the caller, query or authorized source set changes", async () => {

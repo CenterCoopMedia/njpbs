@@ -13,8 +13,11 @@ const VOWEL = /[aeiouy]/u;
 // so this follows the Snowball English stemmer's invariant forms (snowballstem.org).
 const INVARIANT = new Set(["news", "atlas", "cosmos", "bias", "andes", "howe"]);
 const MIN_FORM_LENGTH = 3;
-// Punctuation at either end of a term, as in "dusk, harbor". A term of punctuation alone stays
-// as typed.
+// Search text splits into terms at spaces and at punctuation that separates words, as in
+// "dusk,harbor" or "dusk/harbor". Hyphens, apostrophes, periods and underscores stay inside a
+// term ("b-roll", "o'brien", "u.s.", "101526_news"), and other punctuation at either end of a
+// term drops. Text of punctuation alone stays as typed.
+const TERM_SEPARATOR = /[\s,;:/\\|+&()[\]{}<>"“”«»!?]+/u;
 const EDGE_PUNCTUATION = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 
 function lower(text) {
@@ -45,7 +48,8 @@ function commonPrefix(forms) {
  * the prefix every form shares, which the indexed read draws its candidate gram from.
  */
 function mediaSearchTerms(q) {
-  const terms = lower(q).split(/\s+/u).filter(Boolean).map((term) => term.replace(EDGE_PUNCTUATION, "") || term);
+  const words = lower(q).split(TERM_SEPARATOR).map((term) => term.replace(EDGE_PUNCTUATION, "")).filter(Boolean);
+  const terms = words.length ? words : lower(q).split(/\s+/u).filter(Boolean);
   return [...new Set(terms)].map((term) => {
     const forms = termForms(term);
     return { term, forms, root: commonPrefix(forms) };

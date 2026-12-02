@@ -6,11 +6,11 @@ const { AuthError, ForbiddenError, requirePrincipal } = require("./lib/auth");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { db } = require("./lib/firebase");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
-const { MediaDiscoveryError, discoveryDigest, readCursor, writeCursor } = require("./lib/media-discovery-cursor");
+const { MediaDiscoveryError, discoveryDigest } = require("./lib/media-discovery-cursor");
 const { runtimeRegistry } = require("./lib/media-source-runtime");
 const { MediaSourceAccessError, authorizeMediaSource, hasActiveArchiveCategory } = require("./lib/media-sources");
 const { SourceMediaValidationError, normalizeSearchPrefix } = require("./lib/source-media-contract");
-const { compareRanked, rankedAfter, rankedSourceAssets } = require("./lib/source-media-search");
+const { compareRanked, rankedSourceAssets, rankedVideoPage } = require("./lib/source-media-search");
 const { safeStorageDiagnostic } = require("./lib/source-original-state");
 
 const MAX_PAGE_SIZE = 30;
@@ -54,40 +54,33 @@ async function authorizedSources(firestore, actor, registry) {
   return sources;
 }
 
-// Search ranks every matching video of every authorized source, so a page is complete. The
-// cursor keeps the score and id of the last result shown, and the next page resumes after it.
+// Search ranks every matching video of every authorized source, then pages through the ranked
+// list (source-media-search.js). Ranking happens on the first page only; later pages read
+// their own records from the continuation.
 async function searchVideoSources({ firestore, actor, sources, request, documentIdField, log }) {
   const { q, limit } = request;
   const binding = discoveryDigest({
     scope: "registered-video-search-ranked", uid: actor.uid, q,
     sources: sources.map(source => [source.id, source.prefix]),
   });
-  const continuation = request.cursor === undefined ? null : await readCursor(firestore, request.cursor, binding);
-  const boundary = continuation?.after ?? null;
-  if (boundary && (!Number.isSafeInteger(boundary.score) || boundary.score < 1 || typeof boundary.id !== "string")) {
-    throw new MediaDiscoveryError(409, "Return to the first page of results.");
-  }
-  const searches = await Promise.allSettled(sources.map(source =>
-    rankedSourceAssets(firestore, source, { q }, documentIdField)));
-  const ranked = [];
-  const coverage = searches.map((search, index) => {
-    const { id, label } = sources[index];
-    if (search.status === "fulfilled") {
-      ranked.push(...search.value);
-      return { id, label, fields: SEARCH_FIELDS, status: "searched" };
-    }
-    log.warn("Media search source unavailable", { sourceId: id, ...safeStorageDiagnostic(search.reason) });
-    return { id, label, fields: SEARCH_FIELDS, status: "unavailable", error: "Could not search this source. Retry this page." };
+  let coverage = sources.map(({ id, label }) => ({ id, label, fields: SEARCH_FIELDS, status: "searched" }));
+  let complete = true;
+  const rank = async () => {
+    const searches = await Promise.allSettled(sources.map(source =>
+      rankedSourceAssets(firestore, source, { q }, documentIdField)));
+    coverage = searches.map((search, index) => {
+      if (search.status === "fulfilled") return coverage[index];
+      log.warn("Media search source unavailable", { sourceId: sources[index].id, ...safeStorageDiagnostic(search.reason) });
+      complete = false;
+      return { ...coverage[index], status: "unavailable", error: "Could not search this source. Retry this page." };
+    });
+    return searches.flatMap(search => (search.status === "fulfilled" ? search.value : [])).sort(compareRanked);
+  };
+  // A failed source could hold results above this page, so the caller retries the first page.
+  const { assets, nextCursor } = await rankedVideoPage(firestore, {
+    token: request.cursor, binding, limit, sources, rank, canContinue: () => complete,
   });
-  const remaining = rankedAfter(ranked.sort(compareRanked), boundary);
-  const page = remaining.slice(0, limit);
-  const records = page.map(({ asset }) => ({ id: asset.id, sourceId: asset.sourceId, kind: asset.kind, name: asset.name }));
-  // A failed source could hold results above this page, so pause here and let the caller retry.
-  const complete = searches.every(search => search.status === "fulfilled");
-  const last = page.at(-1);
-  const nextCursor = complete && remaining.length > limit
-    ? await writeCursor(firestore, binding, { score: last.score, id: last.asset.id })
-    : null;
+  const records = assets.map(asset => ({ id: asset.id, sourceId: asset.sourceId, kind: asset.kind, name: asset.name }));
   return { success: true, records, sources: coverage, nextCursor };
 }
 

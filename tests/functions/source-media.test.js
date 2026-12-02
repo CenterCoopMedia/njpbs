@@ -538,8 +538,9 @@ describe("source media indexed reads", () => {
     }
   });
 
-  it("ranks a search over the whole source and pages it after the last result shown", async () => {
+  it("ranks a search over the whole source and pages the stored ranked list", async () => {
     const calls = [];
+    const cursors = new Map();
     const documents = [
       { id: "described", data: () => storedAsset({ name: "Night shot", tags: [], description: "Harbor lights." }) },
       { id: "other", data: () => storedAsset({ name: "Ferry", tags: [], description: null }) },
@@ -547,30 +548,38 @@ describe("source media indexed reads", () => {
       { id: "named", data: () => storedAsset({ name: "Harbor at dusk", tags: [], description: null }) },
     ];
     const query = {
+      doc: id => ({ id }),
       where(...args) { calls.push(["where", ...args]); return this; },
       orderBy(...args) { calls.push(["orderBy", ...args]); return this; },
       startAfter(...args) { calls.push(["startAfter", ...args]); return this; },
       limit(...args) { calls.push(["limit", ...args]); return this; },
       async get() { return { docs: documents }; },
     };
-    const firestore = { collection: () => query };
-    const first = await readSourceMediaPage(firestore, source(),
-      sourceContract.parseSourceMediaListRequest({ sourceId: "video-library", q: "Harbor", limit: 2, sort: "name_asc" }), "__name__");
+    const firestore = {
+      collection: name => (name === "mediaDiscoveryCursors" ? { doc: id => ({
+        async create(data) { cursors.set(id, data); },
+        async get() { return { data: () => cursors.get(id) }; },
+      }) } : query),
+      getAll: vi.fn(async (...refs) => refs.map(ref => ({ id: ref.id, exists: true,
+        data: documents.find(document => document.id === ref.id).data }))),
+    };
+    const parse = (fields) => sourceContract.parseSourceMediaListRequest({ sourceId: "video-library", q: "Harbor", limit: 2, ...fields });
+    const first = await readSourceMediaPage(firestore, source(), parse({ sort: "name_asc" }), "__name__");
     expect(calls).toEqual([
       ["where", "sourceId", "==", "video-library"], ["where", "lifecycle", "==", "active"],
-      ["orderBy", "updatedAtSort", "desc"], ["orderBy", "__name__", "desc"], ["limit", 1000],
+      ["orderBy", "updatedAtSort", "desc"], ["orderBy", "__name__", "desc"],
     ]);
     expect(first.assets.map(asset => asset.id)).toEqual(["named", "tagged"]);
     expect(first.hasMore).toBe(true);
+    expect(first.nextCursor).toMatch(/^[A-Za-z0-9_-]{32}$/);
     expect(first.records[0]).not.toHaveProperty("objectKey");
-    const second = await readSourceMediaPage(firestore, source(), sourceContract.parseSourceMediaListRequest({
-      sourceId: "video-library", q: "Harbor", limit: 2, cursor: first.nextCursor,
-    }), "__name__");
+    const second = await readSourceMediaPage(firestore, source(), parse({ cursor: first.nextCursor }), "__name__");
     expect(second.assets.map(asset => asset.id)).toEqual(["described"]);
     expect(second.nextCursor).toBeNull();
-    expect(() => sourceContract.parseSourceMediaListRequest({
-      sourceId: "video-library", q: "dusk", limit: 2, cursor: first.nextCursor,
-    })).toThrow("Cursor is invalid");
+    expect(calls).toHaveLength(4);
+    await expect(readSourceMediaPage(firestore, source(), parse({ q: "dusk", cursor: first.nextCursor }), "__name__"))
+      .rejects.toMatchObject({ status: 409 });
+    expect(() => parse({ cursor: "not a continuation" })).toThrow("Cursor is invalid");
   });
 
   it("authorizes before querying records or totals", async () => {
