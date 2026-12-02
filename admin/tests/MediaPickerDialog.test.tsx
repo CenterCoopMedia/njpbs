@@ -1041,6 +1041,39 @@ describe("MediaPickerDialog", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
+  it("restarts a cursor page at page one when its closed form's upload finishes", async () => {
+    const loadMedia = vi.fn(async (query) => query.cursor
+      ? { success: true as const, records: [uploadedImage], paging: "cursor" as const, nextCursor: null, total: 2, allCount: 2,
+        page: 2, pageCount: null, categoryCounts: null, kindCounts: null }
+      : { success: true as const, records: [image], paging: "cursor" as const, nextCursor: "cursor_page_2_token_1234567890ab",
+        total: null, allCount: null, page: 1, pageCount: null, categoryCounts: null, kindCounts: null });
+    let finish: (value: { success: true; asset: typeof uploadedImage }) => void = () => {};
+    const uploadMedia = vi.fn().mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    render(<MediaPickerDialog currentAssetId="" loadMedia={loadMedia} uploadMedia={uploadMedia} defaultUploadCategory="news"
+      canUploadCategory={() => true} categories={mediaCategories} onClose={() => {}} onSelect={() => {}} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+    expect(await screen.findByRole("button", { name: /^Field report/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Upload image" }));
+    fireEvent.change(screen.getByLabelText(/Files/), {
+      target: { files: [new File(["one"], "field-report.png", { type: "image/png" })] },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    act(() => {
+      fireEvent.submit(screen.getByRole("button", { name: "Upload" }).closest("form")!);
+      fireEvent.click(cancel);
+    });
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledOnce());
+    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
+    const calls = loadMedia.mock.calls.length;
+
+    await act(async () => { finish({ success: true, asset: uploadedImage }); });
+    await waitFor(() => expect(loadMedia).toHaveBeenCalledTimes(calls + 1));
+    expect(loadMedia).toHaveBeenLastCalledWith(expect.not.objectContaining({ cursor: expect.anything() }));
+    expect(await screen.findByRole("button", { name: /^News desk/ })).toBeVisible();
+  });
+
   it("keeps a duplicate failure retryable and aborts an active upload", async () => {
     const loadMedia = vi.fn().mockResolvedValue(selection());
     let activeSignal: AbortSignal | null = null;

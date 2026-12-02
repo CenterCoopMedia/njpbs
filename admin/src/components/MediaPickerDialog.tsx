@@ -240,14 +240,19 @@ export function MediaPickerDialog({
     };
   }, [attempt, loadMedia, query, kind]);
 
-  // Reruns the current search and page, so staff keep their place and the grid stays until the
-  // result lands. An open upload form or close prompt holds it, so it never closes or selects
-  // into a newer upload flow.
+  // Reruns the current search, and its page unless that page is a cursor: a new upload moves the
+  // media discovery revision, which ends every cursor, so a cursor page restarts at page one.
+  // The grid stays until the result lands. An open upload form or close prompt holds it, so it
+  // never closes or selects into a newer upload flow.
   useEffect(() => {
     if (!closedUploadWaiting || uploadOpen || closeIntent) return;
     for (const owner of uploadOwners.current) markClosedUploadHandled(owner);
-    setAttempt((value) => value + 1);
-  }, [closedUploadWaiting, uploadOpen, closeIntent]);
+    if (query.cursor) {
+      setPreviousCursors([]);
+      setCursorRestartRequired(false);
+      setQuery({ q: query.q, page: 1 });
+    } else setAttempt((value) => value + 1);
+  }, [closedUploadWaiting, uploadOpen, closeIntent, query.cursor, query.q]);
 
   useEffect(() => {
     const owners = uploadOwners.current;
