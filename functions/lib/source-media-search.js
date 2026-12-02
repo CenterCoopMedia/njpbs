@@ -13,7 +13,7 @@ const { sourceMediaQuery } = require("./source-media-query");
 
 // Search text is NFKC-normalized and lowercased (normalizeSearchPrefix), so stored text is too.
 function normalized(text) {
-  return typeof text === "string" ? text.toWellFormed().normalize("NFKC").toLocaleLowerCase("en-US") : null;
+  return typeof text === "string" ? text.normalize("NFKC").toLocaleLowerCase("en-US") : null;
 }
 
 function searchFields(asset) {
@@ -39,6 +39,7 @@ function sourceAsset(sourcesById, id, data) {
  * in `compareRanked` order. One query reads the whole source at one point in time; the video
  * library held 456 active videos on Dec. 1, 2026 (about 280 ms). `request` may carry the Videos
  * tab's equality filters; `accept` filters a parsed asset further.
+ * @param {(asset: NonNullable<ReturnType<typeof parseSourceMediaAsset>>) => boolean} [accept]
  */
 async function rankedSourceAssets(firestore, source, request, documentIdField, accept = () => true) {
   const terms = mediaSearchTerms(request.q);

@@ -23,7 +23,7 @@ const { METADATA_BOUND_FIELDS, parseMetadataBounds } = require("./media-browse-m
  *   metadataUpdateRequested?: true,
  *   sort?: string,
  *   limit?: number,
- *   cursor?: {id: string, sort: string | number} | null,
+ *   cursor?: {id: string, sort: string | number} | string | null,
  * }} SourceMediaListRequest
  */
 
