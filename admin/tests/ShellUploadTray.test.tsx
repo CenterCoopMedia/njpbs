@@ -5,12 +5,15 @@ import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { ExitGuardProvider, useExitGuard, useRegisterExitGuard } from "../src/routes/ExitGuard";
 import {
   attachUploadOwner,
+  keepFailedUpload,
   newUploadOwner,
   publishUploadQueue,
   setRoutedLibraryFiles,
   setUploadBatchRunning,
+  takeRetryDetails,
   updateUploadRow,
 } from "../src/lib/upload-batch-store";
+import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
 import type { MediaAssetSummary } from "../src/lib/functions";
 
 const asset = { id: "asset-1", name: "Harbor" } as MediaAssetSummary;
@@ -108,6 +111,24 @@ describe("ShellUploadTray", () => {
     fireEvent.click(await screen.findByRole("button", { name: "View asset tide.wav" }));
     expect(router.state.location.pathname).toBe("/media/voiceovers");
     expect(router.state.location.search).toBe("?asset=audio-1");
+  });
+
+  it("retries a kept failed upload in Media's upload form", async () => {
+    setViewport(false);
+    const router = renderShell();
+    const owner = startClosedBatch();
+    const file = new File(["dock"], "dock.jpg", { type: "image/jpeg" });
+    act(() => {
+      updateUploadRow(owner, "c", { status: "failed", message: "The network dropped." });
+      keepFailedUpload(owner, "c", file, { name: "Dock at noon" });
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Retry dock.jpg" }));
+    expect(router.state.location.pathname).toBe("/media/images");
+    expect(uploadRouterSnapshot().library).toEqual([file]);
+    expect(takeRetryDetails(file)).toEqual({ name: "Dock at noon" });
+    expect(screen.queryByRole("button", { name: "Retry dock.jpg" })).not.toBeInTheDocument();
+    // The router outlives this test's shell; the next test must not inherit the held file.
+    resetUploadRouter();
   });
 
   it("names both losses at sign-out and offers no save that would still stop the upload", () => {

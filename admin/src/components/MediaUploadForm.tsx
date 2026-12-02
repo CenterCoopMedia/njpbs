@@ -30,11 +30,13 @@ import { splitUploadFiles, UNIVERSAL_UPLOAD_ACCEPT, UNSUPPORTED_UPLOAD_MESSAGE, 
 import { routeChosenFiles } from "../lib/upload-router";
 import {
   attachUploadOwner,
+  keepFailedUpload,
   newUploadOwner,
   publishUploadQueue,
   setUploadBatchRunning,
   setUploadController,
   setUploadOwnerDirty,
+  takeRetryDetails,
   updateUploadRow,
   type UploadFormDraftStore,
 } from "../lib/upload-batch-store";
@@ -586,6 +588,12 @@ export function MediaUploadForm({
     setIntakeErrors(rejected);
     if (accepted.length === 0) return;
     if (completedQueue) onDirtyChange(true);
+    // A file retried from the shell tray brings back the details staff entered for it. It is read
+    // once here, not in the updater, which StrictMode runs twice.
+    const retried = new Map(accepted.map((file) => {
+      const kept = takeRetryDetails(file) as MediaUploadQueueItem | undefined;
+      return [file, kept && { ...kept, status: "pending" as const, error: null, asset: null, reused: false }];
+    }));
     setItems((existing) => {
       const placeholder =
         existing.length === 1 &&
@@ -609,7 +617,7 @@ export function MediaUploadForm({
             optimizeToWebp: placeholder.optimizeToWebp,
           }
         : undefined;
-      const additions = accepted.map((file) => makeItem(file, seed));
+      const additions = accepted.map((file) => makeItem(file, retried.get(file) ?? seed));
       const replaceCompleted = existing.some((item) => item.file) && existing
         .filter((item) => item.file)
         .every((item) => item.status === "succeeded");
@@ -710,6 +718,17 @@ export function MediaUploadForm({
     }
   }
 
+  // A closed form cannot show a failure, so the shell tray keeps the file and its details for a
+  // retry. The batch title and description fill in what the file left blank, as the upload did.
+  function keepIfClosed(item: MediaUploadQueueItem) {
+    if (mounted.current || !item.file) return;
+    keepFailedUpload(owner, item.id, item.file, {
+      ...item,
+      name: item.name.trim() || batchTitle.trim(),
+      description: item.description.trim() || batchDescription.trim(),
+    });
+  }
+
   async function uploadItem(
     queue: readonly MediaUploadQueueItem[],
     index: number,
@@ -752,6 +771,7 @@ export function MediaUploadForm({
       );
       setItems(failedQueue);
       updateUploadRow(owner, item.id, { status: "failed", message: validationError });
+      keepIfClosed(item);
       return { queue: failedQueue, stopped: false };
     }
 
@@ -798,6 +818,7 @@ export function MediaUploadForm({
         );
         setItems(stoppedQueue);
         updateUploadRow(owner, item.id, { status: "failed", message: "The upload was canceled." });
+        keepIfClosed(item);
         return { queue: stoppedQueue, stopped: true };
       }
       const next = uploadingQueue.map((candidate, candidateIndex) =>
@@ -846,6 +867,7 @@ export function MediaUploadForm({
       );
       setItems(failedQueue);
       updateUploadRow(owner, item.id, { status: "failed", message });
+      keepIfClosed(item);
       return { queue: failedQueue, stopped: controller.signal.aborted };
     } finally {
       if (activeController.current === controller) {
@@ -894,6 +916,8 @@ export function MediaUploadForm({
         }
       }
     } finally {
+      // Files the batch never reached are kept too, before the store marks them not uploaded.
+      for (const item of queue) if (item.status === "pending") keepIfClosed(item);
       setUploadBatchRunning(owner, false);
     }
     setUploadingBatch(false);

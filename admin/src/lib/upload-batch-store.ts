@@ -18,6 +18,8 @@ export interface UploadBatchRow {
   status: UploadBatchRowStatus;
   message?: string;
   asset: MediaAssetSummary | null;
+  /** A closed form kept the file and its details, so staff can retry it. */
+  retryable?: boolean;
 }
 
 export interface UploadBatchQueueRow {
@@ -55,6 +57,15 @@ let routedFormOpen = false;
 let closedUploadPending = false;
 // Owners whose upload finished after their form closed, for a host that tracks its own forms.
 const closedUploadOwners = new Set<string>();
+// A closed form's upload that failed, or that its batch never reached, keeps its file and the
+// details staff entered (#992). Retry hands the file to Media's upload form, and the form takes
+// the details for that file.
+const keptUploads = new Map<string, { file: File; details: unknown }>();
+const retryDetails = new WeakMap<File, unknown>();
+
+function rowKey(owner: string, id: string) {
+  return `${owner}\u0000${id}`;
+}
 
 function emit() {
   for (const listener of listeners) listener();
@@ -158,8 +169,35 @@ export function stopUploadOwner(owner: string) {
 export function clearUploadRow(owner: string, id: string) {
   const before = rows.length;
   rows = rows.filter((row) => row.owner !== owner || row.id !== id || inFlight(row));
+  if (!rows.some((row) => row.owner === owner && row.id === id)) keptUploads.delete(rowKey(owner, id));
   forgetOwnerIfIdle(owner);
   if (rows.length !== before) emit();
+}
+
+/** A closed form keeps a file that did not upload, with its details, for a retry. */
+export function keepFailedUpload(owner: string, id: string, file: File, details: unknown) {
+  if (uploadOwnerMounted(owner) || !rows.some((row) => row.owner === owner && row.id === id)) return;
+  keptUploads.set(rowKey(owner, id), { file, details });
+  rows = rows.map((row) => row.owner === owner && row.id === id ? { ...row, retryable: true } : row);
+  emit();
+}
+
+/** Removes a kept row and returns its file. The next form that takes the file takes its details. */
+export function retryKeptUpload(owner: string, id: string): File | null {
+  const kept = keptUploads.get(rowKey(owner, id));
+  if (!kept) return null;
+  keptUploads.delete(rowKey(owner, id));
+  retryDetails.set(kept.file, kept.details);
+  rows = rows.filter((row) => row.owner !== owner || row.id !== id);
+  forgetOwnerIfIdle(owner);
+  emit();
+  return kept.file;
+}
+
+export function takeRetryDetails(file: File): unknown {
+  const details = retryDetails.get(file);
+  retryDetails.delete(file);
+  return details;
 }
 
 export function uploadOwnerMounted(owner: string): boolean {
@@ -273,6 +311,7 @@ export function connectUploadRouter(router: typeof uploadRouter) {
 export function hasUnsavedUploadWork(): boolean {
   return hasActiveUploads()
     || dirtyOwners.size > 0
+    || keptUploads.size > 0
     || (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null))
     || uploadRouter.holdsLibraryFiles();
 }
@@ -282,6 +321,7 @@ export function resetUploadBatches() {
   for (const state of owners.values()) state.controller?.abort();
   owners.clear();
   dirtyOwners.clear();
+  keptUploads.clear();
   rows = [];
   routedLibrary = null;
   routedFormOpen = false;

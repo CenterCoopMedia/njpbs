@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../src/lib/functions";
 import { MemoryRouter } from "react-router";
-import { uploadBatchRows, type UploadFormDraftStore } from "../src/lib/upload-batch-store";
+import { hasUnsavedUploadWork, retryKeptUpload, stopUploadOwner, uploadBatchRows, type UploadFormDraftStore } from "../src/lib/upload-batch-store";
 import {
   MediaUploadForm,
   type MediaUploadBatchReceipt,
@@ -499,6 +499,48 @@ describe("MediaUploadForm batch queue", () => {
     // The host has moved on, so a later form or picker flow must not receive this result.
     expect(onUploaded).not.toHaveBeenCalled();
     expect(onBatchComplete).not.toHaveBeenCalled();
+  });
+
+  it("keeps a file that fails after the form closes, and its details return with a retry", async () => {
+    let fail: (error: Error) => void = () => {};
+    const uploadMedia = vi.fn().mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    renderUploader({ uploadMedia });
+    const file = new File(["harbor"], "harbor.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText(/Files/), { target: { files: [file] } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Harbor at dawn" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Upload/ }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    cleanup();
+
+    await act(async () => { fail(new Error("The network dropped.")); });
+    const [row] = uploadBatchRows();
+    expect(row).toEqual(expect.objectContaining({ status: "failed", retryable: true }));
+    expect(hasUnsavedUploadWork()).toBe(true);
+
+    expect(retryKeptUpload(row.owner, row.id)).toBe(file);
+    expect(uploadBatchRows()).toEqual([]);
+    renderUploader({ incomingFiles: [file] });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Harbor at dawn");
+    expect(screen.getByRole("textbox", { name: "License" })).toHaveValue("NJ PBS owned");
+  });
+
+  it("keeps the files a stopped batch never reached after its form closed", async () => {
+    const uploadMedia = vi.fn().mockImplementation((_file, _metadata, signal: AbortSignal) =>
+      new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))));
+    renderUploader({ uploadMedia });
+    fireEvent.change(screen.getByLabelText(/Files/), {
+      target: { files: [new File(["a"], "a.png", { type: "image/png" }), new File(["b"], "b.png", { type: "image/png" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload all files" }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    cleanup();
+
+    await act(async () => { stopUploadOwner(uploadBatchRows()[0].owner); });
+    expect(uploadBatchRows().map(({ name, status, retryable }) => ({ name, status, retryable }))).toEqual([
+      { name: "a.png", status: "failed", retryable: true },
+      { name: "b.png", status: "cancelled", retryable: true },
+    ]);
   });
 
   it("keeps edits to the empty placeholder in its draft", () => {

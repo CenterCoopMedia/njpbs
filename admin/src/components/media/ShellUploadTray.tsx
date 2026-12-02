@@ -7,11 +7,13 @@ import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
   clearUploadRow,
   hasUnsavedUploadWork,
+  retryKeptUpload,
   stopUploadOwner,
   subscribeUploadBatches,
   uploadBatchRows,
   uploadOwnerMounted,
 } from "../../lib/upload-batch-store";
+import { routeChosenFiles } from "../../lib/upload-router";
 import type { UploadTrayRow } from "./UploadTray";
 
 // The tray shares a chunk with editor code, so the shell loads it only when a row needs it. If
@@ -55,6 +57,15 @@ export function ShellUploadTray() {
     ...(row.status !== "uploading" && row.status !== "pending"
       ? { onClear: () => clearUploadRow(row.owner, row.id) }
       : {}),
+    // Retry opens Media's upload form with the file and the details staff entered for it.
+    ...(row.retryable && (row.status === "failed" || row.status === "cancelled") ? {
+      onRetry: () => {
+        const file = retryKeptUpload(row.owner, row.id);
+        if (!file) return;
+        routeChosenFiles([file]);
+        navigate(mediaImagesPath());
+      },
+    } : {}),
     ...(row.asset ? {
       onViewAsset: () => navigate(`${row.asset!.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath()}?asset=${encodeURIComponent(row.asset!.id)}`),
     } : {}),
