@@ -561,6 +561,11 @@ export async function runPublicWorkerActivationOperator({
   assertPublicWorkerTriggers(triggerResponse, workerTag, selected);
   await assertDevelopmentWorkerPrivate(selected, requestJson, cloudflareApiToken);
 
+  // Before the lease: a failed write leaves nothing held. An intent for a
+  // batch that is already terminal is never read.
+  if (switchPublisher) {
+    await recordPublisherSwitchIntent({ firestore, buildBatchId: prepared.buildBatchId, commitSha: prepared.commitSha });
+  }
   const acquisition = await acquireLeaseFn({
     firestore,
     buildBatchId: prepared.buildBatchId,
@@ -568,9 +573,6 @@ export async function runPublicWorkerActivationOperator({
     ...owned,
   });
   if (acquisition.outcome !== "acquired") return acquisition;
-  if (switchPublisher) {
-    await recordPublisherSwitchIntent({ firestore, buildBatchId: prepared.buildBatchId, commitSha: prepared.commitSha });
-  }
   const { lease, candidate } = acquisition;
   if (!candidateMatchesPrepared(candidate, prepared)) {
     return settleWithFallback({
