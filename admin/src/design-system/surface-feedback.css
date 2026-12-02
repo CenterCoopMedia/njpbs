@@ -163,12 +163,22 @@
 }
 
 /* It sits over the top of the page being left, out of the layout flow, so that page does not
-   drop before the new one replaces it. */
+   drop before the new one replaces it. A load still running 2 s after the click (it shows after
+   200 ms) takes room in the flow, so it stops covering that page's top controls. */
 .route-loading {
   position: relative;
   z-index: 2;
   height: 0;
+  min-height: 0;
   padding: 0;
+  animation: route-loading-into-flow 0s linear 1.8s forwards;
+}
+
+@keyframes route-loading-into-flow {
+  to {
+    height: auto;
+    min-height: 8rem;
+  }
 }
 
 .route-loading > .loading-indicator {
