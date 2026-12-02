@@ -857,6 +857,8 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
       firestore: firebaseAdminRuntime.getFirestore(app),
       cloudflareApiToken,
       preparedArtifact,
+      // A lease this leaves reconciling has no automatic owner until the runner
+      // re-runs held leases itself (#1013, before releases drop the pin).
       ...(input.cloudflare ? { switchPublisher: true, runtime: { owner: "cloudflare" as const,
         release: assertPreparedPublicWorkerArtifact(preparedArtifact).commitSha } } : {}),
       // Shared release records treat an absent target as production.
