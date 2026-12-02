@@ -1,8 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
-import { attachUploadOwner, newUploadOwner, publishUploadQueue, uploadBatchRows } from "../src/lib/upload-batch-store";
+import { attachUploadOwner, newUploadOwner, publishUploadQueue, setUploadController, uploadBatchRows } from "../src/lib/upload-batch-store";
 
 vi.mock("../src/components/media/ShellUploadTrayView", () => {
   throw new Error("chunk unavailable");
@@ -16,7 +16,9 @@ describe("ShellUploadTray load failure", () => {
     render(<RouterProvider router={router} />);
     const owner = newUploadOwner();
     const detach = attachUploadOwner(owner);
+    const controller = new AbortController();
     await act(async () => {
+      setUploadController(owner, controller);
       publishUploadQueue(owner, [{ id: "a", name: "dock.jpg", status: "uploading", asset: null }]);
       detach();
     });
@@ -25,5 +27,9 @@ describe("ShellUploadTray load failure", () => {
     expect(screen.getByText("Editor with unsaved work")).toBeInTheDocument();
     expect(screen.queryByText("Shell failed")).not.toBeInTheDocument();
     expect(uploadBatchRows()).toEqual([expect.objectContaining({ name: "dock.jpg", status: "uploading" })]);
+    expect(screen.getByText("Upload list unavailable")).toBeInTheDocument();
+    expect(screen.getByText(/Uploading 1 of 1\. Uploads continue in the background/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Stop upload" }));
+    expect(controller.signal.aborted).toBe(true);
   });
 });

@@ -583,7 +583,8 @@ export function MediaLibrarySurface({
     setUpdating,
     setCursorRestartRequired,
     restartList,
-    restartHeld: Boolean(location.selectedId) || inspectorDirty || metadataSaving || replaceBusy,
+    // A selection holds the restart only while a list shows it; a first load has nothing to keep.
+    restartHeld: (state.status === "ready" && Boolean(location.selectedId)) || inspectorDirty || metadataSaving || replaceBusy,
     onCountChange: (count, revision) => onAllCountChangeRef.current?.(count, revision),
     onLoaded: result => {
       const focusRequest = pendingViewerFocus.current;

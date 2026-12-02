@@ -902,6 +902,17 @@ describe("MediaRoute", () => {
     expect(screen.getByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
   });
 
+  it("restarts a first load with a selected asset when a media write makes it stale", async () => {
+    let finishFirst!: (result: ReturnType<typeof selection>) => void;
+    mocks.list.mockImplementationOnce(() => new Promise(resolve => { finishFirst = resolve; }));
+    renderRoute(`/media/images?selected=${asset.id}`);
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(1));
+    invalidateMediaLists();
+    await act(async () => finishFirst(selection()));
+    await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();
+  });
+
   it("loads the images library without listing video sources", async () => {
     const { router } = renderRoute();
     expect(await screen.findByRole("button", { name: /^Studio control room/ })).toBeInTheDocument();

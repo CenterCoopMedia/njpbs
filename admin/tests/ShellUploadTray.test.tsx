@@ -93,6 +93,23 @@ describe("ShellUploadTray", () => {
     expect(screen.getByRole("dialog", { name: "Leave with unsaved changes?" })).toBeVisible();
   });
 
+  it("opens an uploaded voiceover in the Audio workspace", async () => {
+    setViewport(false);
+    const router = renderShell();
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    act(() => {
+      publishUploadQueue(owner, [
+        { id: "w", name: "tide.wav", status: "succeeded", asset: { id: "audio-1", name: "Tide", kind: "audio" } as MediaAssetSummary },
+        { id: "x", name: "surf.wav", status: "uploading", asset: null },
+      ]);
+      detach();
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "View asset tide.wav" }));
+    expect(router.state.location.pathname).toBe("/media/voiceovers");
+    expect(router.state.location.search).toBe("?asset=audio-1");
+  });
+
   it("names both losses at sign-out and offers no save that would still stop the upload", () => {
     const onExit = vi.fn();
     renderShell(onExit, true);

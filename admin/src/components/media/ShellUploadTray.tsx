@@ -2,7 +2,9 @@ import { lazy, Suspense, useCallback, useMemo, useSyncExternalStore } from "reac
 import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { useBeforeUnload, useNavigate } from "react-router";
-import { mediaImagesPath } from "../../lib/routes";
+import { mediaPermalink } from "../../lib/media-permalink";
+import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
+import { Button, InlineMessage } from "../ui/Primitives";
 import {
   clearUploadRow,
   hasUnsavedUploadWork,
@@ -14,7 +16,8 @@ import {
 import type { UploadTrayRow } from "./UploadTray";
 
 // The tray shares a chunk with editor code, so the shell loads it only when a row needs it. If
-// that chunk cannot load, only the tray is missing: the shell, its editor and the uploads stay.
+// that chunk cannot load, a notice replaces the tray: the shell, its editor and the uploads stay,
+// and staff can still see the progress and stop a running upload without a reload.
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
 
@@ -52,12 +55,19 @@ export function ShellUploadTray() {
       ? { onClear: () => clearUploadRow(row.owner, row.id) }
       : {}),
     ...(row.asset ? {
-      onViewAsset: () => navigate(`${mediaImagesPath()}?asset=${encodeURIComponent(row.asset!.id)}`),
+      onViewAsset: () => navigate(mediaPermalink(row.asset!.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath(), row.asset!.id)),
     } : {}),
   }));
 
   return (
-    <PageFileBoundary automaticReload={false} fallback={() => null}>
+    <PageFileBoundary automaticReload={false} fallback={() => (
+      <InlineMessage tone="warning" title="Upload list unavailable">
+        <p>{summary}. Uploads continue in the background. Reload the page after they finish to see the full list.</p>
+        {activeIndex >= 0 ? (
+          <Button onClick={() => stopUploadOwner(closed[activeIndex].owner)}>Stop upload</Button>
+        ) : null}
+      </InlineMessage>
+    )}>
       <Suspense fallback={null}>
         <ShellUploadTrayView rows={trayRows} summary={summary} />
       </Suspense>
