@@ -11,6 +11,7 @@ import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-cont
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal } from "./durable-post-withdrawals";
 import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
+import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { isVerifiedLastGoodResponse, readAssetCodeGeneration, reportLastGoodRetentionFailure, type PublicContentLastGood } from "./public-content-last-good";
 
 const TTL_MS = 10_000;
@@ -50,6 +51,7 @@ type Dependencies = {
   waitUntil(task: Promise<unknown>): void;
   now?: () => number;
   readWithdrawal?: (slug: string) => Promise<Withdrawal | null>;
+  readAbsence?: ReadAbsence;
   readCodePost?: (request: Request) => Promise<Response | null>;
   lastGood?: PublicContentLastGood;
 };
@@ -470,13 +472,18 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           if (authority.expiresAt <= now()) throw new Error("Withdrawal authority expired");
           return structuredClone(reply);
         } });
-      const response = await worker.fetch(request);
+      let response = await worker.fetch(request);
       const latest = await timed(dependencies.readWithdrawal!(slug), 500);
       if (latest && (latest.postId !== receipt.postId || latest.revision > receipt.generation ||
           latest.revision === receipt.generation && visible)) return durableGone(latest, "post-tombstone-race");
       if (!latest || authority.expiresAt <= now() || authority.purgeFence &&
           await fencePresent(withdrawalKeyFor(path), authority.purgeFence) !== true) {
         return visible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, "post-tombstone-recheck");
+      }
+      if (response?.status === 410 && latest.operationId === receipt.operationId) {
+        response = new Response(null, response);
+        response.headers.set("x-njpbs-durable-withdrawal-operation", latest.operationId);
+        response.headers.set("x-njpbs-withdrawal-revision", String(latest.revision));
       }
       if (response && (visible ? [200, 302, 308].includes(response.status) : response.status === 410)) return response;
     } catch { /* An accepted visible revision never falls back to an older 410. */ }
@@ -530,6 +537,15 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (context?.status === 503 && context.headers.get(WITHDRAWAL_UNKNOWN_HEADER) === "unknown") return context;
       if (context) pending = true;
     }
+    // A fresh unowned catalog needs no second owner read.
+    const path = pending || !codeRequest ? publicPath(new URL(request.url).pathname) : null;
+    const owned = path && (postSlugForPath(path) || /^\/(?:programs|shows|events)\/[^/]+\/$/.test(path));
+    const readCopy = () => staticCopy(request, pending, codeRequest, staticMiss);
+    return owned && ["GET", "HEAD"].includes(request.method)
+      ? unlessWithdrawn(path, dependencies.readAbsence, readCopy) : readCopy();
+  }
+
+  async function staticCopy(request: Request, pending: boolean, codeRequest?: Request, staticMiss?: Response): Promise<Response> {
     // A fresh unowned catalog still selects its code Assets. Outage copies
     // cannot override that current decision or complete a publication proof.
     if (!codeRequest) {

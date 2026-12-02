@@ -45,6 +45,13 @@ it("stores verified absence permanently through unconfirmed and verified republi
   expect((await current()).withdrawals).toEqual(removed.withdrawals);
 });
 
+it.each(["pending", "failed", "cancelled"])("stores an accepted withdrawal while its confirmation is %s", async status => {
+  const accepted = observation(false, 3, false);
+  accepted.queues.get(operationId)!.status = status;
+  await publishWithdrawalCatalog(options(), async () => accepted);
+  expect((await current()).withdrawals).toMatchObject([{ postId, operationId, revision: 3, ownedSlugs: ["old-story", "story"] }]);
+});
+
 it("keeps unknown retained tombstones and does not rewrite an unchanged catalog", async () => {
   await publishWithdrawalCatalog(options(), async () => observation());
   const before = await store.get(key);

@@ -108,7 +108,14 @@ async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, obs
 }
 
 async function readPublicPostReceipt(state, fetchPublic, signal, target, headers, observed) {
-  const response = await readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
+  const read = () => readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
+  let response = await read();
+  // The publisher writes the durable withdrawal marker while this check runs.
+  while (!state.visible && response.status === 410 && !response.headers.has("x-njpbs-durable-withdrawal-operation")) {
+    await response.body?.cancel();
+    await delay(1_000, undefined, { signal });
+    response = await read();
+  }
   const header = name => response.headers.get(name);
   const redirect = state.visible && state.contentRedirectUrl;
   await refuseFirstMismatch(response, "Public Post receipt is unavailable", [
@@ -121,6 +128,8 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
     ["x-njpbs-source-version", String(state.sourceVersion), header("x-njpbs-source-version")],
     ["x-njpbs-snapshot-sha256", state.snapshotDigest ?? null, header("x-njpbs-snapshot-sha256")],
     ["x-njpbs-dataset-figures-sha256", state.datasetFiguresDigest ?? null, header("x-njpbs-dataset-figures-sha256")],
+    // Without the durable marker an outage copy could still show this Post.
+    ...state.visible ? [] : [["x-njpbs-durable-withdrawal-operation", state.operationId, header("x-njpbs-durable-withdrawal-operation")]],
   ]);
   const revisionHeader = response.headers.get("x-njpbs-admission-revision");
   const admissionRevision = /^[1-9][0-9]*$/.test(revisionHeader ?? "") ? Number(revisionHeader) : null;

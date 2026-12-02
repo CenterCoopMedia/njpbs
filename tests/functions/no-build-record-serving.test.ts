@@ -11,6 +11,7 @@ import context from "../../functions/lib/public-context-revision.js";
 import publication from "../../functions/lib/public-context-publication.js";
 import background from "../../functions/lib/post-background-outputs.js";
 import post from "../../functions/lib/no-build-post-publication.js";
+import absence from "../../functions/lib/public-absence.js";
 import publicContent from "../../functions/public-content.js";
 import { recordDocument } from "../../site/tests/fixtures/published-records/fixtures";
 
@@ -81,6 +82,7 @@ it("returns fresh pass before record ownership exists", async () => {
 });
 it("serves the exact prepared detail, indexes, retained aliases and shows files through the existing RPC", async () => {
   const state = await admit(); await prepare();
+  expect(await absence.readPublicAbsence({ firestore: db, path: state.canonicalPath })).toBe(false);
   for (const path of ["/programs/", "/shows/", ...state.ownedPaths]) {
     const result = await request(path);
     expect(result.statusCode, JSON.stringify(result.body)).toBe(200); expect(result.body.status).toBe(200);
@@ -107,6 +109,7 @@ it("serves prepared records to both renderers while a release holds its lease", 
 it("returns absence before any replacement preparation or artifact is available", async () => {
   const state = await admit(false);
   for (const path of state.ownedPaths) {
+    expect(await absence.readPublicAbsence({ firestore: db, path })).toBe(true);
     const result = await request(path);
     expect(result.statusCode).toBe(200); expect(result.body.status).toBe(410); expect(result.body.bytes).toBe("");
     expect(result.body.headers).toMatchObject({ "x-njpbs-record-visible": "false", "x-njpbs-background-renderer-sha": sha,

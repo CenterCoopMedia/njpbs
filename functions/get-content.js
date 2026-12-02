@@ -176,7 +176,8 @@ async function publicationMetadata(firestore, stored, collection, documentId) {
       pageConfirmation = pageConfirmationState(queue.data());
     }
     withdrawalBuildPending = ["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(status) &&
-      queue.data()?.homeFullBuild?.schemaVersion === 1;
+      (queue.data()?.homeFullBuild?.schemaVersion === 1 ||
+        queue.data()?.transport === "post-no-build-v1" && queue.data()?.noBuildPost?.visible === false);
     if (["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(status) && queue.data()?.homeFallback?.schemaVersion === 1) {
       homeWarning = require("./lib/no-build-home-withdrawal").HOME_FALLBACK_WARNING;
     } else if (["reserved", "pending", "publishing", "failed", "cancelled", "superseded", "public_unconfirmed"].includes(status) && queue.data()?.homeFullBuild?.schemaVersion === 1 && queue.data()?.homeFullBuild?.reason !== "post_withdrawal_safety") {
