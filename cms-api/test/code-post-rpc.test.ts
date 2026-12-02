@@ -22,6 +22,21 @@ it("relays only the fixed private code Post mode, path and renderer", async () =
   expect(await entry().getNoBuildCodePost(path, rendererSha, "HEAD")).toEqual({ kind: "pass" });
 });
 
+it("relays one public absence read and never reads a failure or an unknown reply as visible", async () => {
+  let reply = () => Response.json({ absent: true });
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    expect(url).toBe(origin + "/cmsGetPublicPage");
+    expect(JSON.parse(String(options.body))).toEqual({ mode: "public-absence-v1", path });
+    return reply();
+  });
+  expect(await entry().getPublicAbsence(path)).toBe(true);
+  reply = () => new Response(null, { status: 503 });
+  await expect(entry().getPublicAbsence(path)).rejects.toThrow("unavailable");
+  reply = () => Response.json({});
+  await expect(entry().getPublicAbsence(path)).rejects.toThrow("Invalid");
+  await expect(entry().getPublicAbsence("/posts/example/?x=1")).rejects.toThrow("refused");
+});
+
 it.each([{ FIREBASE_PROJECT_ID: "njpbs-site" }, { FUNCTIONS_ORIGIN: "https://foreign.example" },
   { ADMIN_ORIGIN: "https://admin.njpbs.org" }, { CMS_DEPLOYMENT_ENVIRONMENT: "production" }])(
   "refuses a mixed environment before a network request: %j", async mixed => {

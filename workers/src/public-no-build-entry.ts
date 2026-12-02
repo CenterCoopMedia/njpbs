@@ -73,6 +73,7 @@ async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, ta
         store: env.DURABLE_POST_WITHDRAWALS, target, rendererSha }) : undefined,
       waitUntil: task => ctx.waitUntil(task),
       readWithdrawal: path => readDurablePageWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, path),
+      readAbsence: path => env.CMS_API.getPublicAbsence(path),
       scheduleProof,
       getDecision: (path, method, pageStatus) => env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus) });
     hubPage = async () => await pages.fetch(hubRequest()) ?? fetchAsset(hubRequest());
@@ -93,6 +94,7 @@ async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, ta
       store: env.DURABLE_POST_WITHDRAWALS, target, rendererSha }) : undefined,
     fetchAsset,
     readWithdrawal: slug => readDurablePostWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, slug),
+    readAbsence: path => env.CMS_API.getPublicAbsence(path),
     readCodePost: env.NO_BUILD_CODE_POST_RENDERER_SHA === rendererSha ? codeRequest => codePosts.fetch(codeRequest) : undefined,
     getDecision: (path, method, probe) => {
       const capability = publicRecordFamily(path) ? env.NO_BUILD_RECORD_RENDERER_SHA : env.NO_BUILD_POST_RENDERER_SHA;

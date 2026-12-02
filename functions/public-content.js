@@ -175,6 +175,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
         const result = await require("./lib/public-release-serving").readPublicReleaseSelector({ firestore, environment });
         return reply(req, res, result);
       }
+      if (req.body?.mode === "public-absence-v1") {
+        const { path } = req.body;
+        if (typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path)) throw new Error("Invalid public absence request");
+        return reply(req, res, { absent: await require("./lib/public-absence").readPublicAbsence({ firestore, path }) });
+      }
       if (req.body?.mode === "no-build-code-post-v1") {
         const { path, rendererSha, method = "GET" } = req.body;
         if (typeof path !== "string" || path.length > 512 || !postSlugForPath(path) ||

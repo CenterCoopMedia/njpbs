@@ -12,6 +12,7 @@ import { projectPublicPageContextRead, type PublicPageContextContent } from "../
 import type { PageWithdrawal } from "./durable-page-withdrawals";
 import { readScheduleSourceSnapshot } from "../../packages/content-core/src/schedule-source-snapshot";
 import { createPublicPageResponseCache, cacheablePageRequest, cacheablePageDecision, pageDecisionIdentity } from "./public-page-response-cache";
+import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { readAssetCodeGeneration, reportLastGoodRetentionFailure, type PublicContentLastGood } from "./public-content-last-good";
 import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 
@@ -133,6 +134,7 @@ export function createNoBuildPageWorker(deps: {
   renderContext?(content: PublicPageContextContent): Promise<string>;
   fetchAsset(request: Request): Promise<Response>;
   readWithdrawal?(path: string): Promise<PageWithdrawal | null>;
+  readAbsence?: ReadAbsence;
   withdrawalsOnly?: boolean;
   scheduleProof?: boolean;
   lastGood?: PublicContentLastGood;
@@ -273,7 +275,8 @@ export function createNoBuildPageWorker(deps: {
     }
     const pageFallback = () => {
       finishRender();
-      return measure("fallback", () => fallback(request, measure));
+      const copy = () => fallback(request, measure);
+      return measure("fallback", () => publicPageRequest && path !== "/" ? unlessWithdrawn(path, deps.readAbsence, copy) : copy());
     };
     async function serve(): Promise<Response | null> {
       let deadline = Infinity;

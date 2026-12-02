@@ -115,6 +115,15 @@ describe("cloud publisher runtime health", () => {
     expect(mocks.publishPageWithdrawalCatalog).toHaveBeenCalledOnce();
     expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: false }));
   });
+  it.each(["work", "container"])("publishes the durable catalogs when the %s read fails", async failed => {
+    const fixture = runtimeFixture();
+    if (failed === "work") mocks.readPublicationWork.mockRejectedValue(new Error("Fixture failure"));
+    else mocks.readPublicationWork.mockResolvedValue({ needsRuntime: true, healthy: true });
+    fixture.containerFetch.mockRejectedValue(new Error("Fixture failure"));
+    await fixture.runtime.check();
+    expect(mocks.publishWithdrawalCatalog).toHaveBeenCalledOnce();
+    expect(fixture.storage.put).toHaveBeenCalledWith("health", expect.objectContaining({ healthy: false }));
+  });
   it("defaults an empty share endpoint for the container", () => {
     expect(new PublicationRuntime().envVars.PUBLIC_SHARE_INTAKE_ENDPOINT).toBe("https://intake.njpbs.org");
   });

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Unpublishing stays in progress until removal is confirmed",
+  "body": "When you unpublish a Post, its status stays in progress until the public site confirms that backup copies cannot show it either. Quick edit now says that unpublishing is in progress.",
+  "prs": []
+}

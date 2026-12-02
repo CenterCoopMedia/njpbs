@@ -44,9 +44,8 @@ const OWNER_FIELDS = ["schemaVersion", "postId", "operationId", "sourceVersion",
   "staticProof.visible", "staticProof.slug", "staticProof.ownedSlugs", "staticProof.snapshotDigest", "staticProof.contextDigest"];
 const MASK = [...OWNER_FIELDS, "revision", "state", "activeCommitSha", "phase", "commitSha", "serializerId",
   "cloud.phase", "cloud.commitSha", "cloud.serializerId",
-  "transport", "status", "completedAt", "noBuildPost.postId", "noBuildPost.operationId", "noBuildPost.sourceVersion",
-  "noBuildPost.visible", "noBuildPost.ownedSlugs", "noBuildPost.generation", "publicReceipt.operationId", "publicReceipt.sourceVersion", "publicReceipt.visible",
-  "publicReceipt.htmlDigest", "publicReceipt.rendererSha", "publicReceipt.contextDigest", "postProof.status"];
+  "transport", "noBuildPost.postId", "noBuildPost.operationId", "noBuildPost.sourceVersion",
+  "noBuildPost.visible", "noBuildPost.ownedSlugs", "noBuildPost.generation"];
 const PAGE_OWNER_FIELDS = ["schemaVersion", "pageId", "operationId", "sourceVersion", "generation", "visible", "ownedPaths",
   "durableWithdrawal.schemaVersion", "durableWithdrawal.pageId", "durableWithdrawal.operationId", "durableWithdrawal.sourceVersion",
   "durableWithdrawal.revision", "durableWithdrawal.ownedPaths", "durableWithdrawal.snapshotDigest", "durableWithdrawal.contextRevision"];
@@ -232,7 +231,7 @@ export async function mergeWithdrawalCatalog(previous: WithdrawalManifest | null
     if (owner.schemaVersion !== 1 || !Number.isSafeInteger(owner.sourceVersion) || owner.sourceVersion < 1 ||
         !Number.isSafeInteger(owner.generation) || owner.generation < 1 ||
         typeof owner.visible !== "boolean" || !Array.isArray(owner.ownedSlugs)) refuse();
-    const queue = observation.queues.get(owner.operationId), receipt = queue?.publicReceipt, operation = queue?.noBuildPost;
+    const queue = observation.queues.get(owner.operationId), operation = queue?.noBuildPost;
     const post = observation.posts.get(owner.postId);
     const proof = await staticPublication(owner, observation);
     if (proof) {
@@ -240,18 +239,17 @@ export async function mergeWithdrawalCatalog(previous: WithdrawalManifest | null
         sourceVersion: proof.sourceVersion, ownedSlugs: proof.ownedSlugs, verifiedAt });
       continue;
     }
-    if (queue?.transport !== "post-no-build-v1" || queue.status !== "success" ||
+    // The unpublish transaction wrote this owner. Its absence does not wait for
+    // the publisher's confirmation, so a failed job cannot keep a Post readable.
+    if (owner.visible || queue?.transport !== "post-no-build-v1" ||
         operation?.postId !== owner.postId || operation.operationId !== owner.operationId ||
         operation.generation !== owner.generation ||
-        operation.sourceVersion !== owner.sourceVersion || operation.visible !== owner.visible ||
-        JSON.stringify(operation.ownedSlugs) !== JSON.stringify(owner.ownedSlugs) ||
-        receipt?.operationId !== owner.operationId || receipt.sourceVersion !== owner.sourceVersion ||
-        receipt.visible !== owner.visible || !/^[a-f0-9]{40}$/.test(receipt.rendererSha ?? "") ||
-        !/^[a-f0-9]{64}$/.test(receipt.contextDigest ?? "")) continue;
+        operation.sourceVersion !== owner.sourceVersion || operation.visible !== false ||
+        JSON.stringify(operation.ownedSlugs) !== JSON.stringify(owner.ownedSlugs)) continue;
     if (post && Object.keys(post).length && (post.published?.sourceVersion !== owner.sourceVersion ||
         !owner.ownedSlugs.includes(post.published?.metadata?.slug) ||
-        visible(post) !== owner.visible)) continue;
-    if (!owner.visible && receipt.htmlDigest === null) retain({ postId: owner.postId, operationId: owner.operationId, revision: owner.generation,
+        visible(post))) continue;
+    retain({ postId: owner.postId, operationId: owner.operationId, revision: owner.generation,
       sourceVersion: owner.sourceVersion, ownedSlugs: [...new Set([...(entries.get(owner.postId)?.ownedSlugs ?? []), ...owner.ownedSlugs])], verifiedAt });
   }
   const value = { schemaVersion: 1, workerName, contextRevision: observation.contextRevision, withdrawals: [...entries.values()] };

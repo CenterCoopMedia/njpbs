@@ -6,6 +6,7 @@ import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
 import recovery from "../../functions/lib/no-build-page-recovery.js";
 import recheckEndpoint from "../../functions/recheck-publication.js";
+import absence from "../../functions/lib/public-absence.js";
 import serving from "../../functions/lib/no-build-page-serving.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import context from "../../functions/lib/public-context-revision.js";
@@ -249,6 +250,7 @@ it.each(["deploying", "mismatch", "missing claim", "timeout"])("a confirmed Page
   if (reason === "missing claim") await ownership.pageRouteRef(firestore, state.ownedPaths[1]).delete();
   const instance = worker(reason === "timeout" ? { getDecision: async () => { throw new Error("RPC deadline"); } } : {});
   for (const path of state.ownedPaths) for (const method of ["GET", "HEAD"]) {
+    expect(await absence.readPublicAbsence({ firestore, path })).toBe(true);
     const response = await instance.fetch(new Request(`${target.origin}${path}`, { method }));
     expect(response.status).toBe(410);
     expect(await response.text()).toBe("");
@@ -263,6 +265,7 @@ it("serves a newer Page republish without deleting the durable withdrawal and re
     snapshotDigest: ownership.digest(published) });
   await firestore.doc(`cmsPages/${pageId}`).update({ publiclyVisible: true, published, version: 10 });
   const instance = worker({ readWithdrawal: async () => marker });
+  expect(await absence.readPublicAbsence({ firestore, path: "/proof-page/" })).toBe(false);
   expect((await instance.fetch(new Request(`${target.origin}/proof-page/`))).status).toBe(200);
   expect((await instance.fetch(new Request(`${target.origin}/old-proof/`))).status).toBe(308);
   await firestore.doc("system/publicDeployment").update({ state: "deploying" });

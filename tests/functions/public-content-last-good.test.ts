@@ -562,3 +562,42 @@ it("keeps a current alias redirect without retaining its old route", async () =>
   await Promise.all(pending);
   expect(entries.size).toBe(0);
 });
+
+it.each([
+  ["Post", "/posts/story/", { "x-njpbs-content-source": "cms-no-build" }],
+  ["record", "/programs/story/", { "x-njpbs-record-family": "programs", "x-njpbs-record-id": "story", "x-njpbs-record-visible": "true",
+    "x-njpbs-background-state": "current", "x-njpbs-background-renderer-sha": rendererSha }],
+  ["Page", "/contact/", {}],
+])("the current owner decides before an older %s copy, and an unreadable owner keeps the outage copy", async (kind, path, headers) => {
+  const { lastGood, entries } = setup();
+  await lastGood.store(new Request(`${target.origin}${path}`), response(html, headers as Record<string, string>));
+  expect(entries.size).toBe(1);
+  let owner: () => Promise<boolean> = async () => false;
+  const shared = { target, rendererSha, rendererReady: true, lastGood, readAbsence: (asked: string) => { expect(asked).toBe(path); return owner(); },
+    cache: { async match() { return undefined; }, async put() {} }, readWithdrawal: async () => null, render: async () => "",
+    // The publisher has not confirmed the removal, so no durable marker exists.
+    getDecision: async () => { throw new Error("Public authority unavailable"); } };
+  let assetsOnly = false;
+  let buildCopy = async () => new Response("Build copy");
+  const fetchAsset = async (asset: Request) => new URL(asset.url).pathname === "/_publication.json" && !assetsOnly
+    ? Response.json({ schemaVersion: 1, commitSha: rendererSha, generation: 1 }) : buildCopy();
+  const read = (method = "GET") => (kind === "Page" ? createNoBuildPageWorker({ ...shared, fetchAsset })
+    : createTransitionalPostReadWorker({ ...shared, fetchAsset, waitUntil() {}, authorityScope: {}, recordRendererReady: true,
+      readRecordAuthority: async () => ({ owned: true, withdrawal: null }) })).fetch(new Request(`${target.origin}${path}`, { method }));
+  for (assetsOnly of [false, true]) {
+    owner = async () => true;
+    for (const method of ["GET", "HEAD"]) {
+      const removed = (await read(method))!;
+      expect([removed.status, await removed.text(), removed.headers.get("cache-control")]).toEqual([410, "", "no-store"]);
+    }
+    const copy = assetsOnly ? "Build copy" : html;
+    owner = async () => false;
+    expect(await (await read())!.text()).toBe(copy);
+    owner = async () => { throw new Error("CMS outage"); };
+    expect(await (await read())!.text()).toBe(copy);
+  }
+  // A known removal does not depend on the build copy.
+  owner = async () => true;
+  for (buildCopy of [async () => { throw new Error("Assets outage"); }, () => new Promise<Response>(() => {})])
+    expect((await read())!.status).toBe(410);
+});

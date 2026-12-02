@@ -37,14 +37,31 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
     PUBLIC_SHARE_UPLOAD_ORIGIN: this.env.PUBLIC_SHARE_UPLOAD_ORIGIN,
   };
 
+  /** Resolves to false on failure, which keeps the prior durable catalog. */
+  private async publishWithdrawals(): Promise<boolean> {
+    try {
+      const target = targets.publicationTarget(this.env.CMS_DEPLOYMENT_ENVIRONMENT);
+      const options = { store: this.env.DURABLE_POST_WITHDRAWALS, target,
+        account: this.env.FIREBASE_SERVICE_ACCOUNT, commitSha: this.env.PUBLICATION_COMMIT_SHA };
+      const catalogs = await Promise.allSettled([publishWithdrawalCatalog(options),
+        publishPageWithdrawalCatalog(options), publishRecordWithdrawalCatalog(options)]);
+      if (catalogs.every(result => result.status === "fulfilled")) return true;
+    } catch { /* Reported below without provider details. */ }
+    console.error("Durable withdrawal catalog publication failed");
+    return false;
+  }
+
   async check() {
     let healthy = false;
+    let catalogs: Promise<boolean> | undefined;
     let diagnostics: { reasons: string[]; oldestDueAt: number | null } | undefined;
     try {
       if (this.env.PUBLICATION_ENABLED !== "true") {
         await this.stop();
         return;
       }
+      // Accepted withdrawals do not wait for the container or its work.
+      catalogs = this.publishWithdrawals();
       const work = await readPublicationWork({
         account: this.env.FIREBASE_SERVICE_ACCOUNT,
         commitSha: this.env.PUBLICATION_COMMIT_SHA,
@@ -70,25 +87,16 @@ export class PublicationRuntime extends Container<PublicationEnvironment> {
           throw new Error("Cloud publication runtime identity differs");
       }
       healthy = work.healthy;
-      try {
-        const target = targets.publicationTarget(this.env.CMS_DEPLOYMENT_ENVIRONMENT);
-        const options = { store: this.env.DURABLE_POST_WITHDRAWALS, target,
-          account: this.env.FIREBASE_SERVICE_ACCOUNT, commitSha: this.env.PUBLICATION_COMMIT_SHA };
-        const catalogs = await Promise.allSettled([publishWithdrawalCatalog(options),
-          publishPageWithdrawalCatalog(options), publishRecordWithdrawalCatalog(options)]);
-        if (catalogs.some(result => result.status === "rejected")) throw new Error("Withdrawal catalog unavailable");
-      } catch {
-        // Observation/write failure keeps the prior durable catalog and does
-        // not prevent the existing accepted-work recovery from running.
+      if (!await catalogs) {
         healthy = false;
         diagnostics = { reasons: [...(diagnostics?.reasons ?? []), "withdrawal_catalog_unavailable"],
           oldestDueAt: diagnostics?.oldestDueAt ?? null };
-        console.error("Durable withdrawal catalog publication failed");
       }
     } catch {
       // Provider responses and credentials never enter logs or public health.
       console.error("Cloud publication health check failed");
     } finally {
+      await catalogs;
       await this.ctx.storage.put("health", {
         healthy,
         checkedAt: Date.now(),
