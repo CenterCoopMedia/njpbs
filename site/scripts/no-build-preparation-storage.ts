@@ -187,10 +187,14 @@ export function createNoBuildPreparationStorage(bucket: string, app: App, identi
       });
       const retained = await put(`${prefix}/${stage}.json`, manifest);
       parseCheckpoint(retained, identity, stage);
+      const committed = digest(retained);
+      // Every byte was read back above. Local files that match the committed
+      // manifest need no second download.
+      if (retained.equals(manifest)) await writeFile(path.join(directory, `.checkpoint-${stage}.json`), manifest, { mode: 0o600 });
       // An interrupted builder may retry the same input. The first committed
       // checkpoint wins; consumers always restore those exact bytes.
-      await restore(stage, directory);
-      return digest(retained);
+      await restore(stage, directory, committed);
+      return committed;
     },
   };
 }
