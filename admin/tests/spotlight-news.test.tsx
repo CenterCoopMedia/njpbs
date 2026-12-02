@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RecordForm } from "../src/components/RecordForm";
 
@@ -42,6 +43,6 @@ describe("Spotlight News post setting", () => {
   it("honors a read-only post", () => {
     render(<RecordForm kind="post" initial={{ ...initial, spotlightNews: true }} onSave={() => {}} canSave={false} readOnly />);
     expect(checkbox()).toBeChecked();
-    expect(checkbox()).toBeDisabled();
+    expectReadOnlyControl(checkbox());
   });
 });

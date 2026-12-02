@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellLayout } from "../src/routes/ShellLayout";
@@ -136,7 +137,7 @@ describe("Duplicate a Post", () => {
     expect(screen.getByRole("button", { name: /^.+: Duplicating…$/ })).toHaveAttribute("aria-busy", "true");
     expect(saving).toHaveBeenLastCalledWith(true);
     const title = screen.getByRole("textbox", { name: "Post title" });
-    expect(title).toBeDisabled();
+    expectReadOnlyControl(title);
     fireEvent.change(title, { target: { value: "Edit during duplicate" } });
 
     finish?.();

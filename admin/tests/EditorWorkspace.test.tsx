@@ -1,4 +1,5 @@
 import { StrictMode } from "react";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
   act,
@@ -895,10 +896,8 @@ describe("EditorWorkspace surfaces", () => {
     expect(publicationToggle.closest("fieldset")).toBeNull();
     expect(metadataToggle).toBeEnabled();
     expect(metadataToggle.closest("fieldset")).toBeNull();
-    expect(
-      screen.getByRole("textbox", { name: /^Post title$/ }),
-    ).toBeDisabled();
-    expect(screen.getByLabelText("Excerpt")).toBeDisabled();
+    expectReadOnlyControl(screen.getByRole("textbox", { name: /^Post title$/ }));
+    expectReadOnlyControl(screen.getByLabelText("Excerpt"));
     fireEvent.click(publicationToggle);
     expect(publicationToggle).toHaveAttribute("aria-expanded", "true");
     fireEvent.click(publicationToggle);
@@ -1481,7 +1480,7 @@ describe("EditorWorkspace lifecycle actions", () => {
         baseVersion: 3,
       }),
     );
-    expect(screen.getByLabelText(/^Name/)).toBeDisabled();
+    expectReadOnlyControl(screen.getByLabelText(/^Name/));
 
     record = { ...record, status: "draft", version: 4 };
     request.resolve({
@@ -2385,7 +2384,7 @@ describe("EditorWorkspace RBAC gate", () => {
     const editButton = await screen.findByRole("button", { name: "Edit" });
     expect(editButton).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Save draft" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Post title" })).toBeDisabled();
+    expectReadOnlyControl(screen.getByRole("textbox", { name: "Post title" }));
     expect(
       screen.getAllByText(/select edit before changing approved content/i),
     ).not.toHaveLength(0);
@@ -2409,7 +2408,7 @@ describe("EditorWorkspace RBAC gate", () => {
     );
 
     expect(await screen.findAllByText("You can view this post")).not.toHaveLength(0);
-    expect(screen.getByRole("textbox", { name: "Post title" })).toBeDisabled();
+    expectReadOnlyControl(screen.getByRole("textbox", { name: "Post title" }));
   });
 
   it.each(["published", "scheduled"] as const)(
@@ -4430,12 +4429,12 @@ describe("EditorWorkspace courtesy locks (#592)", () => {
         4,
       ),
     );
-    expect(screen.getByDisplayValue("Original headline")).toBeDisabled();
-    expect(pageTitle).toBeDisabled();
+    expectReadOnlyControl(screen.getByDisplayValue("Original headline"));
+    expectReadOnlyControl(pageTitle);
     for (const trigger of screen.getAllByRole("button", {
       name: /Add (?:block|content): position/,
     })) {
-      expect(trigger).toBeDisabled();
+      expectReadOnlyControl(trigger);
     }
 
     await act(async () => {
