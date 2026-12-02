@@ -45,6 +45,7 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
     const pointerBefore = (await firestore.doc("system/publicDeployment").get()).data();
     const preparationBefore = /^[A-Za-z0-9]{20}$/.test(selected.preparationOperationId ?? "")
       ? (await firestore.doc(`cmsPublishQueue/${selected.preparationOperationId}/backgroundPreparation/${selected.contextDigest}`).get()).data() : null;
+    // Retention waits for settle; running it during a lease: #1025.
     if (pointerBefore?.state !== "idle" || pointerBefore.activeCommitSha !== runtime.release ||
         queueBefore?.transport !== "public-context-no-build-v1" || queueBefore.runtime?.owner !== runtime.owner ||
         queueBefore.runtime.release !== runtime.release || queueBefore.publicContext?.contextDigest !== selected.contextDigest ||
