@@ -186,3 +186,30 @@ it("records the animation flag of a large retryable image and leaves its thumbna
   expect(stored).toMatchObject({ animated: false, thumbnailStatus: "retryable" });
   expect(stored).not.toHaveProperty("thumbnails");
 });
+
+it("returns a large image the old request budget marked unavailable to the background job once", async () => {
+  const buffer = await sharp({ create: { width: 1, height: 1, channels: 3, background: "blue" } }).png().toBuffer();
+  const large = await seedImage("large-legacy", buffer, { width: 6_000, height: 5_000, animated: false, thumbnailStatus: "unavailable" });
+  const small = await seedImage("small-legacy", buffer, { width: 400, height: 300, animated: false, thumbnailStatus: "unavailable" });
+  const options = { firestore: db, publicOrigin: "https://media.njpbs.org",
+    storage: { get: async () => buffer, putFinal: async () => ({ created: true }) } };
+  expect(await backfillMediaThumbnails(options)).toMatchObject({ requeued: 1 });
+  expect((await large.get()).data().thumbnailStatus).toBe("unavailable");
+  expect(await backfillMediaThumbnails({ ...options, apply: true })).toMatchObject({ requeued: 1, failed: 0 });
+  expect((await large.get()).data()).toMatchObject({ thumbnailStatus: "retryable", thumbnailRequeued: true });
+  expect((await small.get()).data().thumbnailStatus).toBe("unavailable");
+  // The job may refuse it again; a later release leaves it alone.
+  await large.update({ thumbnailStatus: "unavailable" });
+  expect(await backfillMediaThumbnails({ ...options, apply: true })).toMatchObject({ requeued: 0 });
+});
+
+it("records the animation flag of a requeued legacy image in the same pass", async () => {
+  const buffer = await sharp({ create: { width: 5_000, height: 5_001, channels: 3, background: "blue" } }).png().toBuffer();
+  const ref = await seedImage("legacy-unflagged", buffer, { width: 5_000, height: 5_001, thumbnailStatus: "unavailable" });
+  const options = { firestore: db, publicOrigin: "https://media.njpbs.org",
+    storage: { get: async () => buffer, putFinal: async () => ({ created: true }) } };
+  const applied = await backfillMediaThumbnails({ ...options, apply: true });
+  expect(applied).toMatchObject({ requeued: 1, updated: 1, failed: 0 });
+  expect((await ref.get()).data()).toMatchObject({ thumbnailStatus: "retryable", thumbnailRequeued: true, animated: false });
+  expect(uploadedMediaReleaseReady(applied, await backfillMediaThumbnails(options))).toBe(true);
+});

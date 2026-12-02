@@ -193,6 +193,29 @@ async function backfillOne({ firestore, storage, publicOrigin, document }) {
   }
 }
 
+// One-time step for #972. Delete it, and its call below, after the first
+// Functions release that runs it; it is idempotent until then.
+//
+// Before the background thumbnail job, the request-time renderer marked images
+// above the web-copy budget unavailable. Return each of those, once, to the job,
+// which renders up to the upload bound. thumbnailRequeued keeps an image that
+// the job then refuses from being requeued by every later release.
+function legacyLargeUnavailable(id, asset) {
+  const pixels = asset?.width * asset?.height;
+  return validImageRecord(id, asset) && asset.lifecycle === "active" && asset.thumbnailStatus === "unavailable" &&
+    asset.thumbnailRequeued !== true && pixels > MAX_WEB_COPY_PIXELS && pixels <= MAX_IMAGE_PIXELS;
+}
+
+async function requeueLegacyLargeImage(firestore, document) {
+  return firestore.runTransaction(async (transaction) => {
+    const current = await transaction.get(document.ref);
+    if (!current.exists || !legacyLargeUnavailable(document.id, current.data()) ||
+        current.data().contentHash !== document.data().contentHash) return false;
+    transaction.update(document.ref, { thumbnailStatus: "retryable", thumbnailRequeued: true });
+    return true;
+  });
+}
+
 export async function backfillMediaThumbnails({
   firestore,
   storage,
@@ -208,7 +231,7 @@ export async function backfillMediaThumbnails({
 
   const result = {
     apply, scanned: 0, eligible: 0, updated: 0, skipped: 0, unavailable: 0, failed: 0,
-    retryable: 0, retryableIds: [], eligibleIds: [],
+    retryable: 0, retryableIds: [], eligibleIds: [], requeued: 0,
   };
   let cursor = null;
   while (true) {
@@ -221,7 +244,18 @@ export async function backfillMediaThumbnails({
     result.unavailable += page.docs.filter((document) =>
       validImageRecord(document.id, document.data()) &&
       document.data().thumbnailStatus === "unavailable").length;
-    const candidates = page.docs.filter((document) =>
+    // A requeued image is read again, so this pass still records its animation flag.
+    const docs = await Promise.all(page.docs.map(async (document) => {
+      if (!legacyLargeUnavailable(document.id, document.data())) return document;
+      if (!apply) {
+        result.requeued += 1;
+        return document;
+      }
+      if (!await requeueLegacyLargeImage(firestore, document)) return document;
+      result.requeued += 1;
+      return document.ref.get();
+    }));
+    const candidates = docs.filter((document) =>
       needsBackfill(document.id, document.data()));
     result.eligible += candidates.length;
     result.eligibleIds.push(...candidates.map((document) => document.id));
