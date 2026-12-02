@@ -318,6 +318,27 @@ function hangBackstop() {
   };
 }
 
+// A publish during the smoke can leave the preview job without a settled context inside its 240 s
+// window; Admin then says "Previews are refreshing after a recent publish. Try again in a minute."
+// (SavedPreview.tsx shows refresh-failed only for that). Dec. 2, 2026: a dev release stopped in the
+// CMS step that way. That one failure starts the smoke again, as staff would; every other result
+// is final. A new try starts only within 20 min, and its preview backstop is shortened by the time
+// already spent, so all tries end inside one smoke's limit. The receipt names the tries and time.
+export const REFRESH_RETRY = { tries: 3, pauseMs: 60_000, totalMs: 20 * 60_000 };
+const contextRefreshing = result => result.code === "preview_admin_stopped" &&
+  (result.job?.error === "preview_context_refreshing" || result.popup?.progress === "refresh-failed");
+export async function retryPreviewRefresh(run, { tries = REFRESH_RETRY.tries, pauseMs = REFRESH_RETRY.pauseMs,
+  totalMs = REFRESH_RETRY.totalMs, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  const started = now();
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await run(now() - started);
+    if (result.ok || !contextRefreshing(result) || attempt >= tries || now() - started + pauseMs >= totalMs) {
+      return { ...result, tries: attempt, ms: now() - started };
+    }
+    await sleep(pauseMs);
+  }
+}
+
 // Hang backstops only; they end a smoke that no reported state ends. Both start at their stage.
 // Sign-in and editor, and the opened document's heading: the whole smoke measured 25 s
 // (run 45191230409) and 15 s (dev run 45310500950); 5 min is 12 times the longer one.
@@ -447,7 +468,9 @@ async function main() {
       result = { ok: false, code: "browser_unavailable" };
       const { chromium } = createRequire(import.meta.url)("@playwright/test");
       browser = await launchCmsBrowser(chromium);
-      result = await checkSignedInPreview(browser, settings, mode === "--wait" ? DEPLOY_WAIT : {});
+      const wait = mode === "--wait" ? DEPLOY_WAIT : {};
+      result = await retryPreviewRefresh(spent => checkSignedInPreview(browser, settings,
+        { ...wait, previewMs: (wait.previewMs ?? PREVIEW_HANG_BACKSTOP_MS) - spent }));
     }
   } catch { /* Browser errors and settings never enter the smoke receipt. */ }
   finally { await browser?.close().catch(() => {}); }

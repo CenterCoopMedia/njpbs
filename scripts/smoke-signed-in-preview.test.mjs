@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { abortCode, checkSignedInPreview, PREVIEW_HANG_BACKSTOP_MS, previewSmokeSettings, routePreviewSmokeAccess, STAGE_HANG_BACKSTOP_MS } from "./smoke-signed-in-preview.mjs";
+import { abortCode, checkSignedInPreview, PREVIEW_HANG_BACKSTOP_MS, previewSmokeSettings, retryPreviewRefresh, routePreviewSmokeAccess, STAGE_HANG_BACKSTOP_MS } from "./smoke-signed-in-preview.mjs";
 
 const credential = { email: "preview@example.org", password: "fixture-password" };
 const access = { "CF-Access-Client-Id": "preview.access", "CF-Access-Client-Secret": "fixture-secret" };
@@ -411,4 +411,24 @@ test("aborts a failed Access fetch with the upstream failure class", async () =>
     });
     assert.equal(aborted, "namenotresolved");
   } }, env.CMS_DEV_PREVIEW_ORIGIN, access);
+});
+
+test("starts again only after a context refresh, inside the total limit, and names the tries", async () => {
+  const refreshing = { ok: false, code: "preview_admin_stopped", job: { error: "preview_context_refreshing" } };
+  const retry = async (results, options = {}) => {
+    let clock = 0;
+    const spent = [];
+    const result = await retryPreviewRefresh(async at => { spent.push(at); clock += 1_000; return results.shift(); },
+      { now: () => clock, sleep: async ms => { clock += ms; }, ...options });
+    return { result, spent };
+  };
+  assert.deepEqual(await retry([refreshing, { ok: true, code: "preview_ready" }]),
+    { result: { ok: true, code: "preview_ready", tries: 2, ms: 62_000 }, spent: [0, 61_000] });
+  assert.deepEqual((await retry([refreshing, refreshing, refreshing, { ok: true }])).result, { ...refreshing, tries: 3, ms: 123_000 });
+  const popup = { ok: false, code: "preview_admin_stopped", popup: { progress: "refresh-failed" } };
+  assert.equal((await retry([popup, { ok: true }])).result.tries, 2);
+  for (const other of [{ ok: false, code: "preview_admin_stopped", job: { error: "preview_build_failed" } }, { ok: false, code: "editor_locked" }]) {
+    assert.deepEqual((await retry([other, { ok: true }])).result, { ...other, tries: 1, ms: 1_000 });
+  }
+  assert.deepEqual((await retry([refreshing, { ok: true }], { totalMs: 61_000 })).result, { ...refreshing, tries: 1, ms: 1_000 });
 });
