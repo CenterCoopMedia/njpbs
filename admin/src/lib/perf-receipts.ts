@@ -580,6 +580,14 @@ declare const __ADMIN_BUILD_REVISION__: string | null | undefined;
 
 const buildRevision =
   typeof __ADMIN_BUILD_REVISION__ === "string" ? __ADMIN_BUILD_REVISION__ : null;
+// The release version (vX.Y.Z) this bundle was built with; null for development and local builds.
+declare const __ADMIN_BUILD_VERSION__: string | null | undefined;
+
+// The build this tab runs: short revision and release version. Build status shows it.
+export const loadedAdminBuild: { revision: string | null; version: string | null } = {
+  revision: buildRevision,
+  version: typeof __ADMIN_BUILD_VERSION__ === "string" ? __ADMIN_BUILD_VERSION__ : null,
+};
 
 // The one recorder the app instruments against.
 export const adminPerf: PerfRecorder = createPerfRecorder(browserSink(), {

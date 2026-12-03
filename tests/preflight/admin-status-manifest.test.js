@@ -41,6 +41,17 @@ describe("admin status build contract", () => {
     expect(() => createAdminStatusManifest({ ...input, milestones: milestones.map(value => ({ ...value,
       html_url: `https://github.com/other/njpbs/milestone/${value.number}` })) })).toThrow();
   });
+  it("writes the release version beside the revision only when the release set one", () => {
+    const input = { environment: "Production", generatedAt: "2026-08-17T18:00:00.000Z",
+      repository: "CenterCoopMedia/njpbs", revision: "d805028221a24448055bf0adcce344d1921547b7", milestones };
+    expect(createAdminStatusManifest({ ...input, version: "v2.0.3" }).build).toEqual({
+      revision: "d805028221a24448055bf0adcce344d1921547b7", version: "v2.0.3", builtAt: "2026-08-17T18:00:00.000Z" });
+    expect(createAdminStatusManifest({ ...input, version: "" }).build).not.toHaveProperty("version");
+    expect(createAdminStatusManifest(input).build).not.toHaveProperty("version");
+    for (const version of ["2.0.3", "v2.0", "v2.0.3-rc1", " v2.0.3"]) {
+      expect(() => createAdminStatusManifest({ ...input, version })).toThrow();
+    }
+  });
   it("converts the GitHub response to the exact public manifest", () => {
     const manifest = createAdminStatusManifest({
       environment: "Production",

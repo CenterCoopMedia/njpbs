@@ -64,6 +64,25 @@ describe("admin status manifest", () => {
     ).toBe("stale");
   });
 
+  it("accepts a vX.Y.Z release version beside the revision and refuses another shape", () => {
+    const versioned = { ...currentManifest, build: { ...currentManifest.build, version: "v2.0.3" } };
+    expect(parseAdminStatusManifest(versioned)).toEqual(versioned);
+    for (const version of ["", "2.0.3", "v2.0", 3]) {
+      expect(() => parseAdminStatusManifest({ ...currentManifest, build: { ...currentManifest.build, version } })).toThrow();
+    }
+  });
+
+  it("ignores unknown additive fields so a later field cannot break an open tab", () => {
+    const extended = {
+      ...currentManifest,
+      added: true,
+      build: { ...currentManifest.build, added: "x" },
+      milestone: { ...currentManifest.milestone, added: 1 },
+      milestones: currentManifest.milestones.map(value => ({ ...value, added: 1 })),
+    };
+    expect(parseAdminStatusManifest(extended)).toEqual(currentManifest);
+  });
+
   it("accepts an explicit unavailable build without inventing status details", () => {
     const manifest = parseAdminStatusManifest({
       schemaVersion: 2,

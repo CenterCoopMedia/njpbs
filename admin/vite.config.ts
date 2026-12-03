@@ -50,10 +50,12 @@ function readAdminStatusManifest(): AdminStatusManifest {
 function adminStatusManifestPlugin(): Plugin {
   const responseBody = (includeMilestones = false) => {
     const manifest = readAdminStatusManifest();
-    // Only the staff-protected asset can contain private repository milestones.
-    return `${JSON.stringify(includeMilestones ? manifest : {
-      ...manifest, milestone: null, milestones: null,
-    })}\n`;
+    if (includeMilestones) return `${JSON.stringify(manifest)}\n`;
+    // Only the staff-protected asset can contain private repository milestones. The public
+    // asset also leaves out build.version: tabs opened before it existed refuse any other build
+    // key, and this asset is their update check.
+    const build = manifest.build && { revision: manifest.build.revision, builtAt: manifest.build.builtAt };
+    return `${JSON.stringify({ ...manifest, build, milestone: null, milestones: null })}\n`;
   };
   return {
     name: "admin-status-manifest",
@@ -148,6 +150,11 @@ export default defineConfig(({ mode }) => {
         String(firestorePort),
       ),
       __ADMIN_BUILD_REVISION__: JSON.stringify(buildRevision),
+      __ADMIN_BUILD_VERSION__: JSON.stringify(
+        /^v[0-9]+\.[0-9]+\.[0-9]+$/.test(process.env.NJPBS_RELEASE_VERSION ?? "")
+          ? process.env.NJPBS_RELEASE_VERSION
+          : null,
+      ),
       __ADMIN_SOURCE_REVISION__: JSON.stringify(
         sourceRevision && /^[0-9a-f]{40}$/.test(sourceRevision) ? sourceRevision : null,
       ),

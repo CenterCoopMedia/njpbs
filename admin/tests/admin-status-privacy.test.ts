@@ -17,6 +17,7 @@ const manifest = createAdminStatusManifest({
   generatedAt: "2026-08-17T18:00:00.000Z",
   repository: "CenterCoopMedia/njpbs",
   revision,
+  version: "v2.0.3",
   milestones: [{
     number: 16,
     title: privateTitle,

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "new",
+  "title": "See which Boardwalk version you have",
+  "body": "Each Boardwalk update now has a version number, such as v2.1.0. On Home, open Build and publication details to see it under Build status. Give this number when you report a problem, so we know which update you have.",
+  "prs": []
+}

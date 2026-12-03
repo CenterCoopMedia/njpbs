@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { NewsroomHome, type NewsroomRecord } from "../src/components/NewsroomHome";
 import type { AdminStatusManifest } from "../src/lib/admin-status";
+import { loadedAdminBuild } from "../src/lib/perf-receipts";
 import { selectLibraryRecords, type LibrarySelection } from "../src/lib/content-library";
 import { DEFAULT_CONTENT_QUERY } from "../src/lib/content-query";
 
@@ -117,6 +118,36 @@ describe("NewsroomHome", () => {
     expect(loadAdminStatus).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["the deployed build", { revision: "d805028", version: "v2.0.3" }, "v2.0.3 (d805028)"],
+    ["an older versioned build", { revision: "1234567", version: "v2.0.2" }, "v2.0.2 (1234567) · Deployed: v2.0.3 (d805028)"],
+    ["an older build without a version", { revision: "1234567", version: null }, "1234567 · Deployed: v2.0.3 (d805028)"],
+    ["an unknown build", { revision: null, version: null }, "v2.0.3 (d805028)"],
+  ])("shows the build the tab runs when it runs %s", async (_name, loaded, expected) => {
+    const previous = { ...loadedAdminBuild };
+    Object.assign(loadedAdminBuild, loaded);
+    onTestFinished(() => { Object.assign(loadedAdminBuild, previous); });
+    const manifest = statusManifest(new Date(Date.now() + 60_000).toISOString());
+    if (manifest.status !== "current") throw new Error("Expected a current manifest");
+    manifest.build.version = "v2.0.3";
+    render(
+      <MemoryRouter>
+        <NewsroomHome
+          canBrowsePages={false}
+          canBrowseRecords={false}
+          canCreate={false}
+          canViewPublishActivity={false}
+          currentUserId="user-1"
+          loadAdminStatus={vi.fn().mockResolvedValue(manifest)}
+          loadRecords={vi.fn().mockResolvedValue(selectionFor([]))}
+        />
+      </MemoryRouter>,
+    );
+    const buildStatus = await screen.findByRole("region", { name: "Build status" });
+    const detail = buildStatus.querySelector(".newsroom-build-detail")?.textContent ?? "";
+    expect(detail).toContain(`Production · ${expected} · `);
+    if (!expected.includes("Deployed")) expect(detail).not.toContain("Deployed");
+  });
 
   it("reports loading, stale, unavailable, and failed status without a false healthy state", async () => {
     const pending = new Promise<AdminStatusManifest>(() => {});
