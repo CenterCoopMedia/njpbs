@@ -46,6 +46,7 @@ lazyExport("cmsPlugins", "./plugins");
 lazyExport("onElectionResultsSourcePoll", "./election-results-sources");
 lazyExport("onDatasetRefresh", "./dataset-refresh");
 lazyExport("cmsPluginNudge", "./plugin-feeds");
+lazyExport("cmsPluginIntake", "./plugin-intake");
 lazyExport("onPluginFeedSweep", "./plugin-feeds");
 lazyExport("cmsLiveProductionDevices", "./live-production-enrollment");
 lazyExport("cmsPairLiveProductionDevice", "./live-production-enrollment");

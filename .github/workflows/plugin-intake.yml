@@ -94,18 +94,18 @@ jobs:
           REPOSITORY: ${{ inputs.repository }}
           COMMIT: ${{ inputs.commit }}
           INTAKE_URL: ${{ vars.PLUGIN_INTAKE_URL }}
-          INTAKE_AUDIENCE: ${{ vars.PLUGIN_INTAKE_AUDIENCE }}
         run: |
           set -euo pipefail
-          [ -n "$INTAKE_URL" ] && [ -n "$INTAKE_AUDIENCE" ] || { echo "Set PLUGIN_INTAKE_URL and PLUGIN_INTAKE_AUDIENCE."; exit 1; }
-          DIGEST=$(sha256sum plugin.tgz | cut -d' ' -f1)
+          [ -n "$INTAKE_URL" ] || { echo "Set PLUGIN_INTAKE_URL."; exit 1; }
           TOKEN=$(curl -sS --fail-with-body -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$INTAKE_AUDIENCE" | jq -er .value)
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=boardwalk-plugin-intake" | jq -er .value)
           echo "::add-mask::$TOKEN"
+          base64 -w0 plugin.tgz > archive.b64
+          jq -n --arg plugin "$PLUGIN" --arg repository "$REPOSITORY" --arg commit "$COMMIT" \
+            --arg digest "$(sha256sum plugin.tgz | cut -d' ' -f1)" --rawfile archive archive.b64 \
+            '{plugin: $plugin, repository: $repository, commit: $commit, digest: $digest, archive: $archive}' > body.json
           CODE=$(curl -sS --retry 3 -o reply.json -w '%{http_code}' -X POST \
-            --url-query "plugin=$PLUGIN" --url-query "repository=$REPOSITORY" \
-            --url-query "commit=$COMMIT" --url-query "digest=$DIGEST" \
-            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/gzip" \
-            --data-binary @plugin.tgz "$INTAKE_URL")
+            -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+            --data-binary @body.json "$INTAKE_URL")
           cat reply.json
           test "$CODE" = 202

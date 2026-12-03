@@ -1,0 +1,231 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createServer } from "node:http";
+import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import firebase from "../../functions/lib/firebase.js";
+import plugins from "../../functions/plugins.js";
+import pluginIntake from "../../functions/plugin-intake.js";
+import { withCmsEdge } from "../../functions/lib/cms-edge.js";
+import { datasetRelease } from "../fixtures/dataset-release.js";
+
+// Synthetic identities only: the host and plugin repositories, ids and accounts are examples.
+const { db, admin } = firebase;
+const HOST = "example-org/boardwalk-host";
+const REPOSITORY = "example-org/intake-demo-plugin";
+const PLUGIN = "intake-demo";
+const BASE = "b".repeat(40);
+const commit = () => createHash("sha1").update(randomUUID()).digest("hex");
+const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const manifest = (permissions = ["datasets:connect"]) => ({ manifestVersion: 1, id: PLUGIN, name: "Intake demo", description: "Synthetic plugin",
+  maintainers: ["example"], version: "1.0.1", hostApi: "2026-12", permissions, screens: [], embeds: [], secrets: [],
+  datasets: [{ key: "electricity", title: "Electricity price", kind: "dataset-release", visibility: "public",
+    schema: "schemas/electricity.json", feed: "feeds/electricity.json" }] });
+const schema = { type: "object", properties: { value: { $ref: "#/$defs/number" } }, $defs: { number: { type: "number", maximum: 50 } } };
+const sample = value => ({ feedVersion: 1, plugin: PLUGIN, dataset: "electricity", generatedAt: "2026-11-25T15:00:00Z",
+  data: { ...datasetRelease(), value, points: [{ period: "2026-09-30", value }] } });
+
+function tar(files) {
+  const blocks = [];
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text);
+    const header = Buffer.alloc(512);
+    const put = (offset, value) => header.write(value, offset, "latin1");
+    put(0, name); put(100, "0000644\0"); put(108, "0000000\0"); put(116, "0000000\0");
+    put(124, `${data.length.toString(8).padStart(11, "0")}\0`); put(136, "00000000000\0");
+    put(148, "        "); put(156, "0"); put(257, "ustar\0"); put(263, "00");
+    put(148, `${header.reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, "0")}\0 `);
+    blocks.push(header, Buffer.concat([data, Buffer.alloc((512 - data.length % 512) % 512)]));
+  }
+  return Buffer.concat([...blocks, Buffer.alloc(1024)]);
+}
+const archive = ({ value = 4.2, permissions } = {}) => gzipSync(tar({ "./boardwalk-plugin.json": JSON.stringify(manifest(permissions)),
+  "./schemas/electricity.json": JSON.stringify(schema), "./samples/electricity.json": JSON.stringify(sample(value)) }));
+
+const signingKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+function intakeToken(claims = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const part = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const body = `${part({ alg: "RS256", kid: "synthetic-intake", typ: "JWT" })}.${part({ iss: "https://token.actions.githubusercontent.com",
+    aud: "boardwalk-plugin-intake", repository: HOST, repository_id: "777", ref: "refs/heads/main", event_name: "workflow_dispatch",
+    workflow_ref: `${HOST}/.github/workflows/plugin-intake.yml@refs/heads/main`, run_id: "9001", sha: "c".repeat(40), iat: now, exp: now + 300, ...claims })}`;
+  return `${body}.${sign("RSA-SHA256", Buffer.from(body), signingKey.privateKey).toString("base64url")}`;
+}
+const jwks = { keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), kid: "synthetic-intake", alg: "RS256", use: "sig" }] };
+const fakeGitHub = url => Promise.resolve(url === "https://token.actions.githubusercontent.com/.well-known/jwks"
+  ? new Response(JSON.stringify(jwks), { status: 200 }) : new Response("{}", { status: 404 }));
+
+const stored = new Map();
+const store = { save: async (path, bytes) => { stored.set(path, Buffer.from(bytes)); }, read: async path => stored.get(path) };
+let offset = 0;
+const now = () => new Date(Date.now() + offset).toISOString();
+let servers = [], pluginsOrigin, intakeOrigin, adminAccount, contributor, reviewer, otherAutomation;
+
+async function serve(inner) {
+  const handler = withCmsEdge(inner, { readSecret: () => "synthetic-edge" });
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    req.rawBody = Buffer.concat(chunks);
+    req.body = JSON.parse(req.rawBody.toString());
+    res.set = (name, value) => { res.setHeader(name, value); return res; };
+    res.status = code => { res.statusCode = code; return res; };
+    res.json = value => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(value)); return res; };
+    await handler(req, res);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  return `http://127.0.0.1:${server.address().port}`;
+}
+async function account(profile, { uid = `intake-${randomUUID()}`, automation = false } = {}) {
+  await admin.auth().createUser({ uid, email: `${uid}@example.test`, emailVerified: true });
+  await db.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
+  await db.doc(`users/${uid}`).set({ active: true, ...profile });
+  if (automation) await db.doc(`cmsAutomationAccounts/${uid}`).set({ purpose: "synthetic" });
+  const response = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=synthetic`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: await admin.auth().createCustomToken(uid), returnSecureToken: true }),
+  });
+  if (!response.ok) throw new Error("Synthetic emulator sign-in failed.");
+  return { uid, token: (await response.json()).idToken };
+}
+async function post(origin, body, token) {
+  const response = await fetch(origin, { method: "POST", headers: { "Content-Type": "application/json", "x-njpbs-cms-edge": "synthetic-edge",
+    Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  return { status: response.status, body: await response.json() };
+}
+const call = (body, actor = adminAccount) => post(pluginsOrigin, body, actor.token);
+async function send(sha, bytes = archive(), { token = intakeToken(), digest = sha256(bytes) } = {}) {
+  return post(intakeOrigin, { plugin: PLUGIN, repository: REPOSITORY, commit: sha, digest, archive: bytes.toString("base64") }, token);
+}
+const plugin = async () => (await db.doc(`cmsPlugins/${PLUGIN}`).get()).data();
+const version = async sha => (await db.doc(`cmsPluginVersions/${PLUGIN}-${sha}`).get()).data();
+const resultFor = async (sha, fields = {}) => {
+  const { reviewJobId } = await version(sha);
+  const job = (await db.doc(`cmsPluginReviewJobs/${reviewJobId}`).get()).data();
+  return { jobId: job.id, plugin: job.plugin, baseCommit: job.baseCommit, commit: job.commit, digest: job.digest, verdict: "pass", blockingFindings: 0, ...fields };
+};
+const audits = async action => (await db.collection("admin_logs").where("action", "==", action).get()).docs.map(row => row.data());
+
+beforeAll(async () => {
+  if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Use Auth and Firestore emulators.");
+  const reviewUid = `review${randomUUID().replaceAll("-", "")}`;
+  vi.stubEnv("PLUGIN_INTAKE_REPOSITORY", HOST);
+  vi.stubEnv("PLUGIN_INTAKE_REPOSITORY_ID", "777");
+  vi.stubEnv("PLUGIN_REVIEW_UID", reviewUid);
+  [adminAccount, contributor, reviewer, otherAutomation] = await Promise.all([account({ accessTier: "admin" }), account({ accessTier: "contributor" }),
+    account({ accessTier: "contributor" }, { uid: reviewUid, automation: true }), account({ accessTier: "admin" }, { automation: true })]);
+  pluginsOrigin = await serve(plugins.createPluginsHandler({ store, now, fetchImpl: fakeGitHub }));
+  intakeOrigin = await serve(pluginIntake.createPluginIntakeHandler({ store, now, fetchImpl: fakeGitHub }));
+  await db.doc(`cmsPluginVersions/${PLUGIN}-${BASE}`).set({ schemaVersion: 1, pluginId: PLUGIN, commit: BASE, repositoryId: 4343,
+    manifest: manifest(), manifestDigest: "0".repeat(64), schemas: { electricity: { schema, digest: "1".repeat(64) } } });
+  await db.doc(`cmsPlugins/${PLUGIN}`).set({ schemaVersion: 1, id: PLUGIN, name: "Intake demo", repository: REPOSITORY, repositoryId: 4343,
+    defaultBranch: "main", activeVersionId: `${PLUGIN}-${BASE}`, previousVersionId: null, requireVersionApproval: false, enabled: true,
+    version: 1, installedAt: now(), installedBy: adminAccount.uid, updatedAt: now(), updatedBy: adminAccount.uid });
+}, 20_000);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))));
+});
+
+describe("plugin host intake", () => {
+  it("takes builds only from the host intake workflow on main", async () => {
+    const sha = commit();
+    const pluginWorkflow = { repository: REPOSITORY, repository_id: "4343", workflow_ref: `${REPOSITORY}/.github/workflows/plugin-intake.yml@refs/heads/main` };
+    for (const claims of [pluginWorkflow, { event_name: "push" }, { ref: "refs/heads/feature" },
+      { job_workflow_ref: `${REPOSITORY}/.github/workflows/build.yml@refs/heads/main` }]) {
+      expect((await send(sha, archive(), { token: intakeToken(claims) })).status).toBe(403);
+    }
+    expect((await send(sha, archive(), { token: intakeToken({ aud: "boardwalk-plugin-nudge" }) })).status).toBe(401);
+    expect(await version(sha)).toBeUndefined();
+  });
+
+  it("refuses an archive that differs from the digest the workflow computed", async () => {
+    const sha = commit();
+    const refused = await send(sha, archive(), { digest: sha256(archive({ value: 5 })) });
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toMatch(/does not match its digest/);
+    expect(await version(sha)).toBeUndefined();
+  });
+
+  it("records a failed check with no review job and leaves the active version", async () => {
+    const sha = commit();
+    const failed = await send(sha, archive({ value: 99 }));
+    expect(failed.status, failed.body.error).toBe(202);
+    expect(failed.body.passed).toBe(false);
+    expect(failed.body.problems).toEqual([expect.objectContaining({ check: "data", path: "samples/electricity.json" })]);
+    expect(await version(sha)).toMatchObject({ reviewJobId: null, waitReason: "A build check failed.", build: { passed: false } });
+    expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${BASE}`);
+  });
+
+  it("activates a version only on one matching pass from the review identity", async () => {
+    const sha = commit();
+    const bytes = archive();
+    expect((await send(sha, bytes)).status).toBe(202);
+    expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${BASE}`);
+    const jobs = await call({ action: "reviewJobs" }, reviewer);
+    expect(jobs.status, jobs.body.error).toBe(200);
+    expect(jobs.body.jobs).toContainEqual(expect.objectContaining({ commit: sha, baseCommit: BASE, digest: sha256(bytes), repository: REPOSITORY }));
+    const { jobId } = await resultFor(sha);
+    const fetched = await call({ action: "reviewArchive", jobId }, reviewer);
+    expect(Buffer.from(fetched.body.archive, "base64").equals(bytes)).toBe(true);
+
+    for (const actor of [adminAccount, contributor, otherAutomation]) {
+      expect((await call({ action: "reviewJobs" }, actor)).status).toBe(403);
+      expect((await call({ action: "reviewResult", result: await resultFor(sha) }, actor)).status).toBe(403);
+    }
+    for (const fields of [{ digest: "d".repeat(64) }, { baseCommit: "e".repeat(40) }]) {
+      expect((await call({ action: "reviewResult", result: await resultFor(sha, fields) }, reviewer)).status).toBe(409);
+    }
+    expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${BASE}`);
+
+    const passed = await call({ action: "reviewResult", result: await resultFor(sha) }, reviewer);
+    expect(passed.status, passed.body.error).toBe(200);
+    expect(passed.body).toMatchObject({ activated: true, activeVersionId: `${PLUGIN}-${sha}` });
+    expect(await plugin()).toMatchObject({ activeVersionId: `${PLUGIN}-${sha}`, previousVersionId: `${PLUGIN}-${BASE}` });
+    expect((await call({ action: "reviewResult", result: await resultFor(sha) }, reviewer)).status).toBe(409);
+    expect((await call({ action: "reviewArchive", jobId }, reviewer)).status).toBe(404);
+    const target = `cmsPluginVersions/${PLUGIN}-${sha}`;
+    expect((await audits("plugin.version.build")).filter(row => row.target === target)).toHaveLength(1);
+    expect((await audits("plugin.version.review")).filter(row => row.target === target)).toEqual([
+      expect.objectContaining({ actorUid: reviewer.uid, after: expect.objectContaining({ verdict: "pass", digest: sha256(bytes) }) })]);
+  });
+
+  it("keeps the active version on a failing verdict, an expired job or a changed stored archive", async () => {
+    const before = (await plugin()).activeVersionId;
+    const failing = commit();
+    await send(failing);
+    const rejected = await call({ action: "reviewResult", result: await resultFor(failing, { verdict: "fail", blockingFindings: 2 }) }, reviewer);
+    expect(rejected.body).toMatchObject({ activated: false, reason: "The code review found a blocking problem." });
+
+    const late = commit();
+    const bytes = archive({ value: 4.3 });
+    await send(late, bytes);
+    const { jobId } = await resultFor(late);
+    stored.set(`plugins/${PLUGIN}/${sha256(bytes)}.tgz`, archive({ value: 4.4 }));
+    expect((await call({ action: "reviewArchive", jobId }, reviewer)).status).toBe(409);
+    offset = 49 * 3_600_000;
+    try {
+      const expired = await call({ action: "reviewResult", result: await resultFor(late) }, reviewer);
+      expect(expired.status).toBe(409);
+      expect(expired.body.error).toMatch(/expired/);
+    } finally { offset = 0; }
+    expect((await plugin()).activeVersionId).toBe(before);
+  });
+
+  it("holds a version with one more permission for an admin, who can activate and roll back", async () => {
+    const before = await plugin();
+    const sha = commit();
+    await send(sha, archive({ permissions: ["datasets:connect", "datasets:read"] }));
+    const waited = await call({ action: "reviewResult", result: await resultFor(sha) }, reviewer);
+    expect(waited.body).toMatchObject({ activated: false });
+    expect(waited.body.reason).toMatch(/Waits for an admin: .*datasets:read/);
+    const request = { action: "activate", pluginId: PLUGIN, versionId: `${PLUGIN}-${sha}`, baseVersion: (await plugin()).version };
+    expect((await call(request, contributor)).status).toBe(403);
+    const activated = await call(request);
+    expect(activated.status, activated.body.error).toBe(200);
+    expect(activated.body.plugin).toMatchObject({ activeVersionId: `${PLUGIN}-${sha}`, previousVersionId: before.activeVersionId });
+    const rolled = await call({ action: "rollback", pluginId: PLUGIN, baseVersion: activated.body.plugin.version });
+    expect(rolled.status, rolled.body.error).toBe(200);
+    expect(rolled.body.plugin.activeVersionId).toBe(before.activeVersionId);
+    expect((await audits("plugin.version.rollback")).filter(row => row.target === `cmsPlugins/${PLUGIN}`)).toHaveLength(1);
+  });
+});

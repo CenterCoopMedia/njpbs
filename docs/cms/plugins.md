@@ -94,8 +94,13 @@ The builder does not control the build or the review that Boardwalk trusts.
   repository, commit and SHA-256 digest (a fingerprint of the exact bytes) to
   Boardwalk with a GitHub OIDC token (a short-lived token GitHub gives a running
   workflow, which names the repository and workflow).
-- Boardwalk accepts the archive only when the token's `repository` is
-  `CenterCoopMedia/njpbs`, its `ref` is `refs/heads/main`, its `event_name` is
+- The record job posts to `cmsPluginIntake` (gateway auth `github-oidc`, JSON
+  body with the archive in base64, at most 7 MiB). Boardwalk accepts the
+  archive only when the token's audience is `boardwalk-plugin-intake`, its
+  `repository` and `repository_id` are the configured host repository
+  (Functions parameters `PLUGIN_INTAKE_REPOSITORY` and
+  `PLUGIN_INTAKE_REPOSITORY_ID`; `CenterCoopMedia/njpbs` in production), its
+  `ref` is `refs/heads/main`, its `event_name` is
   `workflow_dispatch`, and its `workflow_ref` is
   `CenterCoopMedia/njpbs/.github/workflows/plugin-intake.yml@refs/heads/main`.
   When the token also has `job_workflow_ref`, it must name the same file. A
@@ -113,17 +118,26 @@ The builder does not control the build or the review that Boardwalk trusts.
   and a version adds no spend beyond the existing plans.
 - Boardwalk creates a review job when the build record arrives. The job names
   the plugin, base commit (the active version's), commit and digest, and has a
-  random id and an end time. One dedicated review identity, a Boardwalk agent
-  account created for this purpose only, may read jobs and post results. The
+  random id and an end time. A newer build of the same commit replaces the
+  job. One dedicated review identity, a Boardwalk agent account created for
+  this purpose only, may read jobs and post results. Its uid is the Functions
+  parameter `PLUGIN_REVIEW_UID`, and it must also carry the automation account
+  marker. It uses three `cmsPlugins` actions: `reviewJobs` lists open jobs with
+  the plugin repository, `reviewArchive` returns a job's archive after the
+  digest check, and `reviewResult` answers a job. The
   server marker on an automation account only says "this is a script"
   (`functions/lib/automation-accounts.js:3-5`), so no other account can answer
   a job. Boardwalk accepts a result only for an open job whose four values
   match, closes the job in the same transaction, and refuses a second result
   for it.
 - Activation needs both the build record and a passing review result that name
-  the same commit and digest.
+  the same commit and digest, and the active version must still be the base
+  that the build was checked against. When nothing waits for an admin,
+  `reviewResult` moves the pointer in the same transaction.
 - One version per plugin is active. Activation moves a pointer. One click moves
-  it back.
+  it back. The `cmsPlugins` actions `activate` (a version that waits for an
+  admin) and `rollback` (to the version that was active before) need
+  `settings.manage`.
 
 The plugin repository's own build and review are advisory. They help the
 builder and do not count as checks.
@@ -415,7 +429,9 @@ once:
 
 Every action writes one entry with the existing helpers
 (`functions/lib/audit.js:15`, `:41`, collection `admin_logs`, `audit.js:7`):
-`plugin.install`, `plugin.version.activate`, `plugin.version.rollback`,
+`plugin.install`, `plugin.version.build` (actor `plugin-intake`, with the
+workflow run id), `plugin.version.review`, `plugin.version.activate`,
+`plugin.version.rollback`,
 `plugin.enable`, `plugin.disable`, `plugin.connection.approve`, `.pause`,
 `.resume`, `plugin.data.publish`, `plugin.request`. An automatic action records
 the actor `plugin:<id>` and the authorizing staff member, as election

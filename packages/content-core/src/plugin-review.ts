@@ -3,6 +3,8 @@
  * Boardwalk issues one job per build record; only the configured review identity answers it, one time.
  */
 import { PluginError } from "./plugins.ts";
+// Functions compiles each contract file into its own bundle, so callers catch the class this file throws.
+export { PluginError };
 
 /** A review that has not answered in two days is stale; intake issues a new job for the version. */
 export const PLUGIN_REVIEW_JOB_MS = 48 * 60 * 60 * 1000;

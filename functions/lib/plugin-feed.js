@@ -26,6 +26,13 @@ const fail = (message, status = 400, reason) => { throw Object.assign(new Plugin
 const TRANSIENT_CAUSES = new Set(["timeout", "dns", "tls", "network", "quota", "http-5xx"]);
 const rawUrl = (repository, commit, path) => `${RAW_HOST}/${repository}/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
+/** A schema may refer only to its own definitions; a remote $ref would load rules Boardwalk never pinned. */
+function remoteRef(value) {
+  if (Array.isArray(value)) return value.some(remoteRef);
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(value).some(([key, item]) => key === "$ref" ? typeof item !== "string" || !item.startsWith("#") : remoteRef(item));
+}
+
 // One Ajv per schema: a shared instance refuses two schemas with the same $id.
 const validators = new Map();
 /** Compiles a pinned schema once per digest. Strict mode refuses unknown keywords and formats. */
@@ -52,8 +59,8 @@ async function signingKeys({ fetchImpl, kid }) {
   return pems;
 }
 
-/** The signature-verified claims of a GitHub Actions OIDC token for the nudge audience. */
-async function verifyGithubToken(token, { fetchImpl = fetch } = {}) {
+/** The signature-verified claims of a GitHub Actions OIDC token for one Boardwalk audience. */
+async function verifyGithubToken(token, { fetchImpl = fetch, audience = PLUGIN_NUDGE_AUDIENCE } = {}) {
   let header;
   try { header = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")); } catch { header = null; }
   if (header?.alg !== "RS256" || typeof header.kid !== "string") fail("Send a GitHub Actions token.", 401);
@@ -61,8 +68,8 @@ async function verifyGithubToken(token, { fetchImpl = fetch } = {}) {
   try { pems = await signingKeys({ fetchImpl, kid: header.kid }); }
   catch (error) { if (error.name === "ElectionSourceError") fail("GitHub token keys are unavailable. Try again.", 503); throw error; }
   try {
-    return (await new OAuth2Client().verifySignedJwtWithCertsAsync(token, pems, PLUGIN_NUDGE_AUDIENCE, [GITHUB_OIDC_ISSUER])).getPayload();
-  } catch { fail("Send a valid GitHub Actions token for the Boardwalk nudge audience.", 401); }
+    return (await new OAuth2Client().verifySignedJwtWithCertsAsync(token, pems, audience, [GITHUB_OIDC_ISSUER])).getPayload();
+  } catch { fail(`Send a valid GitHub Actions token for the ${audience} audience.`, 401); }
 }
 
 /** Checks the token against the install record, then counts the nudge. */
@@ -190,5 +197,5 @@ async function sweepPluginFeeds({ firestore, fetchImpl = fetch, now = () => new 
   }
 }
 
-module.exports = { PLUGIN_NUDGE_AUDIENCE, NUDGES_PER_HOUR, DATA_BRANCH, schemaValidator, verifyGithubToken, admitNudge,
+module.exports = { PLUGIN_NUDGE_AUDIENCE, NUDGES_PER_HOUR, DATA_BRANCH, remoteRef, schemaValidator, verifyGithubToken, admitNudge,
   checkPluginFeed, retryPendingFeeds, sweepPluginFeeds };

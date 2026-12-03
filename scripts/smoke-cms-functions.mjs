@@ -193,7 +193,7 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
 // Dedicated machine endpoints use their own machine credential, never staff credentials.
 export const WORKER_FUNCTION_NAMES = Object.freeze([
   "videoTranscriptWorkerClaim", "videoTranscriptWorkerHeartbeat",
-  "videoTranscriptWorkerComplete", "videoTranscriptWorkerFail", "cmsPluginNudge",
+  "videoTranscriptWorkerComplete", "videoTranscriptWorkerFail", "cmsPluginNudge", "cmsPluginIntake",
 ]);
 
 // Pairing can create state without staff auth; probe method rejection instead.

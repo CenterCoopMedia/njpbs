@@ -77,6 +77,10 @@
           "module": "functions/plugin-feeds.js"
         },
         {
+          "name": "cmsPluginIntake",
+          "module": "functions/plugin-intake.js"
+        },
+        {
           "name": "cmsGetAuthorProfile",
           "module": "functions/author-profiles.js"
         },
@@ -380,6 +384,10 @@
         {
           "name": "cmsPluginNudge",
           "module": "functions/plugin-feeds.js"
+        },
+        {
+          "name": "cmsPluginIntake",
+          "module": "functions/plugin-intake.js"
         },
         {
           "name": "cmsGetAnalytics",

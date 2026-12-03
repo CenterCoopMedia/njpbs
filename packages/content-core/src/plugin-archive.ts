@@ -1,6 +1,8 @@
 /** Host checks on a built plugin archive: checks 2, 3, 4 and 6 in docs/cms/plugins.md. Pure; the caller unzips. */
 import { parse } from "parse5";
 import { PluginError, pluginAccessIncrease, readPluginFeed, readPluginManifest, type PluginManifest } from "./plugins.ts";
+// Functions compiles each contract file into its own bundle, so callers catch the class this file throws.
+export { PluginError };
 
 /** Keeps intake inside one workflow job and one upload. */
 export const MAX_PLUGIN_ARCHIVE_BYTES = 5 * 1024 * 1024;
