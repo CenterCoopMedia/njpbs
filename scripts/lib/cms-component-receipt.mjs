@@ -609,6 +609,14 @@ async function buildFunctionGraph(sourceSha, deps, env, manifest) {
     const { parameters, secrets, provider } = JSON.parse(await read(FUNCTIONS_CONFIGURATION_TABLE));
     return { graph, reads, rendererReaders, sharedFingerprint: digest(shared.filter(path =>
       comparedPath(path) && (path !== FUNCTIONS_CONFIGURATION_TABLE || startup.has(path)))),
+      // Every compared input that no export fingerprint covers, for functions-deploy-selection.mjs: shared and unattributed
+      // files without the modules that export closures reach (each export fingerprint covers those), Functions modules
+      // that nothing reaches (the graph refuses dynamic loads, so none runs), type declarations, the configuration table
+      // (its contract is compared) and the development inputs (each rendered file's fingerprint covers its inputs).
+      deploySharedFingerprint: digest([...new Set([...shared, ...comparedPaths])].filter(path => comparedPath(path)
+        && (startup.has(path) || !reachable.has(path)) && !path.endsWith(".d.ts")
+        && !(path.startsWith("functions/") && /\.(?:js|mjs|cjs)$/.test(path) && !reachable.has(path))
+        && ![FUNCTIONS_CONFIGURATION_TABLE, "config/development-inputs.json"].includes(path))),
       configurationContract: stableObjectFingerprint({ parameters, secrets, provider }),
       unattributedFingerprint: digest(comparedPaths.filter(path => path !== FUNCTIONS_CONFIGURATION_TABLE && !reachable.has(path))),
       sourceWithoutConfigurationTable: digest(comparedPaths.filter(path => path !== FUNCTIONS_CONFIGURATION_TABLE)) };

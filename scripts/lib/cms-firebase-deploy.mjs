@@ -4,7 +4,8 @@ import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
  *
- * Functions deploy as the whole codebase first. Firebase skips them only when no file of the
+ * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
+ * Without it, Functions deploy as the whole codebase first. Firebase skips them only when no file of the
  * codebase, parameter or secret changed; any change updates every Function. Firebase retries
  * each "Quota Exceeded" answer itself; the repeat below covers what it still reports as failed.
  * When a live Function that the source no longer exports is in the project, Firebase
@@ -27,8 +28,13 @@ export function functionTargets(names, codebase) {
 
 const askedToDelete = /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
 
-export async function deployFirebase({ project, config, dev, codebase, exported, deploy, wait, say = console.log }) {
+export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, deploy, wait, say = console.log }) {
   await repeating(dev ? "firestore:rules,firestore:indexes" : "firestore:rules,firestore:indexes,storage");
+  // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
+  if (selected) {
+    if (selected.length) await repeating(functionTargets(selected, codebase));
+    return;
+  }
   const kept = await repeating("functions", true);
   if (kept.length) {
     say(`Live Functions that the source does not export: ${kept.join(", ")}. They stay; each export is deployed by name.`);

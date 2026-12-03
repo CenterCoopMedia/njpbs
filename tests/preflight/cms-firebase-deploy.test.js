@@ -7,9 +7,9 @@ const asked = "\u001b[1m\u001b[31mError:\u001b[39m\u001b[22m The following funct
   "\tcmsGetBroadcastSchedule(us-central1)\n\tcmsGetPublishedSettings(us-central1)\n\nAborting because deletion cannot proceed in non-interactive mode.";
 const targets = { development: ["njpbs-site-dev", "firebase.dev.json", "dev"], production: ["njpbs-site", "firebase.json", "default"] };
 
-async function release(target, attempts = [], exported = ["health", "cmsSaveContent"]) {
+async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null) {
   const [project, config, codebase] = targets[target], calls = [], waits = [], said = [];
-  await deployFirebase({ project, config, codebase, exported, dev: target === "development", say: text => said.push(text),
+  await deployFirebase({ project, config, codebase, exported, selected, dev: target === "development", say: text => said.push(text),
     wait: async ms => { waits.push(ms); }, deploy: async args => { calls.push(args); return attempts.shift() ?? { ok: true }; } });
   return { calls, waits, said, only: calls.map(args => args[7]) };
 }
@@ -25,6 +25,14 @@ describe("CMS Firebase deploy", () => {
       ["firebase", "deploy", "--project", project, "--config", config, "--only", rules, "--non-interactive"],
       ["firebase", "deploy", "--project", project, "--config", config, "--only", "functions", "--non-interactive"],
     ]);
+  });
+
+  it.each([
+    ["development", "functions:dev:cmsSaveContent"],
+    ["production", "functions:cmsSaveContent"],
+  ])("deploys only the selected Functions by name on %s", async (target, named) => {
+    expect((await release(target, [], undefined, ["cmsSaveContent"])).only.slice(1)).toEqual([named]);
+    expect((await release(target, [], undefined, [])).only).toHaveLength(1);
   });
 
   it.each([

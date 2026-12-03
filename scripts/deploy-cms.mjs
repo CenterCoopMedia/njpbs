@@ -64,9 +64,10 @@ function run(command, args, { env: extra = {}, input, capture = false, cwd = roo
 const node = (args, options) => run(process.execPath, args, options);
 const npx = (args, options) => run("npx", ["--no-install", ...args], options);
 const sha = await run("git", ["rev-parse", "HEAD"], { capture: true });
-// Functions and the renderer carry the commit that last changed them, so an unchanged one is not deployed again.
+// The renderer and its pin carry the commit that last changed them, so an unchanged renderer is not deployed again.
+// Each Function carries this commit (sha), and functions-deploy-selection.mjs compares the live one with the source.
 const lastChange = paths => run("git", ["log", "-1", "--format=%H", "--", ...paths], { capture: true });
-const functionsSha = await lastChange(functionsPaths); // a label; Firebase compares the content itself
+const functionsSha = await lastChange(functionsPaths);
 const rendererSha = await lastChange(rendererPaths);
 const secret = async name => {
   const value = await npx(["firebase", "--non-interactive", "functions:secrets:access", name, "--project", project], { capture: true });
@@ -93,6 +94,29 @@ async function functionSource() {
   return loadFunctionSource(project);
 }
 
+// The live Functions of this codebase against this commit, after functions-build wrote the runtime variables.
+async function selectFunctions(client, codebase, exported) {
+  const { gitSelectionSource, selectFunctionDeploy } = await import("./lib/functions-deploy-selection.mjs");
+  const { boundSecretVersionChanges } = await import("./lib/cms-release-plan.mjs");
+  const { RUNTIME_PARAMETERS, servingRuntimeParameters } = await import("./lib/functions-configuration.mjs");
+  const { loadUserEnvs } = require("firebase-tools/lib/functions/env");
+  const call = async url => (await client.request({ url })).data;
+  const live = [];
+  for (let page = ""; page !== undefined;) {
+    const list = await call(`https://cloudfunctions.googleapis.com/v2/projects/${project}/locations/us-central1/functions?pageSize=200${page && `&pageToken=${page}`}`);
+    if ((list.unreachable ?? []).length) throw new Error(`Functions list: unreachable ${list.unreachable.join(", ")}`);
+    live.push(...(list.functions ?? []).filter(fn => (fn.labels?.["firebase-functions-codebase"] ?? "default") === codebase));
+    page = list.nextPageToken || undefined;
+  }
+  const active = live.filter(fn => fn.state === "ACTIVE" && exported.includes(fn.name.split("/").at(-1)));
+  const secretChanges = active.length ? await boundSecretVersionChanges(active, (projectId, secret) =>
+    call(`https://secretmanager.googleapis.com/v1/projects/${projectId}/secrets/${secret}/versions/latest`), new Map(), project) : {};
+  return selectFunctionDeploy({ head: sha, names: exported, live, secretChanges, managed: Object.keys(RUNTIME_PARAMETERS),
+    // Firebase serves list parameters as JSON.
+    expected: servingRuntimeParameters(loadUserEnvs({ functionsSource: join(root, "functions"), projectDir: root, projectId: project })),
+    ...gitSelectionSource({ cwd: root, env }) });
+}
+
 const r2 = async () => ({
   CMS_MEDIA_R2_ACCESS_KEY_ID: await secret("CMS_MEDIA_R2_ACCESS_KEY_ID"),
   CMS_MEDIA_R2_SECRET_ACCESS_KEY: await secret("CMS_MEDIA_R2_SECRET_ACCESS_KEY"),
@@ -114,8 +138,10 @@ const steps = {
   async "functions-build"() {
     await run("npm", ["run", "functions:build"]);
     await node(["scripts/prepare-cloud-publication-wake.mjs", environment, String(!dev)]);
+    const { renderedFunctionsFingerprint } = await import("./lib/functions-deploy-selection.mjs");
     await node(["scripts/component-runner.mjs", "functions", "configure"], { env: {
-      CMS_ADMIN_BUILD_REVISION: functionsSha, CMS_PREVIEW_RENDERER_SHA: functionsSha, VITE_LIVE_PRODUCTION_ENABLED: dev ? "false" : env.LIVE_PRODUCTION_ENABLED || "false" } });
+      CMS_FUNCTIONS_RENDER_INPUTS: await renderedFunctionsFingerprint(root),
+      CMS_ADMIN_BUILD_REVISION: sha, CMS_PREVIEW_RENDERER_SHA: functionsSha, VITE_LIVE_PRODUCTION_ENABLED: dev ? "false" : env.LIVE_PRODUCTION_ENABLED || "false" } });
   },
   // A create names a category, desk or page image that must already be live; a commit can add one.
   // The smoke needs its fixture in draft.
@@ -129,16 +155,26 @@ const steps = {
     await requireSiteTypes();
     await requireOneEdgeSecret();
     await npx(["firebase", "functions:artifacts:setpolicy", "--project", project, "--location", "us-central1", "--days", "7", "--force"]);
-    // Firebase skips a Function only when the whole Functions codebase, its parameters and its secrets are unchanged:
-    // its hash covers every file of the one codebase. It retries each "Quota Exceeded" answer itself.
+    // Firebase's own skip covers the whole codebase: any changed file redeploys every Function. The selection
+    // deploys only the Functions whose code or runtime inputs differ from their live deploy (functions-deploy-selection.mjs).
     const codebase = JSON.parse(readFileSync(target.firebaseConfig, "utf8")).functions.codebase;
-    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported: Object.keys(await functionSource()),
-      wait: ms => new Promise(done => setTimeout(done, ms)),
-      deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
-    const { pinOnDeployBaseImage } = await import("./lib/functions-base-image.mjs");
+    const exported = Object.keys(await functionSource());
     const { GoogleAuth } = require("google-auth-library");
     const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-    await pinOnDeployBaseImage({ names: Object.keys(await functionSource()), parent: `projects/${project}/locations/us-central1`,
+    const { describeSelection } = await import("./lib/functions-deploy-selection.mjs");
+    const selection = await selectFunctions(client, codebase, exported).catch(error => {
+      console.log(`The Functions selection was not read, so every Function deploys: ${error.message.slice(0, 300)}`);
+      return { all: "selection_unavailable", targets: [...exported].sort() };
+    });
+    const line = describeSelection(selection, exported.length);
+    console.log(line);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
+    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets,
+      wait: ms => new Promise(done => setTimeout(done, ms)),
+      deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
+    // Every export: a repeat after a lost connection finds nothing left to deploy and still repairs the policy.
+    const { pinOnDeployBaseImage } = await import("./lib/functions-base-image.mjs");
+    await pinOnDeployBaseImage({ names: exported, parent: `projects/${project}/locations/us-central1`,
       request: options => client.request(options) });
   },
   // Firebase does not grant a new event trigger's identity the right to call it; its events would be dropped.

@@ -9,7 +9,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
+import { rendererPaths } from "./lib/cms-release-paths.mjs";
+import { closureChanges, gitSelectionSource } from "./lib/functions-deploy-selection.mjs";
 import { cmsTarget } from "./lib/cms-target.mjs";
 import { checkReleaseDrift, registryExports } from "./lib/release-drift.mjs";
 
@@ -49,10 +50,13 @@ function snippetSha256() {
 
 const source = {
   sha,
-  functionsSha: lastChange(functionsPaths),
   rendererSha: lastChange(rendererPaths),
   files: Object.fromEntries(["firestore.rules", "storage.rules"].map(path => [path, gitFile(sha, path)])),
   snippetSha256: snippetSha256(),
+  async staleFunctions(live) {
+    const { all, changed } = await closureChanges({ head: sha, live, ...gitSelectionSource({ cwd: root }) });
+    return { all, stale: all ? live : live.filter(fn => changed[fn.name]) };
+  },
   async exportsAt(commit) {
     try { return registryExports(registryAt(commit)); }
     catch { return null; }

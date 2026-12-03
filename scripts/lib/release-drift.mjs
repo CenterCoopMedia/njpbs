@@ -111,7 +111,8 @@ async function snippetContentSha256(r, token, zone, name) {
  * Runs every check against one target.
  * - target: { environment, projectId, publicOrigin }
  * - registry: config/release-surfaces.json of the source commit
- * - source: { sha, exported: Set, functionsSha, rendererSha, files: { [path]: text }, snippetSha256, exportsAt(sha) -> Set|null, behind(liveSha) -> { commits, days } }
+ * - source: { sha, exported: Set, rendererSha, files: { [path]: text }, snippetSha256, exportsAt(sha) -> Set|null, behind(liveSha) -> { commits, days },
+ *   staleFunctions([{ name, revision }]) -> { all: reason|null, stale: [{ name, revision }] } }
  * - env: credentials and variables by name (process.env in the workflow), including the Cloudflare
  *   account (CLOUDFLARE_ACCOUNT_ID) and the public zone (CMS_ANALYTICS_CF_ZONE_ID)
  * - compare: facts of the other target (development), or null
@@ -254,7 +255,7 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
   }
 
   // Report lines: each live part against the source.
-  const expected = { source: source.sha, functions: source.functionsSha, renderer: source.rendererSha };
+  const expected = { source: source.sha, functions: source.sha, renderer: source.rendererSha };
   for (const row of rows.filter(row => row.read)) {
     const name = partName(row, target.environment, env);
     if (row.name && !name) {
@@ -279,9 +280,11 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
         const missing = [...exported].filter(name => !live.has(name)).sort();
         const optional = missing.filter(name => CLOUD_WAKE_FUNCTIONS.includes(name)), required = missing.filter(name => !CLOUD_WAKE_FUNCTIONS.includes(name));
         if (optional.length) report("Cloud wake Functions not live", optional.join(", "));
-        const stale = functions.filter(fn => exported.has(fn.name) && fn.revision !== expected.functions);
+        // A Function deployed at an older commit is current when its code there equals the source's.
+        const { all, stale } = await source.staleFunctions(functions.filter(fn => exported.has(fn.name)));
+        if (all === "function_graph_unavailable") unread("the function graph of the source was not built");
         const faults = [...(required.length ? [`not live: ${required.join(", ")}`] : []),
-          ...(stale.length ? [`${stale.length} Functions at ${[...new Set(stale.map(fn => short(fn.revision)))].join(", ")}`] : [])];
+          ...(stale.length ? [`${stale.length} Functions at ${[...new Set(stale.map(fn => short(fn.revision)))].join(", ")}${all ? ` (${all})` : ""}`] : [])];
         return { live: faults.length ? faults.join("; ") : expected.functions, want: expected.functions };
       }
       case "firestore-rules":
