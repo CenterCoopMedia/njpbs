@@ -777,7 +777,34 @@ function forgetVideoTransferQueue(queue: VideoTransferQueue) {
   queuesChanged();
 }
 
+// A release replaces every file of the build, and an open tab can no longer fetch the old ones.
+// Loading another build's rows module would also bring that build's copy of this store, without
+// this tab's transfers. So the shell tray's video rows load with this store, while this build's
+// files are still there; the shell asks for them only when a panel closes. If this first load
+// fails, the shell's request tries once more.
+function importShellRows() {
+  return import("../components/media/ShellVideoTransfers");
+}
+let shellRows = importShellRows();
+shellRows.catch(() => undefined);
+
 connectVideoTransfers({
+  // Receipts are left out: a finished video is in its library, and a failed row stays saved, so
+  // Videos shows it.
+  hiddenTransfers: () => {
+    const hidden = [...queues.values()]
+      .filter(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0)
+      .map(queue => {
+        const { transfers, active, cancelingIds } = queue.getSnapshot();
+        // Every row that is not running waits for staff, except a queued one, which starts by itself.
+        const waiting = transfers.filter(row => !active.includes(row.id) && !row.queued).length;
+        // A row being canceled is in the active set, but it is not uploading.
+        const uploading = active.filter(id => !cancelingIds.includes(id)).length;
+        return { sourceId: queue.sourceId, fileName: transfers[0].name, uploading, waiting };
+      });
+    return hidden.length ? JSON.stringify(hidden) : "";
+  },
+  loadShellRows: () => shellRows.catch(() => (shellRows = importShellRows())),
   hasUnsavedWork: () => [...queues.values()].some(queue => queue.hasUnsavedWork()),
   hasRunning: () => [...queues.values()].some(queue => queue.hasRunningTransfer()),
   // Sign-out ends every transfer: the next account must not inherit them or their receipts.

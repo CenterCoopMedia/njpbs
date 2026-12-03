@@ -6,7 +6,7 @@ import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
 import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches } from "../src/lib/upload-batch-store";
 import { videoTransferQueue, videoTransferQueues, videoTransferReceipts, type VideoTransferView } from "../src/lib/video-transfer-store";
 import { cancelVideoUpload, startVideoUpload, transferVideo, UploadFileMismatchError } from "../src/lib/source-media-upload";
-import { listSourceMedia } from "../src/lib/source-media";
+import { listSourceMedia, type SourceMediaStatusPage } from "../src/lib/source-media";
 import { HttpError } from "../src/lib/functions";
 import { installTestLockManager } from "./helpers/web-locks";
 
@@ -18,9 +18,33 @@ vi.mock("../src/lib/source-media-upload", () => ({
   UploadFileMismatchError: class extends Error {},
   VideoUploadValidationError: class extends Error {},
 }));
+// The poll's timing has its own tests (media-processing-poll.test.tsx). Here it asks once, at once,
+// so these tests check what the shell tray does with the answer.
+vi.mock("../src/lib/use-media-processing-poll", async () => {
+  const { useEffect } = await import("react");
+  return {
+    useMediaProcessingPoll: (_scope: string, sourceId: string, ids: string[], getIdToken: () => Promise<string | null>,
+      onResult: (page: SourceMediaStatusPage, requested: readonly string[]) => void) => {
+      const key = ids.join(",");
+      useEffect(() => {
+        if (!key) return;
+        let live = true;
+        void (async () => {
+          // The file's mocked listSourceMedia, read when the hook runs.
+          const page = await listSourceMedia(await getIdToken(), { sourceId, pendingIds: key.split(",") }) as unknown as SourceMediaStatusPage;
+          if (live) onResult(page, key.split(","));
+        })();
+        return () => { live = false; };
+      }, [key, sourceId]);
+    },
+  };
+});
+// One mock function, even if the store's early load of the shell rows and this file's import
+// each create the mocked module.
+const listStatus = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/source-media", async (original) => ({
   ...await original<typeof import("../src/lib/source-media")>(),
-  listSourceMedia: vi.fn(),
+  listSourceMedia: listStatus,
 }));
 
 const session = { sessionId: "session", assetId: "video-new", partSize: 4, totalParts: 1, expiresAt: "2026-12-03T00:00:00Z", version: 1 };
@@ -63,6 +87,9 @@ beforeEach(() => {
     value: (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }),
   });
   vi.mocked(startVideoUpload).mockResolvedValue({ success: true, upload: session });
+  // A processing receipt is polled at once; it stays processing unless a test answers otherwise.
+  vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => ({ success: true,
+    records: ((query as { pendingIds?: string[] }).pendingIds ?? []).map((id: string) => ({ id, viewingCopy: { state: "processing" } })) }) as unknown as Awaited<ReturnType<typeof listSourceMedia>>);
   vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
     onPhase("uploading");
     return new Promise((_resolve, reject) => {
@@ -70,7 +97,7 @@ beforeEach(() => {
     });
   });
 });
-afterEach(() => { act(() => resetUploadBatches()); vi.useRealTimers(); });
+afterEach(() => { act(() => resetUploadBatches()); });
 
 describe("video transfers in the shell upload tray", () => {
   it("keeps a running transfer controllable after its panel closes, and asks before sign-out ends it", async () => {
@@ -139,8 +166,8 @@ describe("video transfers in the shell upload tray", () => {
   });
 
   it("follows a processing viewing copy after its panel closed and shows its outcome", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [{ id: "video-new", viewingCopy: { state: "failed" } }] } as unknown as Awaited<ReturnType<typeof listSourceMedia>>);
+    let answerStatus!: () => void;
+    vi.mocked(listSourceMedia).mockReturnValue(new Promise(resolve => { answerStatus = () => resolve({ success: true, records: [{ id: "video-new", viewingCopy: { state: "failed" } }] } as unknown as Awaited<ReturnType<typeof listSourceMedia>>); }));
     let finish!: (asset: Awaited<ReturnType<typeof transferVideo>>) => void;
     vi.mocked(transferVideo).mockReturnValue(new Promise(resolve => { finish = resolve; }));
     renderShell();
@@ -150,14 +177,15 @@ describe("video transfers in the shell upload tray", () => {
     });
     expect(await screen.findByText("Clip uploaded. Its viewing copy is processing.")).toBeInTheDocument();
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalled());
+    await act(async () => { answerStatus(); });
     expect(await screen.findByText("Clip uploaded. Its viewing copy could not be prepared. Check the video in Videos.")).toBeInTheDocument();
     expect(listSourceMedia).toHaveBeenCalledWith("token", { sourceId: "video-library", pendingIds: ["video-new"] });
   });
 
   it("says the viewing-copy status is unavailable when the file changed while it processed", async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [{ id: "video-new", fileVersion: 2, viewingCopy: { state: "ready" } }] } as unknown as Awaited<ReturnType<typeof listSourceMedia>>);
+    let answerStatus!: () => void;
+    vi.mocked(listSourceMedia).mockReturnValue(new Promise(resolve => { answerStatus = () => resolve({ success: true, records: [{ id: "video-new", fileVersion: 2, viewingCopy: { state: "ready" } }] } as unknown as Awaited<ReturnType<typeof listSourceMedia>>); }));
     let finish!: (asset: Awaited<ReturnType<typeof transferVideo>>) => void;
     vi.mocked(transferVideo).mockReturnValue(new Promise(resolve => { finish = resolve; }));
     renderShell();
@@ -167,7 +195,8 @@ describe("video transfers in the shell upload tray", () => {
     });
     await screen.findByText("Clip uploaded. Its viewing copy is processing.");
 
-    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    await waitFor(() => expect(listSourceMedia).toHaveBeenCalled());
+    await act(async () => { answerStatus(); });
     expect(await screen.findByText("Clip uploaded. Viewing copy status unavailable.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "View asset clip.mp4" })).toBeEnabled();
   });

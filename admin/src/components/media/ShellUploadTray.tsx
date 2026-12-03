@@ -3,7 +3,7 @@ import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
 import { useBeforeUnload, useLocation, useNavigate, useNavigationType } from "react-router";
-import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
+import { mediaImagesPath, mediaVideosPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
   clearUploadRow,
   hasUnsavedUploadWork,
@@ -11,6 +11,8 @@ import {
   stopUploadOwner,
   subscribeUploadBatches,
   uploadBatchRows,
+  hiddenVideoTransfers,
+  loadVideoShellRows,
   uploadOwnerMounted,
   videoTransfersConnected,
 } from "../../lib/upload-batch-store";
@@ -25,10 +27,41 @@ import "./UploadTrayDock.css";
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
 // Video transfer code shares chunks with Media and the editor. Only Media starts a video transfer,
-// and the video store announces itself when Media loads it, so the shell loads the video rows
-// then, from files the browser already has.
-const ShellVideoTransfers = lazy(() => loadPageFile(() => import("./ShellVideoTransfers"))
+// and the video store announces itself when Media loads it, together with the shell's video rows.
+const ShellVideoTransfers = lazy(() => loadPageFile(loadVideoShellRows)
   .then((module) => ({ default: module.ShellVideoTransfers })));
+
+/** The video rows could not load twice. The transfers continue, and their Videos page shows them. */
+function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
+  const summary = useSyncExternalStore(subscribeUploadBatches, hiddenVideoTransfers);
+  if (!summary) return null;
+  const sources = JSON.parse(summary) as { sourceId: string; fileName: string; uploading: number; waiting: number }[];
+  const uploading = sources.some((source) => source.uploading > 0);
+  const waiting = sources.some((source) => source.waiting > 0);
+  const state = uploading && waiting ? " Some are still uploading, and some need you to resume or check them."
+    : uploading ? " They are still uploading."
+      : waiting ? " They need you to resume or check them."
+        : "";
+  return (
+    <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Video uploads not shown here">
+      <div>
+        <p>
+          Part of Boardwalk did not load, so this page cannot show your video uploads.{state} Open Videos to see and control them.
+        </p>
+        {sources.map(({ sourceId, fileName }, index) => {
+          const shared = sources.filter((source) => source.fileName === fileName).length > 1;
+          return (
+            <Button key={sourceId} onClick={() => open(mediaVideosPath(sourceId))}>
+              {sources.length === 1 ? "Open Videos"
+                : shared ? `Open Videos for ${fileName} (library ${index + 1} of ${sources.length})`
+                  : `Open Videos for ${fileName}`}
+            </Button>
+          );
+        })}
+      </div>
+    </InlineMessage></div>
+  );
+}
 
 /** Uploads whose upload form or video panel has closed, shown in every workspace until cleared. */
 export function ShellUploadTray() {
@@ -55,11 +88,13 @@ export function ShellUploadTray() {
   }, []));
   const closed = useMemo(() => rows.filter((row) => !uploadOwnerMounted(row.owner)), [rows]);
   const videoSource = videoLoaded ? (
-    <PageFileBoundary automaticReload={false} fallback={() => null}>
+    <PageFileBoundary automaticReload={false} fallback={() => <VideoRowsUnavailable open={openPath} />}>
       <Suspense fallback={null}><ShellVideoTransfers open={openPath} onRows={setVideoRows} /></Suspense>
     </PageFileBoundary>
   ) : null;
-  if (closed.length === 0 && videoRows.length === 0) return videoSource;
+  // One dock holds the video notice and the tray, so neither covers the other. It keeps one tree
+  // shape whether or not the tray shows, so the video rows and their poll stay mounted.
+  if (closed.length === 0 && videoRows.length === 0) return <div className="shell-upload-dock">{videoSource}{null}</div>;
 
   const libraryRows: UploadTrayRow[] = closed.map((row) => ({
     id: `${row.owner}:${row.id}`,
@@ -97,7 +132,7 @@ export function ShellUploadTray() {
         ? `${failedRows.length} of ${total} not uploaded`
         : `Uploaded ${uploaded} of ${total}`;
 
-  return <>{videoSource}{(
+  return <div className="shell-upload-dock">{videoSource}{(
     <PageFileBoundary automaticReload={false} fallback={() => (
       <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Upload list unavailable">
         <div>
@@ -115,5 +150,5 @@ export function ShellUploadTray() {
         <ShellUploadTrayView rows={trayRows} summary={summary} />
       </Suspense>
     </PageFileBoundary>
-  )}</>;
+  )}</div>;
 }

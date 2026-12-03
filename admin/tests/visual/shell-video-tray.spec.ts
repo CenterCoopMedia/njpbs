@@ -68,5 +68,105 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(rows.getByRole("progressbar", { name: "harbor-interview.mp4 upload progress" })).toHaveAttribute("value", "50");
     await expect(rows.getByRole("button", { name: "Review details for council-meeting.mp4" })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath(`after-two-${width}.png`) });
+    // The details sheet takes a pointer: staff can close it.
+    if (compact) {
+      await page.getByRole("button", { name: "Close uploads" }).click();
+      await expect(rows).toBeHidden();
+    }
   });
 }
+
+// A release replaces the build's files. The shell's video rows load with the video store, and a
+// failed first load is tried once more, so a dropped request does not hide the uploads.
+test("a failed first load of the shell's video rows recovers quietly", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await fakeVideoUploads(page);
+  let refused = 0;
+  await page.route("**/ShellVideoTransfers*", (route) => {
+    if (refused++ === 0) return route.abort();
+    return route.continue();
+  });
+  await page.goto("/gallery.html?embed=shell-home");
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+  const tray = page.getByRole("region", { name: "Upload progress in the background" });
+  await expect(tray.getByRole("button", { name: "Pause harbor-interview.mp4" })).toBeEnabled();
+  await expect(page.getByText("Video uploads not shown here")).toHaveCount(0);
+  expect(refused).toBeGreaterThan(1);
+});
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`the video notice stays in view at ${width}x${height} when the video rows cannot load`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await fakeVideoUploads(page);
+    await page.route("**/ShellVideoTransfers*", (route) => route.abort());
+    await page.goto("/gallery.html?embed=shell-home");
+    const heading = page.getByRole("main").getByRole("heading").first();
+    await heading.waitFor();
+    const before = await heading.boundingBox();
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+    const notice = page.locator(".inline-message", { hasText: "Video uploads not shown here" });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Open Videos" })).toBeInViewport({ ratio: 1 });
+    expect(await heading.boundingBox()).toEqual(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`notice-${width}.png`) });
+  });
+}
+
+// A closed photo upload and failed video rows share one dock: the notice sits above the tray. On
+// a short screen a long tray scrolls inside, so the notice keeps Open Videos in view.
+for (const [width, height, photos] of [[1280, 900, 1], [390, 844, 1], [1280, 600, 20]]) {
+  test(`the video notice and ${photos} photo upload${photos === 1 ? "" : "s"} both stay in view at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await fakeVideoUploads(page);
+    await page.route("**/ShellVideoTransfers*", (route) => route.abort());
+    await page.goto("/gallery.html?embed=shell-home");
+    await page.getByRole("main").getByRole("heading").first().waitFor();
+    await page.evaluate(async (count) => {
+      const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/upload-batch-store.ts`);
+      const owner = store.newUploadOwner();
+      const detach = store.attachUploadOwner(owner);
+      store.publishUploadQueue(owner, Array.from({ length: count }, (_, index) => (
+        { id: `photo-${index}`, name: `dock-${index + 1}.jpg`, status: index === 0 ? "uploading" : "pending", asset: null })));
+      store.setUploadBatchRunning(owner, true);
+      detach();
+    }, photos);
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+    const open = page.getByRole("button", { name: "Open Videos" });
+    const tray = page.getByRole("region", { name: "Upload progress in the background" });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await expect(tray).toBeInViewport({ ratio: 1 });
+    const button = (await open.boundingBox())!;
+    const trayBox = (await tray.boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(trayBox.y);
+    await page.screenshot({ path: testInfo.outputPath(`notice-and-tray-${width}x${height}.png`) });
+  });
+}
+
+// The tray's chunk cannot load: its fallback lists the failed uploads and keeps Stop upload reachable.
+test("the upload-list fallback keeps Stop upload in view at 1280x600", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.route("**/ShellUploadTrayView*", (route) => route.abort());
+  await page.goto("/gallery.html?embed=shell-home");
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  await page.evaluate(async () => {
+    const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/upload-batch-store.ts`);
+    const owner = store.newUploadOwner();
+    const detach = store.attachUploadOwner(owner);
+    store.publishUploadQueue(owner, [
+      { id: "photo-0", name: "dock-1.jpg", status: "uploading", asset: null },
+      ...Array.from({ length: 30 }, (_, index) => ({
+        id: `photo-${index + 1}`, name: `harbor-${index + 1}.jpg`, status: "failed" as const,
+        message: "The file did not upload. Check the connection and try again.", asset: null })),
+    ]);
+    detach();
+  });
+  const message = page.locator(".inline-message", { hasText: "Upload list unavailable" });
+  await expect(message).toBeVisible();
+  const box = (await message.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(600);
+  const stop = page.getByRole("button", { name: "Stop upload" });
+  await stop.scrollIntoViewIfNeeded();
+  await expect(stop).toBeInViewport({ ratio: 1 });
+});
