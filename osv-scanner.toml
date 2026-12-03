@@ -12,3 +12,18 @@
 [[IgnoredVulns]]
 id = "GHSA-8988-4f7v-96qf"
 reason = "Dev-only firebase-tools dependency; no deployed code parses inbound baggage headers."
+
+# tar 7.5.24 (root package-lock.json): the newest 7.x release. The remaining
+# advisories are fixed only in tar 8, a rewrite whose extract call returns a
+# promise instead of a stream; node-gyp pipes that stream, so tar 8 breaks it.
+# tar is a development dependency of firebase-tools, which only creates archives
+# of our own files, and of node-gyp, which extracts Node headers checked against
+# their published SHA-256 sums and runs only from install scripts that our
+# installs skip (--ignore-scripts). Neither reads an archive from an untrusted
+# source.
+[[PackageOverrides]]
+name = "tar"
+version = "7.5.24"
+ecosystem = "npm"
+vulnerability.ignore = true
+reason = "Dev-only; firebase-tools creates archives of our files and node-gyp extracts checksummed Node headers. No untrusted archive is read."
