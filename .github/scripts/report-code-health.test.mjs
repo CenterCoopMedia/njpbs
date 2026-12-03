@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { compare, sourceLines } from "./report-code-health.mjs";
+import { compare, newFindingLines, sourceLines } from "./report-code-health.mjs";
 
 test("reports only added lint errors and type errors", () => {
   const lint = { file: "admin/src/old.ts", line: 5, rule: "no-undef", severity: 2, message: "old" };
@@ -187,4 +187,11 @@ test("the report exits nonzero for a new lint or type error and saves the findin
     assert.equal(Object.values(findings).flat().length, 1);
     git("reset", "--hard", "HEAD^1");
   }
+});
+
+test("names each new finding in one log line", () => {
+  assert.deepEqual(newFindingLines({
+    lint: [],
+    types: [{ file: "functions/private-video-copies.js", line: 88, rule: "TS2339", message: "Property 'before' does not exist on type '{}'." }],
+  }), ["New types problem: functions/private-video-copies.js:88 TS2339 Property 'before' does not exist on type '{}'."]);
 });

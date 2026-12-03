@@ -176,6 +176,12 @@ function addedDiagnostics(baseline, current, key, changed) {
   return added.filter((finding) => !arrivals.has(finding) || unmoved.has(finding));
 }
 
+// One line per new finding, so the job log names what failed without the artifact.
+export function newFindingLines(findings) {
+  return Object.entries(findings).flatMap(([check, entries]) =>
+    entries.map(({ file, line, rule, message }) => `New ${check} problem: ${file}:${line ?? 0} ${rule} ${message}`));
+}
+
 // Function length and file size are review aids, reported in the totals only:
 // a long function or file runs the same as a short one.
 export function compare(baseline, current, changes = new Map()) {
@@ -245,6 +251,7 @@ async function main(output, candidate, base) {
   save("new-findings", findings);
   console.log("New problems:", Object.fromEntries(
     Object.entries(findings).map(([check, entries]) => [check, entries.length])));
+  for (const text of newFindingLines(findings)) console.log(text);
   if (base && Object.values(findings).some((entries) => entries.length > 0)) {
     process.exitCode = 1;
   }
