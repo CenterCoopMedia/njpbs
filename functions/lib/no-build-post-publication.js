@@ -307,8 +307,8 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     visible: publiclyVisible(nextDocument), ownedSlugs: slugs };
   const change = { collection, id: documentId, sourceVersion: snapshot.sourceVersion,
     ...(operation.visible ? {} : { operation: "withdraw" }) };
-  const withdrawalRevision = operation.visible ? null :
-    (await readPublicBackgroundContextInTransaction(transaction, firestore)).withdrawalRevision + 1;
+  const removalContext = operation.visible ? null : await readPublicBackgroundContextInTransaction(transaction, firestore);
+  const withdrawalRevision = removalContext && removalContext.withdrawalRevision + 1;
   if (!operation.visible && (!Number.isSafeInteger(withdrawalRevision) || withdrawalRevision < 1)) refuse();
   const cloudWithdrawal = !operation.visible && provider === "cloudflare";
   const buildFreeWithdrawal = cloudWithdrawal && !writeBackground.preparationFailed;
@@ -328,7 +328,10 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     ? [`Home will lose a card in: ${affectedHomeSections.map(section => section.title).join(", ")}. Review those sections.`,
       homeBuild ? require("./no-build-home-withdrawal").HOME_WITHDRAWAL_WARNING
         : require("./no-build-post-withdrawal").HOME_OUTPUT_WITHDRAWAL_WARNING] : [];
-  const nextOwner = { ...state, ...runtimeFields(runtime), ...operation };
+  // Every listing output excludes noindex Posts. An owner without this field predates it and counts as listed.
+  const everListed = (owner.state ? owner.state.everListed !== false : Boolean(previousDocument?.published)) ||
+    operation.visible && snapshot.metadata.seo?.noindex !== true || affectedHomeSections.length > 0;
+  const nextOwner = { ...state, ...runtimeFields(runtime), ...operation, everListed };
   if (!operation.datasetFiguresDigest) delete nextOwner.datasetFiguresDigest;
   if (!operation.snapshotDigest) delete nextOwner.snapshotDigest;
   const writeReleaseChange = validationOnly ? () => {} : await preparePublicReleaseProducerInTransaction({ firestore, transaction,
@@ -357,7 +360,9 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
       transaction.create(homeBuild.auditRef, homeBuild.audit);
     }
     transaction.set(owner.ref, nextOwner);
-    bumpPublicContextRevision(transaction, firestore, { withdrawal: !operation.visible });
+    bumpPublicContextRevision(transaction, firestore, { withdrawal: !operation.visible,
+      ...(removalContext && !everListed ? { unlistedWithdrawal: { revision: withdrawalRevision,
+        listedRevision: removalContext.listedWithdrawalRevision } } : {}) });
     writeBackground();
     writeHomeRefresh();
   } };
@@ -608,7 +613,7 @@ function writeNoBuildCandidateActivation(transaction, firestore, { owners, state
   transaction.set(firestore.doc(CAPABILITY_PATH), capability);
   if (staticReturn) {
     const owner = staticOwner ?? { ref: noBuildPostStateRef(firestore), state };
-    transaction.set(owner.ref, { ...owner.state, mode: "static", servingEnabled: false,
+    transaction.set(owner.ref, { ...owner.state, everListed: true, mode: "static", servingEnabled: false,
       rendererSha: candidate.commitSha, generation: candidate.generation,
       ownedSlugs: staticReturn.proof.ownedSlugs, staticProof: { ...staticReturn.proof, contextDigest: staticReturn.nextContextDigest } });
     // This activation already proved the static bytes; the dynamic proof owner

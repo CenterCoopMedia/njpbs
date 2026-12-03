@@ -337,7 +337,7 @@ const CONTROL_FIELDS = ["disabled", "schemaVersion", "phase", "commitSha", "seri
   "previewContext.attempts", "previewContext.startedAt", "previewContext.nextAttemptAt", "mode", "postId", "operationId", "rendererSha", "visible", "revision", "enabled",
   "backgroundBucket", "backgroundRuntime", "job.queueId", "job.commitSha", "status", "attempts", "nextAttemptAt", "contextDigest", "taskPath", "receipt.rendererSha",
   "preparedDigest", "claim", "slowRetryAt", "lastAttempt.retryable", "lastAttempt.failureClass",
-  "periodStartedAt", "nextCheckAt", "checkedAt", "hold", "pendingSince", "changedAt", "withdrawalDeadline", "withdrawalDeadlineRevision", "withdrawalRevision", "leaseAcquiredAt",
+  "periodStartedAt", "nextCheckAt", "checkedAt", "hold", "pendingSince", "changedAt", "withdrawalDeadline", "withdrawalDeadlineRevision", "withdrawalRevision", "unlistedWithdrawal.revision", "unlistedWithdrawal.listedRevision", "leaseAcquiredAt",
   "receipt.withdrawalRevision", "receipt.verifiedAt", "receipt.sourceReadAt", "after.visible", "lastGood.receipt.withdrawalRevision", "lastGood.receipt.verifiedAt", "lastGood.receipt.sourceReadAt", "lastGood.after.visible", "homeFullBuild.status"];
 
 const OWNER_FIELDS = ["schemaVersion", "servingEnabled", "generation", "ownedSlugs", "sourceVersion",
