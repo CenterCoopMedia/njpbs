@@ -23,8 +23,6 @@ const PLUGIN_REVIEW_JOBS = "cmsPluginReviewJobs";
 const PLUGIN_INTAKE_AUDIENCE = "boardwalk-plugin-intake";
 const INTAKE_WORKFLOW = ".github/workflows/plugin-intake.yml";
 const INTAKE_ACTOR = "plugin-intake";
-// The version record holds every schema; Firestore refuses a document over 1 MiB.
-const MAX_SCHEMA_STORED_BYTES = 512 * 1024;
 const INTAKE_REPOSITORY = defineString("PLUGIN_INTAKE_REPOSITORY");
 const INTAKE_REPOSITORY_ID = defineString("PLUGIN_INTAKE_REPOSITORY_ID");
 const REVIEW_UID = defineString("PLUGIN_REVIEW_UID");
@@ -104,25 +102,6 @@ function validateSample(schema, data) {
   return validate(data) ? [] : validate.errors.slice(0, 5).map(error => `data${error.instancePath}: ${error.message}`.slice(0, 300));
 }
 
-/**
- * An upper bound on the stored size of a JSON value, or Infinity when Firestore cannot store it.
- * Firestore counts a string as its UTF-8 bytes plus one and a number as eight
- * (https://firebase.google.com/docs/firestore/storage-size); each value and key also gets eight bytes
- * for its encoding. Firestore refuses an array directly inside an array, an empty or `__name__`-style
- * field name, and nesting deeper than 20 levels (https://firebase.google.com/docs/firestore/quotas).
- */
-function storedSize(value, depth = 0, inArray = false) {
-  if (depth > 20) return Infinity;
-  if (typeof value === "string") return Buffer.byteLength(value) + 9;
-  if (value === null || typeof value !== "object") return 16;
-  if (Array.isArray(value)) {
-    if (inArray) return Infinity;
-    return value.reduce((sum, item) => sum + storedSize(item, depth + 1, true), 8);
-  }
-  return Object.entries(value).reduce((sum, [key, item]) => key === "" || /^__.*__$/.test(key) ? Infinity
-    : sum + Buffer.byteLength(key) + 9 + storedSize(item, depth + 1), 8);
-}
-
 /** Checks 2, 3, 4 and 6 on the received bytes. A broken archive is a failed check, not an error. */
 function checkBuild(archive, pluginId, activeManifest) {
   let files;
@@ -139,10 +118,7 @@ function checkBuild(archive, pluginId, activeManifest) {
     const schema = JSON.parse(Buffer.from(files.get(dataset.schema)).toString("utf8"));
     schemas[dataset.key] = { schema, digest: fingerprint(schema) };
   }
-  // Depth 1: the schemas map is a field of the version document.
-  if (storedSize(schemas, 1) <= MAX_SCHEMA_STORED_BYTES) return { ...result, schemas };
-  return { ...result, schemas: {}, problems: [{ check: "static", path: result.manifest.datasets[0].schema,
-    message: "Boardwalk cannot store these schemas. Keep them under 512 KiB together and 20 levels deep, with no array directly inside an array and no empty or __name__ keys." }] };
+  return { ...result, schemas };
 }
 
 /**
@@ -161,9 +137,24 @@ async function receiveBuild({ firestore, store, claims, body, now }) {
   if ([plugin.activeVersionId, plugin.previousVersionId].includes(versionRef.id)) fail("This commit is the active or the rollback version.", 409);
   const active = (await firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`).get()).data();
   const checked = checkBuild(build.archive, build.pluginId, active.manifest);
-  const passed = checked.problems.length === 0;
   await store.save(archivePath(build.pluginId, build.digest), build.archive);
   const jobRef = firestore.collection(PLUGIN_REVIEW_JOBS).doc(randomBytes(24).toString("base64url"));
+  const write = result => writeBuild({ firestore, ref, versionRef, jobRef, plugin, active, build, claims, now, checked: result });
+  try { return await write(checked); }
+  catch (error) {
+    // Firestore refuses a schema it cannot store (size, depth, nested arrays, field names). The build
+    // then fails with a bounded record instead of leaving no record at all.
+    if (!unstorable(error) || !Object.keys(checked.schemas).length) throw error;
+    return write({ ...checked, schemas: {}, problems: [{ check: "static", path: checked.manifest.datasets[0].schema,
+      message: "Boardwalk cannot store these schemas: keep them small and plain, with no array directly inside an array." }] });
+  }
+}
+
+/** A refusal of the record's content: Firestore's INVALID_ARGUMENT, or the SDK's own check before sending. */
+const unstorable = error => error?.code === 3 || /not a valid Firestore (?:document|value)/i.test(error?.message ?? "");
+
+async function writeBuild({ firestore, ref, versionRef, jobRef, plugin, active, build, claims, now, checked }) {
+  const passed = checked.problems.length === 0;
   return firestore.runTransaction(async transaction => {
     const [current, earlier] = (await Promise.all([transaction.get(ref), transaction.get(versionRef)])).map(row => row.data());
     // The access difference was measured against this active version, and the rollback version stays as reviewed.

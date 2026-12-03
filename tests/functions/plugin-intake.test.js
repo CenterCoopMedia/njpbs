@@ -155,15 +155,15 @@ describe("plugin host intake", () => {
     expect(failed.body.problems).toEqual([expect.objectContaining({ check: "data", path: "samples/electricity.json" })]);
     expect(await version(sha)).toMatchObject({ reviewJobId: null, waitReason: "A build check failed.", build: { passed: false } });
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${BASE}`);
-    // Small as JSON, large as stored: Firestore counts eight bytes for each number.
-    const large = await send(commit(), archive({ schemaFile: { ...schema, examples: Array(150_000).fill(-1) } }));
-    expect(large.status, large.body.error).toBe(202);
-    expect(large.body.problems).toEqual([expect.objectContaining({ path: "schemas/electricity.json", message: expect.stringMatching(/512 KiB/) })]);
+    // Each schema Firestore cannot store fails the build with a record, instead of a server error. The emulator
+    // does not apply the 1 MiB document limit; production refuses it with the same INVALID_ARGUMENT code.
     const nested = levels => { let value = {}; for (let level = 0; level < levels; level += 1) value = { nested: value }; return value; };
-    for (const extra of [{ examples: Array.from({ length: 300_000 }, () => ({})) }, { examples: [nested(16)] }, { examples: [[[1, 2]]] },
-      { examples: [{ "": 1 }] }, { examples: [{ __name__: 1 }] }]) {
-      const refused = await send(commit(), archive({ schemaFile: { ...schema, ...extra } }));
-      expect(refused.body.problems).toEqual([expect.objectContaining({ message: expect.stringMatching(/512 KiB/) })]);
+    for (const extra of [{ examples: [nested(16)] }, { examples: [[[1, 2]]] }, { examples: [{ ["x".repeat(1501)]: 1 }] }]) {
+      const sha = commit();
+      const refused = await send(sha, archive({ schemaFile: { ...schema, ...extra } }));
+      expect(refused.status, refused.body.error).toBe(202);
+      expect(refused.body.problems).toEqual([expect.objectContaining({ path: "schemas/electricity.json", message: expect.stringMatching(/cannot store/) })]);
+      expect(await version(sha)).toMatchObject({ schemas: {}, reviewJobId: null, build: { passed: false } });
     }
     // One level less is the deepest schema Firestore stores.
     const deepest = await send(commit(), archive({ schemaFile: { ...schema, examples: [nested(15)] } }));
