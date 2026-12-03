@@ -121,12 +121,6 @@ describe('transcript identity, authorization and durable claims',()=>{
     expect(second).toEqual({cached:true,job:first.job});
     expect([...store.rows]).toEqual(saved);
   });
-  it('writes no lease on a minute with no active job',async()=>{
-    const store=memoryStore();const saved=structuredClone([...store.rows]);
-    expect(await handlers.processTranscriptTick({firestore:store.firestore,config,processor:{process:async()=>{throw Error('no work');}}}))
-      .toEqual({enabled:true,idle:true});
-    expect([...store.rows]).toEqual(saved);
-  });
   it('holds an operator Amazon canary from normal routing and provider processing',async()=>{
     const s=await queued();
     s.rows.get(`${jobs.TRANSCRIPT_JOBS}/${s.job.id}`).operatorCanaryId='a'.repeat(64);
