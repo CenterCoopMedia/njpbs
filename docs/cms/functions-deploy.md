@@ -114,6 +114,13 @@ runner exposes these operations from the repository root in Bash:
 | `node scripts/component-runner.mjs functions verify-deployed-config` | Repeat verification and compare serving exports' actual media secret bindings to the canary-proven native version references before completing the Functions receipt. |
 | `node scripts/component-runner.mjs functions provision-config` | Explicit, separately authorized setup/rotation. Create only missing resources, add changed secret versions, grant missing scoped IAM, enable email/password auth and queue required TTL policies. Run the actual media Put/Head/Delete canary and prove cleanup before writing native version references. |
 
+A rotated GitHub secret does not reach the Functions by itself: a release deploys from the fleet and does not
+provision. The `Functions secret sync` workflow ([functions-secret-sync.yml](../../.github/workflows/functions-secret-sync.yml))
+compares each Functions secret that GitHub holds, including the dev-only `CMS_DEV_ACCESS_CLIENT_ID` and
+`CMS_DEV_ACCESS_CLIENT_SECRET`, with the latest Secret Manager version. `report` lists the secrets that differ.
+`repair` adds a version for each; production repairs only inside a release (`release_dispatch_id`). After a
+repair, deploy the Functions so that they bind the new versions (#1097).
+
 Provider operations require a clean source checkout (including verified,
 deterministically rendered deployment inputs) whose HEAD equals the full
 `DEPLOY_SHA`, the configured deploy identity and scoped project-number readback.
