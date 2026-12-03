@@ -82,7 +82,13 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
           : { lastGoodDigest: null, lastGoodAt: null }),
         lastGoodGeneratedAt: null,
         publicationRevision: before?.publicationRevision ?? 0, lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid }),
-      admitExisting() {},
+      // Approval saves the authorization only while the bound dataset can take the pending feed.
+      async admitExisting({ transaction, before }) {
+        if (request.action !== "approve") return;
+        const dataset = (await transaction.get(firestore.doc(`${DATASET_COLLECTION}/${before.config.datasetId}`))).data();
+        const blocked = await datasetHold({ firestore, transaction, dataset });
+        if (blocked) fail(blocked[0], 409);
+      },
       resume() {},
       statusKeys: () => fail("Plugin connections have no status approvals."),
       configuration: () => ({}),
@@ -108,7 +114,7 @@ function staleFeed(connection, feed) {
 
 // What a newer check changes when it stores or publishes a feed.
 const checkState = connection => JSON.stringify([connection.configRevision, connection.pendingData?.commit ?? null,
-  connection.pendingData?.generatedAt ?? null, connection.lastGoodDigest ?? null]);
+  connection.pendingData?.generatedAt ?? null, connection.lastGoodDigest ?? null, connection.lastGoodGeneratedAt ?? null]);
 
 /**
  * Records why a feed changed nothing; the last good release stays public. `basis` is the connection the
@@ -135,12 +141,18 @@ async function datasetHold({ firestore, transaction, dataset }) {
 // Thrown to roll back a complete publication of a feed that still needs staff approval.
 class AwaitingApproval extends Error {}
 async function storePending({ firestore, ref, now, feed, digest }) {
+  let result = { pendingApproval: true };
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
     if (current?.configRevision !== feed.binding.configRevision || current.paused || staleFeed(current, feed)) return;
-    transaction.update(ref, { lastCheckAt: now, lastSourceSuccessAt: now, lastHoldReason: null, pendingData: feed, pendingDigest: digest });
+    // The dry run ran in another transaction: a draft opened since then holds the feed.
+    const dataset = (await transaction.get(firestore.doc(`${DATASET_COLLECTION}/${current.config.datasetId}`))).data();
+    const blocked = await datasetHold({ firestore, transaction, dataset });
+    transaction.update(ref, { lastCheckAt: now, lastSourceSuccessAt: now, lastHoldReason: blocked?.[0] ?? null,
+      ...(!blocked || blocked[1] ? { pendingData: feed, pendingDigest: digest } : {}) });
+    result = blocked ? { held: blocked[0] } : { pendingApproval: true };
   });
-  return { pendingApproval: true };
+  return result;
 }
 
 /**

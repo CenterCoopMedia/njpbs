@@ -141,6 +141,12 @@ describe("plugin host data path", () => {
     expect(connected.body.connection).toMatchObject({ configRevision: 1, authorizedConfigRevision: null, paused: false });
     expect(await publish(await feed(release(17.1)))).toEqual({ pendingApproval: true });
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
+    // Approval saves nothing while a staff draft is open on the bound dataset.
+    await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
+    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
+    expect(refused.status).toBe(409);
+    expect((await connection()).authorizedConfigRevision).toBeNull();
+    await db.doc(`cmsDatasets/${datasetId}`).update({ state: "approved" });
     const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
     expect(approved.status, approved.body.error).toBe(200);
     expect(approved.body.publication).toMatchObject({ published: true });
