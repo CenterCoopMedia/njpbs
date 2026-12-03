@@ -53,8 +53,9 @@ interface PendingExit {
   mode: "save-hold" | "confirm";
   // The wording shown when the question opened. It stays while the person answers.
   prompt?: ExitGuardContract["prompt"];
+  // Only upload work held this exit; the mounted surface had nothing unsaved.
+  uploadOnly?: boolean;
 }
-
 
 export function ExitGuardProvider({ children }: { children: ReactNode }) {
   const [contract, setContract] = useState<ExitGuardContract | null>(null);
@@ -77,7 +78,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       proceed();
       return;
     }
-    setPending({ proceed, mode: "confirm", prompt: current?.prompt });
+    setPending({ proceed, mode: "confirm", prompt: current?.prompt, uploadOnly: !current?.hasUnsavedWork() });
   }, []);
 
   // Release a held exit once the save it was waiting on settles, then ask the question again
@@ -96,6 +97,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
   const uploadWorkHeld = useSyncExternalStore(subscribeUploadBatches, hasUnsavedUploadWork);
   const uploadRunning = useSyncExternalStore(subscribeUploadBatches, hasActiveUploads);
   const editorDirty = pending?.mode === "confirm" && Boolean(contract?.hasUnsavedWork());
+  const nothingHeld = pending?.uploadOnly && !uploadWorkHeld && !editorDirty;
 
   return (
     <ExitGuardContext.Provider value={value}>
@@ -105,7 +107,7 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
           {...pending.prompt}
           // Saving does not upload files, so Save and leave would still lose them. While upload
           // work is held, the prompt names both losses and staff save from the editor first.
-          onSave={uploadWorkHeld ? undefined : contract?.save}
+          onSave={uploadWorkHeld || nothingHeld ? undefined : contract?.save}
           {...(uploadWorkHeld ? {
             description: uploadRunning
               ? editorDirty
@@ -114,6 +116,11 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
               : editorDirty
                 ? "You have unsaved changes, and some files are not uploaded yet. If you leave now, the changes and the files are discarded."
                 : "Some files are not uploaded yet. If you leave now, they are discarded.",
+          } : nothingHeld ? {
+            title: "Leave now?",
+            description: "No upload is running now, and nothing is unsaved.",
+            confirmLabel: "Leave",
+            cancelLabel: "Stay",
           } : {})}
           onConfirm={() => {
             const { proceed } = pending;

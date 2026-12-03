@@ -1,0 +1,19 @@
+/* The shell loads this file itself, so its notice floats even when the tray's chunk cannot load. */
+.media-upload-tray-dock {
+  position: sticky;
+  z-index: var(--cms-z-selection-bar);
+  bottom: var(--cms-space-4);
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.media-upload-tray-dock > .inline-message {
+  max-width: min(28rem, 100%);
+  max-height: calc(100dvh - var(--cms-space-8));
+  margin: 0;
+  overflow: auto;
+  box-shadow: var(--cms-shadow-menu);
+  pointer-events: auto;
+}

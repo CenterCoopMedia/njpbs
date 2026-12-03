@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Upload warnings stay in view and say what is at risk",
+  "body": "If the Uploads tray cannot load, its warning now floats at the bottom of the window with Stop upload, so you do not have to scroll to find it. If you sign out during an upload and the upload ends while the question is open, Boardwalk now says that nothing is unsaved.",
+  "prs": []
+}

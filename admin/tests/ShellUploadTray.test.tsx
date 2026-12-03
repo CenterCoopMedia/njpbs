@@ -191,6 +191,18 @@ describe("ShellUploadTray", () => {
     expect(screen.queryByText(/the upload stops/)).not.toBeInTheDocument();
   });
 
+  it("says nothing is unsaved when the upload that held sign-out finishes with no editor open", () => {
+    const onExit = vi.fn();
+    renderShell(onExit);
+    const owner = startClosedBatch();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    act(() => updateUploadRow(owner, "c", { status: "succeeded", asset }));
+    expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+    expect(screen.getByText("No upload is running now, and nothing is unsaved.")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Leave" }));
+    expect(onExit).toHaveBeenCalledOnce();
+  });
+
   it("warns before reload and sign-out while routed files are not uploaded", () => {
     const onExit = vi.fn();
     renderShell(onExit);
