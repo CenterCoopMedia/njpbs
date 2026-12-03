@@ -16,6 +16,10 @@ function positive(value: unknown): value is number { return Number.isSafeInteger
 export function publicRecordFamily(path: string): RecordFamily | null {
   return /^\/(programs|shows)(?:\/|$)/.test(path) ? "programs" : /^\/events(?:\/|$)/.test(path) ? "events" : null;
 }
+/** Only `/family/slug/` can name one record, so only it can be withdrawn. */
+export function isRecordPath(path: string): boolean {
+  return isServerMintableSlugShape(/^\/(?:programs|shows|events)\/([^/]+)\/$/.exec(path)?.[1] ?? "");
+}
 export function recordWithdrawalManifestKey(workerName: string): string {
   if (!["njpbs-production", "template-dev-public"].includes(workerName)) refuse();
   return `record-withdrawals/${workerName}/catalog-v1.json`;
@@ -36,7 +40,7 @@ export function validateRecordWithdrawalManifest(value: unknown, workerName: str
     ids.add(raw.recordId);
     const ownedPaths = raw.ownedPaths.map(path => {
       if (typeof path !== "string" || publicRecordFamily(path) !== raw.family || paths.has(path) ||
-          !isServerMintableSlugShape(/^\/(?:programs|shows|events)\/([^/]+)\/$/.exec(path)?.[1] ?? "")) refuse();
+          !isRecordPath(path)) refuse();
       paths.add(path);
       if (paths.size > WITHDRAWAL_MANIFEST_SLUGS) refuse();
       return path;

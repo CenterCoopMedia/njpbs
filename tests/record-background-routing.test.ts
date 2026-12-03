@@ -9,7 +9,8 @@ const marker: RecordWithdrawal = { recordId: "program-one", family: "programs", 
 function harness(ready = true) {
   const entries = new Map<string, Response>(), responses = new Set<Response>();
   const pending: Promise<unknown>[] = [];
-  let authority: RecordRouteAuthority | null = { owned: true, withdrawal: null }, failed = false, unknown = false, calls = 0;
+  let authority: RecordRouteAuthority | null = { owned: true, withdrawal: null }, failed = false, unknown = false, calls = 0, authorityReads = 0;
+  let asset = () => new Response("Retained static Assets", { headers: { "content-type": "text/html" } });
   let afterDecision: (() => void) | undefined;
   let reply: NoBuildPostReply | undefined;
   const body = '<!doctype html><html><main>Frozen Program output</main></html>';
@@ -18,6 +19,7 @@ function harness(ready = true) {
       if (!value) return; const copy = value.clone(); responses.add(copy); return copy; },
     async put(key, value) { entries.set(String(key instanceof Request ? key.url : key), value); responses.add(value); } },
     readRecordAuthority: async path => {
+      authorityReads++;
       if (unknown) throw new Error("Durable withdrawal manifest is invalid");
       return authority && ({ ...authority, withdrawal: marker.ownedPaths.includes(path) ? authority.withdrawal : null });
     },
@@ -32,9 +34,10 @@ function harness(ready = true) {
       } };
     },
     waitUntil: task => { pending.push(task); }, render: async () => { throw new Error("Record bytes need no Post render"); },
-    fetchAsset: async () => new Response("Retained static Assets", { headers: { "content-type": "text/html" } }),
+    fetchAsset: async () => asset(),
   });
-  return { worker, body, get calls() { return calls; }, setAuthority(value: typeof authority) { authority = value; },
+  return { worker, body, get calls() { return calls; }, get authorityReads() { return authorityReads; },
+    missingAsset() { asset = () => new Response("Page not found", { status: 404 }); }, setAuthority(value: typeof authority) { authority = value; },
     setReply(value: NoBuildPostReply) { reply = value; },
     fail() { failed = true; }, unknown() { unknown = true; }, duringDecision(fn: typeof afterDecision) { afterDecision = fn; },
     request: (path = "/programs/example/", method = "GET") => worker.fetch(new Request(origin + path, { method })),
@@ -86,7 +89,38 @@ it.each([true, false])("refuses every Record answer when withdrawal state is unk
       expect(await response!.text()).not.toContain("Retained static Assets");
     }
   }
-  expect(h.calls).toBe(0);
+  // Only the CMS can say that a record is missing; a disabled reader asks nothing.
+  expect(h.calls > 0).toBe(ready);
+});
+it.each(["/programs/example/season/one/", "/shows/a/b", "/events/2025/gala/", "/programs/Not_A_Slug/"])(
+  "leaves %s, which no record can own, to Assets without a withdrawal read", async path => {
+  const h = harness(); h.unknown();
+  expect(await h.request(path)).toBeNull();
+  expect([h.authorityReads, h.calls]).toEqual([0, 0]);
+});
+const missingRecord: NoBuildPostReply = { kind: "background", status: 404, bytes: "", headers: {
+  "cache-control": "no-store", "x-njpbs-public-context-revision": "1" } };
+it.each([["no renderer", false, undefined], ["an unregistered family", true, { kind: "pass" }], ["a CMS 404", true, missingRecord]] as const)(
+  "answers 404 for a missing record address with unknown withdrawal state and %s", async (_name, ready, reply) => {
+  const h = harness(ready); h.unknown(); h.missingAsset();
+  if (reply) h.setReply(reply as NoBuildPostReply);
+  for (const method of ["GET", "HEAD"]) {
+    const response = await h.request("/programs/missing/", method);
+    expect([response?.status, response!.headers.get("cache-control")]).toEqual([404, "no-store"]);
+    expect(await response!.text()).toBe(method === "GET" ? "Page not found" : "");
+  }
+});
+it("answers 404 for a missing record address when withdrawal state fails after the CMS read", async () => {
+  const h = harness(); h.missingAsset(); h.setReply(missingRecord);
+  h.duringDecision(() => h.unknown());
+  expect((await h.request("/programs/missing/"))?.status).toBe(404);
+});
+it.each(["a live record", "a failed CMS read", "a static copy"])("still answers 503 for unknown withdrawal state with %s", async mode => {
+  const h = harness(); h.unknown();
+  if (mode !== "a static copy") h.missingAsset(); else h.setReply(missingRecord);
+  if (mode === "a failed CMS read") h.fail();
+  const response = await h.request("/programs/missing/");
+  expect([response?.status, response!.headers.get("x-njpbs-unavailable-reason")]).toEqual([503, "record-withdrawal-unknown"]);
 });
 it("normalizes retained route variants and keeps HEAD empty", async () => {
   const h = harness();

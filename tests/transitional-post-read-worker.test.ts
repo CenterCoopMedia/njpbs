@@ -64,7 +64,7 @@ function harness(cache = cacheBoundary()) {
   let routeReply: NoBuildPostReply = structuredClone(post);
   let authority: ((path: string, method: string, probe?: { buildBatchId: string; versionId: string }) => Promise<NoBuildPostReply>) | undefined;
   let render = async (content: PublishedPostContent) => `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
-  let assetStatus = 200;
+  let assetStatus = 200, onAsset: (() => void) | undefined;
   let codeInventory: unknown = { schemaVersion: 1, commitSha: rendererSha, generation: 1,
     buildBatchId: "cms-A1b2C3d4E5f6G7h8I9j0", routes: [{ path, source: "cms", recordContext: true, contentKey: "b".repeat(64), sourceVersion: 7 }] };
   const assetPaths: string[] = [];
@@ -81,6 +81,7 @@ function harness(cache = cacheBoundary()) {
         return structuredClone(path === "/_publication.json" ? catalogReply : routeReply);
       },
       async fetchAsset(request) {
+        onAsset?.();
         assetPaths.push(new URL(request.url).pathname);
         if (codeReader && new URL(request.url).pathname === "/_content-status.json") return Response.json(codeInventory);
         return new Response(request.method === "HEAD" ? null : "Full-build Assets", { status: assetStatus, headers: { "content-type": "text/html" } });
@@ -92,7 +93,7 @@ function harness(cache = cacheBoundary()) {
   }
   return {
     cache, calls, worker, assetPaths, get clock() { return clock; },
-    assets(status: number) { assetStatus = status; },
+    assets(status: number, onRead?: () => void) { assetStatus = status; onAsset = onRead; },
     codeInventory(value: unknown) { codeInventory = value; },
     advance(ms: number) { clock += ms; },
     catalog(value: NoBuildPostReply) { catalogReply = structuredClone(value); },
@@ -219,6 +220,18 @@ it.each(["known", "unknown"])("answers a stale-window Post during a CMS outage w
     expect(body).not.toContain("Full-build Assets");
   }
   await h.drain();
+});
+
+it.each([[404, "a fresh catalog", 404], [200, "a fresh catalog", 503], [404, "no catalog", 503],
+  [404, "a publication during the Assets read", 503]] as const)(
+  "with unknown withdrawal state, an unlisted Post with Assets %s and %s answers %s", async (assetStatus, mode, status) => {
+  const h = harness();
+  h.catalog(catalog);
+  h.assets(assetStatus, mode.startsWith("a publication") ? () => h.cache.purge("njpbs-post-background") : undefined);
+  h.withdrawals(async () => { throw new Error("Durable withdrawal manifest is invalid"); });
+  if (mode === "no catalog") h.authority(async () => { throw new Error("CMS authority unavailable"); });
+  const response = await h.request(h.worker(), "/posts/missing-story/");
+  expect([response!.status, response!.headers.get("cache-control")]).toEqual([status, "no-store"]);
 });
 
 it("refuses a static-return Post when card context loses withdrawal state", async () => {
