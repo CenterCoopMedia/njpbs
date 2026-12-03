@@ -164,7 +164,7 @@ Version 1 carries public data only. Your feed files sit on a GitHub branch that 
 
 ### Feed file
 
-Your data workflow writes one feed file per dataset to the `boardwalk-data` branch, at the manifest `feed` path. A feed is one JSON object with exactly these fields: `feedVersion` (`1`), `plugin`, `dataset`, `generatedAt` (UTC time in exactly the form `2026-11-25T15:00:00Z`, with optional milliseconds such as `15:00:00.250Z`; no offset such as `+00:00` and no microseconds; in Python, `datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")`) and `data`.
+Your data workflow writes one feed file per dataset to the `boardwalk-data` branch, at the manifest `feed` path. A feed is one JSON object with exactly these fields: `feedVersion` (`1`), `plugin`, `dataset`, `generatedAt` (UTC time such as `2026-11-25T15:00:00Z`; `Z` or `+00:00`, with up to nine fraction digits) and `data`.
 
 This is a complete feed for the electricity price. The numbers are sample values, not real figures.
 

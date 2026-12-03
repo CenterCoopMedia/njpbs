@@ -85,6 +85,14 @@ describe("plugin feed", () => {
     value.data.changeNote = "EIA revised the September value.";
     expect(refusal(() => feedOf(value, manifest())).reason).toBe("held");
   });
+  it.each([["2026-11-25T15:00:00Z"], ["2026-11-25T15:00:00.123456+00:00"], ["2026-11-25T15:00:00.123456789Z"]])("accepts the UTC time %s", time => {
+    expect(() => feedOf({ ...feed(), generatedAt: time }, manifest())).not.toThrow();
+  });
+  it("orders feed times at full precision", () => {
+    const at = (time: string, last: string) => () => feedOf({ ...feed(), generatedAt: time }, manifest(), last);
+    expect(at("2026-11-25T15:00:00.000002+00:00", "2026-11-25T15:00:00.000001Z")).not.toThrow();
+    expect(refusal(at("2026-11-25T15:00:00.000001Z", "2026-11-25T15:00:00.000001+00:00")).message).toMatch(/^generatedAt:/);
+  });
   it("accepts only a feed newer than the last accepted one", () => {
     expect(() => feedOf(feed(), manifest(), "2026-11-25T14:59:59Z")).not.toThrow();
     expect(refusal(() => feedOf(feed(), manifest(), "2026-11-25T15:00:00Z")).message).toMatch(/^generatedAt:/);

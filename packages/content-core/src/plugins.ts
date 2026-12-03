@@ -48,7 +48,7 @@ const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$/;
 const SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 const COMMIT = /^[0-9a-f]{40}$/;
-const UTC_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const UTC_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(?:Z|\+00:00)$/;
 
 function fail(path: string, message: string): never { throw new PluginError(`${path}: ${message}`); }
 function fields(value: unknown, keys: string[], path: string): asserts value is Record<string, unknown> {
@@ -100,6 +100,18 @@ function httpsUrl(value: unknown, path: string): asserts value is string {
  * Parse a manifest or feed file as received. The size limit applies to the bytes before parsing,
  * so whitespace counts and an oversized file costs no parse work.
  */
+/**
+ * A real UTC time (`Z` or `+00:00`, up to nine fraction digits) as a fixed-width string that sorts
+ * in time order at full precision; null when the value is not one.
+ */
+function utcInstant(value: unknown): string | null {
+  const match = typeof value === "string" ? UTC_TIME.exec(value) : null;
+  if (!match) return null;
+  const parsed = new Date(`${match[1]}Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 19) !== match[1]) return null;
+  return `${match[1]}.${(match[2] ?? "").padEnd(9, "0")}`;
+}
+
 function parsePluginJson(raw: string | Uint8Array, kind: "manifest" | "feed"): unknown {
   const bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : raw;
   const limit = kind === "manifest" ? MAX_PLUGIN_MANIFEST_BYTES : MAX_DATASET_BYTES;
@@ -201,13 +213,10 @@ function validateFeed(value: unknown, manifest: PluginManifest, lastGeneratedAt?
   if (value.plugin !== manifest.id) fail("plugin", "Use the manifest id.");
   const dataset = manifest.datasets.find(item => item.key === value.dataset);
   if (!dataset) fail("dataset", "Use a dataset key from the manifest.");
-  pattern(value.generatedAt, UTC_TIME, "generatedAt", "Use a UTC time, for example 2026-11-25T15:00:00Z.");
-  if (Number.isNaN(Date.parse(value.generatedAt)) || new Date(value.generatedAt).toISOString().slice(0, 19) !== value.generatedAt.slice(0, 19)) {
-    fail("generatedAt", "Use a real UTC time.");
-  }
-  if (lastGeneratedAt !== undefined && Date.parse(value.generatedAt) <= Date.parse(lastGeneratedAt)) {
-    fail("generatedAt", "Use a time later than the last accepted feed.");
-  }
+  const generated = utcInstant(value.generatedAt);
+  if (generated === null) fail("generatedAt", "Use a UTC time, for example 2026-11-25T15:00:00Z.");
+  const last = lastGeneratedAt === undefined ? null : utcInstant(lastGeneratedAt);
+  if (last !== null && generated <= last) fail("generatedAt", "Use a time later than the last accepted feed.");
   if (dataset.kind === "dataset-release") {
     validateDatasetReleaseFeed(value.data);
     return;
