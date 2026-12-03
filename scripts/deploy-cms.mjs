@@ -138,7 +138,9 @@ const steps = {
   async "functions-build"() {
     await run("npm", ["run", "functions:build"]);
     await node(["scripts/prepare-cloud-publication-wake.mjs", environment, String(!dev)]);
+    const { renderedFunctionsFingerprint } = await import("./lib/functions-deploy-selection.mjs");
     await node(["scripts/component-runner.mjs", "functions", "configure"], { env: {
+      CMS_FUNCTIONS_RENDER_INPUTS: await renderedFunctionsFingerprint(root),
       CMS_ADMIN_BUILD_REVISION: sha, CMS_PREVIEW_RENDERER_SHA: functionsSha, VITE_LIVE_PRODUCTION_ENABLED: dev ? "false" : env.LIVE_PRODUCTION_ENABLED || "false" } });
   },
   // A create names a category, desk or page image that must already be live; a commit can add one.

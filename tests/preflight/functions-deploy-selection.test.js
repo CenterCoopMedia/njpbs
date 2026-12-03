@@ -78,3 +78,28 @@ describe("Functions deploy selection", () => {
     expect(describeSelection(await select({ changed: true }), 4)).toBe("Functions to deploy: all 4 (deploy_entry_changed)");
   });
 });
+
+describe("Rendered Functions fingerprint", () => {
+  it("changes with a rendered Functions file and not with the runtime variable files", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { renderedFunctionsFingerprint } = await import("../../scripts/lib/functions-deploy-selection.mjs");
+    const dir = mkdtempSync(join(tmpdir(), "rendered-functions-"));
+    try {
+      const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.test", ...args], { cwd: dir });
+      mkdirSync(join(dir, "functions/lib"), { recursive: true });
+      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "__CMS_GPU_WORKER_ID__";\n');
+      writeFileSync(join(dir, "functions/.env.project"), "A=1\n");
+      git("init", "-q"); git("add", "."); git("commit", "-qm", "source");
+      const committed = await renderedFunctionsFingerprint(dir);
+      writeFileSync(join(dir, "functions/.env.project"), "A=2\n");
+      expect(await renderedFunctionsFingerprint(dir)).toBe(committed);
+      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "gpu-one";\n');
+      const one = await renderedFunctionsFingerprint(dir);
+      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "gpu-two";\n');
+      expect(new Set([committed, one, await renderedFunctionsFingerprint(dir)]).size).toBe(3);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
