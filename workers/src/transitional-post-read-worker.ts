@@ -655,6 +655,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // same authoritative route cache serves it before an empty Post catalog.
       const independent = isIndependentPostBackgroundPath(path);
       const authorityKey = independent ? keyFor(path, "GET") : catalogKey;
+      // A Post read waits one authority timeout in all, catalog and route together.
+      let budgetTimer: ReturnType<typeof setTimeout> | undefined;
+      const budget = slug ? new Promise<Entry>(done => {
+        budgetTimer = setTimeout(() => done(unavailableAuthority("")), AUTHORITY_TIMEOUT_MS);
+      }) : null;
       let catalog = await decision(authorityKey, independent ? path : "/_publication.json", "GET");
       if (slug && catalog.state === "ready" && catalog.expiresAt <= now() &&
           !catalogPosts(catalog.reply).some(post => post.ownedSlugs.includes(slug))) {
@@ -662,29 +667,51 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         // or refusal answers an unowned route; join the in-flight revalidation.
         catalog = await refresh(catalogKey, "/_publication.json", "GET");
       }
-      if (catalog.state === "unavailable") return copy(true);
-      if (slug && catalog.reply.catalog?.refusedPosts?.some(post => post.ownedSlugs.includes(slug))) {
-        return unavailable(request, "post-refused");
-      }
-      const posts = independent ? [] : catalogPosts(catalog.reply);
-      if (!independent && !posts.length) return copy(refreshes.has(catalogKey.url), slug && catalog.expiresAt > now() ? workerRequest : undefined);
-      if (slug && !posts.some(post => post.ownedSlugs.includes(slug))) {
-        // Only a fresh catalog can prove that a route belongs to code Assets.
-        if (catalog.expiresAt <= now()) return copy(true);
-        return copy(false, workerRequest);
+      if (catalog.state === "ready") clearTimeout(budgetTimer);
+      // A Post's own decision does not need the whole-site catalog, which can
+      // fail for minutes after a release switch (#1061). Only Assets need it.
+      if (catalog.state === "unavailable" && !slug) return copy(true);
+      if (catalog.state === "ready") {
+        if (slug && catalog.reply.catalog?.refusedPosts?.some(post => post.ownedSlugs.includes(slug))) {
+          return unavailable(request, "post-refused");
+        }
+        const posts = independent ? [] : catalogPosts(catalog.reply);
+        if (!independent && !posts.length) return copy(refreshes.has(catalogKey.url), slug && catalog.expiresAt > now() ? workerRequest : undefined);
+        if (slug && !posts.some(post => post.ownedSlugs.includes(slug))) {
+          // Only a fresh catalog can prove that a route belongs to code Assets.
+          if (catalog.expiresAt <= now()) return copy(true);
+          return copy(false, workerRequest);
+        }
       }
       // GET supplies complete bytes for the shared GET/HEAD render entry.
       const routeKey = independent ? authorityKey : path === "/_publication.json" ? catalogKey : keyFor(path, "GET");
-      const route = routeKey.url === authorityKey.url ? catalog : await decision(routeKey, path, "GET", catalog.catalogId);
+      // At the limit a stored route still answers. An unfinished route read
+      // still stores its answer for the next request.
+      const route = routeKey.url === authorityKey.url ? catalog : catalog.state === "ready"
+        ? await decision(routeKey, path, "GET", catalog.catalogId)
+        : await Promise.race([decision(routeKey, path, "GET"), budget!.then(async miss => {
+          const stored = await read(routeKey);
+          return stored?.state === "ready" && stored.reply.kind !== "gone" ? stored : miss;
+        })]).finally(() => clearTimeout(budgetTimer));
       if (route.state === "unavailable" || slug && route.reply.kind === "pass") return copy(true);
+      if (catalog.state === "unavailable" && route.reply.kind !== "gone") {
+        // Another colo may have retained a newer version than this route
+        // entry. A copy of unknown version keeps today's order.
+        const retained = await lastGoodFallback(request);
+        const retainedVersion = Number(retained?.headers.get("x-njpbs-retained-source-version") ?? NaN);
+        if (retained && (retained.status !== 200 || !Number.isSafeInteger(retainedVersion) ||
+            retainedVersion > Number(route.reply.receipt?.sourceVersion))) return retained;
+        void retained?.body?.cancel().catch(() => {});
+      }
       const withdrawn = route.reply.kind === "gone";
       if (withdrawn && route.retryAt !== undefined) return unavailableWithoutCopy(request, "post-withdrawal-retry");
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
-      const expiresAt = withdrawalKnown ? Math.min(catalog.staleUntil, route.staleUntil)
-        : Math.min(catalog.expiresAt, route.expiresAt);
+      const bound = catalog.state === "ready" ? catalog : route;
+      const expiresAt = withdrawalKnown ? Math.min(bound.staleUntil, route.staleUntil)
+        : Math.min(bound.expiresAt, route.expiresAt);
       const renderKey = (key: Request) => {
         const url = new URL(key.url);
-        url.searchParams.set("__authority_catalog", catalog.catalogId);
+        url.searchParams.set("__authority_catalog", bound.catalogId);
         return new Request(url, key);
       };
       const worker = createNoBuildPostWorker({ ...dependencies, target, now: () => new Date(now()),

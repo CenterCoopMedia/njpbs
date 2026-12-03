@@ -462,6 +462,36 @@ async function seedPost(lastGood: ReturnType<typeof setup>["lastGood"]) {
     "x-njpbs-content-source": "cms-no-build", "x-njpbs-code-generation": "7" }));
 }
 
+const routeHtml = "<!doctype html><html><body>Route version</body></html>";
+function routeAt(sourceVersion: number): NoBuildPostReply {
+  const published = structuredClone(postFixture);
+  published.document.published.sourceVersion = sourceVersion;
+  return { kind: "post", receipt: { ...postReceipt, sourceVersion }, published };
+}
+// #1061: when the whole-site catalog read fails, the Post's own decision
+// answers, but never with an older version than R2 and never for an unpublished Post.
+it.each([
+  ["a newer route", routeAt(8), routeHtml],
+  ["an equal route", routeAt(7), routeHtml],
+  ["an older route", routeAt(6), html],
+  ["a copy of unknown version", routeAt(8), html, null],
+  ["an unowned route", { kind: "pass" }, html],
+  ["a refused owner", null, html],
+  ["an unpublished Post", { kind: "gone", receipt: { ...postReceipt, visible: false } }, ""],
+] as [string, NoBuildPostReply | null, string, string | null | undefined][])("arbitrates %s with R2 while the catalog is unavailable", async (_, reply, body, retained = "7") => {
+  const { lastGood } = setup();
+  await lastGood.store(new Request(target.origin + postPath), response(html, {
+    "x-njpbs-content-source": "cms-no-build", "x-njpbs-code-generation": "7", ...(retained ? { "x-njpbs-source-version": retained } : {}) }));
+  const { worker } = postWorker(lastGood, { render: async () => routeHtml, getDecision: async path => {
+    if (path === "/_publication.json" || !reply) throw new Error("CMS unavailable");
+    return structuredClone(reply);
+  } });
+  const result = await worker.fetch(new Request(target.origin + postPath));
+  expect(result!.status).toBe(reply?.kind === "gone" ? 410 : 200);
+  expect(await result!.text()).toBe(body);
+  expect(result!.headers.get("x-njpbs-content-source")).toBe(body === html ? "r2-last-good" : "cms-no-build");
+});
+
 it.each(["before", "during"])("keeps a durable Post withdrawal ahead of R2 (%s storage read)", async when => {
   const { lastGood, store } = setup();
   await seedPost(lastGood);

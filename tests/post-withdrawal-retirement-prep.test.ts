@@ -97,13 +97,22 @@ describe("Post withdrawal retained outage behavior", () => {
       unavailable = true;
       const stale = await request();
       await drain();
+      if (outage === "catalog") {
+        // The Post's own stored withdrawal still decides without the catalog,
+        // as it does with one: no copy while its refresh fails (#1061).
+        expect(stale?.status).toBe(503);
+        expect(stale?.headers.get("x-njpbs-unavailable-reason")).toBe("post-withdrawal-retry");
+        expect(assetRequests).toHaveLength(0);
+        expect(authorityRequests).toEqual(["/_publication.json", `/posts/${slug}/`]);
+        return;
+      }
       expect(stale?.status).toBe(200);
       expect(assetRequests).toHaveLength(1);
       const body = await stale!.text();
       expect(body).toBe(method === "HEAD" ? "" : "Old withdrawn story in Assets");
       expect(stale?.headers.get("cache-control")).toBe("no-store");
       expect(stale?.headers.has("x-njpbs-publication-operation")).toBe(false);
-      expect(authorityRequests).toEqual(outage === "route" ? [`/posts/${slug}/`] : ["/_publication.json"]);
+      expect(authorityRequests).toEqual(outage === "route" ? [`/posts/${slug}/`] : ["/_publication.json", `/posts/${slug}/`]);
     },
   );
 
