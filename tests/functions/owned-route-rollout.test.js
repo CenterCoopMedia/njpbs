@@ -34,7 +34,21 @@ function withdrawalAnswer() {
   } });
 }
 
-function verify(answers, noticeMs = 60_000, { routeState = state, answersFor = () => answers } = {}) {
+// The Worker's 410 for an unpublished Post (workers/src/transitional-post-read-worker.ts, durableGone).
+function ownWithdrawal(operationId, sourceVersion) {
+  return new Response(null, { status: 410, headers: {
+    "cache-control": "no-store", "x-njpbs-content-source": "durable-post-withdrawal",
+    "x-njpbs-gone-branch": "post-tombstone", "x-njpbs-publication-operation": operationId,
+    "x-njpbs-source-version": String(sourceVersion), "x-njpbs-withdrawal-revision": "2", "x-njpbs-durable-withdrawal-operation": operationId,
+    "x-robots-tag": "noindex, nofollow",
+  } });
+}
+
+function republished(operationId, sourceVersion) {
+  return answer(candidateSha, 200, { "x-njpbs-publication-operation": operationId, "x-njpbs-source-version": String(sourceVersion) });
+}
+
+function verify(answers, noticeMs = 60_000, { routeState = state, answersFor = () => answers, currentState } = {}) {
   let clock = 0, reads = 0;
   const notices = [], paths = [], served = new Map();
   const fetchPublic = async url => {
@@ -46,7 +60,7 @@ function verify(answers, noticeMs = 60_000, { routeState = state, answersFor = (
   };
   const rollout = { noticeMs, settleMs: 60_000, now: () => clock, report: notice => notices.push(notice), wait: async () => { clock += 1_000; } };
   const run = verifyOwnedPostRoutes({ state: routeState, candidate, admission, fetchPublic, target: publicationTarget("production"),
-    headers: {}, previousRendererSha: previous, rollout });
+    headers: {}, previousRendererSha: previous, rollout, currentState });
   return { run, reads: () => reads, clock: () => clock, notices, paths };
 }
 
@@ -133,4 +147,36 @@ it("refuses a cacheable answer and names the field", async () => {
 it("names the first differing field with its expected and found values", async () => {
   const check = verify([() => answer(candidateSha, 200, { "x-njpbs-publication-operation": "op-2" })]);
   await expect(check.run).rejects.toThrow("x-njpbs-publication-operation expected op-1, found op-2");
+});
+
+it("judges an answer against the owner read after it when staff unpublish the Post during the readback", async () => {
+  const unpublished = { ...state, visible: false, operationId: "op-2", sourceVersion: 3 };
+  const check = verify([() => ownWithdrawal("op-2", 3)], 60_000, { currentState: async () => unpublished });
+  await expect(check.run).resolves.toBeUndefined();
+  expect(check.reads()).toBe(1);
+});
+
+it("follows a Post toggled faster than the settle window", async () => {
+  // The first answer is the unpublish; the owner read after it is already the republish.
+  const owners = [{ ...state, operationId: "op-3", sourceVersion: 4 }];
+  const check = verify([() => ownWithdrawal("op-2", 3), () => republished("op-3", 4)], 60_000,
+    { currentState: async () => owners[0] });
+  await expect(check.run).resolves.toBeUndefined();
+  expect(check.reads()).toBe(2);
+  expect(check.clock()).toBe(1_000);
+});
+
+it("accepts an unpublished owner's own durable withdrawal and refuses an older one", async () => {
+  const unpublished = { ...state, visible: false };
+  await expect(verify([() => ownWithdrawal("op-1", 2)], 60_000, { routeState: unpublished }).run).resolves.toBeUndefined();
+  const older = verify([withdrawalAnswer], 60_000, { routeState: unpublished, currentState: async () => unpublished });
+  await expect(older.run).rejects.toThrow("x-njpbs-durable-withdrawal-operation expected op-1, found op-0");
+});
+
+it("still refuses a wrong answer when the owner has not moved", async () => {
+  let reads = 0;
+  const check = verify([() => answer(candidateSha, 500)], 60_000, { currentState: async () => { reads++; return state; } });
+  await expect(check.run).rejects.toThrow("(/posts/owned-story/): status expected 200, found 500");
+  expect(check.reads()).toBe(61);
+  expect(reads).toBe(61);
 });
