@@ -493,12 +493,18 @@ function forbidsStorage(value) {
 
 // Refuses with the first compared field that differs, naming what was
 // expected and what the answer carried.
-async function refuseFirstMismatch(response, message, checks) {
+function firstMismatch(checks) {
   for (const [field, expected, found, ok = found === expected] of checks) {
-    if (ok) continue;
-    await response.body?.cancel();
-    throw new Error(`${message}: ${field} expected ${expected}, found ${found ?? "absent"}`);
+    if (!ok) return `${field} expected ${expected}, found ${found ?? "absent"}`;
   }
+  return null;
+}
+
+async function refuseFirstMismatch(response, message, checks) {
+  const mismatch = firstMismatch(checks);
+  if (!mismatch) return;
+  await response.body?.cancel();
+  throw new Error(`${message}: ${mismatch}`);
 }
 
 // A read that got no answer proves nothing about the candidate. A refused
@@ -577,32 +583,56 @@ async function readTogether(items, read) {
   }
 }
 
+// Staff keep publishing during the lease. An answer that differs from the
+// owner read before the readback is judged once more against the owner read
+// after it, so a Post published or unpublished during the readback does not
+// fail the release. Static proofs keep their own expectations.
 async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, candidate, admission, fetchPublic, target, headers,
-  previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT }) {
+  previousRendererSha, stopped, rollout = CANDIDATE_ROLLOUT, currentState }) {
   const slugs = staticProof?.ownedSlugs ?? state.ownedSlugs;
-  for (const slug of slugs) {
-    await judgeCandidateAnswer({ url: `${target.origin}${postRoutePath(slug)}?cms-code=${candidate.workerVersionId}`,
-      fetchPublic, headers, candidate, previousRendererSha, stopped, rollout }, async response => {
+  let owner = state, redirect = contentRedirectUrl;
+  const checks = (slug, response) => {
     // New-admission selection cannot discard an already accepted route.
     // Invalid metadata still refuses visible proof; retained withdrawals stay absent.
-    const enabled = !!staticProof || !state.visible || (candidate.noBuildPost.enabled &&
+    const enabled = !!staticProof || !owner.visible || (candidate.noBuildPost.enabled &&
       admission.valid);
-    const expected = !enabled ? 503 : !(staticProof?.visible ?? state.visible) ? 410 : slug === (staticProof?.slug ?? state.slug) ? contentRedirectUrl ? 302 : 200 : 308;
+    const expected = !enabled ? 503 : !(staticProof?.visible ?? owner.visible) ? 410 : slug === (staticProof?.slug ?? owner.slug) ? redirect ? 302 : 200 : 308;
     const header = name => response.headers.get(name);
-    await refuseFirstMismatch(response, `The public candidate did not preserve its instant Post routes (${postRoutePath(slug)})`, [
+    return { expected, list: [
       ["status", expected, response.status],
       ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
       ...enabled ? [
         ["x-njpbs-content-source", staticProof ? "cms-static-return" : "cms-no-build", header("x-njpbs-content-source")],
-        ["x-njpbs-publication-operation", state.operationId, header("x-njpbs-publication-operation")],
-        ["x-njpbs-source-version", String(staticProof?.sourceVersion ?? state.sourceVersion), header("x-njpbs-source-version")],
+        ["x-njpbs-publication-operation", owner.operationId, header("x-njpbs-publication-operation")],
+        ["x-njpbs-source-version", String(staticProof?.sourceVersion ?? owner.sourceVersion), header("x-njpbs-source-version")],
         ["x-njpbs-renderer-sha", candidate.commitSha, header("x-njpbs-renderer-sha")],
       ] : [],
       ...enabled && !staticProof ? [["x-njpbs-admission-revision", String(admission.admissionRevision ?? "unavailable"), header("x-njpbs-admission-revision")]] : [],
-      ...expected === 308 ? [["location", postRoutePath(staticProof?.slug ?? state.slug), header("location")]] : [],
-      ...expected === 302 ? [["location", contentRedirectUrl, header("location")], ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
-    ]);
-    if (expected === 200) await verifyPublicHtml(response);
+      ...expected === 308 ? [["location", postRoutePath(staticProof?.slug ?? owner.slug), header("location")]] : [],
+      ...expected === 302 ? [["location", redirect, header("location")], ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
+    ] };
+  };
+  // A newer owner is read in full again: it can own more routes (a slug
+  // change) or turn an already read alias back into its canonical route.
+  const read = new Set();
+  for (let slug; (slug = (staticProof ? slugs : owner.ownedSlugs).find(next => !read.has(next))) !== undefined;) {
+    read.add(slug);
+    await judgeCandidateAnswer({ url: `${target.origin}${postRoutePath(slug)}?cms-code=${candidate.workerVersionId}`,
+      fetchPublic, headers, candidate, previousRendererSha, stopped, rollout }, async response => {
+    let judged = checks(slug, response);
+    if (firstMismatch(judged.list) && currentState && !staticProof) {
+      const current = await currentState();
+      if (current?.operationId && current.mode !== "static" && current.ownedSlugs.includes(slug) &&
+          (current.operationId !== owner.operationId || current.sourceVersion !== owner.sourceVersion)) {
+        owner = current;
+        redirect = current.contentRedirectUrl;
+        read.clear();
+        read.add(slug);
+        judged = checks(slug, response);
+      }
+    }
+    await refuseFirstMismatch(response, `The public candidate did not preserve its instant Post routes (${postRoutePath(slug)})`, judged.list);
+    if (judged.expected === 200) await verifyPublicHtml(response);
     else await response.body?.cancel();
     });
   }
@@ -657,7 +687,8 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
       const link = staticProof.visible ? contentLink((await firestore.doc(`cmsPosts/${state.postId}`).get()).data()?.published?.metadata ?? {}, postRoutePath(staticProof.slug)) : null;
       contentRedirectUrl = link?.external ? link.href : undefined;
     }
-    await verifyOwnedPostRoutes({ ...options, stopped, state, staticProof, contentRedirectUrl });
+    await verifyOwnedPostRoutes({ ...options, stopped, state, staticProof, contentRedirectUrl,
+      currentState: async () => (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state });
     if (staticProof) await verifyStaticPostOutputs({ ...options, stopped, staticProof });
   };
   await readTogether(owners, async ({ state }, stopped) => {

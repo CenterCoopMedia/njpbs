@@ -781,4 +781,34 @@ describe("independent public routes, catalog and confirmation", () => {
       .rejects.toThrow("did not preserve its instant Post routes");
     await vi.waitFor(() => expect(signals.every(signal => signal.aborted)).toBe(true));
   });
+  it("judges the first answer against the current owner when staff unpublish a Post while its route is read", async () => {
+    expect((await publish("first")).code).toBe(200);
+    const before = await owner("first");
+    const target = targets.publicationTarget("production");
+    const candidate = { commitSha: sha, workerVersionId: "fixture-version", noBuildPost: {
+      schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
+    const transition = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
+    let reads = 0;
+    // The unpublish lands between the readback's owner read and its route read.
+    // A later read meets a republish, as the Dec. 2 toggle Post did: before this
+    // change only the one-time re-check after the settle window reads again,
+    // and it judges that read against the owner it read before the republish.
+    const html = "<!doctype html><html><body>Post</body></html>";
+    const fetchPublic = async () => {
+      if (++reads === 1) expect((await invoke(transition, { collection: "cmsPosts", id: "first", baseVersion: 2, action: "unpublish" })).code).toBe(200);
+      if (reads === 2) expect((await publish("first", 3)).code).toBe(200);
+      const current = await owner("first");
+      return new Response(current.visible ? html : null, { status: current.visible ? 200 : 410, headers: { "cache-control": "no-store",
+        "x-njpbs-content-source": "cms-no-build", "x-njpbs-publication-operation": current.operationId,
+        "x-njpbs-source-version": String(current.sourceVersion), "x-njpbs-admission-revision": "1", "x-njpbs-renderer-sha": sha,
+        ...current.visible ? { "x-njpbs-html-sha256": createHash("sha256").update(html).digest("hex") } : {} } });
+    };
+    // No settle window: the first answer has to pass.
+    const rollout = { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 };
+    await recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic, rollout });
+    const after = await owner("first");
+    expect(after.visible).toBe(false);
+    expect(after.operationId).not.toBe(before.operationId);
+    expect(reads).toBe(1);
+  });
 });
