@@ -38,8 +38,8 @@ function tar(files) {
   }
   return Buffer.concat([...blocks, Buffer.alloc(1024)]);
 }
-const archive = ({ value = 4.2, permissions, schemaFile = schema } = {}) => gzipSync(tar({ "./boardwalk-plugin.json": JSON.stringify(manifest(permissions)),
-  "./schemas/electricity.json": JSON.stringify(schemaFile), "./samples/electricity.json": JSON.stringify(sample(value)) }));
+const archive = ({ value = 4.2, permissions, schemaFile = schema, bom = false } = {}) => gzipSync(tar({ "./boardwalk-plugin.json": JSON.stringify(manifest(permissions)),
+  "./schemas/electricity.json": `${bom ? "\uFEFF" : ""}${JSON.stringify(schemaFile)}`, "./samples/electricity.json": JSON.stringify(sample(value)) }));
 
 const signingKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 function intakeToken(claims = {}) {
@@ -175,6 +175,8 @@ describe("plugin host intake", () => {
     const bytes = archive();
     expect((await send(sha, bytes)).status).toBe(202);
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${BASE}`);
+    const marked = await send(commit(), archive({ bom: true }));
+    expect(marked.body, marked.body.error).toMatchObject({ passed: true });
     const jobs = await call({ action: "reviewJobs" }, reviewer);
     expect(jobs.status, jobs.body.error).toBe(200);
     expect(jobs.body.jobs).toContainEqual(expect.objectContaining({ commit: sha, baseCommit: BASE, digest: sha256(bytes), repository: REPOSITORY }));

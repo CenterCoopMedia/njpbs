@@ -116,7 +116,8 @@ function checkBuild(archive, pluginId, activeManifest) {
   if (result.problems.length) return { ...result, schemas: {} };
   const schemas = {};
   for (const dataset of result.manifest.datasets) {
-    const schema = JSON.parse(Buffer.from(files.get(dataset.schema)).toString("utf8"));
+    // Decoded as the archive checks decode it: TextDecoder drops a byte order mark.
+    const schema = JSON.parse(new TextDecoder().decode(files.get(dataset.schema)));
     schemas[dataset.key] = { schema, digest: fingerprint(schema) };
   }
   return { ...result, schemas };
