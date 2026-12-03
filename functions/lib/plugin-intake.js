@@ -161,6 +161,10 @@ async function receiveBuild({ firestore, store, claims, body, now, fetchImpl }) 
   }
 }
 
+/** At most 50 problems of at most 300 characters each, so a failed build always fits in its record. */
+const boundedProblems = problems => problems.slice(0, 50).map(({ check, path, message }) =>
+  ({ check, path: String(path).slice(0, 300), message: String(message).slice(0, 300) }));
+
 /** A refusal of the record's content: Firestore's INVALID_ARGUMENT, or the SDK's own check before sending. */
 const unstorable = error => error?.code === 3 || /not a valid Firestore (?:document|value)/i.test(error?.message ?? "");
 
@@ -177,7 +181,7 @@ async function writeBuild({ firestore, ref, versionRef, jobRef, plugin, active, 
     const record = { schemaVersion: 1, pluginId: build.pluginId, commit: build.commit, repositoryId: plugin.repositoryId,
       manifest: checked.manifest, manifestDigest: checked.manifest ? fingerprint(checked.manifest) : null, schemas: checked.schemas,
       pinnedBy: INTAKE_ACTOR, pinnedAt: now,
-      build: { digest: build.digest, storagePath: archivePath(build.pluginId, build.digest), passed, problems: checked.problems.slice(0, 50),
+      build: { digest: build.digest, storagePath: archivePath(build.pluginId, build.digest), passed, problems: boundedProblems(checked.problems),
         accessIncrease: checked.accessIncrease, baseVersionId: plugin.activeVersionId, runId: String(claims.run_id ?? ""),
         workflowSha: String(claims.sha ?? ""), receivedAt: now },
       reviewJobId: job?.id ?? null, review: null, waitReason: passed ? "Waiting for review." : "A build check failed." };
