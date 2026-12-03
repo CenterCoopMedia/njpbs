@@ -72,9 +72,9 @@ describe("plugin feed", () => {
   });
   it("limits the received file to 200 KiB before parsing, whitespace included", () => {
     expect(() => readPluginFeed(raw("electricity-feed"), manifest())).not.toThrow();
-    const padded = raw("electricity-feed").replace("{", `{${" ".repeat(200 * 1024)}`);
+    const padded = " ".repeat(200 * 1024) + raw("electricity-feed");
     expect(refusal(() => readPluginFeed(padded, manifest())).message).toMatch(/^feed: The file exceeds 200 KiB/);
-    const paddedManifest = raw("data-hub-manifest").replace("{", `{${" ".repeat(64 * 1024)}`);
+    const paddedManifest = " ".repeat(64 * 1024) + raw("data-hub-manifest");
     expect(refusal(() => readPluginManifest(paddedManifest)).message).toMatch(/^manifest: The file exceeds 64 KiB/);
     expect(refusal(() => readPluginFeed("{", manifest())).message).toMatch(/^feed: Use valid JSON/);
     expect(refusal(() => readPluginFeed(new Uint8Array([0x7b, 0xff, 0x7d]), manifest())).message).toMatch(/^feed: Use UTF-8/);
