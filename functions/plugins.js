@@ -125,6 +125,7 @@ async function setEnabled({ firestore, actor, request, now }) {
   });
 }
 
+// Returns the active version only; the staff read of held and failed versions belongs to the plugin page (docs/cms/plugins.md, item 7).
 async function status({ firestore, actor, request }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
@@ -187,7 +188,10 @@ async function reviewJobs({ firestore, actor, now }) {
   });
 }
 
-/** The archive of an open job, checked against its digest. */
+/**
+ * The archive of an open job, checked against its digest. Only the candidate: the fleet watch builds the
+ * base itself, since the first base (the install commit) never had a host build (docs/cms/plugins.md, item 6).
+ */
 async function reviewArchive({ firestore, actor, request, now, store }) {
   const job = await firestore.runTransaction(async transaction => {
     await reviewPrincipal({ firestore, transaction, actor });

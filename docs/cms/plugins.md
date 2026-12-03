@@ -557,9 +557,16 @@ live site.
    result sent twice, with a result for an expired job, or with a result from a
    staff account or another automation account. Finish: Data Hub 1.0.1
    activates with no admin action, and the audit log shows the build record and
-   the review result.
+   the review result. The fleet watch is a separate fleet task, not part of the
+   njpbs repository. It builds the base version itself with `npm ci
+   --ignore-scripts` and `npm run build:plugin` at `baseCommit` for the
+   unpacked-archive diff: `reviewArchive` returns only the candidate archive,
+   and the first base, the install commit, never had a host build.
 7. **Sealed screens.** Plugin Worker, frame host component, message bridge,
-   runtime menu destinations, menu preferences. Proof: bridge tests with a fake
+   runtime menu destinations, menu preferences, and a staff read of held and
+   failed versions (build problems, access increase and `waitReason` from
+   `cmsPluginVersions`) on the plugin page, so an admin can find a version that
+   waits before `activate`. Proof: bridge tests with a fake
    frame; handshake tests in a real browser (no port without the nonce; no port
    to a frame that navigated before `ready`; the port closes and calls fail
    after a navigation or reload that follows `ready`; a used nonce is refused);
