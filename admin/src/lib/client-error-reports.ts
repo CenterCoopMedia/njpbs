@@ -37,6 +37,7 @@ export interface ClientErrorReport {
 const REPORT_WINDOW_MS = 60 * 1_000;
 const MAX_REPORTS_PER_WINDOW = 20;
 const SENT_KEY = "njpbs:client-error-reports";
+const ATTEMPTS_KEY = "njpbs:client-error-attempts";
 const REQUEST_TIMEOUT_MS = 15_000;
 // Browser and extension noise that no Boardwalk change can fix.
 const NOISE = /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-(?:web-)?extension:\/\/|extension context invalidated/i;
@@ -82,12 +83,38 @@ function sentReports(now: number): SentReport[] {
     : [];
 }
 
-// Repeats while a report is in flight send once, and in-flight reports count toward the limit.
-// The stored record is written only after the report is accepted or a newer build explains it,
-// so a report that an automatic reload cancels is sent again by the reloaded page. The page keeps
-// its own copy for when session storage is unavailable.
+// Repeats while a report is in flight send once. Every attempt, whether it succeeds or fails,
+// counts toward the per-minute limit, so a failing endpoint is not called without limit. The
+// stored record is written only after the report is accepted or a newer build explains it, so a
+// report that an automatic reload cancels is sent again by the reloaded page. The page keeps its
+// own copies for when session storage is unavailable.
 const inFlight = new Set<string>();
 let pageRecord: SentReport[] = [];
+let pageAttempts: number[] = [];
+
+function recentAttempts(now: number): number[] {
+  pageAttempts = pageAttempts.filter((at) => now - at < REPORT_WINDOW_MS);
+  try {
+    const stored: unknown = JSON.parse(window.sessionStorage.getItem(ATTEMPTS_KEY) ?? "[]");
+    if (Array.isArray(stored)) {
+      const recent = stored.filter((at): at is number => typeof at === "number" && now - at < REPORT_WINDOW_MS);
+      return recent.length > pageAttempts.length ? recent : pageAttempts;
+    }
+  } catch {
+    // The page copy still applies.
+  }
+  return pageAttempts;
+}
+
+function recordAttempt(now: number): void {
+  const attempts = [...recentAttempts(now), now];
+  pageAttempts = attempts;
+  try {
+    window.sessionStorage.setItem(ATTEMPTS_KEY, JSON.stringify(attempts));
+  } catch {
+    // The page copy still applies.
+  }
+}
 
 function handledReports(now: number): SentReport[] {
   pageRecord = pageRecord.filter((entry) => now - entry.at < REPORT_WINDOW_MS);
@@ -100,10 +127,9 @@ function handledReports(now: number): SentReport[] {
   return [...stored, ...pageRecord.filter((entry) => !stored.some((item) => item.key === entry.key))];
 }
 
-function alreadyHandled(key: string): boolean {
-  const handled = handledReports(Date.now());
-  return inFlight.has(key) || handled.some((entry) => entry.key === key) ||
-    handled.length + inFlight.size >= MAX_REPORTS_PER_WINDOW;
+function alreadyHandled(key: string, now: number): boolean {
+  return inFlight.has(key) || handledReports(now).some((entry) => entry.key === key) ||
+    recentAttempts(now).length >= MAX_REPORTS_PER_WINDOW;
 }
 
 function recordHandled(key: string): void {
@@ -139,15 +165,18 @@ function fileFailure(input: ClientErrorInput): boolean {
     (input.error instanceof PageFileLoadError && input.error.missingAfterRelease);
 }
 
-async function send(input: ClientErrorInput): Promise<void> {
+/** Sends one report. Exported for tests; the app calls reportClientError. */
+export async function sendClientErrorReport(input: ClientErrorInput): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
   const build = adminPerf.receipt().build;
   const report = clientErrorReport(input, window.location.pathname, build);
   if (!report) return;
   const key = [build, report.kind, report.message, report.route, report.path].join("|");
-  if (alreadyHandled(key)) return;
+  const now = Date.now();
+  if (alreadyHandled(key, now)) return;
   inFlight.add(key);
+  recordAttempt(now);
   try {
     if (!(fileFailure(input) && await newerBuildIsDeployed(build))) {
       // A hung token refresh or request must not hold its in-flight claim and block later reports,
@@ -169,7 +198,7 @@ async function send(input: ClientErrorInput): Promise<void> {
 
 export function reportClientError(input: ClientErrorInput): void {
   if (import.meta.env.DEV || emulatorMode) return;
-  send(input).catch(() => undefined);
+  sendClientErrorReport(input).catch(() => undefined);
 }
 
 let installed = false;
