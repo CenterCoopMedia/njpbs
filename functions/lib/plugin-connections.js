@@ -165,7 +165,9 @@ async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, g
     const current = (await transaction.get(ref)).data();
     if (!current || current.configRevision !== basis.configRevision) return;
     const timed = feedInstant(generatedAt) !== null && Date.parse(generatedAt) <= Date.parse(now) + 300_000;
-    if (timed ? staleFeed(current, { generatedAt }) : !unchangedSince(current, basis)) return;
+    // A failure at the last good time is a recheck of that feed against newer rules, so it is recorded.
+    if (timed ? feedInstant(generatedAt) < (feedInstant(latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt])) ?? "")
+      : !unchangedSince(current, basis)) return;
     const after = timed ? generatedAt : latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt, current.feedFailure?.after]);
     // An older failure never replaces a newer one.
     if (current.feedFailure?.after && (after === null || feedInstant(after) < feedInstant(current.feedFailure.after))) return;

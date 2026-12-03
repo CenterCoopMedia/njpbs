@@ -310,6 +310,9 @@ describe("plugin feed ingress", () => {
     await refreshEvent(failing, { status: "partial", datasetId: bound }, { status: "success", datasetId: bound });
     expect((await dataset()).workingRelease.value).toBe(23);
     expect((await connection()).feedFailure).toBeNull();
+    // A recheck of the published feed against newer rules records its failure.
+    await fail("recheck", (await connection()).lastGoodGeneratedAt);
+    expect((await connection()).feedFailure.reason).toBe("recheck");
     // An older feed sent late changes nothing.
     expect(await pluginFeed.checkPluginFeed({ firestore: db, fetchImpl: fakeGitHub, pluginId: "data-hub", datasetKey: "electricity",
       commit: valid, now: new Date().toISOString() })).toEqual({ stale: true });
