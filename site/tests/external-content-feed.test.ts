@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CmsPostBuildData } from "../src/lib/cms-posts-loader";
 import type { CmsProgramBuildData } from "../src/lib/cms-programs-loader";
+import { projectCmsPost } from "../src/lib/cms-posts-projection";
+import publishedPost from "./fixtures/shadow-posts/post.json";
 import {
   EXTERNAL_CONTENT_PAGE_SIZE,
   EXTERNAL_NEWS_FEED_ITEM_LIMIT,
@@ -95,7 +97,7 @@ const publicAuthors = [{ authorId: "au_pat", displayName: "Pat Reporter Current"
 
 describe("external released-content feeds", () => {
   it("exports a post containing only a resolved record card", () => {
-    const cardPost: CmsPostBuildData = { ...post, blocks: [{
+    const cardPost: CmsPostBuildData = { ...post, heroImage: null, blocks: [{
       id: "card-1", type: "record_card", order: 0, visible: true,
       data: { recordKind: "program", recordId: "program-1" },
     }] };
@@ -177,7 +179,7 @@ describe("external released-content feeds", () => {
 
   it("emits bounded linked JSON pages and a bounded recent RSS feed", () => {
     const posts = Array.from(
-      { length: EXTERNAL_CONTENT_PAGE_SIZE + 1 },
+      { length: EXTERNAL_NEWS_FEED_ITEM_LIMIT + 1 },
       (_, index) => ({
         ...post,
         postId: `post-${index + 1}`,
@@ -199,7 +201,7 @@ describe("external released-content feeds", () => {
     expect(feed.index).toMatchObject({
       feedUrl: "https://njpbs.org/api/v1/content.json",
       pageSize: EXTERNAL_CONTENT_PAGE_SIZE,
-      totalItems: EXTERNAL_CONTENT_PAGE_SIZE + 1,
+      totalItems: EXTERNAL_NEWS_FEED_ITEM_LIMIT + 1,
       pages: [
         {
           page: 1,
@@ -209,7 +211,12 @@ describe("external released-content feeds", () => {
         {
           page: 2,
           url: "https://njpbs.org/api/v1/content/2.json",
-          itemCount: 1,
+          itemCount: EXTERNAL_CONTENT_PAGE_SIZE,
+        },
+        {
+          page: 3,
+          url: "https://njpbs.org/api/v1/content/3.json",
+          itemCount: EXTERNAL_NEWS_FEED_ITEM_LIMIT + 1 - 2 * EXTERNAL_CONTENT_PAGE_SIZE,
         },
       ],
     });
@@ -219,6 +226,10 @@ describe("external released-content feeds", () => {
     });
     expect(feed.pages[1]).toMatchObject({
       previousUrl: "https://njpbs.org/api/v1/content/1.json",
+      nextUrl: "https://njpbs.org/api/v1/content/3.json",
+    });
+    expect(feed.pages[2]).toMatchObject({
+      previousUrl: "https://njpbs.org/api/v1/content/2.json",
       nextUrl: null,
     });
 
@@ -320,7 +331,7 @@ describe("external released-content feeds", () => {
     expect(rss).toContain('href="mailto:user-a367188106@example.org"');
   });
 
-  it("renders escaped RSS with stable ids, HTML, and source versions", () => {
+  it("renders escaped RSS with stable ids and HTML", () => {
     const manifest = createExternalContentManifest({
       site: "https://njpbs.org/",
       posts: [post],
@@ -333,20 +344,51 @@ describe("external released-content feeds", () => {
     expect(rss).toContain(
       '<guid isPermaLink="false">urn:njpbs:content:post:post-1</guid>',
     );
-    expect(rss).toContain("<njpbs:sourceVersion>4</njpbs:sourceVersion>");
-    expect(rss).toContain(
-      '<category domain="https://njpbs.org/ns/content/1/type">post</category>',
-    );
-    expect(rss).toContain(
-      '<category domain="https://njpbs.org/ns/content/1/category">Station news</category>',
-    );
-    expect(rss).toContain(
-      '<category domain="https://njpbs.org/ns/content/1/tag">News &amp; public affairs</category>',
-    );
-    expect(rss.indexOf('/1/category')).toBeLessThan(rss.indexOf('/1/tag'));
-    expect(rss).toContain(
-      "<![CDATA[<p>Body &lt;script&gt;alert(1)&lt;/script&gt;</p>]]>",
-    );
+    expect(rss).toContain("<category>Station news</category><category>News &amp; public affairs</category>");
+    expect(rss).toContain("<p>Body &lt;script&gt;alert(1)&lt;/script&gt;</p>]]>");
+  });
+
+  it("renders a golden RSS item from a published Post with a private working copy", () => {
+    const projected = projectCmsPost(publishedPost.document, {
+      now: new Date("2026-12-03T22:30:00Z"), assets: new Map(),
+    });
+    expect(projected).toBeTruthy();
+    const manifest = createExternalContentManifest({
+      site: "https://njpbs.org/", posts: [projected!], programs: [], authors: [],
+    });
+    const rss = renderExternalContentRss(manifest);
+    expect(rss.match(/<item>.*?<\/item>/)?.[0]).toMatchInlineSnapshot(`"<item><title>A published fixture</title><link>https://njpbs.org/posts/shadow-fixture/</link><guid isPermaLink="false">urn:njpbs:content:post:shadow-fixture</guid><description>Published fixture summary.</description><content:encoded><![CDATA[<p>Published body with <a href="https://njpbs.org/about/">a link</a>.</p>]]></content:encoded><pubDate>Wed, 07 Oct 2026 12:00:00 GMT</pubDate></item>"`);
+    expect(rss).not.toContain("Private working title");
+  });
+
+  it("uses the episode opening, keeps article captions and reader topics, and links the video", () => {
+    const episode: CmsPostBuildData = {
+      ...post,
+      title: "  Evening newscast  ",
+      summary: "NJ PBS News with Rob Nelson | Dec. 3, 2026",
+      categories: ["programming"],
+      tags: [" Programming ", "Local news", "local news", "format:multimedia"],
+      heroImageCaption: "Inside the NJ PBS studio",
+      blocks: [
+        { id: "video", type: "embed", order: 0, visible: true, data: { url: "https://www.youtube.com/watch?v=R1y3n7rpgSM", caption: "Evening newscast" } },
+        { id: "summary", type: "prose", order: 1, visible: true, data: { content: { type: "doc", content: [
+          { type: "paragraph", content: [{ type: "text", text: "A roundup of tonight's news." }] },
+          { type: "paragraph", content: [{ type: "text", text: "The rest of the published story." }] },
+        ] } } },
+      ],
+    };
+    const rss = renderExternalContentRss(createExternalContentManifest({
+      site: "https://njpbs.org/", posts: [episode], programs: [], authors: [],
+    }));
+    expect(rss).toContain("<title>Evening newscast</title>");
+    expect(rss).toContain("<description>A roundup of tonight&apos;s news.</description>");
+    expect(rss).toContain("The rest of the published story.");
+    expect(rss).toContain("Inside the NJ PBS studio</figcaption>");
+    expect(rss.match(/<category>[^<]*<\/category>/g)).toEqual([
+      "<category>programming</category>", "<category>Local news</category>",
+    ]);
+    expect(rss).toContain('<media:player url="https://www.youtube.com/watch?v=R1y3n7rpgSM"/>');
+    expect(rss).toContain('<media:thumbnail url="https://i.ytimg.com/vi/R1y3n7rpgSM/hqdefault.jpg"/>');
   });
 
   it("refuses an unsafe site origin or invalid publication instant", () => {
