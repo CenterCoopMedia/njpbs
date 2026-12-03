@@ -81,9 +81,8 @@ async function admitNudge({ firestore, nudge, claims, now }) {
     if (connection.paused) fail("The connection is paused.", 409, "paused");
     const recent = (connection.nudgedAt ?? []).filter(at => Date.parse(at) > Date.parse(now) - 3_600_000);
     if (recent.length >= NUDGES_PER_HOUR) {
-      const error = new PluginError(`Send at most ${NUDGES_PER_HOUR} nudges an hour for one dataset.`, 429);
-      error.retryAfterSeconds = Math.max(1, Math.ceil((Date.parse(recent[0]) + 3_600_000 - Date.parse(now)) / 1000));
-      throw error;
+      throw Object.assign(new PluginError(`Send at most ${NUDGES_PER_HOUR} nudges an hour for one dataset.`, 429),
+        { retryAfterSeconds: Math.max(1, Math.ceil((Date.parse(recent[0]) + 3_600_000 - Date.parse(now)) / 1000)) });
     }
     transaction.update(ref, { nudgedAt: [...recent, now] });
   });

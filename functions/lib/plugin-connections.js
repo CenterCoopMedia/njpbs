@@ -141,6 +141,7 @@ async function datasetHold({ firestore, transaction, dataset }) {
 // Thrown to roll back a complete publication of a feed that still needs staff approval.
 class AwaitingApproval extends Error {}
 async function storePending({ firestore, ref, now, feed, digest }) {
+  /** @type {{ pendingApproval?: boolean, held?: string | boolean }} */
   let result = { pendingApproval: true };
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
@@ -202,7 +203,8 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
       if (feed.release.changeKind !== "new_release") return hold("A correction needs staff review in Boardwalk.");
       const actorUid = `system:plugin:${pluginId}`;
       const { refresh } = await writeApprovedRelease({ firestore, transaction, datasetRef, release: feed.release, releaseId,
-        requestId: releaseId, approval: { approvedBy: actorUid, authorizedBy: connection.authorizedBy.uid, approvedAt: now } });
+        // No staff reviewed a use count: every current use is checked as it stands.
+        expectedUseCount: undefined, requestId: releaseId, approval: { approvedBy: actorUid, authorizedBy: connection.authorizedBy.uid, approvedAt: now } });
       if (awaitingApproval) throw new AwaitingApproval();
       transaction.set(datasetRef, { ...dataset, version: dataset.version + 1, state: "approved", workingRelease: feed.release,
         workingReleaseId: releaseId, approvedReleaseId: releaseId, refreshJobId: refresh.ref.id, refreshStatus: refresh.job.status,

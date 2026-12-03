@@ -143,10 +143,10 @@ function createPluginsHandler({ firestore = db, now = () => new Date().toISOStri
       else if (["enable", "disable"].includes(request.action)) result = await setEnabled(context);
       else {
         const connection = await mutatePluginConnection(context);
-        result = { connection: view(connection) };
         // The approval covers the feed that waited for it.
-        if (request.action === "approve" && connection.pendingData) result.publication = await publishConnectedRelease({ firestore,
-          pluginId: request.pluginId, datasetKey: request.datasetKey, feed: connection.pendingData, now: now() });
+        const publication = request.action === "approve" && connection.pendingData ? await publishConnectedRelease({ firestore,
+          pluginId: request.pluginId, datasetKey: request.datasetKey, feed: connection.pendingData, now: now() }) : null;
+        result = { connection: view(connection), ...(publication ? { publication } : {}) };
       }
       return res.status(200).json({ success: true, ...result });
     } catch (error) {
