@@ -174,6 +174,8 @@ export const ENDPOINTS = Object.freeze({
   },
   cmsListBugReports: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },
   cmsNudgeBugReport: { contentType: "json", maxBytes: 2 * KIB, rateClass: "mutation" },
+  // Best-effort error reports from Boardwalk use the analytics budget, never an editorial one.
+  cmsReportClientError: { contentType: "json", maxBytes: 4 * KIB, rateClass: "usage" },
   cmsResolveBugReport: { contentType: "json", maxBytes: 8 * KIB, rateClass: "mutation" },
   cmsGetBugReport: { contentType: "json", maxBytes: 2 * KIB, rateClass: "read" },
   cmsGetBugReportEvidence: {

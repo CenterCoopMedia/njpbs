@@ -51,6 +51,8 @@ const DEV_FUNCTIONS = Object.freeze({
   cmsPublish: "./publish",
   cmsRecheckPublication: "./recheck-publication",
   cmsSubmitBugReport: "./dev-bug-report",
+  // Development stores client error reports and queues no alert.
+  cmsReportClientError: "./client-error-report",
   onNoBuildPostConfirmation: "./no-build-post-confirmation",
   onNoBuildPostConfirmationRecovery: "./no-build-post-confirmation",
   onScheduledPublish: "./scheduled-publish",

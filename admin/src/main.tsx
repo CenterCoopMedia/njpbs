@@ -5,6 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { ContentQuickActionsProvider } from "./context/ContentQuickActionsContext";
 import { installPointerFocusTracking } from "./lib/input-modality";
 import { initConsoleCapture } from "./lib/console-capture";
+import { installClientErrorReports } from "./lib/client-error-reports";
 import { publishPerfProbe } from "./lib/perf-receipts";
 import { politeAnnouncer } from "./lib/polite-announcer";
 import "./styles.css";
@@ -14,6 +15,7 @@ import "./styles.css";
 // lease-release control required to measure a real reload without leaving a stale courtesy lock.
 publishPerfProbe();
 initConsoleCapture();
+installClientErrorReports();
 
 const root = document.getElementById("root");
 

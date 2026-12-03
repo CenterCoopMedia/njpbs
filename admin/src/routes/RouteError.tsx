@@ -1,7 +1,8 @@
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { isRouteErrorResponse, useNavigate, useRouteError } from "react-router";
 import { Button, Panel } from "../components/ui/Primitives";
 import { dashboardPath } from "../lib/routes";
+import { reportClientError } from "../lib/client-error-reports";
 import { PageFileLoadError, pageReload, reloadOncePerBuild } from "../lib/page-file-load";
 
 // Reads whatever React Router caught into something worth putting on screen. A thrown Response
@@ -39,6 +40,9 @@ export function RouteErrorBoundary() {
   // panel can be on screen before the reload has started.
   useLayoutEffect(() => {
     reloadOncePerBuild(error);
+  }, [error]);
+  useEffect(() => {
+    reportClientError({ kind: "route_crash", error });
   }, [error]);
 
   // The boundary stops the throw from reaching the console on its own, and a swallowed stack is

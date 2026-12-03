@@ -178,7 +178,7 @@ export function operationCategoryForEndpoint(
     endpoint === "cmsGetGithubIssue"
   )
     return "report-read";
-  if (endpoint === "cmsSubmitBugReport" || endpoint === "cmsNudgeBugReport" || endpoint === "cmsResolveBugReport")
+  if (endpoint === "cmsSubmitBugReport" || endpoint === "cmsNudgeBugReport" || endpoint === "cmsResolveBugReport" || endpoint === "cmsReportClientError")
     return "report-write";
   if (endpoint === "registerStaffProfile") return "admission";
   if (

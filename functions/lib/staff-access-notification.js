@@ -1,8 +1,10 @@
 "use strict";
 
-// Durable Telegram alerts for new, verified Boardwalk account requests. The
-// request transaction writes one deterministic row. The Firestore trigger makes
-// the first attempt, and the existing Telegram scheduler recovers safe retries.
+// Durable Telegram alerts to the private administrator chat that are not staff
+// problem reports: new, verified Boardwalk account requests, and Boardwalk
+// client errors (client-error-report.js). The request transaction writes one
+// deterministic row. The Firestore trigger makes the first attempt, and the
+// existing Telegram scheduler recovers safe retries.
 
 const { db } = require("./firebase");
 
@@ -65,6 +67,74 @@ function validRequest(row) {
     plainText(row.email, 255).length > 0 &&
     plainText(row.reason, 500).length >= 5 &&
     plainText(row.reference, 100).length > 0;
+}
+
+function validClientErrorAlert(row) {
+  return row?.eventType === "client_error" &&
+    ["new", "spreading"].includes(row.reason) &&
+    /^[0-9a-f]{32}$/.test(row.fingerprint ?? "") &&
+    plainText(row.message, 500).length > 0 &&
+    Number.isSafeInteger(row.count) && row.count > 0 &&
+    Number.isSafeInteger(row.userCount) && row.userCount > 0;
+}
+
+function validRow(row) {
+  return row?.eventType === "client_error" ? validClientErrorAlert(row) : validRequest(row);
+}
+
+// One row per fingerprint and reason, so a repeated intake cannot alert twice.
+function queueClientErrorAlert(transaction, firestore, alert, now = new Date()) {
+  const row = {
+    eventType: "client_error",
+    reason: alert.reason,
+    fingerprint: alert.fingerprint,
+    kind: plainText(alert.kind, 40),
+    message: plainText(alert.message, 500),
+    route: plainText(alert.route, 200) || null,
+    build: plainText(alert.build, 64) || null,
+    status: Number.isSafeInteger(alert.status) ? alert.status : null,
+    path: plainText(alert.path, 300) || null,
+    stackTop: plainText(alert.stackTop, 600) || null,
+    count: alert.count,
+    userCount: alert.userCount,
+    recentUserCount: alert.recentUserCount ?? null,
+  };
+  if (!validClientErrorAlert(row)) throw new Error("A valid client error alert is required");
+  const id = `client-error--${row.fingerprint}--${row.reason}`;
+  transaction.set(firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION).doc(id), {
+    ...row,
+    state: "pending",
+    attemptCount: 0,
+    nextAttemptAt: now,
+    leaseUntil: null,
+    telegramChatId: null,
+    telegramMessageId: null,
+    lastError: null,
+    createdAt: now,
+    updatedAt: now,
+  });
+  return id;
+}
+
+function renderClientErrorTelegram(row) {
+  const heading = row.reason === "new"
+    ? "<b>New Boardwalk error</b>"
+    : `<b>Boardwalk error hit ${escapeHtml(row.recentUserCount ?? row.userCount)} staff in 10 minutes</b>`;
+  const request = row.status || row.path
+    ? [`<b>Request</b> ${escapeHtml(row.status ?? "")} <code>${escapeHtmlBounded(row.path ?? "", 400)}</code>`] : [];
+  const stack = row.stackTop ? [`<b>Stack</b> <code>${escapeHtmlBounded(row.stackTop, 800)}</code>`] : [];
+  const text = [
+    heading,
+    "",
+    `<b>${escapeHtml(row.kind)}</b> ${escapeHtmlBounded(row.message, 700)}`,
+    `<b>Route</b> <code>${escapeHtmlBounded(row.route ?? "unknown", 300)}</code>`,
+    ...request,
+    `<b>Build</b> <code>${escapeHtmlBounded(row.build ?? "unknown", 80)}</code>`,
+    ...stack,
+    `<b>Seen</b> ${escapeHtml(row.count)} times by ${escapeHtml(row.userCount)} staff`,
+    `<b>Fingerprint</b> <code>${escapeHtml(row.fingerprint)}</code>`,
+  ].join("\n");
+  return { text, keyboard: undefined };
 }
 
 function queueStaffAccessNotification(
@@ -144,7 +214,7 @@ async function claimStaffAccessNotification(
     const row = snapshot.data();
     if (row.state !== "pending") return null;
     if (timestampMillis(row.nextAttemptAt) > now.getTime()) return null;
-    if (!validRequest(row)) {
+    if (!validRow(row)) {
       transaction.update(ref, {
         state: "terminal_failed",
         nextAttemptAt: null,
@@ -230,7 +300,9 @@ async function deliverStaffAccessNotification(id, deps = {}) {
       error.kind = "retryable";
       throw error;
     }
-    const rendered = renderStaffAccessTelegram(row, deps.adminOrigin);
+    const rendered = row.eventType === "client_error"
+      ? renderClientErrorTelegram(row)
+      : renderStaffAccessTelegram(row, deps.adminOrigin);
     const message = await deps.telegramClient.sendMessage(
       chatId,
       rendered.text,
@@ -318,8 +390,10 @@ module.exports = {
   deliverStaffAccessNotification,
   notificationId,
   processPendingStaffAccessNotifications,
+  queueClientErrorAlert,
   queueStaffAccessNotification,
   recoverExpiredStaffAccessNotifications,
+  renderClientErrorTelegram,
   renderStaffAccessTelegram,
   reviewUrl,
   settleNotificationFailure,

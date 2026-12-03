@@ -907,6 +907,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Grouped Boardwalk client errors hold build, route and stack details for agents only.
+    match /clientErrorGroups/{fingerprint} {
+      allow read, write: if false;
+    }
+
     match /ugcSubmissions/{submissionId} {
       allow read, write: if false;
     }
