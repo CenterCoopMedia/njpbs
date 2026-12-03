@@ -85,7 +85,8 @@ const options = { region: "us-central1", serviceAccount: SERVICE_ACCOUNT, secret
 // The copy binding and the private audio (lib/private-transcript-audio.js currentAudio) read only these and the
 // parsed binding; the thumbnail, search and transcript jobs write other fields of the asset.
 const RECONCILED_FIELDS = ["sourceId", "lifecycle", "objectKey", "objectVersionId", "sizeBytes", "rendition"];
-function reconcileNeeded(source, { before, after } = {}) {
+function reconcileNeeded(source, change) {
+  const before = change?.before, after = change?.after;
   if (!before || !after) return true;
   try {
     const [was, now] = [before.data() ?? {}, after.data() ?? {}];
