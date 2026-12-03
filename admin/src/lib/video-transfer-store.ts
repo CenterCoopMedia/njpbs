@@ -707,6 +707,8 @@ export class VideoTransferQueue {
 
 const queues = new Map<string, VideoTransferQueue>();
 let receipts: readonly VideoTransferReceipt[] = [];
+/** The receipt added or changed last, which the shell tray announces. */
+let newestReceiptId: string | null = null;
 const registryListeners = new Set<() => void>();
 let registrySnapshot: readonly VideoTransferQueue[] = [];
 let registryVersion = 0;
@@ -735,7 +737,12 @@ export function videoTransferQueue(userId: string, sourceId: string): VideoTrans
 
 function addReceipt(receipt: VideoTransferReceipt) {
   receipts = [...receipts.filter(item => item.id !== receipt.id), receipt];
+  newestReceiptId = receipt.id;
   queuesChanged();
+}
+
+export function newestVideoTransferReceipt(): string | null {
+  return newestReceiptId;
 }
 
 function clearProblemReceipt(id: string) {
@@ -754,6 +761,7 @@ export function clearVideoTransferReceipt(id: string) {
 /** The status poll answered for a receipt's processing viewing copy. */
 export function updateVideoTransferReceipt(id: string, asset: VideoUploadResult) {
   receipts = receipts.map(item => item.id === id ? { ...item, asset } : item);
+  newestReceiptId = id;
   queuesChanged();
 }
 
@@ -795,10 +803,9 @@ connectVideoTransfers({
     const hidden = [...queues.values()]
       .filter(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0)
       .map(queue => {
-        const { transfers, states, active } = queue.getSnapshot();
-        // Waiting for staff: failed, paused, or details not reviewed yet. A queued row starts by itself.
-        const waiting = transfers.filter(row => !active.includes(row.id) && !row.queued
-          && (states[row.id]?.phase === "error" || Boolean(row.session) || row.startRequested === false)).length;
+        const { transfers, active } = queue.getSnapshot();
+        // Every row that is not running waits for staff, except a queued one, which starts by itself.
+        const waiting = transfers.filter(row => !active.includes(row.id) && !row.queued).length;
         return { sourceId: queue.sourceId, fileName: transfers[0].name, uploading: active.length, waiting };
       });
     return hidden.length ? JSON.stringify(hidden) : "";
@@ -810,6 +817,7 @@ connectVideoTransfers({
   stopAll: () => {
     for (const queue of [...queues.values()]) queue.stop();
     receipts = [];
+    newestReceiptId = null;
     queuesChanged();
   },
 });

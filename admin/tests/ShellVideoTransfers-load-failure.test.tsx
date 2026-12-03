@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
@@ -19,6 +19,7 @@ vi.mock("../src/lib/source-media-upload", () => ({
   VideoUploadValidationError: class extends Error {},
 }));
 
+beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { act(() => resetUploadBatches()); });
 
 describe("shell video rows that cannot load", () => {
@@ -72,5 +73,31 @@ describe("shell video rows that cannot load", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Open Videos for tab\s+here\.mp4$/ }));
     expect(router.state.location.pathname).toBe("/media/videos/archive-working");
     expect(screen.getByRole("button", { name: "Open Videos for clip.mp4" })).toBeEnabled();
+  });
+
+  it("counts a video paused before its upload session arrived as waiting", async () => {
+    installTestLockManager();
+    vi.mocked(startVideoUpload).mockImplementation((_token, _source, file, _metadata, options) => file.name === "slow.mp4"
+      ? new Promise((_resolve, reject) => options?.signal?.addEventListener("abort", () => reject(new DOMException("Paused", "AbortError"))))
+      : Promise.resolve({ success: true, upload: { sessionId: "s", assetId: "a", partSize: 4, totalParts: 1, expiresAt: "2099-01-01T00:00:00Z", version: 1 } }));
+    vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
+      onPhase("uploading");
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new DOMException("Paused", "AbortError"))));
+    });
+    render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ShellUploadTray /> }], { initialEntries: ["/content"] })} />);
+    const { videoTransferQueue } = await import("../src/lib/video-transfer-store");
+    const queue = videoTransferQueue("staff", "video-library");
+    const close = queue.attach({ current: { getIdToken: async () => "token", presentation: "sheet" } });
+    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
+    act(() => queue.addFiles([
+      new File(["data"], "clip.mp4", { type: "video/mp4", lastModified: 42 }),
+      new File(["data"], "slow.mp4", { type: "video/mp4", lastModified: 43 }),
+    ]));
+    act(() => { queue.startPreparedBatch(); });
+    await waitFor(() => expect(startVideoUpload).toHaveBeenCalledTimes(2));
+    act(close);
+    expect(await screen.findByText(/They are still uploading\./)).toBeInTheDocument();
+    act(() => queue.pause(queue.getSnapshot().transfers[1].id));
+    expect(await screen.findByText(/Some are still uploading, and some need you to resume or check them\./)).toBeInTheDocument();
   });
 });

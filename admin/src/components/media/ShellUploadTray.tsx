@@ -62,7 +62,9 @@ function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
   const videoLoaded = useSyncExternalStore(subscribeUploadBatches, videoTransfersConnected);
-  const [videoRows, setVideoRows] = useState<readonly UploadTrayRow[]>([]);
+  const [video, setVideo] = useState<{ rows: readonly UploadTrayRow[]; newestResult?: string }>({ rows: [] });
+  const videoRows = video.rows;
+  const setVideoRows = useCallback((rows: readonly UploadTrayRow[], newestResult?: string) => setVideo({ rows, newestResult }), []);
   const navigate = useNavigate();
   const openPath = useCallback((path: string) => navigate(path), [navigate]);
   const location = useLocation();
@@ -119,8 +121,8 @@ export function ShellUploadTray() {
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
   // The tray's live region stays mounted when its rows are collapsed or in the closed drawer, so the
-  // newest video result is announced there, once, with the summary.
-  const newestResult = videoRows.filter((row) => row.id.startsWith("video-receipt:") && row.message).at(-1)?.message;
+  // video result added or changed last is announced there, once, with the summary.
+  const newestResult = video.newestResult;
   const summary = activeIndex >= 0
     ? `Uploading ${activeIndex + 1} of ${total}`
     : trayRows.some((row) => row.status === "waiting" || row.status === "ready" || row.status === "paused")
