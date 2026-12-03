@@ -119,7 +119,7 @@ export async function projectPublishedProgramRead(input: unknown, path: string, 
   now: Date): Promise<PublishedRecordContent> {
   if (!object(input) || input.kind !== "published-program" || !Array.isArray(input.documents) || input.documents.length !== 1 ||
       !/^\/(programs|shows)\/[^/]+\/$/.test(path)) throw new Error("Invalid published Program read");
-  const { kind: _kind, programKeyArt: keyArt, ...read } = input;
+  const { programKeyArt: keyArt, ...read } = input;
   const route = projectPublishedRecordRoute({ ...read, kind: "published-record-family" }, path, now);
   const program = route?.programs[0];
   if (!program) throw new Error("Published Program route differs");

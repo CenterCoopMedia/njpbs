@@ -150,6 +150,7 @@ it.each([2, 3])("stamps the R2 withdrawal identity on backend generation %s", as
   await h.drain();
 });
 
+type LiveRead = { programKeyArt?: { original: { assetId: string } } };
 const liveProgram = (metadata = {}): NoBuildPostReply => {
   const { id: assetId, ...art } = recordAsset(), read = recordRead("programs", sha);
   Object.assign(read.documents[0].published.metadata, metadata);
@@ -183,8 +184,8 @@ it("stops a live Program at the deadline of the output that holds its key art", 
 });
 it("keeps the older copy when the key art is not the described art or the reply names another Program", async () => {
   const other = liveProgram(); other.headers!["x-njpbs-record-id"] = "program-two";
-  const art = liveProgram(); (art.published as any).programKeyArt.original.assetId = "other";
-  const missing = liveProgram(); delete (missing.published as any).programKeyArt;
+  const art = liveProgram(); (art.published as LiveRead).programKeyArt!.original.assetId = "other";
+  const missing = liveProgram(); delete (missing.published as LiveRead).programKeyArt;
   for (const reply of [other, art, missing]) {
     const h = harness(); h.setReply(reply);
     const response = await h.request(livePath); expect(await response!.text()).toBe("Retained static Assets"); expect(h.rendered).toBe(0);

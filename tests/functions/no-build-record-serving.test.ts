@@ -1,7 +1,7 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getFirestore, Timestamp, type Transaction } from "firebase-admin/firestore";
 import capability from "../../functions/lib/no-build-record-capability.js";
 import ownership from "../../functions/lib/no-build-record-ownership.js";
 import contract from "../../functions/lib/no-build-record-contract.js";
@@ -219,7 +219,7 @@ const artFile = "/programs/_key-art.json", artAsset = "/_astro/art.jpeg";
 async function prepareWithArt(programs: unknown[] = [{ programId: "program-one", sourceVersion: 7 }]) {
   const { state } = fixture();
   const owner = background.createPostBackgroundOutputs({ firestore, runtime, enabled: true, postIds: [], recoveryOutputs: ["programs"],
-    readContextInTransaction: (transaction: any) => context.readPublicBackgroundContextInTransaction(transaction, firestore), artifacts,
+    readContextInTransaction: (transaction: Transaction) => context.readPublicBackgroundContextInTransaction(transaction, firestore), artifacts,
     build: async () => ({ input: { kind: "public-background", rendererSha: sha, contextDigest: context.publicContextDigest(4), routes: [] },
       files: [...["/programs/", "/shows/", ...state.ownedPaths].map(path => ({ path, bytes: Buffer.from(html(path)), contentType: "text/html; charset=utf-8" })),
         { path: artFile, bytes: Buffer.from(JSON.stringify({ schemaVersion: 1, programs })),
