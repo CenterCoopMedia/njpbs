@@ -16,6 +16,12 @@ const wrappers = [
     ],
   },
   {
+    command: "check:public-worker-activation-access",
+    path: "../../scripts/check-public-worker-activation-access.sh",
+    operator: "check-public-worker-activation-access.ts",
+    descriptors: [[3, "cloudflare-api-token"]],
+  },
+  {
     command: "upload:public-worker-release",
     path: "../../scripts/upload-public-worker-candidate.sh",
     operator: "upload-public-worker-candidate.ts",
