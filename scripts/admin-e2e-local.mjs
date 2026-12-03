@@ -27,24 +27,26 @@ import {
   sanitizedSubprocessEnv,
 } from "./lib/admin-e2e-guard.mjs";
 import {
-  ADMIN_E2E_REVISION_FIXTURE,
+  ADMIN_E2E_POST_FIXTURE,
   ADMIN_E2E_IDENTITIES,
   closeFixtureClients,
   createFixtureClients,
-  proveRevisionBrowserFlow,
   proveFixtureProjectEmpty,
+  provePostPublication,
+  proveRevisionRestore,
   resetFixtureProject,
   seedFixtureProject,
+  waitForEditorLockRelease,
 } from "./lib/admin-e2e-fixtures.mjs";
 import {
   assertEditorTitleValue,
   assertHomeSnapshot,
+  assertPostEditorSnapshot,
   assertRefOnlyActions,
-  assertRevisionComparisonSnapshot,
-  assertRevisionComparisonText,
-  assertRevisionEditorSnapshot,
   clickNamedCommand,
+  editorTitleFillCommand,
   jsonSnapshot,
+  publicationOutcome,
   runAgentBrowserBatch,
   scopedTreeRef,
   signInEmailCommand,
@@ -207,24 +209,6 @@ async function browserActivateCommand({ label, refCommand, env, session }) {
   );
 }
 
-async function waitForBrowserSnapshot({
-  label,
-  text,
-  env,
-  session,
-  selector = null,
-}) {
-  return browserStage(label, () =>
-    jsonSnapshot(
-      [
-        ["wait", "--text", text],
-        ["snapshot", "-c", ...(selector ? ["-s", selector] : [])],
-      ],
-      { env, session, timeoutMs: 90_000 },
-    ),
-  );
-}
-
 async function waitForStableBrowserSnapshot({
   label,
   text,
@@ -297,13 +281,7 @@ async function waitForNamedControlSnapshot({
   });
 }
 
-async function waitForRevisionEditorState({
-  label,
-  title,
-  version,
-  env,
-  session,
-}) {
+async function waitForPostEditor({ label, title, env, session }) {
   return browserStage(label, async () => {
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
@@ -315,11 +293,10 @@ async function waitForRevisionEditorState({
         { env, session, timeoutMs: 90_000 },
       );
       try {
-        assertRevisionEditorSnapshot(snapshot, {
-          route: ADMIN_E2E_REVISION_FIXTURE.route,
+        assertPostEditorSnapshot(snapshot, {
+          route: ADMIN_E2E_POST_FIXTURE.route,
         });
-        clickNamedCommand(snapshot, "button", `Inspect version ${version}`);
-        const titleRef = scopedTreeRef(snapshot, "textbox", "Post title");
+        const titleRef = scopedTreeRef(snapshot, "textbox", "Headline");
         const value = await jsonSnapshot([["get", "value", titleRef]], {
           env,
           session,
@@ -328,52 +305,31 @@ async function waitForRevisionEditorState({
         assertEditorTitleValue(value, title);
         return snapshot;
       } catch {
-        // A completed restore first re-reads the record and then refreshes the
-        // revision list. Wait until both parts of that editor state agree.
+        // The editor mounts its form before the record read fills the Headline
+        // field. Re-snapshot until the field carries the expected title.
       }
     }
-    throw new Error("The restored editor state did not become ready.");
+    throw new Error("The Post editor did not show the expected title.");
   });
 }
 
-async function openRevisionEditor({ title, version, env, session }) {
-  await browserStage("revision editor open", () =>
-    runAgentBrowserBatch(
-      [
+async function waitForPublication({ label, env, session }) {
+  return browserStage(label, async () => {
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
+      const snapshot = await jsonSnapshot(
         [
-          "open",
-          `${ADMIN_E2E_ENDPOINTS.admin}${ADMIN_E2E_REVISION_FIXTURE.route}`,
+          ["wait", "500"],
+          ["snapshot", "-c"],
         ],
-        ["wait", "500"],
-      ],
-      {
-        env,
-        session,
-        timeoutMs: 90_000,
-      },
-    ),
-  );
-  return waitForRevisionEditorState({
-    label: "revision editor open wait",
-    title,
-    version,
-    env,
-    session,
+        { env, session, timeoutMs: 90_000 },
+      );
+      const outcome = publicationOutcome(snapshot);
+      if (outcome === "started") return snapshot;
+      if (outcome === "failed") throw new Error("Publication did not start.");
+    }
+    throw new Error("The publication receipt did not appear.");
   });
-}
-
-async function assertRevisionEditorTitle({ snapshot, title, env, session }) {
-  const titleRef = await browserStage("revision title ref parse", () =>
-    scopedTreeRef(snapshot, "textbox", "Post title"),
-  );
-  const value = await browserStage("revision title read", () =>
-    jsonSnapshot([["get", "value", titleRef]], {
-      env,
-      session,
-      timeoutMs: 90_000,
-    }),
-  );
-  assertEditorTitleValue(value, title);
 }
 
 async function signInBrowser({ env, password, session, homeTitle }) {
@@ -389,39 +345,32 @@ async function signInBrowser({ env, password, session, homeTitle }) {
   const emailCommand = await browserStage("initial form ref parse", () =>
     signInEmailCommand(signInSnapshot, superAdmin.email),
   );
-  assertRefOnlyActions([emailCommand]);
-  // Each fill updates a controlled React input and changes the DOM. Follow the
-  // current browser guide: act through one current ref, then take a new scoped
-  // snapshot before the next action. The password subprocess receives only one
-  // JSON command on stdin, never argv, and its output is discarded.
+  const passwordCommand = await browserStage("password ref parse", () =>
+    signInPasswordCommand(signInSnapshot, password),
+  );
+  const submitCommand = await browserStage("submit ref parse", () =>
+    signInSubmitCommand(signInSnapshot),
+  );
+  assertRefOnlyActions([emailCommand, passwordCommand, submitCommand]);
+  // Resolve form refs before filling credentials. The password subprocess
+  // receives one JSON command on stdin and discards its output.
   await browserStage("email fill", () =>
     runAgentBrowserBatch([emailCommand], { env, session }),
   );
-  const afterEmail = await browserStage("post-email form snapshot", () =>
-    jsonSnapshot([["snapshot", "-i", "-s", ".auth-form"]], {
-      env,
-      session,
-    }),
-  );
-  const passwordCommand = await browserStage("password ref parse", () =>
-    signInPasswordCommand(afterEmail, password),
-  );
-  assertRefOnlyActions([passwordCommand]);
   await browserStage("password fill", () =>
     runAgentBrowserBatch([passwordCommand], { env, session }),
   );
-  const afterPassword = await browserStage("post-password form snapshot", () =>
-    jsonSnapshot([["snapshot", "-i", "-s", ".auth-form"]], {
-      env,
-      session,
-    }),
-  );
-  const submitCommand = await browserStage("submit ref parse", () =>
-    signInSubmitCommand(afterPassword),
-  );
-  assertRefOnlyActions([submitCommand]);
-  await browserStage("form submit", () =>
-    runAgentBrowserBatch([submitCommand], { env, session }),
+  // agent-browser does not scroll before a click, and the submit button sits
+  // below the fold. Focus plus Enter scrolls it into view and submits the form.
+  await browserActivateCommand({
+    label: "form submit",
+    refCommand: submitCommand,
+    env,
+    session,
+  });
+  // The fixture appears only on signed-in Home, after the form unmounts.
+  await browserStage("signed-in fixture wait", () =>
+    runAgentBrowserBatch([["wait", "--text", homeTitle]], { env, session }),
   );
 
   return browserStage("Home wait", async () => {
@@ -436,266 +385,197 @@ async function signInBrowser({ env, password, session, homeTitle }) {
   });
 }
 
-async function waitForEditorLockRelease(firestore) {
-  const deadline = Date.now() + 30_000;
-  const lock = firestore
-    .collection("cmsEditorLocks")
-    .doc(`cmsPosts:${ADMIN_E2E_REVISION_FIXTURE.documentId}`);
-  while (Date.now() < deadline) {
-    const snapshot = await lock.get();
-    if (snapshot.exists && snapshot.data()?.releasedAt !== undefined) return;
-    await new Promise((resolveWait) => setTimeout(resolveWait, 250));
-  }
-  throw new Error("The first browser did not release its editor lock.");
+async function saveEditedTitle({ label, from, to, env, session }) {
+  const editorSnapshot = await waitForPostEditor({
+    label: `${label} editor wait`,
+    title: from,
+    env,
+    session,
+  });
+  const titleFill = await browserStage(`${label} Headline ref parse`, () =>
+    editorTitleFillCommand(editorSnapshot, to),
+  );
+  assertRefOnlyActions([titleFill]);
+  await browserStage(`${label} Headline fill`, () =>
+    runAgentBrowserBatch([titleFill], { env, session }),
+  );
+  await waitForPostEditor({
+    label: `${label} edited Headline wait`,
+    title: to,
+    env,
+    session,
+  });
+  const saveSnapshot = await waitForNamedControlSnapshot({
+    label: `${label} Save draft wait`,
+    role: "button",
+    name: "Save draft",
+    env,
+    session,
+  });
+  await browserActivate({
+    label: `${label} Save draft`,
+    snapshot: saveSnapshot,
+    role: "button",
+    name: "Save draft",
+    env,
+    session,
+  });
 }
 
+async function activateWhenReady({ label, role, name, env, session }) {
+  const snapshot = await waitForNamedControlSnapshot({
+    label: `${label} wait`,
+    role,
+    name,
+    env,
+    session,
+  });
+  await browserActivate({ label, snapshot, role, name, env, session });
+}
+
+// This smoke checks the publishing and restore receipts at the point each
+// operation completes, before a subsequent edit or session changes the draft.
 async function runBrowserSmoke({ env, firestore, password }) {
+  const fixture = ADMIN_E2E_POST_FIXTURE;
+  await runInherited(
+    "agent-browser",
+    ["doctor", "--offline", "--quick"],
+    { cwd: repoRoot, env },
+    "agent-browser doctor",
+    30_000,
+  );
   let session = `njpbs-admin-e2e-${process.pid}-${randomUUID()}`;
-  const openedSessions = new Set();
   try {
-    await runInherited(
-      "agent-browser",
-      ["doctor", "--offline", "--quick"],
-      { cwd: repoRoot, env },
-      "agent-browser doctor",
-      30_000,
-    );
-    // Closing a session that never opened is harmless. Mark it before the
-    // combined open/wait/snapshot batch so a later command failure still gets
-    // a best-effort browser cleanup.
-    openedSessions.add(session);
     const homeSnapshot = await signInBrowser({
       env,
       password,
       session,
-      homeTitle: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
+      homeTitle: fixture.title,
     });
     console.log(
       "Browser smoke: signed in through snapshot refs and opened Home.",
     );
 
-    const fixtureLink = await browserStage("fixture link ref parse", () =>
-      clickNamedCommand(
-        homeSnapshot,
-        "link",
-        ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-      ),
-    );
-    assertRefOnlyActions([fixtureLink]);
-    await browserActivateCommand({
+    await browserActivate({
       label: "fixture link activation",
-      refCommand: fixtureLink,
-      env,
-      session,
-    });
-    const editorSnapshot = await waitForRevisionEditorState({
-      label: "fixture link editor wait",
-      title: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-      version: ADMIN_E2E_REVISION_FIXTURE.currentVersion,
-      env,
-      session,
-    });
-    assertRevisionEditorSnapshot(editorSnapshot, {
-      route: ADMIN_E2E_REVISION_FIXTURE.route,
-    });
-    await assertRevisionEditorTitle({
-      snapshot: editorSnapshot,
-      title: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-      env,
-      session,
-    });
-
-    await browserActivate({
-      label: "current revision inspect",
-      snapshot: editorSnapshot,
-      role: "button",
-      name: `Inspect version ${ADMIN_E2E_REVISION_FIXTURE.currentVersion}`,
-      env,
-      session,
-    });
-    const comparisonSnapshot = await waitForBrowserSnapshot({
-      label: "revision comparison wait",
-      text: `Changes in version ${ADMIN_E2E_REVISION_FIXTURE.currentVersion}`,
-      selector: ".revision-history",
-      env,
-      session,
-    });
-    assertRevisionComparisonSnapshot(comparisonSnapshot, {
-      version: ADMIN_E2E_REVISION_FIXTURE.currentVersion,
-    });
-    const comparisonText = await browserStage("revision comparison text", () =>
-      jsonSnapshot([["get", "text", ".revision-detail"]], {
-        env,
-        session,
-        timeoutMs: 90_000,
-      }),
-    );
-    assertRevisionComparisonText(comparisonText, {
-      beforeTitle: ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-      afterTitle: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-    });
-
-    await browserActivate({
-      label: "historical revision inspect",
-      snapshot: comparisonSnapshot,
-      role: "button",
-      name: `Inspect version ${ADMIN_E2E_REVISION_FIXTURE.historicalVersion}`,
-      env,
-      session,
-    });
-    const historicalSnapshot = await waitForNamedControlSnapshot({
-      label: "historical revision wait",
-      role: "button",
-      name: `Restore version ${ADMIN_E2E_REVISION_FIXTURE.historicalVersion}`,
-      selector: ".revision-history",
-      env,
-      session,
-    });
-    await browserActivate({
-      label: "historical restore confirmation open",
-      snapshot: historicalSnapshot,
-      role: "button",
-      name: `Restore version ${ADMIN_E2E_REVISION_FIXTURE.historicalVersion}`,
-      env,
-      session,
-    });
-    const historicalConfirmation = await waitForNamedControlSnapshot({
-      label: "historical restore confirmation wait",
-      role: "button",
-      name: `Confirm restore of version ${ADMIN_E2E_REVISION_FIXTURE.historicalVersion}`,
-      selector: ".revision-history",
-      env,
-      session,
-    });
-    await browserActivate({
-      label: "historical restore",
-      snapshot: historicalConfirmation,
-      role: "button",
-      name: `Confirm restore of version ${ADMIN_E2E_REVISION_FIXTURE.historicalVersion}`,
-      env,
-      session,
-    });
-    const settledHistoricalEditor = await waitForRevisionEditorState({
-      label: "historical restore settle",
-      title: ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-      version: ADMIN_E2E_REVISION_FIXTURE.currentVersion + 1,
-      env,
-      session,
-    });
-    assertRevisionEditorSnapshot(settledHistoricalEditor, {
-      route: ADMIN_E2E_REVISION_FIXTURE.route,
-    });
-    const backSnapshot = await waitForNamedControlSnapshot({
-      label: "restored editor back-link wait",
+      snapshot: homeSnapshot,
       role: "link",
-      name: "Back to newsroom home",
-      selector: ".editor-back",
+      name: fixture.title,
       env,
       session,
     });
-    await browserActivate({
-      label: "leave restored editor",
-      snapshot: backSnapshot,
-      role: "link",
-      name: "Back to newsroom home",
+    await saveEditedTitle({
+      label: "publish edit",
+      from: fixture.title,
+      to: fixture.editedTitle,
       env,
       session,
     });
-    await waitForEditorLockRelease(firestore);
-    await browserStage("close browser before cold reload", () =>
-      runAgentBrowserBatch([["close"]], { env, session }),
+    await activateWhenReady({
+      label: "publishing menu open",
+      role: "button",
+      name: "Review & publish",
+      env,
+      session,
+    });
+    // Publish stays disabled while the edit is unsaved or the save is still
+    // running, so an enabled Publish item is the saved-draft signal.
+    await activateWhenReady({
+      label: "Publish",
+      role: "button",
+      name: "Publish",
+      env,
+      session,
+    });
+    await waitForPublication({ label: "publication receipt wait", env, session });
+    console.log(
+      "Browser publish flow: opened the Post, saved an edited title, and published it.",
     );
-    openedSessions.delete(session);
-    session = `njpbs-admin-e2e-reload-${process.pid}-${randomUUID()}`;
-    openedSessions.add(session);
-    await signInBrowser({
-      env,
-      password,
-      session,
-      homeTitle: ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-    });
-    const historicalEditor = await openRevisionEditor({
-      title: ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-      version: ADMIN_E2E_REVISION_FIXTURE.currentVersion + 1,
-      env,
-      session,
-    });
-    assertRevisionEditorSnapshot(historicalEditor, {
-      route: ADMIN_E2E_REVISION_FIXTURE.route,
-    });
-    await assertRevisionEditorTitle({
-      snapshot: historicalEditor,
-      title: ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-      env,
-      session,
-    });
+    const publishProof = await provePostPublication({ firestore });
+    console.log(
+      `Publish receipts: Post version ${publishProof.contentVersion} published ` +
+        `with the edited title, ${publishProof.transport} queue row pending, ` +
+        `${publishProof.publishSnapshotAuditRecords} publish audit row.`,
+    );
 
-    await browserActivate({
-      label: "undo revision inspect",
-      snapshot: historicalEditor,
+    // Restore is disabled while the Post is published. A draft save starts a
+    // revision, as staff would, and an enabled Restore item is its saved signal.
+    await saveEditedTitle({
+      label: "revision edit",
+      from: fixture.editedTitle,
+      to: fixture.draftTitle,
+      env,
+      session,
+    });
+    await activateWhenReady({
+      label: "revision history open",
       role: "button",
-      name: `Inspect version ${ADMIN_E2E_REVISION_FIXTURE.currentVersion}`,
+      name: "Revision history",
       env,
       session,
     });
-    const undoRevisionSnapshot = await waitForNamedControlSnapshot({
-      label: "undo revision wait",
-      role: "button",
-      name: `Restore version ${ADMIN_E2E_REVISION_FIXTURE.currentVersion}`,
-      selector: ".revision-history",
-      env,
-      session,
-    });
-    await browserActivate({
-      label: "undo restore confirmation open",
-      snapshot: undoRevisionSnapshot,
-      role: "button",
-      name: `Restore version ${ADMIN_E2E_REVISION_FIXTURE.currentVersion}`,
-      env,
-      session,
-    });
-    const undoConfirmation = await waitForNamedControlSnapshot({
-      label: "undo restore confirmation wait",
-      role: "button",
-      name: `Confirm restore of version ${ADMIN_E2E_REVISION_FIXTURE.currentVersion}`,
-      selector: ".revision-history",
-      env,
-      session,
-    });
-    await browserActivate({
-      label: "undo restore",
-      snapshot: undoConfirmation,
-      role: "button",
-      name: `Confirm restore of version ${ADMIN_E2E_REVISION_FIXTURE.currentVersion}`,
-      env,
-      session,
-    });
-    const restoredCurrentEditor = await waitForRevisionEditorState({
-      label: "undo restore settle",
-      title: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-      version: ADMIN_E2E_REVISION_FIXTURE.finalVersion,
-      env,
-      session,
-    });
-    assertRevisionEditorSnapshot(restoredCurrentEditor, {
-      route: ADMIN_E2E_REVISION_FIXTURE.route,
-    });
-    await assertRevisionEditorTitle({
-      snapshot: restoredCurrentEditor,
-      title: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
+    for (const [label, name] of [
+      ["revision inspect", `Inspect version ${fixture.version}`],
+      ["revision restore", `Restore version ${fixture.version}`],
+      ["revision restore confirm", `Confirm restore of version ${fixture.version}`],
+    ]) {
+      await activateWhenReady({ label, role: "button", name, env, session });
+    }
+    await waitForPostEditor({
+      label: "restored Headline wait",
+      title: fixture.title,
       env,
       session,
     });
     console.log(
-      "Browser revision proof: compared, restored, cold-reloaded, and restored forward.",
+      `Browser restore flow: restored version ${fixture.version} and the Headline shows the original title.`,
+    );
+    const restoreProof = await proveRevisionRestore({
+      firestore,
+      publishedVersion: publishProof.contentVersion,
+    });
+    console.log(
+      `Restore receipts: Post version ${restoreProof.contentVersion} has the ` +
+        `original title, ${restoreProof.restoreHistoryRecords} restore history row ` +
+        `from ${restoreProof.sourceRevisionId}, ` +
+        `${restoreProof.restoreAuditRecords} restore audit row.`,
+    );
+
+    // Closing the browser on the editor would keep its editing lock until the
+    // lease expires, and the new session would only offer "Take over editing".
+    await activateWhenReady({
+      label: "leave restored editor",
+      role: "link",
+      name: "Back to newsroom home",
+      env,
+      session,
+    });
+    await waitForEditorLockRelease({ firestore });
+    await browserStage("close browser before cold reload", () =>
+      runAgentBrowserBatch([["close"]], { env, session }),
+    );
+    session = `njpbs-admin-e2e-reload-${process.pid}-${randomUUID()}`;
+    await signInBrowser({ env, password, session, homeTitle: fixture.title });
+    await browserStage("cold reload editor open", () =>
+      runAgentBrowserBatch(
+        [
+          ["open", `${ADMIN_E2E_ENDPOINTS.admin}${fixture.route}`],
+          ["wait", "500"],
+        ],
+        { env, session, timeoutMs: 90_000 },
+      ),
+    );
+    await waitForPostEditor({
+      label: "cold reload Headline wait",
+      title: fixture.title,
+      env,
+      session,
+    });
+    console.log(
+      "Browser cold reload: a new session signed in and the Post editor shows the restored title.",
     );
   } finally {
-    for (const openedSession of openedSessions) {
-      await runAgentBrowserBatch([["close"]], {
-        env,
-        session: openedSession,
-      }).catch(() => {});
-    }
+    await runAgentBrowserBatch([["close"]], { env, session }).catch(() => {});
   }
 }
 
@@ -734,7 +614,7 @@ async function insideEmulators() {
       `Fixtures: ${seeded.authUsers} Auth users, ${seeded.approvedProfiles} approved profiles, ` +
         `${seeded.pendingProfiles} pending profile, ${seeded.sections} sections, ` +
         `${seeded.contentRecords} content record, and ` +
-        `${seeded.versionHistoryRecords} revision rows.`,
+        `${seeded.versionHistoryRecords} revision row.`,
     );
 
     await runInherited(
@@ -775,14 +655,6 @@ async function insideEmulators() {
       firestore: clients.firestore,
       password,
     });
-    const revisionProof = await proveRevisionBrowserFlow({
-      firestore: clients.firestore,
-    });
-    console.log(
-      `Revision receipts: version ${revisionProof.contentVersion}, ` +
-        `${revisionProof.versionHistoryRecords} history rows, ` +
-        `${revisionProof.restoreAuditRecords} restore audit rows.`,
-    );
   } catch (error) {
     primaryError = error;
   } finally {

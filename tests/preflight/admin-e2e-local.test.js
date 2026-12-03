@@ -32,18 +32,21 @@ import {
 } from "../../scripts/lib/admin-e2e-guard.mjs";
 import {
   ADMIN_E2E_IDENTITIES,
-  ADMIN_E2E_REVISION_FIXTURE,
+  ADMIN_E2E_POST_FIXTURE,
+  assertPostPublicationReceipts,
+  assertRevisionRestoreReceipts,
+  editorLockReleased,
   resetFixtureProject,
 } from "../../scripts/lib/admin-e2e-fixtures.mjs";
 import {
   agentBrowserArgs,
   assertEditorTitleValue,
   assertHomeSnapshot,
+  assertPostEditorSnapshot,
   assertRefOnlyActions,
-  assertRevisionComparisonSnapshot,
-  assertRevisionComparisonText,
-  assertRevisionEditorSnapshot,
   clickNamedCommand,
+  editorTitleFillCommand,
+  publicationOutcome,
   scopedTreeRef,
   signInEmailCommand,
   signInPasswordCommand,
@@ -561,29 +564,29 @@ describe("Admin E2E fixture and browser contracts", () => {
     expect(ADMIN_E2E_IDENTITIES[2].profile).toBeNull();
   });
 
-  it("keeps the revision proof on one deterministic disposable record", () => {
-    expect(ADMIN_E2E_REVISION_FIXTURE).toEqual({
+  it("keeps the publish and restore proofs on one deterministic disposable Post", () => {
+    expect(ADMIN_E2E_POST_FIXTURE).toEqual({
       collection: "cmsPosts",
       documentId: "admin-e2e-draft",
       route: "/content/post/admin-e2e-draft/edit",
-      currentTitle: "Loopback newsroom fixture",
-      historicalTitle: "Archived newsroom draft",
-      historicalRevisionId: "admin-e2e-revision-v1",
-      currentRevisionId: "admin-e2e-revision-v3",
-      historicalVersion: 1,
-      currentVersion: 3,
-      finalVersion: 5,
+      title: "Loopback newsroom fixture",
+      editedTitle: "Loopback newsroom edit",
+      draftTitle: "Loopback newsroom revision",
+      revisionId: "admin-e2e-revision-v1",
+      version: 1,
     });
-    expect(
-      ADMIN_E2E_REVISION_FIXTURE.currentTitle.includes(
-        ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-      ),
-    ).toBe(false);
-    expect(
-      ADMIN_E2E_REVISION_FIXTURE.historicalTitle.includes(
-        ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-      ),
-    ).toBe(false);
+    // No title may contain another, so a text wait for one can never match
+    // a different one.
+    const titles = [
+      ADMIN_E2E_POST_FIXTURE.title,
+      ADMIN_E2E_POST_FIXTURE.editedTitle,
+      ADMIN_E2E_POST_FIXTURE.draftTitle,
+    ];
+    for (const title of titles) {
+      for (const other of titles) {
+        if (title !== other) expect(title.includes(other)).toBe(false);
+      }
+    }
   });
 
   it("resets only the fixed demo project on the supplied loopback hosts", async () => {
@@ -641,67 +644,119 @@ describe("Admin E2E fixture and browser contracts", () => {
     expect(scopedTreeRef(snapshot, "button", "Sign in")).toBe("@e3");
   });
 
-  it("builds revision actions from named snapshot refs", () => {
+  it("builds editor actions from named snapshot refs", () => {
     const snapshot = {
       snapshot:
         '- link "Loopback newsroom fixture" [ref=e11]\n' +
-        '- button "Inspect version 3" [ref=e12]\n' +
-        '- button "Restore version 1" [ref=e13]\n' +
-        '- button "Restore version 1" [ref=e13]',
+        '- button "Save draft" [ref=e12]\n' +
+        '- button "Review & publish" [expanded=false, ref=e13]\n' +
+        '- button "Publish" [ref=e14]\n' +
+        '- button "Publish" [ref=e14]',
     };
     const commands = [
       clickNamedCommand(snapshot, "link", "Loopback newsroom fixture"),
-      clickNamedCommand(snapshot, "button", "Inspect version 3"),
-      clickNamedCommand(snapshot, "button", "Restore version 1"),
+      clickNamedCommand(snapshot, "button", "Save draft"),
+      clickNamedCommand(snapshot, "button", "Review & publish"),
+      clickNamedCommand(snapshot, "button", "Publish"),
     ];
     expect(commands).toEqual([
       ["click", "@e11"],
       ["click", "@e12"],
       ["click", "@e13"],
+      ["click", "@e14"],
     ]);
     expect(() => assertRefOnlyActions(commands)).not.toThrow();
     expect(() =>
       scopedTreeRef(
         {
           snapshot:
-            '- button "Restore version 1" [ref=e13]\n' +
-            '- button "Restore version 1" [ref=e14]',
+            '- button "Publish" [ref=e13]\n' + '- button "Publish" [ref=e14]',
         },
         "button",
-        "Restore version 1",
+        "Publish",
       ),
     ).toThrow(/exactly one required control/);
     expect(() =>
       clickNamedCommand(
         {
           snapshot:
-            '- button "Restore version 1" [disabled, ref=e15]\n' +
-            '- button "Restore version 1" [disabled, ref=e15]',
+            '- button "Publish" [disabled, ref=e15]\n' +
+            '- button "Publish" [disabled, ref=e15]',
         },
+        "button",
+        "Publish",
+      ),
+    ).toThrow(/disabled/);
+    expect(() =>
+      clickNamedCommand(
+        { snapshot: '- button "Publish" [aria-disabled=true, ref=e16]' },
+        "button",
+        "Publish",
+      ),
+    ).toThrow(/disabled/);
+    const revisionSnapshot = {
+      snapshot:
+        '- button "Revision history" [ref=e30]\n' +
+        '- button "Inspect version 2" [expanded=false, ref=e31]\n' +
+        '- button "Inspect version 2" [expanded=false, ref=e32]\n' +
+        '- button "Inspect version 1" [expanded=true, ref=e33]\n' +
+        '- button "Restore version 1" [ref=e34]\n' +
+        '- button "Confirm restore of version 1" [ref=e35]',
+    };
+    expect(
+      [
+        "Revision history",
+        "Inspect version 1",
+        "Restore version 1",
+        "Confirm restore of version 1",
+      ].map((name) => clickNamedCommand(revisionSnapshot, "button", name)[1]),
+    ).toEqual(["@e30", "@e33", "@e34", "@e35"]);
+    expect(() =>
+      clickNamedCommand(
+        { snapshot: '- button "Restore version 1" [disabled, ref=e36]' },
         "button",
         "Restore version 1",
       ),
     ).toThrow(/disabled/);
     expect(() =>
       clickNamedCommand(
-        {
-          snapshot:
-            '- button "Restore version 1" [aria-disabled=true, ref=e16]',
-        },
+        { snapshot: '- button "Publishing…" [ref=e17]' },
         "button",
-        "Restore version 1",
+        "Publish",
       ),
-    ).toThrow(/disabled/);
+    ).toThrow(/exactly one required control/);
+  });
+
+  it("fills the Headline by ref and keeps the title off failure messages", () => {
+    const snapshot = {
+      snapshot:
+        '- textbox "Headline" [required, ref=e21]: Loopback newsroom fixture\n' +
+        '- textbox "Summary" [ref=e22]',
+    };
+    const command = editorTitleFillCommand(snapshot, "Loopback newsroom edit");
+    expect(command).toEqual(["fill", "@e21", "Loopback newsroom edit"]);
+    expect(() => assertRefOnlyActions([command])).not.toThrow();
+    let message = "";
+    try {
+      editorTitleFillCommand(
+        { snapshot: '- textbox "Post title" [ref=e23]' },
+        "never-log-this-title",
+      );
+    } catch (error) {
+      message = error instanceof Error ? error.message : String(error);
+    }
+    expect(message).toMatch(/exactly one required control/);
+    expect(message).not.toContain("never-log-this-title");
   });
 
   it("keeps navigation waits separate from ref-only DOM actions", () => {
     expect(signInSnapshotCommands("http://127.0.0.1:4173")).toEqual([
       ["open", "http://127.0.0.1:4173"],
-      ["wait", "--text", "Sign in to NJ PBS Admin"],
+      ["wait", "--text", "Sign in to Boardwalk"],
       ["snapshot", "-i", "-s", ".auth-form"],
     ]);
     expect(() =>
-      assertRefOnlyActions([["wait", "--text", "Sign in to NJ PBS Admin"]]),
+      assertRefOnlyActions([["wait", "--text", "Sign in to Boardwalk"]]),
     ).toThrow(/permits only fill and click/);
   });
 
@@ -869,9 +924,9 @@ describe("Admin E2E fixture and browser contracts", () => {
       assertHomeSnapshot(
         {
           origin: "http://127.0.0.1:4173",
-          snapshot: 'text "Archived newsroom draft"',
+          snapshot: 'link "Loopback newsroom edit"',
         },
-        ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
+        ADMIN_E2E_POST_FIXTURE.editedTitle,
       ),
     ).not.toThrow();
     expect(() =>
@@ -888,79 +943,189 @@ describe("Admin E2E fixture and browser contracts", () => {
     ).toThrow(/loopback Home origin/);
   });
 
-  it("requires the exact revision editor route, title, and comparison evidence", () => {
+  it("requires the exact Post editor route, Headline field, and title value", () => {
     const editorSnapshot = {
       origin: "http://127.0.0.1:4173/content/post/admin-e2e-draft/edit",
-      snapshot:
-        '- textbox "Post title" [ref=e1]: Loopback newsroom fixture\n' +
-        '- heading "Revision history" [level=3, ref=e2]',
+      snapshot: '- textbox "Headline" [ref=e1]: Loopback newsroom fixture',
     };
     expect(() =>
-      assertRevisionEditorSnapshot(editorSnapshot, {
-        route: ADMIN_E2E_REVISION_FIXTURE.route,
+      assertPostEditorSnapshot(editorSnapshot, {
+        route: ADMIN_E2E_POST_FIXTURE.route,
       }),
     ).not.toThrow();
     expect(() =>
-      assertRevisionEditorSnapshot(
+      assertPostEditorSnapshot(
         { ...editorSnapshot, origin: "https://admin.njpbs.org/" },
-        {
-          route: ADMIN_E2E_REVISION_FIXTURE.route,
-        },
+        { route: ADMIN_E2E_POST_FIXTURE.route },
       ),
-    ).toThrow(/loopback revision editor route/);
+    ).toThrow(/loopback Post editor route/);
+    expect(() =>
+      assertPostEditorSnapshot(
+        { ...editorSnapshot, origin: "http://127.0.0.1:4173/" },
+        { route: ADMIN_E2E_POST_FIXTURE.route },
+      ),
+    ).toThrow(/loopback Post editor route/);
+    expect(() =>
+      assertPostEditorSnapshot(
+        { ...editorSnapshot, snapshot: '- textbox "Post title" [ref=e1]' },
+        { route: ADMIN_E2E_POST_FIXTURE.route },
+      ),
+    ).toThrow(/editor snapshot is incomplete/);
     expect(() =>
       assertEditorTitleValue(
-        { value: ADMIN_E2E_REVISION_FIXTURE.currentTitle },
-        ADMIN_E2E_REVISION_FIXTURE.currentTitle,
+        { value: ADMIN_E2E_POST_FIXTURE.editedTitle },
+        ADMIN_E2E_POST_FIXTURE.editedTitle,
       ),
     ).not.toThrow();
-    expect(() =>
-      assertEditorTitleValue(
-        { value: ADMIN_E2E_REVISION_FIXTURE.historicalTitle },
-        ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-      ),
-    ).toThrow(/unexpected title/);
+    for (const value of [
+      { value: ADMIN_E2E_POST_FIXTURE.title },
+      null,
+      [ADMIN_E2E_POST_FIXTURE.editedTitle],
+      ADMIN_E2E_POST_FIXTURE.editedTitle,
+    ]) {
+      expect(() =>
+        assertEditorTitleValue(value, ADMIN_E2E_POST_FIXTURE.editedTitle),
+      ).toThrow(/unexpected title/);
+    }
+  });
 
-    const comparisonSnapshot = {
-      snapshot:
-        'heading "Changes in version 3"\n' +
-        "Archived newsroom draft\n" +
-        "Loopback newsroom fixture",
-    };
-    expect(() =>
-      assertRevisionComparisonSnapshot(comparisonSnapshot, {
-        version: 3,
+  it("reads the publication outcome from the editor snapshot", () => {
+    expect(publicationOutcome({ snapshot: 'heading "Publication started"' })).toBe(
+      "started",
+    );
+    expect(
+      publicationOutcome({
+        snapshot:
+          'status: Publication requested. The saved version is queued for a public build.',
       }),
-    ).not.toThrow();
-    expect(() =>
-      assertRevisionComparisonText(
+    ).toBe("started");
+    expect(
+      publicationOutcome({
+        snapshot: "status: The saved version is published. Post is confirmed.",
+      }),
+    ).toBe("started");
+    expect(
+      publicationOutcome({
+        snapshot:
+          '- status "The saved copy is queued"\n' +
+          '  - StaticText "Waiting for the publish service to pick up the job"',
+      }),
+    ).toBe("started");
+    expect(
+      publicationOutcome({ snapshot: 'StaticText "Reserved a slot in the publish queue"' }),
+    ).toBeNull();
+    expect(
+      publicationOutcome({
+        snapshot: "alert: Publication did not start. Try again.",
+      }),
+    ).toBe("failed");
+    expect(publicationOutcome({ snapshot: 'button "Publishing…"' })).toBeNull();
+    expect(() => publicationOutcome(null)).toThrow(/invalid editor snapshot/);
+  });
+
+  it("accepts only a published edited Post with a pending serializer queue row and audit", () => {
+    const fixture = ADMIN_E2E_POST_FIXTURE;
+    const receipts = () => ({
+      post: {
+        title: fixture.editedTitle,
+        status: "published",
+        publiclyVisible: true,
+        published: { metadata: { title: fixture.editedTitle }, sourceVersion: 3 },
+        publishBuildPending: true,
+        publishBuildQueueId: "queue-1",
+        version: 3,
+      },
+      queue: {
+        status: "pending",
+        transport: "serializer",
+        changes: [{ collection: "cmsPosts", id: "admin-e2e-draft", sourceVersion: 3 }],
+      },
+      auditRows: [
+        { action: "cms.save", target: "cmsPosts/admin-e2e-draft" },
+        { action: "cms.publish", target: "queue-1" },
+        { action: "cms.publish-snapshot", target: "cmsPosts/admin-e2e-draft" },
+      ],
+    });
+    expect(assertPostPublicationReceipts(receipts())).toEqual({
+      contentVersion: 3,
+      transport: "serializer",
+      publishSnapshotAuditRecords: 1,
+    });
+    const mutations = [
+      [(value) => { value.post = null; }, /edited Post/],
+      [(value) => { value.post.title = fixture.title; }, /edited Post/],
+      [(value) => { value.post.status = "draft"; }, /edited Post/],
+      [(value) => { value.post.published.metadata.title = fixture.title; }, /edited Post/],
+      [(value) => { value.post.published = { title: fixture.editedTitle }; }, /edited Post/],
+      [(value) => { delete value.post.publishBuildQueueId; }, /queue receipt/],
+      [(value) => { value.queue = null; }, /invalid queue row/],
+      [(value) => { value.queue.status = "completed"; }, /invalid queue row/],
+      [(value) => { value.queue.transport = "github"; }, /invalid queue row/],
+      [(value) => { value.queue.changes = [{ collection: "cmsPosts", id: "other" }]; }, /invalid queue row/],
+      [(value) => { value.auditRows = value.auditRows.slice(0, 2); }, /publish audit row/],
+      [(value) => { value.auditRows[2].target = "cmsPosts/other"; }, /publish audit row/],
+    ];
+    for (const [mutate, message] of mutations) {
+      const value = receipts();
+      mutate(value);
+      expect(() => assertPostPublicationReceipts(value)).toThrow(message);
+    }
+  });
+
+  it("accepts only a restored working title with restore history, audit, and an untouched public snapshot", () => {
+    const fixture = ADMIN_E2E_POST_FIXTURE;
+    const receipts = () => ({
+      post: {
+        title: fixture.title,
+        status: "draft",
+        version: 5,
+        published: { metadata: { title: fixture.editedTitle }, sourceVersion: 3 },
+      },
+      historyRows: [
+        { collection: "cmsPosts", documentId: "admin-e2e-draft", action: "create" },
         {
-          text:
-            `${ADMIN_E2E_REVISION_FIXTURE.historicalTitle}\n` +
-            ADMIN_E2E_REVISION_FIXTURE.currentTitle,
+          collection: "cmsPosts",
+          documentId: "admin-e2e-draft",
+          action: "restore",
+          sourceRevisionId: "admin-e2e-revision-v1",
         },
-        {
-          beforeTitle: ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-          afterTitle: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-        },
-      ),
-    ).not.toThrow();
-    expect(() =>
-      assertRevisionComparisonSnapshot(
-        { snapshot: 'heading "Changes in version 3"' },
-        {
-          version: 1,
-        },
-      ),
-    ).toThrow(/comparison snapshot/);
-    expect(() =>
-      assertRevisionComparisonText(
-        { text: ADMIN_E2E_REVISION_FIXTURE.currentTitle },
-        {
-          beforeTitle: ADMIN_E2E_REVISION_FIXTURE.historicalTitle,
-          afterTitle: ADMIN_E2E_REVISION_FIXTURE.currentTitle,
-        },
-      ),
-    ).toThrow(/comparison text/);
+      ],
+      auditRows: [
+        { action: "cms.publish-snapshot", target: "cmsPosts/admin-e2e-draft" },
+        { action: "cms.restore-revision", target: "cmsPosts/admin-e2e-draft" },
+      ],
+      publishedVersion: 3,
+    });
+    expect(assertRevisionRestoreReceipts(receipts())).toEqual({
+      contentVersion: 5,
+      sourceRevisionId: "admin-e2e-revision-v1",
+      restoreHistoryRecords: 1,
+      restoreAuditRecords: 1,
+    });
+    const mutations = [
+      [(value) => { value.post = null; }, /restored Post/],
+      [(value) => { value.post.title = fixture.draftTitle; }, /restored Post/],
+      [(value) => { value.post.version = 3; }, /restored Post/],
+      [(value) => { value.post.version = "5"; }, /restored Post/],
+      [(value) => { value.publishedVersion = undefined; }, /restored Post/],
+      [(value) => { value.post.published.metadata.title = fixture.title; }, /published snapshot/],
+      [(value) => { value.historyRows = value.historyRows.slice(0, 1); }, /restore history row/],
+      [(value) => { value.historyRows[1].sourceRevisionId = "other-revision"; }, /restore history row/],
+      [(value) => { value.historyRows[1].documentId = "other"; }, /restore history row/],
+      [(value) => { value.auditRows = value.auditRows.slice(0, 1); }, /restore audit row/],
+      [(value) => { value.auditRows[1].target = "cmsPosts/other"; }, /restore audit row/],
+    ];
+    for (const [mutate, message] of mutations) {
+      const value = receipts();
+      mutate(value);
+      expect(() => assertRevisionRestoreReceipts(value)).toThrow(message);
+    }
+  });
+
+  it("treats only a lock with a release time as released", () => {
+    expect(editorLockReleased({ ownerId: "a", releasedAt: { seconds: 1 } })).toBe(true);
+    for (const lock of [null, undefined, "released", {}, { releasedAt: null }]) {
+      expect(editorLockReleased(lock)).toBe(false);
+    }
   });
 });
