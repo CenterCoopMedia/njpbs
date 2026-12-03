@@ -22,7 +22,8 @@
     ".github/workflows/recovered-service-source.yml",
     ".github/workflows/release-drift.yml",
     ".github/workflows/recovered-services-deploy.yml.disabled",
-    ".github/workflows/report-relay-check.yml"
+    ".github/workflows/report-relay-check.yml",
+    ".github/workflows/scorecard.yml"
   ],
   "wrangler": [
     "admin/wrangler.dev.jsonc",
