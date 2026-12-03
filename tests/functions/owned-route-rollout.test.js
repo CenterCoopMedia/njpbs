@@ -34,14 +34,11 @@ function withdrawalAnswer() {
   } });
 }
 
-// The Worker's 410 for an unpublished Post (workers/src/transitional-post-read-worker.ts, durableGone).
+// The candidate's verified 410 for an unpublished Post: its renderer answers
+// after a current authority read (workers/src/transitional-post-read-worker.ts).
 function ownWithdrawal(operationId, sourceVersion) {
-  return new Response(null, { status: 410, headers: {
-    "cache-control": "no-store", "x-njpbs-content-source": "durable-post-withdrawal",
-    "x-njpbs-gone-branch": "post-tombstone", "x-njpbs-publication-operation": operationId,
-    "x-njpbs-source-version": String(sourceVersion), "x-njpbs-withdrawal-revision": "2", "x-njpbs-durable-withdrawal-operation": operationId,
-    "x-robots-tag": "noindex, nofollow",
-  } });
+  return answer(candidateSha, 410, { "x-njpbs-publication-operation": operationId, "x-njpbs-source-version": String(sourceVersion),
+    "x-njpbs-durable-withdrawal-operation": operationId, "x-njpbs-withdrawal-revision": "2" });
 }
 
 function republished(operationId, sourceVersion) {
@@ -166,11 +163,19 @@ it("follows a Post toggled faster than the settle window", async () => {
   expect(check.clock()).toBe(1_000);
 });
 
-it("accepts an unpublished owner's own durable withdrawal and refuses an older one", async () => {
-  const unpublished = { ...state, visible: false };
-  await expect(verify([() => ownWithdrawal("op-1", 2)], 60_000, { routeState: unpublished }).run).resolves.toBeUndefined();
-  const older = verify([withdrawalAnswer], 60_000, { routeState: unpublished, currentState: async () => unpublished });
-  await expect(older.run).rejects.toThrow("x-njpbs-durable-withdrawal-operation expected op-1, found op-0");
+it("still refuses a fail-closed withdrawal answer for an unpublished owner", async () => {
+  const unpublished = { ...state, visible: false, operationId: "op-2", sourceVersion: 3 };
+  const check = verify([withdrawalAnswer], 60_000, { routeState: unpublished, currentState: async () => unpublished });
+  await expect(check.run).rejects.toThrow("x-njpbs-content-source expected cms-no-build, found durable-post-withdrawal");
+});
+
+it("reads a route that a newer owner adds during the readback", async () => {
+  const renamed = { ...state, slug: "renamed-story", ownedSlugs: ["owned-story", "renamed-story"], operationId: "op-2", sourceVersion: 3 };
+  const moved = () => answer(candidateSha, 308, { location: "/posts/renamed-story/", "x-njpbs-publication-operation": "op-2", "x-njpbs-source-version": "3" });
+  const check = verify([], 60_000, { currentState: async () => renamed,
+    answersFor: path => path === "/posts/owned-story/" ? [moved] : [() => republished("op-2", 3)] });
+  await expect(check.run).resolves.toBeUndefined();
+  expect(check.paths).toEqual(["/posts/owned-story/", "/posts/renamed-story/"]);
 });
 
 it("still refuses a wrong answer when the owner has not moved", async () => {

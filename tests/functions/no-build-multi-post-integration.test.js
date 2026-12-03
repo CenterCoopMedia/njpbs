@@ -781,7 +781,7 @@ describe("independent public routes, catalog and confirmation", () => {
       .rejects.toThrow("did not preserve its instant Post routes");
     await vi.waitFor(() => expect(signals.every(signal => signal.aborted)).toBe(true));
   });
-  it("passes the readback when staff unpublish a Post while its route is read", async () => {
+  it("passes the readback when staff unpublish and republish a Post while its route is read", async () => {
     expect((await publish("first")).code).toBe(200);
     const before = await owner("first");
     const target = targets.publicationTarget("production");
@@ -789,14 +789,18 @@ describe("independent public routes, catalog and confirmation", () => {
       schemaVersion: 2, families: ["posts"], rendererSha: sha, enabled: true, authoritative: true } };
     const transition = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
     let reads = 0;
-    // The unpublish lands between the readback's owner read and its route read;
-    // the candidate answers it as the Worker does, from the durable withdrawal.
+    // The unpublish lands between the readback's owner read and its route read,
+    // and the republish before any later read, as the Dec. 2 toggle Post did.
+    // The candidate's renderer answers the current owner each time.
+    const html = "<!doctype html><html><body>Post</body></html>";
     const fetchPublic = async () => {
       if (++reads === 1) expect((await invoke(transition, { collection: "cmsPosts", id: "first", baseVersion: 2, action: "unpublish" })).code).toBe(200);
+      if (reads === 2) expect((await publish("first", 3)).code).toBe(200);
       const current = await owner("first");
-      return new Response(null, { status: 410, headers: { "cache-control": "no-store", "x-njpbs-content-source": "durable-post-withdrawal",
-        "x-njpbs-publication-operation": current.operationId, "x-njpbs-source-version": String(current.sourceVersion),
-        "x-njpbs-durable-withdrawal-operation": current.operationId, "x-njpbs-withdrawal-revision": "1" } });
+      return new Response(current.visible ? html : null, { status: current.visible ? 200 : 410, headers: { "cache-control": "no-store",
+        "x-njpbs-content-source": "cms-no-build", "x-njpbs-publication-operation": current.operationId,
+        "x-njpbs-source-version": String(current.sourceVersion), "x-njpbs-admission-revision": "1", "x-njpbs-renderer-sha": sha,
+        ...current.visible ? { "x-njpbs-html-sha256": createHash("sha256").update(html).digest("hex") } : {} } });
     };
     // No settle window: the first answer has to pass.
     const rollout = { ...recovery.CANDIDATE_ROLLOUT, settleMs: 0 };

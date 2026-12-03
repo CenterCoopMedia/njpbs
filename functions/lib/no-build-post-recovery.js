@@ -598,15 +598,6 @@ async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, c
       admission.valid);
     const expected = !enabled ? 503 : !(staticProof?.visible ?? owner.visible) ? 410 : slug === (staticProof?.slug ?? owner.slug) ? redirect ? 302 : 200 : 308;
     const header = name => response.headers.get(name);
-    // An unpublished Post answers from its durable withdrawal; it proves the
-    // owner's own withdrawal, never an older one.
-    if (expected === 410 && !staticProof && header("x-njpbs-content-source") === "durable-post-withdrawal") return { expected, list: [
-      ["status", expected, response.status],
-      ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
-      ["x-njpbs-durable-withdrawal-operation", owner.operationId, header("x-njpbs-durable-withdrawal-operation")],
-      ["x-njpbs-publication-operation", owner.operationId, header("x-njpbs-publication-operation")],
-      ["x-njpbs-source-version", String(owner.sourceVersion), header("x-njpbs-source-version")],
-    ] };
     return { expected, list: [
       ["status", expected, response.status],
       ["cache-control", "a no-store directive", header("cache-control"), forbidsStorage(header("cache-control"))],
@@ -621,7 +612,10 @@ async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, c
       ...expected === 302 ? [["location", redirect, header("location")], ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
     ] };
   };
-  for (const slug of slugs) {
+  // A newer owner can own more routes (a slug change); those are read too.
+  const read = new Set();
+  for (let slug; (slug = (staticProof ? slugs : owner.ownedSlugs).find(next => !read.has(next))) !== undefined;) {
+    read.add(slug);
     await judgeCandidateAnswer({ url: `${target.origin}${postRoutePath(slug)}?cms-code=${candidate.workerVersionId}`,
       fetchPublic, headers, candidate, previousRendererSha, stopped, rollout }, async response => {
     let judged = checks(slug, response);
