@@ -30,6 +30,8 @@ const {
   sendJson,
 } = require("./lib/public-decision-cache");
 
+const SHARED_REBUILD_MS = 5_000;
+
 async function readPublicPageProjection({ firestore, pageId, now = new Date() }) {
   const selected = await readSelectedNoBuildPageProjection({ firestore, pageId, now });
   if (selected !== null) return selected;
@@ -90,6 +92,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
   const now = deps.now ?? (() => new Date());
 
   const decisionCache = deps.decisionCache ?? null;
+  const flights = new Map();
   const reply = (req, res, result) => {
     if (!acceptsGzip(req)) return res.status(200).json(result);
     return sendJson(req, res, JSON.stringify(result));
@@ -107,12 +110,30 @@ function createCmsGetPublicPageHandler(deps = {}) {
       const hit = decisionCache.get(requestKey, validatorKey);
       if (hit) return send(hit, null);
     }
-    const result = await read();
-    if (!validatorKey || !storable(result)) return reply(req, res, result);
-    const body = JSON.stringify(result);
-    const gzip = gzipSync(body);
-    const entry = decisionCache.set(requestKey, validatorKey, body, gzip);
-    return send(entry, body, gzip);
+    const rebuild = async () => {
+      const result = await read();
+      if (!validatorKey || !storable(result)) return { result };
+      const body = JSON.stringify(result);
+      const gzip = gzipSync(body);
+      return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip) };
+    };
+    const answer = built => built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
+    if (!validatorKey) return answer(await rebuild());
+    // Equal requests share one rebuild. A request joins only after its own
+    // validator read gives the key that the rebuild started under, so a
+    // publication or withdrawal before the request starts a new rebuild. A failed
+    // rebuild fails its waiters too; together they would start the same load
+    // again. Only a storable decision is shared: others can depend on the path.
+    const flightKey = JSON.stringify([requestKey, validatorKey]);
+    const open = flights.get(flightKey);
+    if (open && Date.now() - open.startedAt < SHARED_REBUILD_MS) {
+      const shared = await open.work;
+      return answer(shared.body === undefined ? await rebuild() : shared);
+    }
+    const flight = { startedAt: Date.now(), work: rebuild() };
+    flights.set(flightKey, flight);
+    try { return answer(await flight.work); }
+    finally { if (flights.get(flightKey) === flight) flights.delete(flightKey); }
   };
 
   // Schedule and Live still capture and qualify current CODE and packet
@@ -230,7 +251,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
         // Background bytes keep their own post-serve authority check.
         if (!probe && (postSlugForPath(path) || ["/_publication.json", "/_content-status.json"].includes(path)) &&
             !outputForPath(path) && !isBackgroundAssetPath(path)) {
-          return await cachedDecision(req, res, JSON.stringify(["post", path, rendererSha, method]), async () => {
+          // Both receipt paths read the same catalog, and a stored catalog has the same bytes for both.
+          const decisionPath = postSlugForPath(path) ? path : "/_publication.json";
+          return await cachedDecision(req, res, JSON.stringify(["post", decisionPath, rendererSha, method]), async () => {
             const result = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({ firestore, path, rendererSha, probe, log });
             if (result.kind === "background") throw new Error("Background output is outside the decision cache");
             delete result.backgroundBucket;
