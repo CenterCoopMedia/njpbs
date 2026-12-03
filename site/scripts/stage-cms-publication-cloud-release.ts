@@ -377,7 +377,7 @@ type StageReleaseInput = {
   interrupted?: () => boolean;
   dependencies?: Partial<StageDependencies>;
   prepareAgainstCommitSha?: string;
-  /** Development: the release runner uploads and activates this directory itself (no pin, no checkpoint, no request). */
+  /** The release runner uploads and activates this directory itself (no pin, no checkpoint, no request). */
   runner?: boolean;
   target?: PublicationTarget;
 };
@@ -466,9 +466,7 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   ]);
   if (!control.exists || !pointer.exists) operatorError("The publication control state is missing");
   const cloud = cloudCmsPublicationRuntimeControl(control.data());
-  if (runner && (target.environment !== "development" || prepareAgainstCommitSha !== undefined)) {
-    operatorError("Runner staging is for development releases only");
-  }
+  if (runner && prepareAgainstCommitSha !== undefined) operatorError("Runner staging takes no detached predecessor");
   // The runner stages while the active release still publishes; the settle moves the control.
   const expectedPublisher = runner ? pointer.data()?.activeCommitSha : prepareAgainstCommitSha ?? commitSha;
   if (cloud.serializerId !== target.serializerId || cloud.commitSha !== expectedPublisher) {
