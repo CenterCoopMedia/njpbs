@@ -1,0 +1,98 @@
+{
+  "feedVersion": 1,
+  "plugin": "data-hub",
+  "dataset": "electricity-price",
+  "generatedAt": "2026-11-25T15:00:00Z",
+  "data": {
+    "label": "Average residential electricity price in New Jersey",
+    "unit": "cents_kwh",
+    "value": 22.47,
+    "period": {
+      "start": "2026-09-01",
+      "end": "2026-09-30",
+      "label": "September 2026"
+    },
+    "geography": {
+      "level": "state",
+      "code": "NJ",
+      "label": "New Jersey"
+    },
+    "adjustment": "not_applicable",
+    "points": [
+      {
+        "period": "2025-09-01",
+        "value": 20.61
+      },
+      {
+        "period": "2026-09-01",
+        "value": 22.47
+      }
+    ],
+    "chartText": "New Jersey households paid 22.47 cents per kilowatt-hour in September 2026.",
+    "methodNote": "Average price of electricity to residential customers, from EIA Electric Power Monthly table 5.6.A. Recent months are preliminary.",
+    "comparators": [
+      {
+        "label": "United States, September 2026",
+        "unit": "cents_kwh",
+        "value": 18.07,
+        "period": {
+          "start": "2026-09-01",
+          "end": "2026-09-30",
+          "label": "September 2026"
+        },
+        "geography": {
+          "level": "nation",
+          "code": "US",
+          "label": "United States"
+        },
+        "adjustment": "not_applicable",
+        "source": {
+          "publisher": "U.S. Energy Information Administration",
+          "title": "Electric Power Monthly, table 5.6.A",
+          "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+          "seriesId": "EIA-EPM-5.6.A-US-RES"
+        },
+        "comparisonNote": "National average for the same month and customer class."
+      },
+      {
+        "label": "United States, September 2025",
+        "unit": "cents_kwh",
+        "value": 17.62,
+        "period": {
+          "start": "2025-09-01",
+          "end": "2025-09-30",
+          "label": "September 2025"
+        },
+        "geography": {
+          "level": "nation",
+          "code": "US",
+          "label": "United States"
+        },
+        "adjustment": "not_applicable",
+        "source": {
+          "publisher": "U.S. Energy Information Administration",
+          "title": "Electric Power Monthly, table 5.6.A",
+          "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+          "seriesId": "EIA-EPM-5.6.A-US-RES"
+        },
+        "comparisonNote": "National average for the same month one year earlier."
+      }
+    ],
+    "source": {
+      "publisher": "U.S. Energy Information Administration",
+      "title": "Electric Power Monthly, table 5.6.A",
+      "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a",
+      "seriesId": "EIA-EPM-5.6.A-NJ-RES"
+    },
+    "releasedOn": "2026-11-24",
+    "verifiedOn": "2026-11-25",
+    "changeKind": "new_release",
+    "changeNote": "",
+    "reuse": {
+      "display": "allowed",
+      "exports": "allowed",
+      "evidence": "EIA publications are in the public domain: https://www.eia.gov/about/copyrights_reuse.php",
+      "note": "Source: U.S. Energy Information Administration"
+    }
+  }
+}

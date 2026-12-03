@@ -1,0 +1,143 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { hubElectricityProblem } from "../packages/content-core/src/data-hub-electricity";
+import {
+  PluginError, checkPluginNudgeClaims, pluginAccessIncrease, validatePluginFeed, validatePluginManifest, validatePluginNudge,
+  type PluginManifest, type PluginNudgeClaims,
+} from "../packages/content-core/src/plugins";
+
+// Both fixtures are the examples in docs/plugins/author-guide.md, copied unchanged.
+/** Parsed JSON that a case edits freely, including into invalid shapes. */
+type Parsed = ReturnType<typeof JSON.parse>;
+const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/plugins/${name}.json`, import.meta.url), "utf8"));
+const manifest = (): PluginManifest => fixture("data-hub-manifest");
+const feed = () => fixture("electricity-feed");
+const refusal = (run: () => void) => {
+  try { run(); } catch (error) { if (error instanceof PluginError) return { reason: error.reason, message: error.message }; throw error; }
+  throw new Error("expected a refusal");
+};
+
+describe("plugin manifest", () => {
+  it("accepts the Data Hub manifest from the author guide", () => {
+    expect(() => validatePluginManifest(manifest())).not.toThrow();
+  });
+  it.each<[string, (value: Parsed) => void, string]>([
+    ["a staff dataset", value => { value.datasets[0].visibility = "staff"; }, "datasets.0.visibility"],
+    ["an extra top-level field", value => { value.homepage = "https://example.org"; }, "manifest.homepage"],
+    ["an extra dataset field", value => { value.datasets[0].owner = "x"; }, "datasets.0.owner"],
+    ["an extra embed field", value => { value.embeds[0].height = 300; }, "embeds.0.height"],
+    ["a missing list", value => { delete value.secrets; }, "manifest.secrets"],
+    ["an unknown host API", value => { value.hostApi = "2027-06"; }, "hostApi"],
+    ["an unknown permission", value => { value.permissions.push("datasets:write"); }, "permissions.5"],
+    ["an id with capitals", value => { value.id = "Data-Hub"; }, "id"],
+    ["a version that is not semantic", value => { value.version = "1.0"; }, "version"],
+    ["an entry outside the build", value => { value.screens[0].entry = "../admin/index.html"; }, "screens.0.entry"],
+    ["an embed naming another dataset", value => { value.embeds[0].datasets = ["gas-price"]; }, "embeds.0.datasets.0"],
+    ["a screen without the screens permission", value => { value.permissions = value.permissions.filter((p: string) => p !== "screens"); }, "permissions"],
+    ["a scripted embed without embeds:scripted", value => { value.embeds[0].scripted = true; }, "permissions"],
+    ["a secret value in place of a name", value => { value.secrets = ["sk-live-123"]; }, "secrets.0"],
+    ["a repeated dataset key", value => { value.datasets.push({ ...value.datasets[0], feed: "data/other.json" }); }, "datasets"],
+  ])("refuses %s", (_name, change, path) => {
+    const value: Parsed = manifest();
+    change(value);
+    const result = refusal(() => validatePluginManifest(value));
+    expect(result.reason).toBe("invalid");
+    expect(result.message.startsWith(`${path}:`)).toBe(true);
+  });
+});
+
+describe("plugin feed", () => {
+  it("accepts the electricity feed from the author guide, which also meets the Data Hub electricity rules", () => {
+    const value = feed();
+    expect(() => validatePluginFeed(value, manifest())).not.toThrow();
+    expect(hubElectricityProblem(value.data)).toBeNull();
+  });
+  it.each<[string, (value: Parsed) => void, string]>([
+    ["an extra envelope field", value => { value.visibility = "public"; }, "feed.visibility"],
+    ["an extra data field", value => { value.data.extra = 1; }, "data"],
+    ["another plugin", value => { value.plugin = "gas-hub"; }, "plugin"],
+    ["a dataset outside the manifest", value => { value.dataset = "gas-price"; }, "dataset"],
+    ["an impossible time", value => { value.generatedAt = "2026-02-30T15:00:00Z"; }, "generatedAt"],
+    ["a time with an offset", value => { value.generatedAt = "2026-11-25T10:00:00-05:00"; }, "generatedAt"],
+    ["a feed over 200 KiB", value => { value.data.methodNote = "x".repeat(205 * 1024); }, "feed"],
+    ["an incomplete release", value => { value.data.source.url = ""; }, "data"],
+  ])("refuses %s and changes nothing", (_name, change, path) => {
+    const value = feed();
+    change(value);
+    const result = refusal(() => validatePluginFeed(value, manifest()));
+    expect(result.reason).toBe("invalid");
+    expect(result.message.startsWith(`${path}:`)).toBe(true);
+  });
+  it("holds a correction for staff instead of refusing it", () => {
+    const value = feed();
+    value.data.changeKind = "correction";
+    value.data.changeNote = "EIA revised the September value.";
+    expect(refusal(() => validatePluginFeed(value, manifest())).reason).toBe("held");
+  });
+  it("accepts only a feed newer than the last accepted one", () => {
+    expect(() => validatePluginFeed(feed(), manifest(), "2026-11-25T14:59:59Z")).not.toThrow();
+    expect(refusal(() => validatePluginFeed(feed(), manifest(), "2026-11-25T15:00:00Z")).message).toMatch(/^generatedAt:/);
+  });
+  it("requires the summary block that Boardwalk draws for a record", () => {
+    const records = manifest();
+    records.datasets[0].kind = "record";
+    const value = { ...feed(), data: { summary: { title: "Electricity price", valueText: "22.47 cents per kWh",
+      sourceName: "U.S. Energy Information Administration", sourceUrl: "https://www.eia.gov/electricity/monthly/", asOf: "2026-11-24" }, rows: [] } };
+    expect(() => validatePluginFeed(value, records)).not.toThrow();
+    expect(refusal(() => validatePluginFeed({ ...value, data: { rows: [] } }, records)).message).toMatch(/^data\.summary:/);
+    value.data.summary.sourceUrl = "http://www.eia.gov/";
+    expect(refusal(() => validatePluginFeed(value, records)).message).toMatch(/^data\.summary\.sourceUrl:/);
+  });
+});
+
+describe("access difference", () => {
+  it("finds no increase in an unchanged version or a removal", () => {
+    expect(pluginAccessIncrease(manifest(), manifest())).toEqual([]);
+    const smaller = manifest();
+    smaller.permissions = smaller.permissions.filter(permission => permission !== "datasets:draft");
+    smaller.embeds = [];
+    expect(pluginAccessIncrease(manifest(), smaller)).toEqual([]);
+  });
+  it("names each increase: a read permission, a dataset, a secret and a newly scripted embed", () => {
+    const active = manifest();
+    active.permissions = active.permissions.filter(permission => permission !== "datasets:read");
+    const next = manifest();
+    next.permissions.push("embeds:scripted");
+    next.datasets.push({ ...next.datasets[0], key: "gas-price", feed: "data/gas-price.json" });
+    next.secrets = ["EIA_API_KEY"];
+    next.embeds[0].scripted = true;
+    expect(pluginAccessIncrease(active, next).sort()).toEqual([
+      "dataset gas-price", "permission datasets:read", "permission embeds:scripted", "scripted embed electricity-price", "secret EIA_API_KEY",
+    ]);
+  });
+});
+
+describe("data nudge", () => {
+  const binding = { audience: "https://example.org/boardwalk-nudge", repository: "example-org/data-hub", repositoryId: "123456", defaultBranch: "main" };
+  const now = 1_764_000_000;
+  // Claim names and values follow GitHub's OIDC token for a workflow run on the default branch.
+  const claims = (): PluginNudgeClaims => ({ iss: "https://token.actions.githubusercontent.com", aud: binding.audience,
+    repository: "example-org/data-hub", repository_id: "123456", ref: "refs/heads/main",
+    workflow_ref: "example-org/data-hub/.github/workflows/data.yml@refs/heads/main", exp: now + 300, nbf: now - 5 });
+  it("accepts the token of the data workflow on the default branch", () => {
+    expect(() => checkPluginNudgeClaims(claims(), binding, now)).not.toThrow();
+  });
+  it.each<[string, Partial<PluginNudgeClaims>]>([
+    ["iss", { iss: "https://example.org" }],
+    ["aud", { aud: "https://example.org/other" }],
+    ["repository", { repository: "example-org/data-hub-fork" }],
+    ["repository_id", { repository_id: "654321" }],
+    ["ref", { ref: "refs/heads/feature" }],
+    ["workflow_ref", { workflow_ref: "example-org/data-hub/.github/workflows/release.yml@refs/heads/main" }],
+    ["exp", { exp: now }],
+    ["nbf", { nbf: now + 60 }],
+  ])("refuses a wrong %s claim", (claim, patch) => {
+    expect(refusal(() => checkPluginNudgeClaims({ ...claims(), ...patch }, binding, now)).message).toMatch(new RegExp(`^${claim}:`));
+  });
+  it("accepts only the documented body with a full commit SHA", () => {
+    const body = { plugin: "data-hub", dataset: "electricity-price", commit: "a".repeat(40) };
+    expect(() => validatePluginNudge(body)).not.toThrow();
+    expect(refusal(() => validatePluginNudge({ ...body, commit: "a".repeat(7) })).message).toMatch(/^commit:/);
+    expect(refusal(() => validatePluginNudge({ ...body, ref: "main" })).message).toMatch(/^nudge\.ref:/);
+  });
+});

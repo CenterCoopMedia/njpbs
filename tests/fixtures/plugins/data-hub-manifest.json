@@ -1,0 +1,49 @@
+{
+  "manifestVersion": 1,
+  "id": "data-hub",
+  "name": "Data Hub",
+  "description": "New Jersey figures with sources and embeds.",
+  "maintainers": [
+    "sanchezbrent",
+    "jamditis"
+  ],
+  "version": "1.0.0",
+  "hostApi": "2026-12",
+  "permissions": [
+    "datasets:read",
+    "datasets:draft",
+    "datasets:connect",
+    "screens",
+    "embeds"
+  ],
+  "datasets": [
+    {
+      "key": "electricity-price",
+      "title": "Residential electricity price",
+      "kind": "dataset-release",
+      "visibility": "public",
+      "schema": "schemas/electricity-price.schema.json",
+      "feed": "data/electricity-price.json"
+    }
+  ],
+  "screens": [
+    {
+      "id": "editor",
+      "title": "Data Hub",
+      "entry": "screens/editor.html",
+      "icon": "file"
+    }
+  ],
+  "embeds": [
+    {
+      "id": "electricity-price",
+      "title": "Electricity price",
+      "entry": "embeds/number.html",
+      "datasets": [
+        "electricity-price"
+      ],
+      "scripted": false
+    }
+  ],
+  "secrets": []
+}
