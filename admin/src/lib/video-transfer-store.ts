@@ -777,7 +777,21 @@ function forgetVideoTransferQueue(queue: VideoTransferQueue) {
   queuesChanged();
 }
 
+// A release replaces every file of the build, and an open tab can no longer fetch the old ones.
+// Loading another build's rows module would also bring that build's copy of this store, without
+// this tab's transfers. So the shell tray's video rows load with this store, while this build's
+// files are still there; the shell asks for them only when a panel closes. If this first load
+// fails, the shell's request tries once more.
+function importShellRows() {
+  return import("../components/media/ShellVideoTransfers");
+}
+let shellRows = importShellRows();
+shellRows.catch(() => undefined);
+
 connectVideoTransfers({
+  hasShellRows: () => receipts.length > 0
+    || [...queues.values()].some(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0),
+  loadShellRows: () => shellRows.catch(() => (shellRows = importShellRows())),
   hasUnsavedWork: () => [...queues.values()].some(queue => queue.hasUnsavedWork()),
   hasRunning: () => [...queues.values()].some(queue => queue.hasRunningTransfer()),
   // Sign-out ends every transfer: the next account must not inherit them or their receipts.

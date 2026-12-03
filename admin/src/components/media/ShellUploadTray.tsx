@@ -3,7 +3,7 @@ import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
 import { useBeforeUnload, useLocation, useNavigate, useNavigationType } from "react-router";
-import { mediaImagesPath, mediaVoiceoversPath } from "../../lib/routes";
+import { mediaImagesPath, mediaVideosPath, mediaVoiceoversPath } from "../../lib/routes";
 import {
   clearUploadRow,
   hasUnsavedUploadWork,
@@ -11,6 +11,8 @@ import {
   stopUploadOwner,
   subscribeUploadBatches,
   uploadBatchRows,
+  hasVideoShellRows,
+  loadVideoShellRows,
   uploadOwnerMounted,
   videoTransfersConnected,
 } from "../../lib/upload-batch-store";
@@ -25,10 +27,23 @@ import "./UploadTrayDock.css";
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
 // Video transfer code shares chunks with Media and the editor. Only Media starts a video transfer,
-// and the video store announces itself when Media loads it, so the shell loads the video rows
-// then, from files the browser already has.
-const ShellVideoTransfers = lazy(() => loadPageFile(() => import("./ShellVideoTransfers"))
+// and the video store announces itself when Media loads it, together with the shell's video rows.
+const ShellVideoTransfers = lazy(() => loadPageFile(loadVideoShellRows)
   .then((module) => ({ default: module.ShellVideoTransfers })));
+
+/** The video rows could not load twice. The uploads continue, and Videos still shows them. */
+function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
+  const shown = useSyncExternalStore(subscribeUploadBatches, hasVideoShellRows);
+  if (!shown) return null;
+  return (
+    <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Video uploads not shown here">
+      <div>
+        <p>Part of Boardwalk did not load, so this page cannot show your video uploads. They are still uploading. Open Videos to see and control them.</p>
+        <Button onClick={() => open(mediaVideosPath())}>Open Videos</Button>
+      </div>
+    </InlineMessage></div>
+  );
+}
 
 /** Uploads whose upload form or video panel has closed, shown in every workspace until cleared. */
 export function ShellUploadTray() {
@@ -55,7 +70,7 @@ export function ShellUploadTray() {
   }, []));
   const closed = useMemo(() => rows.filter((row) => !uploadOwnerMounted(row.owner)), [rows]);
   const videoSource = videoLoaded ? (
-    <PageFileBoundary automaticReload={false} fallback={() => null}>
+    <PageFileBoundary automaticReload={false} fallback={() => <VideoRowsUnavailable open={openPath} />}>
       <Suspense fallback={null}><ShellVideoTransfers open={openPath} onRows={setVideoRows} /></Suspense>
     </PageFileBoundary>
   ) : null;

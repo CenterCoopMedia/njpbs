@@ -70,3 +70,41 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.screenshot({ path: testInfo.outputPath(`after-two-${width}.png`) });
   });
 }
+
+// A release replaces the build's files. The shell's video rows load with the video store, and a
+// failed first load is tried once more, so a dropped request does not hide the uploads.
+test("a failed first load of the shell's video rows recovers quietly", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await fakeVideoUploads(page);
+  let refused = 0;
+  await page.route("**/ShellVideoTransfers*", (route) => {
+    if (refused++ === 0) return route.abort();
+    return route.continue();
+  });
+  await page.goto("/gallery.html?embed=shell-home");
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+  const tray = page.getByRole("region", { name: "Upload progress in the background" });
+  await expect(tray.getByRole("button", { name: "Pause harbor-interview.mp4" })).toBeEnabled();
+  await expect(page.getByText("Video uploads not shown here")).toHaveCount(0);
+  expect(refused).toBeGreaterThan(1);
+});
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`the video notice stays in view at ${width}x${height} when the video rows cannot load`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await fakeVideoUploads(page);
+    await page.route("**/ShellVideoTransfers*", (route) => route.abort());
+    await page.goto("/gallery.html?embed=shell-home");
+    const heading = page.getByRole("main").getByRole("heading").first();
+    await heading.waitFor();
+    const before = await heading.boundingBox();
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+    const notice = page.locator(".inline-message", { hasText: "Video uploads not shown here" });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Open Videos" })).toBeInViewport({ ratio: 1 });
+    expect(await heading.boundingBox()).toEqual(before);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`notice-${width}.png`) });
+  });
+}

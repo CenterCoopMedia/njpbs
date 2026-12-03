@@ -322,7 +322,21 @@ export function connectUploadRouter(router: typeof uploadRouter) {
 // and sign-out warnings and sign-out itself cover them too. The shell imports nothing of that
 // store, because it shares chunks with Media and the editor; once it connects, the shell tray
 // loads its video rows.
-let videoTransfers = { hasUnsavedWork: () => false, hasRunning: () => false, stopAll: () => {} };
+let videoTransfers: {
+  hasUnsavedWork: () => boolean;
+  hasRunning: () => boolean;
+  stopAll: () => void;
+  /** Video rows or receipts the shell tray would show. */
+  hasShellRows: () => boolean;
+  /** The shell tray's video rows module, loaded with the store. */
+  loadShellRows: () => Promise<typeof import("../components/media/ShellVideoTransfers")>;
+} = {
+  hasUnsavedWork: () => false,
+  hasRunning: () => false,
+  stopAll: () => {},
+  hasShellRows: () => false,
+  loadShellRows: () => Promise.reject(new Error("Video transfers are not loaded.")),
+};
 let videoConnected = false;
 
 export function connectVideoTransfers(transfers: typeof videoTransfers) {
@@ -333,6 +347,14 @@ export function connectVideoTransfers(transfers: typeof videoTransfers) {
 
 export function videoTransfersConnected(): boolean {
   return videoConnected;
+}
+
+export function hasVideoShellRows(): boolean {
+  return videoTransfers.hasShellRows();
+}
+
+export function loadVideoShellRows() {
+  return videoTransfers.loadShellRows();
 }
 
 /** Video transfer work changed, so the warnings that read this store check again. */
