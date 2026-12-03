@@ -80,7 +80,8 @@ predecessor restore, and dev releases stay blocked until a reviewed step ends th
 lease (#1020).
 
 A lease left `reconciling` does not pause staff more than `deploying` does.
-Unpublish is always accepted. Post publish and revise, including Posts with
+Unpublish keeps its normal withdrawal checks and skips the candidate check below.
+Post publish and revise, including Posts with
 uploaded media, are accepted when the leased candidate can render the Post. In
 both states a candidate that cannot render it (for example a Post kind it does
 not support, or one it returns to static) answers 409 "The site update in
