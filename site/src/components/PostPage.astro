@@ -49,6 +49,11 @@ import { sponsorCardsFromRecordCards } from "../lib/record-card-resolution";
 import { newsletterSignupResolution } from "../lib/newsletter-signup";
 import { isPrivatePreviewRender, renderDatasetFigures, renderRecordCards } from "../lib/cms-render-context";
 import { SPOTLIGHT_ARCHIVE_LABEL, SPOTLIGHT_ARCHIVE_SEARCH_PATH } from "../lib/spotlight-archive";
+import UnderwritingSlot from "./UnderwritingSlot.astro";
+import { underwritingPlacement } from "../lib/underwriting-render";
+import { underwritingSettings } from "../lib/underwriting-source";
+import { containsVideo } from "../../../packages/content-core/src/video-block";
+import { isChildDirectedPage } from "../lib/analytics-page-policy";
 
 type PublicCredit = CollectionEntry<"cmsPosts">["data"]["credits"][number];
 
@@ -92,6 +97,13 @@ const hideSidebar = post.postSidebar?.enabled === false;
 const sidebarBlocks = hideSidebar ? [] : authoredSidebar;
 const composition = storyCtaComposition(authoredBody, settings, { liveBlog: Boolean(post.liveBlog), optOut: archive || post.disableStoryCtas });
 const bodyBlocks = composition.body;
+// Underwriting stays off live blogs and pages with video (PBS video terms).
+const underwritingEligible = !post.liveBlog && !videoLead && !containsVideo(post.blocks) &&
+  !isChildDirectedPage({ path: Astro.url.pathname });
+const underwriting = underwritingEligible ? await underwritingSettings(Astro.locals) : undefined;
+const underwritingContext = { site: post.spotlightNews || archive ? "spotlight" as const : "njpbs" as const, tags: post.tags ?? [] };
+const underwritingBanner = underwritingPlacement(underwriting, "banner", underwritingContext);
+const underwritingRail = underwritingPlacement(underwriting, "rail", underwritingContext);
 const printVideoUrls = postPrintVideoUrls(post.leadMedia, [...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
 const newsletters = await newsletterSignupResolution([...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates], getImage, recordCards);
 const renderGroups = (blocks: typeof post.blocks) => renderContentGroups(blocks, (block, index) => ({
@@ -182,7 +194,10 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
 
   <ReaderTextSize />
 
-  <div class:list={["post-content", { "post-content--full-width-updates": post.liveBlog && hideSidebar }]}>
+  {underwritingBanner && <UnderwritingSlot placement={underwritingBanner} variant="banner" />}
+
+  <div class:list={["post-content", { "post-content--full-width-updates": post.liveBlog && hideSidebar, "post-content--underwriting-rail": underwritingRail }]}>
+    {underwritingRail && <div class="post-underwriting-rail"><UnderwritingSlot placement={underwritingRail} variant="rail" /></div>}
     <div class:list={["post-body", { "reading-body": Boolean(readingSections) }]}>
       <Fragment set:html={readingSections?.renderIndex() ?? ""} />
       {publicGroups.map((item) => item.kind === "link-card-directory" ? (
@@ -204,6 +219,8 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
     {afterUpdateGroups.length > 0 && <div class="post-body" data-post-cta-placement="end">
       {afterUpdateGroups.map(group => <CmsBlockGroup group={group} cards={recordCards} />)}
     </div>}
+
+    {underwritingRail && <div class="post-underwriting-inline"><UnderwritingSlot placement={underwritingRail} variant="inline" /></div>}
 
     <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
 
@@ -384,6 +401,37 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
     margin: 0 auto;
     padding: clamp(2rem, 3vw, 3.5rem) var(--gutter)
       clamp(4rem, 9vw, 8rem);
+  }
+
+  .post-underwriting-rail {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .post-content--underwriting-rail {
+      grid-template-columns: minmax(0, 1fr) 300px;
+      column-gap: clamp(2rem, 4vw, 4rem);
+    }
+
+    .post-content--underwriting-rail > :not(.post-underwriting-rail) {
+      grid-column: 1;
+    }
+
+    .post-underwriting-rail {
+      display: block;
+      grid-column: 2;
+      grid-row: 1 / span 12;
+    }
+
+    .post-underwriting-rail > :global(.underwriting) {
+      position: sticky;
+      top: var(--space-4);
+      padding-block-start: 0;
+    }
+
+    .post-underwriting-inline {
+      display: none;
+    }
   }
 
   .post-content--full-width-updates > :global(.live-blog) {

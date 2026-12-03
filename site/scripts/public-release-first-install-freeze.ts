@@ -1,3 +1,4 @@
+import { PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../packages/content-core/src/cms-settings.ts";
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Firestore } from 'firebase-admin/firestore';
@@ -56,7 +57,7 @@ export async function freezeFirstInstallPublicReleasePair(options: FirstInstallF
     posts: rows('cmsPosts').map(record => ({ ...record, approvedLibraryVersion: approvals.approvedLibraryVersion(record, rows('cmsVersionHistory')) })),
     assets: rows('media_assets_public'), authors: rows('cmsAuthorProfilesPublic').map(({ id, ...data }) => ({ authorId: id, data })),
     setting: setting(PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID), navigation: setting(SITE_NAVIGATION_SETTINGS_ID), chrome: setting(PUBLIC_SITE_CHROME_SETTINGS_ID),
-    njDecides: setting(NJ_DECIDES_SETTINGS_ID), coverageLabels: setting(COVERAGE_LABELS_SETTINGS_ID), storyCtas: setting(STORY_CTAS_SETTINGS_ID), reservation, admissionTime: new Date(renderedAt) });
+    njDecides: setting(NJ_DECIDES_SETTINGS_ID), coverageLabels: setting(COVERAGE_LABELS_SETTINGS_ID), storyCtas: setting(STORY_CTAS_SETTINGS_ID), underwriting: setting(PUBLIC_UNDERWRITING_SETTINGS_ID), reservation, admissionTime: new Date(renderedAt) });
   const bundle = assertPublicArtifactBundle({ schemaVersion: 3, ...projected });
   // Retain original dependency DTOs independently. The target source creates a
   // new rendered Home catalog and prepared artifact; no old receipt is retagged.

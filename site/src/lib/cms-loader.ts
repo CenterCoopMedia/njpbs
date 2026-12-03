@@ -1,5 +1,7 @@
 import type { ContentLinkMetadata } from "../../../packages/content-core/src/content-link.ts";
-import { COVERAGE_LABELS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
+import { COVERAGE_LABELS_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
+import { underwritingCreativeAssetIds } from "../../../packages/content-core/src/public-underwriting.ts";
+import { projectUnderwritingSettings } from "./underwriting-settings.ts";
 import { STORY_CTAS_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
 import { projectStoryCtas } from "../../../packages/content-core/src/story-ctas.ts";
 import { projectCoverageLabels } from "../../../packages/content-core/src/coverage-labels.ts";
@@ -250,6 +252,7 @@ export interface PublicArtifactContentRead {
   njDecides?: { id: string; [key: string]: unknown };
   coverageLabels?: { id: string; [key: string]: unknown };
   storyCtas?: { id: string; [key: string]: unknown };
+  underwriting?: { id: string; [key: string]: unknown };
   assets: CmsPublicAsset[];
   reservation: PublicBuildReservation;
   admissionTime: Date;
@@ -533,12 +536,13 @@ export async function readPublicArtifactContentFromDatabase(
         settingsCollection.doc(NJ_DECIDES_SETTINGS_ID),
         settingsCollection.doc(COVERAGE_LABELS_SETTINGS_ID),
         settingsCollection.doc(STORY_CTAS_SETTINGS_ID),
+        settingsCollection.doc(PUBLIC_UNDERWRITING_SETTINGS_ID),
       ),
       transaction.get(postCollection),
       transaction.get(authorCollection),
     ]);
-    if (settingsSnapshots.length !== 6) throw new Error("The canonical settings read is incomplete");
-    const [settingsSnapshot, navigationSnapshot, chromeSnapshot, njDecidesSnapshot, coverageLabelsSnapshot, storyCtasSnapshot] = settingsSnapshots;
+    if (settingsSnapshots.length !== 7) throw new Error("The canonical settings read is incomplete");
+    const [settingsSnapshot, navigationSnapshot, chromeSnapshot, njDecidesSnapshot, coverageLabelsSnapshot, storyCtasSnapshot, underwritingSnapshot] = settingsSnapshots;
     // All page identities, including custom pages, share this reservation's historical read time.
     const pages = pageSnapshot.docs.filter(snapshot => snapshot.exists)
       .map(snapshot => ({ ...snapshot.data(), id: snapshot.id }) as CmsPageDoc);
@@ -555,7 +559,8 @@ export async function readPublicArtifactContentFromDatabase(
     if (
       navigationSnapshot.id !== SITE_NAVIGATION_SETTINGS_ID ||
       chromeSnapshot.id !== PUBLIC_SITE_CHROME_SETTINGS_ID || njDecidesSnapshot.id !== NJ_DECIDES_SETTINGS_ID ||
-      coverageLabelsSnapshot.id !== COVERAGE_LABELS_SETTINGS_ID || storyCtasSnapshot.id !== STORY_CTAS_SETTINGS_ID
+      coverageLabelsSnapshot.id !== COVERAGE_LABELS_SETTINGS_ID || storyCtasSnapshot.id !== STORY_CTAS_SETTINGS_ID ||
+      underwritingSnapshot.id !== PUBLIC_UNDERWRITING_SETTINGS_ID
     ) {
       throw new Error("The canonical cmsSettings read returned the wrong document");
     }
@@ -587,6 +592,14 @@ export async function readPublicArtifactContentFromDatabase(
     const optionalBrandAssets = new Set<string>();
     if (brand.status === "published") {
       for (const id of [brand.data.logoAssetId, brand.data.backgroundAssetId]) if (id) {
+        if (!assetIdSet.has(id)) optionalBrandAssets.add(id);
+        assetIdSet.add(id);
+      }
+    }
+    const underwriting = underwritingSnapshot.exists ? { ...underwritingSnapshot.data(), id: PUBLIC_UNDERWRITING_SETTINGS_ID } : undefined;
+    const underwritingProjection = projectUnderwritingSettings(underwriting);
+    if (underwritingProjection.status === "published") {
+      for (const id of underwritingCreativeAssetIds(underwritingProjection.data.items)) {
         if (!assetIdSet.has(id)) optionalBrandAssets.add(id);
         assetIdSet.add(id);
       }
@@ -639,7 +652,7 @@ export async function readPublicArtifactContentFromDatabase(
         id: snapshot.id,
         ...snapshot.data(),
       })) as CmsPublicAsset[];
-    return { pages, posts, authors, setting, navigation, chrome, njDecides, coverageLabels, storyCtas, assets, reservation, admissionTime };
+    return { pages, posts, authors, setting, navigation, chrome, njDecides, coverageLabels, storyCtas, underwriting, assets, reservation, admissionTime };
   }, { readOnly: true, readTime: reservation.cutoffAt });
 }
 
@@ -724,6 +737,7 @@ export function projectPublicArtifactContent(
   const projectedCoverageLabels = projectCoverageLabels(read.coverageLabels);
   const projectedStoryCtas = projectStoryCtas(read.storyCtas);
   const projectedNjDecides = projectNjDecidesSettings(read.njDecides, pageAssetMap);
+  const projectedUnderwriting = projectUnderwritingSettings(read.underwriting, pageAssetMap);
   if (projectedChrome.status === "invalid") {
     console.warn(
       `public-site chrome: the published snapshot is invalid; rendering the default header action (${projectedChrome.reason})`,
@@ -744,6 +758,11 @@ export function projectPublicArtifactContent(
     settings.push(projectedNjDecides.data);
     receiptSettings.push({ documentId: NJ_DECIDES_SETTINGS_ID, sourceVersion: projectedNjDecides.data.sourceVersion,
       publishedSnapshot: projectedNjDecides.publishedSnapshot, assetIds: Object.keys(projectedNjDecides.data.assets).sort() });
+  }
+  if (projectedUnderwriting.status === "published") {
+    settings.push(projectedUnderwriting.data);
+    receiptSettings.push({ documentId: PUBLIC_UNDERWRITING_SETTINGS_ID, sourceVersion: projectedUnderwriting.data.sourceVersion,
+      publishedSnapshot: projectedUnderwriting.publishedSnapshot, assetIds: Object.keys(projectedUnderwriting.data.assets).sort() });
   }
   if (projectedSetting) {
     settings.push(projectedSetting.data);
@@ -780,6 +799,9 @@ export function projectPublicArtifactContent(
   }
   if (projectedNjDecides.status === "invalid" && projectedNjDecides.sourceVersion !== null) {
     settingsFallbacks.push({ documentId: NJ_DECIDES_SETTINGS_ID, sourceVersion: projectedNjDecides.sourceVersion });
+  }
+  if (projectedUnderwriting.status === "invalid" && projectedUnderwriting.sourceVersion !== null) {
+    settingsFallbacks.push({ documentId: PUBLIC_UNDERWRITING_SETTINGS_ID, sourceVersion: projectedUnderwriting.sourceVersion });
   }
   if (projectedNavigation.status === "invalid" && projectedNavigation.sourceVersion !== null) {
     settingsFallbacks.push({

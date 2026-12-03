@@ -25,6 +25,7 @@ import {
 import {
   COVERAGE_LABELS_SETTINGS_ID,
   STORY_CTAS_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
@@ -113,20 +114,24 @@ const PUBLIC_SETTINGS_IDS: ReadonlySet<string> = new Set([
   STORY_CTAS_SETTINGS_ID,
   COVERAGE_LABELS_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   SITE_NAVIGATION_SETTINGS_ID,
 ]);
-// Only navigation and header chrome have a source default. The banner fails a
-// strict build instead.
+// Every setting except the banner has a source default (underwriting: no
+// bookings). The banner fails a strict build instead.
 const FALLBACK_SETTINGS_IDS: ReadonlySet<string> = new Set([
   STORY_CTAS_SETTINGS_ID,
   COVERAGE_LABELS_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   SITE_NAVIGATION_SETTINGS_ID,
 ]);
-type FallbackSettingsId = typeof STORY_CTAS_SETTINGS_ID | typeof COVERAGE_LABELS_SETTINGS_ID | typeof PUBLIC_SITE_CHROME_SETTINGS_ID | typeof SITE_NAVIGATION_SETTINGS_ID | typeof NJ_DECIDES_SETTINGS_ID;
+// Settings whose images may be unavailable; the inventory lists only the resolved ones.
+const OPTIONAL_MEDIA_SETTINGS_IDS: ReadonlySet<string> = new Set([NJ_DECIDES_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID]);
+type FallbackSettingsId = typeof PUBLIC_UNDERWRITING_SETTINGS_ID | typeof STORY_CTAS_SETTINGS_ID | typeof COVERAGE_LABELS_SETTINGS_ID | typeof PUBLIC_SITE_CHROME_SETTINGS_ID | typeof SITE_NAVIGATION_SETTINGS_ID | typeof NJ_DECIDES_SETTINGS_ID;
 const FAMILY_FIELDS = new Set(["collection", "complete", "artifacts"]);
 const ARTIFACT_FIELDS = new Set([
   "documentId",
@@ -191,6 +196,7 @@ export interface PublicArtifactSettingsInput {
     | typeof STORY_CTAS_SETTINGS_ID
     | typeof COVERAGE_LABELS_SETTINGS_ID
     | typeof NJ_DECIDES_SETTINGS_ID
+    | typeof PUBLIC_UNDERWRITING_SETTINGS_ID
     | typeof PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID
     | typeof PUBLIC_SITE_CHROME_SETTINGS_ID
     | typeof SITE_NAVIGATION_SETTINGS_ID;
@@ -670,7 +676,7 @@ export function createPublicArtifactInventoryReceipt({
     const resolved = setting.assetIds ?? [...new Set(occurrences)];
     if (!Array.isArray(resolved) || new Set(resolved).size !== resolved.length ||
         resolved.some(id => !occurrences.includes(id)) ||
-        (Object.hasOwn(setting, "assetIds") && setting.documentId !== NJ_DECIDES_SETTINGS_ID)) invalid();
+        (Object.hasOwn(setting, "assetIds") && !OPTIONAL_MEDIA_SETTINGS_IDS.has(setting.documentId))) invalid();
     addSettingArtifact(setting.documentId, sourceVersion, { assetIds: [...resolved].sort(compareText),
       occurrenceCount: occurrences.filter(id => resolved.includes(id)).length });
   }

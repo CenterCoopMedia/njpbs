@@ -1,0 +1,118 @@
+---
+import type { UnderwritingPlacement } from "../lib/underwriting-render";
+
+// One booked underwriting creative, scaled to the column. The box keeps the
+// image's aspect ratio, so a late image never shifts the page. A banner with a
+// phone image swaps to it on narrow screens.
+interface Props {
+  placement: UnderwritingPlacement;
+  variant: "banner" | "rail" | "inline";
+}
+const { placement, variant } = Astro.props;
+const { billboard, mobile, rectangle } = placement.images;
+const image = variant === "banner" ? billboard! : rectangle!;
+---
+
+<aside
+  class:list={["underwriting", `underwriting--${variant}`, { "underwriting--phone-image": variant === "banner" && mobile }]}
+  aria-label={placement.label}
+  data-homepage-announcement-schedule
+  data-starts-at={placement.startsAt}
+  data-ends-at={placement.endsAt}
+  data-pagefind-ignore
+>
+  {placement.labelHref
+    ? <a class="underwriting__label" href={placement.labelHref}>{placement.label}</a>
+    : <p class="underwriting__label" aria-hidden="true">{placement.label}</p>}
+  <a class="underwriting__link" href={placement.href} rel="sponsored noopener">
+    <picture>
+      {variant === "banner" && mobile && <source media="(max-width: 39.99rem)" srcset={mobile.url} width={mobile.width} height={mobile.height} />}
+      <img
+        src={image.url}
+        width={image.width}
+        height={image.height}
+        alt={image.alt}
+        loading={variant === "banner" ? "eager" : "lazy"}
+        fetchpriority={variant === "banner" ? "low" : undefined}
+        decoding="async"
+      />
+    </picture>
+  </a>
+</aside>
+<script>
+  import { mountHomepageBannerSchedule } from "../lib/homepage-banner-dom";
+  document.querySelectorAll<HTMLElement>(".underwriting[data-homepage-announcement-schedule]").forEach(mountHomepageBannerSchedule);
+</script>
+
+<style>
+  .underwriting {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    margin-inline: auto;
+    padding-block: var(--space-4);
+  }
+
+  .underwriting[hidden] {
+    display: none;
+  }
+
+  .underwriting__label {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .underwriting__link {
+    display: block;
+    line-height: 0;
+  }
+
+  .underwriting__label:focus-visible,
+  .underwriting__link:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: 2px;
+  }
+
+  .underwriting img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .underwriting--banner .underwriting__link {
+    width: min(100%, 970px);
+  }
+
+  .underwriting--banner img {
+    aspect-ratio: 970 / 250;
+  }
+
+  .underwriting--rail .underwriting__link,
+  .underwriting--inline .underwriting__link {
+    width: min(100%, 300px);
+  }
+
+  .underwriting--rail img,
+  .underwriting--inline img {
+    aspect-ratio: 300 / 250;
+  }
+
+  @media (max-width: 39.99rem) {
+    .underwriting--phone-image .underwriting__link {
+      width: min(100%, 320px);
+    }
+
+    .underwriting--phone-image img {
+      aspect-ratio: 320 / 100;
+    }
+  }
+
+  @media print {
+    .underwriting {
+      display: none;
+    }
+  }
+</style>

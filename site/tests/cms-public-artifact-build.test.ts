@@ -12,6 +12,7 @@ import {
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   SITE_NAVIGATION_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
 } from "../../packages/content-core/src/cms-settings";
 import {
   projectPublicArtifactContent,
@@ -146,13 +147,14 @@ function databaseFixture({
       const paths = refs.map(({ path }) => path);
       readBatches.push(paths);
       if (
-        paths.length === 6 &&
+        paths.length === 7 &&
         paths[0] === `cmsSettings/${PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID}` &&
         paths[1] === `cmsSettings/${SITE_NAVIGATION_SETTINGS_ID}` &&
         paths[2] === `cmsSettings/${PUBLIC_SITE_CHROME_SETTINGS_ID}` &&
         paths[3] === `cmsSettings/${NJ_DECIDES_SETTINGS_ID}` &&
         paths[4] === `cmsSettings/${COVERAGE_LABELS_SETTINGS_ID}` &&
-        paths[5] === `cmsSettings/${STORY_CTAS_SETTINGS_ID}`
+        paths[5] === `cmsSettings/${STORY_CTAS_SETTINGS_ID}` &&
+        paths[6] === `cmsSettings/${PUBLIC_UNDERWRITING_SETTINGS_ID}`
       ) {
         return [
           snapshot(PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, setting),
@@ -161,6 +163,7 @@ function databaseFixture({
           snapshot(NJ_DECIDES_SETTINGS_ID, njDecides),
           snapshot(COVERAGE_LABELS_SETTINGS_ID, coverageLabels),
           snapshot(STORY_CTAS_SETTINGS_ID, storyCtas),
+          snapshot(PUBLIC_UNDERWRITING_SETTINGS_ID, undefined),
         ];
       }
       if (refs.every(({ path }) => path.startsWith("media_assets_public/"))) {
@@ -474,6 +477,7 @@ describe("public artifact Firestore build read", () => {
         `cmsSettings/${NJ_DECIDES_SETTINGS_ID}`,
         `cmsSettings/${COVERAGE_LABELS_SETTINGS_ID}`,
         `cmsSettings/${STORY_CTAS_SETTINGS_ID}`,
+        `cmsSettings/${PUBLIC_UNDERWRITING_SETTINGS_ID}`,
       ],
     ]);
     expect(queryReads).toEqual(["cmsPages", "cmsPosts", "cmsAuthorProfilesPublic"]);

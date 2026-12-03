@@ -188,8 +188,8 @@ function publicSnapshot(snapshot, cardsOnly = false) {
 // Settings, chrome pages and content links are the same for every public page, so they are
 // read once per public context revision (public-revision-cache.js). Branding media and the
 // deployment documents stay live reads, in the same order as before on a first read.
-async function readPublishedChromeBrandMedia(firestore, tx, records, options) {
-  const ids = chrome.publishedChromeBrandAssetIds(chrome.publishedChromeSettings(records, options));
+async function readPublishedChromeMedia(firestore, tx, records, options) {
+  const ids = chrome.publishedChromeAssetIds(chrome.publishedChromeSettings(records, options));
   if (!ids.length) return;
   const paths = pairedAssetPaths(ids), media = await tx.getAll(...paths.map(path => firestore.doc(path)));
   media.forEach((row, index) => { if (row.exists) records.set(paths[index], row.data()); });
@@ -211,7 +211,7 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
     const settingsRows = await tx.getAll(...chrome.PUBLIC_CHROME_SETTINGS_IDS.map(id => firestore.doc(`cmsSettings/${id}`)));
     settingsRows.forEach(row => { if (row.exists) own.set(`cmsSettings/${row.id}`, row.data()); });
     for (const [path, value] of own) records.set(path, value);
-    await readPublishedChromeBrandMedia(firestore, tx, records, options);
+    await readPublishedChromeMedia(firestore, tx, records, options);
     brandMediaRead = true;
     // A strict banner check only throws for Home; it never changes which documents are read.
     const pageIds = chrome.publishedChromePageIds(chrome.publishedChromeSettings(own));
@@ -229,7 +229,7 @@ async function readPublishedChrome(firestore, tx, now, options = {}) {
     return own;
   });
   for (const [path, value] of shared) if (!records.has(path)) records.set(path, value);
-  if (!brandMediaRead) await readPublishedChromeBrandMedia(firestore, tx, records, options);
+  if (!brandMediaRead) await readPublishedChromeMedia(firestore, tx, records, options);
   return chrome.projectPublishedChromeRecords(records, now, options);
 }
 

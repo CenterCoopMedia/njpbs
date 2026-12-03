@@ -1,0 +1,145 @@
+import { safeHref } from "./safe-href.ts";
+
+// Direct-sold underwriting placements. One published settings document holds
+// every booking; the public renderers pick at most one booking per spot.
+export const MAX_UNDERWRITING_ITEMS = 50;
+export const MAX_UNDERWRITING_EXCLUDED_TAGS = 20;
+export const UNDERWRITING_SPOTS = ["banner", "rail"] as const;
+export const UNDERWRITING_SITES = ["njpbs", "spotlight"] as const;
+// The rate guide asks for one static creative per flight, so each spot needs
+// one image and scales it. The banner may add a phone image.
+export const UNDERWRITING_CREATIVE_SIZES = Object.freeze({
+  billboard: Object.freeze({ width: 970, height: 250 }),
+  mobile: Object.freeze({ width: 320, height: 100 }),
+  rectangle: Object.freeze({ width: 300, height: 250 }),
+});
+export const UNDERWRITING_SPOT_CREATIVES = Object.freeze({
+  banner: Object.freeze(["billboard"] as const),
+  rail: Object.freeze(["rectangle"] as const),
+});
+export const UNDERWRITING_OPTIONAL_CREATIVES = Object.freeze({
+  banner: Object.freeze(["mobile"] as const),
+  rail: Object.freeze([] as const),
+});
+
+export type UnderwritingSpot = typeof UNDERWRITING_SPOTS[number];
+export type UnderwritingSite = typeof UNDERWRITING_SITES[number];
+export type UnderwritingCreativeSize = keyof typeof UNDERWRITING_CREATIVE_SIZES;
+export interface UnderwritingCreative { readonly assetId: string; readonly alt: string }
+export interface UnderwritingItem {
+  readonly id: string;
+  readonly advertiser: string;
+  readonly href: string;
+  readonly spots: readonly UnderwritingSpot[];
+  readonly sites: readonly UnderwritingSite[];
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly paused: boolean;
+  readonly excludedTags: readonly string[];
+  readonly creatives: Readonly<Partial<Record<UnderwritingCreativeSize, UnderwritingCreative>>>;
+}
+export interface PublicUnderwritingSettingsValues {
+  readonly label: string;
+  /** Optional page that explains underwriting; the label links to it. */
+  readonly labelHref?: string;
+  /** Staff contact shown in Boardwalk only. */
+  readonly contact?: string;
+  readonly items: readonly UnderwritingItem[];
+}
+
+const object = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+const only = (value: Record<string, unknown>, keys: readonly string[]) => Object.keys(value).every(key => keys.includes(key));
+const bytes = (value: string) => new TextEncoder().encode(value).length;
+// eslint-disable-next-line no-control-regex -- Staff text must reject ASCII control characters.
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+const plainText = (value: unknown, max: number): value is string => typeof value === "string" && value.length > 0 &&
+  value === value.trim() && bytes(value) <= max && !CONTROL_CHARACTERS.test(value);
+const instant = (value: unknown): value is string => typeof value === "string" && value.length <= 64 &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
+const subset = (value: unknown, allowed: readonly string[]) => Array.isArray(value) && value.length > 0 &&
+  value.every(item => allowed.includes(item)) && new Set(value).size === value.length;
+const assetId = (value: unknown) => typeof value === "string" && value.length > 0 && bytes(value) <= 128 && /^[A-Za-z0-9_-]+$/.test(value);
+const tagKey = (tag: string) => tag.trim().toLowerCase();
+
+function httpsHref(value: unknown): value is string {
+  if (typeof value !== "string" || bytes(value) > 2_048 || safeHref(value) !== value) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch { return false; }
+}
+
+/** Two live bookings may not share a spot on the same site at the same time. */
+export function underwritingOverlap(items: readonly UnderwritingItem[]): string | null {
+  for (let a = 0; a < items.length; a += 1) {
+    for (let b = a + 1; b < items.length; b += 1) {
+      const first = items[a]; const second = items[b];
+      if (first.paused || second.paused) continue;
+      if (Date.parse(first.startsAt) >= Date.parse(second.endsAt) || Date.parse(second.startsAt) >= Date.parse(first.endsAt)) continue;
+      const spot = first.spots.find(value => second.spots.includes(value));
+      const site = first.sites.find(value => second.sites.includes(value));
+      if (spot && site) return `${first.advertiser} and ${second.advertiser} overlap in the ${spot} spot on ${site === "njpbs" ? "NJ PBS" : "NJ Spotlight News"}.`;
+    }
+  }
+  return null;
+}
+
+export function validateUnderwritingItems(value: unknown): string | null {
+  if (!Array.isArray(value) || value.length > MAX_UNDERWRITING_ITEMS) return `Use at most ${MAX_UNDERWRITING_ITEMS} underwriting bookings.`;
+  const ids = new Set<string>();
+  for (const item of value) {
+    if (!object(item) || !only(item, ["id", "advertiser", "href", "spots", "sites", "startsAt", "endsAt", "paused", "excludedTags", "creatives"]) ||
+        typeof item.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(item.id) || ids.has(item.id)) return "Each booking needs a unique valid id.";
+    ids.add(item.id);
+    if (!plainText(item.advertiser, 120)) return "Give each booking an advertiser name of at most 120 bytes.";
+    if (!httpsHref(item.href)) return `${item.advertiser}: the link must be an https web address.`;
+    if (!subset(item.spots, UNDERWRITING_SPOTS)) return `${item.advertiser}: choose the banner, the rail, or both.`;
+    if (!subset(item.sites, UNDERWRITING_SITES)) return `${item.advertiser}: choose NJ PBS, NJ Spotlight News, or both.`;
+    if (!instant(item.startsAt) || !instant(item.endsAt) || Date.parse(item.startsAt) >= Date.parse(item.endsAt)) return `${item.advertiser}: the end must come after the start.`;
+    if (typeof item.paused !== "boolean") return "Booking paused must be a boolean.";
+    if (!Array.isArray(item.excludedTags) || item.excludedTags.length > MAX_UNDERWRITING_EXCLUDED_TAGS ||
+        !item.excludedTags.every(tag => plainText(tag, 80)) ||
+        new Set(item.excludedTags.map(tag => tagKey(tag as string))).size !== item.excludedTags.length) return `${item.advertiser}: use at most ${MAX_UNDERWRITING_EXCLUDED_TAGS} different story tags.`;
+    if (!object(item.creatives) || !only(item.creatives, Object.keys(UNDERWRITING_CREATIVE_SIZES))) return `${item.advertiser}: the creatives are invalid.`;
+    for (const creative of Object.values(item.creatives)) {
+      if (!object(creative) || !only(creative, ["assetId", "alt"]) || !assetId(creative.assetId) || !plainText(creative.alt, 250)) {
+        return `${item.advertiser}: every image needs alt text of at most 250 bytes.`;
+      }
+    }
+    const creatives = item.creatives;
+    for (const spot of item.spots as UnderwritingSpot[]) {
+      const missing = UNDERWRITING_SPOT_CREATIVES[spot].find(size => !object(creatives[size]));
+      if (missing) {
+        const { width, height } = UNDERWRITING_CREATIVE_SIZES[missing];
+        return `${item.advertiser}: add the ${width}x${height} image for the ${spot}.`;
+      }
+    }
+  }
+  return underwritingOverlap(value as UnderwritingItem[]);
+}
+
+export interface UnderwritingContext {
+  readonly spot: UnderwritingSpot;
+  readonly site: UnderwritingSite;
+  readonly tags?: readonly string[];
+  readonly now: number;
+}
+
+/** At most one booking is live per spot and site; validation refuses overlaps. */
+export function selectUnderwriting(items: readonly UnderwritingItem[], { spot, site, tags = [], now }: UnderwritingContext): UnderwritingItem | undefined {
+  if (!Number.isFinite(now)) return undefined;
+  const storyTags = new Set(tags.map(tagKey));
+  return items.find(item => !item.paused && item.spots.includes(spot) && item.sites.includes(site) &&
+    Date.parse(item.startsAt) <= now && now < Date.parse(item.endsAt) &&
+    !item.excludedTags.some(tag => storyTags.has(tagKey(tag))));
+}
+
+/** Rendered pages can outlive a booking; the browser hides it at its end. */
+export function underwritingVisible(startsAt: string, endsAt: string, now: number): boolean {
+  return instant(startsAt) && instant(endsAt) && Date.parse(startsAt) <= now && now < Date.parse(endsAt);
+}
+
+export function underwritingCreativeAssetIds(items: readonly UnderwritingItem[]): string[] {
+  return [...new Set(items.flatMap(item => Object.values(item.creatives).map(creative => creative!.assetId)))];
+}

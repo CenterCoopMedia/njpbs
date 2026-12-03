@@ -1,6 +1,7 @@
 "use strict";
 const { validatePostsBrowse } = require("./posts-browse-contract");
 const { validateStoryCtaRules } = require("./story-cta-rules");
+const { underwritingCreativeAssetIds, validateUnderwritingItems } = require("./public-underwriting");
 
 // Deployable mirror of packages/content-core/src/cms-settings.ts. Firebase
 // deploys functions/ alone, so the parity suite covers success and failure paths.
@@ -19,6 +20,8 @@ const NEWSROOM_MILESTONE_SETTINGS_ID = "newsroom-milestone";
 const NJ_DECIDES_SETTINGS_ID = "nj-decides-brand";
 const COVERAGE_LABELS_SETTINGS_ID = "coverage-labels";
 const STORY_CTAS_SETTINGS_ID = "story-ctas";
+const PUBLIC_UNDERWRITING_SETTINGS_ID = "public-underwriting";
+const DEFAULT_UNDERWRITING_LABEL = "Underwriting";
 const MAX_COVERAGE_LABELS = 100;
 function isCoverageLabelId(value) {
   return typeof value === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value);
@@ -111,6 +114,14 @@ const CMS_SETTINGS_SCHEMAS = Object.freeze({
   }) }),
   [COVERAGE_LABELS_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
     1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({ labels: Object.freeze({ kind: "coverageLabels", required: true }) }) }),
+  }) }),
+  [PUBLIC_UNDERWRITING_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
+    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({
+      label: Object.freeze({ kind: "string", required: true, maxBytes: 40 }),
+      labelHref: Object.freeze({ kind: "safeHref", maxBytes: 2048, absoluteOrRootRelative: true }),
+      contact: Object.freeze({ kind: "string", maxBytes: 120 }),
+      items: Object.freeze({ kind: "underwritingItems", required: true }),
+    }) }),
   }) }),
 
   [NEWSROOM_HOME_SETTINGS_ID]: Object.freeze({
@@ -763,7 +774,7 @@ function cloneNavigationLink(link) {
 
 function cloneSettingsValue(definition, value) {
   if (definition.kind === "homepageBannerContent" && plainObject(value)) return cloneSettingsValues(homepageBannerContentSchema(definition.mode), value);
-  if (definition.kind === "storyCtaRules") return structuredClone(value);
+  if (definition.kind === "storyCtaRules" || definition.kind === "underwritingItems") return structuredClone(value);
   if (definition.kind === "postsBrowse") return JSON.parse(JSON.stringify(value));
   if (definition.kind === "coverageLabels" && Array.isArray(value)) return value.map(label => ({ ...label }));
   if (definition.kind === "navigationLinks" && Array.isArray(value)) {
@@ -936,7 +947,7 @@ function schemaError(schema) {
     } else if (definition.kind === "storyCtaRules") {
       keys.delete("version");
       if (definition.version !== undefined && definition.version !== 2) return "The CMS settings schema is invalid";
-    } else if (definition.kind !== "boolean" && definition.kind !== "assetId" && definition.kind !== "coverageLabels" && definition.kind !== "postsBrowse") {
+    } else if (definition.kind !== "boolean" && definition.kind !== "assetId" && definition.kind !== "coverageLabels" && definition.kind !== "postsBrowse" && definition.kind !== "underwritingItems") {
       return "The CMS settings schema is invalid";
     }
     if (keys.size > 0) return "The CMS settings schema is invalid";
@@ -1069,6 +1080,7 @@ function validateCmsSettingsValues(schema, values) {
       }
       case "storyCtaRules": { const error = validateStoryCtaRules(value, definition.version ?? 1); if (error) return error; break; }
       case "coverageLabels": { const error = validateCoverageLabels(value); if (error) return error; break; }
+      case "underwritingItems": { const error = validateUnderwritingItems(value); if (error) return error; break; }
       case "boolean":
         if (typeof value !== "boolean") return `${field} must be a boolean`;
         break;
@@ -1309,6 +1321,8 @@ function collectCmsSettingsAssetOccurrences(schema, values) {
       occurrences.push(value);
     } else if (definition.kind === "assetIdList" && Array.isArray(value)) {
       occurrences.push(...value);
+    } else if (definition.kind === "underwritingItems") {
+      occurrences.push(...underwritingCreativeAssetIds(value));
     }
   }
   return occurrences;
@@ -1405,6 +1419,7 @@ function projectPublishedCmsSettings({
 
 module.exports = {
   STORY_CTAS_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID, DEFAULT_UNDERWRITING_LABEL,
   COVERAGE_LABELS_SETTINGS_ID, MAX_COVERAGE_LABELS, isCoverageLabelId, validateCoverageLabels,
   CMS_SETTINGS_READ_SCHEMAS,
   CMS_SETTINGS_SCHEMAS,

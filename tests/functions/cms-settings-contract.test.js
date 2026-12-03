@@ -25,7 +25,7 @@ const {
   createCmsSaveSettingsHandler,
   isPublicHomepageBannerUpgrade,
   settingsSchemaForPublication,
-  validateNjDecidesMediaAssets,
+  validateSettingsMediaAssets,
 } = settingsHandlers;
 
 const SCHEMA_V1 = Object.freeze({
@@ -78,6 +78,10 @@ describe("CMS settings contract", () => {
         2: { schemaVersion: 2, fields: { rules: { kind: "storyCtaRules", required: true, version: 2 } } },
       } },
       "coverage-labels": { currentVersion: 1, versions: { 1: { schemaVersion: 1, fields: { labels: { kind: "coverageLabels", required: true } } } } },
+      "public-underwriting": { currentVersion: 1, versions: { 1: { schemaVersion: 1, fields: {
+        label: { kind: "string", required: true, maxBytes: 40 },
+        labelHref: { kind: "safeHref", maxBytes: 2048, absoluteOrRootRelative: true },
+        contact: { kind: "string", maxBytes: 120 }, items: { kind: "underwritingItems", required: true } } } } },
       "newsroom-home": {
         currentVersion: 1,
         versions: {
@@ -515,14 +519,14 @@ describe("CMS settings contract", () => {
       transaction,
     };
 
-    await expect(validateNjDecidesMediaAssets(input)).resolves.toBeUndefined();
+    await expect(validateSettingsMediaAssets(input)).resolves.toBeUndefined();
     records.set("custom-logo", { ...records.get("custom-logo"), url: "https://unreviewed.example/image.png" });
-    await expect(validateNjDecidesMediaAssets(input)).rejects.toMatchObject({
+    await expect(validateSettingsMediaAssets(input)).rejects.toMatchObject({
       status: 400, message: expect.stringMatching(/not ready for public election coverage/i),
     });
     records.set("custom-logo", { ...records.get("custom-logo"), url: "https://media.njpbs.org/cms-media/custom-logo.png" });
     records.set("custom-logo", { ...records.get("custom-logo"), mimeType: "image/gif" });
-    await expect(validateNjDecidesMediaAssets(input)).rejects.toMatchObject({
+    await expect(validateSettingsMediaAssets(input)).rejects.toMatchObject({
       status: 400,
       message: expect.stringMatching(/PNG, JPEG or WebP/i),
     });
@@ -532,7 +536,7 @@ describe("CMS settings contract", () => {
       width: 20_000,
       height: 20_000,
     });
-    await expect(validateNjDecidesMediaAssets(input)).rejects.toMatchObject({
+    await expect(validateSettingsMediaAssets(input)).rejects.toMatchObject({
       status: 400,
       message: expect.stringMatching(/dimension limit/i),
     });

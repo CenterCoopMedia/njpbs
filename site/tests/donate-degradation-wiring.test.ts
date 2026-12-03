@@ -504,6 +504,8 @@ const expectedCmsSafeHrefReferences: Readonly<Record<string, number>> = {
   "post-lead-media.ts": 1,
   "post-media.ts": 1,
   "post-media-player.ts": 1,
+  // Underwriting links are advertiser https URLs checked at save and publication.
+  "public-underwriting.ts": 1,
   "safe-href.ts": 2,
   "site-navigation.ts": 1,
 };

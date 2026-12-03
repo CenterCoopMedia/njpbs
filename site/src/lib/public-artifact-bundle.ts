@@ -25,6 +25,7 @@ import { eventCardData } from "./event-card-data.ts";
 import { eventPublicPath, postPublicPath, programPublicPath } from "./public-content-routes.ts";
 import {
   COVERAGE_LABELS_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   PUBLIC_SITE_CHROME_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
@@ -36,6 +37,7 @@ import {
 } from "../../../packages/content-core/src/cms-settings.ts";
 import type { PublicHomepageBannerBuildData } from "./public-homepage-banner";
 import { isNjDecidesBuildData, type NjDecidesBuildData } from "./nj-decides-settings.ts";
+import { isUnderwritingBuildData, type UnderwritingBuildData } from "./underwriting-settings.ts";
 
 import type { SiteNavigationBuildData } from "./site-navigation";
 import type { PublicSiteChromeBuildData } from "./public-site-chrome";
@@ -54,6 +56,7 @@ export type PublicSettingBuildData =
   | PublicHomepageBannerBuildData
   | PublicSiteChromeBuildData
   | NjDecidesBuildData
+  | UnderwritingBuildData
   | SiteNavigationBuildData;
 
 type Env = Record<string, string | undefined>;
@@ -297,7 +300,7 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
   }
   const settingIds = value.settings.map((setting) => setting.settingId);
   if (
-    value.settings.length > 6 ||
+    value.settings.length > 7 ||
     new Set(settingIds).size !== settingIds.length
   ) {
     throw new Error("The public artifact bundle settings list is invalid");
@@ -313,6 +316,10 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     }
     if (setting.settingId === NJ_DECIDES_SETTINGS_ID) {
       if (!isNjDecidesBuildData(setting)) throw new Error("The NJ Decides settings are invalid");
+      continue;
+    }
+    if (setting.settingId === PUBLIC_UNDERWRITING_SETTINGS_ID) {
+      if (!isUnderwritingBuildData(setting)) throw new Error("The underwriting settings are invalid");
       continue;
     }
     if (setting.settingId === SITE_NAVIGATION_SETTINGS_ID) {
@@ -391,10 +398,10 @@ export function assertPublicArtifactBundle(value: unknown): PublicArtifactBundle
     }
   }
   const receipt = assertPublicArtifactInventoryReceipt(value.receipt);
-  for (const setting of value.settings) if (isNjDecidesBuildData(setting)) {
-    const owner = receipt.owners.find(row => row.collection === "cmsSettings" && row.documentId === NJ_DECIDES_SETTINGS_ID);
+  for (const setting of value.settings) if (isNjDecidesBuildData(setting) || isUnderwritingBuildData(setting)) {
+    const owner = receipt.owners.find(row => row.collection === "cmsSettings" && row.documentId === setting.settingId);
     if (!owner || !isDeepStrictEqual(owner.assetIds, Object.keys(setting.assets).sort())) {
-      throw new Error("The NJ Decides image inventory differs from its rendered assets");
+      throw new Error("A settings image inventory differs from its rendered assets");
     }
   }
   const homeSources = value.homeSources === undefined ? undefined : assertHomeSourcePublication(

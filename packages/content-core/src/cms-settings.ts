@@ -1,6 +1,7 @@
 import { validatePostsBrowse, type PostsBrowseConfig } from "./posts-browse.ts";
 import { isCoverageLabelId } from "./coverage-label-id.ts";
 import { validateStoryCtaRules } from "./story-cta-rules.ts";
+import { underwritingCreativeAssetIds, validateUnderwritingItems, type UnderwritingItem } from "./public-underwriting.ts";
 export { isCoverageLabelId } from "./coverage-label-id.ts";
 // Pure contract for versioned CMS settings. Each product-owned settings document
 // has one exact id and immutable schema history. Request data never defines a
@@ -22,6 +23,8 @@ export const NEWSROOM_MILESTONE_SETTINGS_ID = "newsroom-milestone";
 export const NJ_DECIDES_SETTINGS_ID = "nj-decides-brand";
 export const COVERAGE_LABELS_SETTINGS_ID = "coverage-labels";
 export const STORY_CTAS_SETTINGS_ID = "story-ctas";
+export const PUBLIC_UNDERWRITING_SETTINGS_ID = "public-underwriting";
+export const DEFAULT_UNDERWRITING_LABEL = "Underwriting";
 export const MAX_COVERAGE_LABELS = 100;
 export interface CoverageLabel {
   readonly id: string;
@@ -317,6 +320,7 @@ export type CmsSettingsField =
   | { readonly kind: "storyCtaRules"; readonly required?: boolean; readonly version?: 2 }
   | { readonly kind: "postsBrowse"; readonly required?: boolean }
   | { readonly kind: "coverageLabels"; readonly required?: boolean }
+  | { readonly kind: "underwritingItems"; readonly required?: boolean }
   | { readonly kind: "boolean"; readonly required?: boolean }
   | {
       readonly kind: "integer";
@@ -408,6 +412,14 @@ export const CMS_SETTINGS_SCHEMAS: CmsSettingsSchemaCatalog = Object.freeze({
   }) }),
   [COVERAGE_LABELS_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
     1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({ labels: Object.freeze({ kind: "coverageLabels", required: true }) }) }),
+  }) }),
+  [PUBLIC_UNDERWRITING_SETTINGS_ID]: Object.freeze({ currentVersion: 1, versions: Object.freeze({
+    1: Object.freeze({ schemaVersion: 1, fields: Object.freeze({
+      label: Object.freeze({ kind: "string", required: true, maxBytes: 40 }),
+      labelHref: Object.freeze({ kind: "safeHref", maxBytes: 2048, absoluteOrRootRelative: true }),
+      contact: Object.freeze({ kind: "string", maxBytes: 120 }),
+      items: Object.freeze({ kind: "underwritingItems", required: true }),
+    }) }),
   }) }),
   [NEWSROOM_HOME_SETTINGS_ID]: Object.freeze({
     currentVersion: 1,
@@ -1093,7 +1105,7 @@ function cloneNavigationLink(link: SiteNavigationLink): SiteNavigationLink {
 
 function cloneSettingsValue(definition: CmsSettingsField, value: unknown): unknown {
   if (definition.kind === "homepageBannerContent" && plainObject(value)) return cloneSettingsValues(homepageBannerContentSchema(definition.mode), value);
-  if (definition.kind === "storyCtaRules") return structuredClone(value);
+  if (definition.kind === "storyCtaRules" || definition.kind === "underwritingItems") return structuredClone(value);
   if (definition.kind === "postsBrowse") return JSON.parse(JSON.stringify(value));
   if (definition.kind === "coverageLabels" && Array.isArray(value)) return value.map(label => ({ ...label }));
   if (definition.kind === "navigationLinks" && Array.isArray(value)) {
@@ -1250,7 +1262,8 @@ function isCmsSettingsFieldDefinition(
     );
   }
   return (
-    (definition.kind === "boolean" || definition.kind === "assetId" || definition.kind === "coverageLabels" || definition.kind === "postsBrowse" || definition.kind === "storyCtaRules") &&
+    (definition.kind === "boolean" || definition.kind === "assetId" || definition.kind === "coverageLabels" || definition.kind === "postsBrowse" || definition.kind === "storyCtaRules" ||
+     definition.kind === "underwritingItems") &&
     keys.size === 0
   );
 }
@@ -1415,6 +1428,7 @@ export function validateCmsSettingsValues(
         if (error) return error;
         break;
       }
+      case "underwritingItems": { const error = validateUnderwritingItems(value); if (error) return error; break; }
       case "boolean":
         if (typeof value !== "boolean") return `${field} must be a boolean`;
         break;
@@ -1687,6 +1701,8 @@ export function collectCmsSettingsAssetOccurrences(
       occurrences.push(value);
     } else if (definition.kind === "assetIdList" && Array.isArray(value)) {
       occurrences.push(...(value as string[]));
+    } else if (definition.kind === "underwritingItems") {
+      occurrences.push(...underwritingCreativeAssetIds(value as UnderwritingItem[]));
     }
   }
   return occurrences;

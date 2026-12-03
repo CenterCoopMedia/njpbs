@@ -55,6 +55,12 @@ import {
   type NjDecidesValues,
 } from "../components/NjDecidesSettings";
 import {
+  UnderwritingSettings,
+  type UnderwritingSettingsTransport,
+} from "../components/UnderwritingSettings";
+import { PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
+import type { PublicUnderwritingSettingsValues } from "../../../packages/content-core/src/public-underwriting";
+import {
   canManageSettings,
   canUploadMedia,
   canUseMediaLibrary,
@@ -770,6 +776,48 @@ export function RoutedNjDecidesSettings(props: NjDecidesSettingsTransport) {
   return <NjDecidesSettings {...props} focusHeading={location.hash === "#nj-decides-settings-heading"} />;
 }
 
+function ConnectedUnderwritingSettings() {
+  const { getIdToken, state } = useAuth();
+  const principal = state?.status === "signed-in" ? state.principal : null;
+  const mayReadMedia = Boolean(principal && canUseMediaLibrary(principal));
+  const mayUploadMedia = Boolean(principal && canUploadMedia(principal));
+  const { state: mediaCategoryRegistry } = useMediaCategories(mayReadMedia);
+  const load = useCallback(
+    () => getIdToken().then((token) =>
+      cmsGetSettings<PublicUnderwritingSettingsValues>(token, { id: PUBLIC_UNDERWRITING_SETTINGS_ID })),
+    [getIdToken],
+  );
+  const save = useCallback<UnderwritingSettingsTransport["save"]>(
+    (request) => getIdToken().then((token) =>
+      cmsSaveSettings<PublicUnderwritingSettingsValues>(token, request)),
+    [getIdToken],
+  );
+  const publish = useCallback<UnderwritingSettingsTransport["publish"]>(
+    (request) => getIdToken().then((token) =>
+      cmsPublishSettings<PublicUnderwritingSettingsValues>(token, request)),
+    [getIdToken],
+  );
+  const loadMedia = useCallback<NonNullable<UnderwritingSettingsTransport["loadMedia"]>>(
+    (query, options) => getIdToken().then((token) => cmsListMedia(token, query, options?.signal)),
+    [getIdToken],
+  );
+  const uploadMedia = useCallback<NonNullable<UnderwritingSettingsTransport["uploadMedia"]>>(
+    (file, metadata, signal) => getIdToken().then((token) =>
+      uploadMediaReusingDuplicates(token, file, metadata, signal)),
+    [getIdToken],
+  );
+  return <UnderwritingSettings
+    canUploadCategory={principal ? (category) => canUploadMedia(principal, category) : undefined}
+    defaultUploadCategory={principal ? defaultMediaUploadCategory(principal) : undefined}
+    load={load}
+    loadMedia={mayReadMedia ? loadMedia : undefined}
+    mediaCategories={mediaCategoryRegistry.status === "ready" ? mediaCategoryRegistry.categories : undefined}
+    publish={publish}
+    save={save}
+    uploadMedia={mayUploadMedia ? uploadMedia : undefined}
+  />;
+}
+
 function ConnectedMediaCategorySettings() {
   const { getIdToken } = useAuth();
   const load = useCallback(
@@ -799,7 +847,7 @@ export function PublicWebsiteSettingsSection({ children }: { children: ReactNode
   return <section className="admin-settings-group" aria-label="Public website settings">
     <div className="admin-settings-group-heading">
       <span className="eyebrow">Public website</span>
-      <p>Control public messages, navigation, the header newsletter action and NJ Decides branding, then publish their saved versions.</p>
+      <p>Control public messages, navigation, the header newsletter action, NJ Decides branding and underwriting, then publish their saved versions.</p>
     </div>
     {children}
   </section>;
@@ -816,6 +864,7 @@ export function AdminSettingsRoute() {
         <SettingsWorkspace sections={[
           { id: "public-homepage-banner", label: "Homepage banner", group: "Public website", content: <ConnectedPublicHomepageBannerSettings /> },
           { id: "nj-decides-brand", label: "NJ Decides brand", headingId: "nj-decides-settings-heading", group: "Public website", content: <ConnectedNjDecidesSettings /> },
+          { id: "public-underwriting", label: "Underwriting", group: "Public website", content: <ConnectedUnderwritingSettings /> },
           { id: "coverage-labels", label: "Coverage labels", group: "Public website", content: <ConnectedCoverageLabelsSettings /> },
           { id: "story-ctas", label: "Story CTAs", group: "Public website", content: <ConnectedStoryCtaSettings /> },
           { id: "site-navigation", label: "Site navigation", group: "Public website", content: <ConnectedSiteNavigationSettings /> },
