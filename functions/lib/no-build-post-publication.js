@@ -4,7 +4,7 @@ const { operatorRefusal } = require("./operator-refusal");
 const { preparePublicReleaseProducerInTransaction, publicContentChange } = require("./public-release-producer");
 
 const { createHash } = require("node:crypto");
-const { FieldValue } = require("firebase-admin/firestore");
+const { FieldValue, Transaction } = require("firebase-admin/firestore");
 const { assertPublicDeploymentPointer, assertMediaPublicationReady, assertPublishedMediaReadiness } = require("./public-deployment-pointer");
 const { assertPublishedAssetProjection } = require("./published-media-safety");
 const { selectedAssets } = require("./public-content-projection");
@@ -36,6 +36,10 @@ const TRANSPORT = "post-no-build-v1";
 const POST_DECISION_FIELDS = Object.freeze(["published", "publiclyVisible", "deleted", "status"]);
 const MEDIA_DECISION_FIELDS = Object.freeze(["lifecycle", "source", "url", "altText", "credit", "mimeType", "width", "height",
   "animated", "thumbnails"]);
+// A wrapper that observes each read, such as the reader read-set recorder
+// (cms-reader-source-readset.js), takes references only and reads whole documents.
+const readFieldsInTransaction = (transaction, refs, fields) => transaction instanceof Transaction
+  ? transaction.getAll(...refs, { fieldMask: [...fields] }) : transaction.getAll(...refs);
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refusal(message, scheduleDeferred) {
   return Object.assign(new Error(message), { status: 409, code: "post_publication_unavailable",
@@ -88,7 +92,7 @@ async function supportsPostMediaInTransaction(transaction, firestore, document, 
   if (assetIds.length > 100) return false;
   // Public projections and replacements are small, and their exact fields are compared, so they have no mask.
   const [privateAssets, assets] = assetIds.length ? await Promise.all([
-    transaction.getAll(...assetIds.map(id => firestore.doc(`media_assets/${id}`)), { fieldMask: [...MEDIA_DECISION_FIELDS] }),
+    readFieldsInTransaction(transaction, assetIds.map(id => firestore.doc(`media_assets/${id}`)), MEDIA_DECISION_FIELDS),
     transaction.getAll(...assetIds.flatMap(id => [firestore.doc(`media_assets_public/${id}`), mediaReplacementRef(firestore, id)])),
   ]) : [[], []];
   try {
@@ -477,7 +481,7 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
     servingEnabled = contract.enabled;
   } else if (rendererSha !== state.rendererSha) refuse();
   if (pointer.state === "idle" && pointer.activeCommitSha !== rendererSha) refuse();
-  const document = (await transaction.getAll(firestore.doc(`cmsPosts/${state.postId}`), { fieldMask: [...POST_DECISION_FIELDS] }))[0].data();
+  const document = (await readFieldsInTransaction(transaction, [firestore.doc(`cmsPosts/${state.postId}`)], POST_DECISION_FIELDS))[0].data();
   const liveBlogCompatibility = require("./live-blog-compatibility");
   let liveBlogContract = candidate ? candidateNoBuildContract(candidate.noBuildPost) : capability;
   if (liveBlogCompatibility.requiredLiveBlogContractVersion(document?.published?.metadata?.liveBlog) > 1) liveBlogContract = {

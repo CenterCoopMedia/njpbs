@@ -117,7 +117,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
       const gzip = gzipSync(body);
       return { body, gzip, entry: decisionCache.set(requestKey, validatorKey, body, gzip) };
     };
-    const answer = ({ result, body, gzip, entry }) => body === undefined ? reply(req, res, result) : send(entry, body, gzip);
+    const answer = built => built.body === undefined ? reply(req, res, built.result) : send(built.entry, built.body, built.gzip);
     if (!validatorKey) return answer(await rebuild());
     // Equal requests share one rebuild. A request joins only after its own
     // validator read gives the key that the rebuild started under, so a
