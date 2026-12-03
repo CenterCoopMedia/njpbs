@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "improved",
+  "title": "Video uploads keep going when you leave Videos",
+  "body": "A video upload now continues when you open another Media tab or another part of Boardwalk, and Boardwalk no longer asks you to stop it first. The Uploads tray at the bottom of every page shows the video with Pause, Resume and Cancel. When it finishes, select View asset to open it. Reloading the page or signing out still stops an upload, and Boardwalk asks first.",
+  "prs": []
+}

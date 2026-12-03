@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -12,6 +12,7 @@ import {
   subscribeUploadBatches,
   uploadBatchRows,
   uploadOwnerMounted,
+  videoTransfersConnected,
 } from "../../lib/upload-batch-store";
 import { routeChosenFiles } from "../../lib/upload-router";
 import type { UploadTrayRow } from "./UploadTray";
@@ -23,11 +24,19 @@ import "./UploadTrayDock.css";
 // asset links itself, because the media link helper shares the editor's chunk.
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
+// Video transfer code shares chunks with Media and the editor. Only Media starts a video transfer,
+// and the video store announces itself when Media loads it, so the shell loads the video rows
+// then, from files the browser already has.
+const ShellVideoTransfers = lazy(() => loadPageFile(() => import("./ShellVideoTransfers"))
+  .then((module) => ({ default: module.ShellVideoTransfers })));
 
-/** Library uploads whose upload form has closed, shown in every workspace until cleared. */
+/** Uploads whose upload form or video panel has closed, shown in every workspace until cleared. */
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
+  const videoLoaded = useSyncExternalStore(subscribeUploadBatches, videoTransfersConnected);
+  const [videoRows, setVideoRows] = useState<readonly UploadTrayRow[]>([]);
   const navigate = useNavigate();
+  const openPath = useCallback((path: string) => navigate(path), [navigate]);
   const location = useLocation();
   const navigationType = useNavigationType();
   // Retry names its row in the navigation, and the file goes out once Media shows that tab, so
@@ -45,21 +54,14 @@ export function ShellUploadTray() {
     event.returnValue = "";
   }, []));
   const closed = useMemo(() => rows.filter((row) => !uploadOwnerMounted(row.owner)), [rows]);
-  if (closed.length === 0) return null;
+  const videoSource = videoLoaded ? (
+    <PageFileBoundary automaticReload={false} fallback={() => null}>
+      <Suspense fallback={null}><ShellVideoTransfers open={openPath} onRows={setVideoRows} /></Suspense>
+    </PageFileBoundary>
+  ) : null;
+  if (closed.length === 0 && videoRows.length === 0) return videoSource;
 
-  const total = closed.length;
-  const uploaded = closed.filter((row) => row.status === "succeeded").length;
-  const notUploaded = closed.filter((row) => row.status === "failed" || row.status === "cancelled").length;
-  const activeIndex = closed.findIndex((row) => row.status === "uploading");
-  const failedRows = closed.filter((row) => row.status === "failed" || row.status === "cancelled");
-  const summary = activeIndex >= 0
-    ? `Uploading ${activeIndex + 1} of ${total}`
-    : closed.some((row) => row.status === "pending")
-      ? `Uploaded ${uploaded} of ${total}`
-      : notUploaded > 0
-        ? `${notUploaded} of ${total} not uploaded`
-        : `Uploaded ${uploaded} of ${total}`;
-  const trayRows: UploadTrayRow[] = closed.map((row) => ({
+  const libraryRows: UploadTrayRow[] = closed.map((row) => ({
     id: `${row.owner}:${row.id}`,
     name: row.name,
     status: row.status === "pending" ? "waiting" : row.status,
@@ -79,20 +81,33 @@ export function ShellUploadTray() {
       onViewAsset: () => navigate(`${row.asset!.kind === "audio" ? mediaVoiceoversPath() : mediaImagesPath()}?asset=${encodeURIComponent(row.asset!.id)}`),
     } : {}),
   }));
+  const trayRows = [...libraryRows, ...videoRows];
+  const total = trayRows.length;
+  const uploaded = trayRows.filter((row) => row.status === "succeeded").length;
+  const failedRows = trayRows.filter((row) => row.status === "failed" || row.status === "cancelled");
+  const activeIndex = trayRows.findIndex((row) => row.status === "uploading");
+  const activeRow = activeIndex >= 0 ? trayRows[activeIndex] : undefined;
+  // A video stops by pausing, so staff can resume it.
+  const stopActive = activeRow?.onStop ?? activeRow?.onPause;
+  const summary = activeIndex >= 0
+    ? `Uploading ${activeIndex + 1} of ${total}`
+    : trayRows.some((row) => row.status === "waiting" || row.status === "ready" || row.status === "paused")
+      ? `Uploaded ${uploaded} of ${total}`
+      : failedRows.length > 0
+        ? `${failedRows.length} of ${total} not uploaded`
+        : `Uploaded ${uploaded} of ${total}`;
 
-  return (
+  return <>{videoSource}{(
     <PageFileBoundary automaticReload={false} fallback={() => (
       <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Upload list unavailable">
         <div>
           <p>{summary}. Uploads continue in the background. Do not reload the page: a reload discards them.</p>
           {failedRows.length > 0 ? (
             <ul>
-              {failedRows.map((row) => <li key={`${row.owner}:${row.id}`}>{row.name}: {row.message ?? "Not uploaded."}</li>)}
+              {failedRows.map((row) => <li key={row.id}>{row.name}: {row.message ?? "Not uploaded."}</li>)}
             </ul>
           ) : null}
-          {activeIndex >= 0 ? (
-            <Button onClick={() => stopUploadOwner(closed[activeIndex].owner)}>Stop upload</Button>
-          ) : null}
+          {stopActive ? <Button onClick={stopActive}>Stop upload</Button> : null}
         </div>
       </InlineMessage></div>
     )}>
@@ -100,5 +115,5 @@ export function ShellUploadTray() {
         <ShellUploadTrayView rows={trayRows} summary={summary} />
       </Suspense>
     </PageFileBoundary>
-  );
+  )}</>;
 }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError, RequestNotDispatchedError } from "../src/lib/functions";
 import { VideoUploadPanel } from "../src/components/VideoUploadPanel";
 import { VideoTransferQueue } from "../src/lib/video-transfer-store";
+import { resetUploadBatches } from "../src/lib/upload-batch-store";
 import { SUCCESS_NOTICE_TIMEOUT_MS } from "../src/components/ui/SuccessNoticeRegion";
 import { startVideoUpload, findVideoUploadSession, transferVideo, cancelVideoUpload } from "../src/lib/source-media-upload";
 import { installTestLockManager } from "./helpers/web-locks";
@@ -25,7 +26,15 @@ beforeEach(() => {
   });
   vi.mocked(cancelVideoUpload).mockResolvedValue({ success: true, canceled: true });
 });
-afterEach(cleanup);
+// Another tab runs the same queue code in its own page, so a test models it as its own queue.
+async function otherTabQueue() {
+  const queue = new VideoTransferQueue("staff", "video-library");
+  queue.attach({ current: { getIdToken: props.getIdToken, presentation: "sheet" } });
+  await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
+  return queue;
+}
+// Queues outlive their panel, so each test ends them the way sign-out does.
+afterEach(() => { cleanup(); resetUploadBatches(); });
 describe("video upload panel", () => {
 
   it("gives a repeated upload confirmation its full time", async () => {
@@ -151,17 +160,33 @@ describe("video upload panel", () => {
     const failed = vi.mocked(startVideoUpload).mock.calls[1][4];
     firstPanel.unmount();
 
-    const reopened = render(<VideoUploadPanel {...props} />);
+    // The queue kept the failed file while the panel was closed, so Resume needs no new selection.
+    render(<VideoUploadPanel {...props} />);
+    expect(screen.queryByText("first.mp4")).not.toBeInTheDocument();
     const resume = await screen.findByRole("button", { name: "Resume second.mp4" });
     await waitFor(() => expect(resume).toBeEnabled());
-    const input = reopened.container.querySelector<HTMLInputElement>('input[type="file"]')!;
     fireEvent.click(resume);
-    fireEvent.change(input, { target: { files: [originals[0]] } });
-    expect(startVideoUpload).toHaveBeenCalledTimes(2);
-    fireEvent.click(resume);
-    fireEvent.change(input, { target: { files: [originals[1]] } });
     await waitFor(() => expect(startVideoUpload).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(startVideoUpload).mock.calls[2][2]).toMatchObject({ name: "second.mp4" });
     expect(vi.mocked(startVideoUpload).mock.calls[2][4])
+      .toMatchObject({ requestId: failed?.requestId });
+    await screen.findByText("Connection lost");
+
+    // A reload loses the file. Resume then asks for it, and refuses a different file.
+    cleanup();
+    act(() => resetUploadBatches());
+    const reloaded = render(<VideoUploadPanel {...props} />);
+    const resumeAfterReload = await screen.findByRole("button", { name: "Resume second.mp4" });
+    await waitFor(() => expect(resumeAfterReload).toBeEnabled());
+    const input = reloaded.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.click(resumeAfterReload);
+    fireEvent.change(input, { target: { files: [originals[0]] } });
+    expect(await screen.findByText("Select the original file to resume this upload.")).toBeInTheDocument();
+    expect(startVideoUpload).toHaveBeenCalledTimes(3);
+    fireEvent.click(resumeAfterReload);
+    fireEvent.change(input, { target: { files: [originals[1]] } });
+    await waitFor(() => expect(startVideoUpload).toHaveBeenCalledTimes(4));
+    expect(vi.mocked(startVideoUpload).mock.calls[3][4])
       .toMatchObject({ requestId: failed?.requestId });
   });
 
@@ -721,15 +746,12 @@ describe("video upload panel", () => {
         reject(new DOMException("Paused", "AbortError")), { once: true })));
     let resolveCancel!: (value: Awaited<ReturnType<typeof cancelVideoUpload>>) => void;
     vi.mocked(cancelVideoUpload).mockReturnValue(new Promise(resolve => { resolveCancel = resolve; }));
-    const first = render(<VideoUploadPanel {...props} />);
-    await waitFor(() => expect(within(first.container).getByRole("button", { name: "Upload media" })).toBeEnabled());
-    fireEvent.drop(within(first.container).getByRole("region", { name: "Video transfers" }), {
-      dataTransfer: { files: [new File(["data"], "stalled.mp4", { type: "video/mp4", lastModified: 42 })] },
-    });
-    fireEvent.click(within(first.container).getByRole("button", { name: "Start upload stalled.mp4" }));
+    const oldTab = await otherTabQueue();
+    oldTab.addFiles([new File(["data"], "stalled.mp4", { type: "video/mp4", lastModified: 42 })]);
+    oldTab.resume(oldTab.getSnapshot().transfers[0]);
     await waitFor(() => expect(startVideoUpload).toHaveBeenCalledOnce());
-    fireEvent.click(within(first.container).getByRole("button", { name: "Cancel stalled.mp4" }));
-    first.unmount();
+    oldTab.startCancel(oldTab.getSnapshot().transfers[0]);
+    oldTab.stop();
     const second = render(<VideoUploadPanel {...props} />);
     await within(second.container).findByText(/Clear queue, Resume, Cancel, and Upload media are disabled here/);
     await waitFor(() => expect(cancelVideoUpload).toHaveBeenCalledOnce());
@@ -847,11 +869,7 @@ describe("video upload panel", () => {
   });
 
   it("gives one tab control of a stored queue and preserves it during handoff", async () => {
-    // Each tab has its own queue. The other tab runs the same queue code in its own page.
-    const otherTab = new VideoTransferQueue("staff", "video-library");
-    otherTab.view = { getIdToken: props.getIdToken, presentation: "sheet" };
-    const closeOtherTab = otherTab.attach();
-    await waitFor(() => expect(otherTab.getSnapshot().ownsQueue).toBe(true));
+    const otherTab = await otherTabQueue();
     const original = new File(["data"], "original.mp4", { type: "video/mp4", lastModified: 42 });
     otherTab.addFiles([original]);
     expect(otherTab.resume(otherTab.getSnapshot().transfers[0])).toBe("started");
@@ -868,13 +886,14 @@ describe("video upload panel", () => {
     expect(JSON.parse(localStorage.getItem("boardwalk-video-transfers:staff:video-library") ?? "[]"))
       .toEqual([expect.objectContaining({ name: "original.mp4" })]);
 
-    closeOtherTab();
+    // Closing the other tab ends its queue.
+    otherTab.stop();
     await waitFor(() => expect(within(second.container).getByRole("button", { name: "Upload media" })).toBeEnabled());
     expect(within(second.container).getByText("original.mp4")).toBeInTheDocument();
     expect(within(second.container).queryByText("other.mp4")).not.toBeInTheDocument();
   });
 
-  it("keeps ownership until a delayed start and cancellation drain after unmount", async () => {
+  it("keeps ownership until a delayed start and cancellation drain after the old tab closes", async () => {
     let resolveStart!: (value: Awaited<ReturnType<typeof startVideoUpload>>) => void;
     let resolveCancel!: (value: Awaited<ReturnType<typeof cancelVideoUpload>>) => void;
     vi.mocked(startVideoUpload).mockReturnValue(new Promise(resolve => { resolveStart = resolve; }));
@@ -887,16 +906,12 @@ describe("video upload panel", () => {
         )));
     vi.mocked(cancelVideoUpload).mockReturnValue(new Promise(resolve => { resolveCancel = resolve; }));
 
-    const first = render(<VideoUploadPanel {...props} />);
-    await waitFor(() => expect(within(first.container).getByRole("button", { name: "Upload media" })).toBeEnabled());
-    const file = new File(["data"], "delayed.mp4", { type: "video/mp4", lastModified: 42 });
-    fireEvent.drop(within(first.container).getByRole("region", { name: "Video transfers" }), {
-      dataTransfer: { files: [file] },
-    });
-    fireEvent.click(within(first.container).getByRole("button", { name: "Start upload delayed.mp4" }));
+    const oldTab = await otherTabQueue();
+    oldTab.addFiles([new File(["data"], "delayed.mp4", { type: "video/mp4", lastModified: 42 })]);
+    oldTab.resume(oldTab.getSnapshot().transfers[0]);
     await waitFor(() => expect(startVideoUpload).toHaveBeenCalledOnce());
-    fireEvent.click(within(first.container).getByRole("button", { name: "Cancel delayed.mp4" }));
-    first.unmount();
+    oldTab.startCancel(oldTab.getSnapshot().transfers[0]);
+    oldTab.stop();
 
     const second = render(<VideoUploadPanel {...props} />);
     expect(await within(second.container).findByText(

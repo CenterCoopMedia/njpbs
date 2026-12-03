@@ -12,7 +12,7 @@ import type { VideoUploadResult } from "../lib/source-media-upload";
 import { clearRejectedUploads, registerVideoUpload, routeChosenFiles, uploadRouterSnapshot } from "../lib/upload-router";
 import { UNSUPPORTED_UPLOAD_MESSAGE, UNIVERSAL_UPLOAD_ACCEPT } from "../lib/upload-destination";
 import { formatVideoBytes } from "../lib/media-format";
-import { draftFor, forgetVideoTransferQueue, MAX_ACTIVE_TRANSFERS, MAX_TRANSFERS, metadataFor, videoTransferQueue, type Transfer } from "../lib/video-transfer-store";
+import { draftFor, MAX_ACTIVE_TRANSFERS, MAX_TRANSFERS, metadataFor, videoTransferQueue, type Transfer, type VideoTransferView } from "../lib/video-transfer-store";
 import "./VideoUploadPanel.css";
 
 export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onActiveChange, onDefaultsDirtyChange, onMoreWork, onTransferStarted, onTransferStopped, onCanceled, onAdmissionFailed, onOwnershipUnavailable, onIntakeChange, onOpenSheet, onTrayEmptyFocus, openSheetBlockedReason, presentation = "inline", rejectedFiles, trayTarget }: {
@@ -42,7 +42,8 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
 }) {
   const recordUpload = useRecordVideoUpload();
   const queue = videoTransferQueue(userId, sourceId);
-  queue.view = {
+  const view = useRef<VideoTransferView>(null!);
+  view.current = {
     getIdToken, presentation, recordUpload, onUploaded, onMoreWork, onTransferStarted, onTransferStopped,
     onCanceled, onAdmissionFailed, onOwnershipUnavailable,
     onRowsChanging: (previous, next) => {
@@ -81,20 +82,13 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
       uploadButton.current?.focus();
     }
   }, [transfers.length]);
-  // The queue lives as long as this panel: closing the panel stops its transfers.
-  useEffect(() => {
-    const detach = queue.attach();
-    return () => {
-      detach();
-      forgetVideoTransferQueue(queue);
-    };
-  }, [queue]);
+  // Closing the panel leaves running transfers to the shell upload tray.
+  useEffect(() => queue.attach(view), [queue]);
   const hasPreparedFile = transfers.some(row =>
     !row.session && row.startRequested === false && queue.hasFile(row.id));
   const hasBatchDefaults = assignment.name !== "" || assignment.description !== "" || uploadMediaTagsText(assignment.tags) !== ""
     || assignment.metadataUpdateRequested;
   const hasTransfers = active.length > 0 || hasPreparedFile;
-  const hasLocalWork = hasTransfers || hasBatchDefaults;
   useEffect(() => {
     onActiveChange?.(hasTransfers);
   }, [hasTransfers, onActiveChange]);
@@ -103,6 +97,7 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
   }, [hasBatchDefaults, onDefaultsDirtyChange]);
   useEffect(() => () => onActiveChange?.(false), [onActiveChange]);
   useEffect(() => () => onDefaultsDirtyChange?.(false), [onDefaultsDirtyChange]);
+  const hasLocalWork = hasTransfers || hasBatchDefaults;
   useEffect(() => {
     if (!hasLocalWork) return;
     const prevent = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -252,7 +247,7 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
     <p>{presentation === "sheet" ? "Choose images, PDFs, WAV audio, or videos. Each file goes to the matching library." : "Drop images, PDFs, WAV audio, or videos. Each file goes to the matching library."} After reopening Boardwalk, select the original video to resume a transfer.</p>
     {!ownsQueue ? <p role="status">{ownershipUnavailable
       ? "Uploads are unavailable in this browser. You can still view and download videos."
-      : "Video transfers are open in another Boardwalk tab. Clear queue, Resume, Cancel, and Upload media are disabled here. Close the video library in the other tab; controls activate here automatically."}</p> : null}
+      : "Video transfers are open in another Boardwalk tab. Clear queue, Resume, Cancel, and Upload media are disabled here. Controls activate here automatically when that tab closes, or when it finishes its transfers and leaves Videos."}</p> : null}
     {presentation === "sheet" && rejectedFiles?.length ? <InlineMessage tone="error" title="Some files were not added">
       <ul>{rejectedFiles.map((name, index) => <li key={`${name}-${index}`}><strong>{name}</strong>: {UNSUPPORTED_UPLOAD_MESSAGE}</li>)}</ul>
       <Button onClick={clearRejectedUploads}>Dismiss</Button>

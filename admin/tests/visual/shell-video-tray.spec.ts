@@ -1,0 +1,72 @@
+import { createHash } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+
+// A video transfer whose Videos panel closed shows in the shell upload tray (#282). jsdom has no
+// layout, so only a browser can prove the tray does not move the workspace when it appears or grows.
+const PART = "part";
+const session = { sessionId: "session", assetId: "video-new", partSize: PART.length, totalParts: 2, expiresAt: "2099-01-01T00:00:00Z", version: 1 };
+
+async function fakeVideoUploads(page: Page) {
+  await page.route("**/cmsStartSourceMediaUpload", (route) => route.fulfill({ json: { success: true, upload: session } }));
+  // The first part is already stored, so the row holds at half its bytes while part two uploads.
+  await page.route("**/cmsResumeSourceMediaUpload", (route) => route.fulfill({ json: { success: true, upload: {
+    ...session, originalName: "harbor-interview.mp4", sizeBytes: PART.length * 2, lastModified: 42,
+    completedParts: [{ partNumber: 1, etag: "etag-1", checksumSha256: createHash("sha256").update(PART).digest("base64") }],
+  } } }));
+  await page.route("**/cmsSignSourceMediaUploadParts", (route) => route.fulfill({ json: { success: true, version: 2, parts: [
+    { partNumber: 2, url: "https://storage.example.org/part-2", expiresAt: "2099-01-01T00:00:00Z", requiredHeaders: {} },
+  ] } }));
+  // Part two never finishes, so the screenshot shows a transfer in progress.
+  await page.route("https://storage.example.org/**", () => {});
+}
+
+/** Staff chose videos on the Videos page, started one, then left. */
+async function leaveVideosWithTransfers(page: Page, names: readonly string[]) {
+  await page.evaluate(async (files) => {
+    const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/video-transfer-store.ts`);
+    const queue = store.videoTransferQueue("staff", "video-library");
+    const close = queue.attach({ current: { getIdToken: async () => "token", presentation: "sheet" } });
+    await new Promise<void>((resolve) => {
+      if (queue.getSnapshot().ownsQueue) { resolve(); return; }
+      const stop = queue.subscribe(() => { if (queue.getSnapshot().ownsQueue) { stop(); resolve(); } });
+    });
+    const before = queue.getSnapshot().transfers.length;
+    queue.addFiles(files.map((name: string) => new File(["part", "part"], name, { type: "video/mp4", lastModified: 42 })));
+    if (before === 0) queue.resume(queue.getSnapshot().transfers[0]);
+    close();
+  }, names);
+}
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`a video transfer stays in the shell upload tray at ${width}x${height} without moving the workspace`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await fakeVideoUploads(page);
+    await page.goto("/gallery.html?embed=shell-home");
+    const main = page.getByRole("main");
+    await main.waitFor();
+    const heading = main.getByRole("heading").first();
+    await heading.waitFor();
+    const workspaceBefore = await heading.boundingBox();
+
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+    const tray = page.getByRole("region", { name: "Upload progress in the background" });
+    await expect(tray.getByRole("status")).toHaveText("Uploading 1 of 1");
+    expect(await heading.boundingBox()).toEqual(workspaceBefore);
+    await page.screenshot({ path: testInfo.outputPath(`after-${width}.png`) });
+
+    // A second video waits for its details review; the tray grows without moving the page.
+    await leaveVideosWithTransfers(page, ["council-meeting.mp4"]);
+    await expect(tray.getByRole("status")).toHaveText("Uploading 1 of 2");
+    expect(await heading.boundingBox()).toEqual(workspaceBefore);
+
+    // Narrow screens list the rows in a drawer that opens from the tray.
+    const compact = width < 992;
+    if (compact) await tray.getByRole("button", { name: "Open upload details, Uploading 1 of 2" }).click();
+    const rows = compact ? page.getByRole("list", { name: "Uploads" }) : tray;
+    await expect(rows.getByRole("button", { name: "Pause harbor-interview.mp4" })).toBeEnabled();
+    await expect(rows.getByRole("button", { name: "Cancel harbor-interview.mp4" })).toBeEnabled();
+    await expect(rows.getByRole("progressbar", { name: "harbor-interview.mp4 upload progress" })).toHaveAttribute("value", "50");
+    await expect(rows.getByRole("button", { name: "Review details for council-meeting.mp4" })).toBeEnabled();
+    await page.screenshot({ path: testInfo.outputPath(`after-two-${width}.png`) });
+  });
+}

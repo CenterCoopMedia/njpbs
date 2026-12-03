@@ -11,6 +11,8 @@ import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload"
 import { installTestLockManager } from "./helpers/web-locks";
 import { cachedPoster, clearMediaSessionCache, invalidateMediaLists } from "../src/lib/media-session-cache";
 import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
+import { resetUploadBatches } from "../src/lib/upload-batch-store";
+import { videoTransferQueues, videoTransferReceipts } from "../src/lib/video-transfer-store";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import { useSourceMediaAssetRefresh } from "../src/lib/use-source-media-asset-refresh";
@@ -249,6 +251,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  // Video queues outlive their panel; end them the way sign-out does.
+  resetUploadBatches();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -1906,7 +1910,7 @@ describe("private video library", () => {
     expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
   });
 
-  it("guards route navigation while a video transfer is active", async () => {
+  it("keeps a video transfer running when staff leave the video library", async () => {
     const router = renderLibrary({ ...source, canUpload: true });
     await screen.findByRole("button", { name: card("News update") });
     await waitForVideoIntake();
@@ -1921,14 +1925,12 @@ describe("private video library", () => {
     expect(unload.defaultPrevented).toBe(true);
 
     await act(async () => { void router.navigate("/away"); });
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).not.toBeInTheDocument());
-    expect(await trayPause("news.mp4")).toBeEnabled();
-
-    await act(async () => { void router.navigate("/away"); });
-    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
     expect(await screen.findByRole("heading", { name: "Away" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
+    expect(vi.mocked(transferVideo).mock.calls[0][0].signal.aborted).toBe(false);
+    const [queue] = videoTransferQueues();
+    expect(queue.panelOpen).toBe(false);
+    expect(queue.getSnapshot().active).toHaveLength(1);
   });
 
   it("opens one video upload sheet from the toolbar, shortcut, and shared drop target", async () => {
@@ -2237,7 +2239,7 @@ describe("private video library", () => {
     expect(createSourceMediaRead).not.toHaveBeenCalled();
   });
 
-  it("leaves a video transfer for another media tab after staff confirm", async () => {
+  it("moves to another media tab without asking while a video transfer runs", async () => {
     const router = createMemoryRouter([
       { path: "/media/videos", element: <SourceMediaLibrary userId="staff" source={{ ...source, canUpload: true }} getIdToken={getIdToken} /> },
       { path: "/media/images", element: <h1>Images</h1> },
@@ -2251,8 +2253,8 @@ describe("private video library", () => {
     expect(await trayPause("news.mp4")).toBeEnabled();
 
     await act(async () => { await router.navigate("/media/images"); });
-    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
     expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
   });
 
   it("opens the image recycle bin without stopping a routed video", async () => {
@@ -2272,7 +2274,7 @@ describe("private video library", () => {
     expect(onDiscardVideo).not.toHaveBeenCalled();
   });
 
-  it("continues a media tab change after its video transfer finishes", async () => {
+  it("keeps the result of a video transfer that finishes after staff leave Videos", async () => {
     let finishTransfer!: (value: SourceMediaAssetSummary) => void;
     vi.mocked(transferVideo).mockReturnValue(new Promise(resolve => { finishTransfer = resolve; }));
     const router = createMemoryRouter([
@@ -2288,9 +2290,13 @@ describe("private video library", () => {
     expect(await trayPause("news.mp4")).toBeEnabled();
 
     await act(async () => { await router.navigate("/media/images"); });
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
-    await act(async () => { finishTransfer(asset); });
     expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
+    await act(async () => { finishTransfer(asset); });
+    await waitFor(() => expect(videoTransferReceipts()).toEqual([
+      expect.objectContaining({ fileName: "news.mp4", asset: expect.objectContaining({ id: asset.id }) }),
+    ]));
+    // Nothing is left to transfer, so the queue ended and freed the lock.
+    expect(videoTransferQueues()).toEqual([]);
   });
 });
 
@@ -2417,18 +2423,15 @@ describe("video library organization", () => {
     }));
     expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
 
+    // Back and Forward do not ask: the transfer keeps running either way.
     await act(async () => { void router.navigate(-1); });
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
-    expect(router.state.location.search).toContain("q=News");
-    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull());
-
-    await act(async () => { void router.navigate(-1); });
-    fireEvent.click(await screen.findByRole("button", { name: "Discard and leave" }));
     await waitFor(() => expect(router.state.location.search).not.toContain("q=News"));
+    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
     expect(await trayPause("news.mp4")).toBeEnabled();
     await act(async () => { void router.navigate(1); });
-    expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toContain("q=News"));
+    expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
+    expect(await trayPause("news.mp4")).toBeEnabled();
   });
 
   it("restores a direct URL and follows Back and Forward across structured filters", async () => {

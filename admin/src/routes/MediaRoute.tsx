@@ -2034,8 +2034,11 @@ export function MediaRoute({
   const secondaryBoundaryKey = mediaRoute.kind === "videos"
     ? `videos:${mediaRoute.sourceId ?? "default"}`
     : mediaRoute.kind;
+  // A routed video that a transfer queue took keeps going in the shell upload tray. Leaving
+  // Media loses only videos the router still holds for a queue that has not opened yet.
+  const routedVideoHeld = routedUploads.video.length > 0;
   const deferredGuardProps = {
-    videoActive: routedVideoActive || Boolean(routedUploads.videoSession),
+    videoActive: routedVideoHeld,
     onDiscardVideo: () => finishVideoUpload(),
   };
   const secondaryReloadBlocked = deferredGuardProps.videoActive || uploadWorkHeld;
@@ -2083,7 +2086,7 @@ export function MediaRoute({
           : mediaRoute.kind === "submissions" ? <DeferredMediaSecondarySurface kind="submissions" />
           : mediaRoute.kind === "images" || mediaRoute.kind === "voiceovers" ? <ImageMediaRoute
             audioLibrary={mediaRoute.kind === "voiceovers"}
-            videoTransferActive={routedVideoActive || routedUploads.videoSession}
+            videoTransferActive={routedVideoHeld}
             onDiscardVideo={() => finishVideoUpload()}
           />
           : source && sourcesResolved && !loading && !sourceError ? <DeferredMediaSecondarySurface
@@ -2096,7 +2099,7 @@ export function MediaRoute({
             routedLibraryActive={routedUploads.librarySession}
             routedRejectedFiles={routedUploads.rejected}
             routedUploadRevision={routedVideoListRevision.sourceId === source.id ? routedVideoListRevision.revision : 0}
-            routedVideoActive={routedVideoActive || routedUploads.videoSession}
+            routedVideoActive={routedVideoHeld}
             suppressUpload={routedUploads.videoSession}
             onDiscardVideo={() => finishVideoUpload()}
           />
@@ -2104,7 +2107,7 @@ export function MediaRoute({
           : !sourceError ? <EmptyState title="No video sources available" description="Your staff account has no enabled video sources yet." /> : null}
         </Suspense>
       </PageFileBoundary>
-      {routedUploads.videoSession && !(
+      {routedVideoHeld && !(
         mediaRoute.kind === "images"
         || mediaRoute.kind === "voiceovers"
         || mediaRoute.kind === "submissions"
@@ -2231,6 +2234,8 @@ function RoutedVideoUpload({ onActiveChange, onAdmissionFailed, onDestinationUpd
     return `${assets.length} videos uploaded to ${label}.`;
   }
   useEffect(() => () => onActiveChange(false), [onActiveChange]);
+  // Leaving Media ends the routed session. Videos the queue took continue in the shell upload tray.
+  useEffect(() => () => { if (uploadRouterSnapshot().video.length === 0) finishVideoUpload(); }, []);
   useEffect(() => {
     let alive = true;
     void (async () => {
