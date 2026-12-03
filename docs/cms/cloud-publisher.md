@@ -110,7 +110,9 @@ that Program's page from its published snapshot. Its key art comes from
 `/programs/_key-art.json` in the last verified output, and only when every art
 field is the same. Changed key art, a missing file, or a fenced output keeps the
 wait for the full build. The indexes, search and the publication proof always
-wait for the prepared bytes.
+wait for the prepared bytes. After the page serves the accepted record, the queue
+entry gets `recordPageLive`, and the staff status says that the page is live. That
+receipt never settles the publication.
 
 ## Release order
 

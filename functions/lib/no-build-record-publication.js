@@ -161,11 +161,14 @@ function recordPublicationReceipt(queue, now = Date.now()) {
   let warning;
   if (queue.recordRegeneration === "deferred") warning = "Record removal is accepted. Card and index updates will resume when publishing resumes.";
   else if (failed || missingConsumers.length && now - started >= PUBLICATION_BUDGET_MS) warning = "The record update is taking longer than expected. Retry publication.";
+  const live = queue.recordPageLive;
+  const pageLive = !warning && missingConsumers.length > 0 && identity.visible && live?.sourceVersion === identity.sourceVersion &&
+    live.generation === identity.generation && live.snapshotDigest === identity.snapshotDigest;
   return { queueId: identity.operationId, transport: TRANSPORT, sourceVersion: identity.sourceVersion, withdrawal: !identity.visible,
     status: failed ? "failed" : missingConsumers.length ? "pending" : "success", missingConsumers,
-    ...(warning ? { warning } : {}) };
+    ...(warning ? { warning } : {}), ...(pageLive ? { pageLive } : {}) };
 }
-async function readRecordPublication({ firestore, transaction, operationId, document }) {
+async function readRecordPublication({ firestore, transaction = undefined, operationId, document = undefined }) {
   if (!/^[A-Za-z0-9]{20}$/.test(operationId ?? "")) return null;
   const read = ref => transaction ? transaction.get(ref) : ref.get();
   let ref = firestore.doc(`cmsPublishQueue/${operationId}`), row = await read(ref);

@@ -3,6 +3,7 @@ const { operatorRefusal } = require("./operator-refusal");
 
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
+const { setTimeout: delay } = require("node:timers/promises");
 const { FieldValue } = require("firebase-admin/firestore");
 const { recordIndexPaths } = require("./no-build-record-contract");
 const { recordRouteRef } = require("./no-build-record-ownership");
@@ -113,10 +114,38 @@ async function prepareRecordPublicProof({ firestore, accepted, target = undefine
   });
 }
 
+/** Staff see the edited Program as live while the full build runs (#1097). This receipt never settles the
+ * publication. The reader sends these headers only with the accepted record, so the page itself is the proof. */
+async function confirmLiveProgram({ firestore, accepted, target, headers, fetchPublic, deadline, now, budget }) {
+  const identity = accepted.queue.recordPublication;
+  if (identity.family !== "programs" || !identity.visible || accepted.publication.status !== "pending" || accepted.publication.pageLive) return;
+  const expected = Object.entries({ "x-njpbs-record-id": identity.documentId, "x-njpbs-publication-operation": identity.originalOperationId,
+    "x-njpbs-source-version": String(identity.sourceVersion), "x-njpbs-record-generation": String(identity.generation),
+    "x-njpbs-snapshot-sha256": identity.snapshotDigest, "x-njpbs-record-visible": "true" });
+  const live = async signal => {
+    const response = await readPublicPostAfterRefresh(`${target.origin}${identity.canonicalPath}`, fetchPublic, signal, headers);
+    await response.body?.cancel().catch(() => {});
+    return response.status === 200 && expected.every(([name, value]) => response.headers.get(name) === value);
+  };
+  try {
+    // A decision and an edge copy can each last 15 seconds after acceptance.
+    const found = await withinDeadline(Math.min(budget, deadline - now()), async signal => {
+      while (!await live(signal)) await delay(2_000, undefined, { signal });
+      return true;
+    });
+    if (found) await firestore.runTransaction(async transaction => {
+      const current = await readRecordPublication({ firestore, transaction, operationId: identity.originalOperationId });
+      if (current?.ref.id !== accepted.ref.id || !isDeepStrictEqual(current.queue.recordPublication, identity)) return;
+      transaction.update(current.ref, { recordPageLive: { sourceVersion: identity.sourceVersion, generation: identity.generation,
+        snapshotDigest: identity.snapshotDigest, verifiedAt: now() } });
+    });
+  } catch { /* The next wake reads the page again. The publication proof does not use this receipt. */ }
+}
+
 /** Reuse the context owner and existing bounded public readback pool. A queue's
  * aggregate status cannot confirm staff publication without its public routes. */
 async function recoverNoBuildRecordPublication({ firestore, operationId, target, headers = {}, fetchPublic = fetch, artifacts,
-  currentCodeRequest, now = Date.now, deadline = now() + 45_000 }) {
+  currentCodeRequest, now = Date.now, deadline = now() + 45_000, livePageBudget = 20_000 }) {
   target = pagePublicationTarget({ firestore, target: assertReadbackTarget(firestore, target) });
   headers = publicReadbackHeaders(target, headers);
   if (!operationId) {
@@ -131,7 +160,7 @@ async function recoverNoBuildRecordPublication({ firestore, operationId, target,
       if (now() >= deadline) break;
       try {
         const result = await recoverNoBuildRecordPublication({ firestore, operationId: id, target, headers, fetchPublic, artifacts,
-          currentCodeRequest, now, deadline });
+          currentCodeRequest, now, deadline, livePageBudget: 2_000 });
         confirmed ||= result.confirmed;
       } catch (error) { errors.push(error); }
       // Rotate unfinished entries so a stalled or damaged operation cannot
@@ -174,7 +203,10 @@ async function recoverNoBuildRecordPublication({ firestore, operationId, target,
     const work = await resumeDeferredRecordPublication({ firestore, operationId });
     if (work.paused || work.resumed) return { confirmed: false, ...work };
   }
-  if (queue.status !== "success") return { confirmed: false };
+  if (queue.status !== "success") {
+    await confirmLiveProgram({ firestore, accepted, target, headers, fetchPublic, deadline, now, budget: livePageBudget });
+    return { confirmed: false };
+  }
   if (accepted.publication.missingConsumers.some(name => ["pages", "home", "posts"].includes(name))) {
     await require("./no-build-page-settings-confirmation").confirmNoBuildPageSettings({ firestore, operationId,
       target, headers, fetchPublic, currentCodeRequest, now, deadline });

@@ -382,6 +382,29 @@ it("rotates a bounded page of damaged pending operations so later records can st
 });
 
 
+it("records a live Program page before the full build, and never settles the publication with it", async () => {
+  const identity = await accept(), ref = db.doc(`cmsPublishQueue/${op}`);
+  const served = (digest: string) => async () => new Response("<!doctype html><html></html>", { headers: {
+    "x-njpbs-record-id": id, "x-njpbs-publication-operation": op, "x-njpbs-source-version": "10", "x-njpbs-record-generation": String(identity.generation),
+    "x-njpbs-snapshot-sha256": digest, "x-njpbs-record-visible": "true" } });
+  const check = (digest: string) => confirmation.recoverNoBuildRecordPublication({ firestore: db, operationId: op, target, headers, artifacts,
+    fetchPublic: served(digest), livePageBudget: 1_000 });
+  const receipt = async () => publication.recordPublicationReceipt((await ref.get()).data());
+  expect(await check("0".repeat(64))).toEqual({ confirmed: false });
+  expect(await receipt()).not.toHaveProperty("pageLive");
+  const before = await ref.get();
+  expect(await check(identity.snapshotDigest)).toEqual({ confirmed: false });
+  expect(await receipt()).toMatchObject({ status: "pending", pageLive: true });
+  expect((await db.doc(`cmsPosts/${id}`).get()).data()?.publishBuildPending).toBe(true);
+  // The receipt itself wakes no public read.
+  let woke = false;
+  await postConfirmation.createNoBuildPostConfirmationHandler({ firestore: db, readback: () => { woke = true; return { target, headers }; } })(
+    { params: { queueId: op }, data: { before, after: await ref.get() } });
+  expect(woke).toBe(false);
+  // A late or failed build shows its warning and the retry action instead.
+  await ref.update({ status: "failed" });
+  expect(await receipt()).not.toHaveProperty("pageLive");
+});
 it("does no public proof for a pending-marker-only queue event but still proves a consumer change", async () => {
   const identity = await accept(); await prepare(identity);
   const ref = db.doc(`cmsPublishQueue/${op}`), before = await ref.get();

@@ -1081,6 +1081,8 @@ export interface ContentPublicationMetadata {
   recordPublication?: {
     queueId: string; sourceVersion: number; withdrawal: boolean;
     status: "pending" | "success" | "failed"; missingConsumers: string[]; warning?: string;
+    /** The public page shows this version. Lists, search and the final proof still wait. */
+    pageLive?: boolean;
   };
   libraryCardPublication?: {
     queueId: string; sourceVersion: number; action: "approve" | "unpublish" | "archive";
