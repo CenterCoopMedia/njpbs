@@ -7,6 +7,7 @@ import {
   type Principal,
 } from "../../../packages/content-core/src/rbac";
 import {
+  canApproveDatasets,
   canBrowseContentPages,
   canManageAuthorProfiles,
   canManageSettings,
@@ -28,6 +29,7 @@ import {
   adminCostsPath,
   adminSettingsPath,
   authorProfilesPath,
+  pluginsPath,
   contentLibraryPath,
   contentPagesPath,
   createRecordPath,
@@ -238,6 +240,14 @@ export const NAV_DESTINATIONS: readonly NavDestinationDef[] = [
     icon: "flag",
     to: reportsPath(),
     visible: canViewReports,
+  },
+  {
+    id: "plugins",
+    group: "Administration",
+    label: "Plugins",
+    icon: "link",
+    to: pluginsPath(),
+    visible: canApproveDatasets,
   },
   {
     id: "admin-settings",

@@ -339,7 +339,7 @@ service cloud.firestore {
       let allowedIds = ids.concat([
         'home', 'pages', 'posts', 'library', 'media', 'editorial-queue', 'cuez-storydesk', 'activity',
         'live-production', 'resources', 'staff-profiles', 'staff-access', 'analytics',
-        'reports', 'admin-settings'
+        'reports', 'plugins', 'admin-settings'
       ]);
       let shareIds = data.keys().hasAny(['shared']) && data.shared is list ? data.shared : [];
       // Membership stays on the personal id list unless this write adopts shares.

@@ -76,6 +76,9 @@
 /staff-profiles*
   Cache-Control: private, no-store
 
+/plugins*
+  Cache-Control: private, no-store
+
 /cuez-storydesk*
   Cache-Control: private, no-store
 

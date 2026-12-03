@@ -1,0 +1,144 @@
+import { postFunction } from "./functions";
+
+// The plugin page's calls to cmsPlugins (docs/cms/plugins.md). The server checks every role:
+// listing, connecting and approving need datasets.approve; install and the off switch need
+// settings.manage.
+
+export interface PluginRecord {
+  id: string;
+  name: string;
+  repository: string;
+  enabled: boolean;
+  version: number;
+  activeVersionId: string;
+  installedAt: string;
+  updatedAt: string;
+}
+
+export interface PluginManifestDataset {
+  key: string;
+  title: string;
+  kind: string;
+  schema: string;
+}
+
+export interface PluginManifest {
+  name: string;
+  description: string;
+  version: string;
+  permissions: string[];
+  datasets: PluginManifestDataset[];
+  /** Optional branding, pinned with the code (docs/plugins/author-guide.md, section 4). */
+  summary?: string;
+  publisher?: string;
+  features?: string[];
+  icon?: string;
+}
+
+export interface PluginActiveVersion {
+  id: string;
+  commit: string;
+  manifestDigest: string;
+  iconDigest: string | null;
+  schemaDigests: Record<string, string>;
+  manifest: PluginManifest;
+}
+
+export interface PluginIcon {
+  contentType: "image/png";
+  size: number;
+  digest: string;
+  data: string;
+}
+
+export interface PluginConnection {
+  pluginId: string;
+  datasetKey: string;
+  config: { datasetId: string } | null;
+  version: number;
+  configRevision: number | null;
+  authorizedConfigRevision: number | null;
+  paused: boolean | null;
+  lastCheckAt: string | null;
+  lastSourceSuccessAt: string | null;
+  lastGoodAt: string | null;
+  lastHoldReason: string | null;
+  holdKind: "source" | "binding" | "dataset" | null;
+  feedFailure: { reason: string; commit: string; at: string } | null;
+  pendingCommit: string | null;
+}
+
+export interface PluginStatus {
+  plugin: PluginRecord;
+  activeVersion: PluginActiveVersion;
+  connections: PluginConnection[];
+}
+
+export type ConnectionAction = "approve" | "pause" | "resume";
+
+export interface PluginApi {
+  list(cursor: string | null): Promise<{ plugins: PluginStatus[]; nextCursor: string | null }>;
+  icon(pluginId: string): Promise<PluginIcon | null>;
+  status(pluginId: string): Promise<PluginStatus>;
+  install(input: { repository: string; commit: string }): Promise<PluginRecord>;
+  setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
+  connect(input: { pluginId: string; datasetKey: string; datasetId: string; baseVersion: number }): Promise<PluginConnection>;
+  connection(input: { action: ConnectionAction; pluginId: string; datasetKey: string; baseVersion: number }): Promise<PluginConnection>;
+}
+
+export function pluginApi(getToken: () => Promise<string>): PluginApi {
+  async function request<T>(body: Record<string, unknown>, write = false) {
+    return postFunction<T>("cmsPlugins", await getToken(), body, {}, { operation: write ? "content-write" : "content-list" });
+  }
+  return {
+    list: cursor => request<{ plugins: PluginStatus[]; nextCursor: string | null }>({ action: "list", cursor }),
+    icon: pluginId => request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then(result => result.icon),
+    status: pluginId => request<PluginStatus>({ action: "status", pluginId }),
+    install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
+    setEnabled: ({ pluginId, enabled, baseVersion }) => request<{ plugin: PluginRecord }>(
+      { action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(result => result.plugin),
+    connect: input => request<{ connection: PluginConnection }>({ action: "connect", ...input }, true).then(result => result.connection),
+    connection: input => request<{ connection: PluginConnection }>(input, true).then(result => result.connection),
+  };
+}
+
+/** A connection whose pending feed waits for one staff approval, as the server decides it. */
+export function awaitsApproval(connection: PluginConnection): boolean {
+  return Boolean(connection.pendingCommit) && !connection.paused && !connection.lastHoldReason
+    && connection.authorizedConfigRevision !== connection.configRevision;
+}
+
+/** What each manifest permission lets the plugin do, in plain words for the detail view. */
+export const PERMISSION_WORDS: Record<string, string> = {
+  "datasets:read": "Reads approved Boardwalk datasets",
+  "datasets:draft": "Drafts dataset changes for staff to review",
+  "datasets:connect": "Sends data updates to the datasets it is connected to",
+  screens: "Adds its own staff screens",
+  embeds: "Provides embeds for posts and pages",
+  "embeds:scripted": "Runs scripts inside its embeds",
+};
+
+/** The library card's status: on or off, and whether a connection needs a person. */
+export function pluginState(status: PluginStatus): "Off" | "Held" | "Needs approval" | "On" {
+  if (!status.plugin.enabled) return "Off";
+  if (status.connections.some((connection) => connection.lastHoldReason)) return "Held";
+  if (status.connections.some(awaitsApproval)) return "Needs approval";
+  return "On";
+}
+
+/** The plain-words state of one connection, never told by color alone. */
+export function connectionState(connection: PluginConnection): string {
+  if (connection.paused) return "Paused";
+  if (connection.lastHoldReason) return "Held";
+  if (awaitsApproval(connection)) return "Waiting for approval";
+  if (connection.feedFailure) return "Last feed failed";
+  if (connection.lastGoodAt) return "Publishing";
+  return "No feed yet";
+}
+
+/** What clears a hold, by the server's hold kind (functions/lib/plugin-connections.js). */
+export const HOLD_KIND_HELP: Record<NonNullable<PluginConnection["holdKind"]>, string> = {
+  source: "It clears when Boardwalk next reads a feed from the plugin.",
+  binding: "It clears when a feed matches the plugin's schema and permissions again.",
+  dataset: "It clears when the Boardwalk dataset is out of draft and refresh, and a feed passes.",
+};

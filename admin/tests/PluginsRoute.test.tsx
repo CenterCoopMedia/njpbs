@@ -1,0 +1,148 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PluginsRoute } from "../src/routes/PluginsRoute";
+import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
+
+const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0 }));
+
+vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
+vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "staff-token" }) }));
+vi.mock("../src/routes/ShellContext", () => ({ useShell: () => ({ principal: { id: "staff" } }) }));
+vi.mock("../src/routes/RequireCapability", () => ({
+  RequireCapability: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock("../src/lib/access", () => ({ canApproveDatasets: () => true, canManageSettings: () => mocks.admin }));
+
+const COMMIT = "a".repeat(40);
+const connection = (patch: Partial<PluginConnection>): PluginConnection => ({
+  pluginId: "data-hub", datasetKey: "electricity", config: { datasetId: "rates" }, version: 3, configRevision: 1,
+  authorizedConfigRevision: null, paused: false, lastCheckAt: "2026-12-03T12:00:00Z", lastSourceSuccessAt: "2026-12-03T12:00:00Z",
+  lastGoodAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "b".repeat(40), ...patch,
+});
+const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus => ({
+  plugin: { id: "data-hub", name: "Data Hub", repository: "owner/data-hub", enabled, version: 4, activeVersionId: `data-hub-${COMMIT}`,
+    installedAt: "2026-12-03T10:00:00Z", updatedAt: "2026-12-03T10:00:00Z" },
+  activeVersion: { id: `data-hub-${COMMIT}`, commit: COMMIT, manifestDigest: "c".repeat(64), iconDigest: null,
+    schemaDigests: { electricity: "d".repeat(64) },
+    manifest: { name: "Data Hub", version: "1.2.0", description: "New Jersey figures with sources.", summary: "Figures for New Jersey stories.",
+      publisher: "NJ Spotlight News", features: ["Monthly electricity prices", "Sources on every figure"], permissions: ["datasets:connect"],
+      datasets: [{ key: "electricity", title: "Electricity rates", kind: "dataset-release", schema: "schemas/electricity.json" }] } },
+  connections,
+});
+
+/** Answers each cmsPlugins and cmsDatasets call; datasets come in two pages. */
+function serve(plugins: PluginStatus[]) {
+  mocks.postFunction.mockImplementation(async (endpoint: string, _token: string, body: { action: string; cursor?: string }) => {
+    if (endpoint === "cmsDatasets") {
+      if (mocks.datasetFailures > 0) { mocks.datasetFailures -= 1; throw new Error("offline"); }
+      return body.cursor ? { datasets: [{ id: "outages", title: "Outage minutes" }], nextCursor: null }
+        : { datasets: [{ id: "rates", title: "Utility rates" }], nextCursor: "page-2" };
+    }
+    if (body.action === "list") return { plugins, nextCursor: null };
+    if (body.action === "icon") return { icon: null };
+    if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
+    if (body.action === "enable") return { plugin: { ...status(true, []).plugin } };
+    if (body.action === "pause" && mocks.failPause) throw new Error("Reload the plugin before changing it.");
+    return { connection: connection({}) };
+  });
+}
+const calls = (action: string) => mocks.postFunction.mock.calls.filter(([endpoint, , body]) => endpoint === "cmsPlugins" && body.action === action);
+const renderAt = (path = "/plugins") => render(<MemoryRouter initialEntries={[path]}><PluginsRoute /></MemoryRouter>);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.admin = true;
+  mocks.failPause = false;
+  mocks.datasetFailures = 0;
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
+
+describe("plugin library", () => {
+  it("lists each plugin as a card with its branding and status, and installs one off after showing the full commit", async () => {
+    serve([status(false, [])]);
+    renderAt();
+    const card = await screen.findByRole("link", { name: /Data Hub/ });
+    expect(card).toHaveAttribute("href", "/plugins?plugin=data-hub");
+    expect(within(card).getByText("NJ Spotlight News")).toBeInTheDocument();
+    expect(within(card).getByText("Figures for New Jersey stories.")).toBeInTheDocument();
+    expect(within(card).getByText("Off")).toBeInTheDocument();
+    expect(within(card).getByText("DH")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
+    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
+    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT.slice(0, 7) } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    expect(within(dialog).getByText("Use a full 40-character commit SHA.")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    expect(within(dialog).getByRole("heading", { name: "Install this plugin?" })).toBeInTheDocument();
+    expect(within(dialog).getByText(COMMIT)).toBeInTheDocument();
+    expect(within(dialog).getByText(/stays off until an admin turns it on/)).toBeInTheDocument();
+    expect(calls("install")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
+    expect(await screen.findByText("Data Hub is installed and off. Open it to turn it on.")).toBeInTheDocument();
+    expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", commit: COMMIT, baseVersion: 0 });
+  });
+
+  it("opens a detail view with the description, features and version, and asks an admin before turning it on", async () => {
+    serve([status(false, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).getByText("New Jersey figures with sources.")).toBeInTheDocument();
+    expect(within(detail).getByText("Monthly electricity prices")).toBeInTheDocument();
+    expect(within(detail).getByText("Sends data updates to the datasets it is connected to")).toBeInTheDocument();
+    expect(within(detail).getByText("1.2.0")).toBeInTheDocument();
+    expect(within(detail).getByText("Turn the plugin on before you connect its datasets.")).toBeInTheDocument();
+    fireEvent.click(within(detail).getByRole("button", { name: "Turn on" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Turn on Data Hub?" })).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(calls("enable")).toHaveLength(1));
+    expect(calls("enable")[0][2]).toEqual({ action: "enable", pluginId: "data-hub", baseVersion: 4 });
+  });
+
+  it("lets a publisher approve, see a hold, retry a failed pause in place and change a connection's dataset at its version", async () => {
+    mocks.admin = false;
+    mocks.failPause = true;
+    serve([status(true, [connection({}),
+      connection({ datasetKey: "gas", pendingCommit: null, lastHoldReason: "The source is not answering.", holdKind: "source", version: 7 })])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).queryByRole("button", { name: /Turn (on|off)/ })).toBeNull();
+    const rates = within(detail).getByText("Electricity rates").closest("li")!;
+    expect(within(rates).getByText("Waiting for approval")).toBeInTheDocument();
+    fireEvent.click(within(rates).getByRole("button", { name: "Approve" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" }))
+      .getByRole("button", { name: "Approve and publish" }));
+    await waitFor(() => expect(calls("approve")).toHaveLength(1));
+    expect(calls("approve")[0][2]).toEqual({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 3 });
+
+    // A dataset a newer version dropped stays listed, held, with its pause.
+    const gas = within(detail).getByText("gas").closest("li")!;
+    expect(within(gas).getByText(/no longer offers this dataset/)).toBeInTheDocument();
+    expect(within(gas).getByText(/The source is not answering\. It clears when Boardwalk next reads a feed/)).toBeInTheDocument();
+    fireEvent.click(within(gas).getByRole("button", { name: "Pause" }));
+    expect(await within(gas).findByText("Reload the plugin before changing it.")).toBeInTheDocument();
+    expect(within(gas).queryByRole("button", { name: "Change dataset" })).toBeNull();
+
+    // Every page of approved datasets fills the choice; the change sends the connection's version.
+    fireEvent.click(within(rates).getByRole("button", { name: "Change dataset" }));
+    const select = within(rates).getByLabelText("Boardwalk dataset");
+    await within(rates).findByRole("option", { name: "Outage minutes" });
+    fireEvent.change(select, { target: { value: "outages" } });
+    fireEvent.click(within(rates).getByRole("button", { name: "Change dataset" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Change the dataset for Electricity rates?" })).getByRole("button", { name: "Change dataset" }));
+    await waitFor(() => expect(calls("connect")).toHaveLength(1));
+    expect(calls("connect")[0][2]).toEqual({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: "outages", baseVersion: 3 });
+  });
+
+  it("keeps a failed dataset list apart from an empty one and lets staff try again", async () => {
+    mocks.datasetFailures = 1;
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const failure = await screen.findByText("Boardwalk could not list the approved datasets.", { exact: false });
+    fireEvent.click(within(failure.closest("[role=alert], .inline-message") as HTMLElement).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("option", { name: "Utility rates" })).toBeInTheDocument();
+  });
+});

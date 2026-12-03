@@ -608,6 +608,7 @@ describe("built _redirects", () => {
     expect(resolve(rules, "/publish-queue")).toBe("/");
     expect(resolve(rules, "/staff-access")).toBe("/");
     expect(resolve(rules, "/staff-profiles")).toBe("/");
+    expect(resolve(rules, "/plugins")).toBe("/");
   });
 
   // The named checks above only cover the paths someone remembered to list. This walks

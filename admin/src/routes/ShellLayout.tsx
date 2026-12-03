@@ -255,6 +255,7 @@ const CONTEXT_HEADER_PATHS = new Set<string>([
   ROUTE_PATHS.accountSettings,
   ROUTE_PATHS.authorProfiles,
   ROUTE_PATHS.staffAccess,
+  ROUTE_PATHS.plugins,
 ]);
 
 function usesContextHeader(pathname: string): boolean {

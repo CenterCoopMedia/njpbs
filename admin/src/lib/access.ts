@@ -60,6 +60,12 @@ export function canManageSettings(principal: Principal): boolean {
   return hasCapability(principal, "settings.manage");
 }
 
+// The plugin page: publishers approve a plugin's data connections; installing and the off switch
+// stay with settings.manage (docs/cms/plugins.md).
+export function canApproveDatasets(principal: Principal): boolean {
+  return hasCapability(principal, "datasets.approve");
+}
+
 export function canViewAudit(principal: Principal): boolean {
   return hasCapability(principal, "audit.view");
 }

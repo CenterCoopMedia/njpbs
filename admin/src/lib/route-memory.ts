@@ -22,6 +22,7 @@
 // its address points.
 import {
   canAccessAdmin,
+  canApproveDatasets,
   canBrowseContentPages,
   canManageAuthorProfiles,
   canManageSettings,
@@ -102,6 +103,7 @@ export function canOpenAdminPath(principal: Principal, pathname: string): boolea
   if (path === ROUTE_PATHS.publishQueue) return canViewPublishActivity(principal);
   if (path === ROUTE_PATHS.staffAccess) return canViewUsers(principal);
   if (path === ROUTE_PATHS.authorProfiles) return canManageAuthorProfiles(principal);
+  if (path === ROUTE_PATHS.plugins) return canApproveDatasets(principal);
 
   if (path === ROUTE_PATHS.postTemplates || /^\/post-templates\/[^/]+$/.test(path)) return canUseContentStudio(principal);
 

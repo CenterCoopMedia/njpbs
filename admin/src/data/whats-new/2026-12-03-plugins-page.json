@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "new",
+  "title": "Browse and connect plugins in the plugin library",
+  "body": "The new Plugins page shows each installed plugin as a card with its icon, publisher and status. Open one to see what it does and the version Boardwalk installed. Admins install plugins from GitHub, and a plugin starts off until an admin turns it on. Publishers connect its datasets, approve the first feed, and see when a connection is held and why.",
+  "prs": []
+}

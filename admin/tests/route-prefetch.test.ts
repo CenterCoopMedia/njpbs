@@ -60,6 +60,7 @@ function modules(): {
     resources: vi.fn(async () => undefined),
     liveProduction: vi.fn(async () => undefined),
     staff: vi.fn(async () => undefined),
+    plugins: vi.fn(async () => undefined),
   };
   return { loaders: calls, calls };
 }
@@ -109,6 +110,7 @@ describe("Admin route module keys", () => {
         "admin-settings": "/admin/settings",
         costs: "/admin/settings/costs",
         "staff-access": "/staff-access",
+        plugins: "/plugins",
         "not-found": "/nowhere-in-the-cms",
       };
       const path = paths[category];

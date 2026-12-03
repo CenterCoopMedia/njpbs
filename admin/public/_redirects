@@ -51,6 +51,8 @@
 /staff-access/ / 200
 /staff-profiles / 200
 /staff-profiles/ / 200
+/plugins / 200
+/plugins/ / 200
 /account/* / 200
 /content/* / 200
 /media/* / 200
