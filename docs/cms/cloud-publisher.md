@@ -116,7 +116,7 @@ receipt never settles the publication.
 
 ## Release order
 
-Start a release with `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha> --json`.
+Start a release with `jawn-ops njpbs release run --target production --repo CenterCoopMedia/njpbs --source <sha> --json`.
 Use the same command for content and code releases, at any hour: staff keep
 publishing while it runs. The command runs drift, checkout, image, cms, site, upload, activate,
 publisher, wake, check, drift-after and, on production, promote. `cms` deploys
@@ -134,15 +134,15 @@ and woken, staff work is queued. After the switch there is no rewind: a failed
 step ends the run with the command that finishes it. jawn-ops `docs/release.md`
 lists each step and each stop.
 
-## Ordinary producer and retained attempts
+## Retried and retired attempts
 
-The existing producer also supports `--apply <operation-id> <commit>`,
+The producer also supports
 `--retry <operation-id> <new-commit-sha> <old-commit-sha>` and
-`--retire <operation-id> <commit>` under its own source validation. Ordinary
-apply checks exact cloud runtime, idle predecessor and inactive target source,
-reserves, freezes CMS input once, fetches bounded external input/images, builds
-offline and seals the release directory. It stages a journal request last;
-the cloud publisher owns upload/activation. It does not itself activate.
+`--retire <operation-id> <commit>` under its own source validation. The release
+run creates no release request. A promoted detached preparation
+(`prepared-cms-publication-cloud-release.sh --promote`) still creates one, and
+`--retry` and the exhausted-request commands below apply to that request and to
+any request that an earlier release left.
 
 Retain `dist/`, `artifact-inventory.json`, `prepared-worker.json`,
 `public-context.json` and the complete renderer graph/seals. Immutable private

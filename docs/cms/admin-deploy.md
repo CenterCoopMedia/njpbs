@@ -1,6 +1,6 @@
 # Admin deployment contract
 
-A normal release deploys Admin in the cms step of `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`;
+A normal release deploys Admin in the cms step of `jawn-ops njpbs release run --target production --repo CenterCoopMedia/njpbs --source <sha>`;
 `scripts/deploy-cms.mjs` builds and deploys it from the same source as the rest
 of the release. This contract
 describes supported behavior; deployment requires separate authorization.

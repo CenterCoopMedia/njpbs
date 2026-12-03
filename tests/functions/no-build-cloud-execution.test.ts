@@ -114,14 +114,14 @@ it("allows an empty cloud journal to admit its next reviewed source without rebi
   expect((await next.reserve({ queueId: operation, buildBatchId: `cms-${operation}`, commitSha: nextRelease })).job.commitSha).toBe(nextRelease);
 });
 
-it("stages only complete digest-checked approved release artifacts and restores them on empty disk", async () => {
+it("checkpoints only complete digest-checked approved release artifacts and restores them on empty disk", async () => {
   const { mkdtemp, mkdir, readFile, rm, writeFile } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
   const path = await import("node:path");
   const { Readable } = await import("node:stream");
   const { createHash } = await import("node:crypto");
   const { createCmsPublicationCloudStorage } = await import("../../site/scripts/cms-publication-cloud-storage");
-  const { checkpointNoBuildCloudRelease, stageNoBuildCloudRelease } = await import("../../site/scripts/no-build-cloud-release");
+  const { checkpointNoBuildCloudRelease } = await import("../../site/scripts/no-build-cloud-release");
   const { createPublicArtifactInventoryReceipt } = await import("../../site/src/lib/public-artifact-inventory");
   const { preparePublicWorkerArtifact } = await import("../../site/src/lib/public-worker-artifact");
   const { reservePublicBuildBatch } = require("../../functions/lib/public-deployment-coordinator");
@@ -158,25 +158,16 @@ it("stages only complete digest-checked approved release artifacts and restores 
     await preparePublicWorkerArtifact({ artifactReceipt: artifact, distDirectory: path.join(directory, "dist"), outputPath: path.join(directory, "prepared-worker.json") });
     const bytes = await storage.freezeInput(operation, Buffer.from("approved release fixture"));
     const identity = { queueId: operation, buildBatchId, commitSha: release, inputSha256: createHash("sha256").update(bytes).digest("hex") };
-    const options = { firestore, storage, serializerId: "cloud-stage", identity, directory };
-    const ref = firestore.doc(`cmsPublicationSerializerJournals/cloud-stage/releases/${operation}`);
     await writeFile(path.join(directory, "renderer/renderer-release.json"), JSON.stringify({ schemaVersion: 1, rendererSha: "b".repeat(40) }));
-    await expect(stageNoBuildCloudRelease(options)).rejects.toThrow("renderer differs");
-    expect((await ref.get()).exists).toBe(false);
+    await expect(checkpointNoBuildCloudRelease({ storage, identity, directory })).rejects.toThrow("renderer differs");
     await writeFile(path.join(directory, "renderer/renderer-release.json"), seal);
     const pointerBefore = (await firestore.doc("system/publicDeployment").get()).data();
     const checkpoint = await checkpointNoBuildCloudRelease({ storage, identity, directory });
     expect(checkpoint.prepared).toMatchObject({ buildBatchId, commitSha: release, generation: batch.generation });
     expect(checkpoint.artifactCheckpointDigest).toMatch(/^[a-f0-9]{64}$/);
-    expect((await ref.get()).exists).toBe(false);
     expect((await firestore.doc("system/publicDeployment").get()).data()).toEqual(pointerBefore);
-    await stageNoBuildCloudRelease(options);
-    const request = (await ref.get()).data()!;
-    expect(request).toMatchObject({ runtime, status: "pending", attempts: 0 });
-    await stageNoBuildCloudRelease(options);
-    expect((await ref.get()).data()).toEqual(request);
     await rm(directory, { recursive: true, force: true });
-    expect(await storage.restoreArtifact(identity, restored, request.artifactCheckpointDigest)).toBe(true);
+    expect(await storage.restoreArtifact(identity, restored, checkpoint.artifactCheckpointDigest)).toBe(true);
     expect(await readFile(path.join(restored, "renderer/renderer-release.json"), "utf8")).toBe(seal);
   } finally {
     await rm(directory, { recursive: true, force: true });
