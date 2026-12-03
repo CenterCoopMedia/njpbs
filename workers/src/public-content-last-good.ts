@@ -189,6 +189,7 @@ export function createPublicContentLastGood({ store, target, rendererSha }: {
         return new Response(request.method === "HEAD" ? null : bytes, { headers: {
           ...SECURITY_HEADER_BASELINE, "content-type": "text/html; charset=utf-8", "cache-control": "no-store",
           "x-njpbs-content-source": "r2-last-good", "x-njpbs-publication-refresh": "pending", "retry-after": "1",
+          ...(/^[1-9]\d*$/.test(seal.sourceVersion ?? "") ? { "x-njpbs-retained-source-version": seal.sourceVersion } : {}),
         } });
       } catch { return null; }
     },
@@ -200,6 +201,8 @@ export function createPublicContentLastGood({ store, target, rendererSha }: {
           !isVerifiedLastGoodResponse(path, response, rendererSha)) return;
       const expectedDigest = response.headers.get("x-njpbs-html-sha256");
       const generationHeader = response.headers.get("x-njpbs-code-generation") ?? "";
+      // Orders this copy against a current decision; it certifies nothing.
+      const sourceVersion = response.headers.get("x-njpbs-source-version") ?? "";
       const codeGeneration = Number(generationHeader);
       if (!/^[a-f0-9]{64}$/.test(expectedDigest ?? "") || !/^[1-9]\d*$/.test(generationHeader) ||
           !Number.isSafeInteger(codeGeneration)) return;
@@ -221,7 +224,8 @@ export function createPublicContentLastGood({ store, target, rendererSha }: {
           // copy instead of overwriting a key that changed after our head read.
           onlyIf: before ? { etagMatches: before.etag } : { etagDoesNotMatch: "*" },
           httpMetadata: { contentType: "text/html; charset=utf-8" },
-          customMetadata: { schemaVersion: "1", rendererSha, codeGeneration: generationHeader, path, bodyDigest },
+          customMetadata: { schemaVersion: "1", rendererSha, codeGeneration: generationHeader, path, bodyDigest,
+            ...(/^[1-9]\d*$/.test(sourceVersion) ? { sourceVersion } : {}) },
         });
       } finally { void copy.body?.cancel().catch(() => {}); }
     },

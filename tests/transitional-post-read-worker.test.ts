@@ -737,7 +737,7 @@ describe("transitional public Post authority", () => {
     expect([failed!.headers.get("x-njpbs-publication-refresh"), failed!.headers.get("x-njpbs-unavailable-reason")]).toEqual(["pending", "post-decision-pending"]);
     await h.drain();
     for (let index = 0; index < 4; index++) expect((await h.request())!.status).toBe(503);
-    expect(h.calls).toHaveLength(1);
+    expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", path]);
     for (const entry of h.cache.values()) expect(await entry.text()).not.toContain("Private provider error");
     h.catalog(catalog);
     h.authority(undefined);
@@ -752,7 +752,7 @@ describe("transitional public Post authority", () => {
       h.authority(async () => reply as NoBuildPostReply);
       expect(await (await h.request())!.text()).toBe("Full-build Assets");
       expect(await (await h.request())!.text()).toBe("Full-build Assets");
-      expect(h.calls).toHaveLength(1);
+      expect(h.calls.map(call => call.path)).toEqual(["/_publication.json", path]);
       h.advance(1_000);
       h.authority(undefined);
       await warm(h);
@@ -782,6 +782,8 @@ describe("transitional public Post authority", () => {
     const failed = await request;
     expect(failed!.status).toBe(503);
     expect(failed!.headers.get("x-njpbs-publication-refresh")).toBe("pending");
+    // The Post's own route read, started at the limit, ends at its own limit.
+    await vi.advanceTimersByTimeAsync(3_000);
     await h.drain();
     held.resolve(catalog);
     h.authority(undefined);
@@ -789,6 +791,33 @@ describe("transitional public Post authority", () => {
     h.advance(1_000);
     expect((await h.request())!.status).toBe(200);
     await h.drain();
+  });
+
+  // #1061: after a release switch the whole-site catalog read passed 3 s for
+  // minutes. A new Post answered 503 and a republished Post its old copy,
+  // although the Post's own decision was ready.
+  it.each([[404, "a new Post"], [200, "a republished Post"]])("serves the Post's current decision while the catalog read times out (%s, %s)", async status => {
+    const h = harness();
+    h.assets(status);
+    const next = nextVersion().post;
+    h.authority(async route => route === "/_publication.json" ? new Promise<NoBuildPostReply>(() => {}) : structuredClone(next));
+    // The first read reaches the limit on the catalog; it starts the route read.
+    const first = h.request();
+    await vi.advanceTimersByTimeAsync(3_000);
+    await first;
+    await h.drain();
+    for (const wait of [0, 1_000]) {
+      // Within the stored catalog failure, then on the next catalog timeout.
+      h.advance(wait);
+      const request = h.request();
+      await vi.advanceTimersByTimeAsync(3_000);
+      const response = (await request)!;
+      expect(response.status).toBe(200);
+      expect(response.headers.get("x-njpbs-source-version")).toBe("8");
+      expect(response.headers.get("x-njpbs-publication-refresh")).toBeNull();
+      expect(await response.text()).toContain("New published version");
+      await h.drain();
+    }
   });
 
   it("bounds unavailable route authority without discarding the warm catalog", async () => {
