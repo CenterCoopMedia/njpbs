@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const fonts: Record<string, string> = JSON.parse(readFileSync(new URL("../../../site/scripts/public-fonts.json", import.meta.url), "utf8"));
 
@@ -32,4 +32,35 @@ test("every PBS Sans face in the Admin stylesheets loads as a font", async ({ pa
     expect(response.status(), url).toBe(200);
     expect(response.headers()["content-type"], url).toBe("font/woff2");
   }
+});
+
+// A route can load media-preview before the video transfer store, and the two built chunks import
+// each other. The store must still start with empty batch tags, or the Videos page crashes when it
+// reads them. Chunk names come from the local build, so the deployed-URL smoke skips this.
+test("the video queue keeps empty batch tags when media-preview loads first", async ({ page }) => {
+  test.skip(!!process.env.ADMIN_BOOT_URL, "needs the local build's asset names");
+  const assets = readdirSync(new URL("../../dist/assets/", import.meta.url));
+  const chunk = (name: string) => {
+    const file = assets.find(item => item.startsWith(`${name}-`) && item.endsWith(".js"));
+    if (!file) throw new Error(`the build has no ${name} chunk`);
+    return `/assets/${file}`;
+  };
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/", { waitUntil: "load" });
+  await expect(page.getByRole("heading", { name: "Sign in to Boardwalk", exact: true })).toBeVisible();
+  const assignment = await page.evaluate(async ([first, store]) => {
+    await import(first);
+    const exports = Object.values(await import(store));
+    for (const value of exports) {
+      if (typeof value !== "function" || value.length !== 2) continue;
+      try {
+        const queue = value("boot-user", "boot-source");
+        if (typeof queue?.getSnapshot === "function") return queue.getSnapshot().assignment;
+      } catch { /* not the queue factory */ }
+    }
+    throw new Error("the video transfer store exports no queue factory");
+  }, [chunk("media-preview"), chunk("video-transfer-store")]);
+  expect(assignment.tags).toEqual({ committed: "", draft: "" });
+  expect(errors).toEqual([]);
 });
