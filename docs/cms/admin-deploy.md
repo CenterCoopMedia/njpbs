@@ -5,22 +5,7 @@ A normal release deploys Admin in the cms step of `jawn-ops njpbs release run --
 of the release. This contract
 describes supported behavior; deployment requires separate authorization.
 
-## Required order and refusals
-
-| Order | Boundary | Required result |
-| --- | --- | --- |
-| 1 | Reviewed source | Clean working tree; independently configured repository name and numeric ID match origin. A fork's main is not review evidence. |
-| 2 | Build configuration | Vite's production `loadEnv` resolves every required input, emulator mode is off, project/auth domain agree, App Check is configured and the API URL is the exact allowed HTTPS bare origin. No path, query, fragment, port or trailing slash. |
-| 3 | Backend | Account registration/request and navigation edge routes return unauthenticated 401. Direct navigation origin returns 403. Network errors or unexpected status stop upload. |
-| 4 | Status manifest | Authenticated bounded milestone catalog is valid for the configured repository and selected build contract. Unreadable or invalid data refuses deployment. |
-| 5 | Credential and Pages security | Fetch the provider credential only when needed. Production and preview both have `fail_open: false`. Resolve the pinned Wrangler package before exposing the token; deployment cannot install packages with the token in scope. |
-| 6 | Artifact | Build `admin/dist` from that source; require `index.html`; deploy with the Admin config, production branch and exact artifact. |
-| 7 | Readback | Both production and preview bind `STAFF_ACCESS` to the configured CMS API's `StaffSiteEntrypoint`. Read back the canonical deployment and build manifest. |
-
-The standalone backend check does not prove authenticated settings readiness.
-A new settings contract requires the coordinated workflow's settings proof.
-GitHub tokens are removed from Node, npm, Vite and Wrangler subprocesses; only
-the bounded manifest crosses into the build.
+## Build inputs
 
 `AUTHOR_PAGES_LIVE` resolves production Environment, repository, then visible
 organization settings. An unreadable catalog refuses. Only exact `true` enables
@@ -48,7 +33,7 @@ cannot read that catalog. The pinned workflow builds the manifest with the
 trusted main generator, like its other gates, so a fix on main also serves an
 existing release source. Every source in this repository declares status
 schema 2; a generator change must keep that schema or the Admin client refuses
-the manifest. The standalone rollback deploy uses its own source's generator.
+the manifest.
 
 ## Verification and recovery
 

@@ -100,7 +100,6 @@ const ADMIN_FIREBASE_PATHS = new Set([
 
 const ADMIN_PATHS = new Set([
   "scripts/admin-status-manifest.mjs",
-  "scripts/deploy-admin.sh",
 ]);
 
 const SITE_FIREBASE_PATHS = new Set([

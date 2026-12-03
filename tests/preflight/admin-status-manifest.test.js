@@ -9,9 +9,6 @@ import {
 const WORKFLOW = fileURLToPath(
   new URL("../../.github/workflows/cms-staging-deploy.yml", import.meta.url),
 );
-const STANDALONE_DEPLOY = fileURLToPath(
-  new URL("../../scripts/deploy-admin.sh", import.meta.url),
-);
 
 const milestone = {
   number: 16,
@@ -154,36 +151,6 @@ describe("admin status build contract", () => {
     expect(workflow).toContain('--milestones "$RUNNER_TEMP/admin-milestones.json"');
     expect(workflow).not.toContain("milestones/16");
     expect(workflow).not.toContain("VITE_GITHUB");
-  });
-
-  it("makes the standalone production deploy fail closed and strips GitHub tokens from build processes", () => {
-    const deploy = readFileSync(STANDALONE_DEPLOY, "utf8");
-    const preparation = deploy.indexOf("prepare_admin_status_manifest");
-    const credentialRead = deploy.indexOf('pass show "$TOKEN_KEY"');
-    const build = deploy.indexOf("npm run admin:build");
-
-    expect(preparation).toBeGreaterThan(-1);
-    expect(credentialRead).toBeGreaterThan(preparation);
-    expect(build).toBeGreaterThan(credentialRead);
-    expect(deploy).toContain(
-      'gh api "repos/$status_repo/milestones?state=all&sort=due_on&direction=asc&per_page=100"',
-    );
-    expect(deploy).toContain("gate 4, Admin status manifest");
-    expect(deploy.indexOf("gate 4, Admin status manifest")).toBeLessThan(
-      deploy.indexOf('echo "npm run admin:deploy would publish'),
-    );
-    expect(deploy).toContain("env -u GH_TOKEN -u GITHUB_TOKEN");
-    expect(deploy).toContain(
-      "env -u GH_TOKEN -u GITHUB_TOKEN node --input-type=module",
-    );
-    expect(deploy).toContain(
-      "env -u GH_TOKEN -u GITHUB_TOKEN npx --yes wrangler@4",
-    );
-    expect(deploy).toContain(
-      'env -u GH_TOKEN -u GITHUB_TOKEN CLOUDFLARE_API_TOKEN="$token"',
-    );
-    expect(deploy).toContain('ADMIN_STATUS_MANIFEST_BASE64="$admin_status_manifest"');
-    expect(deploy).not.toContain("VITE_GITHUB");
   });
 
 

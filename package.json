@@ -21,7 +21,6 @@
     "admin:test:shard:2": "npm run test:shard:2 -w njpbs-admin --",
     "admin:test:visual": "npm run test:visual -w njpbs-admin",
     "admin:test:visual:update": "npm run test:visual:update -w njpbs-admin",
-    "admin:deploy": "bash scripts/deploy-admin.sh",
     "preadmin:e2e:local": "node scripts/prepare-emulator-env.mjs",
     "admin:e2e:local": "node scripts/admin-e2e-local.mjs",
     "admin:perf:baseline": "node scripts/admin-perf-baseline.mjs",
