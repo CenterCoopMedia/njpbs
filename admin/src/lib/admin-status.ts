@@ -52,11 +52,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
-  const allowed = new Set(keys);
-  return Object.keys(value).every((key) => allowed.has(key));
-}
-
 function requiredString(value: unknown, maxLength: number): string {
   if (
     typeof value !== "string" ||
@@ -84,7 +79,7 @@ function issueCount(value: unknown): number {
 }
 
 function parseBuild(value: unknown): AdminBuildStatus {
-  if (!isRecord(value) || !hasOnlyKeys(value, ["revision", "version", "builtAt"])) invalid();
+  if (!isRecord(value)) invalid();
   const revision = requiredString(value.revision, 40);
   if (!/^[0-9a-f]{40}$/.test(revision)) invalid();
   if (value.version === undefined) return { revision, builtAt: isoTimestamp(value.builtAt) };
@@ -94,20 +89,7 @@ function parseBuild(value: unknown): AdminBuildStatus {
 }
 
 function parseMilestone(value: unknown, repository: string): AdminMilestoneStatus {
-  if (
-    !isRecord(value) ||
-    !hasOnlyKeys(value, [
-      "number",
-      "title",
-      "state",
-      "openIssues",
-      "closedIssues",
-      "updatedAt",
-      "url",
-    ])
-  ) {
-    invalid();
-  }
+  if (!isRecord(value)) invalid();
 
   if (!Number.isSafeInteger(value.number) || (value.number as number) < 1) invalid();
   const number = value.number as number;
@@ -150,16 +132,6 @@ export function parseAdminStatusManifest(value: unknown, repository =
 ): AdminStatusManifest {
   if (
     !isRecord(value) ||
-    !hasOnlyKeys(value, [
-      "schemaVersion",
-      "status",
-      "environment",
-      "generatedAt",
-      "refreshAfter",
-      "build",
-      "milestone",
-      "milestones",
-    ]) ||
     value.schemaVersion !== 2
   ) {
     invalid();

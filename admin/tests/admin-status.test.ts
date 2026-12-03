@@ -72,6 +72,17 @@ describe("admin status manifest", () => {
     }
   });
 
+  it("ignores unknown additive fields so a later field cannot break an open tab", () => {
+    const extended = {
+      ...currentManifest,
+      added: true,
+      build: { ...currentManifest.build, added: "x" },
+      milestone: { ...currentManifest.milestone, added: 1 },
+      milestones: currentManifest.milestones.map(value => ({ ...value, added: 1 })),
+    };
+    expect(parseAdminStatusManifest(extended)).toEqual(currentManifest);
+  });
+
   it("accepts an explicit unavailable build without inventing status details", () => {
     const manifest = parseAdminStatusManifest({
       schemaVersion: 2,
