@@ -9,6 +9,8 @@ export const PLUGIN_SCREEN_ICONS = ["link", "file", "folder", "home", "calendar"
 export const MAX_PLUGIN_DATASETS = 20;
 /** A manifest arrives from a plugin repository; bound what the host parses and stores. */
 export const MAX_PLUGIN_MANIFEST_BYTES = 64 * 1024;
+/** A nudge body holds three short fields; a larger request is not a nudge. */
+export const MAX_PLUGIN_NUDGE_BYTES = 1024;
 export const GITHUB_OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 export const PLUGIN_DATA_WORKFLOW = ".github/workflows/data.yml";
 
@@ -100,17 +102,23 @@ function httpsUrl(value: unknown, path: string): asserts value is string {
  * Parse a manifest or feed file as received. The size limit applies to the bytes before parsing,
  * so whitespace counts and an oversized file costs no parse work.
  */
-export function parsePluginJson(raw: string | Uint8Array, kind: "manifest" | "feed"): unknown {
+function parsePluginJson(raw: string | Uint8Array, kind: "manifest" | "feed" | "nudge"): unknown {
   const bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : raw;
-  const limit = kind === "manifest" ? MAX_PLUGIN_MANIFEST_BYTES : MAX_DATASET_BYTES;
-  if (bytes.length > limit) fail(kind, `The file exceeds ${limit / 1024} KiB.`);
+  const limit = { manifest: MAX_PLUGIN_MANIFEST_BYTES, feed: MAX_DATASET_BYTES, nudge: MAX_PLUGIN_NUDGE_BYTES }[kind];
+  if (bytes.length > limit) fail(kind, `The input exceeds ${limit / 1024} KiB.`);
   let text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { fail(kind, "Use UTF-8 text."); }
   try { return JSON.parse(text); } catch { fail(kind, "Use valid JSON."); }
 }
 
-/** The manifest boundary for intake and install (host API 2026-12). */
-export function validatePluginManifest(value: unknown): asserts value is PluginManifest {
+/** The manifest boundary for intake and install (host API 2026-12): the file as received. */
+export function readPluginManifest(raw: string | Uint8Array): PluginManifest {
+  const value = parsePluginJson(raw, "manifest");
+  validateManifest(value);
+  return value;
+}
+
+function validateManifest(value: unknown): asserts value is PluginManifest {
   fields(value, ["manifestVersion", "id", "name", "description", "maintainers", "version", "hostApi", "permissions", "datasets", "screens", "embeds", "secrets"], "manifest");
   if (value.manifestVersion !== 1) fail("manifestVersion", "Use 1.");
   slug(value.id, "id", 3, 40);
@@ -183,7 +191,13 @@ export function validatePluginManifest(value: unknown): asserts value is PluginM
  * The feed envelope and the host's own data rules. The plugin's JSON Schema check runs separately,
  * against the schema pinned in the active version. A correction is held for staff, never published.
  */
-export function validatePluginFeed(value: unknown, manifest: PluginManifest, lastGeneratedAt?: string): asserts value is PluginFeed {
+export function readPluginFeed(raw: string | Uint8Array, manifest: PluginManifest, lastGeneratedAt?: string): PluginFeed {
+  const value = parsePluginJson(raw, "feed");
+  validateFeed(value, manifest, lastGeneratedAt);
+  return value;
+}
+
+function validateFeed(value: unknown, manifest: PluginManifest, lastGeneratedAt?: string): asserts value is PluginFeed {
   fields(value, ["feedVersion", "plugin", "dataset", "generatedAt", "data"], "feed");
   if (value.feedVersion !== 1) fail("feedVersion", "Use 1.");
   if (value.plugin !== manifest.id) fail("plugin", "Use the manifest id.");
@@ -231,8 +245,14 @@ export function pluginAccessIncrease(active: PluginManifest, next: PluginManifes
   ];
 }
 
-/** The nudge body: which dataset, and the data-branch commit that holds the feed. */
-export function validatePluginNudge(value: unknown): asserts value is PluginNudge {
+/** The nudge body as received: which dataset, and the data-branch commit that holds the feed. */
+export function readPluginNudge(raw: string | Uint8Array): PluginNudge {
+  const value = parsePluginJson(raw, "nudge");
+  validateNudge(value);
+  return value;
+}
+
+function validateNudge(value: unknown): asserts value is PluginNudge {
   fields(value, ["plugin", "dataset", "commit"], "nudge");
   slug(value.plugin, "plugin", 3, 40); slug(value.dataset, "dataset");
   pattern(value.commit, COMMIT, "commit", "Use the full 40-character commit SHA.");

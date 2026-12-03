@@ -2,14 +2,17 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hubElectricityProblem } from "../packages/content-core/src/data-hub-electricity";
 import {
-  PluginError, checkPluginNudgeClaims, parsePluginJson, pluginAccessIncrease, validatePluginFeed, validatePluginManifest, validatePluginNudge,
+  PluginError, checkPluginNudgeClaims, pluginAccessIncrease, readPluginFeed, readPluginManifest, readPluginNudge,
   type PluginManifest, type PluginNudgeClaims,
 } from "../packages/content-core/src/plugins";
 
 // Both fixtures are the examples in docs/plugins/author-guide.md, copied unchanged.
 /** Parsed JSON that a case edits freely, including into invalid shapes. */
 type Parsed = ReturnType<typeof JSON.parse>;
-const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/plugins/${name}.json`, import.meta.url), "utf8"));
+const raw = (name: string) => readFileSync(new URL(`./fixtures/plugins/${name}.json`, import.meta.url), "utf8");
+const fixture = (name: string) => JSON.parse(raw(name));
+const manifestOf = (value: unknown) => readPluginManifest(JSON.stringify(value));
+const feedOf = (value: unknown, against: PluginManifest, last?: string) => readPluginFeed(JSON.stringify(value), against, last);
 const manifest = (): PluginManifest => fixture("data-hub-manifest");
 const feed = () => fixture("electricity-feed");
 const refusal = (run: () => void) => {
@@ -19,7 +22,7 @@ const refusal = (run: () => void) => {
 
 describe("plugin manifest", () => {
   it("accepts the Data Hub manifest from the author guide", () => {
-    expect(() => validatePluginManifest(manifest())).not.toThrow();
+    expect(() => manifestOf(manifest())).not.toThrow();
   });
   it.each<[string, (value: Parsed) => void, string]>([
     ["a staff dataset", value => { value.datasets[0].visibility = "staff"; }, "datasets.0.visibility"],
@@ -40,7 +43,7 @@ describe("plugin manifest", () => {
   ])("refuses %s", (_name, change, path) => {
     const value: Parsed = manifest();
     change(value);
-    const result = refusal(() => validatePluginManifest(value));
+    const result = refusal(() => manifestOf(value));
     expect(result.reason).toBe("invalid");
     expect(result.message.startsWith(`${path}:`)).toBe(true);
   });
@@ -49,7 +52,7 @@ describe("plugin manifest", () => {
 describe("plugin feed", () => {
   it("accepts the electricity feed from the author guide, which also meets the Data Hub electricity rules", () => {
     const value = feed();
-    expect(() => validatePluginFeed(value, manifest())).not.toThrow();
+    expect(() => feedOf(value, manifest())).not.toThrow();
     expect(hubElectricityProblem(value.data)).toBeNull();
   });
   it.each<[string, (value: Parsed) => void, string]>([
@@ -63,40 +66,40 @@ describe("plugin feed", () => {
   ])("refuses %s and changes nothing", (_name, change, path) => {
     const value = feed();
     change(value);
-    const result = refusal(() => validatePluginFeed(value, manifest()));
+    const result = refusal(() => feedOf(value, manifest()));
     expect(result.reason).toBe("invalid");
     expect(result.message.startsWith(`${path}:`)).toBe(true);
   });
   it("limits the received file to 200 KiB before parsing, whitespace included", () => {
-    const raw = readFileSync(new URL("./fixtures/plugins/electricity-feed.json", import.meta.url), "utf8");
-    expect(() => validatePluginFeed(parsePluginJson(raw, "feed"), manifest())).not.toThrow();
-    const padded = raw.replace("{", `{${" ".repeat(200 * 1024)}`);
-    expect(refusal(() => parsePluginJson(padded, "feed")).message).toMatch(/^feed: The file exceeds 200 KiB/);
-    expect(refusal(() => parsePluginJson(padded, "manifest")).message).toMatch(/^manifest: The file exceeds 64 KiB/);
-    expect(refusal(() => parsePluginJson("{", "feed")).message).toMatch(/^feed: Use valid JSON/);
-    expect(refusal(() => parsePluginJson(new Uint8Array([0x7b, 0xff, 0x7d]), "feed")).message).toMatch(/^feed: Use UTF-8/);
+    expect(() => readPluginFeed(raw("electricity-feed"), manifest())).not.toThrow();
+    const padded = raw("electricity-feed").replace("{", `{${" ".repeat(200 * 1024)}`);
+    expect(refusal(() => readPluginFeed(padded, manifest())).message).toMatch(/^feed: The input exceeds 200 KiB/);
+    const paddedManifest = raw("data-hub-manifest").replace("{", `{${" ".repeat(64 * 1024)}`);
+    expect(refusal(() => readPluginManifest(paddedManifest)).message).toMatch(/^manifest: The input exceeds 64 KiB/);
+    expect(refusal(() => readPluginFeed("{", manifest())).message).toMatch(/^feed: Use valid JSON/);
+    expect(refusal(() => readPluginFeed(new Uint8Array([0x7b, 0xff, 0x7d]), manifest())).message).toMatch(/^feed: Use UTF-8/);
   });
   it("holds a correction for staff instead of refusing it", () => {
     const value = feed();
     value.data.changeKind = "correction";
     value.data.changeNote = "EIA revised the September value.";
-    expect(refusal(() => validatePluginFeed(value, manifest())).reason).toBe("held");
+    expect(refusal(() => feedOf(value, manifest())).reason).toBe("held");
   });
   it("accepts only a feed newer than the last accepted one", () => {
-    expect(() => validatePluginFeed(feed(), manifest(), "2026-11-25T14:59:59Z")).not.toThrow();
-    expect(refusal(() => validatePluginFeed(feed(), manifest(), "2026-11-25T15:00:00Z")).message).toMatch(/^generatedAt:/);
+    expect(() => feedOf(feed(), manifest(), "2026-11-25T14:59:59Z")).not.toThrow();
+    expect(refusal(() => feedOf(feed(), manifest(), "2026-11-25T15:00:00Z")).message).toMatch(/^generatedAt:/);
   });
   it("requires the summary block that Boardwalk draws for a record", () => {
     const records = manifest();
     records.datasets[0].kind = "record";
     const value = { ...feed(), data: { summary: { title: "Electricity price", valueText: "22.47 cents per kWh",
       sourceName: "U.S. Energy Information Administration", sourceUrl: "https://www.eia.gov/electricity/monthly/", asOf: "2026-11-24" }, rows: [] } };
-    expect(() => validatePluginFeed(value, records)).not.toThrow();
-    expect(refusal(() => validatePluginFeed({ ...value, data: { rows: [] } }, records)).message).toMatch(/^data\.summary:/);
-    expect(refusal(() => validatePluginFeed({ ...value, data: { ...value.data, summary: { ...value.data.summary, asOf: "2026-13-01" } } }, records)).message)
+    expect(() => feedOf(value, records)).not.toThrow();
+    expect(refusal(() => feedOf({ ...value, data: { rows: [] } }, records)).message).toMatch(/^data\.summary:/);
+    expect(refusal(() => feedOf({ ...value, data: { ...value.data, summary: { ...value.data.summary, asOf: "2026-13-01" } } }, records)).message)
       .toMatch(/^data\.summary\.asOf:/);
     value.data.summary.sourceUrl = "http://www.eia.gov/";
-    expect(refusal(() => validatePluginFeed(value, records)).message).toMatch(/^data\.summary\.sourceUrl:/);
+    expect(refusal(() => feedOf(value, records)).message).toMatch(/^data\.summary\.sourceUrl:/);
   });
 });
 
@@ -146,8 +149,10 @@ describe("data nudge", () => {
   });
   it("accepts only the documented body with a full commit SHA", () => {
     const body = { plugin: "data-hub", dataset: "electricity-price", commit: "a".repeat(40) };
-    expect(() => validatePluginNudge(body)).not.toThrow();
-    expect(refusal(() => validatePluginNudge({ ...body, commit: "a".repeat(7) })).message).toMatch(/^commit:/);
-    expect(refusal(() => validatePluginNudge({ ...body, ref: "main" })).message).toMatch(/^nudge\.ref:/);
+    const nudge = (value: unknown) => readPluginNudge(JSON.stringify(value));
+    expect(nudge(body)).toEqual(body);
+    expect(refusal(() => nudge({ ...body, commit: "a".repeat(7) })).message).toMatch(/^commit:/);
+    expect(refusal(() => nudge({ ...body, ref: "main" })).message).toMatch(/^nudge\.ref:/);
+    expect(refusal(() => readPluginNudge(JSON.stringify(body).replace("{", `{${" ".repeat(1024)}`))).message).toMatch(/^nudge: The input exceeds 1 KiB/);
   });
 });
