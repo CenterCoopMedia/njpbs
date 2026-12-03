@@ -144,13 +144,18 @@ async function* everyRow(query) {
  * attempt can clear throws, so the refresh trigger retries the event instead of waiting for the sweep.
  */
 async function retryPendingFeeds({ firestore, fetchImpl = fetch, datasetId, now }) {
-  let failed = 0;
+  const pending = [];
   for await (const row of everyRow(firestore.collection(PLUGIN_CONNECTIONS).where("config.datasetId", "==", datasetId))) {
     const { pluginId, datasetKey, pendingData, lastHoldReason, paused } = row.data();
-    if (!pendingData || !lastHoldReason || paused) continue;
-    try { if ((await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit: pendingData.commit, now })).retry) failed += 1; }
-    catch (error) { failed += 1; console.error("Plugin pending feed retry failed", { pluginId, datasetKey, name: error.name }); }
+    if (pendingData && lastHoldReason && !paused) pending.push({ pluginId, datasetKey, commit: pendingData.commit });
   }
+  // In parallel: one slow GitHub read must not use up the trigger's time limit for the rest.
+  const results = await Promise.allSettled(pending.map(item => checkPluginFeed({ firestore, fetchImpl, ...item, now })));
+  const failed = results.filter((result, index) => {
+    if (result.status === "fulfilled") return result.value.retry;
+    console.error("Plugin pending feed retry failed", { ...pending[index], commit: undefined, name: result.reason?.name });
+    return true;
+  }).length;
   if (failed) throw new Error(`${failed} pending plugin feeds need another attempt.`);
 }
 

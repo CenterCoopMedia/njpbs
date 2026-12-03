@@ -106,6 +106,10 @@ function staleFeed(connection, feed) {
   return (last !== null && at <= last) || (pending !== null && at < pending);
 }
 
+// What a newer check changes when it stores or publishes a feed.
+const checkState = connection => JSON.stringify([connection.configRevision, connection.pendingData?.commit ?? null,
+  connection.pendingData?.generatedAt ?? null, connection.lastGoodDigest ?? null]);
+
 /**
  * Records why a feed changed nothing; the last good release stays public. `basis` is the connection the
  * check started from: when a newer check has since stored or published a feed, its result stands.
@@ -113,7 +117,7 @@ function staleFeed(connection, feed) {
 async function recordHold({ firestore, ref, now, reason, basis }) {
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
-    if (!current || basis && ["configRevision", "pendingDigest", "lastGoodDigest"].some(key => (current[key] ?? null) !== (basis[key] ?? null))) return;
+    if (!current || basis && checkState(current) !== checkState(basis)) return;
     transaction.update(ref, { lastCheckAt: now, lastHoldReason: reason });
   });
   return { held: reason };
@@ -173,6 +177,10 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
       // A feed that still needs approval runs the whole publication below, then rolls it back, so staff
       // approve only a feed that the dataset and Data Hub rules accept.
       const awaitingApproval = connection.authorizedConfigRevision !== connection.configRevision;
+      const datasetRef = firestore.doc(`${DATASET_COLLECTION}/${connection.config.datasetId}`);
+      const dataset = (await transaction.get(datasetRef)).data();
+      const blocked = await datasetHold({ firestore, transaction, dataset });
+      if (blocked) return hold(...blocked);
       if (digest === connection.lastGoodDigest) {
         // The public release already holds this data: approval publishes nothing new.
         transaction.update(ref, awaitingApproval ? { ...checked, pendingData: feed, pendingDigest: digest }
@@ -180,10 +188,6 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
         return awaitingApproval ? { pendingApproval: true } : { unchanged: true };
       }
       if (feed.release.changeKind !== "new_release") return hold("A correction needs staff review in Boardwalk.");
-      const datasetRef = firestore.doc(`${DATASET_COLLECTION}/${connection.config.datasetId}`);
-      const dataset = (await transaction.get(datasetRef)).data();
-      const blocked = await datasetHold({ firestore, transaction, dataset });
-      if (blocked) return hold(...blocked);
       const actorUid = `system:plugin:${pluginId}`;
       const { refresh } = await writeApprovedRelease({ firestore, transaction, datasetRef, release: feed.release, releaseId,
         requestId: releaseId, approval: { approvedBy: actorUid, authorizedBy: connection.authorizedBy.uid, approvedAt: now } });

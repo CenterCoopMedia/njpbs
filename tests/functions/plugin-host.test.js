@@ -306,6 +306,11 @@ describe("plugin feed ingress", () => {
     files[`https://api.github.com/repos/${REPOSITORY}/branches/boardwalk-data`] = { commit: { sha: later } };
     current = await connection();
     expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: bound, baseVersion: current.version })).status).toBe(200);
+    // The repeated feed still meets the dataset checks before it can wait for approval.
+    await db.doc(`cmsDatasets/${bound}`).update({ state: "draft" });
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect((await connection()).pendingData).toBeNull();
+    await db.doc(`cmsDatasets/${bound}`).update({ state: "approved" });
     await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
     expect((await connection()).pendingData.commit).toBe(later);
     expect((await db.doc("system/pluginFeedSweep").get()).data().after).toBe(connectionRef(db, "data-hub", "electricity").id);
@@ -313,7 +318,7 @@ describe("plugin feed ingress", () => {
     // A check that started before a newer feed was stored cannot leave its hold on that feed.
     current = await connection();
     const ref = connectionRef(db, "data-hub", "electricity");
-    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis: { ...current, pendingDigest: null } });
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis: { ...current, pendingData: { ...current.pendingData, commit: "b".repeat(40) } } });
     expect((await connection()).lastHoldReason).toBeNull();
     await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "current", basis: current });
     expect((await connection()).lastHoldReason).toBe("current");
