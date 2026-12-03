@@ -7,7 +7,7 @@ import { MediaRoute } from "../src/routes/MediaRoute";
 import { resetMediaCategoryRegistry } from "../src/lib/use-media-categories";
 import { cachedMediaList, clearMediaSessionCache, invalidateMediaLists } from "../src/lib/media-session-cache";
 import { resetUploadRouter, routeChosenFiles, uploadRouterSnapshot } from "../src/lib/upload-router";
-import { hasActiveUploads, hasUnsavedUploadWork, routedLibraryFiles, uploadBatchRows } from "../src/lib/upload-batch-store";
+import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches, routedLibraryFiles, uploadBatchRows } from "../src/lib/upload-batch-store";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import { ShellProvider, type ShellData } from "../src/routes/ShellContext";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
@@ -348,6 +348,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   resetUploadRouter();
+  // Video queues outlive their panel; end the last test's the way sign-out does.
+  resetUploadBatches();
   clearMediaSessionCache();
   resetMediaCategoryRegistry();
   vi.resetAllMocks();
@@ -719,7 +721,7 @@ describe("MediaRoute", () => {
     expect(screen.getByText("routed.png")).toBeInTheDocument();
   });
 
-  it("keeps an active video transfer mounted and blocks a deferred workspace reload", async () => {
+  it("keeps an active video transfer running across a deferred workspace failure and a page change", async () => {
     installTestLockManager();
     mocks.listSources.mockResolvedValue({
       sources: [{ id: "video-library", label: "Videos", description: "Staff videos", mediaKind: "video", canBrowse: true, canUpload: true }],
@@ -763,11 +765,6 @@ describe("MediaRoute", () => {
       expect(screen.getByRole("region", { name: "Video transfers" })).toBe(transfers);
       expect(transferSignal?.aborted).toBe(false);
 
-      act(() => { void router.navigate("/away"); });
-      expect(await screen.findByRole("dialog", { name: "Leave with unsaved changes?" })).toBeVisible();
-      expect(router.state.location.pathname).toBe("/media/videos");
-      fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
-
       expect(failure).toHaveTextContent("Finish or cancel the current upload before reloading this page.");
       const reload = within(failure).getByRole("button", { name: "Reload page" });
       expect(reload).toBeDisabled();
@@ -776,6 +773,14 @@ describe("MediaRoute", () => {
       expect(loadSecondaryModule).toHaveBeenCalledOnce();
       expect(screen.getByRole("region", { name: "Video transfers" })).toBe(transfers);
       expect(transferSignal?.aborted).toBe(false);
+
+      // Leaving Media does not ask: the transfer continues in the shell upload tray.
+      await act(async () => { await router.navigate("/away"); });
+      expect(await screen.findByRole("heading", { name: "Away" })).toBeInTheDocument();
+      expect(screen.queryByRole("dialog", { name: "Leave with unsaved changes?" })).toBeNull();
+      expect(transferSignal?.aborted).toBe(false);
+      expect(hasActiveUploads()).toBe(true);
+      expect(uploadRouterSnapshot().videoSession).toBe(false);
     } finally {
       consoleError.mockRestore();
       startUpload.mockRestore();

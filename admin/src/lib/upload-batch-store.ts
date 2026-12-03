@@ -239,7 +239,7 @@ export function markClosedUploadsHandled() {
 }
 
 export function hasActiveUploads(): boolean {
-  return rows.some(inFlight);
+  return rows.some(inFlight) || videoTransfers.hasRunning();
 }
 
 /** A mounted form whose unsaved work its draft store keeps reports it here. */
@@ -318,8 +318,22 @@ export function connectUploadRouter(router: typeof uploadRouter) {
   uploadRouter = router;
 }
 
+// Video transfers run in video-transfer-store, which connects here when it loads, so the reload
+// and sign-out warnings and sign-out itself cover them too.
+let videoTransfers = { hasUnsavedWork: () => false, hasRunning: () => false, stopAll: () => {} };
+
+export function connectVideoTransfers(transfers: typeof videoTransfers) {
+  videoTransfers = transfers;
+}
+
+/** Video transfer work changed, so the warnings that read this store check again. */
+export function uploadWorkChanged() {
+  emit();
+}
+
 export function hasUnsavedUploadWork(): boolean {
   return hasActiveUploads()
+    || videoTransfers.hasUnsavedWork()
     || dirtyOwners.size > 0
     || keptUploads.size > 0
     || (routedLibrary !== null && (!routedLibrary.taken || routedLibrary.draft !== null))
@@ -328,6 +342,7 @@ export function hasUnsavedUploadWork(): boolean {
 
 /** Sign-out ends every upload: the next account must not inherit them. */
 export function resetUploadBatches() {
+  videoTransfers.stopAll();
   for (const state of owners.values()) state.controller?.abort();
   owners.clear();
   dirtyOwners.clear();

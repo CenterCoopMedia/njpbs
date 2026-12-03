@@ -1,0 +1,71 @@
+import { mediaVideosPath } from "../../lib/routes";
+import { MAX_ACTIVE_TRANSFERS, metadataFor, type VideoTransferQueue } from "../../lib/video-transfer-store";
+import type { UploadTrayRow } from "./UploadTray";
+
+/**
+ * Shell tray rows for video queues whose panel has closed (#282). Staff can pause, resume, retry
+ * and cancel here. A row that needs the Videos page (details to review, or a file to select
+ * again after the tab lost it) opens that page, where the panel takes over the queue.
+ */
+export function shellVideoRows(queues: readonly VideoTransferQueue[], open: (path: string) => void): UploadTrayRow[] {
+  return queues.filter((queue) => !queue.panelOpen).flatMap((queue) => {
+    const { transfers, states, active, cancelingIds, isClearing, ownsQueue, results } = queue.getSnapshot();
+    const videosPage = mediaVideosPath(queue.sourceId);
+    const slotsFull = active.length >= MAX_ACTIVE_TRANSFERS;
+    const rows = transfers.map((row): UploadTrayRow => {
+      const state = states[row.id];
+      const running = active.includes(row.id);
+      const canceling = cancelingIds.includes(row.id);
+      const legacy = !row.session && row.startRequested === undefined;
+      const phase = state?.phase ?? (row.session ? "paused" : "ready");
+      const prepared = !row.session && row.startRequested === false && !row.queued;
+      const queued = !row.session && row.startRequested === false && Boolean(row.queued);
+      const disabled = !ownsQueue || isClearing || canceling;
+      const cancel = { onCancel: () => queue.startCancel(row), cancelDisabled: disabled };
+      const openVideos = {
+        onResume: () => open(videosPage),
+        resumeLabel: prepared ? `Review details for ${row.name}` : `Open Videos to select ${row.name} again`,
+        resumeText: prepared ? "Review details" : "Open Videos",
+      };
+      let actions: Partial<UploadTrayRow>;
+      if (legacy) {
+        actions = { onClear: () => queue.startCancel(row), clearDisabled: disabled, clearLabel: `Remove saved transfer ${row.name}`, clearText: "Remove" };
+      } else if (running) {
+        actions = { onPause: () => queue.pause(row.id), pauseDisabled: disabled, ...cancel };
+      } else if (queued) {
+        actions = cancel;
+      } else if (prepared || !queue.hasFile(row.id)) {
+        actions = { ...openVideos, ...cancel };
+      } else if (phase === "error") {
+        actions = { onRetry: () => queue.resume(row), retryDisabled: disabled || slotsFull, ...cancel };
+      } else {
+        actions = { onResume: () => queue.resume(row), resumeDisabled: disabled || slotsFull || !metadataFor(row).name, ...cancel };
+      }
+      const progress = Math.min(100, Math.floor((state?.bytes ?? 0) / row.size * 100));
+      return {
+        id: `video:${queue.key}:${row.id}`,
+        name: row.name,
+        status: canceling || running ? "uploading"
+          : phase === "error" ? "failed"
+            : phase === "paused" ? "paused"
+              : prepared ? "ready"
+                : "waiting",
+        ...(phase === "uploading" || phase === "paused" ? { progress } : {}),
+        ...(state?.error ? { message: state.error }
+          : canceling ? { message: "Canceling upload." }
+            : phase === "finishing" ? { message: "Bytes uploaded. Verifying the upload." }
+              : queued ? { message: "Approved and waiting for an upload slot." } : {}),
+        ...actions,
+      };
+    });
+    const finished = results.map((result): UploadTrayRow => ({
+      id: `video:${queue.key}:${result.id}`,
+      name: result.name,
+      status: "succeeded",
+      message: result.message,
+      onViewAsset: () => open(`${videosPage}?asset=${encodeURIComponent(result.assetId)}`),
+      onClear: () => queue.clearResult(result.id),
+    }));
+    return [...rows, ...finished];
+  });
+}

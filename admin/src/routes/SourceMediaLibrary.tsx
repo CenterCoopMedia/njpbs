@@ -1318,7 +1318,9 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     onDownload: assets => void downloads.run(assets.length, start => downloadSourceVideoSet(assets, getIdToken, start)),
   });
   const contentLocked = metadataDirty || metadataSaving || transfersActive || bulk.dirty || bulk.saving;
-  const ownExitRisk = contentLocked || uploadDefaultsDirty;
+  // A video transfer continues in the shell upload tray, so leaving asks only about unsaved details.
+  // The shell's reload and sign-out warnings count transfers.
+  const ownExitRisk = metadataDirty || metadataSaving || bulk.dirty || bulk.saving || uploadDefaultsDirty;
   const exitRisk = ownExitRisk || routedVideoActive;
   const discardVideoForNavigation = useRef(false);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => {
@@ -1345,7 +1347,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const contentLockedRef = useRef(contentLocked);
   contentLockedRef.current = contentLocked;
   const hasExitRisk = useCallback(() => exitRiskRef.current || routedVideoRef.current, []);
-  useRegisterExitGuard(selected || transfersActive || uploadDefaultsDirty || bulk.open || bulk.saving || routedVideoActive ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk } : null);
+  useRegisterExitGuard(selected || uploadDefaultsDirty || bulk.open || bulk.saving || routedVideoActive ? { saving: metadataSaving || bulk.saving, hasUnsavedWork: hasExitRisk } : null);
   useEffect(() => { onExitRiskChange?.(exitRisk); }, [exitRisk, onExitRiskChange]);
   useEffect(() => () => onExitRiskChange?.(false), [onExitRiskChange]);
   const navigationProceeding = useRef(false);
