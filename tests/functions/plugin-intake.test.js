@@ -155,7 +155,9 @@ describe("plugin host intake", () => {
     expect(failed.body.problems).toEqual([expect.objectContaining({ check: "data", path: "samples/electricity.json" })]);
     expect(await version(sha)).toMatchObject({ reviewJobId: null, waitReason: "A build check failed.", build: { passed: false } });
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${BASE}`);
-    const large = await send(commit(), archive({ schemaFile: { ...schema, description: "x".repeat(600 * 1024) } }));
+    // Small as JSON, large as stored: Firestore counts eight bytes for each number.
+    const large = await send(commit(), archive({ schemaFile: { ...schema, examples: Array(150_000).fill(-1) } }));
+    expect(large.status, large.body.error).toBe(202);
     expect(large.body.problems).toEqual([expect.objectContaining({ path: "schemas/electricity.json", message: expect.stringMatching(/512 KiB/) })]);
   });
 

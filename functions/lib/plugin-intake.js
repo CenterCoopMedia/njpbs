@@ -24,7 +24,7 @@ const PLUGIN_INTAKE_AUDIENCE = "boardwalk-plugin-intake";
 const INTAKE_WORKFLOW = ".github/workflows/plugin-intake.yml";
 const INTAKE_ACTOR = "plugin-intake";
 // The version record holds every schema; Firestore refuses a document over 1 MiB.
-const MAX_SCHEMA_BYTES = 512 * 1024;
+const MAX_SCHEMA_STORED_BYTES = 512 * 1024;
 const INTAKE_REPOSITORY = defineString("PLUGIN_INTAKE_REPOSITORY");
 const INTAKE_REPOSITORY_ID = defineString("PLUGIN_INTAKE_REPOSITORY_ID");
 const REVIEW_UID = defineString("PLUGIN_REVIEW_UID");
@@ -104,6 +104,18 @@ function validateSample(schema, data) {
   return validate(data) ? [] : validate.errors.slice(0, 5).map(error => `data${error.instancePath}: ${error.message}`.slice(0, 300));
 }
 
+/**
+ * The Firestore storage size of a JSON value (https://firebase.google.com/docs/firestore/storage-size):
+ * a string is its UTF-8 bytes plus one, a number eight, a boolean or null one, and a map key counts as a string.
+ */
+function storedSize(value) {
+  if (typeof value === "string") return Buffer.byteLength(value) + 1;
+  if (typeof value === "number") return 8;
+  if (value === null || typeof value === "boolean") return 1;
+  if (Array.isArray(value)) return value.reduce((sum, item) => sum + storedSize(item), 0);
+  return Object.entries(value).reduce((sum, [key, item]) => sum + Buffer.byteLength(key) + 1 + storedSize(item), 0);
+}
+
 /** Checks 2, 3, 4 and 6 on the received bytes. A broken archive is a failed check, not an error. */
 function checkBuild(archive, pluginId, activeManifest) {
   let files;
@@ -114,19 +126,15 @@ function checkBuild(archive, pluginId, activeManifest) {
     return { manifest: null, problems: [{ check: "static", path: "plugin.tgz", message }], accessIncrease: [], schemas: {} };
   }
   const result = checkPluginArchive(files, pluginId, activeManifest, validateSample);
-  // Counted per dataset: each dataset stores its own copy, even when two share one schema file.
-  const schemaFiles = result.manifest?.datasets.map(dataset => dataset.schema) ?? [];
-  if (schemaFiles.reduce((sum, path) => sum + (files.get(path)?.length ?? 0), 0) > MAX_SCHEMA_BYTES) {
-    result.problems.push({ check: "static", path: schemaFiles[0], message: "Keep the dataset schemas under 512 KiB together." });
-  }
+  if (result.problems.length) return { ...result, schemas: {} };
   const schemas = {};
-  if (!result.problems.length) {
-    for (const dataset of result.manifest.datasets) {
-      const schema = JSON.parse(Buffer.from(files.get(dataset.schema)).toString("utf8"));
-      schemas[dataset.key] = { schema, digest: fingerprint(schema) };
-    }
+  for (const dataset of result.manifest.datasets) {
+    const schema = JSON.parse(Buffer.from(files.get(dataset.schema)).toString("utf8"));
+    schemas[dataset.key] = { schema, digest: fingerprint(schema) };
   }
-  return { ...result, schemas };
+  if (storedSize(schemas) <= MAX_SCHEMA_STORED_BYTES) return { ...result, schemas };
+  return { ...result, schemas: {}, problems: [{ check: "static", path: result.manifest.datasets[0].schema,
+    message: "Keep the dataset schemas under 512 KiB together, as Boardwalk stores them." }] };
 }
 
 /**
