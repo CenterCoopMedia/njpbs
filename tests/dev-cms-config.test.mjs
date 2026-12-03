@@ -191,7 +191,7 @@ test("dev manifest has exactly the reviewed endpoints and only admitted secrets"
     "deactivateStaff", "cmsValidateSiteAccess", "cmsGetContent",
     "cmsListContent", "cmsSaveContent", "cmsTransitionContent", "cmsGetRevision",
     "cmsListRevisions", "cmsRestoreRevision", "cmsAssignContent", "cmsListAudit",
-    "cmsPostTemplates", "cmsDatasets", "cmsElectionResultsSources", "cmsPlugins", "onElectionResultsSourcePoll", "onDatasetRefresh", "cmsGetNewsroomBanner", "cmsGetSettings", "cmsGetCoverageLabels", "cmsSaveSettings",
+    "cmsPostTemplates", "cmsDatasets", "cmsElectionResultsSources", "cmsPlugins", "cmsPluginNudge", "onElectionResultsSourcePoll", "onDatasetRefresh", "onPluginFeedSweep", "cmsGetNewsroomBanner", "cmsGetSettings", "cmsGetCoverageLabels", "cmsSaveSettings",
     "cmsPublishSettings", "cmsGetPublicPage", "cmsListMedia", "cmsListMediaCategories",
     "cmsListMediaUsage", "cmsListBylineAuthors", "cmsGetAuthorProfile",
     "cmsPreview", "cmsPreviewStatus", "cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "cmsPublish", "cmsRecheckPublication", "cmsSubmitBugReport", "onNoBuildPostConfirmation",
@@ -243,7 +243,7 @@ test("dev manifest has exactly the reviewed endpoints and only admitted secrets"
   for (const [name, endpoint] of Object.entries(loaded.endpoints)) {
     assert.equal(endpoint.minInstances, 0, name);
     // The new dataset worker keeps a single-instance budget, like recovery.
-    assert.equal(endpoint.maxInstances, ["onScheduledPublish", "onNoBuildPostConfirmationRecovery", "onDatasetRefresh", "onElectionResultsSourcePoll"].includes(name) ? 1 : 2, name);
+    assert.equal(endpoint.maxInstances, ["onScheduledPublish", "onNoBuildPostConfirmationRecovery", "onDatasetRefresh", "onElectionResultsSourcePoll", "onPluginFeedSweep"].includes(name) ? 1 : 2, name);
     assert.deepEqual(endpoint.region, ["us-central1"], name);
   }
 });

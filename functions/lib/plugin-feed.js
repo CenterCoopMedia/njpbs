@@ -1,0 +1,155 @@
+"use strict";
+// Plugin feeds (#879, docs/cms/plugins.md "Data path"): verify a nudge token, pull a feed at one commit,
+// check it against the pinned schema and the host rules, then publish it through publishConnectedRelease.
+// The nudge, the retry after a dataset refresh and the recovery sweep all run checkPluginFeed.
+const { createPublicKey } = require("node:crypto");
+const { OAuth2Client } = require("google-auth-library");
+const Ajv2020 = require("ajv/dist/2020").default;
+const addFormats = require("ajv-formats").default;
+const { jsonGet } = require("./election-source-http");
+const { MAX_DATASET_BYTES } = require("./datasets");
+const { GITHUB_OIDC_ISSUER, PluginError: ContractError, readPluginFeed, checkPluginNudgeClaims } = require("./plugins");
+const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, connectionRef, recordHold,
+  publishConnectedRelease } = require("./plugin-connections");
+
+// Feeds and schemas come from this host only, at a full commit SHA; branch heads from the GitHub API.
+const RAW_HOST = "https://raw.githubusercontent.com";
+const API_HOST = "https://api.github.com";
+const DATA_BRANCH = "boardwalk-data";
+const PLUGIN_NUDGE_AUDIENCE = "boardwalk-plugin-nudge";
+const NUDGES_PER_HOUR = 12;
+// `reply` carries the 409 reason the author guide names; contract errors carry their own `reason`.
+const fail = (message, status = 400, reason) => { throw Object.assign(new PluginError(message, status), reason ? { reply: { reason } } : {}); };
+const rawUrl = (repository, commit, path) => `${RAW_HOST}/${repository}/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
+
+// One Ajv per schema: a shared instance refuses two schemas with the same $id.
+const validators = new Map();
+/** Compiles a pinned schema once per digest. Strict mode refuses unknown keywords and formats. */
+function schemaValidator({ schema, digest }) {
+  if (!validators.has(digest)) {
+    const ajv = new Ajv2020({ strict: true });
+    addFormats(ajv);
+    validators.set(digest, ajv.compile(schema));
+  }
+  return validators.get(digest);
+}
+
+let githubKeys = { pems: null, at: 0 };
+async function signingKeys({ fetchImpl, kid }) {
+  const age = Date.now() - githubKeys.at;
+  // A key GitHub rotated in is fetched again, at most once a minute.
+  if (githubKeys.pems && (age < 3_600_000 && Object.hasOwn(githubKeys.pems, kid) || age < 60_000)) return githubKeys.pems;
+  const { data } = await jsonGet(`${GITHUB_OIDC_ISSUER}/.well-known/jwks`, { fetchImpl, limit: 64 * 1024 });
+  const pems = {};
+  for (const key of Array.isArray(data?.keys) ? data.keys : []) {
+    if (key?.kty === "RSA" && typeof key.kid === "string") pems[key.kid] = createPublicKey({ key, format: "jwk" }).export({ type: "spki", format: "pem" });
+  }
+  githubKeys = { pems, at: Date.now() };
+  return pems;
+}
+
+/** The signature-verified claims of a GitHub Actions OIDC token for the nudge audience. */
+async function verifyGithubToken(token, { fetchImpl = fetch } = {}) {
+  let header;
+  try { header = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString("utf8")); } catch { header = null; }
+  if (header?.alg !== "RS256" || typeof header.kid !== "string") fail("Send a GitHub Actions token.", 401);
+  let pems;
+  try { pems = await signingKeys({ fetchImpl, kid: header.kid }); }
+  catch (error) { if (error.name === "ElectionSourceError") fail("GitHub token keys are unavailable. Try again.", 503); throw error; }
+  try {
+    return (await new OAuth2Client().verifySignedJwtWithCertsAsync(token, pems, PLUGIN_NUDGE_AUDIENCE, [GITHUB_OIDC_ISSUER])).getPayload();
+  } catch { fail("Send a valid GitHub Actions token for the Boardwalk nudge audience.", 401); }
+}
+
+/** Checks the token against the install record, then counts the nudge. */
+async function admitNudge({ firestore, nudge, claims, now }) {
+  const ref = connectionRef(firestore, nudge.plugin, nudge.dataset);
+  return firestore.runTransaction(async transaction => {
+    const plugin = (await transaction.get(firestore.doc(`${PLUGINS}/${nudge.plugin}`))).data();
+    if (!plugin) fail("No installed plugin has this id.", 403);
+    try {
+      checkPluginNudgeClaims(claims, { audience: PLUGIN_NUDGE_AUDIENCE, repository: plugin.repository,
+        repositoryId: String(plugin.repositoryId), defaultBranch: plugin.defaultBranch }, Math.floor(Date.parse(now) / 1000));
+    } catch (error) { if (error instanceof ContractError) fail(error.message, 403); throw error; }
+    const connection = (await transaction.get(ref)).data();
+    if (!connection) fail("Staff have not connected this dataset.", 409, "not-connected");
+    if (!plugin.enabled) fail("The plugin is off.", 409, "plugin-off");
+    if (connection.paused) fail("The connection is paused.", 409, "paused");
+    const recent = (connection.nudgedAt ?? []).filter(at => Date.parse(at) > Date.parse(now) - 3_600_000);
+    if (recent.length >= NUDGES_PER_HOUR) {
+      const error = new PluginError(`Send at most ${NUDGES_PER_HOUR} nudges an hour for one dataset.`, 429);
+      error.retryAfterSeconds = Math.max(1, Math.ceil((Date.parse(recent[0]) + 3_600_000 - Date.parse(now)) / 1000));
+      throw error;
+    }
+    transaction.update(ref, { nudgedAt: [...recent, now] });
+  });
+}
+
+/**
+ * Pulls the feed at `commit`, validates it and publishes it. A feed that fails a check records a hold
+ * reason and changes nothing public. A binding that changed during validation validates again once.
+ */
+async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, datasetKey, commit, now }) {
+  const ref = connectionRef(firestore, pluginId, datasetKey);
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const plugin = (await firestore.doc(`${PLUGINS}/${pluginId}`).get()).data();
+    const connection = (await ref.get()).data();
+    if (!plugin || !connection) return { refused: "not-connected" };
+    const version = (await firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`).get()).data();
+    const dataset = version.manifest.datasets.find(item => item.key === datasetKey);
+    const pinned = version.schemas[datasetKey];
+    if (!dataset || !pinned) return recordHold({ firestore, ref, now, reason: "The active plugin version has no dataset with this key." });
+    let feed;
+    try {
+      const { data } = await jsonGet(rawUrl(plugin.repository, commit, dataset.feed), { fetchImpl, limit: MAX_DATASET_BYTES });
+      // The size limit applies to the fetched bytes; the contract reads the same JSON again.
+      const value = readPluginFeed(JSON.stringify(data), version.manifest);
+      if (value.dataset !== datasetKey) fail("The feed names another dataset.");
+      const validate = schemaValidator(pinned);
+      if (!validate(value.data)) {
+        const [error] = validate.errors;
+        fail(`data${error.instancePath}: ${error.message}`.slice(0, 300));
+      }
+      feed = { commit, generatedAt: value.generatedAt, release: value.data,
+        binding: { versionId: plugin.activeVersionId, schemaDigest: pinned.digest, configRevision: connection.configRevision } };
+    } catch (error) {
+      if (error.name === "ElectionSourceError") return recordHold({ firestore, ref, now, reason: "The feed could not be read at this commit." });
+      if (error instanceof ContractError || error instanceof PluginError) return recordHold({ firestore, ref, now, reason: error.message });
+      throw error;
+    }
+    const result = await publishConnectedRelease({ firestore, pluginId, datasetKey, feed, now });
+    if (!result.revalidate) return result;
+  }
+  return { revalidate: true };
+}
+
+/** A feed held for a dataset refresh runs again when that refresh succeeds. */
+async function retryPendingFeeds({ firestore, fetchImpl = fetch, datasetId, now }) {
+  const rows = await firestore.collection(PLUGIN_CONNECTIONS).where("config.datasetId", "==", datasetId).limit(50).get();
+  for (const row of rows.docs) {
+    const { pluginId, datasetKey, pendingData, lastHoldReason, paused } = row.data();
+    if (!pendingData || !lastHoldReason || paused) continue;
+    try { await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit: pendingData.commit, now }); }
+    catch (error) { console.error("Plugin pending feed retry failed", { pluginId, datasetKey, name: error.name }); }
+  }
+}
+
+/** Recovery for a missed nudge: reads each connected plugin's data branch head. */
+async function sweepPluginFeeds({ firestore, fetchImpl = fetch, now = () => new Date().toISOString() }) {
+  const rows = await firestore.collection(PLUGIN_CONNECTIONS).where("paused", "==", false).limit(500).get();
+  const heads = new Map();
+  for (const row of rows.docs) {
+    const { pluginId, datasetKey } = row.data();
+    try {
+      const plugin = (await firestore.doc(`${PLUGINS}/${pluginId}`).get()).data();
+      if (!plugin?.enabled) continue;
+      if (!heads.has(pluginId)) heads.set(pluginId, (await jsonGet(`${API_HOST}/repos/${plugin.repository}/branches/${DATA_BRANCH}`, { fetchImpl })).data?.commit?.sha);
+      const commit = heads.get(pluginId);
+      if (typeof commit !== "string" || !/^[a-f0-9]{40}$/.test(commit)) continue;
+      await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit, now: now() });
+    } catch (error) { console.error("Plugin feed sweep failed", { pluginId, datasetKey, name: error.name }); }
+  }
+}
+
+module.exports = { PLUGIN_NUDGE_AUDIENCE, NUDGES_PER_HOUR, DATA_BRANCH, schemaValidator, verifyGithubToken, admitNudge,
+  checkPluginFeed, retryPendingFeeds, sweepPluginFeeds };

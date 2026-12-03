@@ -1,7 +1,7 @@
 "use strict";
 // The approval write for one reporting release: the immutable revision, the release head and the
 // refresh job capture. Staff approval (functions/datasets.js) and plugin publication
-// (functions/lib/plugin-publication.js) both write through it, so the Data Hub checks in
+// (functions/lib/plugin-connections.js) both write through it, so the Data Hub checks in
 // captureDatasetRefresh run for both.
 const { createHash } = require("node:crypto");
 const { captureDatasetRefresh } = require("./dataset-refresh");

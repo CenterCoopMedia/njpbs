@@ -8,6 +8,7 @@ const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { jsonGet } = require("./lib/election-source-http");
 const { fingerprint } = require("./lib/dataset-release-approval");
+const { schemaValidator } = require("./lib/plugin-feed");
 const { MAX_PLUGIN_MANIFEST_BYTES, PluginError: ContractError, readPluginManifest } = require("./lib/plugins");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
   mutatePluginConnection, publishConnectedRelease } = require("./lib/plugin-connections");
@@ -54,7 +55,8 @@ async function readPinned({ repository, commit, fetchImpl }) {
     catch (error) { if (error.name === "ElectionSourceError") fail(failure, 409); throw error; }
   };
   const repo = await read(`${API_HOST}/repos/${repository}`, "GitHub could not read this repository.");
-  if (!Number.isSafeInteger(repo?.id) || repo.full_name?.toLowerCase() !== repository.toLowerCase()) fail("GitHub could not read this repository.", 409);
+  if (!Number.isSafeInteger(repo?.id) || repo.full_name?.toLowerCase() !== repository.toLowerCase() ||
+      typeof repo.default_branch !== "string") fail("GitHub could not read this repository.", 409);
   // The size limit applies to the fetched bytes; the contract reads the same JSON again.
   const manifest = readPluginManifest(JSON.stringify(await read(`${RAW_HOST}/${repository}/${commit}/boardwalk-plugin.json`,
     "The plugin manifest could not be read at this commit.", MAX_PLUGIN_MANIFEST_BYTES)));
@@ -64,8 +66,11 @@ async function readPinned({ repository, commit, fetchImpl }) {
       `The schema for dataset ${dataset.key} could not be read at this commit.`);
     if (remoteRef(schema)) fail(`The schema for dataset ${dataset.key} refers to another file or host.`);
     schemas[dataset.key] = { schema, digest: fingerprint(schema) };
+    try { schemaValidator(schemas[dataset.key]); }
+    catch (error) { fail(`The schema for dataset ${dataset.key} is not a strict JSON Schema 2020-12 file: ${String(error.message).slice(0, 200)}`); }
   }
-  return { repositoryId: repo.id, manifest, schemas };
+  // GitHub's spelling of the name and the default branch are what a nudge token carries.
+  return { repository: repo.full_name, repositoryId: repo.id, defaultBranch: repo.default_branch, manifest, schemas };
 }
 
 async function install({ firestore, actor, request, now, fetchImpl }) {
@@ -79,8 +84,8 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
     const before = (await transaction.get(ref)).data();
     if ((before?.version ?? 0) !== request.baseVersion) fail("This plugin changed. Reload it before continuing.", 409);
     if (before && before.repositoryId !== pinned.repositoryId) fail("This plugin id belongs to another repository.", 409);
-    const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: request.repository,
-      repositoryId: pinned.repositoryId, activeVersionId: versionRef.id, enabled: before?.enabled ?? true,
+    const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: pinned.repository,
+      repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: before?.enabled ?? true,
       version: (before?.version ?? 0) + 1, installedAt: before?.installedAt ?? now, installedBy: before?.installedBy ?? actor.uid,
       updatedAt: now, updatedBy: actor.uid };
     transaction.set(versionRef, { schemaVersion: 1, pluginId, commit: request.commit, repositoryId: pinned.repositoryId,

@@ -77,8 +77,8 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
         config, configRevision, version, paused: false, authorizedConfigRevision, authorizedBy,
         lastCheckAt: null, lastSourceSuccessAt: null, lastHoldReason: null, pendingData: null, pendingDigest: null,
         // The last good digest describes the bound dataset; a new target starts with none.
-        ...(before?.config.datasetId === config.datasetId ? { lastGoodDigest: before.lastGoodDigest, lastGoodAt: before.lastGoodAt }
-          : { lastGoodDigest: null, lastGoodAt: null }),
+        ...(before?.config.datasetId === config.datasetId ? { lastGoodDigest: before.lastGoodDigest, lastGoodAt: before.lastGoodAt, lastGoodGeneratedAt: before.lastGoodGeneratedAt ?? null }
+          : { lastGoodDigest: null, lastGoodAt: null, lastGoodGeneratedAt: null }),
         publicationRevision: before?.publicationRevision ?? 0, lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid }),
       admitExisting() {},
       resume() {},
@@ -91,10 +91,30 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
     } });
 }
 
+// A feed time the contract accepted (Z or +00:00, up to nine fraction digits), as a string that sorts in time order.
+const feedInstant = value => {
+  const match = /^(.{19})(?:\.(\d{1,9}))?(?:Z|\+00:00)$/.exec(value ?? "");
+  return match ? `${match[1]}.${(match[2] ?? "").padEnd(9, "0")}` : null;
+};
+// Nudges and the sweep can deliver feeds out of order. The pending feed itself may run again.
+function staleFeed(connection, feed) {
+  const at = feedInstant(feed.generatedAt);
+  const last = feedInstant(connection.lastGoodGeneratedAt);
+  const pending = feedInstant(connection.pendingData?.generatedAt);
+  return (last !== null && at <= last) || (pending !== null && at < pending);
+}
+
+/** Records why a feed changed nothing; the last good release stays public. */
+async function recordHold({ firestore, ref, now, reason }) {
+  await firestore.runTransaction(async transaction => {
+    if ((await transaction.get(ref)).exists) transaction.update(ref, { lastCheckAt: now, lastHoldReason: reason });
+  });
+  return { held: reason };
+}
+
 /**
- * The system publication operation. Its callers, the nudge with feed validation, the recovery sweep and
- * the retry of a pending feed after a refresh, are #879 plan slice 4b; this slice proves the operation.
- * `feed` is a feed that passed validation: { commit, release,
+ * The system publication operation, called by checkPluginFeed (functions/lib/plugin-feed.js) and by
+ * staff approval. `feed` is a feed that passed validation: { commit, generatedAt, release,
  * binding: { versionId, schemaDigest, configRevision } }. Publishes nothing unless every check
  * below passes; a refused feed leaves the last good release public.
  */
@@ -113,6 +133,7 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
           feed.binding.configRevision !== connection.configRevision) return { revalidate: true };
       if (!plugin.enabled) return { refused: "plugin-off" };
       if (connection.paused) return { refused: "paused" };
+      if (staleFeed(connection, feed)) return { stale: true };
       const checked = { lastCheckAt: now, lastSourceSuccessAt: now, lastHoldReason: null };
       const hold = (reason, pending = false) => {
         transaction.update(ref, { ...checked, lastHoldReason: reason, ...(pending ? { pendingData: feed, pendingDigest: digest } : {}) });
@@ -125,7 +146,7 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
         return { pendingApproval: true };
       }
       if (digest === connection.lastGoodDigest) {
-        transaction.update(ref, { ...checked, pendingData: null, pendingDigest: null });
+        transaction.update(ref, { ...checked, pendingData: null, pendingDigest: null, lastGoodGeneratedAt: feed.generatedAt });
         return { unchanged: true };
       }
       if (feed.release.changeKind !== "new_release") return hold("A correction needs staff review in Boardwalk.");
@@ -145,7 +166,7 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
         updatedBy: actorUid, updatedAt: now });
       refresh.write();
       transaction.update(ref, { ...checked, pendingData: null, pendingDigest: null, lastGoodDigest: digest, lastGoodAt: now,
-        publicationRevision: (connection.publicationRevision ?? 0) + 1 });
+        lastGoodGeneratedAt: feed.generatedAt, publicationRevision: (connection.publicationRevision ?? 0) + 1 });
       transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid,
         action: "plugin.data.publish", target: datasetRef.path,
         after: { datasetKey, commit: feed.commit, releaseId, digest, configRevision: connection.configRevision,
@@ -155,12 +176,9 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
   } catch (error) {
     // A dataset rule (release shape, Data Hub rule, use repair) refused the feed: record why.
     if (!(error instanceof DatasetError) || error.status >= 500) throw error;
-    await firestore.runTransaction(async transaction => {
-      if ((await transaction.get(ref)).exists) transaction.update(ref, { lastCheckAt: now, lastHoldReason: error.message });
-    });
-    return { held: error.message };
+    return recordHold({ firestore, ref, now, reason: error.message });
   }
 }
 
 module.exports = { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PLUGIN_CONNECTION_ACTIONS, PluginError,
-  staffPrincipal, readInstall, connectionRef, view, mutatePluginConnection, publishConnectedRelease };
+  staffPrincipal, readInstall, connectionRef, view, mutatePluginConnection, recordHold, publishConnectedRelease };
