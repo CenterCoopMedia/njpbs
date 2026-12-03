@@ -16,7 +16,7 @@
 //   payload { schema: 1, source, release_id, tool, target, live }; live is the
 //   commit njpbs.org served when the production command started.
 // - Status in_progress at the start. At the end one status success or failure
-//   whose description starts "failed=<n> seconds=<s> refused=<s>" and may name
+//   whose description starts "failed=<n> seconds=<s> refused=<s|unknown>" and may name
 //   its production CMS run, " cms=<run id>". A record with no
 //   end status (a failed record write, a stopped host) does not count.
 // - release-drift.yml names its runs "Release drift production [<id>] <source>"
@@ -38,9 +38,10 @@
 //  9. The release brings new commits: its source is ahead of payload.live.
 
 export function parseEnd(description) {
-  const m = /^failed=(\d+) seconds=(\d+(?:\.\d+)?) refused=(\d+(?:\.\d+)?)/.exec(description ?? "");
+  // A release without the pin has no refused span and ends "refused=unknown".
+  const m = /^failed=(\d+) seconds=(\d+(?:\.\d+)?) refused=(\d+(?:\.\d+)?|unknown)/.exec(description ?? "");
   const cms = /(?:^| )cms=(\d+)(?: |$)/.exec(description ?? "");
-  return m ? { failed: Number(m[1]), seconds: Number(m[2]), refused: Number(m[3]), cms: cms ? Number(cms[1]) : null } : null;
+  return m ? { failed: Number(m[1]), seconds: Number(m[2]), refused: m[3] === "unknown" ? null : Number(m[3]), cms: cms ? Number(cms[1]) : null } : null;
 }
 
 const ended = (s) => s.state === "success" || s.state === "failure" || s.state === "error";
