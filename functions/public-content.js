@@ -294,7 +294,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
           }
           const bytes = Buffer.from(await response.arrayBuffer());
           if (bytes.length > 16 * 1024 * 1024) throw new Error("Background output is too large");
-          const current = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({ firestore, path, rendererSha, probe, log });
+          // An aggregate catalog reply compares only its admission revision, so
+          // the check reads that authority, not every Post again (#1140).
+          const authorityOnly = !result.context && !postSlugForPath(path);
+          const current = await (deps.readNoBuildPostFn ?? readNoBuildPostDecision)({ firestore, path, rendererSha, probe, log,
+            ...(authorityOnly ? { authorityOnly } : {}) });
           const currentIdentity = current.context ?? current.catalog ?? current.receipt;
           const identityField = result.context ? "contextDigest" : "admissionRevision";
           // Sealed bytes have their own receipt/freshness check in owner.serve.
