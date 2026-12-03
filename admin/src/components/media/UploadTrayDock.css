@@ -8,7 +8,25 @@
   flex-direction: column;
   gap: var(--cms-space-2);
   min-width: 0;
+  /* At the top of a page the dock cannot rise above the workspace, which starts below the header. */
+  max-height: calc(100dvh - var(--cms-header-height) - var(--cms-space-8));
   pointer-events: none;
+}
+
+/* The notice keeps its height; a tall tray shrinks and scrolls inside, so Open Videos stays in view. */
+.shell-upload-dock > * {
+  flex-shrink: 0;
+}
+
+.shell-upload-dock > .media-upload-tray-dock:has(> .media-upload-tray) {
+  flex-direction: column;
+  flex-shrink: 1;
+  align-items: flex-end;
+  min-height: 0;
+}
+
+.shell-upload-dock .media-upload-tray {
+  min-height: 0;
 }
 
 .shell-upload-dock:empty {

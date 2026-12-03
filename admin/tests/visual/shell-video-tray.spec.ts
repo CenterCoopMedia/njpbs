@@ -114,21 +114,24 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
   });
 }
 
-// A closed photo upload and failed video rows share one dock: the notice sits above the tray.
-for (const [width, height] of [[1280, 900], [390, 844]]) {
-  test(`the video notice and a photo upload tray both stay in view at ${width}x${height}`, async ({ page }, testInfo) => {
+// A closed photo upload and failed video rows share one dock: the notice sits above the tray. On
+// a short screen a long tray scrolls inside, so the notice keeps Open Videos in view.
+for (const [width, height, photos] of [[1280, 900, 1], [390, 844, 1], [1280, 600, 20]]) {
+  test(`the video notice and ${photos} photo upload${photos === 1 ? "" : "s"} both stay in view at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     await fakeVideoUploads(page);
     await page.route("**/ShellVideoTransfers*", (route) => route.abort());
     await page.goto("/gallery.html?embed=shell-home");
     await page.getByRole("main").getByRole("heading").first().waitFor();
-    await page.evaluate(async () => {
+    await page.evaluate(async (count) => {
       const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/upload-batch-store.ts`);
       const owner = store.newUploadOwner();
       const detach = store.attachUploadOwner(owner);
-      store.publishUploadQueue(owner, [{ id: "a", name: "dock.jpg", status: "uploading", asset: null }]);
+      store.publishUploadQueue(owner, Array.from({ length: count }, (_, index) => (
+        { id: `photo-${index}`, name: `dock-${index + 1}.jpg`, status: index === 0 ? "uploading" : "pending", asset: null })));
+      store.setUploadBatchRunning(owner, true);
       detach();
-    });
+    }, photos);
     await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
     const open = page.getByRole("button", { name: "Open Videos" });
     const tray = page.getByRole("region", { name: "Upload progress in the background" });
@@ -137,6 +140,6 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     const button = (await open.boundingBox())!;
     const trayBox = (await tray.boundingBox())!;
     expect(button.y + button.height).toBeLessThanOrEqual(trayBox.y);
-    await page.screenshot({ path: testInfo.outputPath(`notice-and-tray-${width}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`notice-and-tray-${width}x${height}.png`) });
   });
 }
