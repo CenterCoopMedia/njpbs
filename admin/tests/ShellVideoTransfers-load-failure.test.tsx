@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
-import { transferVideo, startVideoUpload } from "../src/lib/source-media-upload";
+import { cancelVideoUpload, transferVideo, startVideoUpload } from "../src/lib/source-media-upload";
 import { installTestLockManager } from "./helpers/web-locks";
 
 // A release replaced the build, so neither request for the shell's video rows succeeds.
@@ -73,6 +73,39 @@ describe("shell video rows that cannot load", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Open Videos for tab\s+here\.mp4$/ }));
     expect(router.state.location.pathname).toBe("/media/videos/archive-working");
     expect(screen.getByRole("button", { name: "Open Videos for clip.mp4" })).toBeEnabled();
+
+    // Two libraries whose first files share a name get buttons that say which library is which.
+    const third = videoTransferQueue("staff", "video-archive");
+    const closeThird = third.attach(view);
+    await waitFor(() => expect(third.getSnapshot().ownsQueue).toBe(true));
+    act(() => third.addFiles([new File(["data"], "clip.mp4", { type: "video/mp4", lastModified: 45 })]));
+    act(closeThird);
+    expect(await screen.findByRole("button", { name: "Open Videos for clip.mp4 (library 1 of 3)" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Open Videos for clip.mp4 (library 3 of 3)" }));
+    expect(router.state.location.pathname).toBe("/media/videos/video-archive");
+  });
+
+  it("does not call a video that is being canceled an upload", async () => {
+    installTestLockManager();
+    vi.mocked(startVideoUpload).mockResolvedValue({ success: true, upload: { sessionId: "s", assetId: "a", partSize: 4, totalParts: 1, expiresAt: "2099-01-01T00:00:00Z", version: 1 } });
+    vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
+      onPhase("uploading");
+      return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(new DOMException("Paused", "AbortError"))));
+    });
+    vi.mocked(cancelVideoUpload).mockReturnValue(new Promise(() => {}));
+    render(<RouterProvider router={createMemoryRouter([{ path: "*", element: <ShellUploadTray /> }], { initialEntries: ["/content"] })} />);
+    const { videoTransferQueue } = await import("../src/lib/video-transfer-store");
+    const queue = videoTransferQueue("staff", "video-library");
+    const close = queue.attach({ current: { getIdToken: async () => "token", presentation: "sheet" } });
+    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
+    act(() => queue.addFiles([new File(["data"], "clip.mp4", { type: "video/mp4", lastModified: 42 })]));
+    act(() => { queue.resume(queue.getSnapshot().transfers[0]); });
+    await waitFor(() => expect(transferVideo).toHaveBeenCalled());
+    act(() => queue.startCancel(queue.getSnapshot().transfers[0]));
+    await waitFor(() => expect(cancelVideoUpload).toHaveBeenCalled());
+    act(close);
+    expect(await screen.findByText(/this page cannot show your video uploads\. Open Videos to see and control them\./)).toBeInTheDocument();
+    expect(screen.queryByText(/still uploading/)).not.toBeInTheDocument();
   });
 
   it("counts a video paused before its upload session arrived as waiting", async () => {

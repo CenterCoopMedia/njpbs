@@ -2,7 +2,6 @@ import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
 import { sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
 import {
-  newestVideoTransferReceipt,
   subscribeVideoTransfers,
   updateVideoTransferReceipt,
   videoTransferQueues,
@@ -46,16 +45,13 @@ function VideoReceiptPoll({ sourceId, receipts }: { sourceId: string; receipts: 
 /** Hands the shell tray its video rows and follows processing viewing copies of video receipts. */
 export function ShellVideoTransfers({ open, onRows }: {
   open: (path: string) => void;
-  /** The rows, and the message of the receipt added or changed last, for the tray to announce. */
-  onRows: (rows: readonly UploadTrayRow[], newestResult?: string) => void;
+  onRows: (rows: readonly UploadTrayRow[]) => void;
 }) {
   const queues = useSyncExternalStore(subscribeVideoTransfers, videoTransferQueues);
   const receipts = useSyncExternalStore(subscribeVideoTransfers, videoTransferReceipts);
-  const newestId = useSyncExternalStore(subscribeVideoTransfers, newestVideoTransferReceipt);
   const rows = useMemo(() => shellVideoRows(queues, receipts, open), [queues, receipts, open]);
-  const newestResult = rows.find((row) => row.id === `video-receipt:${newestId}`)?.message;
   // Before paint, so the tray never shows a row that a panel or a finished transfer replaced.
-  useLayoutEffect(() => { onRows(rows, newestResult); }, [rows, newestResult, onRows]);
+  useLayoutEffect(() => { onRows(rows); }, [rows, onRows]);
   useLayoutEffect(() => () => onRows([]), [onRows]);
   const processing = useMemo(() => processingReceiptsBySource(receipts), [receipts]);
   return <>{[...processing].map(([sourceId, items]) => <VideoReceiptPoll key={sourceId} sourceId={sourceId} receipts={items} />)}</>;

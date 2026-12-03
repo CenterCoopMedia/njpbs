@@ -48,11 +48,16 @@ function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
         <p>
           Part of Boardwalk did not load, so this page cannot show your video uploads.{state} Open Videos to see and control them.
         </p>
-        {sources.map(({ sourceId, fileName }) => (
-          <Button key={sourceId} onClick={() => open(mediaVideosPath(sourceId))}>
-            {sources.length === 1 ? "Open Videos" : `Open Videos for ${fileName}`}
-          </Button>
-        ))}
+        {sources.map(({ sourceId, fileName }, index) => {
+          const shared = sources.filter((source) => source.fileName === fileName).length > 1;
+          return (
+            <Button key={sourceId} onClick={() => open(mediaVideosPath(sourceId))}>
+              {sources.length === 1 ? "Open Videos"
+                : shared ? `Open Videos for ${fileName} (library ${index + 1} of ${sources.length})`
+                  : `Open Videos for ${fileName}`}
+            </Button>
+          );
+        })}
       </div>
     </InlineMessage></div>
   );
@@ -62,9 +67,7 @@ function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
   const videoLoaded = useSyncExternalStore(subscribeUploadBatches, videoTransfersConnected);
-  const [video, setVideo] = useState<{ rows: readonly UploadTrayRow[]; newestResult?: string }>({ rows: [] });
-  const videoRows = video.rows;
-  const setVideoRows = useCallback((rows: readonly UploadTrayRow[], newestResult?: string) => setVideo({ rows, newestResult }), []);
+  const [videoRows, setVideoRows] = useState<readonly UploadTrayRow[]>([]);
   const navigate = useNavigate();
   const openPath = useCallback((path: string) => navigate(path), [navigate]);
   const location = useLocation();
@@ -120,9 +123,6 @@ export function ShellUploadTray() {
   const activeRow = activeIndex >= 0 ? trayRows[activeIndex] : undefined;
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
-  // The tray's live region stays mounted when its rows are collapsed or in the closed drawer, so the
-  // video result added or changed last is announced there, once, with the summary.
-  const newestResult = video.newestResult;
   const summary = activeIndex >= 0
     ? `Uploading ${activeIndex + 1} of ${total}`
     : trayRows.some((row) => row.status === "waiting" || row.status === "ready" || row.status === "paused")
@@ -130,7 +130,6 @@ export function ShellUploadTray() {
       : failedRows.length > 0
         ? `${failedRows.length} of ${total} not uploaded`
         : `Uploaded ${uploaded} of ${total}`;
-  const announcement = newestResult ? `${summary}. ${newestResult}` : summary;
 
   return <>{videoSource}{(
     <PageFileBoundary automaticReload={false} fallback={() => (
@@ -147,7 +146,7 @@ export function ShellUploadTray() {
       </InlineMessage></div>
     )}>
       <Suspense fallback={null}>
-        <ShellUploadTrayView rows={trayRows} summary={summary} announcement={announcement} />
+        <ShellUploadTrayView rows={trayRows} summary={summary} />
       </Suspense>
     </PageFileBoundary>
   )}</>;

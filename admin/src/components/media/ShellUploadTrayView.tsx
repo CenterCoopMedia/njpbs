@@ -5,18 +5,13 @@ import { UploadTray, UploadTrayRows, type UploadTrayRow } from "./UploadTray";
 const COMPACT_QUERY = "(max-width: 61.99rem)";
 
 /** The shell tray's presentation. Narrow screens open the rows in a drawer from the tray pill. */
-export function ShellUploadTrayView({ rows, summary, announcement = summary }: {
-  rows: readonly UploadTrayRow[];
-  summary: string;
-  /** The live text: the summary, and the newest result while rows may be hidden. */
-  announcement?: string;
-}) {
+export function ShellUploadTrayView({ rows, summary }: { rows: readonly UploadTrayRow[]; summary: string }) {
   const [collapsed, setCollapsed] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   return (
     <>
       <UploadTray
-        announcement={announcement}
+        announcement={summary}
         collapsed={collapsed}
         label="Upload progress in the background"
         onCollapsedChange={setCollapsed}

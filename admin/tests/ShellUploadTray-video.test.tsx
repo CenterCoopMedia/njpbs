@@ -243,40 +243,6 @@ describe("video transfers in the shell upload tray", () => {
     expect(videoTransferReceipts()).toEqual([]);
   });
 
-  it("announces a video result while the tray is collapsed", async () => {
-    vi.mocked(cancelVideoUpload).mockRejectedValue(new HttpError(409, "Upload completed", { code: "upload_completed" }));
-    renderShell();
-    const queue = await closedPanelQueue(true);
-    fireEvent.click(await screen.findByRole("button", { name: "Collapse upload tray" }));
-    expect(screen.queryByRole("button", { name: "Cancel clip.mp4" })).not.toBeInTheDocument();
-    act(() => queue.startCancel(queue.getSnapshot().transfers[0]));
-    await waitFor(() => expect(screen.getAllByRole("status").some((region) =>
-      region.textContent?.includes("clip.mp4 is already in the video library. Refresh the library to see it."))).toBe(true));
-  });
-
-  it("announces an earlier receipt when its viewing copy is ready first", async () => {
-    const finishers = new Map<string, (asset: Awaited<ReturnType<typeof transferVideo>>) => void>();
-    vi.mocked(transferVideo).mockImplementation(({ file }) => new Promise(resolve => { finishers.set(file.name, resolve); }));
-    const ready = new Set<string>();
-    vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => ({ success: true,
-      records: ((query as { pendingIds?: string[] }).pendingIds ?? []).map((id: string) => ({ id, viewingCopy: { state: ready.has(id) ? "ready" : "processing" } })) }) as unknown as Awaited<ReturnType<typeof listSourceMedia>>);
-    renderShell();
-    const queue = videoTransferQueue("staff", "video-library");
-    const close = queue.attach({ current: view });
-    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
-    act(() => queue.addFiles([clip(), new File(["data"], "storm.mp4", { type: "video/mp4", lastModified: 43 })]));
-    act(() => { queue.startPreparedBatch(); });
-    await waitFor(() => expect(finishers.size).toBe(2));
-    act(close);
-    const asset = (id: string, name: string) => ({ id, sourceId: "video-library", name, viewingCopy: { state: "processing" } }) as Awaited<ReturnType<typeof transferVideo>>;
-    await act(async () => { finishers.get("clip.mp4")!(asset("video-1", "Clip")); });
-    await screen.findByText("Clip uploaded. Its viewing copy is processing.");
-    // The earlier upload's viewing copy is ready when the poll asks about both.
-    ready.add("video-1");
-    await act(async () => { finishers.get("storm.mp4")!(asset("video-2", "Storm")); });
-    await waitFor(() => expect(screen.getAllByRole("status").some((region) => region.textContent?.includes("Clip is ready to view."))).toBe(true));
-  });
-
   it("hands a paused transfer back to Videos when staff reopen it", async () => {
     renderShell();
     const queue = await closedPanelQueue(true);
