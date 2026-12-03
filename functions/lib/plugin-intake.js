@@ -134,16 +134,19 @@ async function receiveBuild({ firestore, store, claims, body, now }) {
   if (!plugin) fail("No installed plugin has this id.", 404);
   if (plugin.repository.toLowerCase() !== build.repository.toLowerCase()) fail("This plugin is installed from another repository.", 409);
   const versionRef = firestore.doc(`${PLUGIN_VERSIONS}/${build.pluginId}-${build.commit}`);
-  if (versionRef.id === plugin.activeVersionId) fail("This commit is already the active version.", 409);
+  // The active and previous versions keep the record they were reviewed with: rollback reads it.
+  if ([plugin.activeVersionId, plugin.previousVersionId].includes(versionRef.id)) fail("This commit is the active or the rollback version.", 409);
   const active = (await firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`).get()).data();
   const checked = checkBuild(build.archive, build.pluginId, active.manifest);
   const passed = checked.problems.length === 0;
   await store.save(archivePath(build.pluginId, build.digest), build.archive);
   const jobRef = firestore.collection(PLUGIN_REVIEW_JOBS).doc(randomBytes(24).toString("base64url"));
   return firestore.runTransaction(async transaction => {
-    const current = (await transaction.get(ref)).data();
-    // The access difference was measured against this active version.
-    if (current?.activeVersionId !== plugin.activeVersionId) fail("The active version changed during intake. Run intake again.", 409);
+    const [current, earlier] = (await Promise.all([transaction.get(ref), transaction.get(versionRef)])).map(row => row.data());
+    // The access difference was measured against this active version, and the rollback version stays as reviewed.
+    if (current?.activeVersionId !== plugin.activeVersionId || current.previousVersionId === versionRef.id) {
+      fail("The active version changed during intake. Run intake again.", 409);
+    }
     const job = passed ? newPluginReviewJob({ id: jobRef.id, plugin: build.pluginId, baseCommit: active.commit, commit: build.commit,
       digest: build.digest }, new Date(now)) : null;
     const record = { schemaVersion: 1, pluginId: build.pluginId, commit: build.commit, repositoryId: plugin.repositoryId,
@@ -155,6 +158,8 @@ async function receiveBuild({ firestore, store, claims, body, now }) {
       reviewJobId: job?.id ?? null, review: null, waitReason: passed ? "Waiting for review." : "A build check failed." };
     transaction.set(versionRef, record);
     if (job) transaction.create(jobRef, job);
+    // A replaced job closes, so open jobs are only live work.
+    if (earlier?.reviewJobId) transaction.update(firestore.doc(`${PLUGIN_REVIEW_JOBS}/${earlier.reviewJobId}`), { state: "replaced" });
     transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: INTAKE_ACTOR,
       action: "plugin.version.build", target: versionRef.path, source: `github-actions:${record.build.runId}`,
       after: { commit: build.commit, digest: build.digest, passed, problems: checked.problems.length, reviewJobId: record.reviewJobId } }));

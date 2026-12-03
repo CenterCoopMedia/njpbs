@@ -211,6 +211,22 @@ describe("plugin host intake", () => {
     expect((await plugin()).activeVersionId).toBe(before);
   });
 
+  it("lists live jobs past expired and replaced ones", async () => {
+    const expired = new Date(Date.now() - 3_600_000).toISOString();
+    await Promise.all(Array.from({ length: 51 }, (_, index) => db.doc(`cmsPluginReviewJobs/--expired-synthetic-job-${String(index).padStart(4, "0")}`)
+      .set({ id: `expired-synthetic-job-${index}`, plugin: PLUGIN, baseCommit: BASE, commit: commit(), digest: "f".repeat(64),
+        createdAt: expired, expiresAt: expired, state: "open" })));
+    const sha = commit();
+    await send(sha);
+    const replaced = (await version(sha)).reviewJobId;
+    await send(sha);
+    const live = (await version(sha)).reviewJobId;
+    expect((await db.doc(`cmsPluginReviewJobs/${replaced}`).get()).data().state).toBe("replaced");
+    const ids = (await call({ action: "reviewJobs" }, reviewer)).body.jobs.map(job => job.id);
+    expect(ids).toContain(live);
+    expect(ids).not.toContain(replaced);
+  });
+
   it("holds a version with one more permission for an admin, who can activate and roll back", async () => {
     const before = await plugin();
     const sha = commit();
@@ -223,6 +239,10 @@ describe("plugin host intake", () => {
     const activated = await call(request);
     expect(activated.status, activated.body.error).toBe(200);
     expect(activated.body.plugin).toMatchObject({ activeVersionId: `${PLUGIN}-${sha}`, previousVersionId: before.activeVersionId });
+    // The rollback target keeps the record it was reviewed with.
+    const rebuilt = await send(before.activeVersionId.slice(PLUGIN.length + 1), archive({ value: 99 }));
+    expect(rebuilt.status).toBe(409);
+    expect(await version(before.activeVersionId.slice(PLUGIN.length + 1))).toMatchObject({ review: { verdict: "pass" }, build: { passed: true } });
     const rolled = await call({ action: "rollback", pluginId: PLUGIN, baseVersion: activated.body.plugin.version });
     expect(rolled.status, rolled.body.error).toBe(200);
     expect(rolled.body.plugin.activeVersionId).toBe(before.activeVersionId);

@@ -176,8 +176,10 @@ async function rollback({ firestore, actor, request, now }) {
 async function reviewJobs({ firestore, actor, now }) {
   return firestore.runTransaction(async transaction => {
     await reviewPrincipal({ firestore, transaction, actor });
-    const rows = await transaction.get(firestore.collection(PLUGIN_REVIEW_JOBS).where("state", "==", "open").limit(50));
-    const open = rows.docs.map(row => row.data()).filter(job => Date.parse(job.expiresAt) > Date.parse(now));
+    // Unexpired jobs first by end time, so expired rows never fill the page.
+    const rows = await transaction.get(firestore.collection(PLUGIN_REVIEW_JOBS).where("state", "==", "open")
+      .where("expiresAt", ">", now).orderBy("expiresAt").limit(50));
+    const open = rows.docs.map(row => row.data());
     const plugins = new Map();
     for (const job of open) {
       if (!plugins.has(job.plugin)) plugins.set(job.plugin, (await transaction.get(firestore.doc(`${PLUGINS}/${job.plugin}`))).data());
