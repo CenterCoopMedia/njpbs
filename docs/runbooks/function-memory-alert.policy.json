@@ -1,0 +1,30 @@
+{
+  "displayName": "Function stopped for memory",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "5 or more memory stops of one service in 10 minutes",
+      "conditionThreshold": {
+        "filter": "resource.type = \"cloud_run_revision\" AND metric.type = \"logging.googleapis.com/user/function_memory_stops\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "600s",
+            "perSeriesAligner": "ALIGN_DELTA",
+            "crossSeriesReducer": "REDUCE_SUM",
+            "groupByFields": ["resource.label.service_name"]
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 4,
+        "duration": "0s",
+        "trigger": { "count": 1 }
+      }
+    }
+  ],
+  "alertStrategy": { "autoClose": "3600s", "notificationPrompts": ["OPENED"] },
+  "documentation": {
+    "subject": "NJ PBS function memory alert",
+    "mimeType": "text/markdown",
+    "content": "The platform stopped instances of one Function for exceeding its memory limit 5 or more times in 10 minutes. Open requests on them answered 503 or 500. Read the service's memory graph and the stop times, then fix the cause or raise the limit in the Function's options. Runbook: docs/runbooks/function-memory-alert.md"
+  }
+}
