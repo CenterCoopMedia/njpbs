@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { NewsroomHome, type NewsroomRecord } from "../src/components/NewsroomHome";
 import type { AdminStatusManifest } from "../src/lib/admin-status";
+import { adminPerf } from "../src/lib/perf-receipts";
 import { selectLibraryRecords, type LibrarySelection } from "../src/lib/content-library";
 import { DEFAULT_CONTENT_QUERY } from "../src/lib/content-query";
 
@@ -136,6 +137,30 @@ describe("NewsroomHome", () => {
     );
     const buildStatus = await screen.findByRole("region", { name: "Build status" });
     expect(buildStatus.querySelector(".newsroom-build-detail")?.textContent).toContain("v2.0.3 (d805028)");
+  });
+
+  it("shows only the deployed revision in a tab that runs an older build", async () => {
+    const receipt = vi.spyOn(adminPerf, "receipt").mockReturnValue({ ...adminPerf.receipt(), build: "1234567" });
+    onTestFinished(() => receipt.mockRestore());
+    const manifest = statusManifest(new Date(Date.now() + 60_000).toISOString());
+    if (manifest.status !== "current") throw new Error("Expected a current manifest");
+    manifest.build.version = "v2.0.3";
+    render(
+      <MemoryRouter>
+        <NewsroomHome
+          canBrowsePages={false}
+          canBrowseRecords={false}
+          canCreate={false}
+          canViewPublishActivity={false}
+          currentUserId="user-1"
+          loadAdminStatus={vi.fn().mockResolvedValue(manifest)}
+          loadRecords={vi.fn().mockResolvedValue(selectionFor([]))}
+        />
+      </MemoryRouter>,
+    );
+    const buildStatus = await screen.findByRole("region", { name: "Build status" });
+    expect(within(buildStatus).getByText("d805028")).toBeInTheDocument();
+    expect(buildStatus.textContent).not.toContain("v2.0.3");
   });
 
 

@@ -363,8 +363,10 @@ The runner adds the bump to the highest `vX.Y.Z` tag. A source that already
 has a `vX.Y.Z` tag keeps that version, so a rerun makes no second version. The
 runner sends the version to the CMS deploy as the `version` input
 (`NJPBS_RELEASE_VERSION`), and Boardwalk shows it with the short revision, for
-example `v2.0.3 (28ec7aa)`. Admin writes it as `build.version` in
-`admin-status.json`. A development run has no version. After a complete run the
+example `v2.0.3 (28ec7aa)`. Admin writes it as `build.version` in the staff
+`/guide-content/admin-status.json`. The public `/admin-status.json` leaves it out
+until the release after the first versioned one, because older open tabs refuse
+an unknown build field. A development run has no version. After a complete run the
 runner tags the source and makes a GitHub Release. The jawn-ops
 [release document](https://github.com/jamditis/jawn-ops/blob/master/docs/release.md)
 lists each step.

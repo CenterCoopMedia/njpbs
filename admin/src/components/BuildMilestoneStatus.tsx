@@ -5,6 +5,7 @@ import {
   type AdminStatusDisplayState,
   type AdminStatusManifest,
 } from "../lib/admin-status";
+import { adminPerf } from "../lib/perf-receipts";
 import { Button, StatusBadge, type StatusTone } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
 
@@ -140,6 +141,11 @@ export function BuildStatus({ state, onRetry }: StatusModuleProps) {
   const displayState = classifyAdminStatus(ready.manifest, ready.clock);
   const presentation = statePresentation[displayState];
   const manifest = ready.manifest as Extract<AdminStatusManifest, { status: "current" }>;
+  // The version belongs to the deployed build; a tab that runs an older build shows the revision only.
+  const loadedBuild = adminPerf.receipt().build;
+  const version = !loadedBuild || manifest.build.revision.startsWith(loadedBuild)
+    ? manifest.build.version
+    : undefined;
   return (
     <section
       className="newsroom-build-status"
@@ -155,8 +161,8 @@ export function BuildStatus({ state, onRetry }: StatusModuleProps) {
         <span className="newsroom-build-detail">
           <strong>{manifest.environment}</strong>
           <span aria-hidden="true"> · </span>
-          {manifest.build.version ? (
-            <>{manifest.build.version} (<code>{manifest.build.revision.slice(0, 7)}</code>)</>
+          {version ? (
+            <>{version} (<code>{manifest.build.revision.slice(0, 7)}</code>)</>
           ) : (
             <code>{manifest.build.revision.slice(0, 7)}</code>
           )}
