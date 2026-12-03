@@ -86,8 +86,8 @@ function buildPath(value: unknown, extension: string, path: string): asserts val
   }
 }
 function isoDate(value: unknown, path: string): asserts value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-    new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) fail(path, "Use a real ISO date.");
+  const parsed = typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T00:00:00Z`) : null;
+  if (!parsed || Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) fail(path, "Use a real ISO date.");
 }
 function httpsUrl(value: unknown, path: string): asserts value is string {
   text(value, 2000, path);
@@ -95,12 +95,23 @@ function httpsUrl(value: unknown, path: string): asserts value is string {
   try { url = new URL(value); } catch { fail(path, "Use an HTTPS address."); }
   if (url.protocol !== "https:" || url.username || url.password || /\s/.test(value)) fail(path, "Use a credential-free HTTPS address.");
 }
-function byteLength(value: unknown): number { return new TextEncoder().encode(JSON.stringify(value)).length; }
+
+/**
+ * Parse a manifest or feed file as received. The size limit applies to the bytes before parsing,
+ * so whitespace counts and an oversized file costs no parse work.
+ */
+export function parsePluginJson(raw: string | Uint8Array, kind: "manifest" | "feed"): unknown {
+  const bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : raw;
+  const limit = kind === "manifest" ? MAX_PLUGIN_MANIFEST_BYTES : MAX_DATASET_BYTES;
+  if (bytes.length > limit) fail(kind, `The file exceeds ${limit / 1024} KiB.`);
+  let text: string;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { fail(kind, "Use UTF-8 text."); }
+  try { return JSON.parse(text); } catch { fail(kind, "Use valid JSON."); }
+}
 
 /** The manifest boundary for intake and install (host API 2026-12). */
 export function validatePluginManifest(value: unknown): asserts value is PluginManifest {
   fields(value, ["manifestVersion", "id", "name", "description", "maintainers", "version", "hostApi", "permissions", "datasets", "screens", "embeds", "secrets"], "manifest");
-  if (byteLength(value) > MAX_PLUGIN_MANIFEST_BYTES) fail("manifest", "The manifest exceeds 64 KiB.");
   if (value.manifestVersion !== 1) fail("manifestVersion", "Use 1.");
   slug(value.id, "id", 3, 40);
   text(value.name, 60, "name"); text(value.description, 200, "description");
@@ -174,7 +185,6 @@ export function validatePluginManifest(value: unknown): asserts value is PluginM
  */
 export function validatePluginFeed(value: unknown, manifest: PluginManifest, lastGeneratedAt?: string): asserts value is PluginFeed {
   fields(value, ["feedVersion", "plugin", "dataset", "generatedAt", "data"], "feed");
-  if (byteLength(value) > MAX_DATASET_BYTES) fail("feed", "The feed exceeds 200 KiB.");
   if (value.feedVersion !== 1) fail("feedVersion", "Use 1.");
   if (value.plugin !== manifest.id) fail("plugin", "Use the manifest id.");
   const dataset = manifest.datasets.find(item => item.key === value.dataset);

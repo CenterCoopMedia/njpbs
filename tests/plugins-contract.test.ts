@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hubElectricityProblem } from "../packages/content-core/src/data-hub-electricity";
 import {
-  PluginError, checkPluginNudgeClaims, pluginAccessIncrease, validatePluginFeed, validatePluginManifest, validatePluginNudge,
+  PluginError, checkPluginNudgeClaims, parsePluginJson, pluginAccessIncrease, validatePluginFeed, validatePluginManifest, validatePluginNudge,
   type PluginManifest, type PluginNudgeClaims,
 } from "../packages/content-core/src/plugins";
 
@@ -59,7 +59,6 @@ describe("plugin feed", () => {
     ["a dataset outside the manifest", value => { value.dataset = "gas-price"; }, "dataset"],
     ["an impossible time", value => { value.generatedAt = "2026-02-30T15:00:00Z"; }, "generatedAt"],
     ["a time with an offset", value => { value.generatedAt = "2026-11-25T10:00:00-05:00"; }, "generatedAt"],
-    ["a feed over 200 KiB", value => { value.data.methodNote = "x".repeat(205 * 1024); }, "feed"],
     ["an incomplete release", value => { value.data.source.url = ""; }, "data"],
   ])("refuses %s and changes nothing", (_name, change, path) => {
     const value = feed();
@@ -67,6 +66,15 @@ describe("plugin feed", () => {
     const result = refusal(() => validatePluginFeed(value, manifest()));
     expect(result.reason).toBe("invalid");
     expect(result.message.startsWith(`${path}:`)).toBe(true);
+  });
+  it("limits the received file to 200 KiB before parsing, whitespace included", () => {
+    const raw = readFileSync(new URL("./fixtures/plugins/electricity-feed.json", import.meta.url), "utf8");
+    expect(() => validatePluginFeed(parsePluginJson(raw, "feed"), manifest())).not.toThrow();
+    const padded = raw.replace("{", `{${" ".repeat(200 * 1024)}`);
+    expect(refusal(() => parsePluginJson(padded, "feed")).message).toMatch(/^feed: The file exceeds 200 KiB/);
+    expect(refusal(() => parsePluginJson(padded, "manifest")).message).toMatch(/^manifest: The file exceeds 64 KiB/);
+    expect(refusal(() => parsePluginJson("{", "feed")).message).toMatch(/^feed: Use valid JSON/);
+    expect(refusal(() => parsePluginJson(new Uint8Array([0x7b, 0xff, 0x7d]), "feed")).message).toMatch(/^feed: Use UTF-8/);
   });
   it("holds a correction for staff instead of refusing it", () => {
     const value = feed();
@@ -85,6 +93,8 @@ describe("plugin feed", () => {
       sourceName: "U.S. Energy Information Administration", sourceUrl: "https://www.eia.gov/electricity/monthly/", asOf: "2026-11-24" }, rows: [] } };
     expect(() => validatePluginFeed(value, records)).not.toThrow();
     expect(refusal(() => validatePluginFeed({ ...value, data: { rows: [] } }, records)).message).toMatch(/^data\.summary:/);
+    expect(refusal(() => validatePluginFeed({ ...value, data: { ...value.data, summary: { ...value.data.summary, asOf: "2026-13-01" } } }, records)).message)
+      .toMatch(/^data\.summary\.asOf:/);
     value.data.summary.sourceUrl = "http://www.eia.gov/";
     expect(refusal(() => validatePluginFeed(value, records)).message).toMatch(/^data\.summary\.sourceUrl:/);
   });
