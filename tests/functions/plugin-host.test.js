@@ -310,8 +310,12 @@ describe("plugin feed ingress", () => {
     await refreshEvent(failing, { status: "partial", datasetId: bound }, { status: "success", datasetId: bound });
     expect((await dataset()).workingRelease.value).toBe(23);
     expect((await connection()).feedFailure).toBeNull();
-    // A recheck of the published feed against newer rules records its failure.
-    await fail("recheck", (await connection()).lastGoodGeneratedAt);
+    // A recheck of the published feed against newer rules records its failure; the same failure from a
+    // check that began before another check stored a result is dropped.
+    const beforeRecheck = await connection();
+    await fail("recheck", beforeRecheck.lastGoodGeneratedAt);
+    expect((await connection()).feedFailure.reason).toBe("recheck");
+    await fail("overlap", beforeRecheck.lastGoodGeneratedAt, beforeRecheck);
     expect((await connection()).feedFailure.reason).toBe("recheck");
     // An older feed sent late changes nothing.
     expect(await pluginFeed.checkPluginFeed({ firestore: db, fetchImpl: fakeGitHub, pluginId: "data-hub", datasetKey: "electricity",
@@ -381,9 +385,26 @@ describe("plugin feed ingress", () => {
     current = await connection();
     expect(current.pendingData).toEqual(basis.pendingData);
     const ref = connectionRef(db, "data-hub", "electricity");
-    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis });
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis, kind: "source" });
     expect((await connection()).lastHoldReason).toBeNull();
-    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "current", basis: current });
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "current", basis: current, kind: "source" });
     expect((await connection()).lastHoldReason).toBe("current");
+
+    // A feed that fails validation keeps a dataset hold; it clears a read hold, so staff can approve the pending feed.
+    const check = commit => pluginFeed.checkPluginFeed({ firestore: db, fetchImpl: fakeGitHub, pluginId: "data-hub", datasetKey: "electricity",
+      commit, now: new Date().toISOString() });
+    await db.doc(`cmsDatasets/${bound}`).update({ state: "draft" });
+    expect(await check(later)).toEqual({ held: "Staff have a draft or review open on this dataset." });
+    expect((await check(serveFeed(release(70)))).held).toMatch(/^data\/value/);
+    expect(await connection()).toMatchObject({ lastHoldReason: "Staff have a draft or review open on this dataset.", holdKind: "dataset" });
+    await db.doc(`cmsDatasets/${bound}`).update({ state: "approved" });
+    expect(await check(later)).toEqual({ pendingApproval: true });
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "The feed could not be read at this commit.",
+      basis: await connection(), kind: "source" });
+    const invalid = serveFeed(release(71));
+    expect((await check(invalid)).held).toMatch(/^data\/value/);
+    expect(await connection()).toMatchObject({ lastHoldReason: null, holdKind: null, feedFailure: { commit: invalid } });
+    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    expect(approved.status, approved.body.error).toBe(200);
   });
 });

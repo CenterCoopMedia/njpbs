@@ -101,7 +101,7 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
     const version = (await firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`).get()).data();
     const dataset = version.manifest.datasets.find(item => item.key === datasetKey);
     const pinned = version.schemas[datasetKey];
-    if (!dataset || !pinned) return recordHold({ firestore, ref, now, reason: "The active plugin version has no dataset with this key.", basis: connection });
+    if (!dataset || !pinned) return recordHold({ firestore, ref, now, reason: "The active plugin version has no dataset with this key.", basis: connection, kind: "source" });
     let feed, acceptedAt = null;
     try {
       const { data } = await jsonGet(rawUrl(plugin.repository, commit, dataset.feed), { fetchImpl, limit: MAX_DATASET_BYTES });
@@ -117,11 +117,14 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
       feed = { commit, generatedAt: value.generatedAt, release: value.data,
         binding: { versionId: plugin.activeVersionId, schemaDigest: pinned.digest, configRevision: connection.configRevision } };
     } catch (error) {
-      const failed = reason => recordFeedFailure({ firestore, ref, now, reason, commit, basis: connection, generatedAt: acceptedAt });
+      // A feed read for this key settles a read failure or a missing key; a missing file settles nothing.
+      const failed = (reason, resolves = ["source"]) => recordFeedFailure({ firestore, ref, now, reason, commit, basis: connection,
+        generatedAt: acceptedAt, resolves });
       if (error.name === "ElectionSourceError") {
         const reason = "The feed could not be read at this commit.";
         // A read that a later attempt can clear holds the connection; a missing commit or file is a failed feed.
-        return TRANSIENT_CAUSES.has(error.fetchCause) ? { ...await recordHold({ firestore, ref, now, reason, basis: connection }), retry: true } : failed(reason);
+        if (!TRANSIENT_CAUSES.has(error.fetchCause)) return failed(reason, []);
+        return { ...await recordHold({ firestore, ref, now, reason, basis: connection, kind: "source" }), retry: true };
       }
       if (error instanceof ContractError || error instanceof PluginError) return failed(error.message);
       throw error;
