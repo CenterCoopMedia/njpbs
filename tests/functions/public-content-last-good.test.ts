@@ -492,6 +492,21 @@ it.each([
   expect(result!.headers.get("x-njpbs-content-source")).toBe(body === html ? "r2-last-good" : "cms-no-build");
 });
 
+it("lets a fresh Post decision answer when the catalog and withdrawal reads both fail", async () => {
+  const { lastGood } = setup();
+  await lastGood.store(new Request(target.origin + postPath), response(html, {
+    "x-njpbs-content-source": "cms-no-build", "x-njpbs-code-generation": "7", "x-njpbs-source-version": "7" }));
+  const { worker } = postWorker(lastGood, { render: async () => routeHtml,
+    readWithdrawal: async () => { throw new Error("Withdrawal storage unavailable"); },
+    getDecision: async path => {
+      if (path === "/_publication.json") throw new Error("CMS unavailable");
+      return routeAt(8);
+    } });
+  const result = await worker.fetch(new Request(target.origin + postPath));
+  expect(result!.status).toBe(200);
+  expect(await result!.text()).toBe(routeHtml);
+});
+
 it.each(["before", "during"])("keeps a durable Post withdrawal ahead of R2 (%s storage read)", async when => {
   const { lastGood, store } = setup();
   await seedPost(lastGood);

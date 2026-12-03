@@ -696,11 +696,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (route.state === "unavailable" || slug && route.reply.kind === "pass") return copy(true);
       if (catalog.state === "unavailable" && route.reply.kind !== "gone") {
         // Another colo may have retained a newer version than this route
-        // entry. A copy of unknown version keeps today's order.
+        // entry. A copy of unknown version keeps today's order. A withdrawal
+        // marker still wins; a failed marker read leaves fresh authority to decide.
         const retained = await lastGoodFallback(request);
         const retainedVersion = Number(retained?.headers.get("x-njpbs-retained-source-version") ?? NaN);
-        if (retained && (retained.status !== 200 || !Number.isSafeInteger(retainedVersion) ||
-            retainedVersion > Number(route.reply.receipt?.sourceVersion))) return retained;
+        if (retained && (retained.status === 410 || retained.headers.get(WITHDRAWAL_UNKNOWN_HEADER) === "unknown" ||
+            retained.status === 200 && (!Number.isSafeInteger(retainedVersion) ||
+              retainedVersion > Number(route.reply.receipt?.sourceVersion)))) return retained;
         void retained?.body?.cancel().catch(() => {});
       }
       const withdrawn = route.reply.kind === "gone";
