@@ -28,21 +28,25 @@ export function hasVideoPlayer(html: string): boolean {
   for (const match of html.matchAll(SRCDOC)) {
     documents.push({ html: match[1] ?? match[2], customHtml: true });
   }
-  for (const document of documents) {
-    const decoded = document.html.replaceAll("&lt;", "<").replaceAll("&gt;", ">")
-      .replaceAll("&quot;", '"').replaceAll("&#39;", "'");
-    // Deferred players are video-bearing before activation too. Otherwise
-    // a visitor could load analytics, then reveal the player on that same page.
-    if ([LEAD_PLAYER, NEWSCAST_PLAYER, DEFERRED_YOUTUBE].some(pattern => decoded.search(pattern) >= 0)) return true;
-    if (/<video\b/i.test(decoded)) return true;
-    for (const match of decoded.matchAll(SOURCE)) {
-      try {
-        const url = new URL(match[1] ?? match[2] ?? match[3], SITE_ORIGIN);
-        if (PLAYER_HOSTS.has(url.hostname) ||
-          (document.customHtml && url.hostname && url.origin !== SITE_ORIGIN)) return true;
-      } catch {
-        // Invalid source URLs cannot load external players.
-      }
+  // Scan each document as written and decoded. Decoding finds encoded players,
+  // but it also turns an escaped quote in a caption into attribute text that
+  // can hide the real src; the markup as written cannot, so either form counts.
+  return documents.some(document => [document.html, document.html.replaceAll("&lt;", "<").replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"').replaceAll("&#39;", "'")].some(html => hasPlayerMarkup(html, document.customHtml)));
+}
+
+function hasPlayerMarkup(html: string, customHtml: boolean): boolean {
+  // Deferred players are video-bearing before activation too. Otherwise
+  // a visitor could load analytics, then reveal the player on that same page.
+  if ([LEAD_PLAYER, NEWSCAST_PLAYER, DEFERRED_YOUTUBE].some(pattern => html.search(pattern) >= 0)) return true;
+  if (/<video\b/i.test(html)) return true;
+  for (const match of html.matchAll(SOURCE)) {
+    try {
+      const url = new URL(match[1] ?? match[2] ?? match[3], SITE_ORIGIN);
+      if (PLAYER_HOSTS.has(url.hostname) ||
+        (customHtml && url.hostname && url.origin !== SITE_ORIGIN)) return true;
+    } catch {
+      // Invalid source URLs cannot load external players.
     }
   }
   return false;
