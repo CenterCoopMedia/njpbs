@@ -49,12 +49,12 @@ function counted(change = {}) {
   const record = { id: 9001, sha: SOURCE, environment: "release-production", created_at: "2026-12-01T03:00:00Z", payload: { schema: 1, source: SOURCE, release_id: "r1", tool: TOOL, target: "production", live: change.live ?? PREVIOUS } };
   a[deployments("release-production")] = [record];
   a["repos/CenterCoopMedia/njpbs/deployments/9001/statuses?per_page=100"] = [
-    { state: change.end ?? "success", description: `failed=${change.failed ?? 0} seconds=1484 refused=701${change.cms ? ` cms=${change.cms}` : ""}`, created_at: "2026-12-01T03:30:00Z" },
+    { state: change.end ?? "success", description: `failed=${change.failed ?? 0} seconds=1484 refused=${change.refused ?? 701}${change.cms ? ` cms=${change.cms}` : ""}`, created_at: "2026-12-01T03:30:00Z" },
     { state: "in_progress", description: "", created_at: "2026-12-01T03:00:01Z" },
   ];
   a[deployments(`release-production&sha=${SOURCE}`)] = [record];
   a[deployments(`release-development&sha=${SOURCE}`)] = [{ id: 9000, sha: SOURCE, environment: "release-development", created_at: "2026-11-30T03:00:00Z", payload: { release_id: "d1", tool: TOOL } }];
-  a["repos/CenterCoopMedia/njpbs/deployments/9000/statuses?per_page=100"] = [{ state: change.dev ?? "success", description: "failed=0 seconds=1300 refused=0", created_at: change.devEnd ?? "2026-11-30T03:25:00Z" }];
+  a["repos/CenterCoopMedia/njpbs/deployments/9000/statuses?per_page=100"] = [{ state: change.dev ?? "success", description: `failed=0 seconds=1300 refused=${change.refused ?? 0}`, created_at: change.devEnd ?? "2026-11-30T03:25:00Z" }];
   if (change.earlier) {
     // A failed attempt of the same commit, older than the window.
     a[deployments(`release-production&sha=${SOURCE}`)].push({ ...record, id: 8999, created_at: "2026-09-01T03:00:00Z" });
@@ -82,6 +82,13 @@ test("a release that meets every condition counts; the stretch without a record 
   assert.equal(two.count, 1);
   assert.equal(two.met, false);
   assert.match(two.releases[1].why[0], /^no release-production record/);
+});
+
+test("a release without the pin counts; its records end refused=unknown", async () => {
+  // The end line of the Dec. 3, 2026 production release without the pin: failed=0 seconds=1719 refused=unknown.
+  const result = await releaseStreak(fake(counted({ refused: "unknown" })), { need: 1, since, repo: "CenterCoopMedia/njpbs", toolRepo: "jamditis/jawn-ops" });
+  assert.equal(result.met, true);
+  assert.deepEqual(result.releases.map((r) => r.counted), [true]);
 });
 
 test("each broken condition stops the count and is named", async () => {
