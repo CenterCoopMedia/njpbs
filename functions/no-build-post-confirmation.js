@@ -39,6 +39,8 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       if (queue.recordPublication) {
         delete previous.recordConfirmationPendingAt;
         delete current.recordConfirmationPendingAt;
+        delete previous.recordPageLive;
+        delete current.recordPageLive;
       }
       if (isDeepStrictEqual(previous, current)) return;
     }

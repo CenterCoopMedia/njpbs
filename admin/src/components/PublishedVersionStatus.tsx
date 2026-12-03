@@ -192,9 +192,11 @@ export function PublishedVersionStatus({
   const recordConfirmed = !metadata?.unavailable && confirmedRecord?.status === "success" &&
     (saved ? saved.queueStatus === "success" && !saved.publicUpdatePending && confirmedRecord.withdrawal === !saved.publiclyVisible : !publicUpdatePending) &&
     confirmedRecord.sourceVersion === pendingVersion;
-  const canConfirm = Boolean(recordConfirmed || pageConfirmed || (isPage ? pageStatus || unpublishedCustomPage
+  const recordPageLive = !metadata?.unavailable && Boolean(saved?.publiclyVisible) && saved?.recordPublication?.pageLive === true &&
+    saved.recordPublication.status === "pending" && saved.recordPublication.sourceVersion === pendingVersion;
+  const canConfirm = Boolean(recordConfirmed || recordPageLive || pageConfirmed || (isPage ? pageStatus || unpublishedCustomPage
     : !confirmedRecord && identity && matchingKey && publicStatus?.state === "current"));
-  const actualVersion = recordConfirmed ? (confirmedRecord.withdrawal ? null : confirmedRecord.sourceVersion) : pageConfirmed ? (confirmedPage!.visible ? confirmedPage!.sourceVersion : null) : canConfirm ? route?.sourceVersion : null;
+  const actualVersion = recordPageLive ? pendingVersion : recordConfirmed ? (confirmedRecord.withdrawal ? null : confirmedRecord.sourceVersion) : pageConfirmed ? (confirmedPage!.visible ? confirmedPage!.sourceVersion : null) : canConfirm ? route?.sourceVersion : null;
   const pending = saved?.publicUpdatePending ?? publicUpdatePending;
   const queueId = saved ? saved.publicBuildQueueId : publicBuildQueueId;
   const withdrawal = (saved ? saved.publiclyVisible === false : confirmedRecord?.withdrawal === true) && Boolean(pendingVersion);
@@ -240,6 +242,7 @@ export function PublishedVersionStatus({
   } else if (canConfirm && saved && !saved.publiclyVisible && actualVersion) {
     progress = waitingForConfirmation;
   }
+  if (recordPageLive) progress = "The page is live. The Programs list and search are updating.";
   const retryAvailable = Boolean(retry && collection && documentId && saved?.workingVersion && pendingVersion &&
     (withdrawal ? canRetryWithdrawal : canRetry) && (!effectConfirmed || removalBuildPending) && !settlementSucceeded && !metadata?.unavailable &&
     (pending || canConfirm || ["failed", "cancelled", "superseded", "public_unconfirmed"].includes(saved?.queueStatus ?? "")) &&
@@ -249,6 +252,8 @@ export function PublishedVersionStatus({
   if (saved?.postProofStatus === "failed") {
     liveLabel = "Public check failed";
   } else if (servedPost) {
+    liveLabel = publishedVersion ? `Version ${publishedVersion} live` : "Published copy live";
+  } else if (recordPageLive) {
     liveLabel = publishedVersion ? `Version ${publishedVersion} live` : "Published copy live";
   } else if (recordConfirmed) {
     liveLabel = !confirmedRecord.withdrawal ? (publishedVersion ? `Version ${publishedVersion} live` : "Published copy live") : "Not live";
@@ -264,7 +269,7 @@ export function PublishedVersionStatus({
     }
   }
   const confirmedVersion = servedPost ? saved.publicSourceVersion
-    : recordConfirmed || pageConfirmed ? actualVersion : identity && watchPublicReceipts ? actualVersion : liveSourceVersion;
+    : recordConfirmed || recordPageLive || pageConfirmed ? actualVersion : identity && watchPublicReceipts ? actualVersion : liveSourceVersion;
   // The public receipt identifies a transaction, not an editorial revision.
   // Compare editorial numbers only for the snapshot confirmed by that receipt.
   // Legacy records still use their transaction number as the display baseline.

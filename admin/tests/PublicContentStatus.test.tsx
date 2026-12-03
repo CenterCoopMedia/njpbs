@@ -1060,6 +1060,21 @@ it.each([true, false])("uses the exact record completion receipt with stale inve
   expect(await screen.findByText(visible ? "Version 2 live" : "Not live")).toBeVisible();
   expect(screen.queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
 });
+it("shows a Program page as live while the lists and search still wait", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("_content-status") ? receipt(8) : identity)));
+  vi.mocked(cmsGetPublicationStatus).mockResolvedValue({ ...saved("pending"), publication: {
+    ...saved("pending").publication,
+    recordPublication: { queueId: "A".repeat(20), sourceVersion: 10, withdrawal: false, status: "pending", missingConsumers: ["record"], pageLive: true },
+  } });
+  render(<PublicContentStatusProvider getIdToken={async () => "test-token"}>
+    <PublishedVersionStatus collection="cmsPosts" documentId="post-one" workingVersion={12} canRetry />
+  </PublicContentStatusProvider>);
+  expect(await screen.findByText("Version 2 live")).toBeVisible();
+  expect(screen.getByText("The page is live. The Programs list and search are updating.")).toBeVisible();
+  expect(screen.queryByText("The saved copy is queued")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Retry/ })).not.toBeInTheDocument();
+});
 it("keeps a record retryable when static inventory has the same source number", async () => {
   vi.stubGlobal("crypto", webcrypto);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.includes("_content-status") ? receipt(10) : identity)));

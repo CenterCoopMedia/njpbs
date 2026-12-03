@@ -163,7 +163,8 @@ function recordPublicationReceipt(queue, now = Date.now()) {
   else if (failed || missingConsumers.length && now - started >= PUBLICATION_BUDGET_MS) warning = "The record update is taking longer than expected. Retry publication.";
   return { queueId: identity.operationId, transport: TRANSPORT, sourceVersion: identity.sourceVersion, withdrawal: !identity.visible,
     status: failed ? "failed" : missingConsumers.length ? "pending" : "success", missingConsumers,
-    ...(warning ? { warning } : {}) };
+    ...(warning ? { warning } : missingConsumers.length && identity.visible && queue.recordPageLive?.sourceVersion === identity.sourceVersion &&
+      queue.recordPageLive.generation === identity.generation && queue.recordPageLive.snapshotDigest === identity.snapshotDigest ? { pageLive: true } : {}) };
 }
 async function readRecordPublication({ firestore, transaction, operationId, document }) {
   if (!/^[A-Za-z0-9]{20}$/.test(operationId ?? "")) return null;

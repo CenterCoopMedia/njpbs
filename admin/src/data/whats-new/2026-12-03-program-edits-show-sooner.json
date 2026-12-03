@@ -2,6 +2,6 @@
   "date": "2026-12-03",
   "kind": "improved",
   "title": "Edited program pages change sooner",
-  "body": "After you publish an edit to a program, its public page can show the edit before the full site update ends. The Programs list, search and the publish status still wait for that update. If you change the key art, the page waits too.",
+  "body": "After you publish an edit to a program, its public page can show the edit before the full site update ends. The publish status then says that the page is live and that the Programs list and search are updating. If you change the key art, the page waits for that update.",
   "prs": []
 }
