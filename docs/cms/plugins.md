@@ -355,9 +355,11 @@ review state and a use count from the caller (`functions/datasets.js:85-91`,
 
 An invalid or refused feed changes nothing public, and the last good release
 stays (`election-source-poller.js:72`). The connection keeps two reasons apart.
-`lastHoldReason` says why the connection cannot take a feed now (an open
-draft, an unfinished refresh, a read failure, a changed schema); each check
-replaces it. `feedFailure` says why a feed failed validation or a dataset rule;
+`lastHoldReason` says why the connection cannot take a feed now, and
+`holdKind` says what clears it: `source` (a read failure or a missing dataset
+key) clears when a feed is read, even one that then fails validation;
+`binding` (a changed schema or a missing permission) and `dataset` (an open
+draft, an unfinished refresh) clear when a feed passes those checks. `feedFailure` says why a feed failed validation or a dataset rule;
 it stays until that feed or a newer feed passes. A failure with no usable feed
 time counts as newer than every feed already stored. Staff approval runs the
 same publication inside the approval transaction, so a pending feed that now

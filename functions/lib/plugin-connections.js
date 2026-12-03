@@ -77,12 +77,12 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
       connected: ({ before, config, configRevision, version, authorizedConfigRevision, authorizedBy }) => ({
         schemaVersion: 1, pluginId: request.pluginId, datasetKey: request.datasetKey,
         config, configRevision, version, paused: false, authorizedConfigRevision, authorizedBy,
-        lastCheckAt: null, lastSourceSuccessAt: null, lastHoldReason: null, feedFailure: null, pendingData: null, pendingDigest: null,
+        lastCheckAt: null, lastSourceSuccessAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingData: null, pendingDigest: null,
         // The last good digest describes the bound dataset; a new target starts with none. Feed order
         // restarts with each revision, so the current feed can wait for the new approval.
         ...(before?.config.datasetId === config.datasetId ? { lastGoodDigest: before.lastGoodDigest, lastGoodAt: before.lastGoodAt }
           : { lastGoodDigest: null, lastGoodAt: null }),
-        lastGoodGeneratedAt: null, checkSequence: before?.checkSequence ?? 0,
+        lastGoodGeneratedAt: null, lastGoodCommit: null, checkSequence: before?.checkSequence ?? 0,
         publicationRevision: before?.publicationRevision ?? 0, lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid }),
       admitExisting() {},
       // Approval publishes the pending feed in the approval transaction: a feed that fails any host
@@ -128,10 +128,12 @@ function staleFeed(connection, feed) {
 const checked = (connection, now, fields) => ({ lastCheckAt: now, checkSequence: (connection.checkSequence ?? 0) + 1, ...fields });
 
 /**
- * Two kinds of status. `lastHoldReason` says why the connection cannot take a feed now (a dataset draft
- * or refresh, a read failure, a changed schema); each check replaces it. `feedFailure` says why a feed
- * failed validation; it stays until that feed or a newer feed passes, so an older pending feed that
- * publishes later, or a repeat check of it, does not hide it. A passing feed calls clearFailure.
+ * Two kinds of status. `lastHoldReason` says why the connection cannot take a feed now; `holdKind` says
+ * what clears it: "source" (a read failure or a missing dataset key) clears when a feed is read,
+ * "binding" (a changed schema or a missing permission) and "dataset" (a draft, a refresh or an
+ * unavailable dataset) clear when a feed passes those checks. `feedFailure` says why a feed failed
+ * validation; it stays until that feed or a newer feed passes, so an older pending feed that publishes
+ * later, or a repeat check of it, does not hide it. A passing feed calls clearFailure.
  */
 const clearFailure = (connection, feed) => {
   const failure = connection.feedFailure;
@@ -142,12 +144,12 @@ const clearFailure = (connection, feed) => {
 // `basis` is the connection a check started from; false when another check has stored a result since then.
 const unchangedSince = (current, basis) => current.configRevision === basis.configRevision && (current.checkSequence ?? 0) === (basis.checkSequence ?? 0);
 
-/** Records a temporary hold. A check stored since `basis` stands. */
-async function recordHold({ firestore, ref, now, reason, basis }) {
+/** Records a temporary hold of `kind` (see above). A check stored since `basis` stands. */
+async function recordHold({ firestore, ref, now, reason, basis, kind }) {
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
     if (!current || !unchangedSince(current, basis)) return;
-    transaction.update(ref, checked(current, now, { lastHoldReason: reason }));
+    transaction.update(ref, checked(current, now, { lastHoldReason: reason, holdKind: kind }));
   });
   return { held: reason };
 }
@@ -159,19 +161,25 @@ const latest = marks => marks.filter(mark => feedInstant(mark) !== null).sort((a
  * is a time the feed contract accepted, or null. A failure with no usable time (none read, or more than
  * five minutes ahead) counts as newer than every feed stored when its check began (`basis`), so only a
  * later feed clears it; when another check stored a result since then, it cannot be ordered and is dropped.
+ * `resolves` names the hold kinds that the failing check passed; such a hold clears with the failure.
  */
-async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, generatedAt = null }) {
+async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, generatedAt = null, resolves = [] }) {
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
     if (!current || current.configRevision !== basis.configRevision) return;
     const timed = feedInstant(generatedAt) !== null && Date.parse(generatedAt) <= Date.parse(now) + 300_000;
-    // A failure at the last good time is a recheck of that feed against newer rules, so it is recorded.
-    if (timed ? feedInstant(generatedAt) < (feedInstant(latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt])) ?? "")
-      : !unchangedSince(current, basis)) return;
+    // A failure of the stored feed at the newest stored time is a recheck of that feed against newer
+    // rules, recorded only when no other check stored a result while it ran.
+    const newest = feedInstant(latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt])) ?? "";
+    const stored = [current.pendingData, { generatedAt: current.lastGoodGeneratedAt, commit: current.lastGoodCommit }]
+      .some(feed => feed?.commit === commit && feedInstant(feed.generatedAt) === newest);
+    const unchanged = unchangedSince(current, basis);
+    if (timed ? feedInstant(generatedAt) < newest || feedInstant(generatedAt) === newest && stored && !unchanged : !unchanged) return;
     const after = timed ? generatedAt : latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt, current.feedFailure?.after]);
     // An older failure never replaces a newer one.
     if (current.feedFailure?.after && (after === null || feedInstant(after) < feedInstant(current.feedFailure.after))) return;
-    transaction.update(ref, checked(current, now, { feedFailure: { reason, commit, after, at: now } }));
+    const settled = unchanged && resolves.includes(current.holdKind) ? { lastHoldReason: null, holdKind: null } : {};
+    transaction.update(ref, checked(current, now, { feedFailure: { reason, commit, after, at: now }, ...settled }));
   });
   return { held: reason };
 }
@@ -196,7 +204,7 @@ async function storePending({ firestore, ref, now, feed, digest }) {
     // The dry run ran in another transaction: a draft opened since then holds the feed.
     const dataset = (await transaction.get(firestore.doc(`${DATASET_COLLECTION}/${current.config.datasetId}`))).data();
     const blocked = await datasetHold({ firestore, transaction, dataset });
-    transaction.update(ref, checked(current, now, { lastSourceSuccessAt: now, lastHoldReason: blocked ? blocked[0] : null,
+    transaction.update(ref, checked(current, now, { lastSourceSuccessAt: now, lastHoldReason: blocked ? blocked[0] : null, holdKind: blocked ? "dataset" : null,
       ...(blocked ? {} : clearFailure(current, feed)), ...(!blocked || blocked[1] ? { pendingData: feed, pendingDigest: digest } : {}) }));
     result = blocked ? { held: blocked[0] } : { pendingApproval: true };
   });
@@ -218,24 +226,24 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
   if (connection.paused) return { outcome: { refused: "paused" } };
   if (staleFeed(connection, feed)) return { outcome: { stale: true } };
   const digest = fingerprint(feed.release);
-  const hold = (reason, pending = false) => ({ outcome: { held: reason },
-    fields: { lastHoldReason: reason, ...(pending ? { pendingData: feed, pendingDigest: digest } : {}) } });
+  const hold = (reason, kind, pending = false) => ({ outcome: { held: reason },
+    fields: { lastHoldReason: reason, holdKind: kind, ...(pending ? { pendingData: feed, pendingDigest: digest } : {}) } });
   // A new schema needs a new connection revision, which meets the approve-once hold.
-  if (connection.config.schemaDigest !== schemaDigest) return hold("The plugin's data schema changed. Connect the dataset again and approve its next feed.");
+  if (connection.config.schemaDigest !== schemaDigest) return hold("The plugin's data schema changed. Connect the dataset again and approve its next feed.", "binding");
   // Each installed version names its own permissions: a version without automatic updates publishes nothing.
-  if (!version.manifest.permissions.includes("datasets:connect")) return hold("The active plugin version does not ask for automatic data updates.");
+  if (!version.manifest.permissions.includes("datasets:connect")) return hold("The active plugin version does not ask for automatic data updates.", "binding");
   // A feed that still needs approval runs the whole publication below, then rolls it back, so staff
   // approve only a feed that the dataset and Data Hub rules accept.
   const awaitingApproval = connection.authorizedConfigRevision !== connection.configRevision;
   const datasetRef = firestore.doc(`${DATASET_COLLECTION}/${connection.config.datasetId}`);
   const dataset = (await transaction.get(datasetRef)).data();
   const blocked = await datasetHold({ firestore, transaction, dataset });
-  if (blocked) return hold(...blocked);
-  const passed = { lastHoldReason: null, ...clearFailure(connection, feed) };
+  if (blocked) return hold(blocked[0], "dataset", blocked[1] === true);
+  const passed = { lastHoldReason: null, holdKind: null, ...clearFailure(connection, feed) };
   if (digest === connection.lastGoodDigest) {
     // The public release already holds this data: approval publishes nothing new.
     return awaitingApproval ? { outcome: { pendingApproval: true }, fields: { ...passed, pendingData: feed, pendingDigest: digest } }
-      : { outcome: { unchanged: true }, fields: { ...passed, pendingData: null, pendingDigest: null, lastGoodGeneratedAt: feed.generatedAt } };
+      : { outcome: { unchanged: true }, fields: { ...passed, pendingData: null, pendingDigest: null, lastGoodGeneratedAt: feed.generatedAt, lastGoodCommit: feed.commit } };
   }
   if (feed.release.changeKind !== "new_release") throw new DatasetError("A correction needs staff review in Boardwalk.", 409);
   const actorUid = `system:plugin:${pluginId}`;
@@ -254,7 +262,7 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
       authorizedBy: connection.authorizedBy.uid, refreshJobId: refresh.ref.id } }));
   return { outcome: { published: true, releaseId, refreshJobId: refresh.ref.id },
     fields: { ...passed, pendingData: null, pendingDigest: null, lastGoodDigest: digest, lastGoodAt: now,
-      lastGoodGeneratedAt: feed.generatedAt, publicationRevision: (connection.publicationRevision ?? 0) + 1 } };
+      lastGoodGeneratedAt: feed.generatedAt, lastGoodCommit: feed.commit, publicationRevision: (connection.publicationRevision ?? 0) + 1 } };
 }
 
 /**
@@ -280,7 +288,9 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
     if (error instanceof AwaitingApproval) return storePending({ firestore, ref, now, feed, digest: fingerprint(feed.release) });
     // A dataset rule (release shape, Data Hub rule, use repair, a correction) refused the feed: record why.
     if (!(error instanceof DatasetError) || error.status >= 500) throw error;
-    return recordFeedFailure({ firestore, ref, now, reason: error.message, commit: feed.commit, basis, generatedAt: feed.generatedAt });
+    // The publication passed the binding and dataset checks before the rule refused the feed.
+    return recordFeedFailure({ firestore, ref, now, reason: error.message, commit: feed.commit, basis, generatedAt: feed.generatedAt,
+      resolves: ["source", "binding", "dataset"] });
   }
 }
 
