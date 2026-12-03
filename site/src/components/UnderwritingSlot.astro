@@ -9,7 +9,7 @@ import { underwritingSlot } from "../lib/underwriting-render";
 // text, and shows one per screen width; a lazy image that is not displayed
 // does not load. The frontmatter stays plain JavaScript, which the root
 // ESLint config can parse; underwritingSlot carries the prop types.
-const { placements, variant } = underwritingSlot(Astro.props);
+const { placements, variant, lazy } = underwritingSlot(Astro.props);
 const nonce = Astro.locals.underwritingNonce;
 const markers = nonce ? underwritingMarkers(nonce) : undefined;
 ---
@@ -33,8 +33,8 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
           width={shown.width}
           height={shown.height}
           alt={shown.alt}
-          loading={variant === "banner" && placement.live && !placement.phone ? "eager" : "lazy"}
-          fetchpriority={variant === "banner" && placement.live && !placement.phone ? "low" : undefined}
+          loading={!lazy && variant === "banner" && placement.live && !placement.phone ? "eager" : "lazy"}
+          fetchpriority={!lazy && variant === "banner" && placement.live && !placement.phone ? "low" : undefined}
           decoding="async"
         />
       </a>)}

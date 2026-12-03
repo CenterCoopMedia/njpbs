@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "new",
+  "title": "Underwriting now shows on the Posts page",
+  "body": "Bookings in Settings > Underwriting for NJ PBS now also show on the Posts page: the banner under the page heading and the rail beside the list on wide screens, or after the list on phones. A view of a single story tag shows no underwriting, so a booking's excluded tags still keep it away from related coverage.",
+  "prs": []
+}
