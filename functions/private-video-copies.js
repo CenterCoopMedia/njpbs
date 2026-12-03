@@ -5,6 +5,7 @@ const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { S3Client } = require("@aws-sdk/client-s3");
 const logger = require("firebase-functions/logger");
+const { isDeepStrictEqual } = require("node:util");
 const { db } = require("./lib/firebase");
 const { runtimeRegistry, runtimeAwsConfig } = require("./lib/media-source-runtime");
 const { createAwsRoleCredentialProvider } = require("./lib/aws-workload-credentials");
@@ -81,7 +82,20 @@ async function processPrivateVideoTick({ firestore = db, source = runtimeRegistr
 
 const options = { region: "us-central1", serviceAccount: SERVICE_ACCOUNT, secrets: WRITE_SECRETS,
   memory: "512MiB", maxInstances: 1, concurrency: 1, timeoutSeconds: 540 };
+// The copy binding and the private audio (lib/private-transcript-audio.js currentAudio) read only these and the
+// parsed binding; the thumbnail, search and transcript jobs write other fields of the asset.
+const RECONCILED_FIELDS = ["sourceId", "lifecycle", "objectKey", "objectVersionId", "sizeBytes", "rendition"];
+function reconcileNeeded(source, change) {
+  const before = change?.before, after = change?.after;
+  if (!before || !after) return true;
+  try {
+    const [was, now] = [before.data() ?? {}, after.data() ?? {}];
+    return !isDeepStrictEqual(currentIdentity(source, before), currentIdentity(source, after))
+      || RECONCILED_FIELDS.some(field => !isDeepStrictEqual(was[field], now[field]));
+  } catch { return true; }
+}
 const onPrivateVideoAssetWrite = onDocumentWritten({ ...options, document: "mediaSourceAssets/{assetId}", retry: true }, async (event) => {
+  if (!reconcileNeeded(runtimeRegistry().get("video-library"), event.data)) return;
   // Read current state, never the possibly stale event payload.
   await reconcilePrivateVideo({ assetId: event.params.assetId });
 });
@@ -90,4 +104,4 @@ const onPrivateVideoCopyTick = onSchedule({ ...options, schedule: "every 1 minut
   const audio = await privateAudioFor().tick({ copyEnabled });
   if (audio.idle) await processPrivateVideoTick({ copyEnabled });
 });
-module.exports = { onPrivateVideoAssetWrite, onPrivateVideoCopyTick, reconcilePrivateVideo, processPrivateVideoTick, transferFor, privateAudioFor };
+module.exports = { onPrivateVideoAssetWrite, onPrivateVideoCopyTick, reconcilePrivateVideo, reconcileNeeded, processPrivateVideoTick, transferFor, privateAudioFor };

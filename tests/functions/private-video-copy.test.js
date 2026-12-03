@@ -89,6 +89,25 @@ async function finish(job, transfer) {
   }
 }
 
+describe("private viewing copy asset trigger", () => {
+  const at = value => ({ id: "fixture", exists: value !== undefined, data: () => structuredClone(value) });
+  const change = (before, after) => worker.reconcileNeeded(source, { before: at(before), after: at(after) });
+
+  it("reconciles a write that changes the copy binding or the private audio inputs", () => {
+    const { asset } = fixture();
+    expect(change(undefined, asset)).toBe(true);
+    expect(change(asset, undefined)).toBe(true);
+    expect(change(asset, { ...asset, objectVersionId: "original-v2" })).toBe(true);
+    expect(change(asset, { ...asset, lifecycle: "deleted" })).toBe(true);
+    expect(change(asset, { ...asset, rendition: { ...asset.rendition, state: "processing" } })).toBe(true);
+  });
+
+  it("skips a write that leaves them as they were", () => {
+    const { asset } = fixture();
+    expect(change(asset, { ...asset, tags: ["election"], thumbnail: { state: "ready" }, version: 2 })).toBe(false);
+  });
+});
+
 describe("private viewing copy integrity and lifecycle", () => {
   it("copies unpublished ready outputs once, resumes saved parts and verifies destination bytes", async () => {
     const { binding } = fixture();
