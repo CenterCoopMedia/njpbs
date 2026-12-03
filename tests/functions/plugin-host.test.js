@@ -166,7 +166,7 @@ describe("plugin host data path", () => {
     // A feed that failed a dataset rule clears its own failure when it passes after staff repair the dataset.
     const repaired = await feed(release(18.4));
     await pluginConnections.recordFeedFailure({ firestore: db, ref: connectionRef(db, "data-hub", "electricity"), now: new Date().toISOString(),
-      reason: "Repair the dataset uses.", commit: repaired.commit, configRevision: repaired.binding.configRevision, generatedAt: repaired.generatedAt });
+      reason: "Repair the dataset uses.", commit: repaired.commit, basis: await connection(), generatedAt: repaired.generatedAt });
     expect((await connection()).feedFailure).toMatchObject({ reason: "Repair the dataset uses.", after: repaired.generatedAt });
     expect(await publish(repaired)).toEqual({ unchanged: true });
     expect(await connection()).toMatchObject({ lastHoldReason: null, feedFailure: null });
@@ -288,13 +288,16 @@ describe("plugin feed ingress", () => {
     expect(await connection()).toMatchObject({ pendingData: null, lastHoldReason: null, feedFailure: { commit: untimed, after: watermark } });
     // An older failure does not replace the newer one; a failure from the future counts as untimed.
     const ref = connectionRef(db, "data-hub", "electricity");
-    const { configRevision } = await connection();
-    const fail = (reason, generatedAt) => pluginConnections.recordFeedFailure({ firestore: db, ref, now: new Date().toISOString(), reason,
-      commit: "c".repeat(40), configRevision, generatedAt });
+    const fail = async (reason, generatedAt, basis) => pluginConnections.recordFeedFailure({ firestore: db, ref, now: new Date().toISOString(), reason,
+      commit: "c".repeat(40), basis: basis ?? await connection(), generatedAt });
+    const stored = await connection();
     await fail("older", "2026-01-01T00:00:00Z");
     expect((await connection()).feedFailure).toMatchObject({ commit: untimed, after: watermark });
     await fail("future", "2099-01-01T00:00:00Z");
     expect((await connection()).feedFailure).toMatchObject({ reason: "future", after: watermark });
+    // An untimed failure from a check that began before a feed was stored cannot be ordered, so it is dropped.
+    await fail("unordered", null, { ...stored, lastGoodGeneratedAt: "2026-01-01T00:00:00Z" });
+    expect((await connection()).feedFailure.reason).toBe("future");
 
     // A failed refresh keeps the pending feed; the staff retry that succeeds publishes it.
     const failing = (await dataset()).refreshJobId;

@@ -117,7 +117,7 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
       feed = { commit, generatedAt: value.generatedAt, release: value.data,
         binding: { versionId: plugin.activeVersionId, schemaDigest: pinned.digest, configRevision: connection.configRevision } };
     } catch (error) {
-      const failed = reason => recordFeedFailure({ firestore, ref, now, reason, commit, configRevision: connection.configRevision, generatedAt: acceptedAt });
+      const failed = reason => recordFeedFailure({ firestore, ref, now, reason, commit, basis: connection, generatedAt: acceptedAt });
       if (error.name === "ElectionSourceError") {
         const reason = "The feed could not be read at this commit.";
         // A read that a later attempt can clear holds the connection; a missing commit or file is a failed feed.

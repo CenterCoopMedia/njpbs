@@ -149,19 +149,22 @@ async function recordHold({ firestore, ref, now, reason, basis }) {
   return { held: reason };
 }
 
+const latest = marks => marks.filter(mark => feedInstant(mark) !== null).sort((a, b) => feedInstant(a) < feedInstant(b) ? 1 : -1)[0] ?? null;
+const newestFeed = connection => latest([connection.pendingData?.generatedAt, connection.lastGoodGeneratedAt]);
+
 /**
  * Records why the feed at `commit` failed validation; the last good release stays public. `generatedAt`
  * is a time the feed contract accepted, or null. A failure with no usable time (none read, or more than
- * five minutes ahead) counts as newer than every feed already stored, so only a later feed clears it.
+ * five minutes ahead) counts as newer than every feed stored when its check began (`basis`), so only a
+ * later feed clears it; when a feed was stored since then, the failure cannot be ordered and is dropped.
  */
-async function recordFeedFailure({ firestore, ref, now, reason, commit, configRevision, generatedAt = null }) {
+async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, generatedAt = null }) {
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
-    if (!current || current.configRevision !== configRevision) return;
+    if (!current || current.configRevision !== basis.configRevision) return;
     const timed = feedInstant(generatedAt) !== null && Date.parse(generatedAt) <= Date.parse(now) + 300_000;
-    if (timed && staleFeed(current, { generatedAt })) return;
-    const marks = timed ? [generatedAt] : [current.pendingData?.generatedAt, current.lastGoodGeneratedAt, current.feedFailure?.after];
-    const after = marks.filter(mark => feedInstant(mark) !== null).sort((a, b) => feedInstant(a) < feedInstant(b) ? 1 : -1)[0] ?? null;
+    if (timed ? staleFeed(current, { generatedAt }) : newestFeed(current) !== newestFeed(basis)) return;
+    const after = timed ? generatedAt : latest([newestFeed(basis), current.feedFailure?.after]);
     // An older failure never replaces a newer one.
     if (current.feedFailure?.after && (after === null || feedInstant(after) < feedInstant(current.feedFailure.after))) return;
     transaction.update(ref, checked(current, now, { feedFailure: { reason, commit, after, at: now } }));
@@ -258,10 +261,12 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
  */
 async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, now }) {
   const ref = connectionRef(firestore, pluginId, datasetKey);
+  let basis;
   try {
     return await firestore.runTransaction(async transaction => {
       const { plugin, version } = await readInstall({ firestore, transaction, pluginId });
       const connection = (await transaction.get(ref)).data();
+      basis = connection;
       if (!plugin || !connection) return { refused: "not-connected" };
       const { outcome, fields } = await publication({ firestore, transaction, pluginId, datasetKey, plugin, version, connection, feed, now });
       if (fields) transaction.update(ref, checked(connection, now, { lastSourceSuccessAt: now, ...fields }));
@@ -271,8 +276,7 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
     if (error instanceof AwaitingApproval) return storePending({ firestore, ref, now, feed, digest: fingerprint(feed.release) });
     // A dataset rule (release shape, Data Hub rule, use repair, a correction) refused the feed: record why.
     if (!(error instanceof DatasetError) || error.status >= 500) throw error;
-    return recordFeedFailure({ firestore, ref, now, reason: error.message, commit: feed.commit,
-      configRevision: feed.binding.configRevision, generatedAt: feed.generatedAt });
+    return recordFeedFailure({ firestore, ref, now, reason: error.message, commit: feed.commit, basis, generatedAt: feed.generatedAt });
   }
 }
 
