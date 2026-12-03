@@ -64,6 +64,29 @@ function commitOnto(parentSha: string, files: Record<string, string>): string {
   return git("rev-parse", "HEAD");
 }
 
+/**
+ * Writes fixture commits with one `git fast-import` and returns their SHAs in order. Each commit
+ * starts from its parent's tree (`parent` is an index into the list) and changes only `files`.
+ */
+function importCommits(commits: readonly { parent?: number; files: Record<string, string> }[]): string[] {
+  const data = (text: string) => `data ${Buffer.byteLength(text)}\n${text}\n`;
+  const now = Math.floor(Date.now() / 1000);
+  const stream = commits.map(({ parent, files }, index) => [
+    `commit refs/fixtures/${index + 1}\nmark :${index + 1}\n`,
+    `committer Fixture Author <fixture-author@example.org> ${now} +0000\n`,
+    data("Fixture"),
+    parent === undefined ? "" : `from :${parent + 1}\n`,
+    ...Object.entries(files).map(([path, content]) => `M 100644 inline ${path}\n${data(content)}`),
+  ].join("")).join("");
+  const marks = join(root, ".git", "fixture-marks");
+  execFileSync("git", ["fast-import", "--quiet", `--export-marks=${marks}`], { cwd: root, input: stream });
+  const shas = new Map(readFileSync(marks, "utf8").trim().split("\n").map((line) => {
+    const [mark, sha] = line.split(" ");
+    return [Number(mark.slice(1)), sha] as const;
+  }));
+  return commits.map((_, index) => shas.get(index + 1)!);
+}
+
 async function deployGate(deploySha = currentSha): Promise<{ code: number; output: string }> {
   git("update-ref", "HEAD", deploySha);
   // Exercise real Git catalogs and HTTP receipts without starting Node for each case.
@@ -124,26 +147,42 @@ beforeAll(async () => {
   writeFileSync(join(root, ".github/cms-deploy-compatibility.json"), read(".github/cms-deploy-compatibility.json"));
   writeFileSync(join(root, "firestore.rules"), read("firestore.rules"));
   git("init", "--quiet");
-  withoutVideoSha = commitCatalog(currentModel.replace('  "video",\n', ""));
-  libraryEventSha = commitCatalog(currentModel, currentRoutes.replace('["post", "program", "event"]', '["post", "program"]'));
-  currentSha = commitCatalog();
-  // Same catalog, one chrome change ahead of the renderer.
-  sameCatalogSha = commitOnto(currentSha, { "site/src/lib/public-chrome.ts": "export const chrome = 1;\n" });
-  futureBlockSha = commitCatalog(currentModel.replace('  "video",', '  "future_block",\n  "video",'));
-  podcastSha = commitCatalog(currentModel.replace('  "program",', '  "podcast",\n  "program",'));
-  invalidCatalogSha = commitCatalog(currentModel.replace('  "video",', '  ...additionalBlocks,'));
-  // A mixed CMS/renderer change still requires the paired public release.
-  rendererAndCmsSha = commitOnto(currentSha, {
-    ".github/scripts/cms-deploy-compatibility.mjs": "// guard\n",
-    "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
-    "site/src/data/schedule.json": "{}\n",
-    "site/tests/cms-publisher-compatibility.test.ts": "// guard test\n",
-    "tests/functions/public-worker-candidate.test.js": "// owner test\n",
-  });
-  mixedSha = commitOnto(currentSha, {
-    "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
-    "site/src/lib/public-chrome.ts": "export const chrome = 2;\n",
-  });
+  // One fast-import writes every fixture commit. A git process per add, commit and rev-parse made
+  // about 40 synchronous spawns here: 146-169 ms on a4000 (Dec. 3, 2026), but over the 10 s hook
+  // limit on a loaded hosted runner (merge queue run 47149667761), where each spawn forks a large
+  // test worker. This setup spawns git four times and took 75-88 ms on a4000, with the same trees,
+  // parents and index.
+  const catalog = (model = currentModel, routes = currentRoutes) => ({ [modelPath]: model, [routesPath]: routes });
+  [withoutVideoSha, libraryEventSha, currentSha, sameCatalogSha, futureBlockSha, podcastSha, invalidCatalogSha,
+    rendererAndCmsSha, mixedSha] = importCommits([
+    { files: {
+      ...catalog(currentModel.replace('  "video",\n', "")),
+      ".github/cms-deploy-compatibility.json": read(".github/cms-deploy-compatibility.json"),
+      "firestore.rules": read("firestore.rules"),
+    } },
+    { parent: 0, files: catalog(currentModel, currentRoutes.replace('["post", "program", "event"]', '["post", "program"]')) },
+    { parent: 1, files: catalog() },
+    // Same catalog, one chrome change ahead of the renderer.
+    { parent: 2, files: { "site/src/lib/public-chrome.ts": "export const chrome = 1;\n" } },
+    { parent: 3, files: catalog(currentModel.replace('  "video",', '  "future_block",\n  "video",')) },
+    { parent: 4, files: catalog(currentModel.replace('  "program",', '  "podcast",\n  "program",')) },
+    { parent: 5, files: catalog(currentModel.replace('  "video",', '  ...additionalBlocks,')) },
+    // A mixed CMS/renderer change still requires the paired public release.
+    { parent: 2, files: {
+      ".github/scripts/cms-deploy-compatibility.mjs": "// guard\n",
+      "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
+      "site/src/data/schedule.json": "{}\n",
+      "site/tests/cms-publisher-compatibility.test.ts": "// guard test\n",
+      "tests/functions/public-worker-candidate.test.js": "// owner test\n",
+    } },
+    { parent: 2, files: {
+      "functions/lib/no-build-post-publication.js": "// batched owner reads\n",
+      "site/src/lib/public-chrome.ts": "export const chrome = 2;\n",
+    } },
+  ]);
+  // Later cases commit on HEAD and its index, which the last fixture leaves.
+  git("update-ref", "HEAD", mixedSha);
+  git("read-tree", mixedSha);
   runtime = mkdtempSync(join(tmpdir(), "publisher-trusted-gate-"));
   // The gate comes from the trusted workflow checkout, never the selected deploy ref.
   mkdirSync(join(runtime, "admin-status-gate/.github/scripts"), { recursive: true });
