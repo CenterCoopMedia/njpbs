@@ -56,16 +56,16 @@ The manifest is `boardwalk-plugin.json` at the repository root.
 - `version` (string, required): semantic version, for example `1.2.0`. Each release needs a new value.
 - `hostApi` (string, required): the host API version you built for. Now: `2026-12`.
 - `permissions` (list, required): see section 5.
-- `datasets` (list): each item has
+- `datasets` (list, required, can be empty): each item has
   - `key`: lowercase letters, digits and hyphens. Permanent for that data.
   - `title`: shown to staff in approval dialogs.
   - `kind`: `dataset-release` or `record` (section 7).
   - `visibility`: must be `public`. Boardwalk rejects any other value in version 1.
   - `schema`: path to a JSON Schema file in the build.
   - `feed`: path of the feed file on the `boardwalk-data` branch.
-- `screens` (list): each item has `id`, `title` (up to 60 characters), `entry` (HTML path in the build) and `icon` (one of `link`, `file`, `folder`, `home`, `calendar`, `media`, `users`, `settings`).
-- `embeds` (list): each item has `id`, `title`, `entry`, `datasets` (keys the embed reads) and `scripted` (true if the embed runs JavaScript).
-- `secrets` (list of names): secrets the host must hold for you. Normally empty. Never put a value here.
+- `screens` (list, required, can be empty): each item has `id`, `title` (up to 60 characters), `entry` (HTML path in the build) and `icon` (one of `link`, `file`, `folder`, `home`, `calendar`, `media`, `users`, `settings`).
+- `embeds` (list, required, can be empty): each item has `id`, `title`, `entry`, `datasets` (keys the embed reads) and `scripted` (true if the embed runs JavaScript).
+- `secrets` (list of names, required, can be empty): secrets the host must hold for you. Normally empty. Each name uses capital letters, digits and underscores. Never put a value here.
 
 The Data Hub manifest:
 
@@ -164,7 +164,7 @@ Version 1 carries public data only. Your feed files sit on a GitHub branch that 
 
 ### Feed file
 
-Your data workflow writes one feed file per dataset to the `boardwalk-data` branch, at the manifest `feed` path. A feed is one JSON object with exactly these fields: `feedVersion` (`1`), `plugin`, `dataset`, `generatedAt` (UTC time) and `data`.
+Your data workflow writes one feed file per dataset to the `boardwalk-data` branch, at the manifest `feed` path. A feed is one JSON object with exactly these fields: `feedVersion` (`1`), `plugin`, `dataset`, `generatedAt` (UTC time such as `2026-11-25T15:00:00Z`; `Z` or `+00:00`, with up to nine fraction digits) and `data`.
 
 This is a complete feed for the electricity price. The numbers are sample values, not real figures.
 
