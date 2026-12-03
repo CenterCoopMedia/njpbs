@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "fixed",
+  "title": "The Videos page opens again",
+  "body": "After this morning's update, the Videos page in the media library could show an error instead of your videos. It now opens as usual. Your saved videos were not affected.",
+  "prs": []
+}

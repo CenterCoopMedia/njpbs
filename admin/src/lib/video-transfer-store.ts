@@ -48,7 +48,11 @@ export interface BatchAssignment {
 }
 export const MAX_TRANSFERS = 20;
 export const MAX_ACTIVE_TRANSFERS = 2;
-const EMPTY_ASSIGNMENT: BatchAssignment = { name: "", description: "", tags: EMPTY_UPLOAD_MEDIA_TAGS, metadataUpdateRequested: false };
+// The built media-preview chunk imports this chunk, and this chunk imports media-tags from it.
+// When a route loads media-preview first, this module runs before media-tags, so a load-time
+// read of EMPTY_UPLOAD_MEDIA_TAGS here was undefined and the Videos page crashed.
+// Keep the batch default free of imported values.
+const EMPTY_ASSIGNMENT: BatchAssignment = { name: "", description: "", tags: { committed: "", draft: "" }, metadataUpdateRequested: false };
 
 export function defaultDraft(fileName: string): TransferDraft {
   return {
