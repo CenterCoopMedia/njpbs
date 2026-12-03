@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { underwritingPlacements, underwritingSlot } from "../src/lib/underwriting-render";
-import { underwritingMarkers, withoutUnderwriting } from "../src/lib/underwriting-page";
+import { hasCustomHtmlFrame, underwritingMarkers, withoutUnderwriting } from "../src/lib/underwriting-page";
+import { renderHtmlBlock } from "../../packages/content-core/src/content-render";
 import type { UnderwritingBuildData } from "../src/lib/underwriting-settings";
 
 const asset = (width: number, height: number) => ({ url: `/media/${width}x${height}.png`, mimeType: "image/png", width, height });
@@ -41,6 +42,13 @@ describe("underwritingSlot", () => {
   it("links the wide and phone images on a banner, and only the spot image elsewhere", () => {
     expect(classes("banner")).toEqual([["underwriting__link--wide", "underwriting__link--phone"]]);
     expect(classes("rail")).toEqual([]);
+  });
+});
+
+describe("hasCustomHtmlFrame", () => {
+  it("finds any Custom HTML block, which may build a player at run time", () => {
+    expect(hasCustomHtmlFrame(`<p>Story</p>${renderHtmlBlock({ html: "<script>document.body.append(document.createElement('iframe'))</script>" })}`)).toBe(true);
+    expect(hasCustomHtmlFrame("<p>Story</p>")).toBe(false);
   });
 });
 

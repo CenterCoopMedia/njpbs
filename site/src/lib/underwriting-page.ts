@@ -9,6 +9,15 @@
  * each slot sits between comments that carry it, and nothing staff write can
  * guess it. A slot rendered without a nonce renders nothing.
  */
+/**
+ * Custom HTML runs staff scripts in a sandboxed srcdoc frame, so no scan of its
+ * markup can rule out a player it builds at run time. Any page with one carries
+ * no underwriting; a real srcdoc attribute always contains this text.
+ */
+export function hasCustomHtmlFrame(html: string): boolean {
+  return /srcdoc\s*=/i.test(html);
+}
+
 export function underwritingMarkers(nonce: string): { start: string; end: string } {
   return { start: `<!--underwriting:${nonce}-->`, end: `<!--/underwriting:${nonce}-->` };
 }
