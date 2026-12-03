@@ -9,6 +9,8 @@ export default defineConfig({
   plugins: [whatsNewIdPlugin(), react(), homeHeroCatalogPlugin()],
   test: {
     environment: "jsdom",
+    // Test builds never reach production; they build without the staff resource corpus.
+    env: { BOARDWALK_PRIVATE_RESOURCES: "optional" },
     globals: true,
     maxWorkers: 2,
     // Runaway guard, not an expected duration. CI slots share a host, and a few
