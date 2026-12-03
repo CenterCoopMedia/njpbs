@@ -117,6 +117,23 @@ async function selectFunctions(client, codebase, exported) {
     ...gitSelectionSource({ cwd: root, env }) });
 }
 
+// Cloud Build minutes of the Functions builds since `since`, or null when the deploy account cannot list builds.
+async function cloudBuildMinutes(client, since) {
+  try {
+    let ms = 0;
+    for (let page = ""; page !== undefined;) {
+      const filter = encodeURIComponent(`create_time>="${since}"`);
+      const list = (await client.request({ url: `https://cloudbuild.googleapis.com/v1/projects/${project}/locations/us-central1/builds?pageSize=200&filter=${filter}${page && `&pageToken=${page}`}` })).data;
+      for (const build of list.builds ?? []) if (build.startTime && build.finishTime) ms += Date.parse(build.finishTime) - Date.parse(build.startTime);
+      page = list.nextPageToken || undefined;
+    }
+    return Math.round(ms / 6_000) / 10;
+  } catch (error) {
+    console.log(`Cloud Build minutes not read: ${String(error.message).slice(0, 200)}`);
+    return null;
+  }
+}
+
 const r2 = async () => ({
   CMS_MEDIA_R2_ACCESS_KEY_ID: await secret("CMS_MEDIA_R2_ACCESS_KEY_ID"),
   CMS_MEDIA_R2_SECRET_ACCESS_KEY: await secret("CMS_MEDIA_R2_SECRET_ACCESS_KEY"),
@@ -126,6 +143,8 @@ const r2 = async () => ({
 });
 
 const mediaDiscoveryOwner = `deploy-cms-${randomUUID()}`;
+// The Functions deploy of this run across repeats of the firebase step: its first start and every attempt's selection.
+let functionsDeploy = null;
 const steps = {
   async install() {
     await run("npm", ["ci", "--ignore-scripts", "--prefer-offline", "--no-audit", "--no-fund"]);
@@ -161,11 +180,13 @@ const steps = {
     const exported = Object.keys(await functionSource());
     const { GoogleAuth } = require("google-auth-library");
     const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-    const { describeSelection } = await import("./lib/functions-deploy-selection.mjs");
+    const { describeSelection, mergeSelections, selectionRecord } = await import("./lib/functions-deploy-selection.mjs");
     const selection = await selectFunctions(client, codebase, exported).catch(error => {
       console.log(`The Functions selection was not read, so every Function deploys: ${error.message.slice(0, 300)}`);
-      return { all: "selection_unavailable", targets: [...exported].sort() };
+      return { all: "selection_unavailable", targets: [...exported].sort(),
+        reasons: Object.fromEntries(exported.map(name => [name, ["selection_unavailable"]])) };
     });
+    functionsDeploy = { since: functionsDeploy?.since ?? new Date().toISOString(), selection: mergeSelections(functionsDeploy?.selection, selection) };
     const line = describeSelection(selection, exported.length);
     console.log(line);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
@@ -176,6 +197,7 @@ const steps = {
     const { pinOnDeployBaseImage } = await import("./lib/functions-base-image.mjs");
     await pinOnDeployBaseImage({ names: exported, parent: `projects/${project}/locations/us-central1`,
       request: options => client.request(options) });
+    console.log(selectionRecord(functionsDeploy.selection, exported.length, await cloudBuildMinutes(client, functionsDeploy.since)));
   },
   // Firebase does not grant a new event trigger's identity the right to call it; its events would be dropped.
   async "event-grants"() {

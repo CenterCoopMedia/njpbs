@@ -90,7 +90,8 @@ export async function selectFunctionDeploy({ head, names, live, expected, manage
   const present = sorted.filter(name => byName.get(name)?.state === "ACTIVE").map(name => byName.get(name));
   // A managed parameter that left the environment must leave the live Functions too.
   const config = [...new Set([...Object.keys(expected), ...managed])].filter(key => !STAMP_KEYS.includes(key));
-  if (present.some(fn => config.some(key => vars(fn)[key] !== expected[key]))) return all("runtime_config_changed");
+  const differ = new Set(present.flatMap(fn => config.filter(key => vars(fn)[key] !== expected[key])));
+  if (differ.size) return all([...differ].every(key => key === "CMS_FUNCTIONS_RENDER_INPUTS") ? "render_inputs_changed" : "runtime_config_changed");
   if (!secretChanges) return all("secret_versions_unread");
   const closure = await closureChanges({ head, graphAt, changedSince,
     live: present.map(fn => ({ name: shortName(fn), revision: vars(fn).CMS_ADMIN_BUILD_REVISION })) });
@@ -118,6 +119,27 @@ export async function selectFunctionDeploy({ head, names, live, expected, manage
   }
   for (const name of sorted) if (!reasons[name].length) reasons[name] = ["unchanged"];
   return { all: null, targets: sorted.filter(name => reasons[name][0] !== "unchanged"), reasons };
+}
+
+// A whole deploy for one of these says the selection could not run, not that every Function changed.
+export const FALLBACK_REASONS = Object.freeze(["function_graph_unavailable", "secret_versions_unread", "selection_unavailable"]);
+
+// A repeat of the firebase step finds what an earlier attempt deployed unchanged; the record keeps every attempt.
+export function mergeSelections(earlier, next) {
+  if (!earlier) return next;
+  const reasons = { ...next.reasons };
+  for (const name of earlier.targets) reasons[name] = [...new Set([...earlier.reasons[name] ?? [], ...(next.targets.includes(name) ? reasons[name] : [])])];
+  return { all: earlier.all ?? next.all, targets: [...new Set([...earlier.targets, ...next.targets])].sort(), reasons };
+}
+
+// The record line that jawn-ops release run reads into the release record (njpbs-release-functions-deploy).
+export function selectionRecord({ all, targets, reasons }, total, buildMinutes = null) {
+  const counts = {};
+  for (const name of targets) for (const reason of reasons[name]) counts[reason] = (counts[reason] ?? 0) + 1;
+  // Any attempt that fell back counts, also after a merge with an earlier attempt that did not.
+  const fallback = [all, ...Object.keys(counts)].some(reason => FALLBACK_REASONS.includes(reason));
+  return `FUNCTIONS_DEPLOY_RECORD ${JSON.stringify({ deployed: targets.length, total, all: all ?? null,
+    fallback, reasons: counts, buildMinutes })}`;
 }
 
 // One line per reason, for the log and the release record.
