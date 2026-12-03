@@ -100,6 +100,11 @@ describe("Rendered Functions fingerprint", () => {
       const one = await renderedFunctionsFingerprint(dir);
       writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "gpu-two";\n');
       expect(new Set([committed, one, await renderedFunctionsFingerprint(dir)]).size).toBe(3);
+      // A source edit elsewhere in the rendered file keeps the fingerprint of the same rendered value.
+      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "__CMS_GPU_WORKER_ID__";\nexport const id = 1;\n');
+      git("commit", "-qam", "edit");
+      writeFileSync(join(dir, "functions/lib/worker.js"), 'const WORKER_ID = "gpu-one";\nexport const id = 1;\n');
+      expect(await renderedFunctionsFingerprint(dir)).toBe(one);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

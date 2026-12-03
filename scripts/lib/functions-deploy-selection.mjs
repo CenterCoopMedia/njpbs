@@ -28,11 +28,12 @@ export const DEPLOY_ALL_PATHS = Object.freeze(["functions/dev-index.js", "functi
 
 // The hash of what the deploy changed in tracked Functions files (the rendered deployment inputs). The graph renders
 // old and new source with today's inputs, so every Function carries this hash as CMS_FUNCTIONS_RENDER_INPUTS and a
-// changed one deploys them all. The .env files are runtime variables, compared on their own.
+// changed one deploys them all. Only the file names and the changed lines count, so a source edit elsewhere in a
+// rendered file leaves it as it was. The .env files are runtime variables, compared on their own.
 export async function renderedFunctionsFingerprint(cwd) {
-  const { stdout } = await run("git", ["diff", "--binary", "HEAD", "--", "functions", ":(exclude)functions/.env.*"],
+  const { stdout } = await run("git", ["diff", "--unified=0", "--no-color", "--text", "HEAD", "--", "functions", ":(exclude)functions/.env.*"],
     { cwd, maxBuffer: 64 * 1024 * 1024 });
-  return createHash("sha256").update(stdout).digest("hex");
+  return createHash("sha256").update(stdout.split("\n").filter(line => /^[-+]/.test(line)).join("\n")).digest("hex");
 }
 
 const shortName = fn => fn.name.split("/").at(-1);
