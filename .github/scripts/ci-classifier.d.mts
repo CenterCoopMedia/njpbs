@@ -8,6 +8,7 @@ export function classifyChangedPaths(changedPaths: unknown, options?: { root?: s
   gates: CiGateSelection;
   classification: "exact" | "fallback";
   reason: string | null;
+  docsOnly?: boolean;
 };
 export function readExactChangedPaths(options: {
   baseSha?: string;

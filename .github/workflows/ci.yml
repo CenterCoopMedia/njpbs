@@ -4,8 +4,11 @@ name: CI
 # dependency-free classifier starts with every consumer enabled and disables a
 # consumer only after it proves the exact tested diff and event base lineage.
 # Main pushes require every consumer unless an identical tree already passed
-# full CI. Merge groups require every consumer and check the combined tree
-# without relying on pull-request paths or metadata.
+# full CI. Merge groups classify their own exact diff from the queue base, so
+# they check the combined tree without relying on pull-request paths or metadata.
+# A docs-only diff that no source file reads and that is not an agent procedure
+# (runbook, release or deploy document, AGENTS.md) skips the Policy contract
+# tests and Code health, and runs only the Docs consumer.
 # Classification and the policy gate share one runner so Policy does not wait
 # in the hosted-runner queue after Classify. The policy gate still finishes
 # before any consumer can run package code. The final `ci` job is the one
@@ -49,12 +52,13 @@ jobs:
       inputs_hash: ${{ steps.inputs.outputs.hash }}
       reused: ${{ steps.reuse.outputs.reused }}
       reused_run: ${{ steps.reuse.outputs.run_id }}
-      docs: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'true' || steps.changes.outputs.docs || steps.defaults.outputs.docs }}
-      site: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'true' || steps.changes.outputs.site || steps.defaults.outputs.site }}
-      admin: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'true' || steps.changes.outputs.admin || steps.defaults.outputs.admin }}
-      firebase: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'true' || steps.changes.outputs.firebase || steps.defaults.outputs.firebase }}
+      docs: ${{ github.event_name == 'push' && 'true' || steps.changes.outputs.docs || steps.defaults.outputs.docs }}
+      site: ${{ github.event_name == 'push' && 'true' || steps.changes.outputs.site || steps.defaults.outputs.site }}
+      admin: ${{ github.event_name == 'push' && 'true' || steps.changes.outputs.admin || steps.defaults.outputs.admin }}
+      firebase: ${{ github.event_name == 'push' && 'true' || steps.changes.outputs.firebase || steps.defaults.outputs.firebase }}
       classification: ${{ steps.changes.outputs.classification || steps.defaults.outputs.classification }}
       classifier_result: ${{ steps.changes.outcome == 'success' && 'success' || 'failure' }}
+      docs_only: ${{ steps.changes.outcome == 'success' && steps.changes.outputs.docs_only == 'true' && 'true' || 'false' }}
     steps:
       - name: Set fail-closed defaults
         id: defaults
@@ -114,7 +118,7 @@ jobs:
           CI_INPUTS_HASH: ${{ steps.inputs.outputs.hash }}
         run: node .github/scripts/ci-tree-reuse.mjs
       - name: Classifier, aggregation, and Pages safety tests
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: >-
           node --test
           tests/repository-identity.test.mjs
@@ -141,22 +145,22 @@ jobs:
           tests/scripts/write-ugc-consent-config.test.mjs
           tests/scripts/check-lock-delta.test.mjs
       - uses: actions/setup-node@v7
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         with:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
       - uses: actions/setup-python@v7
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         with:
           python-version: "3.12"
       - name: Install policy test dependencies
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         working-directory: site
         run: npm ci --ignore-scripts
       - name: Check public release writers against production readers
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         env:
           NODE_PATH: ${{ github.workspace }}/functions/node_modules:${{ github.workspace }}/node_modules
         run: |
@@ -164,16 +168,16 @@ jobs:
           git fetch --no-tags origin refs/heads/production
           ./site/node_modules/.bin/tsx .github/scripts/check-production-reader-contracts.mjs FETCH_HEAD
       - name: Site diagnostics reporter contract
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         # The release gate tests read yaml from the site install above.
         run: node --test .github/scripts/site-resource-reporter.test.mjs .github/scripts/require-main-ci.test.mjs
       - name: Release surface registry and freshness contracts
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: |
           node scripts/check-release-surfaces.mjs
           node --test tests/scripts/release-surfaces.test.mjs tests/scripts/release-drift.test.mjs
       - name: Workflow policy unit tests
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         working-directory: site
         run: >-
           npx --no-install vitest run
@@ -187,33 +191,33 @@ jobs:
           tests/workflow-secret-guardrail.test.ts
           tests/workflow-secret-inherit-guardrail.test.ts
       - name: Workflow source guardrails
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         working-directory: site
         run: >-
           npx --no-install vitest run --config vitest.guardrails.config.ts
           scripts/workflow-concurrency-guardrail-source.test.ts
           scripts/workflow-secret-guardrail-source.test.ts
       - name: QA harness unit tests
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: |
           python3 -m unittest discover -s qa -p 'test_*.py'
           python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Deployment configuration contracts
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: |
           python3 tests/scripts/configuration-inputs.test.py
           node --test tests/scripts/render-wrangler-config.test.mjs
       - name: Spotlight readership ranking contracts
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: python3 -m unittest discover -s ops/spotlight-most-read -p 'test_*.py'
       - name: Spotlight newsletter privacy contracts
-        if: steps.reuse.outputs.reused != 'true'
+        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: |
           php -l ops/spotlight-newsletter-tracking/spotlight-newsletter-tracking.php
           php ops/spotlight-newsletter-tracking/tests/wordpress-contract.php
           node ops/spotlight-newsletter-tracking/tests/browser-contract.mjs "$RUNNER_TEMP/spotlight-newsletter-evidence"
       - name: Upload Spotlight newsletter evidence
-        if: always() && steps.reuse.outputs.reused != 'true'
+        if: always() && steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         uses: actions/upload-artifact@v7
         with:
           name: spotlight-newsletter-evidence
@@ -534,6 +538,7 @@ jobs:
     if: >-
       !cancelled() &&
       needs.policy.result == 'success' &&
+      needs.policy.outputs.docs_only != 'true' &&
       (github.event_name == 'pull_request' || github.event_name == 'merge_group')
     uses: ./.github/workflows/code-health.yml
 
@@ -591,7 +596,8 @@ jobs:
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
           CODE_HEALTH_RESULT: ${{ needs['code-health'].result }}
-        run: test "$CODE_HEALTH_RESULT" = success
+          DOCS_ONLY: ${{ needs.policy.outputs.docs_only }}
+        run: test "$CODE_HEALTH_RESULT" = success || { test "$DOCS_ONLY" = true && test "$CODE_HEALTH_RESULT" = skipped; }
       - name: Full CI inputs ${{ needs.policy.outputs.inputs_hash }}
         # Only a full run can supply proof for a later main push.
         if: >-
