@@ -32,7 +32,8 @@ async function fixture(change = () => {}) {
 
 it("verifies actual Firebase SDK discovery against the separate reviewed dev manifest", async () => {
   const names = await fixture();
-  expect(names).toHaveLength(49);
+  expect(names).toHaveLength(50);
+  expect(names).toContain("cmsReportClientError");
   expect(names).toContain("setStaffAccessLevel");
   expect(names).not.toContain("grantRole");
   expect(names).not.toContain("revokeRole");
