@@ -26,7 +26,7 @@ async function fixture(feedPages = 1, indexPages = feedPages) {
     "_astro/client.js": "export{}", "_home-sources.json": "{}", "_schedule-sources.json": "{}", "api/v1/content.json": JSON.stringify({ apiVersion: 1, pages: [{ page: 1, url: "https://njpbs.org/api/v1/content/1.json" }] }), "api/v1/content/1.json": "{}",
     "brand/logo.svg": "<svg/>", "index.html": "<html>Baseline fallback</html>",
     "meeting-notices/njpba-audit-committee-2026-10-16.pdf": "%PDF-1.7 public meeting notice fixture",
-    "pagefind/pagefind-entry.json": "{}", "pagefind/pagefind.js": "export{}", "search/meaning-index.json": "{}", "schedule/downloads/nj-pbs-schedule.pdf": "%PDF-1.7 fixture",
+    "programs/_key-art.json": "{}", "pagefind/pagefind-entry.json": "{}", "pagefind/pagefind.js": "export{}", "search/meaning-index.json": "{}", "schedule/downloads/nj-pbs-schedule.pdf": "%PDF-1.7 fixture",
     "schedule/downloads/schedule.json": "{}", "sitemap-index.xml": "<sitemapindex/>",
     "feeds/news.xml": "<rss/>", "wiki/index.html": "<html>Public wiki</html>",
   };
@@ -63,6 +63,7 @@ it("derives every exact baseline file, family and canonical digest from both sea
   expect(manifest.members.find(member => member.path === archiveShard)).toMatchObject({
     mime: "application/json; charset=utf-8", family: "static", source: "static", dynamic: false,
   });
+  expect(manifest.members.find(member => member.path === "/programs/_key-art.json")).toMatchObject({ family: "static", dynamic: false });
   const canonical = JSON.stringify(manifest.members.map(member => ({ path: member.path, mime: member.mime, size: member.size,
     sha256: member.sha256, family: member.family, source: member.source, dynamic: member.dynamic })));
   expect(manifest.codeAssetManifestDigest).toBe(sha(canonical));

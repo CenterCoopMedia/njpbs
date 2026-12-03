@@ -15,7 +15,7 @@ const { entry } = Astro.props as Props;
 const program = entry.data;
 const context = Astro.locals.cmsRender?.content;
 const prepared = context?.kind === "public-record-family"
-  ? context.programImageDescriptors?.programs.find(record => record.programId === program.programId)?.content : undefined;
+  ? context.programKeyArt ?? context.programImageDescriptors?.programs.find(record => record.programId === program.programId)?.content : undefined;
 const art = isIncorrectProgramArtwork(program.path, program.keyArt)
   ? null
   : prepared ?? (program.keyArt ? await resolveCmsResponsiveImage(program.keyArt, "content", getImage) : null);

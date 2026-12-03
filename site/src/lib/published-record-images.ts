@@ -132,6 +132,20 @@ export function assertProgramImageCatalog(value: unknown, programs: readonly Pro
   if (seen.size !== wanted.size || references.size !== fileMap.size) refuse("program_image_integrity");
   return value as unknown as ProgramImageCatalog;
 }
+/** The build's key-art file holds descriptors and no bytes. An entry describes a Program whose text is newer,
+ * only when every art field is the same. Its image files share the receipt that holds the file. */
+export function assertProgramKeyArt(value: unknown, program: ProgramImageSource): PreparedProgramImage {
+  fields(value, ["programId", "sourceVersion", "original", "content"]);
+  const original = program.keyArt;
+  if (!original || value.programId !== program.programId || !Number.isSafeInteger(value.sourceVersion) ||
+      Number(value.sourceVersion) < 1 || Number(value.sourceVersion) > program.sourceVersion) refuse();
+  fields(value.original, ["assetId", "url", "mimeType", "width", "height", "credit"]);
+  for (const key of ["assetId", "url", "mimeType", "width", "height", "credit"] as const) {
+    if (value.original[key] !== original[key]) refuse();
+  }
+  descriptor(value.content, original);
+  return value.content;
+}
 export function programImageBytes(file: ProgramImageFile): Uint8Array {
   sized(file.size, PROGRAM_IMAGE_FILE_LIMIT);
   if (file.base64.length > Math.ceil(PROGRAM_IMAGE_FILE_LIMIT / 3) * 4) refuse("program_image_cap_exceeded");

@@ -68,7 +68,7 @@ function classification(file: string) {
   else if (file.startsWith("/api/") || ["/_publication.json", "/_content-status.json", "/_home-sources.json"].includes(file)) family = "aggregate";
   else if (extension === "html") family = "fallbackAsset";
   else if (file.startsWith("/_astro/") || file.startsWith("/posts/_no-build-assets/") || ["js", "mjs", "css", "wasm"].includes(extension)) family = "clientAsset";
-  else if (file === "/_design-system-tokens.json" || /^(image\/|font\/|video\/|audio\/)/.test(mime) ||
+  else if (["/_design-system-tokens.json", "/programs/_key-art.json"].includes(file) || /^(image\/|font\/|video\/|audio\/)/.test(mime) ||
       file.startsWith(SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS) && /^[0-9a-f]{2}\.json$/.test(file.slice(SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS.length)) ||
       file.startsWith("/meeting-notices/") && extension === "pdf" ||
       ["txt", "md", "webmanifest", "csv"].includes(extension) || ["_headers", "_redirects", "CNAME", "LICENSE"].includes(path.posix.basename(file))) family = "static";

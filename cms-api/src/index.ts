@@ -132,7 +132,7 @@ export class StaffSiteEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
 }
 
 export interface NoBuildPostReply {
-  kind: "pass" | "post" | "alias" | "gone" | "receipts" | "partial-receipts" | "background" | "baseline-probe" | "static";
+  kind: "pass" | "post" | "alias" | "gone" | "receipts" | "partial-receipts" | "background" | "record" | "baseline-probe" | "static";
   receipt?: { schemaVersion: 1; postId: string; operationId: string; rendererSha: string;
     sourceVersion: number; slug: string; ownedSlugs: string[]; generation: number; visible: boolean; contextDigest: string;
     admissionRevision?: number | null; snapshotDigest?: string; datasetFiguresDigest?: string; contentRedirectUrl?: string; mode?: "static" };
@@ -358,7 +358,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
     const value = await boundedJson(response, 24 * 1024 * 1024) as NoBuildPostReply;
-    if (!value || !["pass", "post", "alias", "gone", "receipts", "partial-receipts", "background", "baseline-probe", "static"].includes(value.kind)) {
+    if (!value || !["pass", "post", "alias", "gone", "receipts", "partial-receipts", "background", "record", "baseline-probe", "static"].includes(value.kind)) {
       throw new PublicContentRpcError("Invalid projection");
     }
     if (["post", "alias", "gone", "receipts", "partial-receipts"].includes(value.kind) && value.receipt?.mode !== "static") {

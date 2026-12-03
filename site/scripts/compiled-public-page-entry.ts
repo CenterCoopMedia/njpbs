@@ -105,7 +105,10 @@ export async function renderPublishedRecordFamily(content: PublishedRecordConten
     assertProgramImageCatalog(content.programImageDescriptors, content.programs, { rendererSha });
     await verifyProgramImageCatalog(content.programImageDescriptors);
   }
-  if (content.programs.some(program => program.keyArt && program.keyArt.mimeType !== "image/gif") && !content.programImageDescriptors) {
+  if (content.programKeyArt !== undefined && (target.family !== "programs" || index || content.programs.length !== 1)) {
+    throw new ProgramImagePreparationError("program_image_contract");
+  }
+  if (content.programKeyArt === undefined && content.programs.some(program => program.keyArt && program.keyArt.mimeType !== "image/gif") && !content.programImageDescriptors) {
     throw new ProgramImagePreparationError("program_image_contract");
   }
   return renderPageContent(content);

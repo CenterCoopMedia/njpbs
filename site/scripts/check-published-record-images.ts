@@ -87,17 +87,23 @@ try {
       assert(suffixes.has(".avif")); assert(suffixes.has(".webp")); assert(suffixes.has(`.${format}`));
     }
     const read = { ...recordRead("programs", rendererSha, "mixed", format), programImageDescriptors: catalog };
+    // An edited Program is newer than the build that described its art.
+    const keyArt = JSON.parse(await readFile(path.join(directory, "programs/_key-art.json"), "utf8"));
+    const live = { ...recordRead("programs", rendererSha, "mixed", format), kind: "published-program",
+      programKeyArt: { ...keyArt.programs[0], sourceVersion: keyArt.programs[0].sourceVersion - 1 } };
     const script = await build({ stdin: { resolveDir: repo, contents: `
       import { renderPublishedRecordFamily, rendererSha } from './site/.public-post-renderer/server/entry.mjs';
-      import { projectPublishedRecordRead } from './site/src/lib/published-record-render.ts';
+      import { projectPublishedProgramRead, projectPublishedRecordRead } from './site/src/lib/published-record-render.ts';
       import { verifyProgramImageCatalog, programImageBytes } from './site/src/lib/published-record-images.ts';
-      const read = ${JSON.stringify(read)};
+      const read = ${JSON.stringify(read)}, live = ${JSON.stringify(live)};
       export default { async fetch(request) {
         const path = new URL(request.url).pathname;
         // Sealed local assets exercise the network boundary.
         const file = read.programImageDescriptors.files.find(file => file.path === path);
         if (file) { await verifyProgramImageCatalog(read.programImageDescriptors); return new Response(programImageBytes(file), { headers:{'content-type':file.contentType} }); }
-        const content = await projectPublishedRecordRead(read, path, rendererSha, new Date(${JSON.stringify(now.toISOString())}));
+        const now = new Date(${JSON.stringify(now.toISOString())});
+        const content = new URL(request.url).search ? await projectPublishedProgramRead(live, path, rendererSha, now)
+          : await projectPublishedRecordRead(read, path, rendererSha, now);
         return content ? new Response(await renderPublishedRecordFamily(content)) : new Response(null,{status:404});
       } };
     ` }, bundle: true, write: false, platform: "browser", format: "esm" });
@@ -113,6 +119,11 @@ try {
         const html = await response.text();
         const baseline = await readFile(path.join(directory, route.slice(1), "index.html"), "utf8");
         assert.deepEqual(comparePostHtml(baseline, html), [], `${format} full-build/workerd ${route}`);
+        if (!["/programs/", "/shows/"].includes(route)) {
+          const edited = await runtime.dispatchFetch(`https://njpbs.org${route}?live`);
+          assert.equal(edited.status, 200);
+          assert.deepEqual(comparePostHtml(baseline, await edited.text()), [], `${format} full-build/live Program ${route}`);
+        }
         for (const file of catalog.files) assert(!html.includes(file.base64), "Private image bytes leaked into HTML");
       }
       for (const file of catalog.files) {

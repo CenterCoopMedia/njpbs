@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { createTransitionalPostReadWorker } from "../workers/src/transitional-post-read-worker";
 import type { NoBuildPostReply } from "../cms-api/src/index";
+import { recordAsset, recordRead } from "../site/tests/fixtures/published-records/fixtures";
 import type { RecordRouteAuthority, RecordWithdrawal } from "../workers/src/durable-record-withdrawals";
 
 const sha = "a".repeat(40), contextDigest = "b".repeat(64), origin = "https://njpbs.org";
@@ -13,6 +14,7 @@ function harness(ready = true) {
   let asset = () => new Response("Retained static Assets", { headers: { "content-type": "text/html" } });
   let afterDecision: (() => void) | undefined;
   let reply: NoBuildPostReply | undefined;
+  let rendered = 0;
   const body = '<!doctype html><html><main>Frozen Program output</main></html>';
   const worker = createTransitionalPostReadWorker({ rendererSha: sha, rendererReady: true, recordRendererReady: ready,
     cache: { async match(key) { const value = entries.get(String(key instanceof Request ? key.url : key));
@@ -34,9 +36,10 @@ function harness(ready = true) {
       } };
     },
     waitUntil: task => { pending.push(task); }, render: async () => { throw new Error("Record bytes need no Post render"); },
+    renderRecord: async content => { rendered++; return `<!doctype html><html><main>${content.programs[0].title}</main></html>`; },
     fetchAsset: async () => asset(),
   });
-  return { worker, body, get calls() { return calls; }, get authorityReads() { return authorityReads; },
+  return { worker, body, get rendered() { return rendered; }, get calls() { return calls; }, get authorityReads() { return authorityReads; },
     missingAsset() { asset = () => new Response("Page not found", { status: 404 }); }, setAuthority(value: typeof authority) { authority = value; },
     setReply(value: NoBuildPostReply) { reply = value; },
     fail() { failed = true; }, unknown() { unknown = true; }, duringDecision(fn: typeof afterDecision) { afterDecision = fn; },
@@ -145,4 +148,39 @@ it.each([2, 3])("stamps the R2 withdrawal identity on backend generation %s", as
   expect(response!.headers.get("x-njpbs-durable-withdrawal-operation")).toBe("B".repeat(20));
   expect(response!.headers.get("x-njpbs-withdrawal-revision")).toBe("2");
   await h.drain();
+});
+
+const liveProgram = (metadata = {}): NoBuildPostReply => {
+  const { id: assetId, ...art } = recordAsset(), read = recordRead("programs", sha);
+  Object.assign(read.documents[0].published.metadata, metadata);
+  return { kind: "record", status: 200, published: { ...read, kind: "published-program",
+    programKeyArt: { programId: "program-one", sourceVersion: 6, original: { assetId, ...art }, content: art } }, headers: {
+    "x-njpbs-public-context-revision": "4", "x-njpbs-background-purge-tag": "njpbs-post-background",
+    "x-njpbs-record-id": "program-one", "x-njpbs-record-family": "programs", "x-njpbs-record-generation": "1",
+    "x-njpbs-source-version": "7", "x-njpbs-record-visible": "true" } };
+};
+const livePath = "/programs/current-program-one/";
+it("renders an accepted Program that is newer than its prepared output, and caches it like prepared bytes", async () => {
+  const h = harness(); h.setReply(liveProgram({ title: "Edited title" }));
+  const first = await h.request(livePath); expect(first?.status).toBe(200); expect(await first!.text()).toContain("Edited title"); await h.drain();
+  expect(first!.headers.get("x-njpbs-record-generation")).toBe("1");
+  // The publication proof needs this header, so it still waits for the prepared bytes.
+  expect(first!.headers.get("x-njpbs-background-state")).toBeNull();
+  expect((await h.request(livePath))!.headers.get("x-njpbs-background-cache")).toBe("HIT"); expect(h.rendered).toBe(1);
+});
+it("keeps a withdrawal ahead of a live Program until a newer generation", async () => {
+  const reply = liveProgram({ slug: "example", previousSlugs: [] });
+  const h = harness(); h.setReply(reply); h.setAuthority({ owned: true, withdrawal: marker });
+  expect((await h.request())?.status).toBe(410);
+  const republished = harness(); republished.setAuthority({ owned: true, withdrawal: marker });
+  republished.setReply({ ...reply, headers: { ...reply.headers, "x-njpbs-record-generation": "3" } });
+  expect((await republished.request())?.status).toBe(200);
+});
+it("keeps the older copy when the key art is not the described art or the reply names another Program", async () => {
+  const other = liveProgram(); other.headers!["x-njpbs-record-id"] = "program-two";
+  const art = liveProgram(); (art.published as any).programKeyArt.original.assetId = "other";
+  for (const reply of [other, art]) {
+    const h = harness(); h.setReply(reply);
+    const response = await h.request(livePath); expect(await response!.text()).toBe("Retained static Assets"); expect(h.rendered).toBe(0);
+  }
 });

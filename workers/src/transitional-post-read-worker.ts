@@ -9,6 +9,7 @@ import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-post-fallback.js";
 import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
+import type { PublishedRecordContent } from "../../site/src/lib/published-record-render";
 import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal } from "./durable-post-withdrawals";
 import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
@@ -49,6 +50,7 @@ type Dependencies = {
   getDecision(path: string, method: string, probe?: { buildBatchId: string; versionId: string }): Promise<NoBuildPostReply>;
   fetchAsset(request: Request): Promise<Response>;
   render(content: PublishedPostContent): Promise<string>;
+  renderRecord?(content: PublishedRecordContent): Promise<string>;
   waitUntil(task: Promise<unknown>): void;
   now?: () => number;
   readWithdrawal?: (slug: string) => Promise<Withdrawal | null>;
@@ -108,7 +110,7 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function validReply(value: unknown): value is NoBuildPostReply {
-  return object(value) && ["pass", "post", "alias", "gone", "receipts", "partial-receipts", "background", "static"].includes(String(value.kind));
+  return object(value) && ["pass", "post", "alias", "gone", "receipts", "partial-receipts", "background", "record", "static"].includes(String(value.kind));
 }
 function catalogPosts(reply: NoBuildPostReply) {
   if (reply.kind === "pass") return [];
