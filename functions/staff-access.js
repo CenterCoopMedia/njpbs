@@ -5,7 +5,8 @@ const { administrativeRoleFromStoredUserDoc, administrativeRoleFromUserDoc } = r
 const { OWNER_ACCESS_REQUIRED } = require("./lib/staff-access-messages");
 // Staff account registration and approval. Firebase Auth proves ownership of
 // the address. A request remains permissionless until the only super admin
-// approves one site-wide staff, editor, or contributor grant.
+// approves one site-wide staff, editor, or contributor grant. Any verified
+// address may request access, so sign-in is not limited to one Workspace domain.
 
 const { createHash, randomUUID } = require("node:crypto");
 const { cmsOnRequest } = require("./lib/cms-edge");

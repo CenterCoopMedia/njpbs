@@ -1,5 +1,10 @@
 "use strict";
 
+// Published output for content-only publication. Withdrawal and staleness bound how long
+// earlier output keeps serving (WITHDRAWAL_STALE_MS, MAX_STALE_MS); a current output has no
+// age limit. Recovery observations go to logs and health; post-background-alerts.js alerts
+// only when a replacement fails, exhausts automatic recovery or stalls past its window.
+
 const { runtimeFields, ownsPublication, samePublicationOwner, publicationRuntime } = require("./publication-runtime-owner");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");

@@ -1,5 +1,10 @@
 "use strict";
 
+// The Premiere Pro panel reaches shared video only through this staff API. Pairing,
+// desktop sessions, source access and upload admission are checked here, so a desktop
+// can be revoked without touching it. Uploads use parts the server signs, so the panel
+// never holds storage credentials. The panel sends file names, not local paths.
+
 const logger = require("firebase-functions/logger");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { requirePrincipal, verifyAppCheckToken } = require("./lib/auth");

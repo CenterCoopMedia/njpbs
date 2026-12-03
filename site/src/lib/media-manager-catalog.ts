@@ -149,9 +149,11 @@ export interface CaptionRef {
   language: string | null;
 }
 
+// Public search covers editorial pages and video metadata, never transcript text.
+// This type carries only a URL, so no transcript body can reach a built page or the
+// Pagefind index. Link a transcript; never fetch it into the build. The transcript
+// guardrail tests in site/scripts fail the build if this type grows a body field.
 export interface TranscriptRef {
-// Keep transcript text out of the search index: this model carries only a URL
-// reference, never an inline transcript body.
   url: string;
 }
 

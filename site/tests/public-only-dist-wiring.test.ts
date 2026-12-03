@@ -470,7 +470,6 @@ describe("metered-API source scan runs before any scanned code executes", () => 
   });
 
   it.each([
-    ["ADR numbering guard", "run: python3 qa/adr_guard.py"],
     [
       "QA harness unit tests",
       "python3 -m unittest discover -s qa -p 'test_*.py'",

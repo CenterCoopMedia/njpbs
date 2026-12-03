@@ -1,6 +1,6 @@
 // Post-build transcript-exclusion lock over the Pagefind index (issue #496).
 //
-// ADR 0016 launches search over editorial pages and baked video metadata only,
+// Public search covers editorial pages and baked video metadata only,
 // with no Media Manager transcript bodies. The source half of this guard
 // (scripts/transcript-exclusion-guardrail-source.test.ts) keeps the catalog's
 // transcript surface a URL reference so no transcript text exists to index.
@@ -51,7 +51,7 @@ const readFragments = (): PagefindFragment[] =>
     .filter((name) => name.endsWith(".pf_fragment"))
     .map((name) => decodePagefindFragment(readFileSync(join(fragmentDir, name))));
 
-describe("Pagefind index carries no transcript bodies (ADR 0016)", () => {
+describe("Pagefind index carries no transcript bodies", () => {
   it("indexes no transcript body text", () => {
     // No index means Pagefind did not run for this build mode. Whether that is
     // correct is pagefind-scope-dist.test.ts's assertion, not this one, so this
@@ -64,7 +64,7 @@ describe("Pagefind index carries no transcript bodies (ADR 0016)", () => {
       hits,
       `transcript body text entered the search index: ${hits
         .map((hit) => `${hit.url} (${hit.match})`)
-        .join(", ")}. ADR 0016 excludes transcripts from the launch corpus.`,
+        .join(", ")}. Public search links transcripts and never indexes their text.`,
     ).toEqual([]);
   });
 

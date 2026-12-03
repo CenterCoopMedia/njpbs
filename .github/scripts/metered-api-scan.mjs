@@ -1,5 +1,7 @@
 // Dependency-free source guard for the no-metered-API rule (issues #245, #607,
-// #894).
+// #894). The project runs on a fixed budget, so a cost that grows with traffic or
+// editing must be visible before it becomes a bill. A paid service runs only
+// behind explicit configuration.
 //
 // This bootstrap deliberately lives outside the source graph it protects. CI
 // invokes it directly with Node before scanned source can execute. Workflows

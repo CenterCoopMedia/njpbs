@@ -1,3 +1,10 @@
+// The staff content API edge. Browsers never read or write content documents
+// directly; staff requests come through this Worker, which verifies the Firebase
+// token, checks the origin, rate limits, and forwards any App Check token with the
+// edge secret. Functions refuse requests without that secret and keep capability
+// checks and content validation next to the data they guard, so one server path
+// owns authorization and no browser role needs a second, coarser content path.
+
 import { CONTENT_LINK_DIRECTORY_MAX_BYTES } from "../../packages/content-core/src/content-link.ts";
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
 import { wakeAcceptedPreviewPair, type PreviewPairWakeEnvironment } from "./preview-pair-wake";

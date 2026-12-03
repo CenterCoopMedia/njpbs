@@ -38,8 +38,6 @@ npm ci
 - `axe_scan.py` scans every emitted HTML route with the repository's pinned
   axe rules. Run `python3 qa/axe_scan.py --base http://127.0.0.1:4321 --mode
   full --dist site/dist`.
-- `adr_guard.py` checks the decision-record index. Run `python3 qa/adr_guard.py`
-  or `python3 qa/adr_guard.py --selftest`.
 
 `axe_scan.py` writes `qa/axe-findings.json`, which is ignored by Git. Its exit
 code is nonzero for accessibility findings, navigation or scan errors, or a

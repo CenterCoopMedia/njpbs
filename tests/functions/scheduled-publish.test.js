@@ -1628,7 +1628,7 @@ describe("scheduled publish snapshot", () => {
       template: "genericPage",
       status: "scheduled",
       publishAt: "2026-07-15T10:00:00.000Z",
-      // card_grid is a valid ADR 0013 block, but the generic-page template
+      // card_grid is a valid catalog block, but the generic-page template
       // deliberately excludes it. Parsing alone must not promote this row.
       blocks: [
         {

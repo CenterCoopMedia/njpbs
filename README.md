@@ -25,7 +25,6 @@ publishing services, and related development tools.
 - `branding/`: Brand images, such as the site favicon.
 - `archive/`: Reference themes kept outside the active build.
 - `wiki/`: Public notes on organizations and key dates.
-- `docs/decisions/`: Architecture decisions.
 - `docs/requirements/`: Accessibility requirements.
 
 See the [CMS content operations contract](docs/cms/content-operations.md) for

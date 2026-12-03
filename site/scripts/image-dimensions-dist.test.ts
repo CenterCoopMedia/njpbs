@@ -6,7 +6,7 @@ import { isGuardrailExemptPath } from "../src/lib/guardrails";
 import { isPublicOnlyBuild } from "../src/lib/build-target";
 import { inlineDisplay } from "./image-layout-guard.mjs";
 
-// Post-build CLS floor (issue #237, ADR 0006). Runs only via npm run guardrails,
+// Post-build CLS floor (issue #237). Runs only via npm run guardrails,
 // after a build has produced dist/. Every <img> the build emits must declare both
 // width and height.
 //
@@ -22,8 +22,7 @@ import { inlineDisplay } from "./image-layout-guard.mjs";
 //
 // Deliberately narrow. It checks that a box is declared, not that the box is right,
 // and a wrong width/height pair still shifts layout. Catching that needs the real
-// image bytes, which this does not read. ADR 0006 records that limit rather than
-// leaving a reader to assume the gate proves more than it does.
+// image bytes, which this does not read.
 
 const distDir = fileURLToPath(new URL("../dist/", import.meta.url));
 const normalizeRel = (rel: string): string => rel.replaceAll("\\", "/");
@@ -123,7 +122,7 @@ describe("every emitted image reserves its own layout box", () => {
       unsizedImages(),
       "An emitted <img> declares no usable width and height, so the browser cannot " +
         "reserve its box before the bytes arrive and everything below it moves when " +
-        "they do. That is a layout-shift regression (ADR 0006). " +
+        "they do. That is a layout-shift regression. " +
         "Give both attributes a plain pixel integer matching the source file's " +
         "intrinsic size.",
     ).toEqual([]);

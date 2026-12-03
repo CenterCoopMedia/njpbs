@@ -22,8 +22,8 @@ const { planHomeCompositionV2 } = require("./lib/home-composition-v2");
 const { changesCustomHtml } = require("./lib/custom-html");
 const { isCustomPageId, isAvailablePageSlug, publicPageDefinition } = require("./lib/public-page-contract");
 
-// cmsSaveContent: the transactional content half of the CMS publishing model
-// (ADR 0023). A normal request persists the mutable working document. An explicit
+// cmsSaveContent: the transactional content half of the CMS publishing model.
+// A normal request persists the mutable working document. An explicit
 // `publish:true` request also freezes its viewer-visible metadata and canonical
 // blocks into `published` and moves the lifecycle to published in that same
 // transaction. On the serializer transport, that transaction also creates the
@@ -194,7 +194,7 @@ const {
 } = require("./lib/publish-build-state");
 const { CONTENT_STATUSES } = require("./lib/content-statuses");
 
-// The two content collections and their id strategy (ADR 0013):
+// The two content collections and their id strategy:
 //  - cmsPages holds one document per canonical public page id ("home", "contact", ...).
 //    The document separately carries its editor template; the public page id is required.
 //  - cmsPosts holds an EditorialRecord keyed by an immutable server-minted id.
@@ -2015,7 +2015,7 @@ function createCmsSaveHandler(deps = {}) {
           );
         }
 
-        // An ordinary save is decoupled from publishing (ADR 0023). Only the
+        // An ordinary save is decoupled from publishing. Only the
         // explicit publish action below can enter published and freeze the snapshot.
         if (
           !publishesSnapshot &&

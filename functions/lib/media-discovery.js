@@ -15,6 +15,8 @@ const MAX_DISCOVERY_TERMS = 512;
 // every search reads and filters on the full text. The budget sits just under the largest
 // proven write: a record within it derives exactly the earlier 512-term list, so a reader
 // from before this budget only meets a shortened list on a record near the failure limit.
+// Search stays in these indexes rather than an external service, which would hold a second
+// copy of private metadata outside the Firestore authorization path.
 const DISCOVERY_TERM_INDEXES = 32;
 const DISCOVERY_INDEX_BYTE_BUDGET = 2_900_000;
 const OVERFLOW_TERM = "overflow";

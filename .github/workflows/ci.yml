@@ -280,8 +280,6 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Markdown lint
         run: npx --yes markdownlint-cli2@0.24.0
-      - name: ADR numbering guard
-        run: python3 qa/adr_guard.py
       - name: Docs pointer and vault guardrails
         working-directory: site
         run: npm run guardrails:docs
