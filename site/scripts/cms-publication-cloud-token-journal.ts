@@ -19,6 +19,13 @@ function fail(message: string): never {
   throw new CmsPublicationTokenJournalError(message);
 }
 
+/** A release job reserved under another batch's lease would belong to the publisher
+ * that the settle replaces, and the new publisher would refuse it (#1047). The
+ * request stays queued for the publisher that owns the release after the settle. */
+export class PublicDeploymentInProgressError extends CmsPublicationTokenJournalError {
+  constructor() { super("A public deployment is in progress; the release request stays queued"); }
+}
+
 function matches(value: unknown, pattern: RegExp): value is string {
   return typeof value === "string" && pattern.test(value);
 }
@@ -144,6 +151,11 @@ export async function openCmsPublicationCloudTokenJournal({
             );
           }
           return { idempotent: true, job };
+        }
+        // The lease acquire reads this journal in its own transaction, so a
+        // claim and a lease serialize in either order.
+        if ((await transaction.get(firestore.collection("system").doc("publicDeployment"))).data()?.state !== "idle") {
+          throw new PublicDeploymentInProgressError();
         }
         transaction.set(ref, state(candidate));
         return { idempotent: false, job: candidate };

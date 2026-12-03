@@ -2,22 +2,23 @@
 
 import type { Firestore } from "firebase-admin/firestore";
 import { describe, expect, it, vi } from "vitest";
-import { openCmsPublicationCloudTokenJournal } from "../scripts/cms-publication-cloud-token-journal";
+import { openCmsPublicationCloudTokenJournal, PublicDeploymentInProgressError } from "../scripts/cms-publication-cloud-token-journal";
 
 const SERIALIZER_ID = "cloud-publication-primary";
 const QUEUE_ID = "11111111111111111111";
 const BUILD_BATCH_ID = `cms-${QUEUE_ID}`;
 const COMMIT_SHA = "a".repeat(40);
 
-function database() {
+function database(pointerState = "idle") {
   let value: unknown;
+  const pointerRef = {};
   const snapshot = () => ({
     exists: value !== undefined,
     data: () => structuredClone(value),
   });
   const ref = { get: async () => snapshot() };
   const doc = vi.fn(() => ref);
-  const collection = vi.fn(() => ({ doc }));
+  const collection = vi.fn((name: string) => (name === "system" ? { doc: () => pointerRef } : { doc }));
   const transactionSet = vi.fn();
   const firestore = {
     collection,
@@ -30,6 +31,7 @@ function database() {
       };
       const result = await run({
         get: async (target: unknown) => {
+          if (target === pointerRef) return { exists: true, data: () => ({ state: pointerState }) };
           expect(target).toBe(ref);
           return snapshot();
         },
@@ -54,6 +56,13 @@ const reservation = {
 };
 
 describe("CMS publication cloud token journal", () => {
+  it("refuses a new release job while a public deployment holds the lease", async () => {
+    const db = database("deploying");
+    const journal = await openCmsPublicationCloudTokenJournal({ firestore: db.firestore, serializerId: SERIALIZER_ID });
+    await expect(journal.reserve(reservation)).rejects.toBeInstanceOf(PublicDeploymentInProgressError);
+    expect(db.readState()).toBeUndefined();
+  });
+
   it("reuses the transactionally persisted raw token after restart", async () => {
     const db = database();
     const journal = await openCmsPublicationCloudTokenJournal({

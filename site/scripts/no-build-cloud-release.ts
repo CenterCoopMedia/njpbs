@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Firestore, Transaction } from "firebase-admin/firestore";
 import { createCmsPublicationCloudStorage, type CloudPublicationIdentity } from "./cms-publication-cloud-storage";
-import { openCmsPublicationCloudTokenJournal } from "./cms-publication-cloud-token-journal";
+import { openCmsPublicationCloudTokenJournal, PublicDeploymentInProgressError } from "./cms-publication-cloud-token-journal";
 import { uploadPublicWorkerCandidate } from "./upload-public-worker-candidate";
 import { PublicWorkerActivationOperatorError, runPublicWorkerActivationOperator } from "./activate-public-worker-candidate";
 import { assertCmsPublicationSourceCheckout } from "./cms-publication-runtime-guard";
@@ -234,7 +234,10 @@ export async function runNoBuildCloudRelease({ firestore, storage, serializerId,
     await recordRetryExhaustion(request.attempts);
     return;
   }
-  const { job } = await journal.reserve({ queueId: row.id, buildBatchId: identity.buildBatchId, commitSha });
+  const reserved = await journal.reserve({ queueId: row.id, buildBatchId: identity.buildBatchId, commitSha })
+    .catch((error: unknown) => { if (error instanceof PublicDeploymentInProgressError) return null; throw error; });
+  if (!reserved) return;
+  const { job } = reserved;
   const claimed = await firestore.runTransaction(async tx => {
     const current = (await tx.get(row.ref)).data();
     if (!current) throw new Error("Cloud release request disappeared");
