@@ -13,6 +13,7 @@
     ".github/workflows/dev-machine-receipt-proof.yml",
     ".github/workflows/dev-staff-gateway-deploy.yml",
     ".github/workflows/firebase-ci.yml",
+    ".github/workflows/functions-secret-sync.yml",
     ".github/workflows/npm-cache.yml",
     ".github/workflows/plugin-intake.yml",
     ".github/workflows/preview.yml",

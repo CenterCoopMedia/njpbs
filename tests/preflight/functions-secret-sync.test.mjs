@@ -65,6 +65,15 @@ describe("Functions secret sync (#1097)", () => {
     expect(states.CMS_EDGE_ORIGIN_SECRET).toBe("repaired");
   });
 
+  it("prints each repair before a later request fails", async () => {
+    const manager = secretManager({ CMS_EDGE_ORIGIN_SECRET: ["old-edge-value"], CMS_STAFF_EMAIL_API_TOKEN: ["staff-value"] });
+    const http = (url, init) => url.includes("CMS_STAFF_EMAIL_API_TOKEN") ? new Response("{}", { status: 503 }) : manager.http(url, init);
+    const lines = [];
+    await expect(syncFunctionsSecrets({ http, log: line => lines.push(line),
+      env: env("development", "repair", { CMS_EDGE_ORIGIN_SECRET: "new-edge-value", CMS_STAFF_EMAIL_API_TOKEN: "staff-value" }) })).rejects.toThrow(/503/);
+    expect(lines).toContain("CMS_EDGE_ORIGIN_SECRET: repaired");
+  });
+
   it("refuses a service account of the other project", async () => {
     const manager = secretManager({});
     await expect(syncFunctionsSecrets({ http: manager.http, log: () => {},

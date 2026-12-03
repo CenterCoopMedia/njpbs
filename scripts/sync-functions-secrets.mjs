@@ -43,22 +43,27 @@ export async function syncFunctionsSecrets({ env = process.env, http = fetch, lo
   const google = await createReader(http).google(env.FIREBASE_SERVICE_ACCOUNT);
   if (google.project !== project) throw new Error("The service account belongs to another project");
   const states = {};
+  // Each state prints when it is known, so a later failure still leaves a record of each repair before it.
+  const record = (name, state) => { states[name] = state; log(`${name}: ${state}`); };
   for (const name of secretNames(target)) {
+    // config-input: CMS_BUG_REPORT_GITHUB_TOKEN, CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET, CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN
+    // config-input: CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET, CMS_EDGE_ORIGIN_SECRET, CMS_MEDIA_CACHE_PURGE_TOKEN
+    // config-input: CMS_STAFF_EMAIL_API_TOKEN, CMS_VOICEOVER_R2_ACCESS_KEY_ID, CMS_VOICEOVER_R2_SECRET_ACCESS_KEY
+    // config-input: CMS_DEV_ACCESS_CLIENT_ID, CMS_DEV_ACCESS_CLIENT_SECRET
     const value = env[name];
-    if (!value) { states[name] = "no GitHub value"; continue; }
+    if (!value) { record(name, "no GitHub value"); continue; }
     const desired = Buffer.from(value, "utf8");
     const base = `https://secretmanager.googleapis.com/v1/projects/${project}/secrets/${name}`;
     try {
-      if (await latestMatches(google, base, name, desired)) { states[name] = "matches"; continue; }
-      if (mode === "report") { states[name] = "differs"; continue; }
+      if (await latestMatches(google, base, name, desired)) { record(name, "matches"); continue; }
+      if (mode === "report") { record(name, "differs"); continue; }
       // One write, then a read-back. A lost answer is not retried: the version may exist.
       const added = await google.post(`${name} new version`, `${base}:addVersion`, { payload: { data: desired.toString("base64") } });
       if (added?.state !== "ENABLED") throw new Error(`${name}: the new version is not enabled`);
       if (!await latestMatches(google, base, name, desired)) throw new Error(`${name}: the new version does not read back`);
-      states[name] = "repaired";
+      record(name, "repaired");
     } finally { desired.fill(0); }
   }
-  for (const [name, state] of Object.entries(states)) log(`${name}: ${state}`);
   if (Object.values(states).includes("repaired")) log("Deploy the Functions so that they bind the new versions.");
   return states;
 }

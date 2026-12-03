@@ -1091,6 +1091,8 @@
         "GITHUB_JOB",
         "PR_BASE_REF",
         "PR_HEAD_SHA",
+        "RELEASE_DISPATCH_ID",
+        "SECRET_SYNC_MODE",
         "SITE_RESULT",
         "SITE_SELECTED"
       ]
