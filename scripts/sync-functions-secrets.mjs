@@ -5,11 +5,26 @@
 import { timingSafeEqual } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import { createReader } from "./lib/release-drift.mjs";
-import { CMS_RELEASE_SECRET_NAMES } from "./lib/functions-configuration.mjs";
+import { CMS_RELEASE_SECRET_NAMES, desiredSecret } from "./lib/functions-configuration.mjs";
 
 const PROJECTS = Object.freeze({ production: "njpbs-site", development: "njpbs-site-dev" });
 // Dev-only Functions secrets with a copy in the GitHub development environment. provision-config skips them.
 const DEVELOPMENT_SECRETS = Object.freeze(["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET"]);
+// The shapes the dev Access token has wherever this repository reads it (development-install-credentials.mjs).
+const DEVELOPMENT_SHAPES = Object.freeze({ CMS_DEV_ACCESS_CLIENT_ID: /^[A-Za-z0-9]+\.access$/, CMS_DEV_ACCESS_CLIENT_SECRET: /^[\x21-\x7e]{1,4096}$/ });
+
+// Every GitHub value present passes the checks provision-config applies, before the first request,
+// so a truncated or malformed copy never becomes the latest version. The error names the secret only.
+function checkValues(names, env) {
+  for (const name of names) {
+    // config-input: CMS_DEV_ACCESS_CLIENT_ID, CMS_DEV_ACCESS_CLIENT_SECRET
+    const value = env[name];
+    if (!value) continue;
+    if (DEVELOPMENT_SHAPES[name] ? !DEVELOPMENT_SHAPES[name].test(value) : !desiredSecret(name, env, false)) {
+      throw new Error(`Invalid provisioning value: ${name}`);
+    }
+  }
+}
 
 export function secretNames(target) {
   return target === "development" ? [...CMS_RELEASE_SECRET_NAMES, ...DEVELOPMENT_SECRETS] : [...CMS_RELEASE_SECRET_NAMES];
@@ -40,6 +55,7 @@ export async function syncFunctionsSecrets({ env = process.env, http = fetch, lo
   if (mode === "repair" && target === "production" && !/^[A-Za-z0-9_-]{8,128}$/.test(env.RELEASE_DISPATCH_ID ?? "")) {
     throw new Error("A production repair runs only inside a release");
   }
+  checkValues(secretNames(target), env);
   const google = await createReader(http).google(env.FIREBASE_SERVICE_ACCOUNT);
   if (google.project !== project) throw new Error("The service account belongs to another project");
   const states = {};

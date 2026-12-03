@@ -37,10 +37,10 @@ describe("Functions secret sync (#1097)", () => {
   });
 
   it("reports a rotated GitHub secret without writing or printing a value", async () => {
-    const manager = secretManager({ CMS_DEV_ACCESS_CLIENT_SECRET: ["old-secret-value"], CMS_EDGE_ORIGIN_SECRET: ["same-edge-value"] });
+    const manager = secretManager({ CMS_DEV_ACCESS_CLIENT_SECRET: ["old-secret-value"], CMS_EDGE_ORIGIN_SECRET: ["same-edge-value-0123456789abcdef0123456789abcdef"] });
     const lines = [];
     const states = await syncFunctionsSecrets({ http: manager.http, log: line => lines.push(line),
-      env: env("development", "report", { CMS_DEV_ACCESS_CLIENT_SECRET: "new-secret-value", CMS_EDGE_ORIGIN_SECRET: "same-edge-value" }) });
+      env: env("development", "report", { CMS_DEV_ACCESS_CLIENT_SECRET: "new-secret-value", CMS_EDGE_ORIGIN_SECRET: "same-edge-value-0123456789abcdef0123456789abcdef" }) });
     expect(states).toMatchObject({ CMS_DEV_ACCESS_CLIENT_SECRET: "differs", CMS_EDGE_ORIGIN_SECRET: "matches", CMS_DEV_ACCESS_CLIENT_ID: "no GitHub value" });
     expect(manager.requests.some(request => request.method === "POST" && request.url.endsWith(":addVersion"))).toBe(false);
     expect(lines.join("\n")).not.toMatch(/secret-value|edge-value/);
@@ -56,22 +56,31 @@ describe("Functions secret sync (#1097)", () => {
   });
 
   it("repairs production only inside a release", async () => {
-    const manager = secretManager({ CMS_EDGE_ORIGIN_SECRET: ["old-edge-value"] });
+    const manager = secretManager({ CMS_EDGE_ORIGIN_SECRET: ["old-edge-value-0123456789abcdef0123456789abcdef"] });
     await expect(syncFunctionsSecrets({ http: manager.http, log: () => {},
-      env: env("production", "repair", { CMS_EDGE_ORIGIN_SECRET: "new-edge-value" }) })).rejects.toThrow(/inside a release/);
+      env: env("production", "repair", { CMS_EDGE_ORIGIN_SECRET: "new-edge-value-0123456789abcdef0123456789abcdef" }) })).rejects.toThrow(/inside a release/);
     expect(manager.requests).toEqual([]);
     const states = await syncFunctionsSecrets({ http: manager.http, log: () => {},
-      env: env("production", "repair", { CMS_EDGE_ORIGIN_SECRET: "new-edge-value" }, { RELEASE_DISPATCH_ID: "release-1234" }) });
+      env: env("production", "repair", { CMS_EDGE_ORIGIN_SECRET: "new-edge-value-0123456789abcdef0123456789abcdef" }, { RELEASE_DISPATCH_ID: "release-1234" }) });
     expect(states.CMS_EDGE_ORIGIN_SECRET).toBe("repaired");
   });
 
   it("prints each repair before a later request fails", async () => {
-    const manager = secretManager({ CMS_EDGE_ORIGIN_SECRET: ["old-edge-value"], CMS_STAFF_EMAIL_API_TOKEN: ["staff-value"] });
+    const manager = secretManager({ CMS_EDGE_ORIGIN_SECRET: ["old-edge-value-0123456789abcdef0123456789abcdef"], CMS_STAFF_EMAIL_API_TOKEN: ["staff-value-0123456789abcdef0123456789abcdef"] });
     const http = (url, init) => url.includes("CMS_STAFF_EMAIL_API_TOKEN") ? new Response("{}", { status: 503 }) : manager.http(url, init);
     const lines = [];
     await expect(syncFunctionsSecrets({ http, log: line => lines.push(line),
-      env: env("development", "repair", { CMS_EDGE_ORIGIN_SECRET: "new-edge-value", CMS_STAFF_EMAIL_API_TOKEN: "staff-value" }) })).rejects.toThrow(/503/);
+      env: env("development", "repair", { CMS_EDGE_ORIGIN_SECRET: "new-edge-value-0123456789abcdef0123456789abcdef", CMS_STAFF_EMAIL_API_TOKEN: "staff-value-0123456789abcdef0123456789abcdef" }) })).rejects.toThrow(/503/);
     expect(lines).toContain("CMS_EDGE_ORIGIN_SECRET: repaired");
+  });
+
+  it("refuses a malformed GitHub value before any request", async () => {
+    const manager = secretManager({ CMS_EDGE_ORIGIN_SECRET: ["old-edge-value-0123456789abcdef0123456789abcdef"] });
+    for (const values of [{ CMS_EDGE_ORIGIN_SECRET: "x" }, { CMS_DEV_ACCESS_CLIENT_ID: "not-an-access-id" }]) {
+      await expect(syncFunctionsSecrets({ http: manager.http, log: () => {}, env: env("development", "repair", values) }))
+        .rejects.toThrow(/Invalid provisioning value: CMS_/);
+    }
+    expect(manager.requests).toEqual([]);
   });
 
   it("refuses a service account of the other project", async () => {
