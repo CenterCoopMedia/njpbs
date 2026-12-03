@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../packages/content-core/src/cms-settings";
 import type { PublicUnderwritingSettingsValues, UnderwritingItem } from "../../packages/content-core/src/public-underwriting";
 import { UnderwritingSettings } from "../src/components/UnderwritingSettings";
-import type { GetSettingsResponse, MutateSettingsResponse } from "../src/lib/functions";
+import { HttpError, type GetSettingsResponse, type MutateSettingsResponse } from "../src/lib/functions";
 
 const image = (assetId: string) => ({ assetId, alt: "NJEA logo" });
 const booking: UnderwritingItem = {
@@ -36,6 +36,17 @@ describe("UnderwritingSettings", () => {
     expect((screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText("Pause this booking"));
     await waitFor(() => expect(screen.queryByText(/overlap/)).toBeNull());
+  });
+
+  it("shows the reloaded tags after a save conflict on the same booking", async () => {
+    const load = vi.fn(async () => loaded({ label: "Underwriting", items: [booking] }));
+    render(<UnderwritingSettings load={load} save={vi.fn(async () => { throw new HttpError(409, "Another editor saved first."); })} publish={vi.fn()} />);
+    fireEvent.change(await screen.findByLabelText("Keep off stories tagged"), { target: { value: "Local tag" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Another editor saved first.");
+    load.mockResolvedValueOnce(loaded({ label: "Underwriting", items: [{ ...booking, excludedTags: ["Saved tag"] }] }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload saved bookings" }));
+    await waitFor(() => expect((screen.getByLabelText("Keep off stories tagged") as HTMLInputElement).value).toBe("Saved tag"));
   });
 
   it("blocks saving while a date is unfinished or cleared", async () => {

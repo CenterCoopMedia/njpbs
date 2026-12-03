@@ -4,6 +4,9 @@ const { safeHref } = require("./safe-href");
 // Mirror of packages/content-core/src/public-underwriting.ts. Firebase deploys
 // functions/ alone; the settings parity suite runs both validators.
 const MAX_UNDERWRITING_ITEMS = 50;
+// Saving refuses a settings document that uses more than 100 media assets
+// (media-usage.js), so the bookings say so first.
+const MAX_UNDERWRITING_CREATIVE_ASSETS = 100;
 const MAX_UNDERWRITING_EXCLUDED_TAGS = 20;
 const UNDERWRITING_SPOTS = ["banner", "rail"];
 const UNDERWRITING_SITES = ["njpbs", "spotlight"];
@@ -79,6 +82,9 @@ function validateUnderwritingItems(value) {
         return `${item.advertiser}: add the ${width}x${height} image for the ${spot}.`;
       }
     }
+  }
+  if (underwritingCreativeAssetIds(value).length > MAX_UNDERWRITING_CREATIVE_ASSETS) {
+    return `Use at most ${MAX_UNDERWRITING_CREATIVE_ASSETS} different underwriting images.`;
   }
   return underwritingOverlap(value);
 }

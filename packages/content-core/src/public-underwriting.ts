@@ -4,6 +4,9 @@ import { safeHref } from "./safe-href.ts";
 // every booking; the public renderers pick at most one booking per spot.
 export const MAX_UNDERWRITING_ITEMS = 50;
 export const MAX_UNDERWRITING_EXCLUDED_TAGS = 20;
+// Saving refuses a settings document that uses more than 100 media assets
+// (functions/lib/media-usage.js), so the bookings say so first.
+export const MAX_UNDERWRITING_CREATIVE_ASSETS = 100;
 export const UNDERWRITING_SPOTS = ["banner", "rail"] as const;
 export const UNDERWRITING_SITES = ["njpbs", "spotlight"] as const;
 // The rate guide asks for one static creative per flight, so each spot needs
@@ -115,6 +118,9 @@ export function validateUnderwritingItems(value: unknown): string | null {
         return `${item.advertiser}: add the ${width}x${height} image for the ${spot}.`;
       }
     }
+  }
+  if (underwritingCreativeAssetIds(value as UnderwritingItem[]).length > MAX_UNDERWRITING_CREATIVE_ASSETS) {
+    return `Use at most ${MAX_UNDERWRITING_CREATIVE_ASSETS} different underwriting images.`;
   }
   return underwritingOverlap(value as UnderwritingItem[]);
 }

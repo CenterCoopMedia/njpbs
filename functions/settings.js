@@ -212,6 +212,8 @@ const PUBLIC_SETTINGS_MEDIA = {
     purpose: "underwriting",
     readiness: "This underwriting image is not ready for the public site. Choose another image.",
     check: (assetId, record, values) => {
+      // The underwriting guide takes one static creative per flight.
+      if (record.animated === true) return `Media asset ${assetId} is animated. Underwriting takes a still image.`;
       for (const size of underwritingCreativeSizes(values.items).get(assetId)) {
         const { width, height } = UNDERWRITING_CREATIVE_SIZES[size];
         if (!(record.width === width && record.height === height) && !(record.width === width * 2 && record.height === height * 2)) {

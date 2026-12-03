@@ -85,6 +85,8 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
       const next = readyFromResponse(response);
       if (!current) return;
       setReady(next); setDraft(next.values); setSelectedId(next.values.items[0]?.id); setConflict(false); setMessage(undefined);
+      // Reloading may keep the selected id, so the tag text follows the loaded booking here.
+      setTagDraft(tagsText(next.values.items[0]?.excludedTags ?? [])); setDateErrors({});
       observe(response.found ? response.publication : undefined);
     }).catch(() => { if (current) setLoadError(true); });
     return () => { current = false; };

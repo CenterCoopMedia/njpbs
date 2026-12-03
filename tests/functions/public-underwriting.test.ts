@@ -29,6 +29,13 @@ describe.each([["content-core", core.validateUnderwritingItems], ["functions mir
     it("takes one image per spot, with an optional phone banner", () => {
       expect(validate([booking({ creatives: { billboard: image("bill"), mobile: image("phone"), rectangle: image("rect") } })])).toBeNull();
     });
+    it("refuses more different images than one settings document may use", () => {
+      const day = (index: number) => new Date(Date.parse("2027-01-01T05:00:00.000Z") + index * 86_400_000).toISOString();
+      const many = Array.from({ length: 34 }, (_, index) => booking({ id: `b${index}`, advertiser: `A${index}`, startsAt: day(index), endsAt: day(index + 1),
+        creatives: { billboard: image(`w${index}`), mobile: image(`p${index}`), rectangle: image(`r${index}`) } }));
+      expect(validate(many)).toBe("Use at most 100 different underwriting images.");
+      expect(validate(many.slice(0, 33))).toBeNull();
+    });
     it("names the missing creative size for a spot", () => {
       expect(validate([booking({ creatives: { rectangle: image("rect") } })])).toBe("NJEA: add the 970x250 image for the banner.");
     });
