@@ -224,7 +224,7 @@ export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: 
   if (manifest.id !== installedId) add("manifest", "boardwalk-plugin.json", `id: Use the installed id ${installedId}.`);
 
   const entries = [...manifest.screens.map(screen => screen.entry), ...manifest.embeds.map(embed => embed.entry),
-    ...manifest.datasets.map(dataset => dataset.schema)];
+    ...manifest.datasets.map(dataset => dataset.schema), ...(manifest.icon ? [manifest.icon] : [])];
   for (const entry of entries) if (!files.has(entry)) add("static", entry, "The file named in the manifest is not in the build.");
   // Every file gets the credential check, source maps included; the other checks follow the file type.
   for (const [path, bytes] of files) {

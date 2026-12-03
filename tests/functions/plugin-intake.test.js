@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
 import { createHash, generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -38,8 +39,11 @@ function tar(files) {
   }
   return Buffer.concat([...blocks, Buffer.alloc(1024)]);
 }
-const archive = ({ value = 4.2, permissions, schemaFile = schema, bom = false } = {}) => gzipSync(tar({ "./boardwalk-plugin.json": JSON.stringify(manifest(permissions)),
-  "./schemas/electricity.json": `${bom ? "\uFEFF" : ""}${JSON.stringify(schemaFile)}`, "./samples/electricity.json": JSON.stringify(sample(value)) }));
+const archive = ({ value = 4.2, permissions, schemaFile = schema, bom = false, icon } = {}) => gzipSync(tar({
+  "./boardwalk-plugin.json": JSON.stringify({ ...manifest(permissions), ...(icon ? { icon: "assets/icon.png" } : {}) }),
+  "./schemas/electricity.json": `${bom ? "\uFEFF" : ""}${JSON.stringify(schemaFile)}`, "./samples/electricity.json": JSON.stringify(sample(value)),
+  ...(icon ? { "./assets/icon.png": icon } : {}) }));
+const iconPng = (width, height = width) => sharp({ create: { width, height, channels: 3, background: "#2a5db0" } }).png().toBuffer();
 
 const signingKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 function intakeToken(claims = {}) {
@@ -168,6 +172,20 @@ describe("plugin host intake", () => {
     // One level less is the deepest schema Firestore stores.
     const deepest = await send(commit(), archive({ schemaFile: { ...schema, examples: [nested(15)] } }));
     expect(deepest.body, deepest.body.error).toMatchObject({ passed: true });
+  });
+
+  it("keeps a re-encoded icon with a passing build and fails a build whose icon is not square", async () => {
+    const sha = commit();
+    const passed = await send(sha, archive({ icon: await iconPng(128) }));
+    expect(passed.body, passed.body.error).toMatchObject({ passed: true });
+    const stored = (await db.doc(`cmsPluginVersions/${PLUGIN}-${sha}/assets/icon`).get()).data();
+    expect(stored).toMatchObject({ contentType: "image/png", size: 128 });
+    expect((await version(sha)).iconDigest).toBe(stored.digest);
+    const wide = commit();
+    const failed = await send(wide, archive({ icon: await iconPng(200, 128) }));
+    expect(failed.body.passed).toBe(false);
+    expect(failed.body.problems).toEqual([{ check: "static", path: "assets/icon.png", message: "The icon must be square." }]);
+    expect((await db.doc(`cmsPluginVersions/${PLUGIN}-${wide}/assets/icon`).get()).exists).toBe(false);
   });
 
   it("activates a version only on one matching pass from the review identity", async () => {

@@ -34,7 +34,12 @@ repository. Fields:
 
 - `manifestVersion`: integer, `1`.
 - `id`: lowercase letters, digits and hyphens. Permanent.
-- `name`, `description`, `maintainers` (GitHub logins).
+- `name`, `description` (up to 1000 characters), `maintainers` (GitHub logins).
+- Optional branding for the plugin library: `summary` (one line, up to 120
+  characters), `publisher`, `features` (up to 6 short lines) and `icon` (a
+  square PNG in the build). Boardwalk decodes the icon at install and intake,
+  stores its own PNG encoding with the pinned version and serves it to staff
+  through `cmsPlugins` (`functions/lib/plugin-icon.js`).
 - `version`: semantic version of this build.
 - `hostApi`: the host API version the plugin was built for.
 - `permissions`: list of permission names.
@@ -422,8 +427,9 @@ increase.
 
 ## Off switch and last good data
 
-One field, `enabled`, on the install record. Any admin sets it from the plugin
-page. An agent sets it through the same endpoint with an agent account that
+One field, `enabled`, on the install record. An install starts with it off, so
+installing changes nothing live until an admin turns the plugin on. Any admin
+sets it from the plugin page. An agent sets it through the same endpoint with an agent account that
 holds the admin level (inferred: the repository does not record which agent
 account holds it, and the automation account test uses the editor level). When off, plugin code stops at
 once:

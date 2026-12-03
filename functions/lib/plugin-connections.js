@@ -43,7 +43,7 @@ async function readInstall({ firestore, transaction, pluginId }) {
 function view(record) {
   if (!record) return null;
   const keys = ["pluginId", "datasetKey", "config", "version", "configRevision", "paused", "authorizedConfigRevision",
-    "lastCheckAt", "lastSourceSuccessAt", "lastGoodAt", "lastGoodDigest", "lastHoldReason", "feedFailure", "pendingDigest", "publicationRevision"];
+    "lastCheckAt", "lastSourceSuccessAt", "lastGoodAt", "lastGoodDigest", "lastHoldReason", "holdKind", "feedFailure", "pendingDigest", "publicationRevision"];
   return { ...Object.fromEntries(keys.map(key => [key, record[key] ?? null])), pendingCommit: record.pendingData?.commit ?? null };
 }
 

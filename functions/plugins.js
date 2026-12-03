@@ -15,6 +15,7 @@ const { PLUGIN_REVIEW_JOBS, defaultArchiveStore, readArchive, reviewPrincipal, m
   versionActivation } = require("./lib/plugin-intake");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
   mutatePluginConnection } = require("./lib/plugin-connections");
+const { MAX_PLUGIN_ICON_BYTES, PluginIconError, pluginIconPath, readPluginIcon } = require("./lib/plugin-icon");
 
 const fail = (message, status = 400) => { throw new PluginError(message, status); };
 const object = value => value && typeof value === "object" && !Array.isArray(value);
@@ -22,7 +23,7 @@ const validPluginId = value => typeof value === "string" && /^[a-z0-9](?:[a-z0-9
 const validKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const validBase = value => Number.isSafeInteger(value) && value >= 0;
 const REQUEST_FIELDS = Object.freeze({
-  status: ["pluginId"],
+  list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
   install: ["repository", "commit", "baseVersion"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
@@ -40,6 +41,7 @@ const matches = pattern => value => typeof value === "string" && pattern.test(va
 /** @type {Readonly<Record<string, [(value: unknown) => boolean, string]>>} */
 const FIELD_CHECKS = Object.freeze({
   pluginId: [validPluginId, "Choose an installed plugin."],
+  cursor: [value => value === null || validPluginId(value), "Reload the plugin list."],
   datasetKey: [validKey, "Choose a plugin dataset."],
   datasetId: [validKey, "Choose a Boardwalk dataset."],
   baseVersion: [validBase, "Reload the plugin before changing it."],
@@ -59,8 +61,8 @@ function parseRequest(body) {
 }
 
 async function readPinned({ repository, commit, fetchImpl }) {
-  const read = async (url, failure, limit) => {
-    try { return (await jsonGet(url, { fetchImpl, limit })).data; }
+  const read = async (url, failure, options) => {
+    try { return (await jsonGet(url, { fetchImpl, ...(typeof options === "number" ? { limit: options } : options) })).data; }
     catch (error) { if (error.name === "ElectionSourceError") fail(failure, 409); throw error; }
   };
   const repo = await read(`${API_HOST}/repos/${repository}`, "GitHub could not read this repository.");
@@ -78,8 +80,15 @@ async function readPinned({ repository, commit, fetchImpl }) {
     try { schemaValidator(schemas[dataset.key]); }
     catch (error) { fail(`The schema for dataset ${dataset.key} is not a strict JSON Schema 2020-12 file: ${String(error.message).slice(0, 200)}`); }
   }
+  let icon = null;
+  if (manifest.icon) {
+    const bytes = await read(`${RAW_HOST}/${repository}/${commit}/${manifest.icon.split("/").map(encodeURIComponent).join("/")}`,
+      "The icon could not be read at this commit.", { limit: MAX_PLUGIN_ICON_BYTES, raw: true });
+    try { icon = await readPluginIcon(bytes); }
+    catch (error) { if (error instanceof PluginIconError) fail(error.message); throw error; }
+  }
   // GitHub's spelling of the name and the default branch are what a nudge token carries.
-  return { repository: repo.full_name, repositoryId: repo.id, defaultBranch: repo.default_branch, manifest, schemas };
+  return { repository: repo.full_name, repositoryId: repo.id, defaultBranch: repo.default_branch, manifest, schemas, icon };
 }
 
 async function install({ firestore, actor, request, now, fetchImpl }) {
@@ -91,15 +100,18 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
     const before = (await transaction.get(ref)).data();
-    // Install is the first approval only. Later versions pass the intake checks and the review.
+    // Install is the first approval only. Later versions pass the intake checks and the review. An
+    // installed plugin stays off until an admin turns it on, so installing changes nothing live.
     if (before) fail("This plugin is installed. Send a new version through plugin intake.", 409);
     if (request.baseVersion !== 0) fail("This plugin changed. Reload it before continuing.", 409);
     const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: pinned.repository,
-      repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: true,
+      repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: false,
       previousVersionId: null, requireVersionApproval: false, version: 1, installedAt: now, installedBy: actor.uid,
       updatedAt: now, updatedBy: actor.uid };
     transaction.set(versionRef, { schemaVersion: 1, pluginId, commit: request.commit, repositoryId: pinned.repositoryId,
-      manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest), schemas: pinned.schemas, pinnedBy: actor.uid, pinnedAt: now });
+      manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest), schemas: pinned.schemas,
+      iconDigest: pinned.icon?.digest ?? null, pinnedBy: actor.uid, pinnedAt: now });
+    if (pinned.icon) transaction.set(firestore.doc(pluginIconPath(versionRef.id)), pinned.icon);
     transaction.set(ref, after);
     transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
       action: "plugin.install", target: ref.path,
@@ -125,16 +137,53 @@ async function setEnabled({ firestore, actor, request, now }) {
   });
 }
 
-// Returns the active version only; the staff read of held and failed versions belongs to the plugin page (docs/cms/plugins.md, item 7).
+// A plugin, its active version and its connections. Only the active version: the staff read of held
+// and failed versions belongs to the plugin page's later slice (docs/cms/plugins.md, item 7).
+async function readStatus({ firestore, transaction, plugin, version }) {
+  const connections = await transaction.get(firestore.collection(PLUGIN_CONNECTIONS).where("pluginId", "==", plugin.id).limit(50));
+  return { plugin, activeVersion: { id: plugin.activeVersionId, commit: version.commit, manifest: version.manifest,
+    manifestDigest: version.manifestDigest, iconDigest: version.iconDigest ?? null,
+    schemaDigests: Object.fromEntries(Object.entries(version.schemas).map(([key, item]) => [key, item.digest])) },
+  connections: connections.docs.map(row => view(row.data())) };
+}
+
 async function status({ firestore, actor, request }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
     const { plugin, version } = await readInstall({ firestore, transaction, pluginId: request.pluginId });
     if (!plugin) fail("This plugin is not installed.", 404);
-    const connections = await transaction.get(firestore.collection(PLUGIN_CONNECTIONS).where("pluginId", "==", request.pluginId).limit(50));
-    return { plugin, activeVersion: { id: plugin.activeVersionId, commit: version.commit, manifest: version.manifest,
-      manifestDigest: version.manifestDigest, schemaDigests: Object.fromEntries(Object.entries(version.schemas).map(([key, item]) => [key, item.digest])) },
-    connections: connections.docs.map(row => view(row.data())) };
+    return readStatus({ firestore, transaction, plugin, version });
+  });
+}
+
+// The plugin page reads installs a page at a time, in id order; `nextCursor` names the next page.
+const PLUGIN_PAGE_SIZE = 20;
+
+async function list({ firestore, actor, request }) {
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
+    let query = firestore.collection(PLUGINS).orderBy("id").limit(PLUGIN_PAGE_SIZE);
+    if (request.cursor) query = query.startAfter(request.cursor);
+    const rows = await transaction.get(query);
+    const plugins = [];
+    for (const row of rows.docs) {
+      const plugin = row.data();
+      const version = (await transaction.get(firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`))).data();
+      plugins.push(await readStatus({ firestore, transaction, plugin, version }));
+    }
+    return { plugins, nextCursor: rows.size === PLUGIN_PAGE_SIZE ? rows.docs.at(-1).data().id : null };
+  });
+}
+
+// The active version's icon, as Boardwalk re-encoded it at install or intake.
+async function icon({ firestore, actor, request }) {
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
+    const { plugin } = await readInstall({ firestore, transaction, pluginId: request.pluginId });
+    if (!plugin) fail("This plugin is not installed.", 404);
+    const stored = (await transaction.get(firestore.doc(pluginIconPath(plugin.activeVersionId)))).data();
+    return { icon: stored ? { contentType: stored.contentType, size: stored.size, digest: stored.digest,
+      data: Buffer.from(stored.data).toString("base64") } : null };
   });
 }
 
@@ -232,7 +281,7 @@ async function reviewResult({ firestore, actor, request, now }) {
   });
 }
 
-const ACTIONS = { status, install, enable: setEnabled, disable: setEnabled, activate, rollback, reviewJobs, reviewArchive, reviewResult };
+const ACTIONS = { list, status, icon, install, enable: setEnabled, disable: setEnabled, activate, rollback, reviewJobs, reviewArchive, reviewResult };
 
 function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(), fetchImpl = fetch } = {}) {
   return async (req, res) => {

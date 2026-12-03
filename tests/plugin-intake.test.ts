@@ -172,6 +172,11 @@ describe("plugin archive", () => {
     token["./embeds/number.html"] = embed.replace("{{electricity-price:value}}", "{{electricity-price:price}}");
     expect(messages(token)).toEqual(["static embeds/number.html: {{electricity-price:price}} does not match a text or number in the sample feed."]);
   });
+  it("requires the icon the manifest names to be in the build", () => {
+    const files = build();
+    files["./boardwalk-plugin.json"] = JSON.stringify({ ...JSON.parse(raw("data-hub-manifest")), icon: "assets/icon.png" });
+    expect(messages(files)).toEqual(["static assets/icon.png: The file named in the manifest is not in the build."]);
+  });
   it("stops at a manifest problem and checks the installed id", () => {
     const files = build();
     files["./boardwalk-plugin.json"] = raw("data-hub-manifest").replace("\"public\"", "\"staff\"");

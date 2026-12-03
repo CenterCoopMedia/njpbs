@@ -24,6 +24,11 @@ describe("plugin manifest", () => {
   it("accepts the Data Hub manifest from the author guide", () => {
     expect(() => manifestOf(manifest())).not.toThrow();
   });
+  it("accepts the optional branding a library card and detail view show", () => {
+    const value: Parsed = { ...manifest(), summary: "Electricity prices for New Jersey, monthly.", publisher: "NJ Spotlight News",
+      features: Array.from({ length: 6 }, (_, i) => `Feature ${i + 1}`), icon: "assets/icon.png", description: "d".repeat(1000) };
+    expect(manifestOf(value)).toMatchObject({ publisher: "NJ Spotlight News", icon: "assets/icon.png" });
+  });
   it.each<[string, (value: Parsed) => void, string]>([
     ["a staff dataset", value => { value.datasets[0].visibility = "staff"; }, "datasets.0.visibility"],
     ["an extra top-level field", value => { value.homepage = "https://example.org"; }, "manifest.homepage"],
@@ -40,6 +45,12 @@ describe("plugin manifest", () => {
     ["a scripted embed without embeds:scripted", value => { value.embeds[0].scripted = true; }, "permissions"],
     ["a secret value in place of a name", value => { value.secrets = ["sk-live-123"]; }, "secrets.0"],
     ["a repeated dataset key", value => { value.datasets.push({ ...value.datasets[0], feed: "data/other.json" }); }, "datasets"],
+    ["seven features", value => { value.features = Array.from({ length: 7 }, (_, i) => `Feature ${i}`); }, "features"],
+    ["a feature over 80 characters", value => { value.features = ["f".repeat(81)]; }, "features.0"],
+    ["a summary over 120 characters", value => { value.summary = "s".repeat(121); }, "summary"],
+    ["a description over 1000 characters", value => { value.description = "d".repeat(1001); }, "description"],
+    ["an SVG icon", value => { value.icon = "assets/icon.svg"; }, "icon"],
+    ["an icon outside the build", value => { value.icon = "../icon.png"; }, "icon"],
   ])("refuses %s", (_name, change, path) => {
     const value: Parsed = manifest();
     change(value);

@@ -51,7 +51,13 @@ The manifest is `boardwalk-plugin.json` at the repository root.
 - `manifestVersion` (integer, required): `1`.
 - `id` (string, required): lowercase letters, digits and hyphens, 3 to 40 characters. Permanent. Boardwalk binds it to your repository at install.
 - `name` (string, required): up to 60 characters. Shown to staff.
-- `description` (string, required): up to 200 characters. Shown to staff.
+- `description` (string, required): up to 1000 characters. Shown on the plugin's detail view.
+- `summary` (string, optional): one line of up to 120 characters for the plugin's card in the library.
+- `publisher` (string, optional): up to 60 characters. Who makes the plugin, for example your newsroom's name.
+- `features` (list of strings, optional): up to 6 short lines of up to 80 characters each, listed on the detail view.
+- `icon` (string, optional): path to a square PNG in the build, 128 to 1024 pixels on each side and at most 256 KB. Boardwalk decodes it and stores its own copy of the pixels, so the file's other data never reaches staff. A plugin without an icon gets a lettered tile. SVG icons are not accepted yet.
+
+Branding is part of the manifest, so it is pinned and reviewed with the code: a new icon or description reaches staff only in a new version.
 - `maintainers` (list of GitHub logins, required).
 - `version` (string, required): semantic version, for example `1.2.0`. Each release needs a new value.
 - `hostApi` (string, required): the host API version you built for. Now: `2026-12`.
