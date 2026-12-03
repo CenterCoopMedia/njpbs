@@ -9,5 +9,8 @@
   },
   "dependencies": {
     "@google-cloud/billing": "^5.1.2"
+  },
+  "overrides": {
+    "rimraf": "6.1.4"
   }
 }

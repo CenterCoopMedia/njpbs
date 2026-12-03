@@ -1,0 +1,14 @@
+# Known advisories that cannot reach this project's code. Each entry names the
+# package, the path that pulls it in, and why the vulnerable code does not run.
+# Remove an entry when the dependency that pins the old version releases a fix.
+# osv-scanner reads the file nearest each lockfile; the transcription worker's
+# exceptions are in infrastructure/boardwalk-transcription-worker/.
+
+# @opentelemetry/core 1.30.1 (root package-lock.json): a development dependency
+# of firebase-tools through @google-cloud/pubsub, which pins ^1.30.1; the fix is
+# only in 2.x. The advisory covers parsing inbound W3C baggage headers. The
+# Firebase CLI is a client and runs only in CI and on agent machines; no
+# deployed code of ours imports OpenTelemetry.
+[[IgnoredVulns]]
+id = "GHSA-8988-4f7v-96qf"
+reason = "Dev-only firebase-tools dependency; no deployed code parses inbound baggage headers."

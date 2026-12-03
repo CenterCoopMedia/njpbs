@@ -10,3 +10,12 @@ ctranslate2==4.8.2
 nvidia-cublas-cu12==12.9.2.10
 nvidia-cuda-nvrtc-cu12==12.9.86
 qwen-asr==0.0.6
+# Transitive pins: the versions pip resolves today, pinned so a fresh install
+# cannot pick an older release with a known advisory.
+anyio==4.16.0
+certifi==2026.11.20
+gradio==6.17.3
+idna==3.20
+orjson==3.13.0
+pillow==12.3.0
+starlette==1.10.0

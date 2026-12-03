@@ -1,0 +1,45 @@
+# Advisories in this worker's dependencies that cannot reach its code.
+# Remove an entry when the dependency that pins the old version releases a fix.
+
+# pillow 12.3.0: gradio caps pillow below 13, and qwen-asr 0.0.6 requires gradio
+# for its demo interface. Pillow also arrives through matplotlib. The worker
+# never starts the demo, draws no figures and decodes only audio; no input
+# reaches an image decoder.
+[[PackageOverrides]]
+name = "pillow"
+ecosystem = "PyPI"
+vulnerability.ignore = true
+reason = "The worker decodes only audio; no input reaches a pillow image decoder."
+
+# accelerate 1.12.0 and transformers 4.57.6: qwen-asr 0.0.6, the latest
+# release, pins both exact versions. The worker sets HF_HUB_OFFLINE=1 and loads only trusted, already downloaded model directories
+# with local_files_only=True, and it refuses a changed alignment cache at
+# startup. It never downloads a model or remote code, never trains, never
+# calls save_pretrained, and never loads X-CLIP or LightGlue.
+[[IgnoredVulns]]
+id = "GHSA-4j2p-28q2-5m79"
+reason = "accelerate sharded-checkpoint path traversal needs an untrusted checkpoint; the worker loads only trusted local models offline."
+
+[[IgnoredVulns]]
+id = "PYSEC-2025-217"
+reason = "transformers X-CLIP checkpoint conversion script; the worker never runs it."
+
+[[IgnoredVulns]]
+id = "GHSA-69w3-r845-3855"
+reason = "transformers Trainer RNG state loading; the worker never trains."
+
+[[IgnoredVulns]]
+id = "GHSA-29pf-2h5f-8g72"
+reason = "transformers remote code through a crafted config.json from the Hub; the worker loads trusted local models offline."
+
+[[IgnoredVulns]]
+id = "GHSA-fgcw-684q-jj6r"
+reason = "transformers LightGlue model loading; the worker never loads LightGlue."
+
+[[IgnoredVulns]]
+id = "GHSA-xrqw-3rrv-vx5w"
+reason = "transformers save_pretrained path traversal; the worker never saves a model."
+
+[[IgnoredVulns]]
+id = "GHSA-x9r9-c232-4q39"
+reason = "transformers custom generation code download from the Hub; the worker runs with HF_HUB_OFFLINE=1."
