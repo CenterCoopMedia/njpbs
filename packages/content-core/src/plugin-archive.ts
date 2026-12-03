@@ -81,26 +81,71 @@ function cssAddresses(text: string): string[] {
   }
   return out;
 }
+/** The index after a comment that starts at `i`, or -1 when none starts there. */
+function commentEnd(text: string, i: number): number {
+  if (text[i] !== "/") return -1;
+  if (text[i + 1] === "/") { const end = text.indexOf("\n", i); return end === -1 ? text.length : end; }
+  if (text[i + 1] === "*") { const end = text.indexOf("*/", i + 2); return end === -1 ? text.length : end + 2; }
+  return -1;
+}
+/** The index of the closing quote (or line end) of a string that opens at `i`. */
+function quotedEnd(text: string, i: number): number {
+  let j = i + 1;
+  while (j < text.length && text[j] !== text[i] && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
+  return j;
+}
+/** The index where template text that starts at `from` ends: a backtick or `${`. */
+function templateTextEnd(text: string, from: number): number {
+  let j = from;
+  while (j < text.length && text[j] !== "`" && !(text[j] === "$" && text[j + 1] === "{")) j += text[j] === "\\" ? 2 : 1;
+  return j;
+}
+
 /**
- * Each import, dynamic import and importScripts specifier: the first string literal after the
- * keyword, before a semicolon. One pass over the file; strings are whole tokens, so a keyword inside
- * a string does not count.
+ * Each import, dynamic import and importScripts specifier: the first string after the keyword and
+ * before a semicolon. A single forward pass over characters (strings, comments and template
+ * interpolations included), so the time is linear in the file size.
  */
 function jsSpecifiers(text: string): string[] {
   const out: string[] = [];
+  const interpolations: number[] = [];
+  let braces = 0;
   let pending = false;
-  const tokens = /(?<![\w$.])(?:importScripts|import)\b|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|;/g;
-  for (const [token] of text.matchAll(tokens)) {
-    if (token === "import" || token === "importScripts") pending = true;
-    else if (token === ";") pending = false;
-    else if (pending) { out.push(token.slice(1, -1)); pending = false; }
+  let previous = "";
+  const literal = (value: string) => { if (pending) { out.push(value); pending = false; } };
+  const afterTemplateText = (from: number) => {
+    const end = templateTextEnd(text, from);
+    literal(text.slice(from, end));
+    if (text[end] !== "$") return end + 1;
+    interpolations.push(braces++);
+    return end + 2;
+  };
+  const identifier = /[A-Za-z_$][\w$]*/y;
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i];
+    const comment = commentEnd(text, i);
+    if (comment !== -1) { i = comment; continue; }
+    if (c === "\"" || c === "'") { const end = quotedEnd(text, i); literal(text.slice(i + 1, end)); i = end + 1; previous = c; continue; }
+    if (c === "`") { i = afterTemplateText(i + 1); previous = c; continue; }
+    if (c === "}" && interpolations.at(-1) === braces - 1) { interpolations.pop(); braces--; i = afterTemplateText(i + 1); continue; }
+    identifier.lastIndex = i;
+    const word = identifier.exec(text)?.[0];
+    if (word) {
+      if ((word === "import" || word === "importScripts") && previous !== ".") pending = true;
+      i += word.length; previous = "a"; continue;
+    }
+    braces += c === "{" ? 1 : c === "}" ? -1 : 0;
+    if (c === ";") pending = false;
+    if (!/\s/.test(c)) previous = c;
+    i++;
   }
   return out;
 }
 
 const LOAD_ATTRIBUTES = new Set(["src", "href", "srcset", "data", "poster", "background"]);
 const NAVIGATION_TAGS = new Set(["a", "area", "form", "base"]);
-const CREDENTIAL = /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_live_|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const CREDENTIAL = /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_live_|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const DYNAMIC_CODE = /\beval\s*\(|\bnew\s+Function\s*\(/;
 
 interface HtmlNode { nodeName: string; tagName?: string; attrs?: { name: string; value: string }[]; childNodes?: HtmlNode[]; content?: HtmlNode; value?: string }

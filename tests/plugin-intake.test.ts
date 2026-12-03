@@ -127,6 +127,17 @@ describe("plugin archive", () => {
     files["./screens/editor.html"] = `${screen}${"<div>".repeat(20_000)}${"<i></i>".repeat(200_000)}<span style="background: url('data:image/png;base64,AA==')"></span>`;
     expect(messages(files)).toEqual(["static screens/editor.js: Import scripts only from the build."]);
   });
+  it("reads imports through comments, escaped quotes and template interpolations in linear time", () => {
+    const files = build();
+    const noise = "// it\\'s".repeat(40_000);
+    files["./screens/editor.js"] = `${noise}\nconst note = "import is a word here";\n/* import "https://a.example.org/x.js" */\n` +
+      "const view = `${import(\"https://cdn.example.org/lib.js\")}`;\n";
+    const started = performance.now();
+    expect(messages(files)).toEqual(["static screens/editor.js: Import scripts only from the build."]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+    files["./screens/editor.js"] = "const a = `x${b}y`;\nimport { start } from \"./start.js\";\nconst s = \"sk------------\";\n";
+    expect(messages(files)).toEqual([]);
+  });
   it("checks each sample against its own dataset and schema", () => {
     const wrongDataset = build();
     const feed = JSON.parse(raw("electricity-feed"));
