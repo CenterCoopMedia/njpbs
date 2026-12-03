@@ -412,6 +412,7 @@ it.each([
   ["once-indexed custom Page", { earlierNoindex: false }, true],
   ["hidden custom Page in the navigation at publication", { navigation: "publish" }, true],
   ["hidden custom Page in the navigation at removal", { navigation: "remove" }, true],
+  ["hidden custom Page in the navigation only between publication and removal", { navigation: "between" }, true],
   ["hidden custom Page with a custom link", { custom: true }, true],
   ["hidden built-in Page", { pageId: "contact" }, true],
 ])("fences the listing outputs only for a listed Page removal: %s", async (_name, { earlierNoindex, navigation, custom, pageId = `page-${"2".repeat(32)}` }, fenced) => {
@@ -426,15 +427,16 @@ it.each([
     await prepare(next, { pageId, write: true });
     return next;
   };
-  const link = async present => db.doc("cmsSettings/site-navigation").set(present ? { version: 1, published: { schemaVersion: 1,
-    values: { ...DEFAULT_SITE_NAVIGATION, header: [{ id: "second", label: "Second", target: { type: "page", pageId }, external: false }] },
-    sourceVersion: 1, publishedAt: instant } } : {});
-  if (navigation === "publish") await link(true);
-  if (pageId === "contact") await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).update({ everListed: false });
+  const link = async (navigationVersion, present) => db.doc("cmsSettings/site-navigation").set({ version: navigationVersion, published: {
+    schemaVersion: 1, sourceVersion: navigationVersion, publishedAt: instant, values: { ...DEFAULT_SITE_NAVIGATION,
+      ...(present ? { header: [{ id: "second", label: "Second", target: { type: "page", pageId }, external: false }] } : {}) } } });
+  await link(1, navigation === "publish");
+  if (pageId === "contact") await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).update({ everListed: false, navigationVersion: 1 });
   let version = 2;
   if (earlierNoindex !== undefined) await publish(version++, earlierNoindex);
   const live = await publish(version, true);
-  if (navigation) await link(navigation === "remove");
+  if (navigation) await link(2, navigation !== "publish");
+  if (navigation === "between") await link(3, false);
   const { withdrawalRevision = 0 } = (await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).get()).data();
   await prepare({ ...live, version: version + 1, publiclyVisible: false, status: "draft" }, { pageId, write: true });
   const after = await db.runTransaction(transaction => contextRevision.readPublicBackgroundContextInTransaction(transaction, db));

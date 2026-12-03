@@ -103,7 +103,8 @@ active withdrawal deadline when present, or 60 seconds from the earlier of
 that was never listed sets no cutoff: every publication was `noindex` without
 a custom content link, and Home does not place it (`everListed: false` on the Post owner).
 The same applies to a custom Page that was always `noindex` without a custom
-content link and that the header and footer do not link to. The candidate's
+content link and that the header and footer do not link to. A navigation
+published after the Page was last published restores the cutoff. The candidate's
 preparation read-time and the final-ready check qualify the release itself.
 Each output keeps its original serving timestamps through both checks.
 

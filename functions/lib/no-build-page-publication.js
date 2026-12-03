@@ -86,13 +86,18 @@ async function readPagePublicationAuthority({ firestore, transaction, documentId
 
 // The outputs can hold a noindex Page in three ways: a header or footer link, the "in the news" route link, and
 // the destination of a custom link. Built-in Pages are always linkable, so only a custom Page can be unlisted.
-async function pageListedInTransaction({ firestore, transaction, documentId, metadata }) {
-  if (!isCustomPageId(documentId) || metadata.seo?.noindex !== true ||
-      metadata.contentLinkMode === "custom" || metadata.slug === "in-the-news") return true;
+// A navigation published since the last acceptance can have linked to the Page, so it counts as listed, and so
+// does an owner without these fields.
+async function pageListingInTransaction({ firestore, transaction, documentId, metadata, state, previouslyPublished }) {
   const { publishedChromeSettings, publishedChromePageIds } = require("./published-chrome-projection");
   const path = "cmsSettings/site-navigation";
   const navigation = (await transaction.get(firestore.doc(path))).data();
-  return publishedChromePageIds(publishedChromeSettings(new Map(navigation ? [[path, navigation]] : []))).includes(documentId);
+  const settings = publishedChromeSettings(new Map(navigation ? [[path, navigation]] : []));
+  const navigationVersion = navigation?.published?.sourceVersion ?? null;
+  const everListed = (state ? state.everListed !== false || state.navigationVersion !== navigationVersion : previouslyPublished) ||
+    !isCustomPageId(documentId) || metadata.seo?.noindex !== true || metadata.contentLinkMode === "custom" ||
+    metadata.slug === "in-the-news" || publishedChromePageIds(settings).includes(documentId);
+  return { everListed, navigationVersion };
 }
 
 /** Prepare under the content caller's transaction. Auth, draft version checks,
@@ -195,11 +200,10 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       queueId: contextWork.queueId, contextRevision: contextWork.contextRevision,
       contextDigest: contextWork.contextDigest, outputs: contextWork.outputs,
     }, nextAttemptAt: 0, attempts: 0, claim: null };
-  // An owner without this field predates it and counts as listed.
-  const everListed = (owner.state ? owner.state.everListed !== false : Boolean(previousDocument?.published)) ||
-    await pageListedInTransaction({ firestore, transaction, documentId, metadata: snapshot.metadata });
-  const removalContext = visible || everListed ? null : await readPublicBackgroundContextInTransaction(transaction, firestore);
-  const nextOwner = { ...owner.state, ...operation, everListed, servingEnabled: capability.servingEnabled, runtime,
+  const listing = await pageListingInTransaction({ firestore, transaction, documentId, metadata: snapshot.metadata,
+    state: owner.state, previouslyPublished: Boolean(previousDocument?.published) });
+  const removalContext = visible || listing.everListed ? null : await readPublicBackgroundContextInTransaction(transaction, firestore);
+  const nextOwner = { ...owner.state, ...operation, ...listing, servingEnabled: capability.servingEnabled, runtime,
     ...(!visible ? { durableWithdrawal: { schemaVersion: 1, pageId: documentId, operationId: operation.operationId,
       sourceVersion: operation.sourceVersion, revision: operation.generation, ownedPaths: operation.ownedPaths,
       snapshotDigest, contextRevision: operation.contextRevision } } : {}) };
