@@ -410,9 +410,9 @@ test "$CODE" = 202
 ```
 
 - `NUDGE_URL` and `NUDGE_AUDIENCE`: assigned by the host. Not secret. Filled in here when the host data path merges; until then set them as repository variables with any test value.
-- The body has exactly these fields: `plugin` (manifest `id`), `dataset` (dataset `key`), `commit` (40-character SHA of the `boardwalk-data` commit that holds the feed). The body is UTF-8 JSON of 1 KiB or less.
+- The body has exactly these fields: `plugin` (manifest `id`), `dataset` (dataset `key`), `commit` (40-character SHA of the `boardwalk-data` commit that holds the feed).
 - Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
-- Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body, or a body over 1 KiB); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }` or `{ "reason": "plugin-off" }`; `429` (more than 12 nudges in an hour for that dataset).
+- Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }` or `{ "reason": "plugin-off" }`; `429` (more than 12 nudges in an hour for that dataset).
 
 The step passes only on `202`. Any other reply, a redirect included, fails the workflow run and prints the reason. `--retry 3` repeats a timeout, a `429` or a server error. A missed nudge is not lost: Boardwalk also reads each data branch twice a day, but the public value can then be hours late.
 

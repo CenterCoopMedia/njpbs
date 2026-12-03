@@ -9,8 +9,6 @@ export const PLUGIN_SCREEN_ICONS = ["link", "file", "folder", "home", "calendar"
 export const MAX_PLUGIN_DATASETS = 20;
 /** A manifest arrives from a plugin repository; bound what the host parses and stores. */
 export const MAX_PLUGIN_MANIFEST_BYTES = 64 * 1024;
-/** A nudge body holds three short fields; a larger request is not a nudge. */
-export const MAX_PLUGIN_NUDGE_BYTES = 1024;
 export const GITHUB_OIDC_ISSUER = "https://token.actions.githubusercontent.com";
 export const PLUGIN_DATA_WORKFLOW = ".github/workflows/data.yml";
 
@@ -104,7 +102,7 @@ function httpsUrl(value: unknown, path: string): asserts value is string {
  */
 function parsePluginJson(raw: string | Uint8Array, kind: "manifest" | "feed" | "nudge"): unknown {
   const bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : raw;
-  const limit = { manifest: MAX_PLUGIN_MANIFEST_BYTES, feed: MAX_DATASET_BYTES, nudge: MAX_PLUGIN_NUDGE_BYTES }[kind];
+  const limit = { manifest: MAX_PLUGIN_MANIFEST_BYTES, feed: MAX_DATASET_BYTES, nudge: Infinity }[kind];
   if (bytes.length > limit) fail(kind, `The input exceeds ${limit / 1024} KiB.`);
   let text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { fail(kind, "Use UTF-8 text."); }

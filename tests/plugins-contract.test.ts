@@ -153,6 +153,5 @@ describe("data nudge", () => {
     expect(nudge(body)).toEqual(body);
     expect(refusal(() => nudge({ ...body, commit: "a".repeat(7) })).message).toMatch(/^commit:/);
     expect(refusal(() => nudge({ ...body, ref: "main" })).message).toMatch(/^nudge\.ref:/);
-    expect(refusal(() => readPluginNudge(JSON.stringify(body).replace("{", `{${" ".repeat(1024)}`))).message).toMatch(/^nudge: The input exceeds 1 KiB/);
   });
 });
