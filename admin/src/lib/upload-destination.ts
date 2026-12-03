@@ -16,7 +16,6 @@ const LIBRARY_MIME_BY_EXTENSION: Record<string, string> = {
   gif: "image/gif",
   avif: "image/avif",
   pdf: "application/pdf",
-  wav: AUDIO_UPLOAD_MIME_TYPE,
 };
 
 /** The intake message for a file that is not an image, a PDF, a WAV file, or a video. */
@@ -53,7 +52,9 @@ export const VIDEO_UPLOAD_ACCEPT = [
   "video/*", ...Array.from(VIDEO_EXTENSIONS, (value) => `.${value}`),
 ].join(",");
 
-export const UNIVERSAL_UPLOAD_ACCEPT = [
+// Read the media-upload constants when a file input renders or a file is routed: the built
+// media-upload chunk can run after this one.
+export const universalUploadAccept = () => [
   ...IMAGE_UPLOAD_MIME_TYPES,
   "application/pdf",
   ...WAV_MIME_TYPES,
@@ -85,7 +86,7 @@ function libraryFileForUpload(file: File): File {
     return new File([file], file.name, { type: AUDIO_UPLOAD_MIME_TYPE, lastModified: file.lastModified });
   }
   if (MEDIA_UPLOAD_MIME_TYPES.has(type) || !GENERIC_FILE_TYPES.has(type)) return file;
-  const mime = LIBRARY_MIME_BY_EXTENSION[extension(file.name)];
+  const mime = extension(file.name) === "wav" ? AUDIO_UPLOAD_MIME_TYPE : LIBRARY_MIME_BY_EXTENSION[extension(file.name)];
   if (!mime) return file;
   return new File([file], file.name, { type: mime, lastModified: file.lastModified });
 }
