@@ -81,27 +81,37 @@ function sentReports(now: number): SentReport[] {
     : [];
 }
 
-// Repeats while a report is in flight send once. The stored record is written only after the
-// report is accepted or a newer build explains it, so a report that an automatic reload cancels
-// is sent again by the reloaded page.
+// Repeats while a report is in flight send once, and in-flight reports count toward the limit.
+// The stored record is written only after the report is accepted or a newer build explains it,
+// so a report that an automatic reload cancels is sent again by the reloaded page. The page keeps
+// its own copy for when session storage is unavailable.
 const inFlight = new Set<string>();
+let pageRecord: SentReport[] = [];
+
+function handledReports(now: number): SentReport[] {
+  pageRecord = pageRecord.filter((entry) => now - entry.at < REPORT_WINDOW_MS);
+  let stored: SentReport[] = [];
+  try {
+    stored = sentReports(now);
+  } catch {
+    // The page record still applies.
+  }
+  return [...stored, ...pageRecord.filter((entry) => !stored.some((item) => item.key === entry.key))];
+}
 
 function alreadyHandled(key: string): boolean {
-  try {
-    const sent = sentReports(Date.now());
-    return inFlight.has(key) || sent.some((entry) => entry.key === key) || sent.length >= MAX_REPORTS_PER_WINDOW;
-  } catch {
-    // Without session storage, the in-memory set is the only record.
-    return inFlight.has(key);
-  }
+  const handled = handledReports(Date.now());
+  return inFlight.has(key) || handled.some((entry) => entry.key === key) ||
+    handled.length + inFlight.size >= MAX_REPORTS_PER_WINDOW;
 }
 
 function recordHandled(key: string): void {
+  const now = Date.now();
+  pageRecord.push({ key, at: now });
   try {
-    const now = Date.now();
     window.sessionStorage.setItem(SENT_KEY, JSON.stringify([...sentReports(now), { key, at: now }]));
   } catch {
-    // The in-memory set still stops repeats on this page.
+    // The page record still applies.
   }
 }
 
