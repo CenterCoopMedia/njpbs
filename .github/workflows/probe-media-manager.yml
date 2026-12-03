@@ -39,8 +39,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22.23.5"
-          cache: npm
-          cache-dependency-path: site/package-lock.json
+          package-manager-cache: false
       - run: npm ci --ignore-scripts
       # The dependency-free bootstrap runs before package lifecycle hooks and
       # before the probe can reach Media Manager credentials (issue #607).
