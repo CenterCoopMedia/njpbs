@@ -1,4 +1,4 @@
-import { publicRecordFamily, type RecordRouteAuthority, type RecordWithdrawal } from "./durable-record-withdrawals";
+import { isRecordPath, publicRecordFamily, type RecordRouteAuthority, type RecordWithdrawal } from "./durable-record-withdrawals";
 import { createLiveBlogFeedReader } from "./live-blog-feed";
 import type { NoBuildPostReply } from "../../cms-api/src/index";
 import { createNoBuildPostWorker, isIndependentPostBackgroundPath } from "./no-build-post-worker";
@@ -175,7 +175,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     if (!dependencies.readRecordAuthority) throw new Error("Record withdrawal authority unavailable");
     let authority: RecordRouteAuthority | null;
     try { authority = await timed(dependencies.readRecordAuthority(path), 500); }
-    catch { return unavailable(request, "last-good-record-withdrawal-unknown"); }
+    catch { return unknownRecord(request, path, "last-good-record-withdrawal-unknown"); }
     if (!authority) throw new Error("Record withdrawal authority unavailable");
     if (authority.withdrawal) return recordGone(authority.withdrawal);
     if (!authority.owned) throw new Error("Record namespace unavailable");
@@ -377,6 +377,52 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       ...SECURITY_HEADER_BASELINE, "Content-Type": "text/plain; charset=utf-8",
       "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow", "Retry-After": "1",
     } }), reason);
+  }
+
+  /** Unknown withdrawal state refuses every copy. A missing address has no
+   * copy to refuse, so it stays 404. CMS authority decides before and after the
+   * Assets read, so a publication during that read wins. */
+  async function missingOrUnavailable(request: Request, reason: UnavailableReason, absent: () => Promise<boolean>): Promise<Response> {
+    try {
+      if (await absent()) {
+        const asset = await dependencies.fetchAsset(request);
+        if (asset.status === 404 && await absent()) {
+          const headers = new Headers(asset.headers);
+          headers.set("cache-control", "no-store");
+          return new Response(request.method === "HEAD" ? null : asset.body, { status: 404, headers });
+        }
+        void asset.body?.cancel().catch(() => {});
+      }
+    } catch { /* An unread authority or Asset cannot prove a missing address. */ }
+    return unavailable(request, reason);
+  }
+
+  /** Current authority only. The stale window cannot prove absence. The shared
+   * 10 s cache (TTL_MS, purged on publication) can: a normal read of an unlisted
+   * Post answers its 404 from the same entry, and this 404 is no-store. A forced
+   * CMS read per missing address would put bot traffic on cmsGetPublicPage
+   * during a storage outage. */
+  async function freshReply(key: Request, path: string): Promise<NoBuildPostReply | null> {
+    let entry = await decision(key, path, "GET");
+    if (entry.state === "ready" && entry.expiresAt <= now()) entry = await refresh(key, path, "GET");
+    return entry.state === "ready" && entry.expiresAt > now() ? entry.reply : null;
+  }
+
+  async function unknownRecord(request: Request, path: string, reason: UnavailableReason): Promise<Response> {
+    if (!isRecordPath(path) || !["GET", "HEAD"].includes(request.method)) return unavailable(request, reason);
+    return missingOrUnavailable(request, reason, async () => {
+      // Without the record renderer, Assets hold every record.
+      if (dependencies.recordRendererReady !== true) return true;
+      const reply = await freshReply(keyFor(path, "GET"), path);
+      return reply?.kind === "pass" || reply?.kind === "background" && reply.status === 404;
+    });
+  }
+
+  function unknownPost(request: Request, slug: string): Promise<Response> {
+    return missingOrUnavailable(request, "post-withdrawal-unknown", async () => {
+      const reply = await freshReply(catalogKey, "/_publication.json");
+      return !!reply && !catalogPosts(reply).some(post => post.ownedSlugs.includes(slug));
+    });
   }
 
   function unavailableWithoutCopy(request: Request, reason: UnavailableReason): Response {
@@ -610,7 +656,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // Static copies predate later withdrawals. Unknown durable state never
       // authorizes an Assets or last-good copy; fresh authority may still decide.
       const copy = (pending: boolean, codeRequest?: Request) =>
-        withdrawalKnown ? assets(request, pending, codeRequest, staticMiss) : unavailable(request, "post-withdrawal-unknown");
+        withdrawalKnown ? assets(request, pending, codeRequest, staticMiss)
+          // A fresh catalog without this Post sets codeRequest.
+          : codeRequest && slug ? unknownPost(request, slug) : unavailable(request, "post-withdrawal-unknown");
       const url = new URL(request.url);
       if (url.origin !== target.origin) return null;
       let path: string | null;
@@ -791,9 +839,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     try { path = publicPath(url.pathname); }
     catch { return new Response(null, { status: 404, headers: { "cache-control": "no-store" } }); }
     if (!path || !publicRecordFamily(path)) return retain(request, await publicReader.fetch(request));
+    // No record or index can have this address, so no withdrawal can either.
+    if (!/^\/(?:programs|shows|events)\/$/.test(path) && !isRecordPath(path)) return null;
     // Unknown withdrawal state refuses every Record answer, live or static.
     let before: RecordRouteAuthority | null;
-    try { before = await recordAuthority(path); } catch { return unavailable(request, "record-withdrawal-unknown"); }
+    try { before = await recordAuthority(path); } catch { return unknownRecord(request, path, "record-withdrawal-unknown"); }
     const marker = before?.withdrawal;
     // A compiled capability is default-off. R2 ownership is the dispatch hint;
     // it grants no content authority and makes unregistered routes cost no RPC.
@@ -806,7 +856,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // A marker observed before or during the fallback keeps its 410.
       if (marker) return recordGone(marker);
       return response?.status === 410 && response.headers.get("x-njpbs-content-source") === "durable-record-withdrawal"
-        ? response : unavailable(request, "record-withdrawal-unknown");
+        ? response : unknownRecord(request, path, "record-withdrawal-unknown");
     }
     const latest = after?.withdrawal;
     if (marker && !latest) return recordGone(marker);
