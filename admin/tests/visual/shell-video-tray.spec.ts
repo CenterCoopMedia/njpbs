@@ -143,3 +143,30 @@ for (const [width, height, photos] of [[1280, 900, 1], [390, 844, 1], [1280, 600
     await page.screenshot({ path: testInfo.outputPath(`notice-and-tray-${width}x${height}.png`) });
   });
 }
+
+// The tray's chunk cannot load: its fallback lists the failed uploads and keeps Stop upload reachable.
+test("the upload-list fallback keeps Stop upload in view at 1280x600", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.route("**/ShellUploadTrayView*", (route) => route.abort());
+  await page.goto("/gallery.html?embed=shell-home");
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  await page.evaluate(async () => {
+    const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/upload-batch-store.ts`);
+    const owner = store.newUploadOwner();
+    const detach = store.attachUploadOwner(owner);
+    store.publishUploadQueue(owner, [
+      { id: "photo-0", name: "dock-1.jpg", status: "uploading", asset: null },
+      ...Array.from({ length: 30 }, (_, index) => ({
+        id: `photo-${index + 1}`, name: `harbor-${index + 1}.jpg`, status: "failed" as const,
+        message: "The file did not upload. Check the connection and try again.", asset: null })),
+    ]);
+    detach();
+  });
+  const message = page.locator(".inline-message", { hasText: "Upload list unavailable" });
+  await expect(message).toBeVisible();
+  const box = (await message.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(600);
+  const stop = page.getByRole("button", { name: "Stop upload" });
+  await stop.scrollIntoViewIfNeeded();
+  await expect(stop).toBeInViewport({ ratio: 1 });
+});
