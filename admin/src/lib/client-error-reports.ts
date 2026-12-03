@@ -159,20 +159,38 @@ async function newerBuildIsDeployed(build: string | null): Promise<boolean> {
   }
 }
 
-// Only a missing file can come from a release; a server error never does.
+// Only a missing file can come from a release; a server error never does. A script or style
+// file whose status could not be read counts as missing.
 function fileFailure(input: ClientErrorInput): boolean {
-  return input.kind === "asset_load" || (input.kind === "request_failed" && input.status === 404) ||
+  return (input.kind === "asset_load" && !(input.status !== undefined && input.status >= 500)) ||
+    (input.kind === "request_failed" && input.status === 404) ||
     (input.error instanceof PageFileLoadError && input.error.missingAfterRelease);
+}
+
+// The page's own fetch, set when the response observer wraps it, so a probe is not reported again.
+let fetchFile: typeof window.fetch = (input, init) => window.fetch(input, init);
+
+// A failed script or style load carries no status, so a HEAD request for the same file reads it.
+async function assetStatus(path: string): Promise<number | undefined> {
+  try {
+    return (await fetchFile(path, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8_000) })).status;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Sends one report. Exported for tests; the app calls reportClientError. */
 export async function sendClientErrorReport(input: ClientErrorInput): Promise<void> {
   const user = auth.currentUser;
   if (!user) return;
+  if (input.kind === "asset_load" && input.status === undefined && input.path) {
+    input = { ...input, status: await assetStatus(input.path) };
+  }
   const build = adminPerf.receipt().build;
   const report = clientErrorReport(input, window.location.pathname, build);
   if (!report) return;
-  const key = [build, report.kind, report.message, report.route, report.path].join("|");
+  // A 404 and then a 5xx for the same path are two reports.
+  const key = [build, report.kind, report.message, report.route, report.path, report.status].join("|");
   const now = Date.now();
   if (alreadyHandled(key, now)) return;
   inFlight.add(key);
@@ -211,6 +229,7 @@ const SERVED_PATH = /^\/(?:guide-content|assets)\//;
 // response goes back to the caller unchanged.
 function observeServedFileResponses(): void {
   const original = window.fetch.bind(window);
+  fetchFile = original;
   window.fetch = async (input, init) => {
     const response = await original(input, init);
     try {
