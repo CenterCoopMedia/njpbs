@@ -87,11 +87,17 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
   };
 }
 
+// Both Functions run the settings proof of every Post and Page. With 256 MiB in
+// production (#1096, Dec. 1 to 3, 2026) the scheduled one used 128 to 159 MiB
+// after a start and 170 to 230 MiB after its first proofs, and six runs of 13 to
+// 20 s ended above the limit. One proof of 126 Posts adds about 50 MiB here.
+const CONFIRMATION_MEMORY = "512MiB";
+
 // Acceptance and explicit retries wake detail confirmation independently of the
 // publisher's build lock. The same durable claim deduplicates delivered events.
 const onNoBuildPostConfirmation = onDocumentWritten({
   document: "cmsPublishQueue/{queueId}", retry: true, timeoutSeconds: 60,
-  minInstances: 0, maxInstances: 2, concurrency: 4, secrets: confirmationSecrets,
+  minInstances: 0, maxInstances: 2, concurrency: 4, memory: CONFIRMATION_MEMORY, secrets: confirmationSecrets,
 }, async event => {
   if (process.env.FUNCTIONS_EMULATOR === "true") return;
   await createNoBuildPostConfirmationHandler()(event);
@@ -119,7 +125,7 @@ async function recoverNoBuildPublications({ firestore = db, config = purgeConfig
 
 const onNoBuildPostConfirmationRecovery = onSchedule({
   schedule: "every 1 minutes", timeZone: "UTC", timeoutSeconds: 60,
-  minInstances: 0, maxInstances: 1, concurrency: 1, retryCount: 0,
+  minInstances: 0, maxInstances: 1, concurrency: 1, memory: CONFIRMATION_MEMORY, retryCount: 0,
   secrets: DEVELOPMENT ? confirmationSecrets : [PURGE_TOKEN, CMS_EDGE_ORIGIN_SECRET, productionAlerts.TELEGRAM_BOT_TOKEN],
 }, async () => {
   if (process.env.FUNCTIONS_EMULATOR === "true") return;

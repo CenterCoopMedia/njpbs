@@ -33,6 +33,19 @@ it("uses one snapshot for repeated document, query and batch reads", async () =>
   expect(requests).toBe(4);
 });
 
+it("keeps a shared query and drops the old replies of single-use queries", async () => {
+  const requests = [];
+  const transaction = settingsProofTransaction({ get: async reference => { requests.push(reference.key); return { value: reference.key }; } });
+  for (let post = 0; post < 100; post++) {
+    await transaction.get(query("shared"));
+    await transaction.get(query(`post ${post}`));
+  }
+  expect(requests.filter(key => key === "shared")).toHaveLength(1);
+  expect(requests).toHaveLength(101);
+  expect(await transaction.get(query("post 0"))).toEqual({ value: "post 0" });
+  expect(requests).toHaveLength(102);
+});
+
 it("rechecks changed authority in each transaction callback and SDK retry", async () => {
   let revision = 1030;
   // The SDK may reuse its transaction object when it invokes the callback again.

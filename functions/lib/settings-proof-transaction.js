@@ -1,5 +1,10 @@
 "use strict";
 
+// A proof runs several queries per Post that no other Post repeats. Keeping all
+// of their replies held 26 MiB for 126 Posts on Dec. 3, 2026 (#1096). Only the
+// latest ones stay; a query read again later costs one more read of the same snapshot.
+const RETAINED_QUERIES = 16;
+
 /** Reuse reads only within one transaction callback. A Firestore retry gets a
  * fresh cache, and the final receipt transaction never reuses the IO snapshot. */
 function settingsProofTransaction(transaction) {
@@ -10,11 +15,11 @@ function settingsProofTransaction(transaction) {
       if (!documents.has(reference.path)) documents.set(reference.path, transaction.get(reference));
       return documents.get(reference.path);
     }
-    const prior = queries.find(entry => entry.reference.isEqual(reference));
-    if (prior) return prior.read;
-    const read = transaction.get(reference);
-    queries.push({ reference, read });
-    return read;
+    const index = queries.findIndex(entry => entry.reference.isEqual(reference));
+    const entry = index < 0 ? { reference, read: transaction.get(reference) } : queries.splice(index, 1)[0];
+    queries.push(entry);
+    if (queries.length > RETAINED_QUERIES) queries.shift();
+    return entry.read;
   }
   function getAll(...references) {
     // Preserve SDK options such as a field mask if a future caller adds one.
