@@ -9,8 +9,9 @@ import { parseAst } from "vite";
 // the Videos page this way: the video transfer store read the empty upload tags from media-preview.
 //
 // This lists every load-time read of a value that a chunk imports from a chunk in its own cycle.
-// Code inside a function runs later and is not a load-time read. A function declaration exists
-// before its chunk runs, so a reference to one is safe at any time.
+// Code inside a function runs later and is not a load-time read, unless the function is called
+// where it is defined. A function declaration exists before its chunk runs, so a reference to one
+// is safe at any time.
 
 type Node = { type: string; start: number; [key: string]: unknown };
 type Import = { from: string; local: string; imported: string };
@@ -34,6 +35,15 @@ function chunkImports(body: Node[]): Import[] {
   });
 }
 
+/** Every chunk this chunk imports statically, side-effect imports and re-exports included. */
+function staticDependencies(body: Node[]): string[] {
+  return body.flatMap((node) => {
+    if (!["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(node.type)) return [];
+    const from = (node.source as { value: string } | null)?.value;
+    return from?.startsWith("./") ? [from.slice(2)] : [];
+  });
+}
+
 /** Exported names that are function declarations in their chunk. */
 function hoistedExports(body: Node[]): Set<string> {
   const functions = new Set(body.filter((node) => node.type === "FunctionDeclaration").map((node) => (node.id as { name: string }).name));
@@ -54,6 +64,12 @@ function loadTimeReads(body: Node[]): Set<string> {
     if (FUNCTION_NODES.has(node.type) || node.type === "ImportDeclaration") return;
     if (node.type === "ExportNamedDeclaration" && !node.declaration) return;
     if (node.type === "Identifier") reads.add(node.name as string);
+    // A function that is called where it is defined runs while the chunk loads.
+    if ((node.type === "CallExpression" || node.type === "NewExpression") && isNode(node.callee) && FUNCTION_NODES.has(node.callee.type)) {
+      visit(node.callee.body as Node);
+      (node.arguments as Node[]).forEach(visit);
+      return;
+    }
     // Class methods and instance fields run later; static fields and blocks run while the class
     // is defined.
     if (node.type === "ClassBody") {
@@ -81,7 +97,7 @@ export function cycleLoadReads(assetsDir: string): string[] {
   const files = readdirSync(assetsDir).filter((name) => name.endsWith(".js"));
   const chunks = new Map(files.map((name) => {
     const body = parseAst(readFileSync(path.join(assetsDir, name), "utf8")).body as unknown as Node[];
-    return [name, { imports: chunkImports(body), hoisted: hoistedExports(body), reads: loadTimeReads(body) }];
+    return [name, { imports: chunkImports(body), dependencies: staticDependencies(body), hoisted: hoistedExports(body), reads: loadTimeReads(body) }];
   }));
   const reaches = (from: string, to: string) => {
     const seen = new Set([from]);
@@ -89,7 +105,7 @@ export function cycleLoadReads(assetsDir: string): string[] {
     while (pending.length > 0) {
       const current = pending.shift() as string;
       if (current === to) return true;
-      for (const { from: next } of chunks.get(current)?.imports ?? []) {
+      for (const next of chunks.get(current)?.dependencies ?? []) {
         if (!seen.has(next)) {
           seen.add(next);
           pending.push(next);
