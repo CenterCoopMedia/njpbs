@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hubElectricityProblem } from "../packages/content-core/src/data-hub-electricity";
 import {
-  PluginError, checkPluginNudgeClaims, pluginAccessIncrease, readPluginFeed, readPluginManifest, readPluginNudge,
+  PluginError, checkPluginNudgeClaims, pluginAccessIncrease, readPluginFeed, readPluginManifest, validatePluginNudge,
   type PluginManifest, type PluginNudgeClaims,
 } from "../packages/content-core/src/plugins";
 
@@ -73,9 +73,9 @@ describe("plugin feed", () => {
   it("limits the received file to 200 KiB before parsing, whitespace included", () => {
     expect(() => readPluginFeed(raw("electricity-feed"), manifest())).not.toThrow();
     const padded = raw("electricity-feed").replace("{", `{${" ".repeat(200 * 1024)}`);
-    expect(refusal(() => readPluginFeed(padded, manifest())).message).toMatch(/^feed: The input exceeds 200 KiB/);
+    expect(refusal(() => readPluginFeed(padded, manifest())).message).toMatch(/^feed: The file exceeds 200 KiB/);
     const paddedManifest = raw("data-hub-manifest").replace("{", `{${" ".repeat(64 * 1024)}`);
-    expect(refusal(() => readPluginManifest(paddedManifest)).message).toMatch(/^manifest: The input exceeds 64 KiB/);
+    expect(refusal(() => readPluginManifest(paddedManifest)).message).toMatch(/^manifest: The file exceeds 64 KiB/);
     expect(refusal(() => readPluginFeed("{", manifest())).message).toMatch(/^feed: Use valid JSON/);
     expect(refusal(() => readPluginFeed(new Uint8Array([0x7b, 0xff, 0x7d]), manifest())).message).toMatch(/^feed: Use UTF-8/);
   });
@@ -149,9 +149,8 @@ describe("data nudge", () => {
   });
   it("accepts only the documented body with a full commit SHA", () => {
     const body = { plugin: "data-hub", dataset: "electricity-price", commit: "a".repeat(40) };
-    const nudge = (value: unknown) => readPluginNudge(JSON.stringify(value));
-    expect(nudge(body)).toEqual(body);
-    expect(refusal(() => nudge({ ...body, commit: "a".repeat(7) })).message).toMatch(/^commit:/);
-    expect(refusal(() => nudge({ ...body, ref: "main" })).message).toMatch(/^nudge\.ref:/);
+    expect(() => validatePluginNudge(body)).not.toThrow();
+    expect(refusal(() => validatePluginNudge({ ...body, commit: "a".repeat(7) })).message).toMatch(/^commit:/);
+    expect(refusal(() => validatePluginNudge({ ...body, ref: "main" })).message).toMatch(/^nudge\.ref:/);
   });
 });

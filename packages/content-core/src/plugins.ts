@@ -100,10 +100,10 @@ function httpsUrl(value: unknown, path: string): asserts value is string {
  * Parse a manifest or feed file as received. The size limit applies to the bytes before parsing,
  * so whitespace counts and an oversized file costs no parse work.
  */
-function parsePluginJson(raw: string | Uint8Array, kind: "manifest" | "feed" | "nudge"): unknown {
+function parsePluginJson(raw: string | Uint8Array, kind: "manifest" | "feed"): unknown {
   const bytes = typeof raw === "string" ? new TextEncoder().encode(raw) : raw;
-  const limit = { manifest: MAX_PLUGIN_MANIFEST_BYTES, feed: MAX_DATASET_BYTES, nudge: Infinity }[kind];
-  if (bytes.length > limit) fail(kind, `The input exceeds ${limit / 1024} KiB.`);
+  const limit = kind === "manifest" ? MAX_PLUGIN_MANIFEST_BYTES : MAX_DATASET_BYTES;
+  if (bytes.length > limit) fail(kind, `The file exceeds ${limit / 1024} KiB.`);
   let text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { fail(kind, "Use UTF-8 text."); }
   try { return JSON.parse(text); } catch { fail(kind, "Use valid JSON."); }
@@ -243,14 +243,8 @@ export function pluginAccessIncrease(active: PluginManifest, next: PluginManifes
   ];
 }
 
-/** The nudge body as received: which dataset, and the data-branch commit that holds the feed. */
-export function readPluginNudge(raw: string | Uint8Array): PluginNudge {
-  const value = parsePluginJson(raw, "nudge");
-  validateNudge(value);
-  return value;
-}
-
-function validateNudge(value: unknown): asserts value is PluginNudge {
+/** The nudge body: which dataset, and the data-branch commit that holds the feed. */
+export function validatePluginNudge(value: unknown): asserts value is PluginNudge {
   fields(value, ["plugin", "dataset", "commit"], "nudge");
   slug(value.plugin, "plugin", 3, 40); slug(value.dataset, "dataset");
   pattern(value.commit, COMMIT, "commit", "Use the full 40-character commit SHA.");
