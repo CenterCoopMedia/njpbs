@@ -470,6 +470,21 @@ it.each(["matching", "destination", "root status", "catalog digest"])("binds lin
       queue: {}, queueRef: firestore.doc(`cmsPublishQueue/${home.postOperationId}`) } }));
   expect(proof.proof).toEqual(fault === "matching" ? { digest: expect.stringMatching(/^[a-f0-9]{64}$/), withdrawalRevision: 0 } : null);
 });
+it("waits past 10 seconds for a cold Home read when it repairs the Home catalog (#1097)", async () => {
+  const home = await seedHomeRefresh();
+  const read = fetchPublic(worker({ fetchAsset: home.fetchAsset }));
+  await recovery.recoverNoBuildPageDetail({ firestore, operationId: home.homeState.operationId, target, headers,
+    currentCodeRequest: homeCodeFixture.request, fetchPublic: read });
+  await firestore.doc("system/publicDeployment/contexts/public").update({ revision: 4 });
+  let first = true;
+  // A purged Home renders cold; its first read used to exceed the 10-second read limit.
+  const cold = async (url, options) => {
+    if (first) { first = false; await new Promise(resolve => setTimeout(resolve, 10_500)); }
+    return read(url, options);
+  };
+  await recovery.recoverNoBuildHomeCatalog({ firestore, target, headers, fetchPublic: cold });
+  expect((await firestore.doc(`cmsHomeSourceCatalogs/${home.homeState.operationId}`).get()).data().page.contextRevision).toBe(4);
+}, 30_000);
 it("keeps the transferred Home catalog seal stable across request clocks and admits its proved selection receipt", async () => {
   const home = await seedHomeRefresh();
   const read = now => worker({ fetchAsset: home.fetchAsset, now: () => new Date(now) }).fetch(new Request(`${target.origin}/_home-sources.json`));
