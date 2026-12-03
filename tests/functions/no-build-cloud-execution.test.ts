@@ -4,6 +4,7 @@ import { firebaseAdminRuntime } from "../../site/scripts/firebase-admin-runtime"
 import { openCmsPublicationCloudTokenJournal } from "../../site/scripts/cms-publication-cloud-token-journal";
 import { documents, operation, preparationPath, release, runtime, taskPath } from "../no-build-cloud-contract";
 import cloudWork from "../../functions/lib/no-build-cloud-work.js";
+import dueQueries from "../../functions/lib/no-build-cloud-due-queries.js";
 const require = createRequire(import.meta.url);
 const { wakeNoBuildCloud } = require("../../functions/no-build-cloud-wake.js");
 let app: ReturnType<typeof firebaseAdminRuntime.initializeApp>;
@@ -23,7 +24,8 @@ beforeEach(async () => {
   for (const [path, data] of Object.entries(documents())) batch.set(firestore.doc(path), data);
   await batch.commit();
 });
-const work = () => cloudWork.readNoBuildCloudWork({ runtime, now: 1000, read: async path => (await firestore.doc(path).get()).data() ?? null });
+const work = () => cloudWork.readNoBuildCloudWork({ runtime, now: 1000, read: async path => (await firestore.doc(path).get()).data() ?? null,
+  ...dueQueries.cloudDueQueries(firestore) });
 it("reads durable due work and sleeps through bounded retry backoff and exhaustion", async () => {
   expect((await work()).maintenance).toBe(true);
   await firestore.doc(preparationPath).set({ runtime, status: "building", attempts: 1, nextAttemptAt: 1001 });

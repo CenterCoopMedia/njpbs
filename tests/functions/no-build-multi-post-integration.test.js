@@ -9,6 +9,7 @@ import getContent from "../../functions/get-content.js";
 import buildState from "../../functions/lib/publish-build-state.js";
 import bulk from "../../functions/bulk-archive.js";
 import fallback from "../../functions/lib/transitional-post-withdrawal.js";
+import dueQueries from "../../functions/lib/no-build-cloud-due-queries.js";
 import cloudWork from "../../functions/lib/no-build-cloud-work.js";
 import { noBuildPostMaintenance } from "../../site/scripts/no-build-post-background";
 import "../../functions/lib/firebase.js";
@@ -183,7 +184,7 @@ describe("multi-Post admission and retained ownership", () => {
       families: { posts: { mode: "ids", ids: ["second"] } } });
     const wake = await cloudWork.readNoBuildCloudWork({ runtime: { owner: "cloudflare", release: sha },
       read: async path => (await db.doc(path).get()).data() ?? null,
-      listOwners: async () => (await db.collection(registry.OWNER_COLLECTION).get()).docs.map(row => row.data()) });
+      ...dueQueries.cloudDueQueries(db) });
     expect(wake).toEqual({ maintenance: true, reconcile: false });
     const directory = await mkdtemp(path.join(await realpath(tmpdir()), "pr7-maintenance-"));
     directories.push(directory);

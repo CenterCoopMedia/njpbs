@@ -75,6 +75,7 @@ it("discovers both Post owners while the global family belongs to the second", a
   const second = { ...docs["system/publicDeployment/noBuildPosts/current"],
     postId: "second", operationId: secondOperation, slug: "second", ownedSlugs: ["second"] };
   const secondTask = `cmsPublishQueue/${secondOperation}/backgroundOutputs/listings`;
+  docs["system/publicDeployment/noBuildPostOwners/second"] = second;
   docs["system/noBuildPostAdmission"] = { schemaVersion: 2, revision: 2, enabled: true,
     families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" };
   docs[`cmsPublishQueue/${secondOperation}`] = { transport: "post-no-build-v1", backgroundRuntime: runtime,

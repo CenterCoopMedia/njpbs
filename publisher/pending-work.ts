@@ -340,50 +340,81 @@ const CONTROL_FIELDS = ["disabled", "schemaVersion", "phase", "commitSha", "seri
   "periodStartedAt", "nextCheckAt", "checkedAt", "hold", "pendingSince", "changedAt", "withdrawalDeadline", "withdrawalDeadlineRevision", "withdrawalRevision", "unlistedWithdrawal.revision", "unlistedWithdrawal.listedRevision", "leaseAcquiredAt",
   "receipt.withdrawalRevision", "receipt.verifiedAt", "receipt.sourceReadAt", "after.visible", "lastGood.receipt.withdrawalRevision", "lastGood.receipt.verifiedAt", "lastGood.receipt.sourceReadAt", "lastGood.after.visible", "homeFullBuild.status"];
 
+// Minute checks read only due work; neither query grows with the number of
+// publication owners (#1140). A full page is refused, never silently cut.
+const DUE_QUERY_LIMIT = 500;
+const PREPARATION_FIELDS = ["runtime", "status", "attempts", "nextAttemptAt", "contextDigest"];
+
+async function runDueQuery(documents: string, headers: Record<string, string>, structuredQuery: Record<string, unknown>,
+  request = fetch, parent = "") {
+  const response = await request(`${documents}${parent}:runQuery`, {
+    method: "POST", headers: { ...headers, "Content-Type": "application/json" }, redirect: "manual",
+    signal: AbortSignal.timeout(10_000), body: JSON.stringify({ structuredQuery: { ...structuredQuery, limit: DUE_QUERY_LIMIT + 1 } }),
+  });
+  const rows = await jsonResponse(response, 1024 * 1024);
+  if (!Array.isArray(rows)) throw new Error("Invalid cloud due-work query");
+  const found = rows.map(row => record(row).document).filter(document => document !== undefined).map(record);
+  if (found.length > DUE_QUERY_LIMIT) throw new Error("Cloud due work exceeds its query limit");
+  const prefix = `${new URL(documents).pathname.split("/v1/")[1]}/`;
+  return found.map(document => {
+    if (typeof document.name !== "string" || !document.name.startsWith(prefix)) throw new Error("Cloud due work has another target");
+    return { path: document.name.slice(prefix.length), fields: decodeFields(record(document.fields ?? {})) };
+  });
+}
+
+/** Unverified preparations of the current context, across every queue. */
+export async function readDuePreparations(documents: string, headers: Record<string, string>, contextDigest: string, request = fetch) {
+  if (!/^[a-f0-9]{64}$/.test(contextDigest)) throw new Error("Invalid cloud context digest");
+  const rows = await runDueQuery(documents, headers, {
+    from: [{ collectionId: "backgroundPreparation", allDescendants: true }],
+    select: { fields: PREPARATION_FIELDS.map(fieldPath => ({ fieldPath })) },
+    where: { compositeFilter: { op: "AND", filters: [
+      { fieldFilter: { field: { fieldPath: "contextDigest" }, op: "EQUAL", value: { stringValue: contextDigest } } },
+      { fieldFilter: { field: { fieldPath: "status" }, op: "IN", value: { arrayValue: { values: ["pending", "building", "failed"].map(stringValue => ({ stringValue })) } } } },
+    ] } },
+  }, request);
+  return rows.map(({ path, fields }) => {
+    const match = /^cmsPublishQueue\/([A-Za-z0-9]{20})\/backgroundPreparation\/([a-f0-9]{64})$/.exec(path);
+    if (!match || match[2] !== contextDigest) throw new Error("Invalid cloud preparation identity");
+    return { queueId: match[1], preparation: fields };
+  });
+}
+
 const OWNER_FIELDS = ["schemaVersion", "servingEnabled", "generation", "ownedSlugs", "sourceVersion",
   "slug", "rendererSha", "postId", "operationId", "visible", "mode", "runtime"];
-const OWNER_COLLECTION = "system/publicDeployment/noBuildPostOwners";
-const OWNER_PAGE_SIZE = 25;
-const OWNER_MAX_PAGES = 100;
 
-/** Fetch every masked page before selecting work. A failed or bounded read
- * refuses the observation rather than silently overlooking a retained owner. */
-export async function readPublicationOwners(documents: string, headers: Record<string, string>, request = fetch) {
+/** Post owners whose current operation is one of these ids. */
+export async function readOwnersForOperations(documents: string, headers: Record<string, string>, operationIds: string[], request = fetch) {
+  if (operationIds.some(id => !/^[A-Za-z0-9]{20}$/.test(id))) throw new Error("Invalid cloud operation id");
   const owners: Record<string, any>[] = [];
-  const names = new Set<string>();
-  const tokens = new Set<string>();
-  const namePrefix = `${new URL(documents).pathname.split("/v1/")[1]}/${OWNER_COLLECTION}/`;
-  let pageToken = "";
-  for (let page = 0; page < OWNER_MAX_PAGES; page++) {
-    const params = new URLSearchParams({ pageSize: String(OWNER_PAGE_SIZE) });
-    for (const field of OWNER_FIELDS) params.append("mask.fieldPaths", field);
-    if (pageToken) params.set("pageToken", pageToken);
-    const response = await request(`${documents}/${OWNER_COLLECTION}?${params}`, {
-      headers, redirect: "manual", signal: AbortSignal.timeout(10_000),
-    });
-    const result = record(await jsonResponse(response, 256 * 1024));
-    const rows = result.documents ?? [];
-    if (!Array.isArray(rows) || rows.length > OWNER_PAGE_SIZE) throw new Error("Invalid cloud owner page");
-    for (const raw of rows) {
-      const document = record(raw);
-      if (typeof document.name !== "string" || !document.name.startsWith(namePrefix)) {
-        throw new Error("Cloud owner page has another target");
-      }
-      const postId = document.name.slice(namePrefix.length);
-      const owner = decodeFields(record(document.fields));
-      if (!/^[A-Za-z0-9_-]{1,128}$/.test(postId) || owner.postId !== postId || names.has(postId)) {
-        throw new Error("Cloud owner page has an invalid identity");
-      }
-      names.add(postId);
-      owners.push(owner);
+  for (let offset = 0; offset < operationIds.length; offset += 30) {
+    const rows = await runDueQuery(documents, headers, {
+      from: [{ collectionId: "noBuildPostOwners" }],
+      select: { fields: OWNER_FIELDS.map(fieldPath => ({ fieldPath })) },
+      where: { fieldFilter: { field: { fieldPath: "operationId" }, op: "IN",
+        value: { arrayValue: { values: operationIds.slice(offset, offset + 30).map(stringValue => ({ stringValue })) } } } },
+    }, request, "/system/publicDeployment");
+    for (const { path, fields } of rows) {
+      const match = /^system\/publicDeployment\/noBuildPostOwners\/([A-Za-z0-9_-]{1,128})$/.exec(path);
+      if (!match || fields.postId !== match[1]) throw new Error("Invalid cloud owner identity");
+      owners.push(fields);
     }
-    const next = result.nextPageToken;
-    if (next === undefined || next === "") return owners;
-    if (typeof next !== "string" || next.length > 4096 || tokens.has(next)) throw new Error("Invalid cloud owner page token");
-    tokens.add(next);
-    pageToken = next;
   }
-  throw new Error("Cloud owner collection exceeds its page limit");
+  return owners;
+}
+
+/** Queue ids whose Home full build is reserved. */
+export async function readReservedHomeBuilds(documents: string, headers: Record<string, string>, request = fetch) {
+  const rows = await runDueQuery(documents, headers, {
+    from: [{ collectionId: "cmsPublishQueue" }],
+    select: { fields: [{ fieldPath: "__name__" }] },
+    where: { fieldFilter: { field: { fieldPath: "homeFullBuild.status" }, op: "EQUAL", value: { stringValue: "reserved" } } },
+  }, request);
+  return rows.map(({ path }) => {
+    const match = /^cmsPublishQueue\/([A-Za-z0-9]{20})$/.exec(path);
+    if (!match) throw new Error("Invalid cloud queue identity");
+    return match[1];
+  });
 }
 
 export async function readNoBuildPublicationWork(options: {
@@ -397,8 +428,9 @@ export async function readNoBuildPublicationWork(options: {
   const token = await accessToken(options.account, request, target.projectId);
   const headers = { Authorization: `Bearer ${token}` };
   const cache = new Map<string, Promise<Record<string, any> | null>>();
-  let owners: Promise<Record<string, any>[]> | undefined;
-  const listOwners = () => owners ??= readPublicationOwners(documents, headers, request);
+  const listReservedHomeBuilds = () => readReservedHomeBuilds(documents, headers, request);
+  const listDuePreparations = (contextDigest: string) => readDuePreparations(documents, headers, contextDigest, request);
+  const listOwnersForOperations = (operationIds: string[]) => readOwnersForOperations(documents, headers, operationIds, request);
   const fetchDocument = async (path: string) => {
     const mask = CONTROL_FIELDS.map(field => `mask.fieldPaths=${field}`).join("&");
     const response = await request(`${documents}/${path}?${mask}`, {
@@ -436,7 +468,7 @@ export async function readNoBuildPublicationWork(options: {
   }
   let work = { maintenance: false, reconcile: false };
   let workUnreadable = false;
-  try { work = await cloudWork.readNoBuildCloudWork({ read, listOwners, runtime: { owner: "cloudflare", release: options.commitSha } }); }
+  try { work = await cloudWork.readNoBuildCloudWork({ read, listReservedHomeBuilds, runtime: { owner: "cloudflare", release: options.commitSha } }); }
   catch { workUnreadable = true; }
   const admission = await read("system/noBuildPostAdmission");
   if (admission && admission.backgroundBucket !== target.backgroundBucket) throw new Error("Refusing a mixed publication background bucket");
@@ -466,7 +498,7 @@ export async function readNoBuildPublicationWork(options: {
   if (!Array.isArray(result) || result.length > 2) throw new Error("Invalid cloud release query");
   const releaseDue = result.some(row => record(row).document !== undefined);
   let progress: PublicationHealth;
-  try { progress = await readPublicationHealth({ read, listOwners, runtime: { owner: "cloudflare", release: options.commitSha } }); }
+  try { progress = await readPublicationHealth({ read, listDuePreparations, listOwnersForOperations, runtime: { owner: "cloudflare", release: options.commitSha } }); }
   catch { progress = { healthy: false, reasons: ["state_unreadable"], oldestDueAt: null }; }
   if (workUnreadable) { progress.healthy = false; progress.reasons.push("state_unreadable"); }
   const retained = journal?.job && !journalSettlement ? await read(`cmsPublicationSerializerJournals/${options.serializerId}/releases/${journal.job.queueId}`) : null;

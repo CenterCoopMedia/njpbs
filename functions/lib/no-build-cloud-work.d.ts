@@ -18,4 +18,11 @@ type CloudPostWorkInput = {
 };
 export function activeCloudPostStates(input: CloudPostWorkInput): Promise<Record<string, any>[]>;
 export function currentCloudPostStates(input: CloudPostWorkInput): Promise<Record<string, any>[]>;
-export function readNoBuildCloudWork(input: CloudPostWorkInput): Promise<{ maintenance: boolean; reconcile: boolean; previewContext?: boolean }>;
+export function readNoBuildCloudWork(input: {
+  read(path: string): Promise<Record<string, any> | null>;
+  /** Queue ids whose homeFullBuild.status is "reserved". */
+  listReservedHomeBuilds?(): Promise<string[]>;
+  runtime: { owner: "cloudflare"; release: string };
+  now?: number;
+}): Promise<{ maintenance: boolean; reconcile: boolean; previewContext?: boolean }>;
+export function readCloudPostOwner(read: (path: string) => Promise<Record<string, any> | null>, postId: unknown): Promise<Record<string, any> | null>;

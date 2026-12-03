@@ -19,8 +19,10 @@ export const publicationAttemptsExhausted = (record: Record<string, any> | null,
 
 /** Observe durable progress only. Neither a process HTTP 200 nor readable
  * last-good output proves that the replacement owner is making progress. */
-export async function readPublicationHealth({ read, listOwners, runtime, now, clock = Date.now }: {
-  read: Read; listOwners?: () => Promise<Record<string, any>[]>; runtime: Runtime; now?: number; clock?: () => number;
+export type DuePreparation = { queueId: string; preparation: Record<string, any> };
+export async function readPublicationHealth({ read, listDuePreparations, listOwnersForOperations, runtime, now, clock = Date.now }: {
+  read: Read; listDuePreparations?: (contextDigest: string) => Promise<DuePreparation[]>;
+  listOwnersForOperations?: (operationIds: string[]) => Promise<Record<string, any>[]>; runtime: Runtime; now?: number; clock?: () => number;
 }): Promise<PublicationHealth> {
   ownership.publicationRuntime(runtime);
   const reasons = new Set<string>();
@@ -111,25 +113,34 @@ export async function readPublicationHealth({ read, listOwners, runtime, now, cl
     }
   }
   // Observe durable current ownership even when admission, source, queue or
-  // retry gates prevent execution. Historical preparations are never queried.
-  const [legacy, owners] = await Promise.all([
-    read("system/publicDeployment/noBuildPosts/current"), listOwners ? listOwners() : [],
-  ]);
-  if (!Array.isArray(owners)) throw new Error("Invalid publication health owners");
-  const states = [...owners, ...(legacy ? [legacy] : [])];
+  // retry gates prevent execution. Only unverified preparations of the current
+  // context are read, never every owner (#1140); historical ones never count.
+  const legacy = await read("system/publicDeployment/noBuildPosts/current");
+  if (legacy) {
+    // The legacy document and a per-Post owner must not claim the same Post.
+    if (!/^[A-Za-z0-9_-]{1,128}$/.test(legacy.postId)) throw new Error("Ambiguous publication health ownership");
+    try { await cloudWork.readCloudPostOwner(read, legacy.postId); }
+    catch { throw new Error("Ambiguous publication health ownership"); }
+  }
+  const preparations = listDuePreparations ? await listDuePreparations(digest) : [];
+  if (!Array.isArray(preparations)) throw new Error("Invalid publication health preparations");
   if (!aggregate && pointer.activeCommitSha === runtime.release) {
     if (!Number.isFinite(context.changedAt) || context.changedAt < 0 || context.changedAt > observedAt()) reasons.add("state_unreadable");
     else due(context.changedAt);
   }
-  const seen = new Set<string>();
-  for (const state of states) {
-    if (!state || !/^[A-Za-z0-9_-]{1,128}$/.test(state.postId) || seen.has(state.postId)) {
-      throw new Error("Ambiguous publication health ownership");
-    }
-    seen.add(state.postId);
-    if (!state.operationId || state.mode === "static" || !ownership.samePublicationOwner(state, runtime)) continue;
-    if (!/^[A-Za-z0-9]{20}$/.test(state.operationId)) throw new Error("Invalid publication health operation");
-    const preparation = await read(`cmsPublishQueue/${state.operationId}/backgroundPreparation/${digest}`);
+  const operationIds = [...new Set(preparations.map(({ queueId }) => queueId))];
+  if (operationIds.some(id => !/^[A-Za-z0-9]{20}$/.test(id))) throw new Error("Invalid publication health operation");
+  // An owner is found by its current operation, so a missing or changed queue cannot hide it.
+  const owners = operationIds.length && listOwnersForOperations ? await listOwnersForOperations(operationIds) : [];
+  const byOperation = new Map<string, Record<string, any>>();
+  for (const state of [...owners, ...(legacy ? [legacy] : [])]) {
+    if (!operationIds.includes(state?.operationId)) continue;
+    if (byOperation.has(state.operationId)) throw new Error("Ambiguous publication health ownership");
+    byOperation.set(state.operationId, state);
+  }
+  for (const { queueId, preparation } of preparations) {
+    const state = byOperation.get(queueId);
+    if (!state || state.mode === "static" || !ownership.samePublicationOwner(state, runtime)) continue;
     if (preparation && ownership.samePublicationOwner(preparation, runtime) && preparation.status !== "verified") {
       if (exhausted(preparation)) reasons.add("preparation_exhausted");
       due(preparation.nextAttemptAt);

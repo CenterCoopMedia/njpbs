@@ -75,6 +75,23 @@ async function listNoBuildPostOwners({ firestore, transaction = undefined, slug 
   return owners.sort((left, right) => left.state.postId.localeCompare(right.state.postId));
 }
 
+/** Withdrawn owners only: a minute reader must not read every visible owner. */
+async function withdrawnNoBuildPostStates(firestore) {
+  const [rows, legacyRow] = await Promise.all([firestore.collection(OWNER_COLLECTION).where("visible", "==", false).get(),
+    firestore.doc(LEGACY_STATE_PATH).get()]);
+  const states = rows.docs.map(row => {
+    const state = validateState(row.data());
+    if (!state || state.postId !== row.id) refuse();
+    return state;
+  });
+  const legacy = validateState(legacyRow.data());
+  if (legacy?.visible === false) {
+    if (states.some(state => state.postId === legacy.postId)) refuse("Two documents claim the same instant Post.");
+    states.push(legacy);
+  }
+  return states;
+}
+
 async function readNoBuildPostCapability({ firestore, transaction }) {
   return validateCapability((await readSnapshot(firestore.doc(CAPABILITY_PATH), transaction)).data());
 }
@@ -106,6 +123,6 @@ async function listNoBuildPostStatesInTransaction(input) {
 }
 
 module.exports = { LEGACY_STATE_PATH, OWNER_COLLECTION, CAPABILITY_PATH, isNoBuildPostId, validateState, validateCapability,
-  readNoBuildPostOwner, listNoBuildPostOwners, readNoBuildPostCapability,
+  readNoBuildPostOwner, listNoBuildPostOwners, withdrawnNoBuildPostStates, readNoBuildPostCapability,
   readNoBuildPostStateInTransaction, listNoBuildPostStatesInTransaction, effectiveNoBuildPostState,
   candidateNoBuildContract, candidateSupportsPost, findNoBuildPostOwnersForSlug };

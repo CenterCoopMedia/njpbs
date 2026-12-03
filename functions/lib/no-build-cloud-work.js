@@ -13,6 +13,28 @@ const PUBLICATION_BACKGROUND_FAMILIES = [...OUTPUTS, ...CHECKPOINT_FAMILIES];
 const STATE = "system/publicDeployment/noBuildPosts/current";
 const CONTEXT = "system/publicDeployment/contexts/public";
 const CAPABILITY = "system/publicDeployment/noBuildPosts/capability";
+const OWNERS = "system/publicDeployment/noBuildPostOwners";
+
+/** One Post owner by id: its own document, or the retained legacy owner.
+ * Minute readers look owners up from due work and never list them (#1140). */
+async function readCloudPostOwner(read, postId) {
+  if (typeof postId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(postId)) return null;
+  const [owner, legacy] = await Promise.all([read(`${OWNERS}/${postId}`), read(STATE)]);
+  if (owner && legacy?.postId === postId) throw new Error("Ambiguous cloud Post ownership");
+  return owner ?? (legacy?.postId === postId ? legacy : null);
+}
+
+/** The owner's current operation when it is an active cloud Post for this release. */
+async function activeCloudPostState({ read, state, capability, runtime }) {
+  const effective = effectiveNoBuildPostState(state, capability);
+  if (!state.operationId || state.mode === "static" || !samePublicationOwner(state, runtime) ||
+      effective.rendererSha !== runtime.release || (!effective.servingEnabled && state.visible !== false)) return null;
+  const queue = await read(`cmsPublishQueue/${state.operationId}`);
+  if (!queue || queue.transport !== "post-no-build-v1" || queue.noBuildPost?.postId !== state.postId ||
+      queue.noBuildPost.operationId !== state.operationId || queue.noBuildPost.sourceVersion !== state.sourceVersion ||
+      !samePublicationOwner({ runtime: queue.backgroundRuntime }, runtime)) return null;
+  return state;
+}
 
 // Billing stops new spending. Runtime admission pauses still let accepted work
 // drain and staged releases activate under the existing handoff contract.
@@ -121,14 +143,7 @@ async function currentCloudPostStates({ read, listOwners, runtime }) {
   }
   const active = [];
   for (const state of [...owners.values()].sort((left, right) => left.postId.localeCompare(right.postId))) {
-    const effective = effectiveNoBuildPostState(state, capability);
-    if (!state.operationId || state.mode === "static" || !samePublicationOwner(state, runtime) ||
-        effective.rendererSha !== runtime.release || (!effective.servingEnabled && state.visible !== false)) continue;
-    const queue = await read(`cmsPublishQueue/${state.operationId}`);
-    if (!queue || queue.transport !== "post-no-build-v1" || queue.noBuildPost?.postId !== state.postId ||
-        queue.noBuildPost.operationId !== state.operationId || queue.noBuildPost.sourceVersion !== state.sourceVersion ||
-        !samePublicationOwner({ runtime: queue.backgroundRuntime }, runtime)) continue;
-    active.push(state);
+    if (await activeCloudPostState({ read, state, capability, runtime })) active.push(state);
   }
   return active;
 }
@@ -150,7 +165,7 @@ async function activeCloudPostStates({ read, listOwners, runtime, now = Date.now
 
 /** Read-only hints shared by the Node operator and the minute Worker. Claims,
  * admission and activation still revalidate their durable transactions. */
-async function readNoBuildCloudWork({ read, listOwners, runtime, now = Date.now() }) {
+async function readNoBuildCloudWork({ read, listReservedHomeBuilds, runtime, now = Date.now() }) {
   let previewContext = false, leaseRuntime = false;
   const result = (maintenance, reconcile = leaseRuntime) => ({ maintenance, reconcile,
     ...(previewContext ? { previewContext: true } : {}) });
@@ -167,11 +182,22 @@ async function readNoBuildCloudWork({ read, listOwners, runtime, now = Date.now(
   // A new cloud release must reach its activation owner before it can prepare
   // successors for the active release. Historical context queues stay untouched.
   if (pointer.activeCommitSha !== runtime.release) return result(false);
-  // A family successor may use an older queue even if the latest detail queue's
-  // preparation is exhausted. Only the addressed task preparation governs it.
-  const retainedOwners = listOwners && pointer.activeCommitSha === runtime.release ? await listOwners() : [];
-  const owners = await currentCloudPostStates({ read, listOwners: async () => retainedOwners, runtime });
-  const byPost = new Map(owners.map(state => [state.postId, state]));
+  // Owners are looked up from due work only, so an idle check does not read
+  // every owner (#1140). A family successor may use an older queue even if the
+  // latest detail queue's preparation is exhausted; only the addressed task
+  // preparation governs it.
+  const capability = validateCapability(await read(CAPABILITY));
+  const activePosts = new Map();
+  const activePost = postId => {
+    if (!activePosts.has(postId)) activePosts.set(postId, (async () => {
+      const record = await readCloudPostOwner(read, postId);
+      if (!record) return null;
+      const state = validateState(record);
+      if (!state || state.postId !== postId) throw new Error("Ambiguous cloud Post ownership");
+      return activeCloudPostState({ read, state, capability, runtime });
+    })());
+    return activePosts.get(postId);
+  };
   const contextJob = await read("system/publicDeployment/aggregateContexts/current");
   if (contextJob) {
     if (contextJob.schemaVersion !== 1 || !/^[A-Za-z0-9]{20}$/.test(contextJob.operationId ?? "") ||
@@ -224,20 +250,16 @@ async function readNoBuildCloudWork({ read, listOwners, runtime, now = Date.now(
       }
     }
   }
-  if (!owners.length) {
-    if (!contextJob && pointer.activeCommitSha === runtime.release && await read(CONTEXT)) {
-      return result(true);
-    }
-    return result(false);
+  for (const queueId of listReservedHomeBuilds ? await listReservedHomeBuilds() : []) {
+    const queue = await read(`cmsPublishQueue/${queueId}`);
+    const state = queue?.homeFullBuild?.status === "reserved" ? await activePost(queue.noBuildPost?.postId) : null;
+    if (state?.operationId === queueId && state.visible === false) return result(true);
   }
-  for (const state of owners) {
-    const queue = await read(`cmsPublishQueue/${state.operationId}`);
-    if (state.visible === false && queue?.homeFullBuild?.status === "reserved") return result(true);
-  }
-  const digest = await currentContextDigest(read);
+  let digest;
   for (const family of FAMILIES) {
     const output = await read(`cmsBackgroundOutputs/${family}`);
-    if (!output || !byPost.has(output.postId) || !samePublicationOwner(output, runtime)) continue;
+    if (!output || !samePublicationOwner(output, runtime) || !await activePost(output.postId)) continue;
+    digest ??= await currentContextDigest(read);
     const changed = output.contextDigest !== digest || !ownsPublication(output, runtime) ||
       (output.status === "verified" && output.receipt?.rendererSha !== runtime.release);
     if (!changed && output.status === "verified") continue;
@@ -262,4 +284,4 @@ async function readNoBuildCloudWork({ read, listOwners, runtime, now = Date.now(
   return result(!contextJob && Boolean(await read(CONTEXT)));
 }
 
-module.exports = { PUBLICATION_BACKGROUND_FAMILIES, cloudBillingPaused, readNoBuildCloudWork, currentCloudPostStates, activeCloudPostStates, retryDue, retryExhausted, previewContextDue, publicContextProgressAt };
+module.exports = { PUBLICATION_BACKGROUND_FAMILIES, cloudBillingPaused, readNoBuildCloudWork, readCloudPostOwner, currentCloudPostStates, activeCloudPostStates, retryDue, retryExhausted, previewContextDue, publicContextProgressAt };
