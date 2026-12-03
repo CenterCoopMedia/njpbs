@@ -105,7 +105,9 @@ describe("plugin archive", () => {
     const files = build();
     files["./screens/editor.html"] = screen.replace("editor.js", "https&#58;//cdn.example.org/lib.js");
     files["./embeds/number.css"] = "main { background: url(\\68 ttps://img.example.org/a.png); }\n";
+    files["./embeds/icon.svg"] = "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect fill=\"url(https://cdn.example.org/paint.svg#p)\"/><rect fill=\"url(#local)\"/></svg>";
     expect(messages(files).sort()).toEqual([
+      "static embeds/icon.svg: Load styles, fonts and images only from the build.",
       "static embeds/number.css: Load styles, fonts and images only from the build.",
       "static screens/editor.html: Load scripts, styles, images and frames only from the build.",
     ]);

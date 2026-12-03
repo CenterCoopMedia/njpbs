@@ -93,7 +93,11 @@ const REMOTE_STYLE = "Load styles, fonts and images only from the build.";
 
 function attributeProblem(tag: string, name: string, value: string): string | null {
   if (name.startsWith("on") || compact(value).toLowerCase().startsWith("javascript:")) return INLINE_CODE;
-  if (name === "style") return cssAddresses(value).some(remote) ? REMOTE_STYLE : null;
+  // A style attribute, or an SVG presentation attribute such as fill="url(...)", carries CSS addresses.
+  if (name === "style" || /url\(/i.test(value)) {
+    if (cssAddresses(value).some(remote)) return REMOTE_STYLE;
+    if (name === "style") return null;
+  }
   if (!LOAD_ATTRIBUTES.has(name) || NAVIGATION_TAGS.has(tag)) return null;
   const addresses = name === "srcset" ? value.split(",").map(part => part.trim().split(/\s+/)[0] ?? "") : [value];
   return addresses.some(remote) ? REMOTE_LOAD : null;
