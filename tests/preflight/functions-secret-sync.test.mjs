@@ -7,7 +7,8 @@ const account = project => JSON.stringify({ type: "service_account", project_id:
   token_uri: "https://oauth2.example.test/token", private_key: privateKey.export({ type: "pkcs8", format: "pem" }) });
 
 // Secret Manager with one stored value per secret; every request is recorded.
-function secretManager(stored) {
+// lag: the latest alias still names the version before the newest (Secret Manager allows that).
+function secretManager(stored, { lag = false } = {}) {
   const requests = [];
   const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const http = async (url, init = {}) => {
@@ -15,8 +16,10 @@ function secretManager(stored) {
     if (url === "https://oauth2.example.test/token") return reply(200, { access_token: "token" });
     const [, project, name, rest] = /projects\/([^/]+)\/secrets\/([A-Z0-9_]+)(.*)$/.exec(url);
     const versions = stored[name];
-    if (rest === "/versions/latest") return versions?.length ? reply(200, { state: "ENABLED", name: `projects/${project}/secrets/${name}/versions/${versions.length}` }) : reply(404, {});
-    if (/^\/versions\/[0-9]+:access$/.test(rest)) return reply(200, { payload: { data: Buffer.from(versions.at(-1)).toString("base64") } });
+    const latest = versions ? Math.max(1, versions.length - (lag ? 1 : 0)) : 0;
+    if (rest === "/versions/latest") return versions?.length ? reply(200, { state: "ENABLED", name: `projects/${project}/secrets/${name}/versions/${latest}` }) : reply(404, {});
+    const access = /^\/versions\/([0-9]+):access$/.exec(rest);
+    if (access) return reply(200, { payload: { data: Buffer.from(versions[Number(access[1]) - 1]).toString("base64") } });
     if (rest === ":addVersion") {
       if (!versions) return reply(404, {});
       versions.push(Buffer.from(JSON.parse(init.body).payload.data, "base64").toString("utf8"));
@@ -49,6 +52,15 @@ describe("Functions secret sync (#1097)", () => {
   it("adds a development version for a secret that differs and reads it back", async () => {
     const stored = { CMS_DEV_ACCESS_CLIENT_SECRET: ["old-secret-value"] };
     const manager = secretManager(stored);
+    const states = await syncFunctionsSecrets({ http: manager.http, log: () => {},
+      env: env("development", "repair", { CMS_DEV_ACCESS_CLIENT_SECRET: "new-secret-value" }) });
+    expect(states.CMS_DEV_ACCESS_CLIENT_SECRET).toBe("repaired");
+    expect(stored.CMS_DEV_ACCESS_CLIENT_SECRET).toEqual(["old-secret-value", "new-secret-value"]);
+  });
+
+  it("reads a new version back by its number while the latest alias still names the one before", async () => {
+    const stored = { CMS_DEV_ACCESS_CLIENT_SECRET: ["old-secret-value"] };
+    const manager = secretManager(stored, { lag: true });
     const states = await syncFunctionsSecrets({ http: manager.http, log: () => {},
       env: env("development", "repair", { CMS_DEV_ACCESS_CLIENT_SECRET: "new-secret-value" }) });
     expect(states.CMS_DEV_ACCESS_CLIENT_SECRET).toBe("repaired");

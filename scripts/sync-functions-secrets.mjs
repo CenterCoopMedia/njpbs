@@ -32,14 +32,22 @@ export function secretNames(target) {
 
 const missing = error => /: HTTP 404$/.test(error?.message ?? "");
 
+const VERSION_NAME = /\/versions\/([1-9][0-9]*)$/;
+
 async function latestMatches(google, base, name, desired) {
   let version;
   try { version = await google.get(`${name} latest version`, `${base}/versions/latest`); }
   catch (error) { if (missing(error)) return false; throw error; }
-  if (version?.state !== "ENABLED" || !/\/versions\/[1-9][0-9]*$/.test(version.name ?? "")) throw new Error(`${name}: the latest version is not enabled`);
-  const accessed = await google.get(`${name} latest value`, `${base}/versions/${version.name.split("/").at(-1)}:access`);
+  if (version?.state !== "ENABLED" || !VERSION_NAME.test(version.name ?? "")) throw new Error(`${name}: the latest version is not enabled`);
+  return versionMatches(google, base, name, version.name, desired);
+}
+
+// A numeric version reads back at once; the latest alias may still name the one before (Secret Manager
+// resource consistency), so a new version is read back by its own number.
+async function versionMatches(google, base, name, versionName, desired) {
+  const accessed = await google.get(`${name} value`, `${base}/versions/${VERSION_NAME.exec(versionName)[1]}:access`);
   const encoded = accessed?.payload?.data;
-  if (typeof encoded !== "string") throw new Error(`${name}: the latest value is unreadable`);
+  if (typeof encoded !== "string") throw new Error(`${name}: the value is unreadable`);
   const current = Buffer.from(encoded, "base64");
   try { return current.length === desired.length && timingSafeEqual(current, desired); }
   finally { current.fill(0); }
@@ -75,8 +83,8 @@ export async function syncFunctionsSecrets({ env = process.env, http = fetch, lo
       if (mode === "report") { record(name, "differs"); continue; }
       // One write, then a read-back. A lost answer is not retried: the version may exist.
       const added = await google.post(`${name} new version`, `${base}:addVersion`, { payload: { data: desired.toString("base64") } });
-      if (added?.state !== "ENABLED") throw new Error(`${name}: the new version is not enabled`);
-      if (!await latestMatches(google, base, name, desired)) throw new Error(`${name}: the new version does not read back`);
+      if (added?.state !== "ENABLED" || !VERSION_NAME.test(added.name ?? "")) throw new Error(`${name}: the new version is not enabled`);
+      if (!await versionMatches(google, base, name, added.name, desired)) throw new Error(`${name}: the new version does not read back`);
       record(name, "repaired");
     } finally { desired.fill(0); }
   }
