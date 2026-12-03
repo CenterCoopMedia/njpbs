@@ -13,6 +13,7 @@ const CREDENTIAL_FD = 3;
 const APP_CHECK_DEBUG_TOKEN_FD = 4;
 const ACCESS_CREDENTIAL_FD = 5;
 const PRODUCTION_ADMIN_ORIGIN = "https://admin.njpbs.org";
+const PRODUCTION_PUBLIC_ORIGINS = new Set(["https://njpbs.org", "https://www.njpbs.org"]);
 // Firebase App Check debug tokens are version 4 UUIDs.
 const APP_CHECK_DEBUG_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MINIMUM_BROWSER_VERSION = "156.0.8078.73";
@@ -23,23 +24,28 @@ const BROWSER_SAFETY_ERRORS = [
 ];
 
 // CMS_DEBUG_BROWSER_TARGET selects the Admin origin. Production is the default. Development
-// reads CMS_DEV_ADMIN_ORIGIN through the dev configuration check, and its Cloudflare Access
-// service token reaches that origin only. Every origin below comes from this one record.
+// reads CMS_DEV_ADMIN_ORIGIN, and CMS_DEV_PUBLIC_ORIGIN when set, through the dev configuration
+// check. Its Cloudflare Access service token reaches those origins only: Admin, and the public site
+// whose publication status Admin reads (#1152). Every origin below comes from this one record.
 export async function resolveBrowserTarget(env = process.env) {
   // config-input: CMS_DEBUG_BROWSER_TARGET
   const target = env.CMS_DEBUG_BROWSER_TARGET || "production";
-  if (target === "production") return { target, adminOrigin: PRODUCTION_ADMIN_ORIGIN, access: false };
+  if (target === "production") return { target, adminOrigin: PRODUCTION_ADMIN_ORIGIN, accessOrigins: [], access: false };
   if (target !== "development") throw new Error("invalid_target");
   let adminOrigin;
+  let publicOrigin;
   try {
     // Loaded here: production runs and sparse checkouts do not need the dev configuration.
     const { developmentValues } = await import("./render-development-config.mjs");
     ({ CMS_DEV_ADMIN_ORIGIN: adminOrigin } = developmentValues(env, { only: ["CMS_DEV_ADMIN_ORIGIN"] }));
+    // Optional: without it, Admin's public status reads go to the Access login, as before #1152.
+    // config-input: CMS_DEV_PUBLIC_ORIGIN
+    if (env.CMS_DEV_PUBLIC_ORIGIN) ({ CMS_DEV_PUBLIC_ORIGIN: publicOrigin } = developmentValues(env, { only: ["CMS_DEV_PUBLIC_ORIGIN"] }));
   } catch {
     throw new Error("invalid_target");
   }
-  if (adminOrigin === PRODUCTION_ADMIN_ORIGIN) throw new Error("invalid_target");
-  return { target, adminOrigin, access: true };
+  if (adminOrigin === PRODUCTION_ADMIN_ORIGIN || PRODUCTION_PUBLIC_ORIGINS.has(publicOrigin)) throw new Error("invalid_target");
+  return { target, adminOrigin, accessOrigins: publicOrigin ? [adminOrigin, publicOrigin] : [adminOrigin], access: true };
 }
 
 export const LAUNCH_OPTIONS = {
@@ -205,6 +211,7 @@ export async function openAuthenticatedCmsBrowser({
   credential,
   appCheckDebugToken,
   adminOrigin = PRODUCTION_ADMIN_ORIGIN,
+  accessOrigins = [adminOrigin],
   accessHeaders,
   tracesDir,
   onBrowser = () => {},
@@ -219,7 +226,7 @@ export async function openAuthenticatedCmsBrowser({
     if (accessHeaders) {
       // One hop per request, so the Access headers never follow a redirect to another host.
       const { routeOriginAccess } = await import("./lib/origin-access-route.mjs");
-      await routeOriginAccess(context, adminOrigin, accessHeaders);
+      for (const origin of new Set(accessOrigins)) await routeOriginAccess(context, origin, accessHeaders);
     }
     if (appCheckDebugToken) {
       // The Firebase SDK reads the token when Boardwalk starts App Check. Other origins never get it.
@@ -308,6 +315,7 @@ export async function serveDebugBrowser({
       credential,
       appCheckDebugToken,
       adminOrigin: target.adminOrigin,
+      accessOrigins: target.accessOrigins,
       accessHeaders,
       // MCP trace tools link files under outputDir/traces; keep them there,
       // in the private directory removed at close.

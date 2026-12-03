@@ -25,6 +25,7 @@ const credential = {
 const appCheckDebugToken = "8c0f5a1e-2b3d-4c5e-9f60-1a2b3c4d5e6f";
 
 const devAdmin = "https://dev-admin.njpbs-fixture.test";
+const devPublic = "https://dev.njpbs-fixture.test";
 const accessHeaders = { "CF-Access-Client-Id": "fixture.access", "CF-Access-Client-Secret": "synthetic-access-secret" };
 
 function fakeBrowser(origin = "https://admin.njpbs.org") {
@@ -516,11 +517,13 @@ fi
 describe("CMS debug browser target", () => {
   it("selects production by default and development only with a checked dev Admin origin", async () => {
     await expect(resolveBrowserTarget({})).resolves.toEqual(
-      { target: "production", adminOrigin: "https://admin.njpbs.org", access: false });
+      { target: "production", adminOrigin: "https://admin.njpbs.org", accessOrigins: [], access: false });
     await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "production", CMS_DEV_ADMIN_ORIGIN: devAdmin }))
       .resolves.toMatchObject({ adminOrigin: "https://admin.njpbs.org", access: false });
     await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin }))
-      .resolves.toEqual({ target: "development", adminOrigin: devAdmin, access: true });
+      .resolves.toEqual({ target: "development", adminOrigin: devAdmin, accessOrigins: [devAdmin], access: true });
+    await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: devPublic }))
+      .resolves.toEqual({ target: "development", adminOrigin: devAdmin, accessOrigins: [devAdmin, devPublic], access: true });
     for (const env of [
       { CMS_DEBUG_BROWSER_TARGET: "staging", CMS_DEV_ADMIN_ORIGIN: devAdmin },
       { CMS_DEBUG_BROWSER_TARGET: "development" },
@@ -528,6 +531,10 @@ describe("CMS debug browser target", () => {
       { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: `${devAdmin}/path` },
       { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: "http://dev-admin.njpbs-fixture.test" },
       { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: "https://admin.njpbs.org" },
+      // The Access token never reaches the production public site (#1152).
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: "https://www.njpbs.org" },
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: "https://njpbs.org" },
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin, CMS_DEV_PUBLIC_ORIGIN: `${devPublic}/path` },
     ]) {
       await expect(resolveBrowserTarget(env)).rejects.toThrow("invalid_target");
     }
@@ -547,6 +554,22 @@ describe("CMS debug browser target", () => {
       expect(match(new URL(other))).toBe(false);
     }
     expect(fake.context.addInitScript.mock.calls[0][1]).toEqual({ origin: devAdmin, token: appCheckDebugToken });
+    await session.browser.close();
+  });
+
+  it("routes the Access headers to the dev public origin as well, one route per origin (#1152)", async () => {
+    const fake = fakeBrowser(devAdmin);
+    const session = await openAuthenticatedCmsBrowser({
+      ...fake, credential, adminOrigin: devAdmin, accessOrigins: [devAdmin, devPublic], accessHeaders });
+    expect(fake.context.route).toHaveBeenCalledTimes(2);
+    const [admin, site] = fake.context.route.mock.calls.map(([match]) => match);
+    expect(admin(new URL(`${devAdmin}/posts`))).toBe(true);
+    expect(site(new URL(`${devPublic}/_publication.json`))).toBe(true);
+    for (const match of [admin, site]) {
+      for (const other of ["https://www.njpbs.org/_publication.json", "https://admin.njpbs.org/", `${devPublic}.evil.test/`]) {
+        expect(match(new URL(other))).toBe(false);
+      }
+    }
     await session.browser.close();
   });
 
