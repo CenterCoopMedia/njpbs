@@ -56,8 +56,6 @@ The manifest is `boardwalk-plugin.json` at the repository root.
 - `publisher` (string, optional): up to 60 characters. Who makes the plugin, for example your newsroom's name.
 - `features` (list of strings, optional): up to 6 short lines of up to 80 characters each, listed on the detail view.
 - `icon` (string, optional): path to a square PNG in the build, 128 to 1024 pixels on each side and at most 256 KB. Boardwalk decodes it and stores its own copy of the pixels, so the file's other data never reaches staff. A plugin without an icon gets a lettered tile. SVG icons are not accepted yet.
-
-Branding is part of the manifest, so it is pinned and reviewed with the code: a new icon or description reaches staff only in a new version.
 - `maintainers` (list of GitHub logins, required).
 - `version` (string, required): semantic version, for example `1.2.0`. Each release needs a new value.
 - `hostApi` (string, required): the host API version you built for. Now: `2026-12`.
@@ -72,6 +70,8 @@ Branding is part of the manifest, so it is pinned and reviewed with the code: a 
 - `screens` (list, required, can be empty): each item has `id`, `title` (up to 60 characters), `entry` (HTML path in the build) and `icon` (one of `link`, `file`, `folder`, `home`, `calendar`, `media`, `users`, `settings`).
 - `embeds` (list, required, can be empty): each item has `id`, `title`, `entry`, `datasets` (keys the embed reads) and `scripted` (true if the embed runs JavaScript).
 - `secrets` (list of names, required, can be empty): secrets the host must hold for you. Normally empty. Each name uses capital letters, digits and underscores. Never put a value here.
+
+Branding is part of the manifest, so it is pinned and reviewed with the code: a new icon or description reaches staff only in a new version.
 
 The Data Hub manifest:
 

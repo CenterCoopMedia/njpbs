@@ -163,6 +163,8 @@ describe("plugin host data path", () => {
     expect(connected.status, connected.body.error).toBe(200);
     expect(connected.body.connection).toMatchObject({ configRevision: 1, authorizedConfigRevision: null, paused: false });
     expect(await publish(await feed(release(17.1)))).toEqual({ pendingApproval: true });
+    const waiting = (await call({ action: "status", pluginId: "data-hub" })).body.connections[0];
+    expect(waiting).toMatchObject({ pendingGeneratedAt: expect.any(String), pendingPointCount: 1 });
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
     // Approval saves nothing while a staff draft is open on the bound dataset.
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });

@@ -44,7 +44,10 @@ function view(record) {
   if (!record) return null;
   const keys = ["pluginId", "datasetKey", "config", "version", "configRevision", "paused", "authorizedConfigRevision",
     "lastCheckAt", "lastSourceSuccessAt", "lastGoodAt", "lastGoodDigest", "lastHoldReason", "holdKind", "feedFailure", "pendingDigest", "publicationRevision"];
-  return { ...Object.fromEntries(keys.map(key => [key, record[key] ?? null])), pendingCommit: record.pendingData?.commit ?? null };
+  // The waiting feed in staff terms: when the plugin made it and how many data points it carries.
+  const points = record.pendingData?.release?.points;
+  return { ...Object.fromEntries(keys.map(key => [key, record[key] ?? null])), pendingCommit: record.pendingData?.commit ?? null,
+    pendingGeneratedAt: record.pendingData?.generatedAt ?? null, pendingPointCount: Array.isArray(points) ? points.length : null };
 }
 
 /** Staff actions. Every one needs datasets.approve, the right that approves a dataset release. */
