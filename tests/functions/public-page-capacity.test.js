@@ -1,12 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { expect, it } from "vitest";
 
-it("lets the public Page reader scale to zero in production and development", () => {
+it("gives the public Page reader 512 MiB and lets it scale to zero in production and development", () => {
   const capacities = Object.fromEntries(["production", "development"].map(environment => {
     // Separate processes exercise deployment-time options without a CommonJS cache.
     const result = spawnSync(process.execPath, ["-e", `
       const { cmsGetPublicPage } = require("./functions/public-content.js");
-      process.stdout.write(JSON.stringify(cmsGetPublicPage.__endpoint.minInstances));
+      process.stdout.write(JSON.stringify({
+        minInstances: cmsGetPublicPage.__endpoint.minInstances,
+        memory: cmsGetPublicPage.__endpoint.availableMemoryMb,
+      }));
     `], {
       cwd: new URL("../../", import.meta.url),
       env: { ...process.env, CMS_DEPLOYMENT_ENVIRONMENT: environment,
@@ -18,5 +21,8 @@ it("lets the public Page reader scale to zero in production and development", ()
     expect(result.status, result.stderr).toBe(0);
     return [environment, JSON.parse(result.stdout)];
   }));
-  expect(capacities).toEqual({ production: 0, development: 0 });
+  expect(capacities).toEqual({
+    production: { minInstances: 0, memory: 512 },
+    development: { minInstances: 0, memory: 512 },
+  });
 });
