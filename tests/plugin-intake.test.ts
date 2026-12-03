@@ -103,6 +103,11 @@ describe("plugin archive", () => {
       "static screens/editor.js: Remove the text that looks like a credential.",
     ]);
   });
+  it.each(["vbscript:msgbox(1)", "data:text/html,<script>alert(1)</script>", " JaVaScript:go()"])("refuses the code address %s", address => {
+    const files = build();
+    files["./screens/editor.html"] = screen.replace("</main>", `</main><a href="${address}">Go</a>`);
+    expect(messages(files)).toEqual(["static screens/editor.html: Move inline event handlers and javascript: addresses into script files."]);
+  });
   it("reads HTML and CSS as the browser decodes them", () => {
     const files = build();
     files["./screens/editor.html"] = screen.replace("editor.js", "https&#58;//cdn.example.org/lib.js");

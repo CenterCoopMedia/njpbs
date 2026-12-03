@@ -96,8 +96,14 @@ const INLINE_CODE = "Move inline event handlers and javascript: addresses into s
 const REMOTE_LOAD = "Load scripts, styles, images and frames only from the build.";
 const REMOTE_STYLE = "Load styles, fonts and images only from the build.";
 
+/** An address that runs code: javascript: or vbscript:, or a data: address other than an image. */
+function codeAddress(value: string): boolean {
+  const address = compact(value).toLowerCase();
+  return /^(?:javascript|vbscript):/.test(address) || (address.startsWith("data:") && !address.startsWith("data:image/"));
+}
+
 function attributeProblem(tag: string, name: string, value: string): string | null {
-  if (name.startsWith("on") || compact(value).toLowerCase().startsWith("javascript:")) return INLINE_CODE;
+  if (name.startsWith("on") || codeAddress(value)) return INLINE_CODE;
   // A style attribute, or an SVG presentation attribute such as fill="url(...)", carries CSS addresses.
   if (name === "style" || /url\(/i.test(value)) {
     if (cssAddresses(value).some(remote)) return REMOTE_STYLE;

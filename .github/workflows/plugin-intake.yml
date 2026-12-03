@@ -51,15 +51,13 @@ jobs:
           ref: ${{ inputs.commit }}
           path: plugin
           persist-credentials: false
-      - name: Set up Node
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
-        with:
-          node-version: 22
       - name: Build
-        working-directory: plugin
+        # Plugin code runs only inside this container. It cannot read the runner's memory, where the
+        # Actions cache token lives, so it cannot write caches that workflows on main restore.
         run: |
-          npm ci --ignore-scripts
-          npm run build:plugin
+          docker run --rm -v "$PWD/plugin:/plugin" -w /plugin \
+            node:22-bookworm-slim@sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb \
+            sh -c 'npm ci --ignore-scripts && npm run build:plugin'
       - name: Pack
         run: |
           set -euo pipefail

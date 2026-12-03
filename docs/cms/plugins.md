@@ -87,7 +87,8 @@ The builder does not control the build or the review that Boardwalk trusts.
   with the plugin id, repository and full commit SHA. No scheduled tag scan
   exists.
 - The workflow's `build` job checks out that exact commit and runs
-  `npm ci --ignore-scripts` and `npm run build:plugin`. It then packs
+  `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
+  pinned by digest, so plugin code cannot reach the runner's cache token. It then packs
   `dist/plugin/` into a ustar `plugin.tgz`. It is the only job that runs plugin
   code, and it has no secrets, no OIDC token and no stored credential.
 - The `record` job runs no plugin code. It sends the archive and the plugin id,
