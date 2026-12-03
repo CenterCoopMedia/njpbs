@@ -73,7 +73,9 @@ export function shellVideoRows(queues: readonly VideoTransferQueue[], receipts: 
     const asset = receipt.asset;
     return {
       id: `video-receipt:${receipt.id}`, name: receipt.fileName, status: "succeeded",
-      message: videoUploadCompletionMessage(asset), announceMessage: true,
+      // A status for another file version (Replace file during the wait) leaves the outcome unknown.
+      message: asset.viewingCopy ? videoUploadCompletionMessage(asset) : `${asset.name} uploaded. Viewing copy status unavailable.`,
+      announceMessage: true,
       onViewAsset: () => open(`${videosPage}?asset=${encodeURIComponent(asset.id)}`), ...clear,
     };
   });

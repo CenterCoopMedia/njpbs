@@ -41,7 +41,10 @@ function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {
 
 /** Polls one source's processing viewing copies, like Media's upload results, until each settles. */
 function VideoReceiptPoll({ sourceId, receipts }: { sourceId: string; receipts: readonly VideoTransferReceipt[] }) {
-  // The status endpoint reads up to 100 IDs. Settled receipts leave this window, so later ones get polled.
+  // The status endpoint reads up to 100 IDs. Settled receipts leave this window, so later ones get
+  // polled. Media's upload results use the same window. A queue holds at most 20 transfers, so more
+  // than 100 viewing copies processing at once from one tab is not expected (coordinator decision,
+  // Dec. 2, 2026: review finding on #282 row 2 rejected).
   const ids = useMemo(() => receipts.slice(0, MAX_STATUS_IDS).map((receipt) => receipt.asset!.id), [receipts]);
   useMediaProcessingPoll(`shell-video-receipts:${sourceId}`, sourceId, ids, receipts[0].getIdToken, ({ records }, requestedIds) => {
     const statuses = new Map(records.map((status) => [status.id, status]));

@@ -154,6 +154,23 @@ describe("video transfers in the shell upload tray", () => {
     expect(listSourceMedia).toHaveBeenCalledWith("token", { sourceId: "video-library", pendingIds: ["video-new"] });
   });
 
+  it("says the viewing-copy status is unavailable when the file changed while it processed", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [{ id: "video-new", fileVersion: 2, viewingCopy: { state: "ready" } }] } as unknown as Awaited<ReturnType<typeof listSourceMedia>>);
+    let finish!: (asset: Awaited<ReturnType<typeof transferVideo>>) => void;
+    vi.mocked(transferVideo).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    renderShell();
+    await closedPanelQueue(true);
+    await act(async () => {
+      finish({ id: "video-new", sourceId: "video-library", name: "Clip", fileVersion: 1, viewingCopy: { state: "processing" } } as unknown as Awaited<ReturnType<typeof transferVideo>>);
+    });
+    await screen.findByText("Clip uploaded. Its viewing copy is processing.");
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(await screen.findByText("Clip uploaded. Viewing copy status unavailable.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View asset clip.mp4" })).toBeEnabled();
+  });
+
   it("keeps a problem listed after its queue ends", async () => {
     vi.mocked(transferVideo).mockRejectedValue(new UploadFileMismatchError("This file differs from the original upload."));
     const router = renderShell();
