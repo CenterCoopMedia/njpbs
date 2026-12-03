@@ -27,6 +27,7 @@
     "assert:public-contract": "node scripts/assert-public-contract.mjs",
     "upload:public-worker-candidate": "tsx scripts/upload-public-worker-candidate.ts",
     "activate:public-worker-candidate": "bash ../scripts/activate-public-worker-candidate.sh",
+    "check:public-worker-activation-access": "bash ../scripts/check-public-worker-activation-access.sh",
     "upload:public-worker-release": "bash ../scripts/upload-public-worker-candidate.sh",
     "check:cloud-release-access": "tsx scripts/check-cloud-release-access.ts",
     "activate:public-media-lifecycle": "bash ../scripts/activate-public-media-lifecycle.sh",

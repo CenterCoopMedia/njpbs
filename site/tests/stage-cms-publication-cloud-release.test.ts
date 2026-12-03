@@ -363,9 +363,22 @@ it("stages a development release for the runner on the active control, with no c
     dependencies: retry, target: development, runner: true })).rejects.toThrow("use a new operation id");
   await rm(`${directory}.complete`, { force: true });
 
-  await expect(run({ firestore: database({ cloudCommit: active }), dependencies: dependencies(), runner: true }))
-    .rejects.toThrow("development releases only");
+  await expect(run({ firestore: database({ cloudCommit: active }), dependencies: dependencies(), runner: true,
+    prepareAgainstCommitSha: active })).rejects.toThrow("no detached predecessor");
   expect(parseReleaseArguments(["--apply-runner", queueId, release])).toEqual({ action: "apply", queueId, commitSha: release, runner: true });
+});
+
+it("stages a production release for the runner on the production publisher's active control", async () => {
+  const fakes = dependencies();
+  const result = await run({ firestore: database({ cloudCommit: active }), dependencies: fakes, runner: true });
+  expect(result).toEqual({ queueId, buildBatchId, commitSha: release, generation: 298,
+    artifactDigest: "c".repeat(64), directory: path.join(stateDirectory, "releases", queueId), status: "staged-for-runner" });
+  expect(fakes.stage).not.toHaveBeenCalled();
+  expect(fakes.checkpoint).not.toHaveBeenCalled();
+  // The development publisher's control never stages a production release.
+  await rm(path.join(stateDirectory, "releases", `${queueId}.complete`), { force: true });
+  await expect(run({ firestore: database({ cloudCommit: active, serializerId: "cloudflare-dev-publisher" }),
+    dependencies: dependencies(), runner: true })).rejects.toThrow("not pinned to this release");
 });
 
 it("builds offline from the frozen input and stages it for the pinned cloud publisher", async () => {
