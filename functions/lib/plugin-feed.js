@@ -151,8 +151,9 @@ async function* everyRow(query) {
 async function retryPendingFeeds({ firestore, fetchImpl = fetch, datasetId, now }) {
   const pending = [];
   for await (const row of everyRow(firestore.collection(PLUGIN_CONNECTIONS).where("config.datasetId", "==", datasetId))) {
-    const { pluginId, datasetKey, pendingData, lastHoldReason, paused } = row.data();
-    if (pendingData && lastHoldReason && !paused) pending.push({ pluginId, datasetKey, commit: pendingData.commit });
+    // Every pending feed runs: a later check may have replaced its dataset hold with another reason.
+    const { pluginId, datasetKey, pendingData, paused } = row.data();
+    if (pendingData && !paused) pending.push({ pluginId, datasetKey, commit: pendingData.commit });
   }
   // In parallel: one slow GitHub read must not use up the trigger's time limit for the rest.
   const results = await Promise.allSettled(pending.map(item => checkPluginFeed({ firestore, fetchImpl, ...item, now })));

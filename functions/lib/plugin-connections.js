@@ -82,7 +82,7 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
         // restarts with each revision, so the current feed can wait for the new approval.
         ...(before?.config.datasetId === config.datasetId ? { lastGoodDigest: before.lastGoodDigest, lastGoodAt: before.lastGoodAt }
           : { lastGoodDigest: null, lastGoodAt: null }),
-        lastGoodGeneratedAt: null, checkSequence: before?.checkSequence ?? 0,
+        lastGoodGeneratedAt: null, lastGoodCommit: null, checkSequence: before?.checkSequence ?? 0,
         publicationRevision: before?.publicationRevision ?? 0, lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid }),
       admitExisting() {},
       // Approval publishes the pending feed in the approval transaction: a feed that fails any host
@@ -168,11 +168,13 @@ async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, g
     const current = (await transaction.get(ref)).data();
     if (!current || current.configRevision !== basis.configRevision) return;
     const timed = feedInstant(generatedAt) !== null && Date.parse(generatedAt) <= Date.parse(now) + 300_000;
-    // A failure at the newest stored time is a recheck of that feed against newer rules, recorded only
-    // when no other check stored a result while it ran.
+    // A failure of the stored feed at the newest stored time is a recheck of that feed against newer
+    // rules, recorded only when no other check stored a result while it ran.
     const newest = feedInstant(latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt])) ?? "";
+    const stored = [current.pendingData, { generatedAt: current.lastGoodGeneratedAt, commit: current.lastGoodCommit }]
+      .some(feed => feed?.commit === commit && feedInstant(feed.generatedAt) === newest);
     const unchanged = unchangedSince(current, basis);
-    if (timed ? feedInstant(generatedAt) < newest || feedInstant(generatedAt) === newest && !unchanged : !unchanged) return;
+    if (timed ? feedInstant(generatedAt) < newest || feedInstant(generatedAt) === newest && stored && !unchanged : !unchanged) return;
     const after = timed ? generatedAt : latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt, current.feedFailure?.after]);
     // An older failure never replaces a newer one.
     if (current.feedFailure?.after && (after === null || feedInstant(after) < feedInstant(current.feedFailure.after))) return;
@@ -241,7 +243,7 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
   if (digest === connection.lastGoodDigest) {
     // The public release already holds this data: approval publishes nothing new.
     return awaitingApproval ? { outcome: { pendingApproval: true }, fields: { ...passed, pendingData: feed, pendingDigest: digest } }
-      : { outcome: { unchanged: true }, fields: { ...passed, pendingData: null, pendingDigest: null, lastGoodGeneratedAt: feed.generatedAt } };
+      : { outcome: { unchanged: true }, fields: { ...passed, pendingData: null, pendingDigest: null, lastGoodGeneratedAt: feed.generatedAt, lastGoodCommit: feed.commit } };
   }
   if (feed.release.changeKind !== "new_release") throw new DatasetError("A correction needs staff review in Boardwalk.", 409);
   const actorUid = `system:plugin:${pluginId}`;
@@ -260,7 +262,7 @@ async function publication({ firestore, transaction, pluginId, datasetKey, plugi
       authorizedBy: connection.authorizedBy.uid, refreshJobId: refresh.ref.id } }));
   return { outcome: { published: true, releaseId, refreshJobId: refresh.ref.id },
     fields: { ...passed, pendingData: null, pendingDigest: null, lastGoodDigest: digest, lastGoodAt: now,
-      lastGoodGeneratedAt: feed.generatedAt, publicationRevision: (connection.publicationRevision ?? 0) + 1 } };
+      lastGoodGeneratedAt: feed.generatedAt, lastGoodCommit: feed.commit, publicationRevision: (connection.publicationRevision ?? 0) + 1 } };
 }
 
 /**
