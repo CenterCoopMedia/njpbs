@@ -5,13 +5,13 @@ const { preparePublicReleaseProducerInTransaction, publicContentChange } = requi
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { assertPublicDeploymentPointer } = require("./public-deployment");
-const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition, publicPagePath } = require("./public-page-contract");
+const { PUBLIC_PAGE_DEFINITIONS, isCustomPageId, publicPageDefinition, publicPagePath } = require("./public-page-contract");
 const { readNoBuildFamilyAdmission, selectsNoBuildPage } = require("./no-build-family-admission");
 const { validateNoBuildPageSnapshot } = require("./no-build-page-contract");
 const { publiclyVisible } = require("./public-video-references");
 const { pagePublicationTarget } = require("./no-build-page-target");
 const { readCmsPublicationRuntimeControlInTransaction, assertCmsPublicationCloudAdmission } = require("./cms-publication-runtime-control");
-const { readPublicContextRevisionInTransaction, publicContextDigest, bumpPublicContextRevision } = require("./public-context-revision");
+const { readPublicContextRevisionInTransaction, readPublicBackgroundContextInTransaction, publicContextDigest, bumpPublicContextRevision } = require("./public-context-revision");
 const { readNoBuildPageOwner, readNoBuildPageCapability, effectiveNoBuildPageState,
   preparePageRouteClaimsInTransaction, assertNoBuildPageRouteAvailable, maxOwnedPagePaths, digest, refuse, candidateNoBuildPageContract } = require("./no-build-page-ownership");
 
@@ -82,6 +82,22 @@ async function readPagePublicationAuthority({ firestore, transaction, documentId
   const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
   assertCmsPublicationCloudAdmission(control, { commitSha: capability.rendererSha, serializerId: target.serializerId });
   return { owner, state, config, visible, withdrawal, capability, pointer, pointerRef, target };
+}
+
+// The outputs can hold a noindex Page in three ways: a header or footer link, the "in the news" route link, and
+// the destination of a custom link. Built-in Pages are always linkable, so only a custom Page can be unlisted.
+// A navigation published since the last acceptance can have linked to the Page, so it counts as listed, and so
+// does an owner without these fields.
+async function pageListingInTransaction({ firestore, transaction, documentId, metadata, state, previouslyPublished }) {
+  const { publishedChromeSettings, publishedChromePageIds } = require("./published-chrome-projection");
+  const path = "cmsSettings/site-navigation";
+  const navigation = (await transaction.get(firestore.doc(path))).data();
+  const settings = publishedChromeSettings(new Map(navigation ? [[path, navigation]] : []));
+  const navigationVersion = navigation?.published?.sourceVersion ?? null;
+  const everListed = (state ? state.everListed !== false || state.navigationVersion !== navigationVersion : previouslyPublished) ||
+    !isCustomPageId(documentId) || metadata.seo?.noindex !== true || metadata.contentLinkMode === "custom" ||
+    metadata.slug === "in-the-news" || publishedChromePageIds(settings).includes(documentId);
+  return { everListed, navigationVersion };
 }
 
 /** Prepare under the content caller's transaction. Auth, draft version checks,
@@ -184,7 +200,10 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       queueId: contextWork.queueId, contextRevision: contextWork.contextRevision,
       contextDigest: contextWork.contextDigest, outputs: contextWork.outputs,
     }, nextAttemptAt: 0, attempts: 0, claim: null };
-  const nextOwner = { ...owner.state, ...operation, servingEnabled: capability.servingEnabled, runtime,
+  const listing = await pageListingInTransaction({ firestore, transaction, documentId, metadata: snapshot.metadata,
+    state: owner.state, previouslyPublished: Boolean(previousDocument?.published) });
+  const removalContext = visible || listing.everListed ? null : await readPublicBackgroundContextInTransaction(transaction, firestore);
+  const nextOwner = { ...owner.state, ...operation, ...listing, servingEnabled: capability.servingEnabled, runtime,
     ...(!visible ? { durableWithdrawal: { schemaVersion: 1, pageId: documentId, operationId: operation.operationId,
       sourceVersion: operation.sourceVersion, revision: operation.generation, ownedPaths: operation.ownedPaths,
       snapshotDigest, contextRevision: operation.contextRevision } } : {}) };
@@ -210,7 +229,9 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       writeRoutes();
       homePlan?.write();
       contextWork.write();
-      bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, homePublication: documentId === "home" });
+      bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, homePublication: documentId === "home",
+        ...(removalContext ? { unlistedWithdrawal: { revision: removalContext.withdrawalRevision + 1,
+          listedRevision: removalContext.listedWithdrawalRevision } } : {}) });
     } };
 }
 

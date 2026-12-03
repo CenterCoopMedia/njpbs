@@ -321,6 +321,19 @@ describe("cloud Post withdrawal reservation cutoff", () => {
     expect((await db.collection("cmsPublishQueue").where("transport", "==", "serializer").get()).empty).toBe(true);
     expect((await db.collection("cmsPublishQueue").where("transport", "==", "github").get()).empty).toBe(true);
   });
+  async function expectFence(withdrawalRevision, fenced) {
+    const now = Date.now();
+    const receipt = { revision: 1, rendererSha: sha, contextDigest: "d".repeat(64), withdrawalRevision,
+      verifiedAt: now - 5 * 60_000, manifest: [], assets: [] };
+    const live = await db.runTransaction(transaction => context.readPublicBackgroundContextInTransaction(transaction, db));
+    for (const output of ["listings", "authors", "feed", "contentApi", "sitemap", "search", "programs", "videoCatalog"]) {
+      const health = backgroundOutputs.backgroundHealth({ schemaVersion: 1, owner: "post-background-v1", output, revision: 1,
+        contextOnly: true, status: "verified", contextDigest: receipt.contextDigest, receipt, after: backgroundOutputs.dependency(null) },
+      backgroundOutputs.dependency(null), live, now);
+      expect(health.servingBlocked, output).toBe(fenced);
+    }
+    return live;
+  }
   // Every listing output excludes noindex Posts, so only a Post that was never indexed leaves them unfenced (#1097).
   it.each([
     ["never-indexed Post", { versions: [true], fenced: false }],
@@ -350,18 +363,31 @@ describe("cloud Post withdrawal reservation cutoff", () => {
       baseVersion: (await current()).version, action: "unpublish" });
     expect(response.code, JSON.stringify(response.body)).toBe(200);
     if (later) await bump();
-    const now = Date.now();
-    const receipt = { revision: 1, rendererSha: sha, contextDigest: "d".repeat(64), withdrawalRevision: before,
-      verifiedAt: now - 5 * 60_000, manifest: [], assets: [] };
-    const live = await db.runTransaction(transaction => context.readPublicBackgroundContextInTransaction(transaction, db));
-    for (const output of ["listings", "authors", "feed", "contentApi", "sitemap", "search", "programs", "videoCatalog"]) {
-      const health = backgroundOutputs.backgroundHealth({ schemaVersion: 1, owner: "post-background-v1", output, revision: 1,
-        contextOnly: true, status: "verified", contextDigest: receipt.contextDigest, receipt, after: backgroundOutputs.dependency(null) },
-      backgroundOutputs.dependency(null), live, now);
-      expect(health.servingBlocked, output).toBe(fenced);
-    }
+    const live = await expectFence(before, fenced);
     // The removal itself still advances the revision that its own proof and the private previews check.
     expect(live.withdrawalRevision).toBe(before + 1 + Number(Boolean(earlier)) + Number(Boolean(later)));
+  });
+  // Each release publishes a new hidden Post, unpublishes it and archives it (#1097).
+  it("adds no fence when a new hidden Post is published, unpublished and archived", async () => {
+    const id = "release-check-post", ref = db.doc(`cmsPosts/${id}`), ownerRef = db.doc(`${ownership.OWNER_COLLECTION}/${id}`);
+    await db.doc(publication.STATE_PATH).delete();
+    await db.doc(admission.ADMISSION_PATH).set({ schemaVersion: 2, revision: 7, enabled: true,
+      families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });
+    await db.doc(ownership.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: sha, servingEnabled: true, generation: 1 });
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha, serializerId: "node-compute-publisher", cloud });
+    await ref.set({ ...post(), id, slug: id, seo: { noindex: true }, contentLinkMode: "normal" });
+    expect((await ownerRef.get()).exists).toBe(false);
+    const handler = save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor, enablePublishSnapshot: true, log: quiet,
+      assertPublishReadyFn: async () => { throw new Error("A hidden Post must not need a full build"); } });
+    const published = await invoke(handler, { collection: "cmsPosts", id, baseVersion: 1, publish: true, document: {} });
+    expect(published.code, JSON.stringify(published.body)).toBe(200);
+    expect((await ownerRef.get()).data()).toMatchObject({ visible: true, everListed: false });
+    const move = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
+    for (const action of ["unpublish", "archive"]) {
+      const response = await invoke(move, { collection: "cmsPosts", id, baseVersion: (await ref.get()).data().version, action });
+      expect(response.code, JSON.stringify(response.body)).toBe(200);
+      expect((await expectFence(0, false)).withdrawalRevision, action).toBe(1);
+    }
   });
   it("accepts cloud removal with primary paused and retains the same operation after a lost response", async () => {
     await setup();
