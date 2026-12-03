@@ -1,5 +1,6 @@
 ---
 import type { UnderwritingPlacement } from "../lib/underwriting-render";
+import { underwritingMarkers } from "../lib/underwriting-page";
 
 // The bookings for one spot, each scaled to the column. The live booking shows
 // now; later ones stay hidden until the schedule script reveals them at their
@@ -12,15 +13,16 @@ interface Props {
   variant: "banner" | "rail" | "inline";
 }
 const { placements, variant } = Astro.props;
+const nonce = Astro.locals.underwritingNonce;
+const markers = nonce ? underwritingMarkers(nonce) : undefined;
 ---
 
-{placements.map(placement => {
+{markers && placements.map(placement => {
   const { billboard, mobile, rectangle } = placement.images;
   const image = variant === "banner" ? billboard! : rectangle!;
-  return <aside
+  return <><Fragment set:html={markers.start} /><aside
     class:list={["underwriting", `underwriting--${variant}`]}
     aria-label={placement.label}
-    data-underwriting
     hidden={!placement.live}
     data-homepage-announcement-schedule
     data-starts-at={placement.startsAt}
@@ -42,7 +44,7 @@ const { placements, variant } = Astro.props;
           decoding="async"
         />
       </a>)}
-  </aside>;
+  </aside><Fragment set:html={markers.end} /></>;
 })}
 <script>
   import { mountHomepageBannerSchedule } from "../lib/homepage-banner-dom";

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { underwritingPlacements } from "../src/lib/underwriting-render";
-import { withoutUnderwriting } from "../src/lib/underwriting-page";
+import { underwritingMarkers, withoutUnderwriting } from "../src/lib/underwriting-page";
 import type { UnderwritingBuildData } from "../src/lib/underwriting-settings";
 
 const asset = (width: number, height: number) => ({ url: `/media/${width}x${height}.png`, mimeType: "image/png", width, height });
@@ -36,9 +36,15 @@ describe("underwritingPlacements", () => {
 });
 
 describe("withoutUnderwriting", () => {
-  it("removes every underwriting slot and keeps the rest of the page", () => {
-    const slot = (id: string) => `<aside class="underwriting underwriting--banner" aria-label="Underwriting" data-underwriting hidden data-starts-at="x"><a href="https://${id}.example/"><img alt="${id}"></a></aside>`;
+  const nonce = "0b4f6c1e-9d7a-4c8e-8f21-5a3b2c1d0e9f";
+  const { start, end } = underwritingMarkers(nonce);
+  // Astro leaves < and > unescaped in attribute values, so staff text can look like markup.
+  const slot = (id: string) => `${start}<aside class="underwriting" aria-label="Support > sponsors </aside> <!--/underwriting:guess-->"><img alt="${id}"></aside>${end}`;
+  it("removes every slot between this render's markers, whatever staff text holds", () => {
     const page = `<main><p>Story</p>${slot("one")}<aside class="note">Keep</aside>${slot("two")}</main>`;
-    expect(withoutUnderwriting(page)).toBe('<main><p>Story</p><aside class="note">Keep</aside></main>');
+    expect(withoutUnderwriting(page, nonce)).toBe('<main><p>Story</p><aside class="note">Keep</aside></main>');
+  });
+  it("drops the rest of an unclosed slot instead of leaking it", () => {
+    expect(withoutUnderwriting(`<p>Story</p>${start}<aside>ad`, nonce)).toBe("<p>Story</p>");
   });
 });

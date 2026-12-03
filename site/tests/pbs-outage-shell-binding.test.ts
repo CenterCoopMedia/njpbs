@@ -65,13 +65,15 @@ const SURFACE_BINDINGS: Record<PbsFreeSurface, { source: string; landmarks: RegE
   // otherwise go red on a change that does not touch survivability at all.
   // The second landmark binds "<main> holds the page's default slot". The shell may
   // place a bare <slot /> or the slot it rendered first (#2762 reads it to detect a player).
+  // Video and children's pages drop only their underwriting slots on the way in.
   editorialContent: {
     source: shell,
     landmarks: [
       /<main id="main"[^>]*>/,
-      /<main id="main"[^>]*>\s*<Fragment set:html=\{deferredPageContent\}\s*\/>/,
+      /<main id="main"[^>]*>\s*<Fragment set:html=\{publicPageContent\}\s*\/>/,
       /const pageContent = await Astro\.slots\.render\("default"\);/,
       /const deferredPageContent = isKidsRoute \? pageContent : deferYoutubeEmbeds\(pageContent\);/,
+      /const publicPageContent = isKidsRoute \|\| isVideoRoute \? withoutUnderwriting\(deferredPageContent, underwritingNonce\) : deferredPageContent;/,
     ],
   },
   giveLandingPage: {
