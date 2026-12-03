@@ -86,6 +86,7 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
   "cmsPostTemplates",
   "cmsDatasets",
   "cmsElectionResultsSources",
+  "cmsPlugins",
   "cmsLiveProduction",
   "cmsRundownSource",
   "cmsRundownParser",
@@ -189,10 +190,10 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
   "cmsAdminUpdateAuthorProfile",
 ]);
 
-// Dedicated machine endpoints use their own worker secret, never staff credentials.
+// Dedicated machine endpoints use their own machine credential, never staff credentials.
 export const WORKER_FUNCTION_NAMES = Object.freeze([
   "videoTranscriptWorkerClaim", "videoTranscriptWorkerHeartbeat",
-  "videoTranscriptWorkerComplete", "videoTranscriptWorkerFail",
+  "videoTranscriptWorkerComplete", "videoTranscriptWorkerFail", "cmsPluginNudge",
 ]);
 
 // Pairing can create state without staff auth; probe method rejection instead.
@@ -212,6 +213,7 @@ const BACKGROUND_FUNCTION_NAMES = Object.freeze([
   ...CLOUD_WAKE_FUNCTION_NAMES,
   "onDatasetRefresh",
   "onElectionResultsSourcePoll",
+  "onPluginFeedSweep",
   "onCmsSaveWarmup",
   "onNavigationShareOwnerWrite",
   "onNoBuildPostConfirmation",

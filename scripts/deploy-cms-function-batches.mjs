@@ -101,6 +101,7 @@ export const FUNCTION_SCHEDULES = Object.freeze([
   { name: "onBugReportDelivery", schedules: ["every 10 minutes"], timeZone: "UTC", retryCount: 0 },
   { name: "onBugReportGithubSync", schedules: ["every 60 minutes"], timeZone: "America/New_York", retryCount: 0 },
   { name: "onElectionResultsSourcePoll", schedules: ["0 8,20 * * *"], timeZone: "America/New_York" },
+  { name: "onPluginFeedSweep", schedules: ["0 8,20 * * *"], timeZone: "America/New_York" },
 ]);
 
 export function functionTargets(targets) {

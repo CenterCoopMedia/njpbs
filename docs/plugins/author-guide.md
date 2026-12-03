@@ -1,6 +1,6 @@
 # Boardwalk plugin author guide
 
-**Status: draft, Dec. 3, 2026.** The host side of this contract is not built yet. The host contract is [docs/cms/plugins.md](../cms/plugins.md), and the reasons are in [decision 0024](../decisions/0024-boardwalk-plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. Two values are assigned by the host and are filled in when the host data path merges: `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
+**Status: draft, Dec. 3, 2026.** Of the host side, only plugin install and the data path are built so far. The host contract is [docs/cms/plugins.md](../cms/plugins.md), and the reasons are in [decision 0024](../decisions/0024-boardwalk-plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. The host assigns two values, `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
 
 This guide is for people and coding agents who build a plugin for Boardwalk, the NJ PBS staff CMS (content management system) at admin.njpbs.org. You can follow it without access to the Boardwalk source code.
 
@@ -247,7 +247,7 @@ Extra rules when the dataset is the Data Hub electricity price:
 
 ### Schema file
 
-Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema draft 2020-12, `additionalProperties: false` on each object, a `maxLength` on each string, a `maxItems` on each list, and no remote `$ref`. Boardwalk checks `format: "date"`, so an impossible date such as `2026-02-30` fails. Rules that a schema cannot state, such as "one full calendar month", are checked by Boardwalk after the schema. This plugin sends exactly two points, so its schema allows exactly two; Boardwalk's own limit is 240. This is the schema for the example, `schemas/electricity-price.schema.json`.
+Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema draft 2020-12, `additionalProperties: false` on each object, a `maxLength` on each string, a `maxItems` on each list, and no remote `$ref`. Boardwalk compiles the schema in strict mode at install, so an unknown keyword or format fails the install. Boardwalk checks `format: "date"`, so an impossible date such as `2026-02-30` fails. Rules that a schema cannot state, such as "one full calendar month", are checked by Boardwalk after the schema. This plugin sends exactly two points, so its schema allows exactly two; Boardwalk's own limit is 240. This is the schema for the example, `schemas/electricity-price.schema.json`.
 
 ```json
 {
@@ -409,10 +409,10 @@ cat nudge-reply.json
 test "$CODE" = 202
 ```
 
-- `NUDGE_URL` and `NUDGE_AUDIENCE`: assigned by the host. Not secret. Filled in here when the host data path merges; until then set them as repository variables with any test value.
+- `NUDGE_URL` is `https://api.njpbs.org/cmsPluginNudge` and `NUDGE_AUDIENCE` is `boardwalk-plugin-nudge`. Neither is secret. Set them as repository variables.
 - The body has exactly these fields: `plugin` (manifest `id`), `dataset` (dataset `key`), `commit` (40-character SHA of the `boardwalk-data` commit that holds the feed).
 - Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
-- Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }` or `{ "reason": "plugin-off" }`; `429` (more than 12 nudges in an hour for that dataset).
+- Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }`, `{ "reason": "plugin-off" }` or `{ "reason": "not-connected" }` (staff have not connected the dataset yet); `429` (more than 12 nudges in an hour for that dataset).
 
 The step passes only on `202`. Any other reply, a redirect included, fails the workflow run and prints the reason. `--retry 3` repeats a timeout, a `429` or a server error. A missed nudge is not lost: Boardwalk also reads each data branch twice a day, but the public value can then be hours late.
 

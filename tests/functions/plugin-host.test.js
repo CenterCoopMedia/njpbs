@@ -1,0 +1,360 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createServer } from "node:http";
+import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
+import firebase from "../../functions/lib/firebase.js";
+import plugins from "../../functions/plugins.js";
+import pluginConnections from "../../functions/lib/plugin-connections.js";
+import pluginFeeds from "../../functions/plugin-feeds.js";
+import pluginFeed from "../../functions/lib/plugin-feed.js";
+import datasetRefresh from "../../functions/dataset-refresh.js";
+import { withCmsEdge } from "../../functions/lib/cms-edge.js";
+import { datasetRelease } from "../fixtures/dataset-release.js";
+
+const { db, admin } = firebase;
+const { connectionRef, publishConnectedRelease } = pluginConnections;
+const REPOSITORY = "example-org/data-hub-plugin";
+const COMMIT = "a".repeat(40);
+const manifest = () => ({ manifestVersion: 1, id: "data-hub", name: "Data Hub", description: "Synthetic plugin", maintainers: ["example"],
+  version: "1.0.0", hostApi: "2026-12", permissions: ["datasets:connect"], screens: [], embeds: [], secrets: [],
+  datasets: [{ key: "electricity", title: "Electricity price", kind: "dataset-release", visibility: "public",
+    schema: "schemas/electricity.json", feed: "feeds/electricity.json" }] });
+const schema = { type: "object", properties: { value: { $ref: "#/$defs/number" } }, $defs: { number: { type: "number", maximum: 50 } } };
+const RAW = `https://raw.githubusercontent.com/${REPOSITORY}`;
+let files, servers = [], origin, nudgeOrigin, adminAccount, contributor, datasetId;
+let clock = Date.UTC(2026, 10, 1);
+const stamp = () => new Date(clock += 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+const signingKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const otherKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
+function githubToken(claims = {}, key = signingKey.privateKey) {
+  const now = Math.floor(Date.now() / 1000);
+  const part = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const body = `${part({ alg: "RS256", kid: "synthetic", typ: "JWT" })}.${part({ iss: "https://token.actions.githubusercontent.com",
+    aud: "boardwalk-plugin-nudge", repository: REPOSITORY, repository_id: "4242", ref: "refs/heads/main",
+    workflow_ref: `${REPOSITORY}/.github/workflows/data.yml@refs/heads/main`, iat: now, exp: now + 300, ...claims })}`;
+  return `${body}.${sign("RSA-SHA256", Buffer.from(body), key).toString("base64url")}`;
+}
+
+const unavailable = new Set();
+function fakeGitHub(url) {
+  if (unavailable.has(url)) return Promise.resolve(new Response("{}", { status: 503 }));
+  const body = files[url];
+  return Promise.resolve(body === undefined ? new Response("{}", { status: 404 }) : new Response(JSON.stringify(body), { status: 200 }));
+}
+async function account(profile) {
+  const uid = `plugins-${randomUUID()}`;
+  await admin.auth().createUser({ uid, email: `${uid}@example.test`, emailVerified: true });
+  await db.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
+  await db.doc(`users/${uid}`).set({ active: true, ...profile });
+  const response = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithCustomToken?key=synthetic`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: await admin.auth().createCustomToken(uid), returnSecureToken: true }),
+  });
+  if (!response.ok) throw new Error("Synthetic emulator sign-in failed.");
+  return { uid, token: (await response.json()).idToken };
+}
+async function call(body, actor = adminAccount) {
+  const response = await fetch(origin, { method: "POST", headers: { "Content-Type": "application/json", "x-njpbs-cms-edge": "synthetic-edge",
+    Authorization: `Bearer ${actor.token}` }, body: JSON.stringify(body) });
+  return { status: response.status, body: await response.json() };
+}
+const connection = async () => (await connectionRef(db, "data-hub", "electricity").get()).data();
+const plugin = async () => (await db.doc("cmsPlugins/data-hub").get()).data();
+async function feed(release, commit = randomUUID().replaceAll("-", "").padEnd(40, "0")) {
+  const [record, current] = await Promise.all([plugin(), connection()]);
+  const version = (await db.doc(`cmsPluginVersions/${record.activeVersionId}`).get()).data();
+  return { commit, generatedAt: stamp(), release, binding: { versionId: record.activeVersionId, schemaDigest: version.schemas.electricity.digest,
+    configRevision: current.configRevision } };
+}
+const publish = async value => publishConnectedRelease({ firestore: db, pluginId: "data-hub", datasetKey: "electricity", feed: value, now: new Date().toISOString() });
+const release = value => ({ ...datasetRelease(), value, points: [{ period: "2026-09-30", value }] });
+const feedUrl = commit => `${RAW}/${commit}/feeds/electricity.json`;
+function serveFeed(value) {
+  const commit = randomUUID().replaceAll("-", "").padEnd(40, "0");
+  files[`${RAW}/${commit}/feeds/electricity.json`] = { feedVersion: 1, plugin: "data-hub", dataset: "electricity", generatedAt: stamp(), data: value };
+  return commit;
+}
+async function nudge(commit, token = githubToken(), body = { plugin: "data-hub", dataset: "electricity", commit }) {
+  const response = await fetch(nudgeOrigin, { method: "POST", headers: { "Content-Type": "application/json", "x-njpbs-cms-edge": "synthetic-edge",
+    Authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
+  return { status: response.status, body: await response.json() };
+}
+async function serve(inner) {
+  const handler = withCmsEdge(inner, { readSecret: () => "synthetic-edge" });
+  const server = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    req.rawBody = Buffer.concat(chunks);
+    req.body = JSON.parse(req.rawBody.toString());
+    res.set = (name, value) => { res.setHeader(name, value); return res; };
+    res.status = code => { res.statusCode = code; return res; };
+    res.json = value => { res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(value)); return res; };
+    await handler(req, res);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  return `http://127.0.0.1:${server.address().port}`;
+}
+const refreshEvent = (jobId, before, after) => datasetRefresh.createDatasetRefreshHandler({ firestore: db, fetchImpl: fakeGitHub })({
+  params: { jobId }, data: { before: { data: () => before }, after: { data: () => after } } });
+
+beforeAll(async () => {
+  if (!process.env.FIRESTORE_EMULATOR_HOST || !process.env.FIREBASE_AUTH_EMULATOR_HOST) throw new Error("Use Auth and Firestore emulators.");
+  [adminAccount, contributor] = await Promise.all([account({ accessTier: "admin" }), account({ accessTier: "contributor" })]);
+  origin = await serve(plugins.createPluginsHandler({ fetchImpl: fakeGitHub }));
+  nudgeOrigin = await serve(pluginFeeds.createPluginNudgeHandler({ fetchImpl: fakeGitHub }));
+  datasetId = `plugin-${randomUUID()}`;
+  await db.doc(`cmsDatasets/${datasetId}`).set({ title: "Synthetic electricity", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1,
+    state: "approved", archived: false, approvedReleaseId: null, updatedBy: adminAccount.uid, updatedAt: new Date().toISOString() });
+}, 20_000);
+afterAll(async () => { await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve)))); });
+
+describe("plugin host data path", () => {
+  it("installs only for settings managers and refuses a remote $ref or a loose schema", async () => {
+    files = { [`https://api.github.com/repos/${REPOSITORY}`]: { id: 4242, full_name: REPOSITORY, default_branch: "main" },
+      "https://token.actions.githubusercontent.com/.well-known/jwks": { keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), kid: "synthetic", alg: "RS256", use: "sig" }] },
+      [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`]: manifest(),
+      [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`]: { ...schema, $defs: { number: { $ref: "https://example.test/number.json" } } } };
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 }, contributor)).status).toBe(403);
+    files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(), hostApi: "2025-01" };
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 })).status).toBe(400);
+    files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = manifest();
+    const remote = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    expect(remote.status).toBe(400);
+    expect(remote.body.error).toMatch(/another file or host/);
+    files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = { ...schema, maxLenght: 3 };
+    const loose = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    expect(loose.status).toBe(400);
+    expect(loose.body.error).toMatch(/strict JSON Schema/);
+    files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = schema;
+    const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    expect(installed.status, installed.body.error).toBe(200);
+    expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: true, version: 1, activeVersionId: `data-hub-${COMMIT}` });
+    const version = (await db.doc(`cmsPluginVersions/data-hub-${COMMIT}`).get()).data();
+    expect(version.schemas.electricity.digest).toMatch(/^[a-f0-9]{64}$/);
+    const audit = await db.collection("admin_logs").where("target", "==", "cmsPlugins/data-hub").where("action", "==", "plugin.install").get();
+    expect(audit.size).toBe(1);
+  });
+
+  it("holds the first feed for one approval, then publishes later feeds with no staff call", async () => {
+    expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 }, contributor)).status).toBe(403);
+    const connected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
+    expect(connected.status, connected.body.error).toBe(200);
+    expect(connected.body.connection).toMatchObject({ configRevision: 1, authorizedConfigRevision: null, paused: false });
+    expect(await publish(await feed(release(17.1)))).toEqual({ pendingApproval: true });
+    expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
+    // Approval saves nothing while a staff draft is open on the bound dataset.
+    await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
+    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
+    expect(refused.status).toBe(409);
+    expect((await connection()).authorizedConfigRevision).toBeNull();
+    await db.doc(`cmsDatasets/${datasetId}`).update({ state: "approved" });
+    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
+    expect(approved.status, approved.body.error).toBe(200);
+    expect(approved.body.publication).toMatchObject({ published: true });
+    const first = approved.body.publication.releaseId;
+    let dataset = (await db.doc(`cmsDatasets/${datasetId}`).get()).data();
+    expect(dataset).toMatchObject({ state: "approved", approvedReleaseId: first, refreshJobId: approved.body.publication.refreshJobId, updatedBy: "system:plugin:data-hub" });
+    const revision = (await db.doc(`cmsDatasets/${datasetId}/releases/${first}/revisions/1`).get()).data();
+    expect(revision).toMatchObject({ approvedBy: "system:plugin:data-hub", authorizedBy: adminAccount.uid });
+    expect((await db.doc(`cmsDatasetRefreshJobs/${dataset.refreshJobId}`).get()).exists).toBe(true);
+    const second = await publish(await feed(release(18.4)));
+    expect(second).toMatchObject({ published: true });
+    dataset = (await db.doc(`cmsDatasets/${datasetId}`).get()).data();
+    expect(dataset.approvedReleaseId).toBe(second.releaseId);
+    const audit = await db.collection("admin_logs").where("target", "==", `cmsDatasets/${datasetId}`).where("action", "==", "plugin.data.publish").get();
+    expect(audit.size).toBe(2);
+    expect(await publish(await feed(release(18.4)))).toEqual({ unchanged: true });
+    // A feed that failed a dataset rule clears its own hold when it passes after staff repair the dataset.
+    const repaired = await feed(release(18.4));
+    await pluginConnections.recordHold({ firestore: db, ref: connectionRef(db, "data-hub", "electricity"), now: new Date().toISOString(),
+      reason: "Repair the dataset uses.", generatedAt: repaired.generatedAt });
+    expect(await publish(repaired)).toEqual({ unchanged: true });
+    expect(await connection()).toMatchObject({ lastHoldReason: null, heldGeneratedAt: null });
+    // Feed times order at full precision, with Z and +00:00 alike.
+    const last = (await connection()).lastGoodGeneratedAt.slice(0, 19);
+    expect(await publish({ ...await feed(release(18.4)), generatedAt: `${last}.000000001+00:00` })).toEqual({ unchanged: true });
+    expect(await publish({ ...await feed(release(18.4)), generatedAt: `${last}.000000001Z` })).toEqual({ stale: true });
+  });
+
+  it("refuses or holds each unsafe feed and keeps the last good release", async () => {
+    const before = (await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId;
+    expect(await publish({ ...await feed(release(19)), binding: { ...(await feed(release(19))).binding, schemaDigest: "0".repeat(64) } })).toEqual({ revalidate: true });
+    expect(await publish(await feed({ ...release(19), changeKind: "correction" }))).toEqual({ held: "A correction needs staff review in Boardwalk." });
+    const incomplete = release(19);
+    delete incomplete.source;
+    expect((await publish(await feed(incomplete))).held).toBeTruthy();
+    expect((await connection()).lastHoldReason).toBeTruthy();
+    await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
+    expect(await publish(await feed(release(19)))).toEqual({ held: "Staff have a draft or review open on this dataset." });
+    await db.doc(`cmsDatasets/${datasetId}`).update({ state: "approved" });
+    const job = (await db.doc(`cmsDatasets/${datasetId}`).get()).data().refreshJobId;
+    await db.doc(`cmsDatasetRefreshJobs/${job}`).update({ status: "pending" });
+    const pending = await feed(release(19.5));
+    expect(await publish(pending)).toEqual({ held: "The last dataset refresh has not finished." });
+    expect((await connection()).pendingData.commit).toBe(pending.commit);
+    await db.doc(`cmsDatasetRefreshJobs/${job}`).update({ status: "success" });
+    let current = await connection();
+    expect((await call({ action: "pause", pluginId: "data-hub", datasetKey: "electricity", baseVersion: current.version })).status).toBe(200);
+    expect(await publish(await feed(release(20)))).toEqual({ refused: "paused" });
+    current = await connection();
+    expect((await call({ action: "resume", pluginId: "data-hub", datasetKey: "electricity", baseVersion: current.version })).status).toBe(200);
+    expect((await call({ action: "disable", pluginId: "data-hub", baseVersion: (await plugin()).version })).status).toBe(200);
+    expect(await publish(await feed(release(20)))).toEqual({ refused: "plugin-off" });
+    current = await connection();
+    expect((await call({ action: "resume", pluginId: "data-hub", datasetKey: "electricity", baseVersion: current.version })).status).toBe(409);
+    expect((await call({ action: "enable", pluginId: "data-hub", baseVersion: (await plugin()).version })).status).toBe(200);
+    // A newer installed version that drops datasets:connect publishes nothing through the old connection.
+    const active = (await plugin()).activeVersionId;
+    const pinned = (await db.doc(`cmsPluginVersions/${active}`).get()).data();
+    await db.doc("cmsPluginVersions/data-hub-newer").set({ ...pinned, manifest: { ...pinned.manifest, version: "1.1.0", permissions: [] } });
+    await db.doc("cmsPlugins/data-hub").update({ activeVersionId: "data-hub-newer" });
+    expect(await publish(await feed(release(20)))).toEqual({ held: "The active plugin version does not ask for automatic data updates." });
+    // A version that removes the dataset key still lets staff pause its connection, which frees its slot.
+    await db.doc("cmsPluginVersions/data-hub-newer").update({ "manifest.datasets": [] });
+    const orphan = await call({ action: "pause", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    expect(orphan.status, orphan.body.error).toBe(200);
+    expect((await connection()).paused).toBe(true);
+    await db.doc("cmsPlugins/data-hub").update({ activeVersionId: active });
+    expect((await call({ action: "resume", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version })).status).toBe(200);
+    expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBe(before);
+    const rebound = `plugin-${randomUUID()}`;
+    await db.doc(`cmsDatasets/${rebound}`).set({ title: "Second dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1,
+      state: "approved", archived: false, approvedReleaseId: null, updatedBy: adminAccount.uid, updatedAt: new Date().toISOString() });
+    current = await connection();
+    expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: rebound, baseVersion: current.version })).status).toBe(200);
+    expect((await connection()).lastGoodDigest).toBeNull();
+    // A first feed that the dataset rules refuse at publication never becomes ready for approval.
+    const brokenUse = db.doc(`cmsDatasetUses/plugin-${randomUUID()}`);
+    await brokenUse.set({ datasetId: rebound, collection: "cmsMedia", documentId: "x", blockId: "y", releasePolicy: "pinned" });
+    expect(await publish(await feed(release(18.4)))).toEqual({ held: "A dataset use needs repair before approval." });
+    expect((await connection()).pendingData).toBeNull();
+    await brokenUse.delete();
+    expect(await publish(await feed(release(18.4)))).toEqual({ pendingApproval: true });
+    expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBeNull();
+    const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    expect(moved.body.publication).toMatchObject({ published: true });
+    expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
+    const status = await call({ action: "status", pluginId: "data-hub" });
+    expect(status.body.connections).toHaveLength(1);
+    expect(status.body.activeVersion.schemaDigests.electricity).toMatch(/^[a-f0-9]{64}$/);
+  });
+});
+
+describe("plugin feed ingress", () => {
+  it("takes nudges with a verified GitHub token, retries a held feed after its refresh and recovers by sweep", async () => {
+    const bound = (await connection()).config.datasetId;
+    const dataset = async () => (await db.doc(`cmsDatasets/${bound}`).get()).data();
+    const publications = async () => (await db.collection("admin_logs").where("target", "==", `cmsDatasets/${bound}`)
+      .where("action", "==", "plugin.data.publish").get()).size;
+    const valid = serveFeed(release(21));
+    expect((await nudge(valid, githubToken({ repository: "example-org/other-plugin" }))).status).toBe(403);
+    expect((await nudge(valid, githubToken({ ref: "refs/heads/feature" }))).status).toBe(403);
+    expect((await nudge(valid, githubToken({}, otherKey.privateKey)))).toMatchObject({ status: 401 });
+    expect((await nudge(valid, githubToken(), { plugin: "data-hub", dataset: "electricity", commit: "short" })).status).toBe(400);
+    const schemaFailure = serveFeed(release(60));
+    expect(await nudge(schemaFailure)).toEqual({ status: 202, body: { accepted: true } });
+    expect((await connection()).lastHoldReason).toMatch(/^data\/value: must be <= 50/);
+
+    // Two nudges while a refresh runs: the newer feed waits, and the refresh completion publishes it.
+    const running = (await dataset()).refreshJobId;
+    await db.doc(`cmsDatasetRefreshJobs/${running}`).update({ status: "pending" });
+    const published = await publications();
+    expect((await nudge(valid)).status).toBe(202);
+    const newer = serveFeed(release(22));
+    expect((await nudge(newer)).status).toBe(202);
+    expect((await connection()).pendingData.commit).toBe(newer);
+    // A still newer feed fails validation: the older pending feed publishes, and the failure stays visible.
+    expect((await nudge(serveFeed(release(61)))).status).toBe(202);
+    expect(await publications()).toBe(published);
+    await db.doc(`cmsDatasetRefreshJobs/${running}`).update({ status: "success" });
+    await refreshEvent(running, { status: "pending", datasetId: bound }, { status: "success", datasetId: bound });
+    expect(await publications()).toBe(published + 1);
+    expect((await dataset()).workingRelease.value).toBe(22);
+    expect(await connection()).toMatchObject({ pendingData: null, lastHoldReason: expect.stringMatching(/^data\/value: must be <= 50/) });
+    // An older failure does not replace the newer one, and a failure from the future sets no watermark.
+    const watermark = (await connection()).heldGeneratedAt;
+    const ref = connectionRef(db, "data-hub", "electricity");
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", generatedAt: "2026-01-01T00:00:00Z" });
+    expect(await connection()).toMatchObject({ heldGeneratedAt: watermark, lastHoldReason: expect.stringMatching(/^data\/value/) });
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "future", generatedAt: "2099-01-01T00:00:00Z" });
+    expect(await connection()).toMatchObject({ heldGeneratedAt: watermark, lastHoldReason: "future" });
+
+    // A failed refresh keeps the pending feed; the staff retry that succeeds publishes it.
+    const failing = (await dataset()).refreshJobId;
+    await db.doc(`cmsDatasetRefreshJobs/${failing}`).update({ status: "partial" });
+    const held = serveFeed(release(23));
+    expect((await nudge(held)).status).toBe(202);
+    await refreshEvent(failing, { status: "pending", datasetId: bound, retryNonce: 0 }, { status: "partial", datasetId: bound, retryNonce: 0 });
+    expect((await connection()).pendingData.commit).toBe(held);
+    await db.doc(`cmsDatasetRefreshJobs/${failing}`).update({ status: "success" });
+    await refreshEvent(failing, { status: "partial", datasetId: bound }, { status: "success", datasetId: bound });
+    expect((await dataset()).workingRelease.value).toBe(23);
+    // An older feed sent late changes nothing.
+    expect(await pluginFeed.checkPluginFeed({ firestore: db, fetchImpl: fakeGitHub, pluginId: "data-hub", datasetKey: "electricity",
+      commit: valid, now: new Date().toISOString() })).toEqual({ stale: true });
+
+    let current = await connection();
+    expect((await call({ action: "pause", pluginId: "data-hub", datasetKey: "electricity", baseVersion: current.version })).status).toBe(200);
+    expect(await nudge(serveFeed(release(24)))).toMatchObject({ status: 409, body: { reason: "paused" } });
+    current = await connection();
+    expect((await call({ action: "resume", pluginId: "data-hub", datasetKey: "electricity", baseVersion: current.version })).status).toBe(200);
+    await connectionRef(db, "data-hub", "electricity").update({ nudgedAt: Array.from({ length: 12 }, () => new Date().toISOString()) });
+    expect((await nudge(serveFeed(release(24)))).status).toBe(429);
+
+    // The sweep reads the data branch head and publishes the feed a missed nudge left behind.
+    const missed = serveFeed(release(25));
+    files[`https://api.github.com/repos/${REPOSITORY}/branches/boardwalk-data`] = { commit: { sha: missed } };
+    await db.doc(`cmsDatasetRefreshJobs/${(await dataset()).refreshJobId}`).update({ status: "success" });
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect((await dataset()).workingRelease.value).toBe(25);
+  });
+
+  it("retries a GitHub read failure, pages every connection, restarts feed order on reconnect and keeps newer state", async () => {
+    const bound = (await connection()).config.datasetId;
+    const dataset = async () => (await db.doc(`cmsDatasets/${bound}`).get()).data();
+    let current;
+    // A GitHub failure during the refresh retry fails the event, so the trigger retries it. Paused
+    // connections on the same dataset fill the first page, so the retry must read past it.
+    const fillers = db.batch();
+    for (let index = 0; index < 100; index += 1) {
+      fillers.set(db.doc(`cmsPluginConnections/0-filler-${index}`), { pluginId: "filler", datasetKey: "x", config: { datasetId: bound }, paused: true });
+    }
+    await fillers.commit();
+    await connectionRef(db, "data-hub", "electricity").update({ nudgedAt: [] });
+    const busy = (await dataset()).refreshJobId;
+    await db.doc(`cmsDatasetRefreshJobs/${busy}`).update({ status: "pending" });
+    const later = serveFeed(release(26));
+    expect((await nudge(later)).status).toBe(202);
+    const unread = serveFeed(release(27));
+    unavailable.add(feedUrl(unread));
+    expect((await nudge(unread)).status).toBe(503);
+    unavailable.add(feedUrl(later));
+    await db.doc(`cmsDatasetRefreshJobs/${busy}`).update({ status: "success" });
+    await expect(refreshEvent(busy, { status: "pending", datasetId: bound }, { status: "success", datasetId: bound })).rejects.toThrow(/another attempt/);
+    expect((await connection()).pendingData.commit).toBe(later);
+    unavailable.delete(feedUrl(later));
+    await refreshEvent(busy, { status: "pending", datasetId: bound }, { status: "success", datasetId: bound });
+    expect((await dataset()).workingRelease.value).toBe(26);
+
+    // A reconnect starts feed order again: the current head waits for the new approval.
+    await db.doc(`cmsDatasetRefreshJobs/${(await dataset()).refreshJobId}`).update({ status: "success" });
+    files[`https://api.github.com/repos/${REPOSITORY}/branches/boardwalk-data`] = { commit: { sha: later } };
+    current = await connection();
+    expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: bound, baseVersion: current.version })).status).toBe(200);
+    // The repeated feed still meets the dataset checks before it can wait for approval.
+    await db.doc(`cmsDatasets/${bound}`).update({ state: "draft" });
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect((await connection()).pendingData).toBeNull();
+    await db.doc(`cmsDatasets/${bound}`).update({ state: "approved" });
+    await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
+    expect((await connection()).pendingData.commit).toBe(later);
+    expect((await db.doc("system/pluginFeedSweep").get()).data().after).toBe(connectionRef(db, "data-hub", "electricity").id);
+
+    // A check that started before a newer feed was stored cannot leave its hold on that feed.
+    current = await connection();
+    const ref = connectionRef(db, "data-hub", "electricity");
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis: { ...current, pendingData: { ...current.pendingData, commit: "b".repeat(40) } } });
+    expect((await connection()).lastHoldReason).toBeNull();
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "current", basis: current });
+    expect((await connection()).lastHoldReason).toBe("current");
+  });
+});

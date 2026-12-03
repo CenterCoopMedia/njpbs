@@ -68,6 +68,14 @@
           "module": "functions/election-results-sources.js"
         },
         {
+          "name": "cmsPlugins",
+          "module": "functions/plugins.js"
+        },
+        {
+          "name": "cmsPluginNudge",
+          "module": "functions/plugin-feeds.js"
+        },
+        {
           "name": "cmsGetAuthorProfile",
           "module": "functions/author-profiles.js"
         },
@@ -210,6 +218,10 @@
         {
           "name": "onElectionResultsSourcePoll",
           "module": "functions/election-results-sources.js"
+        },
+        {
+          "name": "onPluginFeedSweep",
+          "module": "functions/plugin-feeds.js"
         },
         {
           "name": "onNoBuildCloudCandidate",
@@ -359,6 +371,14 @@
         {
           "name": "cmsElectionResultsSources",
           "module": "functions/election-results-sources.js"
+        },
+        {
+          "name": "cmsPlugins",
+          "module": "functions/plugins.js"
+        },
+        {
+          "name": "cmsPluginNudge",
+          "module": "functions/plugin-feeds.js"
         },
         {
           "name": "cmsGetAnalytics",
@@ -823,6 +843,10 @@
         {
           "name": "onElectionResultsSourcePoll",
           "module": "functions/election-results-sources.js"
+        },
+        {
+          "name": "onPluginFeedSweep",
+          "module": "functions/plugin-feeds.js"
         },
         {
           "name": "onMediaPurgeSweep",

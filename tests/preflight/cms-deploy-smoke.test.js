@@ -462,15 +462,16 @@ if(process.env.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)process.exit(8); require("node:
     }
   });
 
-  it("keeps machine transcription endpoints on dedicated edge routes", () => {
+  it("keeps machine endpoints on dedicated edge routes", () => {
     expect(WORKER_FUNCTION_NAMES).toEqual([
       "videoTranscriptWorkerClaim", "videoTranscriptWorkerHeartbeat",
-      "videoTranscriptWorkerComplete", "videoTranscriptWorkerFail",
+      "videoTranscriptWorkerComplete", "videoTranscriptWorkerFail", "cmsPluginNudge",
     ]);
     for (const endpoint of WORKER_FUNCTION_NAMES) {
       expect(DEPLOYED_FUNCTION_NAMES).toContain(endpoint);
       expect(AUTHENTICATED_POST_FUNCTION_NAMES).not.toContain(endpoint);
-      expect(ENDPOINTS[endpoint]).toMatchObject({ contentType: "json", rateClass: "worker", auth: "worker" });
+      expect(ENDPOINTS[endpoint]).toMatchObject({ contentType: "json", rateClass: "worker",
+        auth: endpoint === "cmsPluginNudge" ? "github-oidc" : "worker" });
     }
   });
 

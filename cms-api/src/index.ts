@@ -890,6 +890,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       const worker = route.policy.auth === "worker";
       const desktopPairing = route.policy.auth === "desktop-pairing";
       const desktop = route.policy.auth === "desktop";
+      const githubOidc = route.policy.auth === "github-oidc";
       const token = bearerToken(request);
       let uid: string | null = null;
       let authTime: number | undefined;
@@ -900,6 +901,11 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
             jsonResponse(401, { error: "Worker authentication required" }),
             route.endpoint,
           );
+        }
+      } else if (githubOidc) {
+        // The Function checks the signature and claims against the install record; the edge bounds the shape.
+        if (!token || token.length > 4096 || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token)) {
+          return respond(jsonResponse(401, { error: "GitHub Actions token required" }), route.endpoint);
         }
       } else if (desktop) {
         // Session authenticity and fresh staff permissions are checked in the

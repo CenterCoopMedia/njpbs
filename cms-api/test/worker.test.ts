@@ -536,6 +536,21 @@ describe("CMS API edge", () => {
     expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${"a".repeat(48)}`);
   });
 
+  it("forwards a plugin nudge with a JWT-shaped token and refuses any other credential", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const fetchOrigin = vi.fn<typeof fetch>(async () => new Response("{}", { status: 202 }));
+    const verifyToken = vi.fn();
+    const send = (authorization?: string) => createCmsApiHandler({ fetchOrigin, verifyToken }).fetch(
+      request("cmsPluginNudge", { headers: { ...(authorization ? { authorization } : {}), origin: "" } }), fakeEnv());
+    for (const refused of [undefined, `Bearer ${"a".repeat(48)}`, "Bearer a.b", `Bearer a.b.${"c".repeat(4096)}`]) {
+      expect((await send(refused)).status).toBe(401);
+    }
+    expect(fetchOrigin).not.toHaveBeenCalled();
+    expect((await send("Bearer eyJh.eyJp.c2ln")).status).toBe(202);
+    expect(verifyToken).not.toHaveBeenCalled();
+    expect(new Headers(fetchOrigin.mock.calls[0]![1]?.headers).get("authorization")).toBe("Bearer eyJh.eyJp.c2ln");
+  });
+
   it.each([
     ["cmsListTranscriptionCredentials", "read"],
     ["cmsSaveTranscriptionCredential", "mutation"],

@@ -23,7 +23,8 @@ async function captureDatasetRefresh({ firestore, transaction, datasetId, action
   if (uses.docs.some(row => !["cmsPages", "cmsPosts"].includes(row.data().collection) || !validDatasetId(row.data().documentId) ||
     !validDatasetId(row.data().blockId) || !["pinned", "latestApproved"].includes(row.data().releasePolicy))) fail("A dataset use needs repair before approval.");
   const affected = uses.docs.filter(row => affectedUse(row.data(), action, releaseId));
-  if (affected.length !== expectedUseCount) fail("The affected use count changed. Review it again.");
+  // Staff confirm the count they reviewed; plugin publication passes none and records the count.
+  if (expectedUseCount !== undefined && affected.length !== expectedUseCount) fail("The affected use count changed. Review it again.");
   // A release the Hub cannot show would fail every refresh and block its own correction.
   const hubUse = release && affected.map(row => row.data()).find(use => use.collection === "cmsPages" && use.documentId === "data-hub");
   if (hubUse) {
@@ -65,7 +66,7 @@ async function captureDatasetRefresh({ firestore, transaction, datasetId, action
   const captures = [...owners.values()].sort((a, b) => a.key.localeCompare(b.key));
   for (const owner of captures) owner.uses.sort((a, b) => a.blockId.localeCompare(b.blockId));
   const job = { schemaVersion: 1, datasetId, action, releaseId: releaseId ?? null, revision: revision ?? null,
-    approvedDigest: approvedDigest ?? null, expectedUseCount, expectedOwnerCount: captures.length,
+    approvedDigest: approvedDigest ?? null, expectedUseCount: affected.length, expectedOwnerCount: captures.length,
     captures, captureDigest: digest(captures), status: captures.length ? "preparing" : "success", cursor: 0,
     verifiedOwnerCount: 0, supersededOwnerCount: 0, failedOwnerCount: 0, lastProcessedAt: Date.now(), createdAt: new Date().toISOString() };
   if (Buffer.byteLength(JSON.stringify(job)) > 750 * 1024) fail("This dataset refresh is too large.");
