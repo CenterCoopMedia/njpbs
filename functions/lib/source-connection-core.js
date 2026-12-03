@@ -22,6 +22,8 @@ async function assertCapacity({ transaction, scope, fail }) {
  * every action; configure({ transaction, before, context }) -> config on connect;
  * connected({ before, config, context, configRevision, version, authorizedConfigRevision, authorizedBy })
  * -> the new record; admitExisting({ transaction, before, context }) for approve, status and resume;
+ * approved({ transaction, before, after, context }) -> extra fields for an approval, run before any write
+ * so that a source can publish the approved data in the approval transaction;
  * resume({ before, context }); statusKeys(before) -> [raceId, key] entries for status;
  * configuration(after) -> extra fields for the configuration history row; audit({ before, after }) -> admin log entry.
  */
@@ -52,14 +54,15 @@ async function mutateSourceConnection({ firestore, actor, request, now, ref, sco
       if (["approve", "status"].includes(request.action)) {
         if (before.paused || !before.pendingData || before.lastHoldReason) fail("Wait for a valid source check before approving.", 409);
         if (Date.parse(now) - Date.parse(before.lastSourceSuccessAt) > before.config.maxAgeSeconds * 1000) fail("Check fresh source values before approving.", 409);
+        after.authorizedBy = authorizationActor(actor); after.nextPollAt = 0;
         if (request.action === "approve") {
           if (before.config.mode !== "approve-once") fail("This connection does not use link approval.");
           after.authorizedConfigRevision = before.configRevision;
+          Object.assign(after, await source.approved({ transaction, before, after, context }));
         } else {
           if (before.config.mode !== "counts-auto" || request.pendingDigest !== before.pendingDigest || !before.pendingStatuses.length) fail("The pending status changes changed. Review them again.", 409);
           after.statusAuthorizations = { ...before.statusAuthorizations, ...Object.fromEntries(source.statusKeys(before)) };
         }
-        after.authorizedBy = authorizationActor(actor); after.nextPollAt = 0;
       }
     }
     if (request.action === "connect") transaction.create(ref.collection("configurations").doc(String(after.configRevision)), {

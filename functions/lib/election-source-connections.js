@@ -145,6 +145,8 @@ async function mutateConnection({ firestore, actor, request, roster, now }) {
       await assertRehearsalTarget({ firestore, transaction, connection: before, document });
       if (before.config.apRehearsal) parseElectionApRehearsal(before.config.apRehearsal, now);
     },
+    // The poller publishes an approved connection on its next run.
+    approved() {},
     resume({ before, context: document }) {
       if (blockDigest(document, request.blockId) !== before.draftDigest) fail("The manual results draft changed while paused. Review and publish it or discard it before reconnecting the source.", 409);
       if (digest(publicBlock(document, request.blockId).data) !== before.boundDigest) fail("Results changed while paused. Review the current results and reconnect the source before resuming.", 409);

@@ -316,8 +316,15 @@ review state and a use count from the caller (`functions/datasets.js:85-91`,
 - writes the audit entry with actor `plugin:<id>` and the staff member whose
   approval authorized the connection.
 
-An invalid or refused feed changes nothing public. The connection records a
-hold reason and the last good release stays (`election-source-poller.js:72`).
+An invalid or refused feed changes nothing public, and the last good release
+stays (`election-source-poller.js:72`). The connection keeps two reasons apart.
+`lastHoldReason` says why the connection cannot take a feed now (an open
+draft, an unfinished refresh, a read failure, a changed schema); each check
+replaces it. `feedFailure` says why a feed failed validation or a dataset rule;
+it stays until that feed or a newer feed passes. A failure with no usable feed
+time counts as newer than every feed already stored. Staff approval runs the
+same publication inside the approval transaction, so a pending feed that now
+fails a host check refuses the approval and nothing is authorized.
 
 A valid feed that arrives while a refresh runs does not wait for the sweep. The
 connection stores it as the pending commit. A newer nudge replaces an older

@@ -11,7 +11,7 @@ const { fingerprint } = require("./lib/dataset-release-approval");
 const { schemaValidator } = require("./lib/plugin-feed");
 const { MAX_PLUGIN_MANIFEST_BYTES, PluginError: ContractError, readPluginManifest } = require("./lib/plugins");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
-  mutatePluginConnection, publishConnectedRelease } = require("./lib/plugin-connections");
+  mutatePluginConnection } = require("./lib/plugin-connections");
 
 const fail = (message, status = 400) => { throw new PluginError(message, status); };
 const object = value => value && typeof value === "object" && !Array.isArray(value);
@@ -142,10 +142,8 @@ function createPluginsHandler({ firestore = db, now = () => new Date().toISOStri
       else if (request.action === "install") result = await install(context);
       else if (["enable", "disable"].includes(request.action)) result = await setEnabled(context);
       else {
-        const connection = await mutatePluginConnection(context);
-        // The approval covers the feed that waited for it.
-        const publication = request.action === "approve" && connection.pendingData ? await publishConnectedRelease({ firestore,
-          pluginId: request.pluginId, datasetKey: request.datasetKey, feed: connection.pendingData, now: now() }) : null;
+        // An approval publishes the feed that waited for it in the same transaction.
+        const { connection, publication } = await mutatePluginConnection(context);
         result = { connection: view(connection), ...(publication ? { publication } : {}) };
       }
       return res.status(200).json({ success: true, ...result });

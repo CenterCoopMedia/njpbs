@@ -10,7 +10,7 @@ const addFormats = require("ajv-formats").default;
 const { jsonGet } = require("./election-source-http");
 const { MAX_DATASET_BYTES } = require("./datasets");
 const { GITHUB_OIDC_ISSUER, PluginError: ContractError, readPluginFeed, checkPluginNudgeClaims } = require("./plugins");
-const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, connectionRef, recordHold,
+const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, connectionRef, recordHold, recordFeedFailure,
   publishConnectedRelease } = require("./plugin-connections");
 
 // Feeds and schemas come from this host only, at a full commit SHA; branch heads from the GitHub API.
@@ -117,12 +117,13 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
       feed = { commit, generatedAt: value.generatedAt, release: value.data,
         binding: { versionId: plugin.activeVersionId, schemaDigest: pinned.digest, configRevision: connection.configRevision } };
     } catch (error) {
+      const failed = reason => recordFeedFailure({ firestore, ref, now, reason, commit, configRevision: connection.configRevision, generatedAt: acceptedAt });
       if (error.name === "ElectionSourceError") {
-        const held = await recordHold({ firestore, ref, now, reason: "The feed could not be read at this commit.", basis: connection });
-        return TRANSIENT_CAUSES.has(error.fetchCause) ? { ...held, retry: true } : held;
+        const reason = "The feed could not be read at this commit.";
+        // A read that a later attempt can clear holds the connection; a missing commit or file is a failed feed.
+        return TRANSIENT_CAUSES.has(error.fetchCause) ? { ...await recordHold({ firestore, ref, now, reason, basis: connection }), retry: true } : failed(reason);
       }
-      if (error instanceof ContractError || error instanceof PluginError) return recordHold({ firestore, ref, now, reason: error.message,
-        basis: connection, generatedAt: acceptedAt });
+      if (error instanceof ContractError || error instanceof PluginError) return failed(error.message);
       throw error;
     }
     const result = await publishConnectedRelease({ firestore, pluginId, datasetKey, feed, now });
