@@ -108,6 +108,17 @@ async function snippetContentSha256(r, token, zone, name) {
 }
 
 /**
+ * The source of the live Firestore or Storage rules release, or null when there is none.
+ * get(label, url) reads one Firebase Rules API answer as JSON. deploy-cms.mjs uses it to skip unchanged rules.
+ */
+export async function liveRulesSource(get, projectId, kind) {
+  const releases = (await get("rules releases", `https://firebaserules.googleapis.com/v1/projects/${projectId}/releases?pageSize=100`)).releases ?? [];
+  const found = releases.find(item => kind === "firestore" ? item.name.endsWith("/releases/cloud.firestore") : /\/releases\/firebase\.storage\//.test(item.name));
+  if (!found) return null;
+  return (await get("ruleset", `https://firebaserules.googleapis.com/v1/${found.rulesetName}`)).source?.files?.[0]?.content ?? "";
+}
+
+/**
  * Runs every check against one target.
  * - target: { environment, projectId, publicOrigin }
  * - registry: config/release-surfaces.json of the source commit
@@ -289,13 +300,10 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
       }
       case "firestore-rules":
       case "storage-rules": {
-        const release = row.read === "firestore-rules" ? "cloud.firestore" : null;
         const live = await withGoogle(async go => {
-          const releases = (await go.get("rules releases", `https://firebaserules.googleapis.com/v1/projects/${target.projectId}/releases?pageSize=100`)).releases ?? [];
-          const found = releases.find(item => release ? item.name.endsWith(`/releases/${release}`) : /\/releases\/firebase\.storage\//.test(item.name));
-          if (!found) unread("no rules release");
-          const ruleset = await go.get("ruleset", `https://firebaserules.googleapis.com/v1/${found.rulesetName}`);
-          return ruleset.source?.files?.[0]?.content ?? "";
+          const text = await liveRulesSource(go.get, target.projectId, row.read === "firestore-rules" ? "firestore" : "storage");
+          if (text === null) unread("no rules release");
+          return text;
         });
         const want = source.files[row.file];
         const hash = text => createHash("sha256").update(text ?? "").digest("hex");

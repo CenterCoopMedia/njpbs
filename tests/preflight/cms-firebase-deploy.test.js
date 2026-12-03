@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deployFirebase } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { canonicalIndexes, deployFirebase } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
@@ -7,14 +7,28 @@ const asked = "\u001b[1m\u001b[31mError:\u001b[39m\u001b[22m The following funct
   "\tcmsGetBroadcastSchedule(us-central1)\n\tcmsGetPublishedSettings(us-central1)\n\nAborting because deletion cannot proceed in non-interactive mode.";
 const targets = { development: ["njpbs-site-dev", "firebase.dev.json", "dev"], production: ["njpbs-site", "firebase.json", "default"] };
 
-async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null) {
+async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined) {
   const [project, config, codebase] = targets[target], calls = [], waits = [], said = [];
-  await deployFirebase({ project, config, codebase, exported, selected, dev: target === "development", say: text => said.push(text),
+  await deployFirebase({ project, config, codebase, exported, selected, rules, dev: target === "development", say: text => said.push(text),
     wait: async ms => { waits.push(ms); }, deploy: async args => { calls.push(args); return attempts.shift() ?? { ok: true }; } });
   return { calls, waits, said, only: calls.map(args => args[7]) };
 }
 
 describe("CMS Firebase deploy", () => {
+  it("deploys only the rules parts that differ from the live release, and none when all are live", async () => {
+    expect((await release("production", [], undefined, null, ["storage"])).only).toEqual(["storage", "functions"]);
+    expect((await release("production", [], undefined, null, [])).only).toEqual(["functions"]);
+  });
+
+  it("compares index documents without regard to order", () => {
+    const one = { indexes: [{ collectionGroup: "a", queryScope: "COLLECTION", fields: [{ fieldPath: "x", order: "ASCENDING" }] },
+      { collectionGroup: "b", fields: [] }], fieldOverrides: [] };
+    const other = { fieldOverrides: [], indexes: [{ fields: [], collectionGroup: "b" },
+      { fields: [{ order: "ASCENDING", fieldPath: "x" }], queryScope: "COLLECTION", collectionGroup: "a" }] };
+    expect(canonicalIndexes(one)).toBe(canonicalIndexes(other));
+    expect(canonicalIndexes(one)).not.toBe(canonicalIndexes({ ...one, indexes: one.indexes.slice(1) }));
+  });
+
   it.each([
     ["development", "firestore:rules,firestore:indexes"],
     ["production", "firestore:rules,firestore:indexes,storage"],

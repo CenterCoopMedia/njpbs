@@ -134,6 +134,25 @@ async function cloudBuildMinutes(client, since) {
   }
 }
 
+// The rules parts whose file differs from the live release. A read that fails deploys that part.
+async function changedRules(client) {
+  const { canonicalIndexes, rulesTargets } = await import("./lib/cms-firebase-deploy.mjs");
+  const { liveRulesSource } = await import("./lib/release-drift.mjs");
+  const config = JSON.parse(readFileSync(target.firebaseConfig, "utf8"));
+  const get = async (label, url) => (await client.request({ url })).data;
+  const unchanged = {
+    "firestore:rules": async () => await liveRulesSource(get, project, "firestore") === readFileSync(config.firestore.rules, "utf8"),
+    storage: async () => await liveRulesSource(get, project, "storage") === readFileSync(config.storage.rules, "utf8"),
+    "firestore:indexes": async () => canonicalIndexes(JSON.parse(await npx(["firebase", "firestore:indexes", "--project", project,
+      "--config", target.firebaseConfig, "--non-interactive"], { capture: true }))) === canonicalIndexes(JSON.parse(readFileSync(config.firestore.indexes, "utf8"))),
+  };
+  const parts = [];
+  for (const part of rulesTargets(dev)) {
+    if (!await unchanged[part]().catch(error => { console.log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; })) parts.push(part);
+  }
+  return parts;
+}
+
 const r2 = async () => ({
   CMS_MEDIA_R2_ACCESS_KEY_ID: await secret("CMS_MEDIA_R2_ACCESS_KEY_ID"),
   CMS_MEDIA_R2_SECRET_ACCESS_KEY: await secret("CMS_MEDIA_R2_SECRET_ACCESS_KEY"),
@@ -190,7 +209,9 @@ const steps = {
     const line = describeSelection(selection, exported.length);
     console.log(line);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
-    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets,
+    const rules = await changedRules(client);
+    console.log(`Rules to deploy: ${rules.join(", ") || "none (each equals the live release)"}`);
+    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules,
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
     // Every export: a repeat after a lost connection finds nothing left to deploy and still repairs the policy.

@@ -4,6 +4,8 @@ import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
  *
+ * `rules` names the rules parts to deploy; deploy-cms.mjs leaves out each one whose file equals the live release.
+ *
  * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
  * Without it, Functions deploy as the whole codebase first. Firebase skips them only when no file of the
  * codebase, parameter or secret changed; any change updates every Function. Firebase retries
@@ -21,6 +23,19 @@ export function firebaseDeployArgs({ project, config, only }) {
   return ["firebase", "deploy", "--project", project, "--config", config, "--only", only, "--non-interactive"];
 }
 
+// Every rules part of a target; `rules` names the ones a deploy sends (deploy-cms.mjs leaves out the live ones).
+export function rulesTargets(dev) {
+  return dev ? ["firestore:rules", "firestore:indexes"] : ["firestore:rules", "firestore:indexes", "storage"];
+}
+
+// A comparable form of a firestore.indexes.json document, or of what `firebase firestore:indexes` prints.
+export function canonicalIndexes(document) {
+  const sorted = value => Array.isArray(value) ? value.map(sorted)
+    : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
+  const rows = list => (list ?? []).map(row => JSON.stringify(sorted(row))).sort();
+  return JSON.stringify({ indexes: rows(document?.indexes), fieldOverrides: rows(document?.fieldOverrides) });
+}
+
 export function functionTargets(names, codebase) {
   if (!names.length) throw new Error("The source exports no Function");
   return names.map(name => codebase === "default" ? `functions:${name}` : `functions:${codebase}:${name}`).join(",");
@@ -28,8 +43,9 @@ export function functionTargets(names, codebase) {
 
 const askedToDelete = /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
 
-export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, deploy, wait, say = console.log }) {
-  await repeating(dev ? "firestore:rules,firestore:indexes" : "firestore:rules,firestore:indexes,storage");
+export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), deploy, wait,
+  say = console.log }) {
+  if (rules.length) await repeating(rules.join(","));
   // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
   if (selected) {
     if (selected.length) await repeating(functionTargets(selected, codebase));
