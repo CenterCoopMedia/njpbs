@@ -37,6 +37,7 @@ export interface ClientErrorReport {
 const REPORT_WINDOW_MS = 60 * 1_000;
 const MAX_REPORTS_PER_WINDOW = 20;
 const SENT_KEY = "njpbs:client-error-reports";
+const REQUEST_TIMEOUT_MS = 15_000;
 // Browser and extension noise that no Boardwalk change can fix.
 const NOISE = /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-(?:web-)?extension:\/\/|extension context invalidated/i;
 
@@ -132,8 +133,9 @@ async function newerBuildIsDeployed(build: string | null): Promise<boolean> {
   }
 }
 
+// Only a missing file can come from a release; a server error never does.
 function fileFailure(input: ClientErrorInput): boolean {
-  return input.kind === "asset_load" || input.kind === "request_failed" ||
+  return input.kind === "asset_load" || (input.kind === "request_failed" && input.status === 404) ||
     (input.error instanceof PageFileLoadError && input.error.missingAfterRelease);
 }
 
@@ -148,7 +150,8 @@ async function send(input: ClientErrorInput): Promise<void> {
   inFlight.add(key);
   try {
     if (!(fileFailure(input) && await newerBuildIsDeployed(build))) {
-      await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true });
+      // A hung request must not hold its in-flight claim and block later reports.
+      await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     }
     recordHandled(key);
   } catch {
