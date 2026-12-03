@@ -10,7 +10,7 @@ import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-po
 import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal } from "./durable-post-withdrawals";
-import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
+import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
 import { isVerifiedLastGoodResponse, readAssetCodeGeneration, reportLastGoodRetentionFailure, type PublicContentLastGood } from "./public-content-last-good";
@@ -695,15 +695,16 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         })]).finally(() => clearTimeout(budgetTimer));
       if (route.state === "unavailable" || slug && route.reply.kind === "pass") return copy(true);
       if (catalog.state === "unavailable" && route.reply.kind !== "gone") {
-        // Another colo may have retained a newer version than this route
-        // entry. A copy of unknown version keeps today's order. A withdrawal
-        // marker still wins; a failed marker read leaves fresh authority to decide.
+        // The route replaces only a copy of a known version that is not newer,
+        // or a failed marker read, which leaves fresh authority to decide.
+        // Every other answer (a withdrawal, a verified republish) stands.
         const retained = await lastGoodFallback(request);
         const retainedVersion = Number(retained?.headers.get("x-njpbs-retained-source-version") ?? NaN);
-        if (retained && (retained.status === 410 || retained.headers.get(WITHDRAWAL_UNKNOWN_HEADER) === "unknown" ||
-            retained.status === 200 && (!Number.isSafeInteger(retainedVersion) ||
-              retainedVersion > Number(route.reply.receipt?.sourceVersion)))) return retained;
-        if (retained?.status === 503) withdrawalKnown = false;
+        const markerUnread = retained?.status === 503 &&
+          retained.headers.get(UNAVAILABLE_REASON_HEADER) === "last-good-withdrawal-unknown";
+        if (retained && !markerUnread && !(retained.status === 200 && Number.isSafeInteger(retainedVersion) &&
+            retainedVersion <= Number(route.reply.receipt?.sourceVersion))) return retained;
+        if (markerUnread) withdrawalKnown = false;
         void retained?.body?.cancel().catch(() => {});
       }
       const withdrawn = route.reply.kind === "gone";

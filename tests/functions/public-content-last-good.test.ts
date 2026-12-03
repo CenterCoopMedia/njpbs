@@ -507,6 +507,25 @@ it("lets a fresh Post decision answer when the catalog and withdrawal reads both
   expect(await result!.text()).toBe(routeHtml);
 });
 
+it("keeps a verified republish redirect from the withdrawal recheck during a catalog outage", async () => {
+  const { lastGood } = setup();
+  await lastGood.store(new Request(target.origin + postPath), response(html, {
+    "x-njpbs-content-source": "cms-no-build", "x-njpbs-code-generation": "7", "x-njpbs-source-version": "7" }));
+  const renamed = { ...postReceipt, slug: "renamed-fixture", ownedSlugs: [...postReceipt.ownedSlugs, "renamed-fixture"],
+    sourceVersion: 9, generation: postMarker.revision + 1 };
+  let routeReads = 0, withdrawalReads = 0;
+  const { worker } = postWorker(lastGood, { render: async () => routeHtml,
+    // A withdrawal and a renaming republish land after the first marker read.
+    readWithdrawal: async () => ++withdrawalReads > 1 ? postMarker : null,
+    getDecision: async path => {
+      if (path === "/_publication.json") throw new Error("CMS unavailable");
+      return ++routeReads === 1 ? routeAt(8) : { kind: "alias", location: "/posts/renamed-fixture/", receipt: renamed };
+    } });
+  const result = await worker.fetch(new Request(target.origin + postPath));
+  expect(result!.status).toBe(308);
+  expect(result!.headers.get("location")).toContain("/posts/renamed-fixture/");
+});
+
 it("needs fresh Post authority when the withdrawal recheck fails during a catalog outage", async () => {
   const { lastGood } = setup();
   const entries = new Map<string, Response>();
