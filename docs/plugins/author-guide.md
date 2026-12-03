@@ -329,8 +329,9 @@ Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema 
 
 ### What happens to a feed
 
-- Boardwalk reads no feed for a dataset until staff connect it. A staff member with dataset approval rights connects your dataset `key` to a Boardwalk dataset that already exists and is not archived. Before that, a nudge gets `409 { "reason": "not-connected" }`.
-- The first valid feed after the connection waits. The same staff member approves it one time in Boardwalk. The first feed after a schema change waits the same way.
+- Boardwalk reads no feed for a dataset until staff connect it. A staff member with dataset approval rights connects your dataset `key` to a Boardwalk dataset that already exists and is not archived. Before that, a nudge gets `409 { "reason": "not-connected" }`. Only `dataset-release` datasets can connect in host API `2026-12`, so a `record` dataset cannot publish yet.
+- The first valid feed after the connection waits. The same staff member approves it one time in Boardwalk.
+- After a new version changes a dataset's schema, Boardwalk holds every feed for that dataset until staff connect the dataset again. The first valid feed after the new connection waits for approval the same way.
 - Approval needs a valid waiting feed that Boardwalk checked after the connection, within the last 30 days. If no feed is waiting, or its last check is older, run `data.yml` again to send a new feed.
 - After that, each valid feed goes live without a person. Target: 60 seconds or less from your nudge to the public page.
 - A feed that fails a check changes nothing. Readers keep the last approved data. Boardwalk shows the reason on the plugin page and in `connection.get`.
@@ -466,7 +467,7 @@ Six checks run on each new version. Boardwalk runs checks 1 to 4 and 6 on the ar
 - A `hostApi` version that Boardwalk no longer supports.
 - An admin has switched on per-version approval for the plugin.
 
-A changed schema file for an existing dataset does not wait for an admin. The next feed for that dataset waits for one staff approval.
+A changed schema file for an existing dataset does not wait for an admin. Staff connect that dataset again, then approve its next feed (section 7).
 
 A move to another repository is a new install. Removing a permission, a dataset, a screen or an embed does not wait.
 
