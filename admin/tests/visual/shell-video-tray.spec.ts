@@ -21,10 +21,10 @@ async function fakeVideoUploads(page: Page) {
 }
 
 /** Staff chose videos on the Videos page, started one, then left. */
-async function leaveVideosWithTransfers(page: Page, names: readonly string[]) {
-  await page.evaluate(async (files) => {
+async function leaveVideosWithTransfers(page: Page, names: readonly string[], library = "video-library") {
+  await page.evaluate(async ({ files, library }) => {
     const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/video-transfer-store.ts`);
-    const queue = store.videoTransferQueue("staff", "video-library");
+    const queue = store.videoTransferQueue("staff", library);
     const close = queue.attach({ current: { getIdToken: async () => "token", presentation: "sheet" } });
     await new Promise<void>((resolve) => {
       if (queue.getSnapshot().ownsQueue) { resolve(); return; }
@@ -34,7 +34,7 @@ async function leaveVideosWithTransfers(page: Page, names: readonly string[]) {
     queue.addFiles(files.map((name: string) => new File(["part", "part"], name, { type: "video/mp4", lastModified: 42 })));
     if (before === 0) queue.resume(queue.getSnapshot().transfers[0]);
     close();
-  }, names);
+  }, { files: names, library });
 }
 
 for (const [width, height] of [[1280, 900], [390, 844]]) {
@@ -169,4 +169,57 @@ test("the upload-list fallback keeps Stop upload in view at 1280x600", async ({ 
   const stop = page.getByRole("button", { name: "Stop upload" });
   await stop.scrollIntoViewIfNeeded();
   await expect(stop).toBeInViewport({ ratio: 1 });
+});
+
+/** A closed photo upload form left these rows: the first uploading, the rest in the given state. */
+async function leavePhotoUploads(page: Page, count: number, rest: "pending" | "failed") {
+  await page.evaluate(async ({ count, rest }) => {
+    const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/upload-batch-store.ts`);
+    const owner = store.newUploadOwner();
+    const detach = store.attachUploadOwner(owner);
+    store.publishUploadQueue(owner, Array.from({ length: count }, (_, index) => ({
+      id: `photo-${index}`, name: `dock-${index + 1}.jpg`, status: index === 0 ? "uploading" : rest, asset: null,
+      ...(index > 0 && rest === "failed" ? { message: "The file did not upload. Check the connection and try again." } : {}),
+    })));
+    store.setUploadBatchRunning(owner, true);
+    detach();
+  }, { count, rest });
+}
+
+// Failed video rows in many libraries make a tall notice; the tray below keeps up to half the dock.
+test("a tall video notice leaves the photo upload tray usable at 1280x600", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await fakeVideoUploads(page);
+  await page.route("**/ShellVideoTransfers*", (route) => route.abort());
+  await page.goto("/gallery.html?embed=shell-home");
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  await leavePhotoUploads(page, 20, "pending");
+  // The fake upload resumes harbor-interview.mp4, so every library starts that file.
+  for (let library = 1; library <= 10; library += 1) {
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"], `video-library-${library}`);
+  }
+  const tray = page.getByRole("region", { name: "Upload progress in the background" });
+  await expect(page.getByRole("button", { name: "Open Videos for harbor-interview.mp4 (library 1 of 10)" })).toBeInViewport({ ratio: 1 });
+  await expect(tray.getByRole("button", { name: "Collapse upload tray" })).toBeInViewport({ ratio: 1 });
+  await expect(tray.getByRole("button", { name: "Stop dock-1.jpg" })).toBeInViewport({ ratio: 1 });
+});
+
+// Both chunks fail: the upload-list fallback sits under the video notice and keeps Stop upload reachable.
+test("the video notice and the upload-list fallback both stay usable at 1280x600", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await fakeVideoUploads(page);
+  await page.route("**/ShellVideoTransfers*", (route) => route.abort());
+  await page.route("**/ShellUploadTrayView*", (route) => route.abort());
+  await page.goto("/gallery.html?embed=shell-home");
+  await page.getByRole("main").getByRole("heading").first().waitFor();
+  await leavePhotoUploads(page, 31, "failed");
+  await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+  await expect(page.getByRole("button", { name: "Open Videos" })).toBeInViewport({ ratio: 1 });
+  const fallback = page.locator(".inline-message", { hasText: "Upload list unavailable" });
+  const box = (await fallback.boundingBox())!;
+  expect(box.y + box.height).toBeLessThanOrEqual(600);
+  const stop = page.getByRole("button", { name: "Stop upload" });
+  await stop.scrollIntoViewIfNeeded();
+  await expect(stop).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Open Videos" })).toBeInViewport({ ratio: 1 });
 });
