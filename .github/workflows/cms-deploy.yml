@@ -57,7 +57,7 @@ jobs:
         env:
           NJPBS_RELEASE_VERSION: ${{ inputs.version }}
         run: '[[ -z "$NJPBS_RELEASE_VERSION" || "$NJPBS_RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # inputs.ref must be an ancestor of this commit; deploy-cms reads files at the live publisher and Functions revisions.
           fetch-depth: 0
@@ -81,7 +81,7 @@ jobs:
         run: git checkout --quiet --detach "$DEPLOY_SHA"
       - name: Metered-API source scan (before any scanned code runs)
         run: node .github/scripts/metered-api-scan.mjs
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false

@@ -24,7 +24,7 @@ runs:
     - name: Save the npm cache for exact lockfiles
       id: save
       if: inputs.save == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-      uses: actions/cache@v6
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.npm
         # No restore key: the saved cache holds only the packages of these lockfiles.
@@ -32,7 +32,7 @@ runs:
     - name: Restore the npm cache
       id: restore
       if: inputs.save != 'true'
-      uses: actions/cache/restore@v6
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/.npm
         key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}package-lock.json', inputs.source), format('{0}*/package-lock.json', inputs.source), format('{0}tests/public-post-runtime/package-lock.json', inputs.source), format('{0}.github/workflows/npm-cache.yml', inputs.source)) }}

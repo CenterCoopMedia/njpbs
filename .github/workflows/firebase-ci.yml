@@ -31,18 +31,18 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45 # Runaway guard; investigate unexpectedly slow runs.
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
       - name: Cache pinned JDK toolcache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.tool_cache }}/Java_Temurin-Hotspot_jdk/21.0.13-9.0.LTS
           key: ${{ runner.os }}-${{ runner.arch }}-temurin-jdk-21.0.13-9.0.LTS
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21.0.13+9.0.LTS"
@@ -89,12 +89,12 @@ jobs:
         run: node --test tests/scripts/cms-debug-browser-network.test.mjs
       - name: Premiere panel browser flows
         run: npm --prefix premiere-boardwalk-panel run test:browser
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       - name: Original-copy storage and job contracts
         run: |
-          python -m pip install boto3==1.42.69
+          python -m pip install -r infrastructure/boardwalk-original-clips/requirements-test.txt --require-hashes
           python -m unittest discover -s infrastructure/boardwalk-original-clips -p test_worker.py -k ContractTest -v
       - name: CMS API Worker checks
         run: |
@@ -186,7 +186,7 @@ jobs:
       - name: Check compiled Post parity
         run: npm --prefix site run test:post-parity
       - name: Cache Firebase emulator binaries
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/firebase/emulators
           key: ${{ runner.os }}-firebase-emulators-15.36.0
@@ -204,19 +204,19 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, unit]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
       - name: Cache pinned JDK toolcache
         if: matrix.shard != 'unit'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.tool_cache }}/Java_Temurin-Hotspot_jdk/21.0.13-9.0.LTS
           key: ${{ runner.os }}-${{ runner.arch }}-temurin-jdk-21.0.13-9.0.LTS
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         if: matrix.shard != 'unit'
         with:
           distribution: temurin
@@ -263,7 +263,7 @@ jobs:
           }
       - name: Cache Firebase emulator binaries
         if: matrix.shard != 'unit'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/firebase/emulators
           key: ${{ runner.os }}-firebase-emulators-15.36.0
@@ -288,21 +288,21 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # Runaway guard: setup plus one 120 s sealed case (26.5 s measured).
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The Functions graph test reads two historical before/after commit pairs by SHA.
           fetch-depth: 0
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
       - name: Cache pinned JDK toolcache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.tool_cache }}/Java_Temurin-Hotspot_jdk/21.0.13-9.0.LTS
           key: ${{ runner.os }}-${{ runner.arch }}-temurin-jdk-21.0.13-9.0.LTS
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: "21.0.13+9.0.LTS"
@@ -323,7 +323,7 @@ jobs:
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
       - name: Cache Firebase emulator binaries
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/firebase/emulators
           key: ${{ runner.os }}-firebase-emulators-15.36.0
