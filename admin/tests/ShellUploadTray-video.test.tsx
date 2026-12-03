@@ -5,7 +5,7 @@ import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
 import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches } from "../src/lib/upload-batch-store";
 import { videoTransferQueue, videoTransferQueues, type VideoTransferView } from "../src/lib/video-transfer-store";
-import { startVideoUpload, transferVideo, UploadFileMismatchError } from "../src/lib/source-media-upload";
+import { cancelVideoUpload, startVideoUpload, transferVideo, UploadFileMismatchError } from "../src/lib/source-media-upload";
 import { listSourceMedia } from "../src/lib/source-media";
 import { installTestLockManager } from "./helpers/web-locks";
 
@@ -163,8 +163,16 @@ describe("video transfers in the shell upload tray", () => {
     expect(await screen.findByText("This file differs from the original upload.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Open Videos to check clip.mp4" }));
     expect(router.state.location.pathname).toBe("/media/videos/video-library");
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss clip.mp4" }));
+    expect(screen.getByRole("button", { name: "Dismiss clip.mp4" })).toBeEnabled();
+
+    // Videos opens the saved transfer again. Once staff cancel it there, the receipt goes too.
+    vi.mocked(cancelVideoUpload).mockResolvedValue({ success: true, canceled: true });
+    const reopened = videoTransferQueue("staff", "video-library");
+    reopened.attach({ current: view });
+    await waitFor(() => expect(reopened.getSnapshot().ownsQueue).toBe(true));
+    act(() => reopened.startCancel(reopened.getSnapshot().transfers[0]));
     await waitFor(() => expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument());
+    expect(cancelVideoUpload).toHaveBeenCalledOnce();
   });
 });
 

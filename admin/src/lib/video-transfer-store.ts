@@ -398,6 +398,8 @@ export class VideoTransferQueue {
     if (this.busy.has(row.id) || this.busy.size >= MAX_ACTIVE_TRANSFERS) return;
     this.busy.add(row.id);
     this.setActive();
+    // The row runs again, so an earlier problem receipt for it no longer applies.
+    clearProblemReceipt(row.id);
     const controller = new AbortController();
     this.controllers.set(row.id, controller);
     let phase: TransferPhase = "checking";
@@ -557,6 +559,7 @@ export class VideoTransferQueue {
       if (!session && row.startRequested === undefined) {
         this.store(this.rows.filter(item => item.id !== row.id));
         this.files.delete(row.id);
+        clearProblemReceipt(row.id);
         this.lastNote = this.lastNote
           ? `${this.lastNote} Saved transfer removed from this browser. Server cancellation could not be confirmed.`
           : "Saved transfer removed from this browser. Server cancellation could not be confirmed. The upload session expires after 24 hours; incomplete S3 parts are cleaned up after seven days.";
@@ -582,6 +585,7 @@ export class VideoTransferQueue {
       }
       this.store(this.rows.filter(item => item.id !== row.id));
       this.files.delete(row.id);
+      clearProblemReceipt(row.id);
       const message = this.lastNote || `${row.name} was canceled.`;
       this.setNotice(message);
       if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);
@@ -725,6 +729,10 @@ export function videoTransferQueue(userId: string, sourceId: string): VideoTrans
 function addReceipt(receipt: VideoTransferReceipt) {
   receipts = [...receipts.filter(item => item.id !== receipt.id), receipt];
   queuesChanged();
+}
+
+function clearProblemReceipt(id: string) {
+  if (receipts.some(item => item.id === id && !item.asset)) clearVideoTransferReceipt(id);
 }
 
 export function videoTransferReceipts(): readonly VideoTransferReceipt[] {

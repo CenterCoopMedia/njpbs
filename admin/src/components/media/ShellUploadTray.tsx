@@ -28,6 +28,8 @@ import "./UploadTrayDock.css";
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
 
+const MAX_STATUS_IDS = 100;
+
 function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {
   const bySource = new Map<string, VideoTransferReceipt[]>();
   for (const receipt of receipts) {
@@ -39,7 +41,8 @@ function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {
 
 /** Polls one source's processing viewing copies, like Media's upload results, until each settles. */
 function VideoReceiptPoll({ sourceId, receipts }: { sourceId: string; receipts: readonly VideoTransferReceipt[] }) {
-  const ids = useMemo(() => receipts.map((receipt) => receipt.asset!.id), [receipts]);
+  // The status endpoint reads up to 100 IDs. Settled receipts leave this window, so later ones get polled.
+  const ids = useMemo(() => receipts.slice(0, MAX_STATUS_IDS).map((receipt) => receipt.asset!.id), [receipts]);
   useMediaProcessingPoll(`shell-video-receipts:${sourceId}`, sourceId, ids, receipts[0].getIdToken, ({ records }, requestedIds) => {
     const statuses = new Map(records.map((status) => [status.id, status]));
     for (const receipt of videoTransferReceipts()) {
