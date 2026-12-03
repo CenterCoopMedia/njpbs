@@ -374,8 +374,8 @@ Boardwalk builds your plugin itself. A workflow in the njpbs repository checks o
 Your repository must meet this build contract:
 
 - Node 22, with `package-lock.json` committed.
-- `npm ci` then `npm run build:plugin` makes the folder `dist/plugin/` with `boardwalk-plugin.json`, `schemas/`, `samples/`, `screens/` and `embeds/` (built files only).
-- The build needs no secret and no network after `npm ci`. The host build job has neither.
+- `npm ci --ignore-scripts` then `npm run build:plugin` makes the folder `dist/plugin/` with `boardwalk-plugin.json`, `schemas/`, `samples/`, `screens/` and `embeds/` (built files only).
+- The build needs no dependency install script, no secret and no network after `npm ci`. The host build job allows none of them.
 - The same commit always gives the same files.
 
 To publish:
@@ -399,9 +399,10 @@ To publish:
 The nudge uses the workflow's GitHub OIDC token: a short-lived token that GitHub gives a running workflow to prove which repository and workflow it is. No Boardwalk secret exists for you to store.
 
 ```sh
-TOKEN=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$NUDGE_AUDIENCE" | jq -r .value)
-curl -sS -X POST "$NUDGE_URL" \
+set -euo pipefail
+TOKEN=$(curl -sS --fail-with-body -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$NUDGE_AUDIENCE" | jq -er .value)
+curl -sS --fail-with-body --retry 3 -X POST "$NUDGE_URL" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d "{\"plugin\":\"data-hub\",\"dataset\":\"electricity-price\",\"commit\":\"$FEED_COMMIT\"}"
 ```
@@ -411,7 +412,7 @@ curl -sS -X POST "$NUDGE_URL" \
 - Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
 - Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }` or `{ "reason": "plugin-off" }`; `429` (more than 12 nudges in an hour for that dataset).
 
-A missed nudge is not lost. Boardwalk also reads each data branch twice a day.
+`--fail-with-body` makes the step fail on any reply of 400 or higher and prints the reason, so a refused nudge shows as a failed workflow run. `--retry 3` repeats a timeout, a `429` or a server error. A missed nudge is not lost: Boardwalk also reads each data branch twice a day, but the public value can then be hours late.
 
 ## 10. Test locally against a fake host
 
@@ -443,7 +444,7 @@ Six checks run on each new version. The host workflow in the njpbs repository ru
 2. **Manifest.** The manifest is valid for its `hostApi` version, `id` matches the installed plugin, and every dataset is `public`.
 3. **Access difference.** The version asks for no more access than the active version (section 12).
 4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No file loads a script, style, font, image or frame from another host. No inline scripts or `eval`. Each embed token matches a path in the sample feed. No text that looks like a credential.
-5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the tag message or the release notes which model wrote the code, so the right reviewer is picked. The review reads your source at the tagged commit, not your pull request history. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
+5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the tag message or the release notes which model wrote the code, so the right reviewer is picked. The review reads your source at the tagged commit and every built file in the archive, dependency code included, not your pull request history. Keep the build output readable: a large minified bundle is hard to review and can hold the version back. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
 6. **Data check.** Each file in `samples/` passes its schema, and each `dataset-release` sample passes Boardwalk's dataset rules.
 
 ## 12. What makes a version wait for an admin
@@ -466,7 +467,7 @@ A move to another repository is a new install. Removing a permission, a dataset,
 - [ ] `permissions` lists only what the code uses.
 - [ ] Every dataset is `public`. No staff-only or personal data anywhere in the repository or the data branch.
 - [ ] Each dataset has a strict schema and a sample feed that passes it.
-- [ ] `npm ci && npm run build:plugin` makes `dist/plugin/` with no secret and no network.
+- [ ] `npm ci --ignore-scripts && npm run build:plugin` makes `dist/plugin/` with no secret and no network.
 - [ ] Screens use only the message API. No forms, network, storage, cookies or navigation.
 - [ ] Screens hide controls that `allowed` does not list.
 - [ ] All assets come from the build. No CDN (a third-party file host), no inline scripts.

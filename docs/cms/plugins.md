@@ -84,8 +84,9 @@ The builder does not control the build or the review that Boardwalk trusts.
 - The builder tags a commit in the plugin repository. Intake finds the tag on
   its scheduled run, or an admin starts it from the plugin page.
 - A host intake workflow in the njpbs repository checks out that exact commit.
-  A build job with no secrets runs `npm ci` and `npm run build:plugin`, then
-  packs `dist/plugin/` into `plugin.tgz`. A separate job attests the archive: a
+  A build job with no secrets runs `npm ci --ignore-scripts` and
+  `npm run build:plugin`, then packs `dist/plugin/` into `plugin.tgz`. No
+  dependency install script runs. A separate job attests the archive: a
   signed statement from GitHub that names the njpbs workflow and the archive's
   SHA-256 digest (a fingerprint of the exact bytes).
 - The same workflow runs the mechanical checks below and sends Boardwalk a
@@ -147,11 +148,13 @@ workflow runs checks 1 to 4 and 6. The fleet runs check 5.
    file loads a script, style or frame from another host; no inline script; no
    credential patterns. Proves the frames load only reviewed code and no secret
    shipped.
-5. **Code review.** The fleet reviews the diff from the base commit with a model
-   from a different provider than the author, and its result answers the
-   review job for that commit and archive digest. No blocking finding. Proves
-   an independent reader, outside the builder's control, saw exactly the change
-   that will be served.
+5. **Code review.** The fleet reviews two diffs from the base version with a
+   model from a different provider than the author: the source diff, and the
+   diff of the unpacked archive, which holds every file that will be served,
+   dependency code included. Its result answers the review job for that commit
+   and archive digest. No blocking finding. Proves an independent reader,
+   outside the builder's control, saw exactly the change that will be served,
+   including code that a lockfile change pulls in.
 6. **Data check.** Each sample feed validates against its schema and, for
    `dataset-release`, against Boardwalk's dataset rules. Proves the plugin's
    data and schema agree before live data flows.
@@ -342,13 +345,15 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
 - **Framed embeds.** The plugin Worker serves the active version's embed file
   with approved data inserted (the delivery rules are in the author guide,
   section 8). Data for a scripted embed is written with JSON serialization and
-  every `<` as `<`, so a string in the data cannot end the element; the
+  every `<` as `\u003c`, so a string in the data cannot end the element; the
   author's local fixture uses the same rule. Before it serves, the resolver
   checks each dataset the embed names: it belongs to that plugin, its
   connection is approved, and its visibility is public. Unscripted embeds get
-  the same policy as today's figure embeds
-  (`packages/content-core/src/data-hub-embed.ts:18`). Scripted embeds add
-  `script-src 'self'` and are framed with `sandbox="allow-scripts"`.
+  today's figure embed policy (`packages/content-core/src/data-hub-embed.ts:18`)
+  with the plugin origin's own styles, fonts and images allowed:
+  `default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors *; base-uri 'none'; form-action 'none'; object-src 'none'`.
+  Scripted embeds add `script-src 'self'` and are framed with
+  `sandbox="allow-scripts"`.
 - **Content security policy changes, one release.** Add the embed origin to
   `frame-src` in both definitions:
   `packages/content-core/src/public-security-headers.ts:7` and
