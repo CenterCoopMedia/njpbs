@@ -402,9 +402,11 @@ The nudge uses the workflow's GitHub OIDC token: a short-lived token that GitHub
 set -euo pipefail
 TOKEN=$(curl -sS --fail-with-body -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
   "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$NUDGE_AUDIENCE" | jq -er .value)
-curl -sS --fail-with-body --retry 3 -X POST "$NUDGE_URL" \
+CODE=$(curl -sS --retry 3 -o nudge-reply.json -w '%{http_code}' -X POST "$NUDGE_URL" \
   -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-  -d "{\"plugin\":\"data-hub\",\"dataset\":\"electricity-price\",\"commit\":\"$FEED_COMMIT\"}"
+  -d "{\"plugin\":\"data-hub\",\"dataset\":\"electricity-price\",\"commit\":\"$FEED_COMMIT\"}")
+cat nudge-reply.json
+test "$CODE" = 202
 ```
 
 - `NUDGE_URL` and `NUDGE_AUDIENCE`: assigned by the host. Not secret. Filled in here when the host data path merges; until then set them as repository variables with any test value.
@@ -412,7 +414,7 @@ curl -sS --fail-with-body --retry 3 -X POST "$NUDGE_URL" \
 - Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
 - Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }` or `{ "reason": "plugin-off" }`; `429` (more than 12 nudges in an hour for that dataset).
 
-`--fail-with-body` makes the step fail on any reply of 400 or higher and prints the reason, so a refused nudge shows as a failed workflow run. `--retry 3` repeats a timeout, a `429` or a server error. A missed nudge is not lost: Boardwalk also reads each data branch twice a day, but the public value can then be hours late.
+The step passes only on `202`. Any other reply, a redirect included, fails the workflow run and prints the reason. `--retry 3` repeats a timeout, a `429` or a server error. A missed nudge is not lost: Boardwalk also reads each data branch twice a day, but the public value can then be hours late.
 
 ## 10. Test locally against a fake host
 

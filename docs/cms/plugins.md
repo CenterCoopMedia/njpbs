@@ -345,7 +345,7 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
 - **Framed embeds.** The plugin Worker serves the active version's embed file
   with approved data inserted (the delivery rules are in the author guide,
   section 8). Data for a scripted embed is written with JSON serialization and
-  every `<` as `\u003c`, so a string in the data cannot end the element; the
+  every `<` as the six characters `\u003c` (one backslash, then `u003c`), which JSON parsing turns back into `<`, so a string in the data cannot end the element; the
   author's local fixture uses the same rule. Before it serves, the resolver
   checks each dataset the embed names: it belongs to that plugin, its
   connection is approved, and its visibility is public. Unscripted embeds get
