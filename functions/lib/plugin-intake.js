@@ -134,7 +134,8 @@ function checkBuild(archive, pluginId, activeManifest) {
     const schema = JSON.parse(Buffer.from(files.get(dataset.schema)).toString("utf8"));
     schemas[dataset.key] = { schema, digest: fingerprint(schema) };
   }
-  if (storedSize(schemas) <= MAX_SCHEMA_STORED_BYTES) return { ...result, schemas };
+  // Depth 1: the schemas map is a field of the version document.
+  if (storedSize(schemas, 1) <= MAX_SCHEMA_STORED_BYTES) return { ...result, schemas };
   return { ...result, schemas: {}, problems: [{ check: "static", path: result.manifest.datasets[0].schema,
     message: "Keep the dataset schemas under 512 KiB together, as Boardwalk stores them, and under 20 levels deep." }] };
 }
