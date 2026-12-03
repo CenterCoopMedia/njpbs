@@ -100,19 +100,19 @@ describe("workflow policy", () => {
       const setups = steps.flatMap((step, index) => step.startsWith("uses: actions/setup-node@v7") ? [index] : []);
       assert.ok(setups.length > 0);
       for (const index of setups) {
-        assert.match(steps[index], /^          package-manager-cache: false$/m);
-        assert.doesNotMatch(steps[index], /^          cache(?:-dependency-path)?:/m);
+        assert.match(steps[index], /^ {10}package-manager-cache: false$/m);
+        assert.doesNotMatch(steps[index], /^ {10}cache(?:-dependency-path)?:/m);
         assert.match(steps[index + 1], /^uses: \.\/(?:candidate\/)?\.github\/actions\/npm-cache$/m);
       }
     }
     for (const name of ["ci", "admin-ci", "firebase-ci", "code-health"]) assert.doesNotMatch(readRepo(`.github/workflows/${name}.yml`), /save: 'true'/);
     const writer = readRepo(".github/workflows/npm-cache.yml");
-    assert.match(writer, /on:\n  push:\n    branches: \[main\]\n/);
-    assert.match(writer, /        with:\n          save: 'true'\n/);
+    assert.match(writer, /on:\n {2}push:\n {4}branches: \[main\]\n/);
+    assert.match(writer, / {8}with:\n {10}save: 'true'\n/);
     assert.match(writer, /npm ci --ignore-scripts /);
     const action = readRepo(".github/actions/npm-cache/action.yml");
     const [save, restore] = action.split("    - name: Restore the npm cache\n");
-    assert.match(save, /if: inputs\.save == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n      uses: actions\/cache@v6\n/);
+    assert.match(save, /if: inputs\.save == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n {6}uses: actions\/cache@v6\n/);
     assert.doesNotMatch(save, /restore-keys:/);
     assert.match(restore, /uses: actions\/cache\/restore@v6\n/);
     assert.match(restore, /restore-keys: npm-/);
