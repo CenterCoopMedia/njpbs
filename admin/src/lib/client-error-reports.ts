@@ -81,24 +81,27 @@ function sentReports(now: number): SentReport[] {
     : [];
 }
 
-// Claimed before the request, so concurrent repeats send once, and released if it fails.
-function claimSlot(key: string): boolean {
+// Repeats while a report is in flight send once. The stored record is written only after the
+// report is accepted or a newer build explains it, so a report that an automatic reload cancels
+// is sent again by the reloaded page.
+const inFlight = new Set<string>();
+
+function alreadyHandled(key: string): boolean {
   try {
-    const now = Date.now();
-    const sent = sentReports(now);
-    if (sent.some((entry) => entry.key === key) || sent.length >= MAX_REPORTS_PER_WINDOW) return false;
-    window.sessionStorage.setItem(SENT_KEY, JSON.stringify([...sent, { key, at: now }]));
-    return true;
+    const sent = sentReports(Date.now());
+    return inFlight.has(key) || sent.some((entry) => entry.key === key) || sent.length >= MAX_REPORTS_PER_WINDOW;
   } catch {
-    return false;
+    // Without session storage, the in-memory set is the only record.
+    return inFlight.has(key);
   }
 }
 
-function releaseSlot(key: string): void {
+function recordHandled(key: string): void {
   try {
-    window.sessionStorage.setItem(SENT_KEY, JSON.stringify(sentReports(Date.now()).filter((entry) => entry.key !== key)));
+    const now = Date.now();
+    window.sessionStorage.setItem(SENT_KEY, JSON.stringify([...sentReports(now), { key, at: now }]));
   } catch {
-    // Nothing to release.
+    // The in-memory set still stops repeats on this page.
   }
 }
 
@@ -131,12 +134,17 @@ async function send(input: ClientErrorInput): Promise<void> {
   const report = clientErrorReport(input, window.location.pathname, build);
   if (!report) return;
   const key = [build, report.kind, report.message, report.route, report.path].join("|");
-  if (!claimSlot(key)) return;
+  if (alreadyHandled(key)) return;
+  inFlight.add(key);
   try {
-    if (fileFailure(input) && await newerBuildIsDeployed(build)) return;
-    await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true });
+    if (!(fileFailure(input) && await newerBuildIsDeployed(build))) {
+      await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true });
+    }
+    recordHandled(key);
   } catch {
-    releaseSlot(key);
+    // Not recorded, so the next occurrence tries again.
+  } finally {
+    inFlight.delete(key);
   }
 }
 
