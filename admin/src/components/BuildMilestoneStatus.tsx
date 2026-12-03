@@ -5,9 +5,13 @@ import {
   type AdminStatusDisplayState,
   type AdminStatusManifest,
 } from "../lib/admin-status";
-import { adminPerf } from "../lib/perf-receipts";
+import { loadedAdminBuild } from "../lib/perf-receipts";
 import { Button, StatusBadge, type StatusTone } from "./ui/Primitives";
 import { LoadingIndicator } from "./ui/LoadingIndicator";
+
+function buildIdentity({ revision, version }: { revision: string | null; version: string | null }) {
+  return version ? <>{version} (<code>{revision}</code>)</> : <code>{revision}</code>;
+}
 
 export type AdminStatusLoadState =
   | { status: "loading" }
@@ -141,11 +145,10 @@ export function BuildStatus({ state, onRetry }: StatusModuleProps) {
   const displayState = classifyAdminStatus(ready.manifest, ready.clock);
   const presentation = statePresentation[displayState];
   const manifest = ready.manifest as Extract<AdminStatusManifest, { status: "current" }>;
-  // The version belongs to the deployed build; a tab that runs an older build shows the revision only.
-  const loadedBuild = adminPerf.receipt().build;
-  const version = !loadedBuild || manifest.build.revision.startsWith(loadedBuild)
-    ? manifest.build.version
-    : undefined;
+  const deployed = { revision: manifest.build.revision.slice(0, 7), version: manifest.build.version ?? null };
+  // Show the build this tab runs; name the deployed build too when a later release replaced it.
+  const running = loadedAdminBuild.revision ? loadedAdminBuild : deployed;
+  const replaced = !manifest.build.revision.startsWith(running.revision ?? "");
   return (
     <section
       className="newsroom-build-status"
@@ -161,11 +164,8 @@ export function BuildStatus({ state, onRetry }: StatusModuleProps) {
         <span className="newsroom-build-detail">
           <strong>{manifest.environment}</strong>
           <span aria-hidden="true"> · </span>
-          {version ? (
-            <>{version} (<code>{manifest.build.revision.slice(0, 7)}</code>)</>
-          ) : (
-            <code>{manifest.build.revision.slice(0, 7)}</code>
-          )}
+          {buildIdentity(running)}
+          {replaced ? <> · Deployed: {buildIdentity(deployed)}</> : null}
           <span aria-hidden="true"> · </span>
           {displayTimestamp(manifest.build.builtAt)}
         </span>

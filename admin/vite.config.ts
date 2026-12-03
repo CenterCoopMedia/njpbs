@@ -150,6 +150,11 @@ export default defineConfig(({ mode }) => {
         String(firestorePort),
       ),
       __ADMIN_BUILD_REVISION__: JSON.stringify(buildRevision),
+      __ADMIN_BUILD_VERSION__: JSON.stringify(
+        /^v[0-9]+\.[0-9]+\.[0-9]+$/.test(process.env.NJPBS_RELEASE_VERSION ?? "")
+          ? process.env.NJPBS_RELEASE_VERSION
+          : null,
+      ),
       __ADMIN_SOURCE_REVISION__: JSON.stringify(
         sourceRevision && /^[0-9a-f]{40}$/.test(sourceRevision) ? sourceRevision : null,
       ),
