@@ -110,6 +110,8 @@ describe("workflow policy", () => {
     assert.match(writer, /on:\n {2}push:\n {4}branches: \[main\]\n/);
     assert.match(writer, / {8}with:\n {10}save: 'true'\n/);
     assert.match(writer, /npm ci --ignore-scripts /);
+    const linter = readRepo(".github/workflows/ci.yml").match(/npx --yes (markdownlint-cli2@[\d.]+)/)[1];
+    assert.ok(writer.includes(`npm exec --yes --ignore-scripts --package=${linter} -- node --version`));
     const action = readRepo(".github/actions/npm-cache/action.yml");
     const [save, restore] = action.split("    - name: Restore the npm cache\n");
     assert.match(save, /if: inputs\.save == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n {6}uses: actions\/cache@v6\n/);

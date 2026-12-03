@@ -1,11 +1,12 @@
 name: npm download cache
 description: >-
-  Restore npm's download cache for every lockfile that CI installs. A changed
-  lockfile falls back to the last cache that main saved, so a job asks the
-  registry only for changed packages. `npm ci` still checks each package
-  against the lockfile's integrity hash. Only the npm cache workflow saves: a
-  pull request or merge group cannot read a cache that another group saved, and
-  each copy counts against the repository's 10 GiB.
+  Restore npm's download cache for every lockfile that CI installs, and for the
+  Docs linter that npx fetches. A changed lockfile falls back to the last cache
+  that main saved, so a job asks the registry only for changed packages.
+  `npm ci` still checks each package against the lockfile's integrity hash. Only
+  the npm cache workflow saves: a pull request or merge group cannot read a
+  cache that another group saved, and each copy counts against the repository's
+  10 GiB.
 inputs:
   source:
     description: Directory of the checkout, with a trailing slash. Empty for the workspace.
@@ -27,12 +28,12 @@ runs:
       with:
         path: ~/.npm
         # No restore key: the saved cache holds only the packages of these lockfiles.
-        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}package-lock.json', inputs.source), format('{0}*/package-lock.json', inputs.source), format('{0}tests/public-post-runtime/package-lock.json', inputs.source)) }}
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}package-lock.json', inputs.source), format('{0}*/package-lock.json', inputs.source), format('{0}tests/public-post-runtime/package-lock.json', inputs.source), format('{0}.github/workflows/npm-cache.yml', inputs.source)) }}
     - name: Restore the npm cache
       id: restore
       if: inputs.save != 'true'
       uses: actions/cache/restore@v6
       with:
         path: ~/.npm
-        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}package-lock.json', inputs.source), format('{0}*/package-lock.json', inputs.source), format('{0}tests/public-post-runtime/package-lock.json', inputs.source)) }}
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}package-lock.json', inputs.source), format('{0}*/package-lock.json', inputs.source), format('{0}tests/public-post-runtime/package-lock.json', inputs.source), format('{0}.github/workflows/npm-cache.yml', inputs.source)) }}
         restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
