@@ -37,6 +37,7 @@
     "remark-gfm": "^4.0.1"
   },
   "overrides": {
+    "ws": "8.23.0",
     "@firebase/firestore": {
       "@grpc/grpc-js": "1.13.6"
     }
