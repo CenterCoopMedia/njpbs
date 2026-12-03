@@ -160,7 +160,8 @@ describe("plugin host intake", () => {
     expect(large.status, large.body.error).toBe(202);
     expect(large.body.problems).toEqual([expect.objectContaining({ path: "schemas/electricity.json", message: expect.stringMatching(/512 KiB/) })]);
     const nested = levels => { let value = {}; for (let level = 0; level < levels; level += 1) value = { nested: value }; return value; };
-    for (const extra of [{ examples: Array.from({ length: 300_000 }, () => ({})) }, { examples: [nested(16)] }]) {
+    for (const extra of [{ examples: Array.from({ length: 300_000 }, () => ({})) }, { examples: [nested(16)] }, { examples: [[[1, 2]]] },
+      { examples: [{ "": 1 }] }, { examples: [{ __name__: 1 }] }]) {
       const refused = await send(commit(), archive({ schemaFile: { ...schema, ...extra } }));
       expect(refused.body.problems).toEqual([expect.objectContaining({ message: expect.stringMatching(/512 KiB/) })]);
     }

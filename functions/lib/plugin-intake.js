@@ -105,17 +105,22 @@ function validateSample(schema, data) {
 }
 
 /**
- * An upper bound on the stored size of a JSON value. Firestore counts a string as its UTF-8 bytes plus
- * one and a number as eight (https://firebase.google.com/docs/firestore/storage-size); each value and
- * key also gets eight bytes for its encoding, so empty maps and arrays count too. A value nested deeper
- * than Firestore's 20 levels counts as too large.
+ * An upper bound on the stored size of a JSON value, or Infinity when Firestore cannot store it.
+ * Firestore counts a string as its UTF-8 bytes plus one and a number as eight
+ * (https://firebase.google.com/docs/firestore/storage-size); each value and key also gets eight bytes
+ * for its encoding. Firestore refuses an array directly inside an array, an empty or `__name__`-style
+ * field name, and nesting deeper than 20 levels (https://firebase.google.com/docs/firestore/quotas).
  */
-function storedSize(value, depth = 0) {
+function storedSize(value, depth = 0, inArray = false) {
   if (depth > 20) return Infinity;
   if (typeof value === "string") return Buffer.byteLength(value) + 9;
   if (value === null || typeof value !== "object") return 16;
-  const items = Array.isArray(value) ? value.map(item => [null, item]) : Object.entries(value);
-  return items.reduce((sum, [key, item]) => sum + (key === null ? 0 : Buffer.byteLength(key) + 9) + storedSize(item, depth + 1), 8);
+  if (Array.isArray(value)) {
+    if (inArray) return Infinity;
+    return value.reduce((sum, item) => sum + storedSize(item, depth + 1, true), 8);
+  }
+  return Object.entries(value).reduce((sum, [key, item]) => key === "" || /^__.*__$/.test(key) ? Infinity
+    : sum + Buffer.byteLength(key) + 9 + storedSize(item, depth + 1), 8);
 }
 
 /** Checks 2, 3, 4 and 6 on the received bytes. A broken archive is a failed check, not an error. */
@@ -137,7 +142,7 @@ function checkBuild(archive, pluginId, activeManifest) {
   // Depth 1: the schemas map is a field of the version document.
   if (storedSize(schemas, 1) <= MAX_SCHEMA_STORED_BYTES) return { ...result, schemas };
   return { ...result, schemas: {}, problems: [{ check: "static", path: result.manifest.datasets[0].schema,
-    message: "Keep the dataset schemas under 512 KiB together, as Boardwalk stores them, and under 20 levels deep." }] };
+    message: "Boardwalk cannot store these schemas. Keep them under 512 KiB together and 20 levels deep, with no array directly inside an array and no empty or __name__ keys." }] };
 }
 
 /**
