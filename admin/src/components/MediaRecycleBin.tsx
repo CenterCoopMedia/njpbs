@@ -147,7 +147,7 @@ export function MediaRecycleBin({ getIdToken, categories, kind = "image", target
       setSuccess(response.outcome === "purged"
         ? `Permanently deleted “${asset.name}”.`
         : response.outcome === "scheduled"
-          ? `“${asset.name}” will be deleted permanently within a day. Until then you can still restore it.`
+          ? `“${asset.name}” will be deleted permanently once nothing on the site uses it, usually within a day. Until then you can still restore it.`
           : `Permanent deletion of “${asset.name}” is in progress. Check the bin for its current status.`);
       setConfirming(null);
       setPage(result?.page ?? 1);

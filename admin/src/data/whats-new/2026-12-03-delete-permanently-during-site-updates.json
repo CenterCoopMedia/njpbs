@@ -2,6 +2,6 @@
   "date": "2026-12-03",
   "kind": "fixed",
   "title": "Delete permanently works while the site updates",
-  "body": "Delete permanently in the image recycle bin no longer says that an unused image may still be in use while the site updates. The image is deleted at once, or, during the first minutes of an update, within a day. Until then the bin shows it as due for removal, and you can still restore it.",
+  "body": "Delete permanently in the image recycle bin no longer says that an unused image may still be in use while the site updates. The image is deleted at once, or, during the first minutes of an update, once nothing on the site uses it, usually within a day. Until then the bin shows it as due for removal, and you can still restore it.",
   "prs": []
 }

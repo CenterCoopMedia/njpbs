@@ -92,8 +92,9 @@ release batch is reserved, because a reserved build can still stage an image. A
 batch is ready only after its deployed usage rows are written and verified, so
 a ready, deploying or reconciling candidate holds exactly the images those rows
 name. Purge now during a reserved build moves the image's purge time to now: the
-next daily sweep deletes it with the same checks, and Restore cancels it until
-then (#1075). Re-run the same activation
+next daily sweep deletes it with the same checks. If the build then stages the
+image, the sweep keeps it while any retained usage row names it. Restore cancels
+it until then (#1075). Re-run the same activation
 command promptly: until the pointer is idle, later releases cannot start and
 public decisions other than Post and Page decisions bypass the decision cache
 (#1072).

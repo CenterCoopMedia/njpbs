@@ -143,7 +143,7 @@ describe("image recycle bin", () => {
     mocks.purge.mockResolvedValue({ success: true, outcome: "scheduled" });
     mocks.list.mockResolvedValue({ ...page([asset("photo", 0)]), canDeletePermanently: true });
     fireEvent.click(await screen.findByRole("button", { name: "Confirm permanent deletion" }));
-    await waitFor(() => expect(spoken()).toContain("“photo” will be deleted permanently within a day. Until then you can still restore it."));
+    await waitFor(() => expect(spoken()).toContain("“photo” will be deleted permanently once nothing on the site uses it, usually within a day. Until then you can still restore it."));
     expect(await screen.findByText("Due for removal")).toBeVisible();
     expect(screen.getByRole("button", { name: "Restore photo" })).toBeEnabled();
   });
