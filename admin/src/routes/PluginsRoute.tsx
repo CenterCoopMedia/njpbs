@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useAuth } from "../context/AuthContext";
 import { canApproveDatasets, canManageSettings } from "../lib/access";
@@ -345,7 +345,10 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
   </li>;
 }
 
-function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refresh }: DetailProps) {
+function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refresh, headingRef, refreshing }: DetailProps & {
+  headingRef: RefObject<HTMLHeadingElement>;
+  refreshing: boolean;
+}) {
   const { plugin, activeVersion, connections } = status;
   const manifest = activeVersion.manifest;
   const state = pluginState(status);
@@ -358,11 +361,14 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
     <Panel className="plugins-detail-head">
       <PluginTile status={status} iconUrl={iconUrl} size="detail" />
       <div className="plugins-detail-title">
-        <h2 id="plugin-detail-title">{plugin.name}</h2>
+        <h2 id="plugin-detail-title" ref={headingRef} tabIndex={-1}>{plugin.name}</h2>
         <p className="plugins-muted">{manifest.publisher ?? plugin.repository}</p>
         <StatusBadge tone={PLUGIN_TONES[state]}>{state}</StatusBadge>
       </div>
-      {admin ? <div className="plugins-detail-switch">
+      <div className="plugins-detail-switch">
+        {/* Feeds arrive on their own schedule; this reads the plugin's current status again. */}
+        <Button variant="ghost" disabled={refreshing} onClick={refresh}><Icon name="refresh" />{refreshing ? "Checking" : "Check for updates"}</Button>
+      {admin ? <>
         {plugin.enabled
           ? <Button variant="danger-quiet" onClick={() => ask({
             title: `Turn off ${plugin.name}?`,
@@ -376,7 +382,8 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
             confirmLabel: "Turn on", busyLabel: "Turning on",
             run: async () => { await api.setEnabled({ pluginId: plugin.id, enabled: true, baseVersion: plugin.version }); refresh(); },
           })}>Turn on</Button>}
-      </div> : null}
+      </> : null}
+      </div>
     </Panel>
     <div className="plugins-detail-body">
       <div className="plugins-detail-main">
@@ -439,7 +446,7 @@ function PluginCard({ status, iconUrl }: { status: PluginStatus; iconUrl: string
   const { plugin, activeVersion } = status;
   const state = pluginState(status);
   return <li>
-    <Link className="plugins-card" to={`${pluginsPath()}?plugin=${encodeURIComponent(plugin.id)}`}>
+    <Link className="plugins-card" data-plugin-id={plugin.id} to={`${pluginsPath()}?plugin=${encodeURIComponent(plugin.id)}`}>
       <PluginTile status={status} iconUrl={iconUrl} size="card" />
       <span className="plugins-card-text">
         <span className="plugins-card-name">{plugin.name}</span>
@@ -467,7 +474,13 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [extra, setExtra] = useState<PluginStatus | null>(null);
+  // The open plugin is read on its own each time it opens or is checked, so a feed that arrived
+  // after the list was read shows up.
+  const [detail, setDetail] = useState<PluginStatus | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const libraryRef = useRef<HTMLElement | null>(null);
+  const lastOpened = useRef<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [installing, setInstalling] = useState(false);
   const [notice, setNotice] = useState("");
@@ -496,16 +509,29 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
       setLoadingMore(false);
     }
   }
-  // A plugin opened by address that is not on the loaded pages is read on its own.
-  const listed = plugins?.find((status) => status.plugin.id === selectedId) ?? null;
   useEffect(() => {
-    if (!selectedId || !plugins || listed) { setExtra(null); return undefined; }
+    if (!selectedId) { setDetail(null); return undefined; }
     let active = true;
-    api.status(selectedId).then((status) => { if (active) setExtra(status); }, (cause) => { if (active) setError(errorText(cause)); });
+    setRefreshing(true);
+    api.status(selectedId).then((status) => { if (active) setDetail(status); }, (cause) => { if (active) setError(errorText(cause)); })
+      .finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
-  }, [api, selectedId, plugins, listed, revision]);
-  const selected = listed ?? (extra?.plugin.id === selectedId ? extra : null);
-  const icons = usePluginIcons(api, useMemo(() => [...(plugins ?? []), ...(extra ? [extra] : [])], [plugins, extra]));
+  }, [api, selectedId, revision]);
+  const selected = detail?.plugin.id === selectedId ? detail : null;
+  const icons = usePluginIcons(api, useMemo(() => [...(plugins ?? []), ...(detail ? [detail] : [])], [plugins, detail]));
+  // Opening a plugin and going back change only the query, so the shell does not move focus: the
+  // detail heading takes it on open, and the card of the plugin left takes it on return.
+  const selectedReady = Boolean(selected);
+  useEffect(() => {
+    if (selectedId && selectedReady && lastOpened.current !== selectedId) {
+      lastOpened.current = selectedId;
+      headingRef.current?.focus();
+    } else if (!selectedId && lastOpened.current && plugins) {
+      const card = libraryRef.current?.querySelector<HTMLElement>(`[data-plugin-id="${CSS.escape(lastOpened.current)}"]`);
+      lastOpened.current = null;
+      card?.focus();
+    }
+  }, [selectedId, selectedReady, plugins]);
   const datasets = useApprovedDatasets(getIdToken, Boolean(selected) && canAct);
 
   async function install(input: { repository: string; commit: string }) {
@@ -519,9 +545,10 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     {error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={refresh}>Try again</Button></InlineMessage> : null}
     {selectedId ? selected
       ? <PluginDetail api={api} status={selected} iconUrl={icons[selected.plugin.id]} admin={admin} canAct={canAct}
-        datasets={datasets} ask={setConfirmation} refresh={refresh} />
+        datasets={datasets} ask={setConfirmation} refresh={refresh}
+        headingRef={headingRef} refreshing={refreshing} />
       : !error ? <LoadingIndicator label="Loading the plugin" /> : null
-      : <section className="plugins-library" aria-labelledby="plugins-library-title">
+      : <section className="plugins-library" aria-labelledby="plugins-library-title" ref={libraryRef}>
         <div className="plugins-library-head">
           <div>
             <h2 id="plugins-library-title">Plugin library</h2>

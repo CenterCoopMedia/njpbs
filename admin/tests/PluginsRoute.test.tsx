@@ -40,6 +40,7 @@ function serve(plugins: PluginStatus[]) {
         : { datasets: [{ id: "rates", title: "Utility rates" }], nextCursor: "page-2" };
     }
     if (body.action === "list") return { plugins, nextCursor: null };
+    if (body.action === "status") return plugins[0];
     if (body.action === "icon") return { icon: null };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "enable") return { plugin: { ...status(true, []).plugin } };
@@ -135,6 +136,19 @@ describe("plugin library", () => {
     fireEvent.click(within(screen.getByRole("dialog", { name: "Change the dataset for Electricity rates?" })).getByRole("button", { name: "Change dataset" }));
     await waitFor(() => expect(calls("connect")).toHaveLength(1));
     expect(calls("connect")[0][2]).toEqual({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: "outages", baseVersion: 3 });
+  });
+
+  it("moves focus into a plugin and back to its card, and reads its status again on request", async () => {
+    serve([status(true, [])]);
+    renderAt();
+    fireEvent.click(await screen.findByRole("link", { name: /Data Hub/ }));
+    const heading = await screen.findByRole("heading", { name: "Data Hub", level: 2 });
+    await waitFor(() => expect(heading).toHaveFocus());
+    const reads = calls("status").length;
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(calls("status").length).toBe(reads + 1));
+    fireEvent.click(screen.getByRole("link", { name: "All plugins" }));
+    await waitFor(() => expect(screen.getByRole("link", { name: /Data Hub/ })).toHaveFocus());
   });
 
   it("keeps a failed dataset list apart from an empty one and lets staff try again", async () => {

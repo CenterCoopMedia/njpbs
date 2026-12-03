@@ -113,7 +113,7 @@
 }
 
 .plugins-card:focus-visible {
-  outline: var(--cms-outline-width) solid var(--cms-focus-outline);
+  outline: var(--cms-focus-outline);
   outline-offset: 2px;
 }
 
