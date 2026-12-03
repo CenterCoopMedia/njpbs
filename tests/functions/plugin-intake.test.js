@@ -262,12 +262,22 @@ describe("plugin host intake", () => {
     expect(rolled.body.plugin.activeVersionId).toBe(before.activeVersionId);
     expect((await audits("plugin.version.rollback")).filter(row => row.target === `cmsPlugins/${PLUGIN}`)).toHaveLength(1);
 
-    // An admin install at another commit makes the replaced version the rollback target.
+    // Install is the first approval only: a new commit comes through intake, its checks and its review.
     const pinned = commit();
     github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/boardwalk-plugin.json`] = manifest();
     github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/schemas/electricity.json`] = schema;
-    const installed = await call({ action: "install", repository: REPOSITORY, commit: pinned, baseVersion: rolled.body.plugin.version });
-    expect(installed.status, installed.body.error).toBe(200);
-    expect(installed.body.plugin).toMatchObject({ activeVersionId: `${PLUGIN}-${pinned}`, previousVersionId: before.activeVersionId });
+    const reinstall = await call({ action: "install", repository: REPOSITORY, commit: pinned, baseVersion: rolled.body.plugin.version });
+    expect(reinstall.status).toBe(409);
+    expect((await plugin()).activeVersionId).toBe(before.activeVersionId);
+  });
+
+  it("refuses a build from a repository that took over the approved name", async () => {
+    const sha = commit();
+    github[`https://api.github.com/repos/${REPOSITORY}`] = { id: 9999, full_name: REPOSITORY, default_branch: "main" };
+    try {
+      const refused = await send(sha);
+      expect(refused.status).toBe(409);
+      expect(await version(sha)).toBeUndefined();
+    } finally { github[`https://api.github.com/repos/${REPOSITORY}`] = { id: 4343, full_name: REPOSITORY, default_branch: "main" }; }
   });
 });

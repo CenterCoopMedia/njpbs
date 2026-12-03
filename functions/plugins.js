@@ -82,12 +82,6 @@ async function readPinned({ repository, commit, fetchImpl }) {
   return { repository: repo.full_name, repositoryId: repo.id, defaultBranch: repo.default_branch, manifest, schemas };
 }
 
-/** A reinstall at another commit moves the pointer, so the replaced version becomes the rollback target. */
-function rollbackTarget(before, versionId) {
-  if (!before) return null;
-  return before.activeVersionId !== versionId ? before.activeVersionId : before.previousVersionId ?? null;
-}
-
 async function install({ firestore, actor, request, now, fetchImpl }) {
   await firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
   const pinned = await readPinned({ repository: request.repository, commit: request.commit, fetchImpl });
@@ -97,20 +91,18 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
     const before = (await transaction.get(ref)).data();
-    if ((before?.version ?? 0) !== request.baseVersion) fail("This plugin changed. Reload it before continuing.", 409);
-    if (before && before.repositoryId !== pinned.repositoryId) fail("This plugin id belongs to another repository.", 409);
+    // Install is the first approval only. Later versions pass the intake checks and the review.
+    if (before) fail("This plugin is installed. Send a new version through plugin intake.", 409);
+    if (request.baseVersion !== 0) fail("This plugin changed. Reload it before continuing.", 409);
     const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: pinned.repository,
-      repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: before?.enabled ?? true,
-      previousVersionId: rollbackTarget(before, versionRef.id),
-      requireVersionApproval: before?.requireVersionApproval ?? false,
-      version: (before?.version ?? 0) + 1, installedAt: before?.installedAt ?? now, installedBy: before?.installedBy ?? actor.uid,
+      repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: true,
+      previousVersionId: null, requireVersionApproval: false, version: 1, installedAt: now, installedBy: actor.uid,
       updatedAt: now, updatedBy: actor.uid };
     transaction.set(versionRef, { schemaVersion: 1, pluginId, commit: request.commit, repositoryId: pinned.repositoryId,
       manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest), schemas: pinned.schemas, pinnedBy: actor.uid, pinnedAt: now });
     transaction.set(ref, after);
     transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
       action: "plugin.install", target: ref.path,
-      before: before ? { version: before.version, activeVersionId: before.activeVersionId } : null,
       after: { version: after.version, activeVersionId: after.activeVersionId, commit: request.commit } }));
     return { plugin: after };
   });

@@ -150,7 +150,9 @@ do, for example: "Screens from this plugin can read the approved data in its
 own datasets. They cannot read drafts. A screen can send what it reads to an
 outside address. It cannot read staff names, emails, sign-ins or other
 Boardwalk content." The admin picks which role levels see the screens. Approval
-binds the plugin `id` to that repository.
+binds the plugin `id` to that repository. Install runs once per plugin; every later
+version comes through the intake workflow, whose build must come from the
+repository with the approved GitHub id.
 
 Screens never read drafts. A draft can hold text a staff member typed that
 nobody has approved for release, and a screen can send out what it reads. So

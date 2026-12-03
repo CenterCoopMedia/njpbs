@@ -13,6 +13,7 @@ const { sessionPredatesWatermark } = require("./auth");
 const { AUTOMATION_ACCOUNTS_COLLECTION } = require("./automation-accounts");
 const { repositoryIdentity } = require("./bug-report-github-config");
 const { fingerprint } = require("./dataset-release-approval");
+const { jsonGet } = require("./election-source-http");
 const { MAX_PLUGIN_ARCHIVE_BYTES, MAX_PLUGIN_UNPACKED_BYTES, PluginError: ArchiveError, readPluginTar,
   checkPluginArchive } = require("./plugin-archive");
 const { newPluginReviewJob, pluginActivation } = require("./plugin-review");
@@ -125,13 +126,22 @@ function checkBuild(archive, pluginId, activeManifest) {
  * Records one build. A passing build gets a new review job, which replaces any earlier job for the
  * version; a failing one keeps the reasons for the plugin page. The active version never changes here.
  */
-async function receiveBuild({ firestore, store, claims, body, now }) {
+/** The workflow names the repository; GitHub's numeric id proves it is still the one staff approved. */
+async function checkRepositoryId(repository, repositoryId, fetchImpl) {
+  let id;
+  try { id = (await jsonGet(`https://api.github.com/repos/${repository}`, { fetchImpl, limit: 256 * 1024 })).data?.id; }
+  catch (error) { if (error.name === "ElectionSourceError") fail("GitHub could not read the plugin repository. Try again.", 503); throw error; }
+  if (id !== repositoryId) fail("This repository is not the one staff approved for the plugin.", 409);
+}
+
+async function receiveBuild({ firestore, store, claims, body, now, fetchImpl }) {
   checkIntakeClaims(claims);
   const build = readBuildRequest(body);
   const ref = firestore.doc(`${PLUGINS}/${build.pluginId}`);
   const plugin = (await ref.get()).data();
   if (!plugin) fail("No installed plugin has this id.", 404);
   if (plugin.repository.toLowerCase() !== build.repository.toLowerCase()) fail("This plugin is installed from another repository.", 409);
+  await checkRepositoryId(build.repository, plugin.repositoryId, fetchImpl);
   const versionRef = firestore.doc(`${PLUGIN_VERSIONS}/${build.pluginId}-${build.commit}`);
   // The active and previous versions keep the record they were reviewed with: rollback reads it.
   if ([plugin.activeVersionId, plugin.previousVersionId].includes(versionRef.id)) fail("This commit is the active or the rollback version.", 409);

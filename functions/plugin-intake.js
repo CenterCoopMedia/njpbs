@@ -20,7 +20,7 @@ function createPluginIntakeHandler({ firestore = db, store = defaultArchiveStore
       const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? "")?.[1];
       if (!token) return res.status(401).json({ error: "Send a GitHub Actions token." });
       const claims = await verifyGithubToken(token, { fetchImpl, audience: PLUGIN_INTAKE_AUDIENCE });
-      const result = await receiveBuild({ firestore, store, claims, body: req.body, now: now() });
+      const result = await receiveBuild({ firestore, store, claims, body: req.body, now: now(), fetchImpl });
       // A failed check is a recorded result, shown on the plugin page; the workflow log shows it too.
       return res.status(202).json({ accepted: true, ...result });
     } catch (error) {
