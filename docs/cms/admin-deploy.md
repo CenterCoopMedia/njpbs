@@ -5,39 +5,11 @@ A normal release deploys Admin in the cms step of `jawn-ops njpbs release run --
 of the release. This contract
 describes supported behavior; deployment requires separate authorization.
 
-## Source, session and command
-
-Run from the repository root in Bash on an operator machine with Node.js 22,
-the root lockfile installed, authenticated GitHub access and the approved
-credential supplier. Configure both canonical repository inputs as described in
-[repository identity](../config/repository-identity.md). The standalone command
-also requires `CLOUDFLARE_TOKEN_ENTRY` to name an approved credential entry.
-It must contain an entry name, never a token.
-
-```bash
-ADMIN_DEPLOY_CHECK=1 npm run admin:deploy
-```
-
-Check mode runs all four source/config/backend/status gates and reports every
-verdict. It exits before reading the Cloudflare credential, building or uploading.
-It still performs GitHub and backend reads; it is not an offline check.
-The subsequent authorized deployment uses:
-
-```bash
-npm run admin:deploy
-```
-
-The command remains [scripts/deploy-admin.sh](../../scripts/deploy-admin.sh).
-Do not replace it with a direct Wrangler upload that bypasses its gates.
-The standalone source check requires clean `HEAD == origin/main`; an older
-release of an older source uses the release command. Its unreviewed and rollback overrides are
-not the normal release method.
-
 ## Required order and refusals
 
 | Order | Boundary | Required result |
 | --- | --- | --- |
-| 1 | Reviewed source | Clean working tree; independently configured repository name and numeric ID match origin; current main for the standalone command. A fork's main is not review evidence. |
+| 1 | Reviewed source | Clean working tree; independently configured repository name and numeric ID match origin. A fork's main is not review evidence. |
 | 2 | Build configuration | Vite's production `loadEnv` resolves every required input, emulator mode is off, project/auth domain agree, App Check is configured and the API URL is the exact allowed HTTPS bare origin. No path, query, fragment, port or trailing slash. |
 | 3 | Backend | Account registration/request and navigation edge routes return unauthenticated 401. Direct navigation origin returns 403. Network errors or unexpected status stop upload. |
 | 4 | Status manifest | Authenticated bounded milestone catalog is valid for the configured repository and selected build contract. Unreadable or invalid data refuses deployment. |
