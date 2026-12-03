@@ -239,7 +239,8 @@ const steps = {
     if (!reply.ok) throw new Error(`GitHub milestones HTTP ${reply.status}: ${(await reply.text()).slice(0, 300)}`);
     const milestones = privateFile("milestones.json", await reply.text());
     const manifest = await node(["scripts/admin-status-manifest.mjs", "--environment", dev ? "Development" : "Production",
-      "--milestones", milestones, "--repository", repository, "--revision", sha], { capture: true });
+      "--milestones", milestones, "--repository", repository, "--revision", sha,
+      ...(env.NJPBS_RELEASE_VERSION ? ["--version", env.NJPBS_RELEASE_VERSION] : [])], { capture: true });
     // Development has no copy of the staff-only corpus; its build warns and omits those pages.
     if (!dev) await node(["scripts/fetch-private-resources.mjs"]);
     await run("npm", ["run", "admin:build"], { env: { ADMIN_STATUS_MANIFEST_BASE64: manifest, BOARDWALK_PRIVATE_RESOURCES: dev ? "optional" : "", CMS_STUDIO_API_ORIGIN: dev ? target.apiOrigin : env.CMS_STUDIO_API_ORIGIN ?? "",

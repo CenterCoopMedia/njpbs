@@ -64,6 +64,14 @@ describe("admin status manifest", () => {
     ).toBe("stale");
   });
 
+  it("accepts a vX.Y.Z release version beside the revision and refuses another shape", () => {
+    const versioned = { ...currentManifest, build: { ...currentManifest.build, version: "v2.0.3" } };
+    expect(parseAdminStatusManifest(versioned)).toEqual(versioned);
+    for (const version of ["", "2.0.3", "v2.0", 3]) {
+      expect(() => parseAdminStatusManifest({ ...currentManifest, build: { ...currentManifest.build, version } })).toThrow();
+    }
+  });
+
   it("accepts an explicit unavailable build without inventing status details", () => {
     const manifest = parseAdminStatusManifest({
       schemaVersion: 2,

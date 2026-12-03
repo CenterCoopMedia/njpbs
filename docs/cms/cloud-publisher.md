@@ -350,3 +350,21 @@ Record ordinary-route content/removal, aliases, media, fallback, private Preview
 and supported old Admin tabs with their actual limits. Local fixtures, emitted
 builds, provider deployment completion and staff interaction receipts prove
 different boundaries. Report missing evidence explicitly.
+
+## Release versions
+
+Each production release has a version `vMAJOR.MINOR.PATCH`. PATCH is for a
+release with fixes only. MINOR is for a release with any new staff or reader
+feature. MAJOR changes only on Joe's word, with a tag made by hand. v2.0.0 is
+the first release without a pause, on Dec. 3, 2026.
+
+A production run needs `--bump patch` or `--bump minor`; there is no default.
+The runner adds the bump to the highest `vX.Y.Z` tag. A source that already
+has a `vX.Y.Z` tag keeps that version, so a rerun makes no second version. The
+runner sends the version to the CMS deploy as the `version` input
+(`NJPBS_RELEASE_VERSION`), and Boardwalk shows it with the short revision, for
+example `v2.0.3 (28ec7aa)`. Admin writes it as `build.version` in
+`admin-status.json`. A development run has no version. After a complete run the
+runner tags the source and makes a GitHub Release. The jawn-ops
+[release document](https://github.com/jamditis/jawn-ops/blob/master/docs/release.md)
+lists each step.

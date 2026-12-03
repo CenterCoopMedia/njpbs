@@ -5,6 +5,7 @@ import { pathToFileURL } from "node:url";
 
 const MAX_ADMIN_MILESTONES = 100;
 const REFRESH_WINDOW_MS = 72 * 60 * 60 * 1000;
+const RELEASE_VERSION = /^v[0-9]+\.[0-9]+\.[0-9]+$/;
 
 function fail(detail) {
   throw new Error(`Admin status manifest is invalid: ${detail}.`);
@@ -72,6 +73,7 @@ export function createAdminStatusManifest({
   generatedAt,
   repository,
   revision,
+  version = "",
   milestones: rawMilestones,
 }) {
   if (!repositoryMatches(repository)) {
@@ -80,6 +82,10 @@ export function createAdminStatusManifest({
   const buildRevision = cleanString(revision, "revision", 40);
   if (!/^[0-9a-f]{40}$/.test(buildRevision)) {
     fail("revision must be a full lowercase Git commit SHA");
+  }
+  // The release version (vX.Y.Z) the release runner set; development and local builds have none.
+  if (version !== "" && !RELEASE_VERSION.test(version)) {
+    fail("version must be empty or vX.Y.Z");
   }
   const buildTime = normalizedTimestamp(generatedAt, "generatedAt");
   if (
@@ -106,6 +112,7 @@ export function createAdminStatusManifest({
     refreshAfter: new Date(Date.parse(buildTime) + REFRESH_WINDOW_MS).toISOString(),
     build: {
       revision: buildRevision,
+      ...(version ? { version } : {}),
       builtAt: buildTime,
     },
     milestone,
@@ -134,6 +141,7 @@ function readArguments(argv) {
     "--milestones",
     "--repository",
     "--revision",
+    "--version",
   ]);
   for (const name of options.keys()) {
     if (!allowed.has(name)) fail(`unknown argument ${name}`);
@@ -152,6 +160,7 @@ function run(argv) {
     generatedAt: options.get("--generated-at") ?? new Date().toISOString(),
     repository: options.get("--repository"),
     revision: options.get("--revision"),
+    version: options.get("--version"),
     milestones,
   });
   process.stdout.write(encodeAdminStatusManifest(manifest));

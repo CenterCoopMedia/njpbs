@@ -2,6 +2,8 @@ declare const __CANONICAL_GITHUB_REPOSITORY__: string;
 
 export interface AdminBuildStatus {
   revision: string;
+  // The release version (vX.Y.Z); development and local builds have none.
+  version?: string;
   builtAt: string;
 }
 
@@ -82,10 +84,13 @@ function issueCount(value: unknown): number {
 }
 
 function parseBuild(value: unknown): AdminBuildStatus {
-  if (!isRecord(value) || !hasOnlyKeys(value, ["revision", "builtAt"])) invalid();
+  if (!isRecord(value) || !hasOnlyKeys(value, ["revision", "version", "builtAt"])) invalid();
   const revision = requiredString(value.revision, 40);
   if (!/^[0-9a-f]{40}$/.test(revision)) invalid();
-  return { revision, builtAt: isoTimestamp(value.builtAt) };
+  if (value.version === undefined) return { revision, builtAt: isoTimestamp(value.builtAt) };
+  const version = requiredString(value.version, 40);
+  if (!/^v[0-9]+\.[0-9]+\.[0-9]+$/.test(version)) invalid();
+  return { revision, version, builtAt: isoTimestamp(value.builtAt) };
 }
 
 function parseMilestone(value: unknown, repository: string): AdminMilestoneStatus {

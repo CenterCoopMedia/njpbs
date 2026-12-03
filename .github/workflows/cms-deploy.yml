@@ -22,6 +22,11 @@ on:
         required: false
         default: ""
         type: string
+      version:
+        description: "Release version vX.Y.Z that Boardwalk shows; empty for development"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   actions: read
@@ -48,6 +53,10 @@ jobs:
         env:
           DEPLOY_SHA: ${{ inputs.ref }}
         run: '[[ "$DEPLOY_SHA" =~ ^[a-f0-9]{40}$ ]]'
+      - name: Require an empty or vX.Y.Z version
+        env:
+          NJPBS_RELEASE_VERSION: ${{ inputs.version }}
+        run: '[[ -z "$NJPBS_RELEASE_VERSION" || "$NJPBS_RELEASE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]'
       - uses: actions/checkout@v7
         with:
           # inputs.ref must be an ancestor of this commit; deploy-cms reads files at the live publisher and Functions revisions.
@@ -79,6 +88,7 @@ jobs:
       - name: Deploy the CMS
         env:
           TARGET: ${{ inputs.target }}
+          NJPBS_RELEASE_VERSION: ${{ inputs.version }}
           CMS_DEPLOYMENT_VARIABLES_JSON: ${{ toJSON(vars) }}
           GITHUB_TOKEN: ${{ github.token }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

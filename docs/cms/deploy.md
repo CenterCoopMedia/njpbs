@@ -31,7 +31,8 @@ because the site answers 503 for a page that uses it. A new type takes two relea
 Inputs are environment variables: `CMS_DEPLOYMENT_VARIABLES_JSON` (the GitHub variables as one object),
 `FIREBASE_SERVICE_ACCOUNT`, `CLOUDFLARE_API_TOKEN`, `CMS_EDGE_ORIGIN_SECRET`, `CMS_PREVIEW_R2_CREDENTIAL`,
 `CMS_PREVIEW_SMOKE_CREDENTIAL`, `CMS_ADMIN_ACCESS_API_TOKEN` (production) and, for development, the
-`CLOUDFLARE_DEV_*`, `CMS_DEV_PREVIEW_*` and `CMS_DEV_ACCESS_*` names. The renderer step needs Docker.
+`CLOUDFLARE_DEV_*`, `CMS_DEV_PREVIEW_*` and `CMS_DEV_ACCESS_*` names. The renderer step needs Docker. `NJPBS_RELEASE_VERSION` (`vX.Y.Z`, from the
+workflow's `version` input) is optional; when set, `admin-build` writes it as `build.version` in `admin-status.json`.
 
 A development run first checks its settings and stops before the install step when one can be production's. The
 refusal lists every such setting: a resource or origin without a dev name, a `VITE_FIREBASE_*` value that differs from

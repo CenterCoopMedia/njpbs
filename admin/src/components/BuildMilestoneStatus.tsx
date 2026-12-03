@@ -155,7 +155,11 @@ export function BuildStatus({ state, onRetry }: StatusModuleProps) {
         <span className="newsroom-build-detail">
           <strong>{manifest.environment}</strong>
           <span aria-hidden="true"> · </span>
-          <code>{manifest.build.revision.slice(0, 7)}</code>
+          {manifest.build.version ? (
+            <>{manifest.build.version} (<code>{manifest.build.revision.slice(0, 7)}</code>)</>
+          ) : (
+            <code>{manifest.build.revision.slice(0, 7)}</code>
+          )}
           <span aria-hidden="true"> · </span>
           {displayTimestamp(manifest.build.builtAt)}
         </span>

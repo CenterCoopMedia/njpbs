@@ -117,6 +117,27 @@ describe("NewsroomHome", () => {
     expect(loadAdminStatus).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the release version first and keeps the short revision", async () => {
+    const manifest = statusManifest(new Date(Date.now() + 60_000).toISOString());
+    if (manifest.status !== "current") throw new Error("Expected a current manifest");
+    manifest.build.version = "v2.0.3";
+    render(
+      <MemoryRouter>
+        <NewsroomHome
+          canBrowsePages={false}
+          canBrowseRecords={false}
+          canCreate={false}
+          canViewPublishActivity={false}
+          currentUserId="user-1"
+          loadAdminStatus={vi.fn().mockResolvedValue(manifest)}
+          loadRecords={vi.fn().mockResolvedValue(selectionFor([]))}
+        />
+      </MemoryRouter>,
+    );
+    const buildStatus = await screen.findByRole("region", { name: "Build status" });
+    expect(buildStatus.querySelector(".newsroom-build-detail")?.textContent).toContain("v2.0.3 (d805028)");
+  });
+
 
   it("reports loading, stale, unavailable, and failed status without a false healthy state", async () => {
     const pending = new Promise<AdminStatusManifest>(() => {});
