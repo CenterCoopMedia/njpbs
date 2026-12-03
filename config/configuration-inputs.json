@@ -1072,6 +1072,7 @@
       "names": [
         "ADMIN_RESULT",
         "ADMIN_SELECTED",
+        "ARCHIVE",
         "CMS_CORRELATED_DISPATCH_INPUTS",
         "CMS_READER_BINDING",
         "CMS_RELEASE_CHECKS_SHA",
