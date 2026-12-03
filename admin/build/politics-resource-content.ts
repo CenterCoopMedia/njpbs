@@ -20,8 +20,8 @@ export function politicsResourceContentPlugin(
     name: "politics-resource-content",
     generateBundle() {
       if (!existsSync(resourceDirectory)) {
-        // cms-staging-deploy.yml and scripts/deploy-admin.sh do not fetch the corpus and stop
-        // here on purpose: the release runs only cms-deploy.yml, and #1126 deletes both paths.
+        // cms-staging-deploy.yml does not fetch the corpus and stops here on purpose: the release
+        // runs only cms-deploy.yml, and #762 deletes the staging workflow.
         if (required) throw new Error("Politics resource corpus is absent; run scripts/fetch-private-resources.mjs, or set BOARDWALK_PRIVATE_RESOURCES=optional for a build that never reaches production.");
         this.warn("Politics resource corpus is absent; no resource assets will be emitted.");
         return;

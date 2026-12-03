@@ -5,8 +5,8 @@
   // walked all the way up to the public Worker config (now workers/wrangler.jsonc) (the public site's
   // njpbs-production Workers Builds config), found no pages_build_output_dir, and
   // warned on every run (issue #552). A config at admin/ stops that walk one level
-  // down. scripts/deploy-admin.sh (npm run admin:deploy) is the one command that
-  // uses it; it runs wrangler with --cwd admin so ./dist resolves to admin/dist.
+  // down. scripts/deploy-cms.mjs runs wrangler pages deploy from admin/, so ./dist
+  // resolves to admin/dist.
   //
   // This is a direct-upload project (no git connection, no build command here);
   // the build happens in the deploy script. compatibility_date matches the

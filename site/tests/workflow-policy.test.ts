@@ -623,10 +623,6 @@ describe("cms staging deploy surface", () => {
     for (const build of builds) {
       expect(build.env ?? {}).not.toHaveProperty("VITE_CMS_HOME_LAYOUTS_ENABLED");
     }
-    expect(read("../../scripts/deploy-admin.sh")).toMatch(
-      /env -u GH_TOKEN -u GITHUB_TOKEN \\\r?\n\s+ADMIN_STATUS_MANIFEST_BASE64="\$admin_status_manifest" \\\r?\n\s+VITE_AUTHOR_PAGES_LIVE="\$author_release_selection" \\\r?\n\s+npm run admin:build/,
-    );
-    expect(read("../../scripts/deploy-admin.sh")).not.toContain("VITE_CMS_HOME_LAYOUTS_ENABLED");
     expect(read("../../.github/workflows/cms-dev-deploy.yml")).not.toContain("VITE_CMS_HOME_LAYOUTS_ENABLED");
   });
 

@@ -54,7 +54,7 @@ after(() => {
 
 describe("CI path classifier", () => {
   it("keeps shared repository authorization dependencies on full consumer CI", () => {
-    for (const path of ["scripts/lib/repository-identity.mjs", "scripts/lib/canonical-repo.sh"]) {
+    for (const path of ["scripts/lib/repository-identity.mjs"]) {
       assert.equal(classifyPath(path), null);
     }
   });

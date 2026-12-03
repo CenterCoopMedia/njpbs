@@ -492,7 +492,6 @@
         "scripts/alt-text-sweep.mjs",
         "scripts/assert-dev-cms-targets.mjs",
         "scripts/cms-diagnostics.mjs",
-        "scripts/deploy-admin.sh",
         "scripts/fixtures/dev-targets.json",
         "scripts/lib/admin-e2e-guard.mjs",
         "scripts/lib/cms-network-capture.cjs",
@@ -516,7 +515,6 @@
         "tests/helpers/cms-reader-native-http.ts",
         "tests/installed-reader-transport.test.ts",
         "tests/page-schedule-packet-reader.test.ts",
-        "tests/preflight/admin-author-release.test.js",
         "tests/preflight/cms-deploy-smoke.test.js",
         "tests/preflight/cms-diagnostics.test.js"
       ]
