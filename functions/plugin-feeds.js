@@ -21,7 +21,9 @@ function createPluginNudgeHandler({ firestore = db, now = () => new Date().toISO
       const claims = await verifyGithubToken(token, { fetchImpl });
       await admitNudge({ firestore, nudge, claims, now: now() });
       // The result of the check appears on the plugin page; the reply only confirms the nudge.
-      await checkPluginFeed({ firestore, fetchImpl, pluginId: nudge.plugin, datasetKey: nudge.dataset, commit: nudge.commit, now: now() });
+      const result = await checkPluginFeed({ firestore, fetchImpl, pluginId: nudge.plugin, datasetKey: nudge.dataset, commit: nudge.commit, now: now() });
+      // The workflow's curl --retry repeats a server error, so a GitHub read failure gets another attempt.
+      if (result.retry) return res.status(503).json({ error: "GitHub did not return the feed. Try again." });
       return res.status(202).json({ accepted: true });
     } catch (error) {
       const status = Number.isInteger(error.status) ? error.status : error instanceof ContractError ? 400 : 500;

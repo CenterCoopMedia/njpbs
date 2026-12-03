@@ -20,6 +20,8 @@ const PLUGIN_NUDGE_AUDIENCE = "boardwalk-plugin-nudge";
 const NUDGES_PER_HOUR = 12;
 // `reply` carries the 409 reason the author guide names; contract errors carry their own `reason`.
 const fail = (message, status = 400, reason) => { throw Object.assign(new PluginError(message, status), reason ? { reply: { reason } } : {}); };
+// Read failures that a later attempt can clear; a missing commit or file is not one.
+const TRANSIENT_CAUSES = new Set(["timeout", "dns", "tls", "network", "quota", "http-5xx"]);
 const rawUrl = (repository, commit, path) => `${RAW_HOST}/${repository}/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
 // One Ajv per schema: a shared instance refuses two schemas with the same $id.
@@ -113,7 +115,10 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
       feed = { commit, generatedAt: value.generatedAt, release: value.data,
         binding: { versionId: plugin.activeVersionId, schemaDigest: pinned.digest, configRevision: connection.configRevision } };
     } catch (error) {
-      if (error.name === "ElectionSourceError") return recordHold({ firestore, ref, now, reason: "The feed could not be read at this commit." });
+      if (error.name === "ElectionSourceError") {
+        const held = await recordHold({ firestore, ref, now, reason: "The feed could not be read at this commit." });
+        return TRANSIENT_CAUSES.has(error.fetchCause) ? { ...held, retry: true } : held;
+      }
       if (error instanceof ContractError || error instanceof PluginError) return recordHold({ firestore, ref, now, reason: error.message });
       throw error;
     }
@@ -123,22 +128,34 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
   return { revalidate: true };
 }
 
-/** A feed held for a dataset refresh runs again when that refresh succeeds. */
+async function* everyRow(query) {
+  let last = null;
+  do {
+    const page = await (last ? query.startAfter(last) : query).limit(100).get();
+    yield* page.docs;
+    last = page.size === 100 ? page.docs[99] : null;
+  } while (last);
+}
+
+/**
+ * A feed held for a dataset refresh runs again when that refresh succeeds. A failure that a later
+ * attempt can clear throws, so the refresh trigger retries the event instead of waiting for the sweep.
+ */
 async function retryPendingFeeds({ firestore, fetchImpl = fetch, datasetId, now }) {
-  const rows = await firestore.collection(PLUGIN_CONNECTIONS).where("config.datasetId", "==", datasetId).limit(50).get();
-  for (const row of rows.docs) {
+  let failed = 0;
+  for await (const row of everyRow(firestore.collection(PLUGIN_CONNECTIONS).where("config.datasetId", "==", datasetId))) {
     const { pluginId, datasetKey, pendingData, lastHoldReason, paused } = row.data();
     if (!pendingData || !lastHoldReason || paused) continue;
-    try { await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit: pendingData.commit, now }); }
-    catch (error) { console.error("Plugin pending feed retry failed", { pluginId, datasetKey, name: error.name }); }
+    try { if ((await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit: pendingData.commit, now })).retry) failed += 1; }
+    catch (error) { failed += 1; console.error("Plugin pending feed retry failed", { pluginId, datasetKey, name: error.name }); }
   }
+  if (failed) throw new Error(`${failed} pending plugin feeds need another attempt.`);
 }
 
 /** Recovery for a missed nudge: reads each connected plugin's data branch head. */
 async function sweepPluginFeeds({ firestore, fetchImpl = fetch, now = () => new Date().toISOString() }) {
-  const rows = await firestore.collection(PLUGIN_CONNECTIONS).where("paused", "==", false).limit(500).get();
   const heads = new Map();
-  for (const row of rows.docs) {
+  for await (const row of everyRow(firestore.collection(PLUGIN_CONNECTIONS).where("paused", "==", false))) {
     const { pluginId, datasetKey } = row.data();
     try {
       const plugin = (await firestore.doc(`${PLUGINS}/${pluginId}`).get()).data();

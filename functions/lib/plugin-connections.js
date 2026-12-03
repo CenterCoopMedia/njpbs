@@ -76,9 +76,11 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
         schemaVersion: 1, pluginId: request.pluginId, datasetKey: request.datasetKey,
         config, configRevision, version, paused: false, authorizedConfigRevision, authorizedBy,
         lastCheckAt: null, lastSourceSuccessAt: null, lastHoldReason: null, pendingData: null, pendingDigest: null,
-        // The last good digest describes the bound dataset; a new target starts with none.
-        ...(before?.config.datasetId === config.datasetId ? { lastGoodDigest: before.lastGoodDigest, lastGoodAt: before.lastGoodAt, lastGoodGeneratedAt: before.lastGoodGeneratedAt ?? null }
-          : { lastGoodDigest: null, lastGoodAt: null, lastGoodGeneratedAt: null }),
+        // The last good digest describes the bound dataset; a new target starts with none. Feed order
+        // restarts with each revision, so the current feed can wait for the new approval.
+        ...(before?.config.datasetId === config.datasetId ? { lastGoodDigest: before.lastGoodDigest, lastGoodAt: before.lastGoodAt }
+          : { lastGoodDigest: null, lastGoodAt: null }),
+        lastGoodGeneratedAt: null,
         publicationRevision: before?.publicationRevision ?? 0, lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid }),
       admitExisting() {},
       resume() {},
