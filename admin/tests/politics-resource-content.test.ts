@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { politicsResourceContentPlugin } from "../build/politics-resource-content";
 import { electionFixture } from "./fixtures/election-directory";
@@ -13,7 +14,7 @@ vi.mock("node:fs", () => {
 
 const research = JSON.stringify(researchFixture);
 const catalog = JSON.stringify(catalogFixture);
-function build(source = research, electionSource = JSON.stringify(electionFixture()), bioSource = catalog) {
+function build(source = research, electionSource = JSON.stringify(electionFixture()), bioSource = catalog, required = false) {
   vi.mocked(existsSync).mockReset().mockReturnValue(true);
   vi.mocked(readFileSync).mockReset().mockImplementation((file) => {
     if (String(file).endsWith("/private-resources/nj-politics.json")) return source;
@@ -23,7 +24,7 @@ function build(source = research, electionSource = JSON.stringify(electionFixtur
   });
   const emitFile = vi.fn();
   const warn = vi.fn();
-  const hook = politicsResourceContentPlugin().generateBundle;
+  const hook = politicsResourceContentPlugin(undefined, required).generateBundle;
   const generate = typeof hook === "function" ? hook : hook?.handler;
   if (!generate) throw new Error("Missing resource build hook");
   const run = () => generate.call({ emitFile, warn } as never, {} as never, {}, false);
@@ -38,6 +39,30 @@ describe("private NJ politics build assets", () => {
     expect(fixture.warn).toHaveBeenCalledExactlyOnceWith("Politics resource corpus is absent; no resource assets will be emitted.");
     expect(readFileSync).not.toHaveBeenCalled();
     expect(fixture.emitFile).not.toHaveBeenCalled();
+  });
+
+  it("stops a production build when the corpus directory is absent", () => {
+    const fixture = build(research, JSON.stringify(electionFixture()), catalog, true);
+    vi.mocked(existsSync).mockReturnValue(false);
+    expect(fixture.run).toThrow("Politics resource corpus is absent");
+    expect(fixture.emitFile).not.toHaveBeenCalled();
+  });
+
+  it("emits every resource the Admin requests and the deploy fetches", async () => {
+    const fs = await vi.importActual<typeof import("node:fs")>("node:fs");
+    const adminSource = path.join(import.meta.dirname, "../src");
+    const requested = new Set<string>();
+    for (const file of fs.readdirSync(adminSource, { recursive: true, encoding: "utf8" })) {
+      if (!/\.tsx?$/.test(file)) continue;
+      for (const match of fs.readFileSync(path.join(adminSource, file), "utf8").matchAll(/\/guide-content\/resources\/([a-z0-9-]+\.json)/g)) requested.add(match[1]);
+    }
+    const lock = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, "../private-resources.lock.json"), "utf8"));
+    const fixture = build();
+    fixture.run();
+    const emitted = fixture.emitFile.mock.calls.map(([asset]) => asset.fileName.replace("guide-content/resources/", "")).sort();
+    expect(requested.size).toBeGreaterThan(0);
+    expect(Object.keys(lock.files).sort()).toEqual(emitted);
+    expect([...requested].sort()).toEqual(emitted);
   });
 
   it("still fails for an incomplete corpus before emitting any asset", () => {

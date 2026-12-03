@@ -5,12 +5,21 @@ import { parsePoliticsResource } from "../src/lib/politics-resource";
 import { parseElectionDirectory } from "../src/lib/election-directory";
 import { parseBioCatalog } from "../src/lib/bio-catalog";
 
-/** Staff data is emitted only at the exact paths authorized by guide-content. */
-export function politicsResourceContentPlugin(resourceDirectory = path.resolve(import.meta.dirname, "../private-resources")): Plugin {
+/**
+ * Staff data is emitted only at the exact paths authorized by guide-content.
+ * The corpus is not in this public repository: production deploys fetch it from private
+ * storage (scripts/fetch-private-resources.mjs) and set BOARDWALK_PRIVATE_RESOURCES=required,
+ * so a missing corpus stops the build instead of shipping a Boardwalk without these files.
+ */
+export function politicsResourceContentPlugin(
+  resourceDirectory = path.resolve(import.meta.dirname, "../private-resources"),
+  required = process.env.BOARDWALK_PRIVATE_RESOURCES === "required",
+): Plugin {
   return {
     name: "politics-resource-content",
     generateBundle() {
       if (!existsSync(resourceDirectory)) {
+        if (required) throw new Error("Politics resource corpus is absent; run scripts/fetch-private-resources.mjs before this build.");
         this.warn("Politics resource corpus is absent; no resource assets will be emitted.");
         return;
       }

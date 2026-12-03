@@ -148,3 +148,6 @@ site/.public-page-renderer/
 
 # Build-only non-secret deployment pins; never copy back into a source branch.
 /.rendered-deployment-inputs.json
+
+# Staff-only resource corpus; production deploys fetch it from private storage.
+/admin/private-resources/

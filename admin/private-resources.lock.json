@@ -1,0 +1,9 @@
+{
+  "bucket": "njpbs-admin-guide",
+  "prefix": "boardwalk-private-resources",
+  "files": {
+    "nj-politics.json": "4429077f763121e9677f4ab56856665a0806b79282cc513fa7dde78906193c8e",
+    "nj-election-2026.json": "baf18904a7a97ec2e17a50a39ee03cf3406c0569bb062116b6a0036f586d9fa3",
+    "public-bios.json": "c7ffc03755abc625255128f95c5b9356caa4b6ac27a0ab4c705ad61f08d9ae47"
+  }
+}
