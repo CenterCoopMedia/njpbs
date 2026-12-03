@@ -703,6 +703,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         if (retained && (retained.status === 410 || retained.headers.get(WITHDRAWAL_UNKNOWN_HEADER) === "unknown" ||
             retained.status === 200 && (!Number.isSafeInteger(retainedVersion) ||
               retainedVersion > Number(route.reply.receipt?.sourceVersion)))) return retained;
+        if (retained?.status === 503) withdrawalKnown = false;
         void retained?.body?.cancel().catch(() => {});
       }
       const withdrawn = route.reply.kind === "gone";

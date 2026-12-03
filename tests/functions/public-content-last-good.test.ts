@@ -507,6 +507,33 @@ it("lets a fresh Post decision answer when the catalog and withdrawal reads both
   expect(await result!.text()).toBe(routeHtml);
 });
 
+it("needs fresh Post authority when the withdrawal recheck fails during a catalog outage", async () => {
+  const { lastGood } = setup();
+  const entries = new Map<string, Response>();
+  let clock = Date.parse("2026-12-03T12:00:00Z"), healthy = true, withdrawalReads = 0;
+  const { worker, pending } = postWorker(lastGood, { now: () => clock,
+    cache: { async match(key) { return entries.get((key as Request).url)?.clone(); },
+      async put(key, value) { entries.set((key as Request).url, value.clone()); } },
+    readWithdrawal: async () => {
+      if (!healthy && ++withdrawalReads > 1) throw new Error("Withdrawal storage unavailable");
+      return null;
+    },
+    getDecision: async path => {
+      if (healthy) return healthyPostDecision(path);
+      throw new Error("CMS unavailable");
+    } });
+  expect((await worker.fetch(new Request(target.origin + postPath)))!.status).toBe(200);
+  await Promise.all(pending.splice(0));
+  // The stored route is past its fresh time and inside its stale window,
+  // and the catalog read starts cold and fails.
+  for (const key of entries.keys()) if (new URL(key).searchParams.get("kind") === "catalog") entries.delete(key);
+  clock += 11_000;
+  healthy = false;
+  const result = await worker.fetch(new Request(target.origin + postPath));
+  expect(result!.status).toBe(503);
+  expect(await result!.text()).not.toBe(html);
+});
+
 it.each(["before", "during"])("keeps a durable Post withdrawal ahead of R2 (%s storage read)", async when => {
   const { lastGood, store } = setup();
   await seedPost(lastGood);
