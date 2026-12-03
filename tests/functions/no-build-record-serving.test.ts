@@ -216,13 +216,13 @@ async function edit(metadata: Record<string, unknown> = {}) {
   await db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 5 });
 }
 const artFile = "/programs/_key-art.json", artAsset = "/_astro/art.jpeg";
-async function prepareWithArt() {
+async function prepareWithArt(programs: unknown[] = [{ programId: "program-one", sourceVersion: 7 }]) {
   const { state } = fixture();
   const owner = background.createPostBackgroundOutputs({ firestore, runtime, enabled: true, postIds: [], recoveryOutputs: ["programs"],
     readContextInTransaction: (transaction: any) => context.readPublicBackgroundContextInTransaction(transaction, firestore), artifacts,
     build: async () => ({ input: { kind: "public-background", rendererSha: sha, contextDigest: context.publicContextDigest(4), routes: [] },
       files: [...["/programs/", "/shows/", ...state.ownedPaths].map(path => ({ path, bytes: Buffer.from(html(path)), contentType: "text/html; charset=utf-8" })),
-        { path: artFile, bytes: Buffer.from(JSON.stringify({ schemaVersion: 1, programs: [{ programId: "program-one", sourceVersion: 7 }] })),
+        { path: artFile, bytes: Buffer.from(JSON.stringify({ schemaVersion: 1, programs })),
           contentType: "application/json; charset=utf-8" }],
       assets: [{ path: artAsset, bytes: Buffer.from("art"), contentType: "image/jpeg" }] }) });
   await owner.recover();
@@ -248,7 +248,8 @@ it("keeps the wait for the full build when the verified output has no key-art fi
 it("uses the key art of the last verified output and keeps its files through a release switch", async () => {
   const state = await admit(); await prepareWithArt(); await saveArt(); await edit();
   expect((await request(state.canonicalPath)).body).toMatchObject({ kind: "record",
-    published: { assets: [{ id: "record-art" }], programKeyArt: { programId: "program-one", sourceVersion: 7 } } });
+    published: { assets: [{ id: "record-art" }], programKeyArt: { programId: "program-one", sourceVersion: 7 } },
+    headers: { "x-njpbs-background-expires-at": expect.stringMatching(/^\d+$/) } });
   // The next release serves the same last-good file and image bytes until its own output is verified.
   const next = "b".repeat(40);
   await db.doc("system/publicDeployment").update({ activeCommitSha: next });
@@ -257,4 +258,10 @@ it("uses the key art of the last verified output and keeps its files through a r
   const image = await request(artAsset, next);
   expect(image.body).toMatchObject({ kind: "background", status: 200 });
   expect(Buffer.from(image.body.bytes, "base64").toString()).toBe("art");
+});
+it("answers a Program whose art the build suppresses, and leaves the art rule to the Worker", async () => {
+  const state = await admit(); await prepareWithArt([]); await saveArt(); await edit();
+  const result = await request(state.canonicalPath);
+  expect(result.body, JSON.stringify(result.body)).toMatchObject({ kind: "record", status: 200 });
+  expect(result.body.published).not.toHaveProperty("programKeyArt");
 });

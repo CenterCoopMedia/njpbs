@@ -176,10 +176,16 @@ it("keeps a withdrawal ahead of a live Program until a newer generation", async 
   republished.setReply({ ...reply, headers: { ...reply.headers, "x-njpbs-record-generation": "3" } });
   expect((await republished.request())?.status).toBe(200);
 });
+it("stops a live Program at the deadline of the output that holds its key art", async () => {
+  const reply = liveProgram(); reply.headers!["x-njpbs-background-expires-at"] = String(Date.now() - 1);
+  const h = harness(); h.setReply(reply);
+  expect(await (await h.request(livePath))!.text()).toBe("Retained static Assets");
+});
 it("keeps the older copy when the key art is not the described art or the reply names another Program", async () => {
   const other = liveProgram(); other.headers!["x-njpbs-record-id"] = "program-two";
   const art = liveProgram(); (art.published as any).programKeyArt.original.assetId = "other";
-  for (const reply of [other, art]) {
+  const missing = liveProgram(); delete (missing.published as any).programKeyArt;
+  for (const reply of [other, art, missing]) {
     const h = harness(); h.setReply(reply);
     const response = await h.request(livePath); expect(await response!.text()).toBe("Retained static Assets"); expect(h.rendered).toBe(0);
   }

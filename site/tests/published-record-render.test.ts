@@ -75,6 +75,11 @@ describe("compiled Program/Event immutable inputs", () => {
     await expect(project({ ...read, programKeyArt: { ...keyArt, sourceVersion: 8 } })).rejects.toThrow();
     await expect(project({ ...read, programKeyArt: undefined })).rejects.toThrow();
     await expect(project(read, "/programs/")).rejects.toThrow();
+    // The build suppresses this logo on this page, so it lists no art for it.
+    const logo = "8ba39d8d-adc2-47d9-af5f-c07dcdf3f10b", suppressed = structuredClone({ ...read, programKeyArt: undefined });
+    Object.assign(suppressed.documents[0].published.metadata, { slug: "state-of-the-arts", keyArtAssetId: logo });
+    suppressed.assets[0].id = logo;
+    expect((await project(suppressed, "/programs/state-of-the-arts/")).programKeyArt).toBeNull();
     await expect(project({ ...read, documents: [...read.documents, recordDocument("program", "program-two")] })).rejects.toThrow();
   });
 });

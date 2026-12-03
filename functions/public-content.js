@@ -312,7 +312,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
           const target = publicationTarget(localEmulator ? "production" : environment);
           if (live && !contentLinkReadFits(live, 2 * 1024 * 1024)) throw new Error("Published Program read too large");
           return reply(req, res, { ...(live ? { kind: "record", published: live } : { kind: "background", bytes: bytes.toString("base64") }),
-            status: response.status, headers: { ...(live ? {} : Object.fromEntries(response.headers)),
+            status: response.status,
+            // The key-art files stop with the prepared output, so a live reply keeps its deadline.
+            headers: { ...Object.fromEntries([...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at")),
               ...(result.record ? { "x-njpbs-record-id": result.record.documentId, "x-njpbs-record-family": result.record.family,
                 "x-njpbs-publication-operation": result.record.operationId, "x-njpbs-source-version": String(result.record.sourceVersion),
                 "x-njpbs-record-generation": String(result.record.generation), "x-njpbs-snapshot-sha256": result.record.snapshotDigest,
