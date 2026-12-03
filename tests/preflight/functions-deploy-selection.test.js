@@ -87,6 +87,9 @@ describe("Functions deploy selection", () => {
     const first = await select({ secretChanges: { health: ["secret_version:KEY"] } }), repeat = await select();
     expect(record(selectionRecord(mergeSelections(first, repeat), 4))).toMatchObject({ deployed: 2,
       reasons: { "secret_version:KEY": 1, "runtime_parameter:CMS_ADMIN_BUILD_REVISION": 1 } });
+    const fellBack = await select({ secretChanges: null });
+    expect(record(selectionRecord(mergeSelections(await select({ changed: true }), fellBack), 4)))
+      .toMatchObject({ all: "deploy_entry_changed", fallback: true });
   });
 });
 

@@ -136,8 +136,10 @@ export function mergeSelections(earlier, next) {
 export function selectionRecord({ all, targets, reasons }, total, buildMinutes = null) {
   const counts = {};
   for (const name of targets) for (const reason of reasons[name]) counts[reason] = (counts[reason] ?? 0) + 1;
+  // Any attempt that fell back counts, also after a merge with an earlier attempt that did not.
+  const fallback = [all, ...Object.keys(counts)].some(reason => FALLBACK_REASONS.includes(reason));
   return `FUNCTIONS_DEPLOY_RECORD ${JSON.stringify({ deployed: targets.length, total, all: all ?? null,
-    fallback: FALLBACK_REASONS.includes(all), reasons: counts, buildMinutes })}`;
+    fallback, reasons: counts, buildMinutes })}`;
 }
 
 // One line per reason, for the log and the release record.
