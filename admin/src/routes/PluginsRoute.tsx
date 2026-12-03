@@ -166,6 +166,7 @@ function InstallDialog({ open, onClose, install }: {
   return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-install-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <h2 id="plugins-install-title">{review ? "Install this plugin?" : "Install a plugin"}</h2>
+    {/* Confirm the pinned source here. Manifest preview requires the API action tracked in #1158. */}
     {review ? <>
       <dl className="plugins-facts">
         <div><dt>Repository</dt><dd>{review.repository}</dd></div>
@@ -375,7 +376,8 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
       </div>
       <div className="plugins-detail-switch">
         {/* Feeds arrive on their own schedule; this reads the plugin's current status again. */}
-        <Button variant="ghost" disabled={refreshing} onClick={refresh}><Icon name="refresh" />{refreshing ? "Checking" : "Check for updates"}</Button>
+        {/* One label in both states, so the controls beside it never move. */}
+        <Button variant="ghost" disabled={refreshing} aria-busy={refreshing} onClick={refresh}><Icon name="refresh" />Check for updates</Button>
       {admin ? <>
         {plugin.enabled
           ? <Button variant="danger-quiet" onClick={() => ask({
@@ -554,7 +556,8 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
       .finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
   }, [api, selectedId, detailRevision]);
-  const selected = detail?.plugin.id === selectedId ? detail : null;
+  // The loaded entry shows at once while the fresh read runs, so opening a plugin never flashes a loading state.
+  const selected = (detail?.plugin.id === selectedId ? detail : plugins?.find((item) => item.plugin.id === selectedId)) ?? null;
   const iconFor = usePluginIcons(api, useMemo(() => [...(plugins ?? []), ...(detail ? [detail] : [])], [plugins, detail]));
   // Opening a plugin and going back change only the query, so the shell does not move focus: the
   // detail heading takes it on open, and the card of the plugin left takes it on return.
