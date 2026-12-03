@@ -32,7 +32,11 @@ A routine release deploys the renderer in the cms step of `jawn-ops njpbs releas
 `scripts/deploy-cms.mjs` runs `scripts/deploy-cms-renderer.mjs`, which deploys
 the renderer Worker and container and waits until the container reports ready.
 It skips a renderer that is already ready at the commit that last changed it.
-Preview admission stays open.
+When the renderer changes, `scripts/lib/preview-renderer-deploy.mjs` sets the
+preview runtime phase to `paused`, drains admitted work and reopens admission
+when the new container reports ready. Staff previews are refused in that time;
+publishing is not affected. A failure after the new Worker is deployed puts the
+old Worker version and container image back.
 
 A `cms-staging-deploy.yml` dispatch, which the coordinator authorizes outside a
 routine release, runs these steps instead:

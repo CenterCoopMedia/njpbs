@@ -41,18 +41,18 @@ child holds that lock; after forced termination prove no child remains before
 retry. Credentials are opened only for their consumer, never in arguments,
 logs, source, image layers or the offline renderer.
 
-## Prepare while publication stays open
+## Detached preparation
 
-Start a release with `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha> --json`.
-Use the same command for content and code releases, at any hour: staff keep
-publishing while it runs. Before the runner starts
-content preparation, it obtains and verifies the exact NEW source's
+The routine release does not use detached preparation: it stages with
+`--apply-runner` (see [Release order](#release-order)). This section describes
+the separate `--prepare` mode of
+[stage-cms-publication-cloud-release.sh](../../scripts/stage-cms-publication-cloud-release.sh),
+which a caller starts only after it has verified the exact NEW source's
 [immutable publisher image receipt](../release/publisher-image.md#receipt).
 
-The runner calls [stage-cms-publication-cloud-release.sh](../../scripts/stage-cms-publication-cloud-release.sh)
-with `--prepare <operation-id> <new-commit-sha> <old-commit-sha>`. Both runtime
+The caller runs it with `--prepare <operation-id> <new-commit-sha> <old-commit-sha>`. Both runtime
 controls and active public source must be ready at OLD.
-The runner sets `CMS_DEPLOYMENT_ENVIRONMENT` from its run target for prepare,
+The caller sets `CMS_DEPLOYMENT_ENVIRONMENT` from its run target for prepare,
 seal and check. `development` selects every name from the development entry of
 [`publication-target.js`](../../functions/lib/publication-target.js): project,
 publisher journal, buckets and Worker. The Firebase account must belong to that
@@ -81,7 +81,7 @@ restored renderer must belong to that retained directory/source.
 Candidate live-blog contract must match exact NEW and version 3 before sealing.
 Never seed a missing marker by hand. Once newer live-blog appearance/follow-up
 data is published, a lower-contract rollback is unsupported: fix forward.
-After a stale final-ready check, the runner retains the receipts and prepares
+After a stale final-ready check, the caller retains the receipts and prepares
 a fresh operation within its retry limit. A fresh operation
 uses the original verified image for the same NEW source and release inputs.
 The candidate must take a fresh content cutoff and pass the same checks.
@@ -107,12 +107,18 @@ Each output keeps its original serving timestamps through both checks.
 
 ## Release order
 
-The command runs drift, checkout, image, cms, site, upload, activate,
+Start a release with `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha> --json`.
+Use the same command for content and code releases, at any hour: staff keep
+publishing while it runs. The command runs drift, checkout, image, cms, site, upload, activate,
 publisher, wake, check, drift-after and, on production, promote. `cms` deploys
 Functions, the preview renderer, the CMS API and Admin through
 `scripts/deploy-cms.mjs`. `site` stages on the active control
-(`stage-cms-publication-cloud-release.sh --apply-runner`), and `upload` and
-`activate` switch the public Worker to NEW from the runner. The settlement moves
+(`stage-cms-publication-cloud-release.sh --apply-runner`). Runner staging
+reserves the next generation, so media lifecycle actions wait from here until
+the switch. It keeps its complete build in the runner's local release directory
+and writes no R2 checkpoint and no release request; after a stop, the same
+command reuses that build. `upload` and `activate` switch the public Worker to
+NEW from the runner. The settlement moves
 the pointer and the publisher control together. OLD's publisher serves staff
 publications until the switch; from the switch until NEW's publisher is deployed
 and woken, staff work is queued. After the switch there is no rewind: a failed
