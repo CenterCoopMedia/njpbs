@@ -64,6 +64,7 @@ function compact(value: string): string {
 /** True when an address leaves the build: a scheme (data: included) or a host. Escapes count as remote. */
 function remote(address: string): boolean {
   const value = compact(address).toLowerCase();
+  if (value.startsWith("data:image/")) return false; // A self-contained image; the content policy allows data: images.
   return value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/.test(value) || value.includes("\\");
 }
 /** Decode CSS escapes so `\68 ttps:` reads as `https:`. */
@@ -80,15 +81,19 @@ function cssAddresses(text: string): string[] {
   }
   return out;
 }
-/** Each import, dynamic import and importScripts specifier. Reads a bounded window after each keyword. */
+/**
+ * Each import, dynamic import and importScripts specifier: the first string literal after the
+ * keyword, before a semicolon. One pass over the file; strings are whole tokens, so a keyword inside
+ * a string does not count.
+ */
 function jsSpecifiers(text: string): string[] {
   const out: string[] = [];
-  for (const match of text.matchAll(/(?<![\w$.])(?:import|importScripts)\b/g)) {
-    const window = text.slice(match.index + match[0].length, match.index + match[0].length + 400);
-    const quote = window.search(/["'`;]/);
-    if (quote === -1 || window[quote] === ";") continue;
-    const close = window.indexOf(window[quote], quote + 1);
-    out.push(window.slice(quote + 1, close === -1 ? undefined : close));
+  let pending = false;
+  const tokens = /(?<![\w$.])(?:importScripts|import)\b|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`|;/g;
+  for (const [token] of text.matchAll(tokens)) {
+    if (token === "import" || token === "importScripts") pending = true;
+    else if (token === ";") pending = false;
+    else if (pending) { out.push(token.slice(1, -1)); pending = false; }
   }
   return out;
 }
@@ -108,8 +113,7 @@ function attributeProblem(tag: string, name: string, value: string): string | nu
   if (name === "style") return cssAddresses(value).some(remote) ? REMOTE_STYLE : null;
   if (!LOAD_ATTRIBUTES.has(name) || NAVIGATION_TAGS.has(tag)) return null;
   const addresses = name === "srcset" ? value.split(",").map(part => part.trim().split(/\s+/)[0] ?? "") : [value];
-  const inlineImage = (address: string) => tag === "img" && compact(address).toLowerCase().startsWith("data:image/");
-  return addresses.some(address => remote(address) && !inlineImage(address)) ? REMOTE_LOAD : null;
+  return addresses.some(remote) ? REMOTE_LOAD : null;
 }
 
 function elementProblem(node: HtmlNode): string | null {
@@ -125,13 +129,14 @@ function elementProblem(node: HtmlNode): string | null {
 function htmlProblems(text: string): Set<string> {
   const problems = new Set<string>();
   const add = (problem: string | null) => { if (problem) problems.add(problem); };
-  const visit = (node: HtmlNode) => {
+  // An explicit stack: plugin HTML can nest deeper than the call stack allows.
+  const stack: HtmlNode[] = [parse(text) as unknown as HtmlNode];
+  for (let node = stack.pop(); node; node = stack.pop()) {
     for (const { name, value } of node.attrs ?? []) add(attributeProblem(node.tagName ?? "", name, value));
     add(elementProblem(node));
-    for (const child of node.childNodes ?? []) visit(child);
-    if (node.content) visit(node.content);
-  };
-  visit(parse(text) as unknown as HtmlNode);
+    for (const child of node.childNodes ?? []) stack.push(child);
+    if (node.content) stack.push(node.content);
+  }
   return problems;
 }
 

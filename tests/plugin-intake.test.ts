@@ -120,6 +120,13 @@ describe("plugin archive", () => {
     expect(messages(files)).toEqual([]);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
+  it("finds a remote import after any amount of space, and keeps data images and deep nesting working", () => {
+    const files = build();
+    files["./screens/editor.js"] = `import${" ".repeat(5_000)}"https://cdn.example.org/lib.js";\nconst note = "import here is text";\n`;
+    files["./embeds/number.css"] = "main { background: url(data:image/gif;base64,R0lGODlhAQABAAAAACw=); }\n";
+    files["./screens/editor.html"] = `${screen}${"<div>".repeat(20_000)}${"<i></i>".repeat(200_000)}<span style="background: url('data:image/png;base64,AA==')"></span>`;
+    expect(messages(files)).toEqual(["static screens/editor.js: Import scripts only from the build."]);
+  });
   it("checks each sample against its own dataset and schema", () => {
     const wrongDataset = build();
     const feed = JSON.parse(raw("electricity-feed"));
