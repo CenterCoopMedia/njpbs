@@ -1,4 +1,24 @@
 /* The shell loads this file itself, so its notice floats even when the tray's chunk cannot load. */
+/* The shell's video notice and tray share this dock and stack in it, so neither covers the other. */
+.shell-upload-dock {
+  position: sticky;
+  z-index: var(--cms-z-selection-bar);
+  bottom: var(--cms-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--cms-space-2);
+  min-width: 0;
+  pointer-events: none;
+}
+
+.shell-upload-dock:empty {
+  display: none;
+}
+
+.shell-upload-dock .media-upload-tray-dock {
+  position: static;
+}
+
 .media-upload-tray-dock {
   position: sticky;
   z-index: var(--cms-z-selection-bar);

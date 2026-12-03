@@ -108,3 +108,30 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.screenshot({ path: testInfo.outputPath(`notice-${width}.png`) });
   });
 }
+
+// A closed photo upload and failed video rows share one dock: the notice sits above the tray.
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`the video notice and a photo upload tray both stay in view at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await fakeVideoUploads(page);
+    await page.route("**/ShellVideoTransfers*", (route) => route.abort());
+    await page.goto("/gallery.html?embed=shell-home");
+    await page.getByRole("main").getByRole("heading").first().waitFor();
+    await page.evaluate(async () => {
+      const store = await import(/* @vite-ignore */ `${location.origin}/src/lib/upload-batch-store.ts`);
+      const owner = store.newUploadOwner();
+      const detach = store.attachUploadOwner(owner);
+      store.publishUploadQueue(owner, [{ id: "a", name: "dock.jpg", status: "uploading", asset: null }]);
+      detach();
+    });
+    await leaveVideosWithTransfers(page, ["harbor-interview.mp4"]);
+    const open = page.getByRole("button", { name: "Open Videos" });
+    const tray = page.getByRole("region", { name: "Upload progress in the background" });
+    await expect(open).toBeInViewport({ ratio: 1 });
+    await expect(tray).toBeInViewport({ ratio: 1 });
+    const button = (await open.boundingBox())!;
+    const trayBox = (await tray.boundingBox())!;
+    expect(button.y + button.height).toBeLessThanOrEqual(trayBox.y);
+    await page.screenshot({ path: testInfo.outputPath(`notice-and-tray-${width}.png`) });
+  });
+}

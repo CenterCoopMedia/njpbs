@@ -92,8 +92,9 @@ export function ShellUploadTray() {
       <Suspense fallback={null}><ShellVideoTransfers open={openPath} onRows={setVideoRows} /></Suspense>
     </PageFileBoundary>
   ) : null;
-  // One tree shape whether or not the tray shows, so the video rows and their poll stay mounted.
-  if (closed.length === 0 && videoRows.length === 0) return <>{videoSource}{null}</>;
+  // One dock holds the video notice and the tray, so neither covers the other. It keeps one tree
+  // shape whether or not the tray shows, so the video rows and their poll stay mounted.
+  if (closed.length === 0 && videoRows.length === 0) return <div className="shell-upload-dock">{videoSource}{null}</div>;
 
   const libraryRows: UploadTrayRow[] = closed.map((row) => ({
     id: `${row.owner}:${row.id}`,
@@ -131,7 +132,7 @@ export function ShellUploadTray() {
         ? `${failedRows.length} of ${total} not uploaded`
         : `Uploaded ${uploaded} of ${total}`;
 
-  return <>{videoSource}{(
+  return <div className="shell-upload-dock">{videoSource}{(
     <PageFileBoundary automaticReload={false} fallback={() => (
       <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Upload list unavailable">
         <div>
@@ -149,5 +150,5 @@ export function ShellUploadTray() {
         <ShellUploadTrayView rows={trayRows} summary={summary} />
       </Suspense>
     </PageFileBoundary>
-  )}</>;
+  )}</div>;
 }
