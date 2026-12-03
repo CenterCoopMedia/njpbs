@@ -68,7 +68,9 @@
   "tests/functions/media-master-cleanup-unit.test.js",
   "tests/functions/media-public-credit-backfill-unit.test.js",
   "tests/functions/media-purge-storage.test.js",
+  "tests/functions/media-search-rank.test.js",
   "tests/functions/media-tab-counts.test.js",
+  "tests/functions/media-thumbnail-job.test.js",
   "tests/functions/media-thumbnails-backfill-unit.test.js",
   "tests/functions/media-thumbnails.test.js",
   "tests/functions/media-usage.test.js",
@@ -156,7 +158,7 @@
   "tests/functions/public-release-pair-storage-rpc.test.ts",
   "tests/functions/public-release-pair-view.test.ts",
   "tests/functions/public-release-pair.test.js",
-  "tests/functions/public-release-r2-fixture.test.ts",
+  "tests/functions/async-r2.test.ts",
   "tests/functions/public-release-r2-response-properties.test.ts",
   "tests/functions/public-release-rehearsal-http.test.ts",
   "tests/functions/public-release-rehearsal-proof-http.test.ts",
@@ -250,5 +252,6 @@
   "tests/functions/vmix-install-guard-unit.test.ts",
   "tests/functions/vmix-update-live.test.ts",
   "tests/functions/wave-audio.test.js",
+  "tests/functions/withdrawn-post-lists.test.ts",
   "tests/functions/wordpress-archive-content.test.ts"
 ]

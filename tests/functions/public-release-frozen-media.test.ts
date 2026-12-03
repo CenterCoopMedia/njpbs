@@ -3,6 +3,7 @@ import { createRequire } from "node:module";
 import type { Firestore } from "firebase-admin/firestore";
 import { beforeAll, beforeEach, afterAll, expect, it, vi } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 
 import switches from "../../functions/lib/public-release-switch.js";
 import protocol from "../../functions/lib/public-release-pair.js";
@@ -35,13 +36,8 @@ const dev = (value: any) => new Proxy(value, { get(object, key) { if (key === "p
 beforeAll(async () => {
     vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
     db = isolatedFirestore("public-release-frozen-media.test.ts");
-    runtime = new Miniflare({ workers: [{
-                config: { name: "frozen-media", type: "worker", compatibilityDate: "2026-07-09",
-                    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-                    env: { CONTENT: { type: "r2", name: "frozen-media" } }
-                }
-            }] });
-    store = await runtime.getR2Bucket("CONTENT") as unknown as PairViewStore;
+    runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "frozen-media" })] });
+    store = asyncR2Bucket(runtime, "CONTENT") as unknown as PairViewStore;
 });
 afterAll(async () => { await runtime?.dispose(); vi.unstubAllEnvs(); });
 beforeEach(async () => {

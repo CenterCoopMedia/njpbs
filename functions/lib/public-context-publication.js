@@ -325,7 +325,7 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
     const states = await transaction.getAll(...outputs.map(output => firestore.doc(`cmsBackgroundOutputs/${output}`)));
     const selectedPreparation = current.data()?.preparationOperationId
       ? (await transaction.get(firestore.doc(`cmsPublishQueue/${current.data().preparationOperationId}/backgroundPreparation/${job.publicContext.contextDigest}`))).data() : null;
-    const exact = deployment.data()?.state === "idle" && deployment.data().activeCommitSha === runtime.release &&
+    const exact = deployment.data()?.activeCommitSha === runtime.release &&
       (publicContextDigest(context.data()?.revision) === job.publicContext.contextDigest ||
         current.data()?.contextDigest === job.publicContext.contextDigest && ownsPublication(current.data(), runtime) &&
         frozenContextMatches(selectedPreparation, current.data(), runtime));
@@ -423,7 +423,7 @@ async function retryPublicContextInTransaction({ transaction, firestore, operati
         resumeAliases();
       }; // Resume this successor's own reservation; never create a recovery chain.
     }
-    requireValue(deployment.data()?.state === "idle");
+    requireValue(deployment.data()?.activeCommitSha === runtime.release);
     const control = await transaction.get(firestore.doc("system/cmsPublicationRuntime"));
     assertCmsPublicationCloudAdmission(control.data() ?? null, { commitSha: runtime.release });
     const successorId = randomUUID().replaceAll("-", "").slice(0, 20);

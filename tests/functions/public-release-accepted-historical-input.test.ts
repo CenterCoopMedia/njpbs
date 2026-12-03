@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import { publicReleaseBaselineCodeFixture } from "../helpers/public-release-baseline-code";
@@ -24,13 +25,11 @@ import { recoverOriginalPublicReleaseWork } from "../../site/scripts/public-rele
 
 const h = p.publicReleaseDigest, contract = { schemaVersion: 2, families: ["posts"], features: [] };
 let fixture: Awaited<ReturnType<typeof publicReleasePairCompositeFixture>>, runtime: Miniflare, directory: string;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>, first: admissions.PairAdmission;
+let store: R2Bucket, first: admissions.PairAdmission;
 let nextPacket: Awaited<ReturnType<typeof schedulePacketFixture>>;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "accepted-history", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "accepted-history" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT"); directory = await mkdtemp(path.join(os.tmpdir(), "accepted-history-"));
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "accepted-history" })] });
+  store = asyncR2Bucket(runtime, "CONTENT"); directory = await mkdtemp(path.join(os.tmpdir(), "accepted-history-"));
   fixture = await publicReleasePairCompositeFixture({ firestore: isolatedFirestore("accepted-history"), store, directory,
     content: "baseline", readerSeals: sealedPair(undefined, releasePair("b", "b".repeat(40))).seals });
   const { firestore: db, pair, sourcePair } = fixture;

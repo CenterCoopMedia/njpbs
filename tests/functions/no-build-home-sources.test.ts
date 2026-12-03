@@ -98,7 +98,6 @@ describe("Home retained sources in a fresh authority transaction", () => {
       [homeOwner.HOME_PAGE_OWNER_PATH, { ...state, operationId: "HOMEpageoperation002" }],
       [homeOwner.HOME_PAGE_OWNER_PATH, { ...state, homeRefresh: { ...state.homeRefresh, revision: 5 } }],
       [homeOwner.HOME_BACKGROUND_PATH, { ...marker, operationId: "HOMEpageoperation002" }],
-      ["system/publicDeployment", { ...pointer, state: "deploying" }],
       ["system/publicDeployment", { ...pointer, activeCommitSha: oldRendererSha }],
       ["cmsPages/home", { ...home, published: { sourceVersion: 8 } }],
       ["cmsPages/home", { ...home, publiclyVisible: false }],

@@ -91,6 +91,7 @@ import {
   removedBlockNotice,
   removedItemNotice,
 } from "../lib/destructive-actions";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 import { InsertBlockControl } from "./InsertBlockControl";
 
 const ElectionResultsSourceControls = lazyPage(() => import("./ElectionResultsEditor").then(module => ({ default: module.ElectionResultsSourceControls })));
@@ -156,6 +157,8 @@ interface BlockEditorProps {
   // the default, while the workspace can explain a courtesy-lock claim without falsely saying
   // the signed-in role lacks permission.
   saveDisabledReason?: string;
+  /** The host shows the save reason in the editor body, so the toolbar adds no text beside Save. */
+  saveDisabledReasonShown?: boolean;
   /** Why the canvas is inert. Null hides the notice when an embedding form already shows it. */
   readOnlyNotice?: ReadOnlyNotice | null;
   // Raised true while an async save is in flight and false when it settles, so the workspace
@@ -342,6 +345,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
       allowConflictOverwrite = true,
       canSave = true,
       saveDisabledReason,
+      saveDisabledReasonShown = false,
       readOnlyNotice,
       onSavingChange,
       onDraftChange,
@@ -1255,7 +1259,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
           {commandsInline ? editingCommands : (
             <WorkspaceSecondaryActions>{editingCommands}</WorkspaceSecondaryActions>
           )}
-          {showSaveAction && onSave && !canSave ? (
+          {showSaveAction && onSave && !canSave && !saveDisabledReasonShown ? (
             <span className="muted">
               {saveDisabledReason ?? "Your role cannot save this page."}
             </span>
@@ -1415,7 +1419,6 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
       <div
         className="block-editor"
         data-content-rows={pageId !== "home" || homeCompositionVersion !== undefined || undefined}
-        aria-busy={readOnly}
         onKeyDown={handleHistoryShortcut}
         // Programmatically focusable, never a tab stop: it is where focus parks when a history
         // action destroys the control that held it, so the shortcut stays in scope.
@@ -1436,13 +1439,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
           {[...new Map([...(electionSourceHost.publicBlocks ?? []), ...editor.blocks.filter(block => block.type === "election_results")].map(block => [block.id, block])).values()].map(block => <ElectionResultsSourceControls key={block.id} block={block} draftState={!editor.blocks.some(item => item.id === block.id) ? "removed" : !visibleBlockIds.has(block.id) ? "hidden" : undefined} readOnly={readOnly || !editor.blocks.some(item => item.id === block.id)} onChange={(data, discrete) => changeBlockData(block.id, data, discrete)}
             loadMedia={loadMedia} mediaPickerUnavailable={mediaPickerUnavailable} uploadMedia={uploadMedia} mediaCategories={mediaCategories} defaultUploadCategory={defaultUploadCategory} canUploadCategory={canUploadCategory} onMediaPickerDirtyChange={onMediaPickerDirtyChange} />)}
         </Suspense></div></EditorOverlayOwner.Provider> : null}
-        <fieldset
-          className="editor-readonly-boundary"
-          disabled={readOnly}
-          ref={(element) => {
-            element?.toggleAttribute("inert", readOnly);
-          }}
-        >
+        <EditorReadOnlyBoundary readOnly={readOnly}>
           {view?.kind ? <RetainedEditorHost target={view.editingTarget}><ControlSizingProvider size="compact">{sharedCommands}</ControlSizingProvider></RetainedEditorHost> : commandsInline ? commandBar : (
             <WorkspaceActions>{commandBar}</WorkspaceActions>
           )}
@@ -1524,7 +1521,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
             </div>
             </>
           )}
-        </fieldset>
+        </EditorReadOnlyBoundary>
       </div>
       </RemovalNoticeProvider>
       </CustomHtmlEditing.Provider>

@@ -4,6 +4,7 @@ import os from "node:os";
 import { performance } from "node:perf_hooks";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import { compiledPublicReleasePairCompositeArtifacts } from "../helpers/compiled-public-release-pair-composite";
@@ -11,12 +12,10 @@ import { runPublicReleasePairWorkOnce } from "../../site/scripts/public-release-
 import { openStagedPublicReleasePairComposite } from "../../site/scripts/public-release-pair-composite-storage";
 import work from "../../functions/lib/public-release-pair-work.js";
 let runtime: Miniflare;
-beforeAll(async () => { runtime = new Miniflare({ workers: [{ config: { name: "composite-compiled", type: "worker", compatibilityDate: "2026-07-09",
-  manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-  env: { CONTENT: { type: "r2", name: "composite-compiled" } } } }] }); });
+beforeAll(async () => { runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "composite-compiled" })] }); });
 afterAll(async () => { await runtime?.dispose(); });
 it("renders the complete frozen H through the actual NEW sandbox and recovers original completion without rerendering", async () => {
-  const firestore = isolatedFirestore(`composite-compiled-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-compiled-"));
+  const firestore = isolatedFirestore(`composite-compiled-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-compiled-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory, prepareArtifacts: compiledPublicReleasePairCompositeArtifacts });

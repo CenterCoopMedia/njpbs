@@ -176,7 +176,7 @@ describe("Admin E2E fail-closed guard", () => {
         HOME: "/tmp/example-home",
         FIREBASE_TOKEN: "secret",
         GITHUB_TOKEN: "secret",
-        VITE_FUNCTIONS_BASE_URL: "https://api.example.org",
+        VITE_FUNCTIONS_BASE_URL: "https://cms-api.njpbs.org",
         GOOGLE_APPLICATION_CREDENTIALS: "/not/read.json",
       },
       { firestorePort: 8180, runtimeDirectory: "/tmp/admin-e2e-runtime" },
@@ -336,7 +336,7 @@ describe("Admin E2E fail-closed guard", () => {
       (path) =>
         writeFileSync(
           path,
-          "CMS_EDGE_ORIGIN_SECRET=https://api.example.org\n",
+          "CMS_EDGE_ORIGIN_SECRET=https://cms-api.njpbs.org\n",
         ),
       (path) => {
         const replacement = `${path}.replacement`;
@@ -370,7 +370,7 @@ describe("Admin E2E fail-closed guard", () => {
       "CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION=1\n",
       "CMS_TRANSCRIPTION_CREDENTIAL_KEY=\n",
       "SAFE_VALUE=github_pat_exampleonly\n",
-      "SAFE_VALUE=https://api.example.org\n",
+      "SAFE_VALUE=https://cms-api.njpbs.org\n",
       "SAFE_VALUE=njpbs-site\n",
     ]) {
       const fixture = emulatorEnvFixture(body);
@@ -393,7 +393,7 @@ describe("Admin E2E fail-closed guard", () => {
       "Unable to access secret environment variables",
       "Google Cloud Secret Manager request",
       "Unable to refresh auth: not yet authenticated",
-      "request https://api.example.org/health",
+      "request https://cms-api.njpbs.org/health",
       "request https://admin.njpbs.org/",
     ]) {
       expect(() => assertIsolatedEmulatorOutput(output)).toThrow(
@@ -505,33 +505,40 @@ describe("Admin E2E fail-closed guard", () => {
     writeFileSync(join(directory, "index.html"), "<main>loopback only</main>");
     writeFileSync(
       join(directory, "assets", "app.js"),
-      'fetch("https://api.example.org/cmsListContent")',
+      'fetch("https://cms-api.njpbs.org/cmsListContent")',
     );
     expect(productionBuildFindings(directory)).toEqual([
-      { file: "assets/app.js", marker: "api.example.org" },
+      { file: "assets/app.js", marker: "cms-api.njpbs.org" },
     ]);
     expect(() => assertProductionEndpointsAbsent(directory)).toThrow(
       /assets\/app.js/,
     );
   });
 
-  it("permits only the inert canonical Admin Open Graph metadata", () => {
-    const directory = temporaryDirectory();
-    mkdirSync(join(directory, "assets"));
-    writeFileSync(
-      join(directory, "index.html"),
-      '<meta property="og:url" content="https://admin.njpbs.org/" />',
-    );
-    writeFileSync(join(directory, "assets", "app.js"), "console.log('local')");
-    expect(() => assertProductionEndpointsAbsent(directory)).not.toThrow();
-
-    writeFileSync(
-      join(directory, "assets", "app.js"),
-      'fetch("https://admin.njpbs.org/")',
-    );
-    expect(() => assertProductionEndpointsAbsent(directory)).toThrow(
-      /assets\/app.js/,
-    );
+  it("permits only the named inert Admin URLs and refuses every other one", () => {
+    const findings = (file, text) => {
+      const directory = temporaryDirectory();
+      mkdirSync(join(directory, "guide-content/pages"), { recursive: true });
+      writeFileSync(join(directory, file), text);
+      return productionBuildFindings(directory);
+    };
+    for (const [file, text] of [
+      ["index.html", '<meta property="og:url" content="https://admin.njpbs.org/" /><link rel="preconnect" href="https://api.example.org" />'],
+      ["guide-content/pages/overview.md", 'Open <a href="https://admin.njpbs.org/" rel="noopener">Boardwalk</a> at `https://admin.njpbs.org`.'],
+      ["guide-content/search.json", '{"text":"accepted from https://admin.njpbs.org and"}'],
+      ["app.js", "var help='a blocker is on for admin.njpbs.org',i=[`https://admin.njpbs.org`,`x`]"],
+      ["guide.js", "n=new URL(e,`https://admin.njpbs.org/guide/${t}/`)"],
+    ]) expect(findings(file, text), text).toEqual([]);
+    for (const [file, text] of [
+      ["index.html", '<link rel="stylesheet" href="https://admin.njpbs.org/app.css">'],
+      ["index.html", '<script src="//admin.njpbs.org/app.js"></script>'],
+      ["guide-content/pages/overview.md", '<img src="https://admin.njpbs.org/a.png">'],
+      ["app.js", 'import "https://admin.njpbs.org/app.js"'],
+      ["app.js", "import(`https://admin.njpbs.org/app.js`)"],
+      ["app.js", 'fetch("https://admin.njpbs.org/")'],
+      ["app.js", 'const base="https:\\/\\/admin.njpbs.org"'],
+      ["app.css", "a{background:url(https://admin.njpbs.org/a.png)}"],
+    ]) expect(findings(file, text), text).toEqual([{ file, marker: "admin.njpbs.org" }]);
   });
 });
 

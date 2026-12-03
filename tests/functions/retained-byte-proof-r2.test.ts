@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 
 // Actual Page/Post owners, R2 and Worker crypto. The observer has a distinct
 // service-binding entry and independently reads the same private test bucket.
@@ -60,12 +61,13 @@ it("proves the real Page and Post owners through Worker crypto and exact R2 read
     "index.js": { type: "esm" as const, contents: compiled.outputFiles[0].text },
   } } };
   const runtime = new Miniflare({ workers: [
+    asyncR2Worker({ ORIGIN_CONTENT: "proof-content" }),
     { config: { ...config, name: "proof-origin", env: { CONTENT: { type: "r2", name: "proof-content" } } } },
     { config: { ...config, name: "proof-observer", env: { CONTENT: { type: "r2", name: "proof-content" }, ORIGIN: { type: "worker", workerName: "proof-origin" } } } },
   ] });
   try {
     const observer = await runtime.getWorker("proof-observer");
-    const bucket = await runtime.getR2Bucket("CONTENT", "proof-origin");
+    const bucket = asyncR2Bucket(runtime, "ORIGIN_CONTENT");
     for (const path of ["/contact/", "/posts/shadow-fixture/"]) {
       const result = await observer.fetch("https://njpbs.org/__fixture-observe/", { headers: { "fixture-route": path } });
       expect(result.status, path + ": " + await result.clone().text()).toBe(200);

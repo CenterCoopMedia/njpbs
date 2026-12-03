@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { BlockEditor } from "../src/components/BlockEditor";
 import { PageOutline } from "../src/components/PageOutline";
@@ -167,13 +168,31 @@ describe("Row → Column → Content navigation", () => {
     expect(draft.mock.calls.at(-1)?.[0]).toEqual(blocks);
   });
 
-  it("disables row movement in a read-only outline", () => {
+  it("keeps the outline and its row movement closed in a read-only document", () => {
     render(<BlockEditor section="post" initialBlocks={fixture()} readOnly commandsInline />);
+    // The toggle sits in the read-only canvas: a browser never activated it there either.
+    expectReadOnlyControl(screen.getByRole("button", { name: "Outline" }));
     openOutline();
+    expect(screen.queryByRole("navigation", { name: "Content outline" })).toBeNull();
+  });
+
+  it("refuses row movement in an outline opened before the document became read-only", () => {
+    const draft = vi.fn();
+    const view = render(<BlockEditor section="post" initialBlocks={fixture()} onDraftChange={draft} commandsInline />);
+    openOutline();
+    view.rerender(<BlockEditor section="post" initialBlocks={fixture()} onDraftChange={draft} readOnly commandsInline />);
     const nav = screen.getByRole("navigation", { name: "Content outline" });
-    for (const button of within(nav).getAllByRole("button", { name: /^Move (up|down): Row/ })) {
+    const moves = within(nav).getAllByRole("button", { name: /^Move (up|down): Row/ });
+    expect(moves.length).toBeGreaterThan(0);
+    draft.mockClear();
+    for (const button of moves) {
+      // The boundary only adds aria-disabled, never disabled, so this is the outline's
+      // own read-only handling, which still applies where the workspace portals the
+      // outline outside the boundary.
       expect(button).toBeDisabled();
+      fireEvent.click(button);
     }
+    expect(draft).not.toHaveBeenCalled();
   });
 
   it("provides real column focus targets for a legacy Home document containing rows", () => {

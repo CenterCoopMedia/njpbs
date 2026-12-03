@@ -78,6 +78,7 @@ import {
 import type { ExitSaveOutcome } from "../lib/exit-save";
 import {
   readOnlyNotice,
+  viewOnlyReason,
   pageLifecycleResource,
   pageSaveDecision,
   recordLifecycleResource,
@@ -88,6 +89,7 @@ import { normalizeLoadedEditorBlocks } from "../lib/block-editor-state";
 import { editorSectionCount } from "../lib/content-outline";
 import { normalizeEditorRecordDates } from "../lib/content-records";
 import { recordsEqual } from "../lib/record-equality";
+import { useDelayedFlag } from "../hooks/useDelayedFlag";
 import { useEditorLock } from "../hooks/useEditorLock";
 import type {
   EditorLockActor,
@@ -1416,6 +1418,10 @@ function EditorWorkspaceContent({
       : surface.kind === "record" &&
         surface.id !== null &&
         recordLoad.status === "ready");
+  // A normal lease claim takes one round trip, so its status line overlays the editor's top row
+  // instead of pushing the editor. A claim still pending after this returns to the layout flow,
+  // where it covers nothing a person needs.
+  const editorLockClaimSlow = useDelayedFlag(editorLockCanGateActiveEditor && editorLock.claiming, 2000);
 
   // The half-written record held for a surface, if this session has edited one. Seeds the form on
   // mount through `initial`, which already fills any field a partial record omits, so a draft
@@ -2478,6 +2484,7 @@ function EditorWorkspaceContent({
         ? ({ allowed: true } as const)
         : recordSaveDecision(principal, initial);
     const canSaveRecord = canSaveInActiveEditor && saveDecision.allowed;
+    const recordViewOnly = viewOnlyReason(canSave, saveDecision);
     const recordSaveDisabledReason = saveDecision.allowed
       ? editorLockSaveDisabledReason
       : saveDecision.reason;
@@ -2888,6 +2895,9 @@ function EditorWorkspaceContent({
             ) : undefined
           }
           saveDisabledReason={recordSaveDisabledReason}
+          // While the lease is checked or claimed the editor body shows that wait; the same reason
+          // beside Save would widen the header for a round trip and move its actions.
+          saveDisabledReasonShown={saveDecision.allowed && editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)}
           publishLiveBlogUpdate={liveBlogUpdateTarget
             ? async (liveBlog, baseVersion) => {
                 await reserveEditorForSave();
@@ -3015,7 +3025,8 @@ function EditorWorkspaceContent({
             changingElectionSources ||
             changingLifecycle ||
             recordStatus === "approved" ||
-            recordStatus === "scheduled"
+            recordStatus === "scheduled" ||
+            recordViewOnly !== null
           }
           readOnlyNotice={
             changingElectionSources ? { title: "Updating the election source connection", message: "Manual editing resumes when the connection change finishes." } : readOnlyNotice({
@@ -3023,6 +3034,7 @@ function EditorWorkspaceContent({
               restoring,
               changingLifecycle,
               noun: recordSurface.record === "post" ? "post" : "record",
+              viewOnly: recordViewOnly,
             }) ?? undefined
           }
           saveLabel="Save draft"
@@ -3074,6 +3086,7 @@ function EditorWorkspaceContent({
     const metadataDraft = pageMetadataDraftFor(pageSurface);
     const saveDecision = pageSaveDecision(principal, pageSurface.pageId, content);
     const canSavePage = canSaveInActiveEditor && saveDecision.allowed;
+    const pageViewOnly = viewOnlyReason(canSave, saveDecision);
     const pageSaveDisabledReason = saveDecision.allowed
       ? editorLockSaveDisabledReason
       : saveDecision.reason;
@@ -3274,7 +3287,7 @@ function EditorWorkspaceContent({
       }
     }
     const pageEditorReadOnly = convertingHome || enablingScheduleCopy || restoring || changingLifecycle ||
-      content.pageStatus === "approved" || content.pageStatus === "scheduled";
+      content.pageStatus === "approved" || content.pageStatus === "scheduled" || pageViewOnly !== null;
     const sharedEditorControls: PageEditorSharedControls = {
       allowIncomplete: autosaveDraft,
       loadMedia,
@@ -3343,7 +3356,7 @@ function EditorWorkspaceContent({
       readOnly: changingElectionSources || pageEditorReadOnly,
       readOnlyNotice: changingElectionSources
         ? { title: "Updating the election source connection", message: "Manual editing resumes when the connection change finishes." }
-        : readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page" }) ?? undefined,
+        : readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page", viewOnly: pageViewOnly }) ?? undefined,
     };
     const metadataEditor: PageMetadataEditorControls = {
       ref: pageMetadataEditorRef,
@@ -3419,7 +3432,7 @@ function EditorWorkspaceContent({
       onDraftChange: (metadata) =>
         trackPageMetadataDraft(pageSurface, metadata),
       readOnly: pageEditorReadOnly,
-      readOnlyNotice: readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page" }) ?? undefined,
+      readOnlyNotice: readOnlyNotice({ status: content.pageStatus, restoring, changingLifecycle, noun: "page", viewOnly: pageViewOnly }) ?? undefined,
     };
 
     const lifecycle: PageWorkspaceLifecycle | null = content.expectedAbsent ? null : {
@@ -3673,7 +3686,7 @@ function EditorWorkspaceContent({
                     saved from another session.
                   </InlineMessage>
                 ) : editorLockCanGateActiveEditor && editorLock.claiming ? (
-                  <div className="editor-lock-status">
+                  <div className={editorLockClaimSlow ? "editor-lock-status editor-lock-status-slow" : "editor-lock-status"}>
                     <LoadingIndicator
                       label="Reserving this editor"
                       stages={[
@@ -3810,6 +3823,7 @@ function EditorWorkspaceContent({
                     section={surface.section}
                     canSave={canSaveInActiveEditor}
                     saveDisabledReason={editorLockSaveDisabledReason}
+                    saveDisabledReasonShown={editorLockCanGateActiveEditor && (editorLock.checking || editorLock.claiming)}
                     newId={newId}
                     loadMedia={loadMedia}
                     mediaPickerUnavailable={mediaPickerUnavailable}

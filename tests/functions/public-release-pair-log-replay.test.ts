@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair } from "../helpers/private-public-release-pair.js";
 import { PUBLIC_PAGES } from "../../packages/content-core/src/public-pages";
@@ -60,26 +61,10 @@ beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-log-replay.test.ts");
   runtime = new Miniflare({
     workers: [
-      {
-        config: {
-          name: "pair-replay",
-          type: "worker",
-          compatibilityDate: "2026-07-09",
-          manifest: {
-            mainModule: "index.js",
-            modules: {
-              "index.js": {
-                type: "esm",
-                contents: "export default {fetch(){return new Response(null,{status:404})}}",
-              },
-            },
-          },
-          env: { CONTENT: { type: "r2", name: "pair-replay-bytes" } },
-        },
-      },
+      asyncR2Worker({ CONTENT: "pair-replay-bytes" }),
     ],
   });
-  store = await runtime.getR2Bucket("CONTENT");
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   await clearEmulatorFirestore(

@@ -1,4 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
+import { expectReadOnlyControl } from "./helpers/read-only";
 
 // Modal editing flows include retained fields and repeated surface changes.
 vi.setConfig({ testTimeout: 10_000 });
@@ -934,14 +935,14 @@ describe("BlockEditor save boundary", () => {
       expect(trigger).toBeDisabled();
     }
     expect(screen.getByRole("button", { name: "Save page" })).toBeDisabled();
-    expect(heading).toBeDisabled();
+    expectReadOnlyControl(heading);
     expect(screen.getByText(/restoring this version/i)).toBeInTheDocument();
+    // A browser types through beforeinput, which readonly and the boundary both refuse.
+    // fireEvent.change writes the value directly, so only its handlers are checked.
+    expect(fireEvent(heading, new InputEvent("beforeinput", { bubbles: true, cancelable: true, data: "x", inputType: "insertText" }))).toBe(false);
     fireEvent.change(heading, {
       target: { value: "Discarded edit" },
     });
-    expect(heading).toHaveValue(
-      "Tonight on NJ PBS",
-    );
     expect(onDraftChange).not.toHaveBeenCalled();
   });
 

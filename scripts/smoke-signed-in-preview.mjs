@@ -59,26 +59,37 @@ class PreviewSmokeFailure extends Error {}
 export async function checkSignedInPreview(browser, { admin, preview, credential, editor, heading, access },
   { stageMs = STAGE_HANG_BACKSTOP_MS, previewMs = PREVIEW_HANG_BACKSTOP_MS, noteMs, note = text => console.error(text) } = {}) {
   let phase = "admin_unavailable";
+  let context;
+  let page;
   let popup;
   let watchTab;
   const saw = {};
   const hang = hangBackstop();
-  const notes = noteMs && setInterval(() => note(`Still waiting: ${phase}, ${JSON.stringify(saw)}`), noteMs);
+  const notes = noteMs && setInterval(async () => {
+    const shown = phase === "staff_sign_in_failed" ? await readScreen(page, credential) : {};
+    note(`Still waiting: ${phase}, ${JSON.stringify({ ...saw, ...shown })}`);
+  }, noteMs);
   try {
-    const context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
+    context = await browser.newContext({ serviceWorkers: "block", acceptDownloads: false });
     // Every wait below ends on what the browser, Admin or the preview reports; the backstop only ends a hang.
-    context.setDefaultTimeout(0);
+    // The clock is off per page and per context wait, never on the context: context.request, which
+    // route.fetch uses, shares the context's setting, and with it off a stalled Access fetch never failed.
     for (const [origin, headers] of access) await routePreviewSmokeAccess(context, origin, headers);
-    const page = await context.newPage();
+    page = await context.newPage();
+    page.setDefaultTimeout(0);
     hang.limit(stageMs);
+    // Admin's scripts load and run before domcontentloaded, so their failures are watched from the start.
+    const signInStop = watchSignInStop(page, admin, saw);
     const entry = await hang.over(page.goto(`${admin}/`, { waitUntil: "domcontentloaded" }));
     if (entry?.status() !== 200 || new URL(page.url()).origin !== admin) throw new Error();
 
     phase = "staff_sign_in_failed";
-    // The sign-in wait ends on the Account menu, or on the sign-in service's refusal.
+    // The sign-in wait ends on the Account menu, on the sign-in service's refusal, or on what Admin shows
+    // instead of the workspace. Dec. 1, 2026: a dev release smoke waited 31 min on a screen it did not watch.
     const refusedSignIn = refusal(page, /\/accounts:signInWithPassword$/);
-    await hang.over(submitCmsSignIn(page, async () => credential, () => Promise.race([refusedSignIn, page
-      .getByRole("button", { name: /^Account menu for / }).waitFor({ state: "visible" })])));
+    await hang.over(Promise.race([signInStop.stopped, submitCmsSignIn(page, async () => credential, () => Promise.race([
+      refusedSignIn, signInStop.stopped, page.getByRole("button", { name: /^Account menu for / }).waitFor({ state: "visible" })]))]));
+    signInStop.disarm();
     if (new URL(page.url()).origin !== admin) throw new Error();
 
     phase = "editor_unavailable";
@@ -125,7 +136,7 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     let stop;
     const stopped = new Promise((_, reject) => { stop = code => reject(new PreviewSmokeFailure(code)); });
     stopped.catch(() => {});
-    const opened = context.waitForEvent("page");
+    const opened = context.waitForEvent("page", { timeout: 0 });
     opened.catch(() => {});
     page.on("requestfailed", request => {
       if (!isSession(request) || saw.session) return;
@@ -152,11 +163,27 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     page.getByRole("alert").filter({ hasText: editorStop }).first().waitFor({ state: "visible" })
       .then(() => stop("preview_admin_stopped"), () => {});
     hang.limit(previewMs);
+    // What the preview tab went through, by event name, time and place only: a tab that closes shows what came before.
+    const clickedAt = Date.now();
+    // Up to 24 events; the end of the tab or browser is always kept.
+    const mark = (event, detail = {}) => {
+      saw.tab ??= [];
+      if (saw.tab.length < 24 || ["closed", "crashed", "browser_disconnected"].includes(event)) saw.tab.push({ ms: Date.now() - clickedAt, event, ...detail });
+    };
+    browser.on?.("disconnected", () => mark("browser_disconnected"));
     const [, , document] = await hang.over(Promise.race([stopped, locked, Promise.all([
       opened.then(value => {
         popup = value; saw.popup = true;
-        value.on("close", () => stop("preview_tab_closed"));
-        value.on("crash", () => stop("preview_tab_closed"));
+        value.setDefaultTimeout(0);
+        mark("opened");
+        value.on("framenavigated", frame => { if (frame === value.mainFrame()) mark("navigated", { place: place(frame.url(), { admin, preview }) }); });
+        value.on("domcontentloaded", () => mark("domcontentloaded"));
+        value.on("requestfailed", request => mark("request_failed", { place: place(request.url(), { admin, preview }),
+          failed: failureName(request.failure()?.errorText) }));
+        value.on("console", message => { if (["error", "warning"].includes(message.type())) mark("console", { type: message.type() }); });
+        value.on("pageerror", error => mark("page_error", { name: /^[A-Za-z]{1,40}$/.test(error?.name ?? "") ? error.name : "Error" }));
+        value.on("close", () => { mark("closed"); stop("preview_tab_closed"); });
+        value.on("crash", () => { mark("crashed"); stop("preview_tab_closed"); });
         watchTab = watchAdminStop(value, () => stop("preview_admin_stopped"));
         return value;
       }),
@@ -164,7 +191,7 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
         saw.session = { status: reply.status() };
         if (reply.status() !== 204) throw new PreviewSmokeFailure("preview_session_failed");
       }),
-      context.waitForEvent("response", { predicate: reply => isDocument(reply.request()) }).then(reply => {
+      context.waitForEvent("response", { predicate: reply => isDocument(reply.request()), timeout: 0 }).then(reply => {
         saw.document = { status: reply.status() };
         if (reply.status() !== 200) throw new PreviewSmokeFailure("preview_document_failed");
         return reply;
@@ -187,16 +214,29 @@ export async function checkSignedInPreview(browser, { admin, preview, credential
     return { ok: true, code: "signed_in_private_preview" };
   } catch (error) {
     const code = error instanceof PreviewSmokeFailure ? error.message : phase;
+    if (phase === "staff_sign_in_failed") {
+      return { ok: false, code, ...(saw.reason ? { reason: saw.reason } : {}), ...await readScreen(page, credential) };
+    }
     if (phase !== "private_preview_unavailable" && phase !== "preview_heading_missing") {
       return { ok: false, code, ...(saw.reason ? { reason: saw.reason } : {}) };
     }
+    // The tab history is read after the tab description, so events that arrive while it settles are in it
+    // (a browser that exits closes Admin first and reports the tab and the disconnect later).
+    const tab = await describePopup(popup, { admin, preview });
+    // Admin queues this text with the tab's terminal state, so React can commit it just after the stop.
+    // Only an Admin stop the tab does not already name waits, and 5 s is the most it adds.
+    const refreshing = code === "preview_admin_stopped" && tab?.progress !== "refresh-failed" && await page.getByRole("alert")
+      .filter({ hasText: refreshingAlert }).first().waitFor({ state: "visible", timeout: 5_000 }).then(() => true, () => false);
     return { ok: false, code, missing: ["popup", "session", "document"].filter(key => !saw[key]),
       session: saw.session ?? null, job: saw.job ?? null, document: saw.document ?? null,
-      popup: await describePopup(popup, { admin, preview }) };
+      // A copy: closing the browser afterward fires the tab's close and disconnect into the live list.
+      popup: tab, ...(saw.tab ? { tab: [...saw.tab] } : {}), ...(refreshing ? { alert: "context_refreshing" } : {}) };
   } finally {
     clearInterval(watchTab);
     clearInterval(notes);
     hang.clear();
+    // Ends this try's editor session, so its lease heartbeat stops before another try signs in.
+    await Promise.race([context?.close(), new Promise(resolve => setTimeout(resolve, 10_000).unref())]).catch(() => {});
   }
 }
 
@@ -211,6 +251,68 @@ function refusal(page, path) {
   return refused;
 }
 
+// Admin's screens that replace the sign-in form and the workspace checklist (App.tsx), as receipt reasons.
+// Any other heading there is "unlisted": every screen except those two ends the sign-in wait.
+const signInWaiting = /^(?:Sign in to Boardwalk|Preparing your workspace)$/;
+const waitingAlerts = new Map([["Sign in to Boardwalk", "sign_in_alert"], ["Preparing your workspace", "workspace_alert"]]);
+const accountScreens = new Map([
+  ["We couldn't open the CMS", "account_error"],
+  ["This account cannot be used", "account_unverifiable"],
+  ["Verify your email", "email_unverified"],
+  ["Checking your access request", "access_check"],
+  ["Your request is waiting for an administrator", "access_pending"],
+  ["This request was not approved", "access_refused"],
+  ["This request expired", "access_expired"],
+  ["Request staff access", "access_missing"],
+]);
+
+// Ends the sign-in wait on what stops Admin before the workspace: an Admin page or script that fails
+// to load, or a script error, before the sign-in form (the page stays blank); the sign-in form's error
+// alert; or another account screen. The reason names which; the receipt adds the heading and alert text.
+function watchSignInStop(page, admin, saw) {
+  let armed = true;
+  let formShown = false;
+  let stop;
+  const stopped = new Promise((_, reject) => {
+    stop = reason => {
+      if (!armed) return;
+      armed = false;
+      saw.reason = reason;
+      reject(new PreviewSmokeFailure("staff_sign_in_failed"));
+    };
+  });
+  stopped.catch(() => {});
+  page.getByLabel("Password", { exact: true }).waitFor({ state: "visible" }).then(() => { formShown = true; }, () => {});
+  page.on("requestfailed", request => {
+    if (new URL(request.url()).origin === admin && ["document", "script"].includes(request.resourceType())) stop("admin_load_failed");
+  });
+  page.on("pageerror", () => { if (!formShown) stop("admin_script_error"); });
+  // An alert or a heading other than the two waiting screens ends it; the heading names the reason.
+  const named = async () => {
+    const heading = await Promise.race([page.locator("main.auth-screen h1").evaluateAll(nodes => nodes[0]?.textContent?.trim() ?? null)
+      .catch(() => null), readCap()]);
+    return accountScreens.get(heading) ?? waitingAlerts.get(heading) ?? "unlisted";
+  };
+  for (const shown of [page.locator("main.auth-screen").getByRole("alert"),
+    page.locator("main.auth-screen h1").filter({ hasNotText: signInWaiting })]) {
+    shown.first().waitFor({ state: "visible" }).then(async () => stop(await named()), () => {});
+  }
+  return { stopped, disarm: () => { armed = false; } };
+}
+
+// The sign-in stage's receipt and minute note name what Admin shows: its first heading and alert text,
+// read without waiting. Admin's own copy only; the smoke account's address is masked.
+async function readScreen(page, credential) {
+  const text = async locator => {
+    const value = await Promise.race([locator.evaluateAll(nodes => nodes[0]?.textContent ?? null).catch(() => null), readCap()]);
+    return typeof value === "string" && value.trim()
+      ? value.replace(/\s+/g, " ").trim().split(credential.email).join("[smoke account]").slice(0, 200) : null;
+  };
+  if (!page) return {};
+  const [screen, alert] = await Promise.all([text(page.locator("h1")), text(page.getByRole("alert"))]);
+  return { ...(screen ? { screen } : {}), ...(alert ? { alert } : {}) };
+}
+
 // One timer for the current stage. It ends a hang with the structured receipt, inside the step's own limit.
 function hangBackstop() {
   let timer, end;
@@ -221,6 +323,32 @@ function hangBackstop() {
     over: work => Promise.race([expired, work]),
     clear: () => clearTimeout(timer),
   };
+}
+
+// A publish during the smoke can leave the preview job without a settled context inside its 240 s
+// window; Admin then says "Previews are refreshing after a recent publish. Try again in a minute."
+// (SavedPreview.tsx shows refresh-failed only for that). Dec. 2, 2026: a dev release stopped in the
+// CMS step that way. That one failure starts the smoke again, as staff would; every other result
+// is final. A new try starts only within 20 min, and its preview backstop is shortened by the time
+// already spent, so all tries end inside one smoke's limit. The receipt names the tries and time.
+// The pause outlasts the editor lease (EDITOR_LOCK_LEASE_MS, 120 s, admin/src/lib/editor-locks.ts),
+// so a try whose exit release did not land cannot lock the next one out of the record.
+export const REFRESH_RETRY = { tries: 3, pauseMs: 150_000, totalMs: 20 * 60_000 };
+// Only the addressed operation's refresh failure counts: Admin skips an older blocking job's result
+// (saved-preview-operation.ts), then shows refresh-failed in the tab and this text in the editor
+// (SavedPreview.tsx). The job error alone can belong to that older job, so it never decides.
+const contextRefreshing = ({ code, popup, alert }) => code === "preview_admin_stopped" &&
+  (popup?.progress === "refresh-failed" || alert === "context_refreshing");
+export async function retryPreviewRefresh(run, { tries = REFRESH_RETRY.tries, pauseMs = REFRESH_RETRY.pauseMs,
+  totalMs = REFRESH_RETRY.totalMs, now = Date.now, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
+  const started = now();
+  for (let attempt = 1; ; attempt += 1) {
+    const result = await run(now() - started);
+    if (result.ok || !contextRefreshing(result) || attempt >= tries || now() - started + pauseMs >= totalMs) {
+      return { ...result, tries: attempt, ms: now() - started };
+    }
+    await sleep(pauseMs);
+  }
 }
 
 // Hang backstops only; they end a smoke that no reported state ends. Both start at their stage.
@@ -247,6 +375,7 @@ const disabledReasons = new Map([
   ["Finish or cancel the media changes before previewing.", "media_changes_open"],
 ]);
 // The errors that Admin's Preview action shows in the editor when it stops (SavedPreview.tsx).
+const refreshingAlert = /Previews are refreshing after a recent publish\./;
 const editorStop = /(?:Allow pop-ups for this CMS|Preview could not open\.|Preview is temporarily unavailable\.|The preview service is updating\.|Previews are refreshing after a recent publish\.|Private preview access is taking longer)/;
 const jobStatuses = new Set(["pending", "building", "ready", "failed", "expired"]);
 
@@ -299,8 +428,8 @@ function watchAdminStop(tab, onStop) {
   return timer;
 }
 
-// Receipts carry statuses, fixed place names and Admin progress state names only:
-// never configured hosts, paths, bodies or page text.
+// Receipts carry statuses, fixed place names and Admin progress state names only: never configured
+// hosts, paths, bodies or page text. The sign-in stage alone adds Admin's heading and alert (readScreen).
 function place(value, { admin, preview }) {
   try {
     const url = new URL(value);
@@ -352,7 +481,9 @@ async function main() {
       result = { ok: false, code: "browser_unavailable" };
       const { chromium } = createRequire(import.meta.url)("@playwright/test");
       browser = await launchCmsBrowser(chromium);
-      result = await checkSignedInPreview(browser, settings, mode === "--wait" ? DEPLOY_WAIT : {});
+      const wait = mode === "--wait" ? DEPLOY_WAIT : {};
+      result = await retryPreviewRefresh(spent => checkSignedInPreview(browser, settings,
+        { ...wait, previewMs: (wait.previewMs ?? PREVIEW_HANG_BACKSTOP_MS) - spent }));
     }
   } catch { /* Browser errors and settings never enter the smoke receipt. */ }
   finally { await browser?.close().catch(() => {}); }

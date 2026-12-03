@@ -1,6 +1,7 @@
 import { InfoTooltip } from "./components/ui/InfoTooltip";
 import { lazyPage, PageFileMessage } from "./components/PageFileRecovery";
 import { PageFileLoadError } from "./lib/page-file-load";
+import { loadWorkspaceStylesheet, useWorkspaceStylesheetSettled } from "./lib/workspace-stylesheet";
 import { Icon } from "./components/ui/Icon";
 import { applyActionCode } from "firebase/auth";
 import { Component, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
@@ -882,6 +883,11 @@ export default function App() {
   } = useAuth();
 
   const routerReady = useRouterReady();
+  const signedIn = state.status === "loading" ? state.stage !== "session" : state.status !== "signed-out";
+  useEffect(() => {
+    if (signedIn) void loadWorkspaceStylesheet();
+  }, [signedIn]);
+  const workspaceStylesheetSettled = useWorkspaceStylesheetSettled();
 
   const parameters = new URLSearchParams(window.location.search);
   if (parameters.get("mode") === "verifyEmail" && parameters.get("oobCode")) {
@@ -931,10 +937,10 @@ export default function App() {
   const staffSite = parameters.get("staffSite");
   if (staffSite) return <StaffSiteHandoff destination={staffSite} getIdToken={getIdToken} />;
 
-  // Admission is done but the route's code is still arriving: the last bootstrap phase. Holding
-  // the same screen here completes the checklist and makes one swap into the shell instead of
-  // a shell that mounts empty and then fills.
-  if (!routerReady) return <BootstrapView stage="workspace" />;
+  // Admission is done but the route's code or the workspace stylesheet is still arriving: the
+  // last bootstrap phase. Holding the same screen here completes the checklist and makes one
+  // swap into the shell instead of a shell that mounts empty or unstyled and then shifts.
+  if (!routerReady || !workspaceStylesheetSettled) return <BootstrapView stage="workspace" />;
 
   return (
     <ControlPresentationProvider value={phone ? "icons" : readControlPresentation(state.userDoc)}>

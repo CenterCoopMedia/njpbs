@@ -13,8 +13,8 @@ const DESCRIPTION = "Your new photo is not added yet. If you leave now, it may n
 const CONFIRM = "Leave without the photo";
 const PROMPT = { title: TITLE, description: DESCRIPTION, confirmLabel: CONFIRM };
 
-function HeldPhotoRouteGuard({ held, busy, confirmed }: {
-  held: boolean; busy: boolean; confirmed: MutableRefObject<boolean>;
+function HeldPhotoRouteGuard({ held, busy, failed, confirmed }: {
+  held: boolean; busy: boolean; failed: boolean; confirmed: MutableRefObject<boolean>;
 }) {
   // A query change can open another profile (authorId), so it counts as leaving too.
   // The exit the person just confirmed may change the URL without asking again.
@@ -34,10 +34,13 @@ function HeldPhotoRouteGuard({ held, busy, confirmed }: {
   if (!blocked) askedAboutPhoto.current = false;
   else if (held) askedAboutPhoto.current = true;
   // A profile action in flight holds the move until its reply lands in its own
-  // editor. With no photo at stake, the move then goes ahead.
+  // editor. With no photo at stake, the move then goes ahead after a success. After
+  // a failure it is dropped, so the failure stays on screen (#917).
   useEffect(() => {
-    if (blocked && !busy && !held && !askedAboutPhoto.current) blocker.proceed();
-  }, [blocked, blocker, busy, held]);
+    if (!blocked || busy || held || askedAboutPhoto.current) return;
+    if (failed) blocker.reset();
+    else blocker.proceed();
+  }, [blocked, blocker, busy, failed, held]);
   if (!blocked) return null;
   if (busy) {
     return (
@@ -59,7 +62,7 @@ function HeldPhotoRouteGuard({ held, busy, confirmed }: {
   );
 }
 
-export function useHeldPhotoGuard(busy = false): {
+export function useHeldPhotoGuard(busy = false, failed = false): {
   onPhotoHeldChange: (held: boolean) => void;
   guard: (exit: () => void) => void;
   /** Runs the page's own cleanup move without asking, such as after a deleted draft. */
@@ -80,7 +83,7 @@ export function useHeldPhotoGuard(busy = false): {
   }, [held]);
   const dialog = (
     <>
-      {dataRouter ? <HeldPhotoRouteGuard held={held} busy={busy} confirmed={confirmed} /> : null}
+      {dataRouter ? <HeldPhotoRouteGuard held={held} busy={busy} failed={failed} confirmed={confirmed} /> : null}
       {pendingExit ? (
         <LeaveGuardDialog
           title={TITLE}

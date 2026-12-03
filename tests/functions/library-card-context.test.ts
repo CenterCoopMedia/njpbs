@@ -123,7 +123,7 @@ describe("approved library context preparation", () => {
     expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
   });
 
-  it("requires the existing idle generation fence for uploaded card images", async () => {
+  it("requires media lifecycle on for uploaded card images, not an idle release (#1001)", async () => {
     const upload = { ...asset, source: "upload" };
     await db.doc("media_assets/card-art").set(upload);
     await db.doc("media_assets_public/card-art").set(media.mediaProjection(upload));
@@ -133,6 +133,8 @@ describe("approved library context preparation", () => {
       newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true });
     expect(await prepare("newsletter")).not.toBeNull();
     await db.doc("system/publicDeployment").update({ lastReservedGeneration: 2 });
+    expect(await prepare("newsletter")).not.toBeNull();
+    await db.doc("system/publicDeployment").update({ mediaLifecycleReady: false });
     await expect(prepare("newsletter")).rejects.toThrow();
   });
 });

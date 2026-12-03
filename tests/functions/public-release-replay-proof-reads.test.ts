@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { createHash } from "node:crypto";
 import { releasePair, pairReference } from "../helpers/private-public-release-pair";
 import { capturedPairInput } from "../helpers/captured-public-release-pair-input";
@@ -36,10 +37,8 @@ const identity = { schemaVersion: 2 as const, pair: pairReference(pair), ...capt
 const claimDigest = "e".repeat(64), cursor = captured.root.cursor;
 let runtime: Miniflare, store: R2Bucket;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "replay-proof-reads", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "replay-proof-reads" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "replay-proof-reads" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => { const listed = await store.list(); if (listed.objects.length) await store.delete(listed.objects.map(row => row.key)); });
 afterAll(async () => { await runtime?.dispose(); });

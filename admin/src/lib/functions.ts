@@ -1523,7 +1523,7 @@ function legacyPositionalMintedIds(
 }
 
 // Persist a page or record through the server-owned save half of the publishing model
-// (ADR 0012). Save is decoupled from publish: it writes the content doc and its version and
+// (ADR 0023). Save is decoupled from publish: it writes the content doc and its version and
 // audit rows, it never triggers a build.
 //
 // Rejects with an HttpError on a 409, which means this edit was composed against a document
@@ -1603,7 +1603,7 @@ export function cmsSetNavigationPreferences(
   idToken: string,
   navigation: NavigationPreferences | null,
   sharedItemIds?: readonly string[],
-): Promise<{ success: true }> {
+): Promise<{ success: true; navigation?: NavigationPreferences }> {
   const body = navigation === null
     ? { action: "reset" }
     : sharedItemIds === undefined

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useExitGuard } from "./ExitGuard";
 import {
   CostWorkspaceChrome,
+  CostWorkspaceChromeShape,
   CostLedgerGuard,
   CostHistory,
   CostReferencePanel,
@@ -1781,6 +1782,7 @@ function breakdownLabel(label: string): string {
 function CostLedgerSkeleton() {
   return (
     <div className="cost-ledger">
+      <CostWorkspaceChromeShape />
       <SkeletonRegion
         label="Loading cost ledger"
         className="cost-ledger-skeleton"

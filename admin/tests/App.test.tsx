@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
+import { spoken } from "./helpers/announcement";
 
 // App owns the pre-admission auth-state gating (loading, signed-out, email verification,
 // request status, and errors). Past admission it mounts the router, so the signed-in shell — sidebar nav,
@@ -382,10 +383,11 @@ describe("App auth-state routing", () => {
         screen.getByRole("button", { name: "Send another verification email" }),
       );
 
-      const status = await screen.findByRole("status");
-      expect(status).toHaveTextContent(copy);
+      // The result is announced through the shared polite region (#853).
+      await waitFor(() => expect(spoken()).toMatch(copy));
+      expect(screen.getByText(copy)).toBeVisible();
       if (!retries) {
-        expect(status).not.toHaveTextContent(/we will retry automatically/i);
+        expect(spoken()).not.toMatch(/we will retry automatically/i);
       }
       expect(screen.queryByText(/a verification email was sent to/i)).not.toBeInTheDocument();
     } finally {

@@ -280,7 +280,8 @@ the `npx tsx` wrapper does not. The operator is
 In the private credential session it takes `--operation-id <current-failed-id>`,
 `--source-sha <active-source-sha>` and `--context-revision <current-revision>`;
 Firebase credential arrives on fd 3. Default is dry-run. It refuses emulator
-routing, changed source/context, a deployment lease or held family/preparation.
+routing, changed source/context or a held family/preparation. A deployment
+lease does not stop it while `--source-sha` is still the active commit.
 
 Authorized `--apply` creates a successor with `retryOfQueueId`, never resets
 the original exhausted budget/checkpoints. It fences only its own expired

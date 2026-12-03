@@ -10,7 +10,7 @@ import p from "../../functions/lib/public-release-pair.js";
 import work from "../../functions/lib/public-release-pair-work.js";
 import producer from "../../functions/lib/public-release-producer.js";
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof switchedPairFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>, entry: any;
+let store: R2Bucket, entry: any;
 beforeAll(async () => {
   ({ runtime, store } = await publicReleaseR2Fixture("code-replay"));
   fixture = await switchedPairFixture(isolatedFirestore("code-replay-authority"), store);

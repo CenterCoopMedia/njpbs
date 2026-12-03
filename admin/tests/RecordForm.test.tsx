@@ -1,4 +1,5 @@
 import { EditorWorkspaceViewProvider } from "../src/context/EditorWorkspaceView";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import { StrictMode } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -277,8 +278,24 @@ describe("RecordForm", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     const searchTitle = screen.getByLabelText("Search title");
     const fieldBoundary = searchTitle.closest("fieldset");
-    expect(fieldBoundary).toBeDisabled();
-    expect(fieldBoundary).toHaveAttribute("inert");
+    expect(fieldBoundary).toHaveAttribute("data-readonly");
+    // Read-only, not inert: assistive technology reads approved content and keyboard users reach it.
+    expect(searchTitle.closest("[inert]")).toBeNull();
+    expectReadOnlyControl(searchTitle);
+  });
+
+  it("exposes an approved Post's title and every block item to assistive technology", () => {
+    const entries = ["One", "Two", "Three", "Four"].map(title => ({ title: `Report ${title}`, outlet: "NJ PBS", url: "" }));
+    const view = render(<RecordForm kind="post" readOnly canSave onSave={() => {}} initial={{ title: "Approved update",
+      blocks: [{ id: "coverage", type: "coverage_list", order: 0, visible: true, data: { entries } }] }} />);
+    const title = screen.getByLabelText(/^Post title/, { selector: "input" });
+    expect(title).toHaveValue("Approved update");
+    expectReadOnlyControl(title);
+    expect(document.querySelector("[inert]")).toBeNull();
+    // Read-only is a lasting state, not work in progress: nothing defers the notice.
+    expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+    const items = within(view.container).getAllByRole("listitem").map(item => item.textContent ?? "");
+    for (const entry of entries) expect(items.some(text => text.includes(entry.title))).toBe(true);
   });
 
   it("keeps locked Post image summaries and their saved metadata inspectable", async () => {
@@ -1437,8 +1454,8 @@ describe("RecordForm", () => {
       />,
     );
 
-    expect(screen.getByLabelText(/^Name/)).toBeDisabled();
-    expect(screen.getByLabelText(/^Website/)).toBeDisabled();
+    expectReadOnlyControl(screen.getByLabelText(/^Name/));
+    expectReadOnlyControl(screen.getByLabelText(/^Website/));
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(screen.getByText(/restoring this version/i)).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: "Discarded edit" } });

@@ -1,4 +1,5 @@
 import { useOverlayOwner } from "./ComponentEditorDialog";
+import { continuationRestartRequired } from "../lib/media-continuation";
 import { RetainedEditorHost } from "./RetainedEditorHost";
 import { useEditorWorkspaceView } from "../context/EditorWorkspaceView";
 import { AssetImage } from "./ui/AssetImage";
@@ -11,11 +12,11 @@ import {
   useId,
   useRef,
   useState,
+  useSyncExternalStore,
   type FormEvent,
   type KeyboardEvent,
 } from "react";
 import {
-  HttpError,
   type ListMediaResponse,
   type MediaListQuery,
   type MediaAssetSummary,
@@ -30,10 +31,12 @@ import {
   type MediaUploader,
 } from "./MediaUploadForm";
 import { Button, EmptyState, InlineMessage } from "./ui/Primitives";
+import { mediaEmptyMessage } from "../lib/media-filters";
 import { LoadingIndicator, Spinner } from "./ui/LoadingIndicator";
 import { LeaveGuardDialog } from "../routes/LeaveGuardDialog";
 import { reusedUploadMessage } from "../lib/media-upload";
 import { MediaPaging } from "./media/MediaPaging";
+import { closedUploadFinished, markClosedUploadHandled, newUploadOwner, subscribeUploadBatches } from "../lib/upload-batch-store";
 
 export type MediaPickerLoader = (
   query: MediaListQuery,
@@ -46,6 +49,8 @@ type PickerState =
   | {
       status: "ready";
       result: ListMediaResponse;
+      /** The search text that produced this result. */
+      q: string;
       updating?: boolean;
       error?: string;
     };
@@ -117,7 +122,14 @@ export function MediaPickerDialog({
   const [cursorRestartRequired, setCursorRestartRequired] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<PickerState>({ status: "loading" });
+  // Names the search of the result on screen, not text whose request is still running.
+  const emptyMessage = mediaEmptyMessage({ q: state.status === "ready" ? state.q : "", filterCount: 0, plural });
   const [uploadOpen, setUploadOpen] = useState(false);
+  // Owners of the upload forms this picker opened. A form that closes before its upload finishes
+  // no longer calls back, so the store records the finish and the picker reloads for it.
+  const uploadOwners = useRef(new Set<string>());
+  const [uploadOwner, setUploadOwner] = useState<string | null>(null);
+  const closedUploadWaiting = useSyncExternalStore(subscribeUploadBatches, () => closedUploadFinished(uploadOwners.current));
   const [uploadDirty, setUploadDirty] = useState(false);
   const [activeUploadedAssets, setActiveUploadedAssets] = useState<
     MediaAssetSummary[]
@@ -203,7 +215,7 @@ export function MediaPickerDialog({
       .then((result) => {
         if (!current) return;
         setCursorRestartRequired(false);
-        setState({ status: "ready", result });
+        setState({ status: "ready", result, q: query.q });
         const uploaded = pendingUploadedAssetRef.current;
         if (uploaded) {
           pendingUploadedAssetRef.current = null;
@@ -212,8 +224,7 @@ export function MediaPickerDialog({
       })
       .catch((error: unknown) => {
         if (!current) return;
-        setCursorRestartRequired(Boolean(query.cursor) && error instanceof HttpError &&
-          (error.status === 409 || error.status === 410 || error.status === 503));
+        setCursorRestartRequired(continuationRestartRequired(query.cursor, error));
         const message =
           error instanceof Error
             ? error.message
@@ -228,6 +239,25 @@ export function MediaPickerDialog({
       current = false;
     };
   }, [attempt, loadMedia, query, kind]);
+
+  // Reruns the current search, and its page unless that page is a cursor: a new upload moves the
+  // media discovery revision, which ends every cursor, so a cursor page restarts at page one.
+  // The grid stays until the result lands. An open upload form or close prompt holds it, so it
+  // never closes or selects into a newer upload flow.
+  useEffect(() => {
+    if (!closedUploadWaiting || uploadOpen || closeIntent) return;
+    for (const owner of uploadOwners.current) markClosedUploadHandled(owner);
+    if (query.cursor) {
+      setPreviousCursors([]);
+      setCursorRestartRequired(false);
+      setQuery({ q: query.q, page: 1 });
+    } else setAttempt((value) => value + 1);
+  }, [closedUploadWaiting, uploadOpen, closeIntent, query.cursor, query.q]);
+
+  useEffect(() => {
+    const owners = uploadOwners.current;
+    return () => { for (const owner of owners) markClosedUploadHandled(owner); };
+  }, []);
 
   useEffect(() => {
     if (!uploadOpen && focusUploadAction) {
@@ -441,7 +471,12 @@ export function MediaPickerDialog({
               <Button
                 ref={uploadActionRef}
                 variant="primary"
-                onClick={() => setUploadOpen(true)}
+                onClick={() => {
+                  const owner = newUploadOwner();
+                  uploadOwners.current.add(owner);
+                  setUploadOwner(owner);
+                  setUploadOpen(true);
+                }}
               >
                 Upload {noun}
               </Button>
@@ -476,6 +511,7 @@ export function MediaPickerDialog({
               }}
               onDirtyChange={setUploadDirty}
               onUploaded={recordUploadedAsset}
+              owner={uploadOwner ?? undefined}
               uploadMedia={uploadMedia}
             />
             {uploadDirty ? (
@@ -604,10 +640,7 @@ export function MediaPickerDialog({
             : state.result.records.length === 0 &&
               !(state.result.paging === "cursor" &&
                 (state.result.nextCursor || state.result.page > 1 || (state.result.total ?? 0) > 0)) ? (
-              <EmptyState
-                title={`No ${plural} found`}
-                description="Change the search and try again."
-              />
+              <EmptyState title={emptyMessage.title} description={emptyMessage.description} />
             ) : (
               <div
                 className="media-picker-results"

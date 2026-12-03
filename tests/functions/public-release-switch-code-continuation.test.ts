@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { switchedPairFixture } from "../helpers/public-release-switched-pair";
 import { stagedPublicReleasePairCompositeFixture } from "../helpers/staged-public-release-pair-composite";
@@ -21,13 +22,11 @@ import codeOwner from "../../functions/lib/public-release-switch-code-owner.js";
 import mediaRetention from "../../functions/lib/public-release-media-retention.js";
 import { publicReleasePairSourceInputPath } from "../../site/scripts/public-release-pair-input-storage";
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof switchedPairFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let store: R2Bucket;
 const network = globalThis.fetch, writes: string[] = [], refusals: number[] = [], diagnostics: unknown[] = [];
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "code-runtime", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "code-runtime" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "code-runtime" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   const database = isolatedFirestore("switch-code-continuation");
   fixture = await switchedPairFixture(database, store);
   const { firestore, pair } = fixture;

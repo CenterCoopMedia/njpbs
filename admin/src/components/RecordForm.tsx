@@ -1,5 +1,6 @@
 import { useCoverageLabels } from "../context/CoverageLabelsContext";
 import { RecordFormFields } from "./RecordFormFields";
+import { EditorReadOnly } from "./EditorReadOnlyBoundary";
 import { postCoverageLabelId, resolveCoverageLabel } from "../../../packages/content-core/src/coverage-labels";
 import type { ElectionSourceHost } from "../context/ElectionResultsSourceHost";
 import { liveBlogPublicationIssue, type LiveBlogPublicationIssue } from "../lib/live-blog";
@@ -308,6 +309,8 @@ interface RecordFormProps {
   // Optional host-level reason the save is unavailable. Capability copy remains the default;
   // isolated integrations can instead explain that persistence has not been connected.
   saveDisabledReason?: string;
+  /** The host shows the save reason in the editor body, so the toolbar adds no text beside Save. */
+  saveDisabledReasonShown?: boolean;
   /** Why the form is inert, when it is. Defaults to the restore notice for older callers. */
   readOnlyNotice?: ReadOnlyNotice;
   // Raised true while an async save is in flight and false when it settles, so the workspace can
@@ -484,6 +487,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   allowIncomplete = false,
   saveLabel = "Save",
   saveDisabledReason,
+  saveDisabledReasonShown = false,
   readOnlyNotice,
   onSavingChange,
   onDraftChange,
@@ -1774,7 +1778,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
             {duplicatePost && typeof record.id === "string" && templateNeedsSave ? <p className="muted">Save or revert your changes before duplicating this Post.</p> : null}
             {duplicatePost && !templateNeedsSave && duplicateDisabledReason && !duplicatingPost ? <p className="muted">{duplicateDisabledReason}</p> : null}
         </PostActions> : null}
-        {canSave ? null : (
+        {canSave || saveDisabledReasonShown ? null : (
           <span className="muted">
             {saveDisabledReason ?? (kind === "page"
               ? "Your role cannot save this page's metadata."
@@ -1798,12 +1802,12 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
   ) : null;
 
   return (
-    <form
+    <EditorReadOnly.Provider value={interactionLocked}><form
       ref={formRef}
       id={formId}
       className="record-form"
       data-record-kind={kind}
-      aria-busy={readOnly || duplicatingPost}
+      aria-busy={duplicatingPost}
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -1909,7 +1913,7 @@ export const RecordForm = forwardRef<RecordFormHandle, RecordFormProps>(function
         writingTarget={writingTarget}
       />
       {!workspaceActionsAvailable ? saveActions : null}
-    </form>
+    </form></EditorReadOnly.Provider>
   );
 });
 

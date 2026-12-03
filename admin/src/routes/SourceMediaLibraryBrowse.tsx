@@ -31,6 +31,7 @@ interface SourceMediaLibraryBrowseProps {
   loading: boolean;
   error: string;
   onRetry: () => void;
+  retryLabel?: string;
   page: SourceMediaPage | undefined;
   filtered: boolean;
   drop: Omit<ComponentProps<typeof DropOverlay>, "children">;
@@ -67,6 +68,7 @@ export function SourceMediaLibraryBrowse({
   loading,
   error,
   onRetry,
+  retryLabel = "Try again",
   page,
   filtered,
   drop,
@@ -101,7 +103,7 @@ export function SourceMediaLibraryBrowse({
         {page && !loading && !error ? <p className="source-video-result-summary" ref={resultSummaryRef} role="status" tabIndex={-1}>{page.total === null ? `${page.records.length} videos on this page` : `${page.total} videos`}{resultQualifier}</p> : null}
         <DropOverlay {...drop}>
           <div className="source-video-results" data-bulk-open={bulkOpen || undefined}>
-            {loading ? <LoadingIndicator label="Loading videos" /> : error ? <InlineMessage tone="error" title="Video library unavailable">{error}<Button onClick={onRetry}>Try again</Button></InlineMessage>
+            {loading ? <LoadingIndicator label="Loading videos" /> : error ? <InlineMessage tone="error" title="Video library unavailable">{error}<Button onClick={onRetry}>{retryLabel}</Button></InlineMessage>
               : page && <>
                 {page.records.length === 0 ? (page.hasMore
                   ? <EmptyState title="Search continues" description="Choose Next to check more videos." />

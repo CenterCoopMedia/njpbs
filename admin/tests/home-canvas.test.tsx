@@ -1,4 +1,5 @@
 import { createRef, useState, type ComponentProps } from "react";
+import { expectReadOnlyControl } from "./helpers/read-only";
 import {
   act,
   cleanup,
@@ -790,7 +791,7 @@ describe("EditorWorkspace Home canvas", () => {
       name: /^.+: Enabling editing…$/,
     })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button", { name: "Staff" })).toBeDisabled();
-    expect(screen.getByLabelText(/^Page title/)).toBeDisabled();
+    expectReadOnlyControl(screen.getByLabelText(/^Page title/));
     expect(onSavingChange).toHaveBeenLastCalledWith(true);
 
     await act(async () => conversion.resolve(canonical));

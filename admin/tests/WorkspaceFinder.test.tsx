@@ -50,11 +50,11 @@ describe("WorkspaceFinder", () => {
   it("opens an external destination in a new tab", () => {
     render(<MemoryRouter><WorkspaceFinder destinations={[
       ...destinations,
-      { id: "around-nj", label: "Around NJ", icon: "external-link", to: "https://centercoopmedia.github.io/around-nj/", external: true, visible: () => true },
+      { id: "partner-guide", label: "Partner guide", icon: "external-link", to: "https://example.org/guide/", external: true, visible: () => true },
     ]} /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Find a workspace" }));
-    const link = screen.getByRole("link", { name: "Open Around NJ in a new tab" });
-    expect(link).toHaveAttribute("href", "https://centercoopmedia.github.io/around-nj/");
+    const link = screen.getByRole("link", { name: "Open Partner guide in a new tab" });
+    expect(link).toHaveAttribute("href", "https://example.org/guide/");
     expect(link).toHaveAttribute("target", "_blank");
   });
 

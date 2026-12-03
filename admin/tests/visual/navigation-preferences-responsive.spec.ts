@@ -118,7 +118,7 @@ for (const state of ["error", "pending"] as const) {
     await page.getByRole("button", { name: "Save rail", exact: true }).click();
     if (state === "error") {
       await expect(page.getByText("Your rail could not be saved. Try again.", { exact: true })).toBeVisible();
-      const last = page.getByRole("button", { name: "Hide: Around NJ", exact: true });
+      const last = page.getByRole("button", { name: "Move options for Admin settings", exact: true });
       await last.focus();
       const button = await last.boundingBox();
       const footer = await page.locator(".nav-preferences-footer").boundingBox();
@@ -167,11 +167,11 @@ for (const [width, height] of [[320, 200], [1280, 400]]) {
     expect(geometry.footerInside).toBe(true);
     expect(geometry.namesFit).toBe(true);
     expect(geometry.overflow).toBe(false);
-    const last = page.getByRole("button", { name: "Hide: Around NJ", exact: true });
+    const last = page.getByRole("button", { name: "Hide: Reports", exact: true });
     await last.focus();
     await expect(last).toBeInViewport();
     await page.keyboard.press("Space");
-    await expect(page.getByRole("button", { name: "Show: Around NJ", exact: true })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Show: Reports", exact: true })).toBeFocused();
     const save = page.getByRole("button", { name: "Save rail", exact: true });
     await save.focus();
     await expect(save).toBeInViewport();

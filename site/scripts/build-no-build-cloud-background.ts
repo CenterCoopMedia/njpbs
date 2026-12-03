@@ -10,6 +10,9 @@ import type { buildFrozenPublication } from "./frozen-publication";
 import { BackgroundPreparationError, backgroundPreparationDiagnostic, backgroundRendererStage, backgroundRendererTimings } from "./background-preparation-diagnostic";
 
 const site = fileURLToPath(new URL("..", import.meta.url));
+// A cold render also encodes every search passage. Dev needed 278 s for one, and
+// later ones were still running at 300 s. Keep it under the 10-minute claim.
+const RENDER_TIMEOUT_MS = 420_000;
 
 /** Seal structured content before the unrelated public compiler can fail. */
 export async function buildNoBuildCloudPreviewProjection(input: Parameters<typeof buildFrozenPublication>[0], output: string) {
@@ -79,10 +82,16 @@ export async function buildNoBuildCloudBackground(
     delete childEnvironment.CMS_PREVIEW_INPUT_PATH;
     const stdout = await new Promise<string>((resolve, reject) => {
       execFile("/usr/bin/bwrap", args, { cwd: site, env: childEnvironment,
-        timeout: 300_000, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024 },
-      (error, stdout, stderr) => error ? reject(new BackgroundPreparationError(
-        backgroundPreparationDiagnostic(error, backgroundRendererStage(stdout),
-          { ...input.buildEnvironment, ...environment, ...childEnvironment }, stderr))) : resolve(stdout));
+        timeout: RENDER_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024 },
+      (error, stdout, stderr) => {
+        if (!error) return resolve(stdout);
+        recordTimings?.(backgroundRendererTimings(stdout));
+        const timedOut = error.killed === true && error.code == null;
+        reject(new BackgroundPreparationError(backgroundPreparationDiagnostic(
+          timedOut ? { signal: error.signal, code: "RENDER_TIMEOUT" } : error, backgroundRendererStage(stdout),
+          { ...input.buildEnvironment, ...environment, ...childEnvironment },
+          timedOut ? `${stderr}\nRender timeout after ${RENDER_TIMEOUT_MS / 1000} s` : stderr)));
+      });
     });
     stage = "artifact_receipt";
     for (const file of ["artifact-inventory.json", "public-context.json"]) {

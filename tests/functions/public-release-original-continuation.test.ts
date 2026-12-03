@@ -28,7 +28,7 @@ import protocol from "../../functions/lib/public-release-pair.js";
 const require = createRequire(import.meta.url), family = require("../../functions/lib/public-release-family-admission.js");
 const networkFetch = globalThis.fetch, operationId = "R".repeat(20);
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof switchedPairFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let store: R2Bucket;
 let now: number, continuation: ReturnType<typeof createOriginalPublicReleaseContinuation>;
 beforeAll(async () => {
   ({ runtime, store } = await publicReleaseR2Fixture("original-continuation"));

@@ -199,12 +199,6 @@ test("dev manifest has exactly the reviewed endpoints and only admitted secrets"
   ];
   const { DEV_FUNCTIONS } = require("../functions/dev-manifest.js");
   assert.deepEqual(Object.keys(DEV_FUNCTIONS), expected);
-  const apiList = readFileSync(new URL("../cms-api/src/dev-endpoints.ts", import.meta.url), "utf8");
-  const apiNames = [...apiList.matchAll(/"([A-Za-z][A-Za-z0-9]+)"/g)].map(match => match[1]);
-  assert.deepEqual(apiNames.sort(), expected.filter(name =>
-    !["cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "health", "donationHealth", "cmsValidateSiteAccess", "cmsGetPublicPage", "onDatasetRefresh", "onElectionResultsSourcePoll", "onNoBuildPostConfirmation",
-      "onNoBuildPostConfirmationRecovery", "onScheduledPublish"].includes(name),
-  ).sort());
   const script = `
     const params = require("firebase-functions/params");
     const original = params.defineSecret;

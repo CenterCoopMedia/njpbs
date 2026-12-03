@@ -435,6 +435,9 @@ describe("cmsReplaceMediaBinary", () => {
       eligibleAt: "2026-09-13T12:00:00.000Z", masterKey: before.master.key,
       objects: [{ store: "public", key: before.storageKey },
         { store: "public", key: before.thumbnails[0].storageKey },
+        // Every derivable thumbnail of the prior version, attached or not.
+        ...mediaContract.thumbnailWidths(before.width).map((width) => ({ store: "public",
+          key: mediaContract.thumbnailObjectKey({ category: before.category, assetId: before.id, contentHash: OLD_HASH, width }) })),
         { store: "masters", key: before.master.key }],
     });
     expect((await documents("admin_logs"))[0]).toMatchObject({

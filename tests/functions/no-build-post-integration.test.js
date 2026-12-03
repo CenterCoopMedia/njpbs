@@ -125,13 +125,20 @@ async function decision(path, method = "GET", probe) {
   return JSON.parse(JSON.stringify(response.body));
 }
 function worker(baseline = { buildBatchId: "baseline", generation: 1, routes: [{ path: "/about/", source: "site" }] }) {
-  return createNoBuildPostWorker({ rendererSha: sha, cache: { async match() {}, async put() {} },
+  const handler = createNoBuildPostWorker({ rendererSha: sha, cache: { async match() {}, async put() {} },
     getDecision: decision, render: async () => { throw new Error("Compiled rendering is checked by the retained renderer evidence"); },
     fetchAsset: async request => new Response(JSON.stringify(new URL(request.url).pathname === "/_content-status.json"
       ? { schemaVersion: 1, buildBatchId: baseline.buildBatchId, generation: baseline.generation, commitSha: sha,
           collections: ["cmsPages", "cmsPosts"], routes: baseline.routes }
       : { schemaVersion: 1, buildBatchId: baseline.buildBatchId, generation: baseline.generation, commitSha: sha }), { headers: { "content-type": "application/json" } }),
   });
+  return { async fetch(request) {
+    const response = await handler.fetch(request);
+    // The publisher stores the durable marker for an accepted removal.
+    const operation = response?.status === 410 && response.headers.get("x-njpbs-publication-operation");
+    if (operation) response.headers.set("x-njpbs-durable-withdrawal-operation", operation);
+    return response;
+  } };
 }
 beforeAll(() => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") || !/^demo-njpbs(?:-[a-z0-9-]+)?$/.test(process.env.GCLOUD_PROJECT ?? "")) throw new Error("Use a local demo Firestore emulator");
@@ -1561,6 +1568,32 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect(routes.some(route => route.path === "/posts/pilot-story/" && route.sourceVersion === 2)).toBe(true);
     expect(routes.some(route => route.path === "/about/" && route.source === "site")).toBe(true);
   });
+  it("reports an accepted removal as absent while its confirmation and background jobs fail, until it is republished", async () => {
+    const absent = async path => (await invoke(publicContent.createCmsGetPublicPageHandler({ firestore: db, log: quiet }),
+      { mode: "public-absence-v1", path })).body.absent;
+    expect((await publish()).code).toBe(200);
+    expect(await absent("/posts/pilot-story/")).toBe(false);
+    const removal = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor,
+      noBuildConfig: config, now: () => "2026-10-08T13:00:00.000Z", log: quiet }),
+    { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
+    expect(removal.code).toBe(200);
+    expect(await absent("/posts/pilot-story/")).toBe(true);
+    const queue = db.doc(`cmsPublishQueue/${removal.body.publication.queueId}`);
+    await queue.update({ status: "failed", attempts: 4, claim: null, nextAttemptAt: null });
+    for (const output of (await db.collection("cmsBackgroundOutputs").get()).docs) await output.ref.update({ status: "failed" });
+    // A release in progress refuses the ordinary decision; absence does not depend on it.
+    await db.doc("system/publicDeployment").set(leasedPointer());
+    expect(await absent("/posts/pilot-story/")).toBe(true);
+    const status = getContent.createCmsGetContentHandler({ firestore: db, requirePrincipalFn: async () => actor, log: quiet });
+    expect((await invoke(status, { collection: "cmsPosts", id: config.postId, publicationOnly: true })).body.publication)
+      .toMatchObject({ publicUpdatePending: true, withdrawalBuildPending: true });
+    await db.doc(`cmsPosts/${config.postId}`).update({ publiclyVisible: true });
+    expect(await absent("/posts/pilot-story/")).toBe(false);
+    expect(await absent("/posts/never-owned/")).toBe(false);
+    expect((await invoke(publicContent.createCmsGetPublicPageHandler({ firestore: db, log: quiet }),
+      { mode: "public-absence-v1", path: "/posts/pilot-story/?x=1" })).code).toBe(503);
+  });
+
   it("withdraws atomically, keeps a tombstone and removes its Admin route", async () => {
     expect((await publish()).code).toBe(200);
     const handler = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor,
@@ -1863,6 +1896,22 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       status: "success", postProof: { status: "failed", claim: null, nextAttemptAt: null, attempts: 4 } });
     expect((await current()).publicPostProof).toMatchObject({ status: "failed", retryPending: false });
   });
+  it("keeps a Post proof retrying while a release holds its lease", async () => {
+    await publish();
+    const owned = await state();
+    const queueRef = db.doc(`cmsPublishQueue/${owned.operationId}`);
+    await db.doc("system/publicDeployment").set(leasedPointer());
+    // The candidate answers the public read, so the proof fails without spending its budget.
+    await recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, now: () => 1_000,
+      fetchPublic: async () => { throw new Error("Candidate answered"); } });
+    expect((await queueRef.get()).data().postProof).toMatchObject({ status: "failed", attempts: 0, nextAttemptAt: 61_000 });
+    // A lost final claim found during the lease is refunded too.
+    await queueRef.update({ "postProof.status": "pending", "postProof.attempts": 4, "postProof.claim": "lost-process", "postProof.nextAttemptAt": 2_000 });
+    await recovery.recoverNoBuildPostDetail({ firestore: db, operationId: owned.operationId, now: () => 3_000,
+      fetchPublic: async () => { throw new Error("A refunded claim must not read in the same pass"); } });
+    expect((await queueRef.get()).data().postProof).toMatchObject({ status: "failed", attempts: 3, claim: null, nextAttemptAt: 63_000 });
+    expect((await current()).publicPostProof).toMatchObject({ status: "failed", retryPending: true });
+  });
   it.each(["owner", "renderer", "admission"])("refuses early success when %s changes before purge completes", async change => {
     await publish();
     const owned = await state();
@@ -2054,16 +2103,31 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect((await current()).publishBuildPending).toBe(true);
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });
-  it("refuses owned scheduling and release-in-progress publication before acceptance", async () => {
+  it("refuses owned scheduling and publishes for the active renderer during a release lease", async () => {
     expect((await publish()).code).toBe(200);
     await expect(db.runTransaction(transaction => publication.assertNoBuildScheduleInTransaction({ firestore: db,
       transaction, collection: "cmsPosts", documentId: config.postId }))).rejects.toMatchObject({ status: 409 });
-    const previous = await current();
     await db.doc("system/publicDeployment").set(leasedPointer());
-    await expect(db.runTransaction(transaction => publication.prepareNoBuildPostPublication({ firestore: db,
-      transaction, collection: "cmsPosts", documentId: config.postId, nextDocument: previous,
-      queueRef: db.collection("cmsPublishQueue").doc(), actor, config }))).rejects.toThrow();
+    await savePublishedRevision({ title: "Published during the lease" });
+    const republish = async () => invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
+      baseVersion: (await current()).version, publish: true, document: {} });
+    // The leased candidate serves before settle, so a Post it cannot read waits; the shared settle rule decides.
+    const candidateRef = db.doc("system/publicDeployment/buildBatches/release/candidates/worker");
+    const contract = { schemaVersion: 1, rendererSha: "b".repeat(40), postId: "other-post", enabled: true, authoritative: true };
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: contract });
+    const deferred = await republish();
+    expect(deferred.code).toBe(409);
+    expect(deferred.body.error).toContain("The site update in progress cannot show this Post yet.");
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
+    // A candidate returning this Post to static keeps its sealed publication until settle.
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: config.postId },
+      noBuildStatic: { postId: config.postId } });
+    expect((await republish()).code).toBe(409);
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
+    await candidateRef.set({ commitSha: "b".repeat(40), noBuildPost: { ...contract, postId: config.postId } });
+    const republished = await republish();
+    expect(republished.code, JSON.stringify(republished.body)).toBe(200);
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
 });
 
@@ -2519,6 +2583,16 @@ describe("one-Post static return", () => {
     const publicationReceipt = await (await result.handler.fetch(new Request("https://njpbs.org/_publication.json"))).json();
     const contentStatus = await (await result.handler.fetch(new Request("https://njpbs.org/_content-status.json"))).json();
     expect(readPublicContentStatus(contentStatus, publicationReceipt)).toMatchObject([{ path: "/posts/pilot-story/", sourceVersion: 2 }]);
+    // The next release's lease changes nothing for this active release.
+    const idle = (await db.doc("system/publicDeployment").get()).data();
+    const next = idle.lastReservedGeneration + 1;
+    await db.doc("system/publicDeployment").set(deployment.assertPublicDeploymentPointer({ ...idle, ...leasedPointer(),
+      activeGeneration: idle.activeGeneration, activeDeploymentId: idle.activeDeploymentId, activeCommitSha: idle.activeCommitSha,
+      lastReservedGeneration: next, newestEligibleGeneration: next, candidateGeneration: next, candidateCommitSha: "c".repeat(40),
+      predecessorGeneration: idle.activeGeneration, predecessorDeploymentId: idle.activeDeploymentId, predecessorCommitSha: idle.activeCommitSha }));
+    expect((await result.handler.fetch(new Request("https://njpbs.org/posts/pilot-story/"))).status).toBe(200);
+    expect((await result.handler.fetch(new Request("https://njpbs.org/_publication.json"))).status).toBe(200);
+    await db.doc("system/publicDeployment").set(idle);
     expect((await writeback.settleCmsPublishQueueFromPublicDeployment({ firestore: db, queueId: result.queueId })).outcome).toBe("success");
     expect((await state()).operationId).toBe(owned.operationId);
   });
@@ -2901,6 +2975,22 @@ describe("uploaded Post media admission", () => {
     }
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
+  it("publishes and unpublishes a Post with an upload while the next release is reserved (#1001)", async () => {
+    await setup();
+    const { activeGeneration } = (await db.doc("system/publicDeployment").get()).data();
+    await db.doc("system/publicDeployment").update({ lastReservedGeneration: activeGeneration + 1 });
+    await db.doc("system/publicDeployment/buildBatches/cms-next").set({ buildBatchId: "cms-next",
+      generation: activeGeneration + 1, status: "reserved" });
+    const published = await invoke(handler(), request(config.postId));
+    expect(published.code, JSON.stringify(published.body)).toBe(200);
+    expect((await db.doc(`cmsPosts/${config.postId}/mediaUsage/published`).get()).data())
+      .toMatchObject({ assetIds: ["shared-upload"], state: "published" });
+    const removed = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
+      requirePrincipalFn: async () => actor, noBuildConfig: config, log: quiet }),
+    { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
+    expect(removed.code, JSON.stringify(removed.body)).toBe(200);
+    expect(await current()).toMatchObject({ status: "draft" });
+  });
   it("keeps a published upload readable through the next real reservation, lease, candidate probe and activation", async () => {
     await db.doc("media_assets/shared-upload").set(uploaded);
     await db.doc("media_assets_public/shared-upload").set(projection);
@@ -2919,7 +3009,7 @@ describe("uploaded Post media admission", () => {
     expect((await read("/posts/pilot-story/")).published.assets[0].credit).toBe(uploaded.credit);
   });
   it.each(["missing private", "missing public", "stale credit", "tombstone", "purging", "MIME", "origin", "dimensions",
-    "replacement", "not ready", "deploying", "generation"])("refuses %s upload without partial content, usage, owner or queue writes", async kind => {
+    "replacement", "not ready"])("refuses %s upload without partial content, usage, owner or queue writes", async kind => {
     await setup();
     if (kind === "missing private") await db.doc("media_assets/shared-upload").delete();
     if (kind === "missing public") await db.doc("media_assets_public/shared-upload").delete();
@@ -2930,8 +3020,6 @@ describe("uploaded Post media admission", () => {
     }
     if (kind === "replacement") await db.doc("system/media/replacements/shared-upload").set({ version: 1 });
     if (kind === "not ready") await db.doc("system/publicDeployment").update({ mediaLifecycleReady: false });
-    if (kind === "deploying") await db.doc("system/publicDeployment").set(leasedPointer());
-    if (kind === "generation") await db.doc("system/publicDeployment").update({ newestEligibleGeneration: 2, lastReservedGeneration: 2 });
     const before = await current();
     const response = await invoke(handler(), request(config.postId));
     expect(response.code, JSON.stringify(response.body)).toBe(409);

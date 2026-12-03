@@ -325,6 +325,10 @@
   font-weight: 700;
 }
 
+.loading-indicator-label-frame { display: grid; }
+.loading-indicator-label-frame > .loading-indicator-label { grid-area: 1 / 1; }
+.loading-indicator-label-reserve { visibility: hidden; }
+
 .loading-indicator-inline .loading-indicator-label {
   color: inherit;
   font-weight: inherit;
@@ -356,6 +360,8 @@
 .boardwalk-tip-copy[data-paused="true"] .boardwalk-tip {
   animation: none;
 }
+
+.loading-indicator-pause-reserve { visibility: hidden; }
 
 .loading-indicator-pause {
   justify-self: start;
@@ -2922,6 +2928,41 @@
   padding: 0;
 }
 
+/* Read-only controls stay focusable and readable; they match the disabled look they replace. */
+.editor-readonly-boundary[data-readonly] :is(input, textarea, select)[data-readonly-set] {
+  background-color: var(--cms-surface-muted);
+  cursor: default;
+}
+
+.editor-readonly-boundary[data-readonly] :is(button, [role="button"], [role="menuitem"], [role="tab"])[data-readonly-set] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.editor-readonly-boundary[data-readonly] :is(.button-secondary, .button-ghost, .button-danger-quiet)[data-readonly-set] {
+  color: var(--cms-ink-disabled);
+}
+
+.editor-readonly-boundary[data-readonly] input:is([type="checkbox"], [type="radio"])[data-readonly-set]:not(.ui-checkbox-input) {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.editor-readonly-boundary[data-readonly] .ui-checkbox:has(.ui-checkbox-input[data-readonly-set]) {
+  color: var(--cms-ink-muted);
+  cursor: not-allowed;
+}
+
+.editor-readonly-boundary[data-readonly] .ui-checkbox-input[data-readonly-set] + .ui-checkbox-box {
+  border-color: var(--cms-line-strong);
+  background: var(--cms-surface-muted);
+}
+
+.editor-readonly-boundary[data-readonly] .ui-checkbox-input[data-readonly-set]:checked + .ui-checkbox-box {
+  border-color: var(--cms-line-strong);
+  background: var(--cms-line-strong);
+}
+
 .record-field-group legend {
   padding-inline: var(--space-2);
   color: var(--color-ink);
@@ -3315,6 +3356,11 @@
 
 .sr-only {
   position: absolute;
+  /* Anchored to its containing block. Left at its static position, hidden text deep inside a
+     scrolling panel whose positioned ancestor sits outside the scroller escapes that scroller's
+     clipping and makes the whole page scroll past its end (#1048). */
+  inset-block-start: 0;
+  inset-inline-start: 0;
   width: 1px;
   height: 1px;
   padding: 0;

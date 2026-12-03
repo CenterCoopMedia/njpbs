@@ -121,6 +121,14 @@ export async function readDurablePostWithdrawal(store: WithdrawalReader | undefi
   });
 }
 
+/** Every slug of a withdrawn Post. Unreadable storage rejects, as above. */
+export async function readDurableWithdrawnSlugs(store: WithdrawalReader | undefined, workerName: string): Promise<ReadonlySet<string>> {
+  return await readKnownDurableWithdrawal(store, async (reader, signal) => {
+    const object = await reader.get(withdrawalManifestKey(workerName));
+    return object && new Set((await readWithdrawalObject(object, workerName, signal)).withdrawals.flatMap(entry => entry.ownedSlugs));
+  }) ?? new Set();
+}
+
 /** Every public withdrawal reader shares this 500 ms bound. Unreadable storage
  * rejects instead of reading as absence. */
 export async function readKnownDurableWithdrawal<T>(store: WithdrawalReader | undefined,

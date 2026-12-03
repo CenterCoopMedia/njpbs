@@ -3621,7 +3621,7 @@ export const SHOTS: Shot[] = [
   {
     id: "media-video-toolbar",
     title: "Media library — video toolbar",
-    note: "The shared toolbar with a video name-prefix search, locked sort and one structured filter chip. Local state only.",
+    note: "The shared toolbar with a video word search, locked sort and one structured filter chip. Local state only.",
     render: () => <MediaSurfaceToolbarSpecimen surface="video" />,
   },
   {

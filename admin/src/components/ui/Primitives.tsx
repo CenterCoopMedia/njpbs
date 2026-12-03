@@ -365,24 +365,29 @@ export function InlineMessage({
   className,
   title,
   tone = "info",
+  role,
   ...props
 }: InlineMessageProps) {
   // Errors interrupt through their own alert role. Successes and warnings are announced politely
   // through the shared region, which exists before the message mounts (#720). A warning that is
   // not announced at all is a warning a screen-reader user never learns about, which defeats the
   // point of raising it before the mistake lands.
-  // A caller that gives the message its own live role announces it that way instead.
-  const polite = (tone === "success" || tone === "warning") &&
-    props.role === undefined && props["aria-live"] === undefined;
+  // A caller's role="status" asks for the same polite announcement, so it goes through the shared
+  // region too, in place of a live role that mounts together with its text (#853). Its action
+  // labels are spoken as they were under its own role, so staff hear how to undo or cancel. A caller that
+  // gives the message another live role or aria-live announces it that way instead.
+  const status = role === "status";
+  const polite = status || ((tone === "success" || tone === "warning") &&
+    role === undefined && props["aria-live"] === undefined);
   const copyRef = useRef<HTMLDivElement>(null);
   const announced = useRef("");
   const withdraw = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const copy = copyRef.current;
-    // A message that is no longer a polite result, or sits in a hidden or inert section, has
-    // nothing to say; withdraw what it said before.
-    const text = polite && copy && !copy.closest("[hidden], [inert]") ? spokenText([title, copy]) : "";
+    // A message that is no longer a polite result has nothing to say; withdraw what it said
+    // before. The announcer holds back a result while its section is hidden or inert (#875).
+    const text = polite && copy ? spokenText([title, copy], { actions: status }) : "";
     if (text === announced.current) return;
     announced.current = text;
     withdraw.current?.();
@@ -398,7 +403,7 @@ export function InlineMessage({
   return (
     <div
       className={classes("inline-message", `inline-message-${tone}`, className)}
-      role={tone === "error" ? "alert" : undefined}
+      role={status ? undefined : role ?? (tone === "error" ? "alert" : undefined)}
       {...props}
     >
       {title ? <strong className="inline-message-title">{title}</strong> : null}

@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import {
+  attachUploadOwner,
+  clearUploadRow,
+  closeRoutedLibrary,
+  closedUploadFinished,
+  closedUploadsWaiting,
+  hasActiveUploads,
+  hasUnsavedUploadWork,
+  markClosedUploadHandled,
+  markClosedUploadsHandled,
+  newUploadOwner,
+  publishUploadQueue,
+  resetUploadBatches,
+  routedLibraryDraftStore,
+  routedLibraryFiles,
+  setRoutedLibraryFiles,
+  setUploadBatchRunning,
+  setUploadController,
+  stopUploadOwner,
+  updateUploadRow,
+  uploadBatchRows,
+  uploadOwnerMounted,
+} from "../src/lib/upload-batch-store";
+import { routeChosenFiles, uploadRouterSnapshot } from "../src/lib/upload-router";
+
+function queue(...statuses: ("pending" | "uploading" | "succeeded" | "failed")[]) {
+  return statuses.map((status, index) => ({ id: `item-${index}`, name: `file-${index}.jpg`, status, asset: null }));
+}
+
+describe("upload batch store", () => {
+  it("keeps a running batch after its form closes and cancels what the batch never reached", () => {
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("succeeded", "uploading", "pending"));
+    setUploadBatchRunning(owner, true);
+    detach();
+
+    expect(uploadOwnerMounted(owner)).toBe(false);
+    expect(uploadBatchRows().map((row) => row.status)).toEqual(["succeeded", "uploading", "pending"]);
+    expect(hasActiveUploads()).toBe(true);
+
+    updateUploadRow(owner, "item-1", { status: "failed", message: "The upload was canceled." });
+    setUploadBatchRunning(owner, false);
+    expect(uploadBatchRows().map((row) => row.status)).toEqual(["succeeded", "failed", "cancelled"]);
+    expect(hasActiveUploads()).toBe(false);
+  });
+
+  it("drops a closed form's rows when nothing is in flight", () => {
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("succeeded", "pending"));
+    detach();
+    expect(uploadBatchRows()).toEqual([]);
+  });
+
+  it("keeps a single upload in flight but drops files that were never started", () => {
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("uploading", "pending"));
+    detach();
+    expect(uploadBatchRows().map((row) => row.id)).toEqual(["item-0"]);
+    expect(hasActiveUploads()).toBe(true);
+  });
+
+  it("stops the owner's current upload and clears only finished rows", () => {
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("succeeded", "uploading"));
+    const controller = new AbortController();
+    setUploadController(owner, controller);
+    detach();
+
+    clearUploadRow(owner, "item-1");
+    expect(uploadBatchRows()).toHaveLength(2);
+    stopUploadOwner(owner);
+    expect(controller.signal.aborted).toBe(true);
+    clearUploadRow(owner, "item-0");
+    expect(uploadBatchRows().map((row) => row.id)).toEqual(["item-1"]);
+  });
+
+  it("aborts every upload when the account changes", () => {
+    const owner = newUploadOwner();
+    attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("uploading"));
+    const controller = new AbortController();
+    setUploadController(owner, controller);
+    resetUploadBatches();
+    expect(controller.signal.aborted).toBe(true);
+    expect(uploadBatchRows()).toEqual([]);
+    expect(hasActiveUploads()).toBe(false);
+  });
+
+  it("holds routed files and the form's draft until staff close the routed form", () => {
+    const files = [new File(["image"], "routed.png", { type: "image/png" })];
+    setRoutedLibraryFiles(files);
+    expect(hasUnsavedUploadWork()).toBe(true);
+
+    routedLibraryDraftStore.claim();
+    expect(hasUnsavedUploadWork()).toBe(false);
+    routedLibraryDraftStore.release({ license: "Owned" });
+    expect(hasUnsavedUploadWork()).toBe(true);
+    expect(routedLibraryDraftStore.peek()).toEqual({ license: "Owned" });
+
+    routedLibraryDraftStore.claim();
+    expect(routedLibraryDraftStore.peek()).toBeUndefined();
+    expect(routedLibraryFiles()).toEqual(files);
+    closeRoutedLibrary();
+    expect(routedLibraryFiles()).toBeNull();
+    expect(hasUnsavedUploadWork()).toBe(false);
+  });
+
+  it("adds routed files to earlier ones no form has taken yet", () => {
+    const first = new File(["a"], "first.png", { type: "image/png" });
+    const second = new File(["b"], "second.png", { type: "image/png" });
+    setRoutedLibraryFiles([first]);
+    setRoutedLibraryFiles([second]);
+    expect(routedLibraryFiles()).toEqual([first, second]);
+
+    routedLibraryDraftStore.claim();
+    const third = new File(["c"], "third.png", { type: "image/png" });
+    setRoutedLibraryFiles([third]);
+    expect(routedLibraryFiles()).toEqual([third]);
+    // The open form applied the third file, so the next group does not send it again.
+    const fourth = new File(["d"], "fourth.png", { type: "image/png" });
+    setRoutedLibraryFiles([fourth]);
+    expect(routedLibraryFiles()).toEqual([fourth]);
+    expect(hasUnsavedUploadWork()).toBe(false);
+  });
+
+  it("records an upload that finishes after its form closed until a list handles it", () => {
+    const owner = newUploadOwner();
+    const detach = attachUploadOwner(owner);
+    publishUploadQueue(owner, queue("uploading", "uploading"));
+    updateUploadRow(owner, "item-0", { status: "succeeded" });
+    expect(closedUploadsWaiting()).toBe(false);
+    detach();
+    updateUploadRow(owner, "item-1", { status: "succeeded" });
+    expect(closedUploadsWaiting()).toBe(true);
+    markClosedUploadsHandled();
+    expect(closedUploadsWaiting()).toBe(false);
+    // A host that follows its own forms sees only its owners, until it handles them.
+    expect(closedUploadFinished([owner])).toBe(true);
+    expect(closedUploadFinished([newUploadOwner()])).toBe(false);
+    markClosedUploadHandled(owner);
+    expect(closedUploadFinished([owner])).toBe(false);
+  });
+
+  it("ends a routed session when its form closes clean, unless the form opens again at once", async () => {
+    routeChosenFiles([new File(["image"], "routed.png", { type: "image/png" })]);
+    expect(uploadRouterSnapshot().librarySession).toBe(true);
+    setRoutedLibraryFiles(uploadRouterSnapshot().library);
+    routedLibraryDraftStore.claim();
+
+    routedLibraryDraftStore.release(null);
+    routedLibraryDraftStore.claim();
+    await Promise.resolve();
+    expect(routedLibraryFiles()).not.toBeNull();
+
+    routedLibraryDraftStore.release(null);
+    await Promise.resolve();
+    expect(routedLibraryFiles()).toBeNull();
+    expect(uploadRouterSnapshot().librarySession).toBe(false);
+  });
+});

@@ -41,6 +41,31 @@ three CMS inputs render the exact source's production templates before the
 container build. The preparation command installs the publisher lockfile; the
 Dockerfile installs the root and site lockfiles inside the image.
 
+## Old image cleanup
+
+After the image step, the workflow deletes old images of the target's
+publisher and preview renderer from the Cloudflare managed registry
+(`.github/scripts/prune-container-images.mjs`, #959). Nothing else deletes
+them, and Cloudflare documents a 50 GB image storage limit for each account.
+For each image name it keeps the image the container application runs, the
+targets of the last 5 rollouts, every image built in the last 24 hours, and
+every image whose build time it cannot read. A prune failure shows in the run
+and does not stop the release.
+
+It deletes by tag. The registry answers 204 to a delete by digest but keeps the
+image. An image without tags cannot be deleted this way, so the script lists it
+as not deletable and the run still passes. The script reads the tag list back
+and counts only the images that are gone; a tagged image that stays listed
+fails the run. The kept images of all four names used about 10 GB on
+December 2, 2026.
+
+To see what it would keep and delete, run it with a token that can read and push the
+registry:
+
+```sh
+CLOUDFLARE_API_TOKEN=... node .github/scripts/prune-container-images.mjs --target production --account <account-id> --dry-run
+```
+
 ## Receipt
 
 One artifact, `publisher-image-<SHA>-<attempt>`, contains `receipt.json` and

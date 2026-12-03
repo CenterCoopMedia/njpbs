@@ -1,7 +1,9 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Fragment, StrictMode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../src/lib/functions";
 import { MemoryRouter } from "react-router";
+import { hasUnsavedUploadWork, retryKeptUpload, stopUploadOwner, uploadBatchRows, type UploadFormDraftStore } from "../src/lib/upload-batch-store";
 import {
   MediaUploadForm,
   type MediaUploadBatchReceipt,
@@ -70,14 +72,18 @@ function renderUploader(overrides: {
   onDirtyChange?: (dirty: boolean) => void;
   onQueueChange?: Parameters<typeof MediaUploadForm>[0]["onQueueChange"];
   uploadController?: Parameters<typeof MediaUploadForm>[0]["uploadController"];
+  onUploaded?: Parameters<typeof MediaUploadForm>[0]["onUploaded"];
+  draftStore?: UploadFormDraftStore;
+  strict?: boolean;
 } = {}) {
   const uploadMedia =
     overrides.uploadMedia ??
     vi.fn().mockResolvedValue({ success: true, asset: asset("one", "One") });
   const onBatchComplete = overrides.onBatchComplete ?? vi.fn();
   const onDirtyChange = overrides.onDirtyChange ?? vi.fn();
+  const Wrapper = overrides.strict ? StrictMode : Fragment;
   render(
-    <MemoryRouter><MediaUploadForm
+    <Wrapper><MemoryRouter><MediaUploadForm
       canOpenRecycleBin={overrides.canOpenRecycleBin}
       librarySearch={overrides.librarySearch}
       uploadScope={overrides.uploadScope ?? "image"}
@@ -90,9 +96,10 @@ function renderUploader(overrides: {
       onQueueChange={overrides.onQueueChange}
       uploadController={overrides.uploadController}
       incomingFiles={overrides.incomingFiles}
-      onUploaded={() => {}}
+      onUploaded={overrides.onUploaded ?? (() => {})}
+      draftStore={overrides.draftStore}
       uploadMedia={uploadMedia as MediaUploader}
-    /></MemoryRouter>,
+    /></MemoryRouter></Wrapper>,
   );
   return { uploadMedia, onBatchComplete, onDirtyChange };
 }
@@ -471,6 +478,96 @@ describe("MediaUploadForm batch queue", () => {
     expect(screen.getByRole("combobox", { name: "Tags" })).toHaveValue(" desk");
   });
 
+  it("finishes an upload after the form closes and keeps its reuse warning", async () => {
+    const existing = asset("existing", "Existing");
+    let finish: (value: unknown) => void = () => {};
+    const uploadMedia = vi.fn().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const onBatchComplete = vi.fn();
+    const onUploaded = vi.fn();
+    renderUploader({ uploadMedia, onBatchComplete, onUploaded });
+    fireEvent.change(screen.getByLabelText(/Files/), {
+      target: { files: [new File(["same"], "copy.png", { type: "image/png" })] },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Upload/ }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    cleanup();
+
+    await act(async () => { finish({ success: true, asset: existing, reusedDuplicate: true }); });
+    expect(uploadBatchRows()).toEqual([expect.objectContaining({
+      name: "copy.png",
+      status: "succeeded",
+      message: expect.stringContaining("already in the media library"),
+    })]);
+    // The host has moved on, so a later form or picker flow must not receive this result.
+    expect(onUploaded).not.toHaveBeenCalled();
+    expect(onBatchComplete).not.toHaveBeenCalled();
+  });
+
+  it("keeps a file that fails after the form closes, and its details return with a retry", async () => {
+    let fail: (error: Error) => void = () => {};
+    const uploadMedia = vi.fn().mockImplementation(() => new Promise((_, reject) => { fail = reject; }));
+    renderUploader({ uploadMedia });
+    const file = new File(["harbor"], "harbor.png", { type: "image/png" });
+    fireEvent.change(screen.getByLabelText(/Files/), { target: { files: [file] } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Harbor at dawn" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "License" }), { target: { value: "NJ PBS owned" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Upload/ }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    cleanup();
+
+    await act(async () => { fail(new Error("The network dropped.")); });
+    const [row] = uploadBatchRows();
+    expect(row).toEqual(expect.objectContaining({ status: "failed", retryIn: "images" }));
+    expect(hasUnsavedUploadWork()).toBe(true);
+
+    expect(retryKeptUpload(row.owner, row.id)).toBe(file);
+    // The row waits for a form to accept the file. StrictMode discards a first render.
+    expect(uploadBatchRows()).toHaveLength(1);
+    renderUploader({ incomingFiles: [file, file], strict: true });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Harbor at dawn");
+    expect(screen.getByRole("textbox", { name: "License" })).toHaveValue("NJ PBS owned");
+    expect(screen.getAllByRole("button", { name: /harbor\.png/ })).toHaveLength(1);
+    // The new form's own row remains; the closed form's kept row is gone.
+    expect(uploadBatchRows().filter((kept) => kept.owner === row.owner)).toEqual([]);
+  });
+
+  it("keeps the files a stopped batch never reached after its form closed", async () => {
+    const uploadMedia = vi.fn().mockImplementation((_file, _metadata, signal: AbortSignal) =>
+      new Promise((_, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")))));
+    renderUploader({ uploadMedia });
+    fireEvent.change(screen.getByLabelText(/Files/), {
+      target: { files: [new File(["a"], "a.png", { type: "image/png" }), new File(["b"], "b.png", { type: "image/png" })] },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Upload all files" }));
+    await waitFor(() => expect(uploadMedia).toHaveBeenCalledTimes(1));
+    cleanup();
+
+    await act(async () => { stopUploadOwner(uploadBatchRows()[0].owner); });
+    expect(uploadBatchRows().map(({ name, status, retryIn }) => ({ name, status, retryIn }))).toEqual([
+      { name: "a.png", status: "failed", retryIn: "images" },
+      { name: "b.png", status: "cancelled", retryIn: "images" },
+    ]);
+  });
+
+  it("keeps edits to the empty placeholder in its draft", () => {
+    let saved: unknown;
+    const draftStore: UploadFormDraftStore = {
+      peek: () => saved,
+      claim: vi.fn(),
+      release: vi.fn((draft: unknown) => { saved = draft; }),
+    };
+    renderUploader({ draftStore });
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), { target: { value: "Harbor at dawn" } });
+    cleanup();
+    expect(draftStore.release).toHaveBeenCalledWith(expect.objectContaining({
+      items: [expect.objectContaining({ file: null, name: "Harbor at dawn" })],
+    }));
+
+    renderUploader({ draftStore });
+    expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("Harbor at dawn");
+  });
+
   it("lists an existing asset once when two files reuse it", async () => {
     const existing = asset("existing", "Existing");
     const uploadMedia = vi
@@ -758,7 +855,7 @@ describe("MediaUploadForm batch queue", () => {
       "Upload recovery is still in progress. Retry with attempt attempt-1.",
     ],
     ["library-capacity 503", "The active media library is full."],
-  ])("keeps a %s failure retryable while the batch continues", async (_case, failureMessage) => {
+  ])("keeps a %s failure retryIn while the batch continues", async (_case, failureMessage) => {
     const secondAsset = asset("second", "Second");
     const uploadMedia = vi
       .fn()

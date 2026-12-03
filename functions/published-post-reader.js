@@ -12,6 +12,7 @@ const { parsePublishInstant } = require("./lib/publish-instant");
 const { isServerMintableSlugShape, isSpanishPostSlug } = require("./lib/post-slug-contract");
 const { isLinkedSpanishPost, alternatePostId, visibleAlternatePath } = require("./lib/spanish-edition");
 const { parseBlocks } = require("./lib/content-blocks");
+const { homeHeroPostIsVideo } = require("./lib/home-hero");
 const { visibleLayoutBlocks } = require("./lib/content-layout");
 const { validateKnownMetadata } = require("./lib/content-metadata");
 const { POST_METADATA_FIELDS } = require("./lib/publish-snapshot");
@@ -19,6 +20,7 @@ const { collectPublishedMediaUsage } = require("./lib/media-usage");
 const { assertPublishedAssetProjection } = require("./lib/published-media-safety");
 const { assertPublishedMediaReadiness } = require("./lib/public-deployment");
 const chrome = require("./lib/published-chrome-projection");
+const { readForPublicRevision } = require("./lib/public-revision-cache");
 const { selectedBlock, selectedAssets } = require("./lib/public-content-projection");
 const { instantBlockAllowed, joinedRecordIds, shapeJoinedRecord, joinedAssetIds, readLibraryHistory, pairedAssetPaths, projectPairedAsset } = require("./lib/joined-records");
 const { registeredAuthorIds } = require("./lib/story-credits");
@@ -183,35 +185,51 @@ function publicSnapshot(snapshot, cardsOnly = false) {
     ...(!cardsOnly && snapshot.datasetFigures ? { datasetFigures: structuredClone(snapshot.datasetFigures) } : {}) };
 }
 
-async function readPublishedChrome(firestore, tx, now, options = {}) {
-  const records = new Map();
-  const settingsRows = await tx.getAll(...chrome.PUBLIC_CHROME_SETTINGS_IDS.map(id => firestore.doc(`cmsSettings/${id}`)));
-  settingsRows.forEach(row => { if (row.exists) records.set(`cmsSettings/${row.id}`, row.data()); });
-  const settings = chrome.publishedChromeSettings(records, options), ids = chrome.publishedChromeBrandAssetIds(settings);
-  if (ids.length) {
-    const paths = pairedAssetPaths(ids), media = await tx.getAll(...paths.map(path => firestore.doc(path)));
-    media.forEach((row, index) => { if (row.exists) records.set(paths[index], row.data()); });
-    if (media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload")) {
-      const deployment = await tx.get(firestore.doc("system/publicDeployment"));
-      if (deployment.exists) records.set("system/publicDeployment", deployment.data());
-      if (deployment.data()?.schemaVersion === 2) {
-        const pairMedia = await tx.get(firestore.doc("system/publicDeployment/pairMedia/current"));
-        if (pairMedia.exists) records.set("system/publicDeployment/pairMedia/current", pairMedia.data());
-      }
+// Settings, chrome pages and content links are the same for every public page, so they are
+// read once per public context revision (public-revision-cache.js). Branding media and the
+// deployment documents stay live reads, in the same order as before on a first read.
+async function readPublishedChromeBrandMedia(firestore, tx, records, options) {
+  const ids = chrome.publishedChromeBrandAssetIds(chrome.publishedChromeSettings(records, options));
+  if (!ids.length) return;
+  const paths = pairedAssetPaths(ids), media = await tx.getAll(...paths.map(path => firestore.doc(path)));
+  media.forEach((row, index) => { if (row.exists) records.set(paths[index], row.data()); });
+  if (media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload")) {
+    const deployment = await tx.get(firestore.doc("system/publicDeployment"));
+    if (deployment.exists) records.set("system/publicDeployment", deployment.data());
+    if (deployment.data()?.schemaVersion === 2) {
+      const pairMedia = await tx.get(firestore.doc("system/publicDeployment/pairMedia/current"));
+      if (pairMedia.exists) records.set("system/publicDeployment/pairMedia/current", pairMedia.data());
     }
   }
-  const pageIds = chrome.publishedChromePageIds(settings);
-  const [pages, news] = await Promise.all([
-    tx.getAll(...pageIds.map(id => firestore.doc(`cmsPages/${id}`))),
-    tx.get(firestore.collection("cmsPages").where("published.metadata.slug", "==", "in-the-news").limit(2)),
-  ]);
-  pages.forEach((row, index) => { if (row.exists) records.set(`cmsPages/${pageIds[index]}`, row.data()); });
-  for (const row of news.docs) records.set(`cmsPages/${row.id}`, row.data());
-  for (const collection of ["cmsPages", "cmsPosts"]) {
-    const rows = await tx.get(require("./lib/content-link-directory").publicContentLinksQuery(firestore, collection)
-      .select("type", "status", "deleted", "publiclyVisible", "publishAt", "published.sourceVersion", "published.publishedAt", "published.metadata.type", "published.metadata.slug", "published.metadata.previousSlugs", "published.metadata.contentLinkMode", "published.metadata.contentLinkUrl", "published.metadata.contentLinkNewTab"));
-    for (const row of rows.docs) if (!records.has(`${collection}/${row.id}`)) records.set(`${collection}/${row.id}`, row.data());
-  }
+}
+
+async function readPublishedChrome(firestore, tx, now, options = {}) {
+  const records = new Map();
+  let brandMediaRead = false;
+  const shared = await readForPublicRevision(tx, "chrome", async () => {
+    const own = new Map();
+    const settingsRows = await tx.getAll(...chrome.PUBLIC_CHROME_SETTINGS_IDS.map(id => firestore.doc(`cmsSettings/${id}`)));
+    settingsRows.forEach(row => { if (row.exists) own.set(`cmsSettings/${row.id}`, row.data()); });
+    for (const [path, value] of own) records.set(path, value);
+    await readPublishedChromeBrandMedia(firestore, tx, records, options);
+    brandMediaRead = true;
+    // A strict banner check only throws for Home; it never changes which documents are read.
+    const pageIds = chrome.publishedChromePageIds(chrome.publishedChromeSettings(own));
+    const [pages, news] = await Promise.all([
+      tx.getAll(...pageIds.map(id => firestore.doc(`cmsPages/${id}`))),
+      tx.get(firestore.collection("cmsPages").where("published.metadata.slug", "==", "in-the-news").limit(2)),
+    ]);
+    pages.forEach((row, index) => { if (row.exists) own.set(`cmsPages/${pageIds[index]}`, row.data()); });
+    for (const row of news.docs) own.set(`cmsPages/${row.id}`, row.data());
+    for (const collection of ["cmsPages", "cmsPosts"]) {
+      const rows = await tx.get(require("./lib/content-link-directory").publicContentLinksQuery(firestore, collection)
+        .select("type", "status", "deleted", "publiclyVisible", "publishAt", "published.sourceVersion", "published.publishedAt", "published.metadata.type", "published.metadata.slug", "published.metadata.previousSlugs", "published.metadata.contentLinkMode", "published.metadata.contentLinkUrl", "published.metadata.contentLinkNewTab"));
+      for (const row of rows.docs) if (!own.has(`${collection}/${row.id}`)) own.set(`${collection}/${row.id}`, row.data());
+    }
+    return own;
+  });
+  for (const [path, value] of shared) if (!records.has(path)) records.set(path, value);
+  if (!brandMediaRead) await readPublishedChromeBrandMedia(firestore, tx, records, options);
   return chrome.projectPublishedChromeRecords(records, now, options);
 }
 
@@ -367,16 +385,22 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
   return transaction ? read(transaction) : firestore.runTransaction(read, { readOnly: true });
 }
 
+/** A card carries no body, so the hero's shared video rule reads the body here. */
+function opensWithVideo(blocks) {
+  const parsed = parseBlocks(blocks, { complete: false });
+  return parsed.ok && homeHeroPostIsVideo({ tags: [], blocks: parsed.blocks });
+}
+
 /** Home cards share one fresh authority transaction. Batch their document
  * dependencies without retaining any value for the next request. */
 async function readPublishedHomePostCards({ firestore, transaction, slugs, now, releaseSelector }) {
   const uniqueSlugs = [...new Set(slugs)];
   const chunks = [];
   for (let offset = 0; offset < uniqueSlugs.length; offset += 30) chunks.push(uniqueSlugs.slice(offset, offset + 30));
-  // Cards validate the frozen metadata and version, but never render body blocks.
+  // Cards validate the frozen metadata and version. The body only decides opensWithVideo.
   const posts = firestore.collection("cmsPosts").where("published.metadata.type", "==", "post")
     .select("deleted", "publiclyVisible", "status", "version", "publicSourceVersion",
-      "published.sourceVersion", "published.publishedAt", "published.metadata");
+      "published.sourceVersion", "published.publishedAt", "published.metadata", "published.blocks");
   const matches = await Promise.all(chunks.map(async chunk => {
     const limit = 2 * chunk.length + 1;
     const [canonical, aliases] = await Promise.all([
@@ -433,7 +457,8 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now, 
     }
     const reply = { kind: "published-post-card", document: { id: card.owner.id,
       status: "published", publiclyVisible: true, deleted: false, publishAt: card.published.publishedAt,
-      published: card.published }, assets: card.assetIds.filter(id => assets[id]).map(id => ({ id, ...assets[id] })), joinedRecords: [], authors };
+      published: card.published }, assets: card.assetIds.filter(id => assets[id]).map(id => ({ id, ...assets[id] })), joinedRecords: [], authors,
+      ...(opensWithVideo(card.owner.data().published.blocks) ? { opensWithVideo: true } : {}) };
     if (Buffer.byteLength(JSON.stringify(reply)) > 2 * 1024 * 1024) throw readerFailure("reader_invalid_snapshot");
     return [card.owner.id, reply];
   }));

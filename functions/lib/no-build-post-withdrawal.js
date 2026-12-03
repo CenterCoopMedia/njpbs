@@ -144,7 +144,7 @@ async function prepareWithdrawalOutputRetry({ firestore, transaction, postId, so
   const capability = await readNoBuildPostCapability({ firestore, transaction });
   const effective = effectiveNoBuildPostState(accepted.state, capability);
   const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-  if (pointer?.state !== "idle" || pointer.activeCommitSha !== effective.rendererSha) refuse("The public renderer changed. Try removal recovery shortly.");
+  if (pointer?.activeCommitSha !== effective.rendererSha) refuse("The public renderer changed. Try removal recovery shortly.");
   const originalRuntime = publicationRuntime(accepted.queue.backgroundRuntime ?? accepted.state.runtime ??
     { owner: "node-compute", release: accepted.state.rendererSha });
   const runtime = publicationRuntime({ owner: originalRuntime.owner, release: effective.rendererSha });

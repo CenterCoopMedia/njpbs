@@ -54,7 +54,7 @@ async function readHomePageAuthorityInTransaction({ firestore, transaction }) {
 
 /** Serving supplies the raw owner after its Page capability check. Retained
  * provider provenance stays separate from the publication being rendered. */
-async function readHomeSourcesInTransaction({ firestore, transaction, state, rendererSha, readHomeSource, homeCodeCapture, target }) {
+async function readHomeSourcesInTransaction({ firestore, transaction, state, rendererSha, readHomeSource, homeCodeCapture, target, release = null }) {
   const owner = await readHomePageAuthorityInTransaction({ firestore, transaction });
   if (!owner || !isDeepStrictEqual(owner, state) || !validSha(rendererSha)) refuse();
   const [background, deployment, page, context] = await transaction.getAll(firestore.doc(HOME_BACKGROUND_PATH),
@@ -62,8 +62,9 @@ async function readHomeSourcesInTransaction({ firestore, transaction, state, ren
   const pointer = deployment.data();
   const home = page.data();
   const publicContext = context.data();
-  if (pointer?.state !== "idle" || pointer.activeCommitSha !== rendererSha ||
-      !Number.isSafeInteger(pointer.activeGeneration) || pointer.activeGeneration < 1 ||
+  const codeGeneration = release ? release.generation : pointer?.activeGeneration;
+  if (!release && pointer?.activeCommitSha !== rendererSha ||
+      !Number.isSafeInteger(codeGeneration) || codeGeneration < 1 ||
       home?.published?.sourceVersion !== owner.sourceVersion || publiclyVisible(home) !== owner.visible ||
       publicContext?.schemaVersion !== 1 || !Number.isSafeInteger(publicContext.revision) || publicContext.revision < 1) refuse();
   const source = background.data().retainedSource;
@@ -71,7 +72,7 @@ async function readHomeSourcesInTransaction({ firestore, transaction, state, ren
   const externalInputs = publicContext.externalInputs ?? null;
   const identity = { publicContextRevision: publicContext.revision, externalInputs, homeRefresh };
   const publication = { buildBatchId: owner.operationId,
-    generation: Math.max(owner.generation, pointer.activeGeneration), commitSha: rendererSha };
+    generation: Math.max(owner.generation, codeGeneration), commitSha: rendererSha };
   // First transfer has no legacy file. The Worker loads the active code
   // baseline from ASSETS, seals it, and repeats its full authority read.
   if (source == null && externalInputs == null) {

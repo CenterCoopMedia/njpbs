@@ -11,9 +11,8 @@ const selections = [video,
   { ...video, kind: "transcript", transcriptId: "b".repeat(64), expectedEditRevision: 0, expectedJobUpdateTime: "102:0" },
   { kind: "image", assetId: "image-1", expectedVersion: 1, expectedUpdateTime: "103:0" },
   { kind: "post", recordId: "post-1", expectedVersion: 2, expectedUpdateTime: "104:0" },
-  { kind: "around-nj", recordId: "c".repeat(64), expectedUpdateTime: "105:0" },
 ];
-const targets = ["story-asset", "story-asset", "dossier", "story-asset", "new-story", "new-story"];
+const targets = ["story-asset", "story-asset", "dossier", "story-asset", "new-story"];
 const request = (selection = video, kind = "story-asset") => ({ workspaceId: "workspace/one", selection,
   target: kind === "new-story" ? { kind } : { kind, storyId: "story:one" }, mappingVersion: 1 });
 const imported = { workspaceId: "workspace/one", importKind: "story-with-brief-and-dossiers",

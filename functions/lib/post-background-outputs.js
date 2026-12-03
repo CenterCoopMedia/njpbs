@@ -152,6 +152,14 @@ function unavailable() {
   return new Response("Content is being updated.", { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
 }
 
+// Only `/_astro/` files are read from a predecessor graph, so only they decide
+// whether a new output needs a handoff.
+const assetsDigest = files => digest(files.map(({ path, digest, size, contentType }) =>
+  ({ path, digest, size, contentType })).sort((a, b) => a.path.localeCompare(b.path)));
+const assetIdentity = receipt => receipt.assetsDigest ?? receipt.fileManifest?.digest ?? assetsDigest(receipt.assets ?? []);
+const replacesAssets = (prior, receipt) => Boolean(prior?.receipt.fileManifest || prior?.receipt.assets?.length) &&
+  assetIdentity(prior.receipt) !== assetIdentity(receipt);
+
 // The last successful manifest survives failed or superseded replacements.
 function lastGood(state) {
   return state?.status === "verified" && state.receipt?.revision === state.revision &&
@@ -208,7 +216,8 @@ function selectServingState(state, source, context, now) {
 // The atomic publication owner and authenticated reader compose this Node
 // contract. The existing locked publisher supplies generation and storage.
 function createPostBackgroundOutputs({ firestore, enabled = false, accepting = enabled, postIds = [], contentApiEnabled = false, recoveryOutputs = OUTPUTS,
-  runtime, build, artifacts, readContextInTransaction, searchFileCount = 0, now = () => Date.now() } = {}) {
+  runtime, build, artifacts, readContextInTransaction, searchFileCount = 0, now = () => Date.now(),
+  wait = ms => new Promise(resolve => setTimeout(resolve, ms)) } = {}) {
   requireValue(postIds.length <= 1 && postIds.every(validId));
   requireValue(Number.isSafeInteger(searchFileCount) && searchFileCount >= 0 && searchFileCount <= outputLimits("search").files);
   requireValue(!enabled || typeof readContextInTransaction === "function");
@@ -315,6 +324,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     // existing minimum and 40-second claim settlement margin.
     const attemptMs = output === "search" ? Math.max(ATTEMPT_MS, 2_000 + Math.ceil(searchFileCount / 8) * 1_000) : ATTEMPT_MS;
     const leaseMs = Math.max(LEASE_MS, attemptMs + 40_000);
+    let graceUntil = 0, prior = null;
     const claimed = await firestore.runTransaction(async transaction => {
       if (await cloudBillingPaused({ runtime,
         read: async path => (await transaction.get(firestore.doc(path))).data() ?? null })) return null;
@@ -325,9 +335,6 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       if (postIds.length > 0 && state.contextOnly === true) return null;
       if (output === "home" && await pageOwnsHomeInTransaction({ firestore, transaction, marker: state })) return null;
       requireValue(state.owner === OWNER && state.schemaVersion === 1);
-      // Let the single predecessor graph's original cache grace finish before
-      // another handoff can replace it. Publication/removal fences still advance.
-      if (state.previousAssets?.expiresAt > now()) return null;
       let ref = firestore.doc(state.taskPath);
       let task = (await transaction.get(ref)).data();
       requireValue(task?.owner === OWNER && task.schemaVersion === 1 && task.revision === state.revision);
@@ -335,7 +342,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       if (!sameRelease) {
         if (!runtime || !samePublicationOwner(state, runtime) || !samePublicationOwner(task, runtime)) return null;
         const active = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-        if (active?.state !== "idle" || active.activeCommitSha !== runtime.release) return null;
+        if (active?.activeCommitSha !== runtime.release) return null;
       }
       const context = await currentContext(transaction, output);
       const contextDigest = context.digest;
@@ -385,6 +392,8 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       if (changed) transaction.create(ref, next);
       else transaction.set(ref, next);
       if (!changed) transaction.update(stateRef(output), { ...runtimeFields(runtime), contextDigest });
+      graceUntil = state.previousAssets?.expiresAt ?? 0;
+      prior = lastGood(state);
       return { ...next, taskPath: ref.path };
     });
     if (!claimed) return;
@@ -433,21 +442,21 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
           ...(RECORD_FAMILIES.includes(output) ? { recordContextRevision: claimed.recordContextRevision } : {}),
           ...(output === "search" ? { totalBytes: manifest.reduce((sum, file) => sum + file.size, 0) } : {}),
           manifest: fileManifest ? [] : manifest.filter(file => !isBackgroundAssetPath(file.path)),
-          ...(fileManifest ? { fileManifest, assets: [] } : generated.hasAssets ? { assets: manifest.filter(file => isBackgroundAssetPath(file.path)) } : {}),
+          ...(fileManifest ? { fileManifest, assetsDigest: assetsDigest(manifest.filter(file => isBackgroundAssetPath(file.path))), assets: [] } : generated.hasAssets ? { assets: manifest.filter(file => isBackgroundAssetPath(file.path)) } : {}),
           ...(homeSource ? { homeSourceReceipt: homeSource.receipt } : {}),
           digest: digest(manifest), verifiedAt: now(), ...(claimed.sourceReadAt === undefined ? {} : { sourceReadAt: claimed.sourceReadAt }),
           withdrawalRevision: claimed.withdrawalRevision, homeRevision: claimed.homeRevision };
       }, signal);
     } catch (error) { failure = backgroundFailure(error, signal, stage); }
-    await firestore.runTransaction(async transaction => {
+    const durationMs = Math.max(0, now() - claimed.startedAt);
+    const complete = () => firestore.runTransaction(async transaction => {
       const state = (await transaction.get(stateRef(output))).data();
       const ref = firestore.doc(claimed.taskPath);
       const current = (await transaction.get(ref)).data();
       const source = claimed.contextOnly ? dependency(null) : dependency((await transaction.get(firestore.doc(`cmsPosts/${claimed.postId}`))).data());
       const context = await currentContext(transaction, output);
       const contextDigest = context.digest;
-      const attempt = { attempt: claimed.attempts, startedAt: claimed.startedAt,
-        durationMs: Math.max(0, now() - claimed.startedAt), budgetMs: attemptMs };
+      const attempt = { attempt: claimed.attempts, startedAt: claimed.startedAt, durationMs, budgetMs: attemptMs };
       if (!state || !current || !owns(state) || !owns(current) || state?.taskPath !== claimed.taskPath || state.revision !== claimed.revision || current?.claim !== claimed.claim) {
         transaction.set(ref.collection("attempts").doc(claimed.claim), { ...attempt, failureClass: "lease_lost", retryable: true });
         return;
@@ -470,10 +479,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       const prior = lastGood(state);
       // One graph only, for the 15s edge entries filled before this handoff.
       // Never chain predecessors or retain their listing bytes.
-      const assetIdentity = receipt => receipt.fileManifest?.digest ?? digest((receipt.assets ?? []).map(({ path, digest, size, contentType }) =>
-        ({ path, digest, size, contentType })).sort((a, b) => a.path.localeCompare(b.path)));
-      const previousAssets = receipt && (prior?.receipt.fileManifest || prior?.receipt.assets?.length) &&
-        assetIdentity(prior.receipt) !== assetIdentity(receipt) ? {
+      const previousAssets = receipt && replacesAssets(prior, receipt) ? {
           good: { receipt: { ...prior.receipt, manifest: [] }, after: prior.after }, expiresAt: now() + 15_000,
           withdrawalDeadline: state.withdrawalDeadline ?? null,
           withdrawalDeadlineRevision: state.withdrawalDeadlineRevision ?? null,
@@ -487,6 +493,11 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         ...(receipt ? { previousAssets, lastGood: { receipt, after: source }, pendingSince: null, withdrawalDeadline: null, withdrawalDeadlineRevision: null } : {}) });
       if (receipt && catalogRef && !retainedCatalog.exists) transaction.create(catalogRef, homeSource);
     });
+    // Only a new asset graph waits for the single predecessor's cache grace. The
+    // claim's 40-second settlement margin covers these at most 15 seconds.
+    const held = receipt && replacesAssets(prior, receipt) ? graceUntil - now() : 0;
+    if (held > 0) return async () => { await wait(held); await complete(); };
+    await complete();
   }
 
   async function recover({ contextOnly = false } = {}) {
@@ -496,10 +507,16 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     // This is the only recovery owner. Fixed family reads avoid queue scans or
     // competition with serializer claims; one failed family cannot stop another.
     async function recoverFamilies(outputs) {
+      const held = [];
       for (const output of outputs) {
         if (now() - started >= 45_000) break;
-        try { await attempt(output); } catch { /* Durable task/lease remains recoverable. */ }
+        try {
+          const finish = await attempt(output);
+          // A held handoff never delays the families after it.
+          if (finish) held.push(finish().catch(() => {}));
+        } catch { /* Durable task/lease remains recoverable. */ }
       }
+      await Promise.all(held);
     }
     if (!contextOnly) return recoverFamilies(recoveryOutputs);
     // Start both reader-facing HTML families first. Keep the wide storage

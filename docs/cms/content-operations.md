@@ -60,10 +60,22 @@ and publication checks.
 | Page or Post | `setData` | Block `id`, `data` object, and optional `unset` array of up to 20 field names. |
 | Page or Post | `setVisible` | Block `id` and boolean `visible`. |
 | Post | `setCredits` | Ordered `credits` array of `{ "kind": "registered", "authorId": "…" }` or `{ "kind": "custom", "name": "…" }`. The operation replaces the byline. |
+| Post with a live blog | `addLiveUpdate` | Optional `headline`, rich text `body` and boolean `keyUpdate`. The update goes first and takes the Post byline. |
+| Post with a live blog | `editLiveUpdate` | Live update `id` and at least one of `headline`, `body` and `keyUpdate`. |
+| Post with a live blog | `correctLiveUpdate` | Live update `id`, a nonblank `correction` note, and optional `headline`, `body` and `keyUpdate`. |
 
 Block operations follow the same block palette, layout and field rules as
 the Boardwalk Page or Post editor. A Post request can combine block
 operations with `setCredits`; it saves the Post body and byline together.
+Live update operations follow the Boardwalk live blog panel. A new update
+takes the byline as set by any earlier `setCredits` in the same request, and
+the CMS gives it its saved ID; use that ID to change it later. To change an
+update that is already public, use `correctLiveUpdate`: publishing refuses a
+changed public update without a new correction note. `correctLiveUpdate`
+takes only a public update, and no operation changes a withdrawn update; add
+a new update instead. Start a live blog, add
+follow-ups, attach media, withdraw an update or publish live updates directly
+in Boardwalk.
 Use `split` for row widths. A `destination` may name `rowId` and
 zero-based `column` together, and may include `beforeId`. The operations run
 in array order. A later operation can use an earlier insert's `ref` to refer
@@ -73,6 +85,77 @@ from the CMS. Use Boardwalk for Home, the data hub, Pages with a named
 composition, and editing outside the operations listed here. For an action
 that your account lacks permission to perform, send the staff request to an
 authorized editor.
+
+## Create a saved Preview
+
+The content operations endpoint does not create previews. To let staff review
+a saved draft before publication, send the same request the Boardwalk Preview
+action sends to the gateway's `POST /cmsPreview`, with the same token:
+
+```json
+{ "collection": "cmsPosts", "pageId": "<record id>", "persistent": false, "sourceVersion": 5 }
+```
+
+Use the `version` from the `apply` response as `sourceVersion`, so the preview
+shows exactly the saved version. The reply (HTTP 202) carries a `queueId` and a
+`status` of `pending` or `building`. Repeat requests for the same version reuse
+the accepted job. Send `POST /cmsPreviewStatus` with `{ "queueId": "…" }` until
+`status` is `ready`, `failed` or `expired`, and wait a few seconds between
+checks. `cmsPreview` requests share a budget of five per account, refilling one
+each minute; status checks use the read budget. A ready reply has a private `previewUrl` that only signed-in staff can
+open. Give that link to the person who sent the staff request.
+
+A preview needs no editing lease and changes no record. The CMS accepts it only
+from preview staff: the automation account's staff profile email must match its
+verified sign-in email. HTTP 409 means that version can no longer be
+previewed: read the current record, review its changes again and request a
+preview of its current saved version. HTTP 503 with
+`preview-renderer-updating` means the renderer is updating; try the same
+request again later. See
+[Addressed saved previews](cloud-preview-renderer.md#addressed-saved-previews).
+
+## Records that stay in Boardwalk
+
+Schema 1 refuses Home, the data hub and every Page with a named composition
+(`homeCompositionVersion`, `serviceCompositionVersion` or
+`dataHubCompositionVersion`) in every mode, publish included, with HTTP 409.
+Each of these layouts has rules that the shared block reducer does not hold:
+
+- Home's layout version, shelves and their block defaults depend on Boardwalk
+  settings that load in the browser, not in the gateway. A gateway save could
+  not apply the same defaults or the same version checks.
+- The data hub carries figure and reporting drafts that its own editor checks
+  together with the page blocks.
+- A composed service Page orders its sections by the service composition
+  rules (on the giving pages, the donation actions lead), which the block
+  reducer does not apply.
+
+A future schema can add one of these only with its own reducer and a
+contract test against that editor. Until then, send the staff request to an
+editor who can make the change in Boardwalk.
+
+## Editing locks
+
+Apply and publish run only while the gateway holds the record's editing
+lease for the automation account. The gateway never takes over a lease:
+
+- If a person, or another request from the same account, holds a live lease,
+  the request stops with HTTP 423, `lockHeld: true` and the `holder`. Nothing
+  is saved and no video is copied. Stop there. Tell the person who sent the
+  staff request that the record is open in Boardwalk, and try again only
+  after they confirm the editor has closed it or saved.
+- During a publish, the gateway confirms the lease before each video copy
+  and before the save. If that check fails, it answers HTTP 423 and runs
+  nothing further. After the save commits the version as published, the
+  gateway requests the public update without another lease check. An apply
+  checks the lease when it claims it, before its one save. Read the record
+  before any retry; a completed save stays saved.
+- A dry run and a publish dry run take no lease and change nothing, so they
+  can run while a person edits. Their digest stays tied to the base version;
+  a save by the editor makes the later apply fail with `versionConflict`.
+
+Do not wait in a loop for a lease, and do not ask an editor to give up a
+lease so that automation can overwrite their work.
 
 ## Responses and receipts
 
@@ -87,7 +170,8 @@ Successful responses have status 200 and include `success: true` and `mode`.
 
 Each `changes` entry has a `path` string and a `change` value of `added`,
 `removed`, `moved`, `widths`, `fields`, `visibility`, or `credits`. It may
-include block `type` and an array of changed `fields`. Treat the digest as
+include block `type` and an array of changed `fields`. A live update change
+has a `/liveBlog/updates/<id>` path and type `live_update`. Treat the digest as
 opaque. It binds the schema, target, base version, action and operations.
 
 The audit row for a committed save records the actor and target along with

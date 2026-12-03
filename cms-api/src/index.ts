@@ -13,7 +13,7 @@ import { LiveProductionRelay, LIVE_STREAM_PATH, streamBinding, readLiveReply, is
 import { parseLiveCommand } from "../../packages/content-core/src/live-production";
 import { endpointPolicy, RATE_POLICIES, type RateClass } from "./config";
 import { cmsReaderVersion, dispatchCmsReaderMount, READER_POLICY } from "./cms-reader-mount";
-import { DEV_API_ENDPOINTS } from "./dev-endpoints";
+import { DEV_WITHHELD_ENDPOINTS } from "./dev-endpoints";
 import { CONTENT_OPS_ENDPOINT, CONTENT_OPS_POLICY, handleContentOps, isContentOpsPublish } from "./content-ops-route";
 import { bylineFailureReason, readBylineDirectory } from "./byline-directory";
 import {
@@ -274,6 +274,22 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         (value.kind === "code-post" || value.kind === "code-post-alias") &&
           (value.receipt?.rendererSha !== rendererSha || value.receipt.path !== path)) throw new PublicContentRpcError("Invalid code Post context");
     return value;
+  }
+
+  /** True when the owned content at this path is withdrawn now. A failure is unknown, never "visible". */
+  async getPublicAbsence(path: string): Promise<boolean> {
+    if (!pageReaderEnvironment(this.env) || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
+        typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path)) {
+      throw new PublicContentRpcError("Public absence request was refused");
+    }
+    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
+      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "public-absence-v1", path }), redirect: "manual", signal: AbortSignal.timeout(3_000),
+    });
+    if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
+    const value = await boundedJson(response, 1024) as { absent?: unknown };
+    if (typeof value?.absent !== "boolean") throw new PublicContentRpcError("Invalid public absence reply");
+    return value.absent;
   }
 
   async getNoBuildPage(path: string, rendererSha: string, method = "GET", includeCacheLease = false,
@@ -813,10 +829,7 @@ export function createCmsApiHandler(deps: HandlerDependencies = {}) {
       if (request.method === "OPTIONS") {
         return respond(new Response(null, { status: 204 }), route.endpoint);
       }
-      // DEV_API_ENDPOINTS lists deployed dev Functions. The content API route is not a Function;
-      // it calls dev Functions with the caller's token.
-      if (env.FIREBASE_PROJECT_ID === "njpbs-site-dev" && !readerVersion && !DEV_API_ENDPOINTS.has(route.endpoint) &&
-          route.endpoint !== CONTENT_OPS_ENDPOINT) {
+      if (isDev && DEV_WITHHELD_ENDPOINTS.has(route.endpoint)) {
         return respond(jsonResponse(404, { error: "Endpoint not found" }), route.endpoint);
       }
       if (request.method !== "POST") {

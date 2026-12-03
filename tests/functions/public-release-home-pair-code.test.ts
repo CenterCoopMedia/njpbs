@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createRequire } from "node:module";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { switchedPairFixture } from "../helpers/public-release-switched-pair";
 import { createHistoricalPublicReleaseReader } from "../../site/scripts/public-release-pair-historical-reader";
@@ -13,10 +14,8 @@ const target = require("../../functions/lib/publication-target.js").publicationT
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof switchedPairFixture>>;
 let state: Awaited<ReturnType<typeof historical.reconstructPublicReleaseState>>, qualifiedCode: any;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "home-code-owner", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "home-code-owner" } } } }] });
-  fixture = await switchedPairFixture(isolatedFirestore("home-pair-code-owner"), await runtime.getR2Bucket("CONTENT"));
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "home-code-owner" })] });
+  fixture = await switchedPairFixture(isolatedFirestore("home-pair-code-owner"), asyncR2Bucket(runtime, "CONTENT"));
   state = await historical.reconstructPublicReleaseState({ firestore: fixture.firestore, sourceOperationId: fixture.codeOperationId });
   qualifiedCode = await retainedCode.readRetainedPublicReleaseCode({ firestore: fixture.firestore,
     descriptor: state.documents.get(retainedCode.CODE_PATH) });

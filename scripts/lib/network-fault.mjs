@@ -15,7 +15,8 @@ export function networkFault(text) {
 /** What an error says: its message, its causes, and the end of a command's output. */
 export function faultText(error) {
   const parts = [];
-  for (let at = error; at; at = at.cause) parts.push(at.message, at.code, at.name === "TimeoutError" ? at.name : "");
+  // Firebase CLI errors keep the underlying error in `original`, not `cause`.
+  for (let at = error; at; at = at.cause ?? at.original) parts.push(at.message, at.code, at.name === "TimeoutError" ? at.name : "");
   return [error?.output, error?.stderr, ...parts].filter(Boolean).join("\n");
 }
 

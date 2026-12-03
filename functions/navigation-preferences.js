@@ -193,7 +193,7 @@ function createCmsSetNavigationPreferencesHandler(deps = {}) {
         }, { mergeFields: ["preferences.navigation"] });
         for (const write of writes) transaction.set(firestore.collection("navigationShares").doc(write.id), write.data);
       });
-      return res.status(200).json({ success: true });
+      return res.status(200).json({ success: true, ...(request.action === "save" ? { navigation: request.navigation } : {}) });
     } catch (error) {
       const status = error.status || 500;
       if (status >= 500) log.error("cmsSetNavigationPreferences failed", error);

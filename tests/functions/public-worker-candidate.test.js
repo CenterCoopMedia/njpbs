@@ -450,7 +450,7 @@ describe("public Worker candidate receipts", () => {
     const datasetFiguresDigest = "c".repeat(64);
     const state = { operationId: "A".repeat(20), sourceVersion: 1, visible: false, slug: "figure-post",
       rendererSha: "a".repeat(40), snapshotDigest: "b".repeat(64), datasetFiguresDigest };
-    const response = ({ snapshot = state.snapshotDigest, figures = datasetFiguresDigest } = {}) =>
+    const response = ({ snapshot = state.snapshotDigest, figures = datasetFiguresDigest, marker = state.operationId } = {}) =>
       new Response(null, { status: 410, headers: {
         "cache-control": "no-store",
         "x-njpbs-content-source": "cms-no-build",
@@ -461,6 +461,7 @@ describe("public Worker candidate receipts", () => {
         "x-njpbs-admission-revision": "unavailable",
         "x-njpbs-renderer-sha": state.rendererSha,
         "x-njpbs-context-sha256": "d".repeat(64),
+        ...(marker ? { "x-njpbs-durable-withdrawal-operation": marker } : {}),
       } });
     const input = [async () => response(), new AbortController().signal,
       { origin: "https://example.test" }, new Headers()];
@@ -474,6 +475,12 @@ describe("public Worker candidate receipts", () => {
     await expect(postRecovery.readPublicPostReceipt(legacy,
       async () => response({ snapshot: null, figures: null }), ...input.slice(1)))
       .resolves.not.toHaveProperty("datasetFiguresDigest");
+    // A removal is not complete before the public 410 carries its own durable marker.
+    const replies = [response({ marker: null }), response()];
+    await expect(postRecovery.readPublicPostReceipt(state, async () => replies.shift(), ...input.slice(1))).resolves.toMatchObject({ visible: false });
+    expect(replies).toHaveLength(0);
+    await expect(postRecovery.readPublicPostReceipt(state, async () => response({ marker: "B".repeat(20) }), ...input.slice(1)))
+      .rejects.toThrow("Public Post receipt is unavailable");
   });
 
   it("accepts an owned visible data figure Page only with the compiled feature marker", async () => {

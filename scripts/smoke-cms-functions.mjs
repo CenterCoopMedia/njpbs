@@ -228,6 +228,7 @@ const BACKGROUND_FUNCTION_NAMES = Object.freeze([
   "onSourceMediaUploadSweep",
   "onPrivateVideoAssetWrite",
   "onPrivateVideoCopyTick",
+  "onMediaThumbnailTick",
   "onVideoClipTick",
   "onVideoTranscriptTick",
   "onVideoTranscriptByokTick",

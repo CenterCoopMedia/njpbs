@@ -10,7 +10,7 @@ const MAX_NAVIGATION_URL_LENGTH = 2048;
 const BUILTIN_NAVIGATION_IDS = Object.freeze([
   "home", "pages", "posts", "library", "media", "editorial-queue", "cuez-storydesk", "activity",
   "live-production", "resources", "staff-profiles", "staff-access", "analytics", "reports",
-  "admin-settings", "around-nj",
+  "admin-settings",
 ]);
 const ICON_NAMES = Object.freeze([
   "page", "pen-square", "stack", "history", "book",
@@ -140,18 +140,27 @@ function arrangementIds(custom, shared) {
   return allowed;
 }
 
+// Destinations come and go between releases, and a tab can stay open across one. A well-formed
+// built-in id this release does not know is dropped, on a save and on a stored read alike.
+function withoutUnknownBuiltIns(ids) {
+  return Array.isArray(ids) ? ids.filter((id) =>
+    typeof id !== "string" || !/^[a-z][a-z0-9-]*$/.test(id) || BUILTIN_NAVIGATION_IDS.includes(id)) : ids;
+}
+
 function parseNavigationPreferences(value) {
   if (!hasExactKeys(value, ["version", "order", "hidden", "custom"], ["shared"]) || value.version !== 4) return null;
   const custom = parseCustomNavigation(value.custom);
   const shared = parseSharedNavigationIds(value.shared);
   if (!custom || !shared) return null;
   const allowed = arrangementIds(custom, shared);
-  if (!validArrangementIds(value.order, allowed) || !validArrangementIds(value.hidden, allowed)) return null;
-  return value;
+  const order = withoutUnknownBuiltIns(value.order);
+  const hidden = withoutUnknownBuiltIns(value.hidden);
+  if (!validArrangementIds(order, allowed) || !validArrangementIds(hidden, allowed)) return null;
+  return { ...value, order, hidden };
 }
 
-// Read an arrangement already stored on a profile. Unlike a save request, an id or link that
-// Boardwalk has since removed is dropped and the rest of the rail is kept.
+// Read an arrangement already stored on a profile. Unlike a save request, a link to a removed
+// workspace and any other id that no longer resolves are dropped, and the rest of the rail is kept.
 function readStoredNavigationPreferences(value) {
   if (!hasExactKeys(value, ["version", "order", "hidden", "custom"], ["shared"]) || value.version !== 4) return null;
   if (!Array.isArray(value.order) || !Array.isArray(value.hidden)) return null;

@@ -837,6 +837,7 @@ function MediaInspectorContent({
             <div><dt>Origin</dt><dd>{mediaOriginLabel(asset.source)}</dd></div>
             <div><dt>Size</dt><dd>{formatMediaBytes(asset.sizeBytes)}</dd></div>
             <div><dt>Dimensions</dt><dd>{asset.width && asset.height ? `${asset.width} × ${asset.height}` : "Not recorded"}</dd></div>
+            {asset.thumbnailFailed ? <div><dt>Thumbnail</dt><dd>Thumbnail failed. The original file still works.</dd></div> : null}
             <div><dt>Version</dt><dd>{asset.version}</dd></div>
             <div><dt>Updated</dt><dd>{displayDate(asset.updatedAt)}</dd></div>
             <div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { POLICY_UPDATES_PER_MINUTE, pinOnDeployBaseImage } from "../../scripts/lib/functions-base-image.mjs";
+import { POLICY_ROUNDS, POLICY_UPDATES_PER_MINUTE, pinOnDeployBaseImage } from "../../scripts/lib/functions-base-image.mjs";
 
 const API = "https://cloudfunctions.googleapis.com/v2";
 const parent = "projects/p/locations/us-central1";
@@ -7,7 +7,7 @@ const fn = (name, buildConfig, state = "ACTIVE") => ({ name: `${parent}/function
 
 // A fake Cloud Functions v2 API. A PATCH puts the function into DEPLOYING; the next
 // inventory read finishes every rebuild, adding the policy unless `keepsAutomatic`.
-function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [], quotaRefusals = 0, failsRebuild = [] } = {}) {
+function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [], dropsPolicyOnce = [], quotaRefusals = 0, failsRebuild = [] } = {}) {
   const live = new Map(functions.map((value) => [value.name, structuredClone(value)]));
   const calls = [];
   const waits = [];
@@ -26,7 +26,11 @@ function fakeApi(functions, { loseFirstPatchAnswer = false, keepsAutomatic = [],
       for (const value of live.values()) {
         if (value.state !== "DEPLOYING") continue;
         value.state = failsRebuild.includes(value.name.split("/").at(-1)) ? "FAILED" : "ACTIVE";
-        if (!keepsAutomatic.includes(value.name.split("/").at(-1))) value.buildConfig = { onDeployUpdatePolicy: {} };
+        const short = value.name.split("/").at(-1);
+        if (dropsPolicyOnce.includes(short)) {
+          dropsPolicyOnce = dropsPolicyOnce.filter((other) => other !== short);
+          value.stateMessages = [{ severity: "WARNING", message: "update rolled back" }];
+        } else if (!keepsAutomatic.includes(short)) value.buildConfig = { onDeployUpdatePolicy: {} };
       }
       return { data };
     }
@@ -105,9 +109,17 @@ describe("on-deploy base image updates after a Functions deploy", () => {
     expect(live[0].state).toBe("ACTIVE");
   });
 
-  it("fails and names a function still without the policy after its rebuild", async () => {
-    const api = fakeApi(functions, { keepsAutomatic: ["unset"] });
+  it("sends the policy again to exactly the functions a rebuild left without it", async () => {
+    const api = fakeApi(functions, { dropsPolicyOnce: ["unset"] });
+    const live = await pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait });
+    expect(patches(api.calls).map((call) => call.url.split("/").at(-1))).toEqual(["automatic", "unset", "unset"]);
+    expect(live.find((value) => value.name.endsWith("/unset")).buildConfig).toEqual({ onDeployUpdatePolicy: {} });
+  });
+
+  it("fails and names a function still without the policy after every round, with the provider's message", async () => {
+    const api = fakeApi(functions, { keepsAutomatic: ["unset"], dropsPolicyOnce: ["unset"] });
     await expect(pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait }))
-      .rejects.toThrow("Functions are not on on-deploy base image updates: unset");
+      .rejects.toThrow("Functions are not on on-deploy base image updates: unset: update rolled back");
+    expect(patches(api.calls).filter((call) => call.url.endsWith("/unset"))).toHaveLength(POLICY_ROUNDS);
   });
 });

@@ -39,7 +39,7 @@ async function readPageHomeCatalogIdentityInTransaction({ firestore, transaction
     firestore.doc(PUBLIC_CONTEXT_PATH), firestore.doc("cmsPages/home"));
   const pointer = deployment.data();
   const revision = context.data()?.revision;
-  if (pointer?.state !== "idle" || !/^[a-f0-9]{40}$/.test(pointer.activeCommitSha ?? "") ||
+  if (!/^[a-f0-9]{40}$/.test(pointer?.activeCommitSha ?? "") ||
       !Number.isSafeInteger(pointer.activeGeneration) || pointer.activeGeneration < 1 ||
       context.data()?.schemaVersion !== 1 || !Number.isSafeInteger(revision) || revision < 1 ||
       !owner.visible || !publiclyVisible(home.data()) || home.data()?.published?.sourceVersion !== owner.sourceVersion) {

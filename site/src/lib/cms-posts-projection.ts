@@ -134,6 +134,8 @@ export interface CmsPostBuildData extends ContentLinkMetadata {
   heroBackgroundImage?: CmsPublicImage | null;
   heroBackgroundPosition?: "center" | "top" | "bottom";
   leadMedia?: PostLeadMedia | null;
+  /** Home card reads only: the published body, which a card omits, opens with a video. */
+  opensWithVideo?: true;
   heroImage: CmsPublicImage | null;
   heroImageAlt: string;
   heroImageDecorative: boolean;

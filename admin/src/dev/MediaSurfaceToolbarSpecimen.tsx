@@ -81,10 +81,10 @@ export function MediaSurfaceToolbarSpecimen({ surface, popover }: { surface: Sur
     value: search,
     onCommit: setSearch,
     onSubmit: setSearch,
-    label: surface === "video" ? "Search video names by prefix" : "Search voiceovers",
+    label: surface === "video" ? "Search video names, tags and descriptions" : "Search voiceovers",
     landmarkLabel: `${surface} search`,
-    placeholder: surface === "video" ? "Search video names" : "Search voiceovers",
-    title: surface === "video" ? "Search video names by prefix · /" : "Search voiceovers · /",
+    placeholder: surface === "video" ? "Search videos" : "Search voiceovers",
+    title: surface === "video" ? "Search video names, tags and descriptions · /" : "Search voiceovers · /",
     maxLength: surface === "video" ? 160 : 200,
   };
   const filterConfig = {
@@ -105,7 +105,7 @@ export function MediaSurfaceToolbarSpecimen({ surface, popover }: { surface: Sur
         { value: "updated_asc", label: "Oldest update", directions: [{ value: "asc", label: "Oldest first" }] as const },
         { value: "size_desc", label: "File size", directions: [{ value: "desc", label: "Largest first" }, { value: "asc", label: "Smallest first" }] as const },
       ],
-      locked: search ? { label: "Name A–Z while searching", reason: "Clear search to choose another sort" } : undefined,
+      locked: search ? { label: "Best match while searching", reason: "Clear search to choose another sort" } : undefined,
     },
     onChange: ({ value, direction }) => setSort({
       value: value === "size_desc" && direction === "asc" ? "size_asc" : value,

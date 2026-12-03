@@ -387,3 +387,53 @@ it("refuses a release checkpoint without its compiled renderer", async () => {
   await expect(storage.checkpointArtifact(IDENTITY, directory)).rejects.toThrow();
   expect(boundary.objects.has(`${PREFIX}/manifest.json`)).toBe(false);
 });
+
+it("moves each distinct file once with up to 16 requests in flight", async () => {
+  const cloud = s3();
+  const source = await privateDirectory("pool-source");
+  await writeArtifact(source, "pool");
+  await mkdir(path.join(source, "dist/pages"), { recursive: true, mode: 0o700 });
+  // 40 pages share 20 distinct contents.
+  await Promise.all(Array.from({ length: 40 }, (_, index) =>
+    writeFile(path.join(source, `dist/pages/${index}.html`), `page ${index % 20}\n`, { mode: 0o600 })));
+  // The first 16 file requests wait until all 16 are in flight together.
+  let active = 0, maximum = 0, arrived = 0, release = () => {};
+  let full = new Promise<void>((resolve) => { release = resolve; });
+  const hold = () => {
+    arrived = 0;
+    full = new Promise<void>((resolve) => { release = resolve; });
+  };
+  cloud.intercept(async (command) => {
+    if (!command.input.Key!.startsWith(`${PREFIX}/files/`)) return;
+    maximum = Math.max(maximum, ++active);
+    if (++arrived === 16) release();
+    if (arrived <= 16) await full;
+    active--;
+  });
+  await cloud.storage.checkpointArtifact(IDENTITY, source);
+  const objectKeys = () => cloud.send.mock.calls.map(([command]) => command.input.Key!);
+  const fileKeys = objectKeys().filter((key) => key.startsWith(`${PREFIX}/files/`));
+  const distinct = new Set(storedManifest(cloud.objects).files.map((file) => file.sha256));
+  expect(distinct.size).toBe(25);
+  expect(fileKeys).toHaveLength(2 * distinct.size); // One put and one readback each.
+  expect(maximum).toBe(16);
+
+  cloud.send.mockClear();
+  maximum = 0;
+  hold();
+  const restored = await privateDirectory("pool-restored");
+  await expect(cloud.storage.restoreArtifact(IDENTITY, restored)).resolves.toBe(true);
+  expect(objectKeys().filter((key) => key.startsWith(`${PREFIX}/files/`))).toHaveLength(distinct.size);
+  expect(maximum).toBe(16);
+  for (const index of [0, 20, 39]) {
+    await expect(readFile(path.join(restored, `dist/pages/${index}.html`), "utf8")).resolves.toBe(`page ${index % 20}\n`);
+  }
+
+  // A manifest that gives one digest two sizes is refused before any file moves.
+  const manifest = storedManifest(cloud.objects);
+  const shared = manifest.files.find((file) => file.path === "dist/pages/20.html")!;
+  shared.byteLength = 0;
+  cloud.store(`${PREFIX}/manifest.json`, Buffer.from(`${JSON.stringify(manifest)}\n`));
+  await expect(cloud.storage.restoreArtifact(IDENTITY, await privateDirectory("pool-conflict")))
+    .rejects.toThrow("Invalid cloud publication artifact file");
+});

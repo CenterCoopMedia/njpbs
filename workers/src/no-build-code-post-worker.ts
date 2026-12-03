@@ -5,6 +5,7 @@ import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { assertPublicationTarget, publicationTarget, type PublicationTarget } from "../../functions/lib/publication-target";
 import { projectPublishedPostRead, type PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal } from "./durable-post-withdrawals";
+import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 
 import type { CodePostReceipt, CodePostReply } from "../../packages/content-core/src/code-post-context";
 export type { CodePostReceipt, CodePostReply } from "../../packages/content-core/src/code-post-context";
@@ -19,13 +20,16 @@ async function shaText(value: string) {
   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 const digest = (value: unknown) => shaText(JSON.stringify(canonical(value)));
-function failure(status = 503, withdrawalUnknown = false, goneBranch?: string) {
+function failureResponse(status: number, withdrawalUnknown = false, goneBranch?: string) {
   return new Response(null, { status, headers: { ...SECURITY_HEADER_BASELINE,
     "cache-control": "no-store", "x-robots-tag": "noindex, nofollow",
     ...(status === 405 ? { Allow: "GET, HEAD" } : {}),
     ...(goneBranch ? { [PUBLIC_GONE_BRANCH_HEADER]: goneBranch } : {}),
     ...(withdrawalUnknown ? { [WITHDRAWAL_UNKNOWN_HEADER]: "unknown" } : {}) } });
 }
+const failure = (status: 405 | 410, goneBranch?: string) => failureResponse(status, false, goneBranch);
+const unavailable = (reason: UnavailableReason, withdrawalUnknown = false) =>
+  withUnavailableReason(failureResponse(503, withdrawalUnknown), reason);
 function newerThan(marker: Withdrawal | null, receipt: CodePostReceipt) {
   return !marker || marker.postId === receipt.postId &&
     receipt.sourceVersion > marker.sourceVersion && receipt.code.generation > marker.revision;
@@ -69,13 +73,13 @@ export function createNoBuildCodePostWorker({ rendererSha, target = publicationT
     try {
       known = await readWithdrawal(slug);
       const reply = await getDecision(path, head ? "HEAD" : "GET");
-      if (reply.kind === "pass") return known ? failure(410, false, "code-post-tombstone-unowned") : null;
+      if (reply.kind === "pass") return known ? failure(410, "code-post-tombstone-unowned") : null;
       if (reply.kind === "code-post-unavailable" || !rendererReady) {
-        return known ? failure(410, false, "code-post-tombstone-authority") : failure();
+        return known ? failure(410, "code-post-tombstone-authority") : unavailable("code-post-unavailable");
       }
       if (!["GET", "HEAD"].includes(request.method)) return failure(405);
       const headers = await receiptHeaders(reply.receipt, path, rendererSha);
-      if (!newerThan(known, reply.receipt)) return failure(410, false, "code-post-tombstone-conflict");
+      if (!newerThan(known, reply.receipt)) return failure(410, "code-post-tombstone-conflict");
       visible = reply.receipt;
       known = null;
       let body: string | null = null;
@@ -105,20 +109,20 @@ export function createNoBuildCodePostWorker({ rendererSha, target = publicationT
       }
       const current = await getDecision(path, head ? "HEAD" : "GET");
       const finalWithdrawal = await readWithdrawal(slug);
-      if (!newerThan(finalWithdrawal, reply.receipt)) return failure(410, false, "code-post-tombstone-race");
+      if (!newerThan(finalWithdrawal, reply.receipt)) return failure(410, "code-post-tombstone-race");
       if (await digest(current) !== await digest(reply)) throw new Error("Code Post authority changed");
       return new Response(head ? null : body, { status, headers });
     } catch {
-      if (known) return failure(410, false, "code-post-tombstone-reader");
+      if (known) return failure(410, "code-post-tombstone-reader");
       try {
         const latest = await readWithdrawal(slug);
-        if (latest && (!visible || !newerThan(latest, visible))) return failure(410, false, "code-post-tombstone-reader");
+        if (latest && (!visible || !newerThan(latest, visible))) return failure(410, "code-post-tombstone-reader");
         // A retained body still predates this marker even when live authority
         // verified a republish. Refuse the static fallback if rendering failed.
-        if (latest) return failure(503, true);
+        if (latest) return unavailable("code-post-withdrawn-unrendered", true);
       }
-      catch { return failure(503, true); }
-      return failure();
+      catch { return unavailable("code-post-withdrawal-unknown", true); }
+      return unavailable("code-post-render-failed");
     }
   } };
 }

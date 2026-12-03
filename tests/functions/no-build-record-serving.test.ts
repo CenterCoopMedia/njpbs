@@ -1,7 +1,7 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, Timestamp } from "firebase-admin/firestore";
 import capability from "../../functions/lib/no-build-record-capability.js";
 import ownership from "../../functions/lib/no-build-record-ownership.js";
 import contract from "../../functions/lib/no-build-record-contract.js";
@@ -11,6 +11,7 @@ import context from "../../functions/lib/public-context-revision.js";
 import publication from "../../functions/lib/public-context-publication.js";
 import background from "../../functions/lib/post-background-outputs.js";
 import post from "../../functions/lib/no-build-post-publication.js";
+import absence from "../../functions/lib/public-absence.js";
 import publicContent from "../../functions/public-content.js";
 import { recordDocument } from "../../site/tests/fixtures/published-records/fixtures";
 
@@ -54,11 +55,11 @@ async function prepare(revision = 4) {
       files: paths.map(path => ({ path, bytes: Buffer.from(html(path)), contentType: "text/html; charset=utf-8" })) }) });
   await owner.recover();
 }
-async function request(path: string) {
+async function request(path: string, rendererSha = sha) {
   const response: any = { statusCode: 0, body: null, headers: {}, set(name: string, value: string) { this.headers[name] = value; return this; },
     status(code: number) { this.statusCode = code; return this; }, json(value: any) { this.body = value; return this; } };
   await publicContent.createCmsGetPublicPageHandler({ firestore, backgroundArtifacts: artifacts,
-    log: { error() {}, warn() {} } })({ method: "POST", body: { mode: "no-build-post-v1", path, rendererSha: sha } }, response);
+    log: { error() {}, warn() {} } })({ method: "POST", body: { mode: "no-build-post-v1", path, rendererSha } }, response);
   return response;
 }
 beforeAll(() => {
@@ -81,6 +82,7 @@ it("returns fresh pass before record ownership exists", async () => {
 });
 it("serves the exact prepared detail, indexes, retained aliases and shows files through the existing RPC", async () => {
   const state = await admit(); await prepare();
+  expect(await absence.readPublicAbsence({ firestore: db, path: state.canonicalPath })).toBe(false);
   for (const path of ["/programs/", "/shows/", ...state.ownedPaths]) {
     const result = await request(path);
     expect(result.statusCode, JSON.stringify(result.body)).toBe(200); expect(result.body.status).toBe(200);
@@ -90,9 +92,24 @@ it("serves the exact prepared detail, indexes, retained aliases and shows files 
   expect(result.body.headers).toMatchObject({ "x-njpbs-record-id": "program-one", "x-njpbs-record-visible": "true",
     "x-njpbs-publication-operation": operationId, "x-njpbs-source-version": "7", "x-njpbs-record-generation": "3" });
 });
+it("serves prepared records to both renderers while a release holds its lease", async () => {
+  const state = await admit(); await prepare();
+  await db.doc("system/publicDeployment").update({ state: "deploying", leaseToken: "lease-fixture", leaseAcquiredAt: Timestamp.now(),
+    lastReservedGeneration: 9, newestEligibleGeneration: 9, newestEligibleBuildBatchId: "release",
+    candidateGeneration: 9, candidateBuildBatchId: "release", candidateCommitSha: "b".repeat(40),
+    ...Object.fromEntries(Object.entries((await db.doc("system/publicDeployment").get()).data()!)
+      .filter(([key]) => key.startsWith("active")).map(([key, value]) => [key.replace("active", "predecessor"), value])) });
+  for (const rendererSha of [sha, "b".repeat(40)]) {
+    for (const path of [state.canonicalPath, "/programs/"]) {
+      const response = await request(path, rendererSha);
+      expect([response.statusCode, response.body.status]).toEqual([200, 200]);
+    }
+  }
+});
 it("returns absence before any replacement preparation or artifact is available", async () => {
   const state = await admit(false);
   for (const path of state.ownedPaths) {
+    expect(await absence.readPublicAbsence({ firestore: db, path })).toBe(true);
     const result = await request(path);
     expect(result.statusCode).toBe(200); expect(result.body.status).toBe(410); expect(result.body.bytes).toBe("");
     expect(result.body.headers).toMatchObject({ "x-njpbs-record-visible": "false", "x-njpbs-background-renderer-sha": sha,

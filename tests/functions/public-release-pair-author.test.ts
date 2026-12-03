@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import { captureHistoricalPublicReleasePairInput } from "../../site/scripts/public-release-pair-source-owner";
@@ -28,10 +29,8 @@ let runtime: Miniflare, fixture: Awaited<ReturnType<typeof publicReleasePairComp
 let baselineContext: PairAuthorContext, currentContext: PairAuthorContext, transientContext: PairAuthorContext, collisionContext: PairAuthorContext, frozenFiles: Map<string, Uint8Array>;
 const hash = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "author-source", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "author-source" } } } }] });
-  const db = isolatedFirestore("pair-author-adapter"), store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "author-source" })] });
+  const db = isolatedFirestore("pair-author-adapter"), store = asyncR2Bucket(runtime, "CONTENT");
   directory = await mkdtemp(path.join(os.tmpdir(), "pair-author-"));
   fixture = await publicReleasePairCompositeFixture({ firestore: db, store, directory, content: "baseline", seed: async db => {
     await db.doc(`cmsAuthorProfilesPublic/${A}`).set(profile(A, "ada", { previousSlugs: ["ada-old"], pinnedPostId: "story" }));
@@ -233,7 +232,7 @@ it("requires the full author roster and source owners for composite settlement",
   for (const route of result.routes) expect(ownerCodec.parsePublicReleasePairAuthorOwner(route.owner)).toEqual(route.owner);
 });
 it("refuses actual G settlement when the author roster is omitted", async () => {
-  await expect(stagedPublicReleasePairCompositeFixture(fixture, await runtime.getR2Bucket("CONTENT")))
+  await expect(stagedPublicReleasePairCompositeFixture(fixture, asyncR2Bucket(runtime, "CONTENT")))
     .rejects.toMatchObject({ code: "author-owner-mismatch" });
   expect((await fixture.firestore.collection(`${fixture.base}/compositeViews`).get()).empty).toBe(true);
 });

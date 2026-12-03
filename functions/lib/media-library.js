@@ -1,5 +1,6 @@
 "use strict";
 
+const { mediaSearchScore, mediaSearchTerms } = require("./media-search-rank");
 const { createHash } = require("node:crypto");
 const { MASTER_EXTENSIONS, retainedOriginal } = require("./media-master-contract");
 
@@ -491,6 +492,8 @@ function mediaAssetSummary(id, data, { fromSummary = false } = {}) {
     height,
     url: data.url,
     ...(thumbnails.length ? { thumbnails } : {}),
+    // The background thumbnail job gave up; Boardwalk names it and keeps using the original.
+    ...(data.thumbnailStatus === "failed" || data.thumbnailFailed === true ? { thumbnailFailed: true } : {}),
     ...(typeof data.animated === "boolean" ? { animated: data.animated } : {}),
     // Preserve availability and format when cmsListMedia projects an already-safe summary again.
     ...originalDownload(data),
@@ -585,9 +588,16 @@ function selectMediaLibrary(
   const scoped = audioRequested || query.assetIds
     ? records
     : records.filter((asset) => DEFAULT_MEDIA_KINDS.includes(asset.kind));
-  const search = query.q.toLocaleLowerCase("en-US");
-  const searched = scoped.filter((asset) => matchesLibraryMetadata(asset, query) &&
-    (search === "" || mediaSearchText(asset, categoryLabels).includes(search)));
+  const terms = mediaSearchTerms(query.q);
+  const scores = new Map();
+  const searched = scoped.filter((asset) => {
+    if (!matchesLibraryMetadata(asset, query)) return false;
+    if (!terms.length) return true;
+    const score = mediaSearchScore(asset, terms, mediaSearchText(asset, categoryLabels));
+    scores.set(asset.id, score);
+    return score > 0;
+  });
+  const byRelevance = terms.length > 0 && query.sort === "updatedAt" && query.direction === "desc";
   const beforeCategory =
     query.kinds.length === 0
       ? searched
@@ -611,6 +621,7 @@ function selectMediaLibrary(
       const leftExact = left.id === query.q;
       const rightExact = right.id === query.q;
       if (leftExact !== rightExact) return leftExact ? -1 : 1;
+      if (byRelevance && scores.get(left.id) !== scores.get(right.id)) return scores.get(right.id) - scores.get(left.id);
       return compareMedia(left, right, query);
     });
   const safePageSize =

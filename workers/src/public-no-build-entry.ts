@@ -7,13 +7,14 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "./transitional-post-read-worker";
 import { renderPublishedPost, renderPublishedPage, renderPublicPageContext, rendererSha } from "../../site/.public-post-renderer/server/entry.mjs";
 import type { PublicContentEntrypoint } from "../../cms-api/src/index";
-import { readDurablePostWithdrawal } from "./durable-post-withdrawals";
+import { readDurablePostWithdrawal, readDurableWithdrawnSlugs } from "./durable-post-withdrawals";
 import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
 import { createPublicContentLastGood } from "./public-content-last-good";
 import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
+import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
 
 type PublicEnv = Omit<Env, "CMS_API"> & IsolateStartEnvironment & {
   CMS_API: Service<typeof PublicContentEntrypoint>;
@@ -41,17 +42,17 @@ export default {
     const read = target.environment === "development" ? rollbackRead(url, request.method) : null;
     const probe = request.headers.get(rollbackProbe);
     if (!read || !probe || request.headers.get("cache-control") !== rollbackCacheControl) {
-      return serveDonationDocument(request, document => serve(document, env, ctx, target, false),
-        donationHealth[target.environment], ctx);
+      return attributeUnavailable(await serveDonationDocument(request, document => serve(document, env, ctx, target, false),
+        donationHealth[target.environment], ctx));
     }
     const version = env.CF_VERSION_METADATA?.id;
     if (!version || probe !== (read === "edge" ? "current" : version)) {
-      return versionedProof(new Response(null, { status: 503 }), version);
+      return versionedProof(withUnavailableReason(new Response(null, { status: 503 }), "proof-version-mismatch"), version);
     }
     try {
-      return versionedProof(await serve(request, env, ctx, target, read === "schedule"), version);
+      return attributeUnavailable(versionedProof(await serve(request, env, ctx, target, read === "schedule"), version));
     } catch {
-      return versionedProof(new Response(null, { status: 503 }), version);
+      return versionedProof(withUnavailableReason(new Response(null, { status: 503 }), "proof-serve-failed"), version);
     }
   },
 } satisfies ExportedHandler<PublicEnv>;
@@ -72,6 +73,7 @@ async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, ta
         store: env.DURABLE_POST_WITHDRAWALS, target, rendererSha }) : undefined,
       waitUntil: task => ctx.waitUntil(task),
       readWithdrawal: path => readDurablePageWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, path),
+      readAbsence: path => env.CMS_API.getPublicAbsence(path),
       scheduleProof,
       getDecision: (path, method, pageStatus) => env.CMS_API.getNoBuildPage(path, rendererSha, method, true, scheduleProof, pageStatus) });
     hubPage = async () => await pages.fetch(hubRequest()) ?? fetchAsset(hubRequest());
@@ -92,6 +94,8 @@ async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, ta
       store: env.DURABLE_POST_WITHDRAWALS, target, rendererSha }) : undefined,
     fetchAsset,
     readWithdrawal: slug => readDurablePostWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, slug),
+    readWithdrawnSlugs: () => readDurableWithdrawnSlugs(env.DURABLE_POST_WITHDRAWALS, target.workerName),
+    readAbsence: path => env.CMS_API.getPublicAbsence(path),
     readCodePost: env.NO_BUILD_CODE_POST_RENDERER_SHA === rendererSha ? codeRequest => codePosts.fetch(codeRequest) : undefined,
     getDecision: (path, method, probe) => {
       const capability = publicRecordFamily(path) ? env.NO_BUILD_RECORD_RENDERER_SHA : env.NO_BUILD_POST_RENDERER_SHA;

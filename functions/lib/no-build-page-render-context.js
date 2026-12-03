@@ -1,13 +1,14 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
+const { readForPublicRevision } = require("./public-revision-cache");
 
 const { Filter } = require("firebase-admin/firestore");
 
 const { readNoBuildPageProjectionInTransaction } = require("./no-build-page-source");
 const { validateNoBuildPageSnapshot, noBuildPageOwnerPath } = require("./no-build-page-contract");
-const { publicContextRevision, publicContextDigest, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
+const { publicContextRevisionRead, publicContextDigest, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
 const { pagePublicationTarget } = require("./no-build-page-target");
-const { assertMediaLifecycleFenceInTransaction, assertPublicDeploymentPointer, PublicDeploymentFenceError } = require("./public-deployment-pointer");
+const { assertMediaPublicationReady, assertPublicDeploymentPointer, PublicDeploymentFenceError } = require("./public-deployment-pointer");
 const { readPublishedHomePostCards, readPublishedChrome, publicAuthorSnapshot, publicRichText } = require("../published-post-reader");
 const { PROGRAM_METADATA_FIELDS, EVENT_METADATA_FIELDS } = require("./publish-snapshot");
 const { joinedAssetIds, shapeJoinedRecord, readLibraryHistory, pairedAssetPaths, projectPairedAsset } = require("./joined-records");
@@ -51,24 +52,24 @@ async function assertUnconfirmedJoinedRecord({ firestore, transaction, row, rend
 /** Both acceptance and serving use the caller's authority transaction. This
  * helper never writes, chooses a provider, or returns a working field. */
 async function assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument,
-  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, releaseSelector, legacyStaffServing = false }) {
+  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, releaseSelector = undefined, legacyStaffServing = false, release = null }) {
   target = pagePublicationTarget({ firestore, target });
   noBuildPageOwnerPath(pageId);
   if (["schedule", "live"].includes(pageId) && !scheduleCapture) refuse("Schedule and Live require qualified sealed schedule authority.");
   if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "")) refuse("renderer identity is invalid");
   const [pointerSnapshot, contextSnapshot, documentSnapshot] = await Promise.all([
-    transaction.get(firestore.doc("system/publicDeployment")),
+    release?.deployment ?? transaction.get(firestore.doc("system/publicDeployment")),
     transaction.get(firestore.doc(PUBLIC_CONTEXT_PATH)),
     nextDocument === undefined || nextDocument === null ? transaction.get(firestore.doc(`cmsPages/${pageId}`)) : null,
   ]);
   const contextState = contextSnapshot.data();
-  const contextRevision = publicContextRevision(contextState);
+  const contextRevision = publicContextRevisionRead(transaction, contextSnapshot);
   const pair = require("./public-release-pair");
   const pointer = pointerSnapshot.data()?.schemaVersion === 2
     ? require("./public-release-media-fence").parseStoredSelector(pointerSnapshot.data())
     : assertPublicDeploymentPointer(pointerSnapshot.data());
   if (releaseSelector !== undefined && pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector)) !== pair.publicReleaseDigest(pointer)) refuse("selected pair changed");
-  if (pointer?.activeCommitSha !== rendererSha || pointer.state !== "idle") refuse("code release is in progress");
+  if (!release && pointer?.activeCommitSha !== rendererSha) refuse("code release is in progress");
   const contextDigest = publicContextDigest(contextRevision);
   const changedAt = ["home", "data-hub"].includes(pageId) ? contextState.changedAt?.toMillis?.() ?? null : null;
   const document = nextDocument ?? documentSnapshot.data();
@@ -89,7 +90,7 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
     ...dependencies,
     sourceSeal: { rendererSha, contextRevision, contextDigest,
       ...(dependencies.schedule ? { codeGeneration: pointer.schemaVersion === 2
-        ? dependencies.schedule.receipt.code.generation : pointer.activeGeneration } : {}),
+        ? dependencies.schedule.receipt.code.generation : release?.generation ?? pointer.activeGeneration } : {}),
       ...(Number.isFinite(changedAt) && changedAt > 0 ? { cutoffAt: new Date(changedAt).toISOString() } : {}) } };
   if (!require("./content-link").contentLinkReadFits(context, 8 * 1024 * 1024)) refuse("input is too large");
   return context;
@@ -98,13 +99,13 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
 /** Shared shell, profiles and card dependencies also belong to committed frames.
  * A frame has no editorial snapshot or editorial source version. */
 async function readPageRenderDependenciesInTransaction({ firestore, transaction, pageId, recordIds = [],
-  page = null, pointer, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, legacyStaffServing = false }) {
+  page = null, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, legacyStaffServing = false }) {
   const rows = recordIds.length ? await transaction.getAll(...recordIds.map(id => firestore.doc(`cmsPosts/${id}`))) : [];
   const libraryIds = rows.filter(row => row.exists && ["sponsor", "newsletter"].includes(row.data()?.type)).map(row => row.id);
   const history = await readLibraryHistory(firestore, transaction, libraryIds);
   for (const row of rows) {
     if (row.data()?.publicSourceVersion === null && shapeJoinedRecord(row.id, row.data())?.published) {
-      await assertUnconfirmedJoinedRecord({ firestore, transaction, row, rendererSha: pointer.activeCommitSha });
+      await assertUnconfirmedJoinedRecord({ firestore, transaction, row, rendererSha });
     }
   }
   const joinedRecords = rows.flatMap(row => {
@@ -126,7 +127,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
   const uploadedMediaReady = media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload");
   if (uploadedMediaReady) {
     if (pointer.schemaVersion === 2) await require("./public-release-media-fence").assertPairMediaFenceInTransaction({ firestore, transaction, selector: pointer });
-    else await assertMediaLifecycleFenceInTransaction({ firestore, transaction, pointer });
+    else assertMediaPublicationReady(pointer);
   }
   const assets = new Map(ids.map((id, index) => [id, projectPairedAsset({ assetId: id,
     privateSnapshot: media[index * 2], publicSnapshot: media[index * 2 + 1], uploadedMediaReady })]));
@@ -151,7 +152,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
     // Legacy background authors promote independently of this live roster.
     if (legacyStaffServing && !strictPublicReleaseInputs && authors.length) {
       const serving = await require("./staff-author-serving").readServingStaffAuthorPaths({
-        firestore, transaction, rendererSha: pointer.activeCommitSha, now, path: `/authors/${authors[0].slug}/` });
+        firestore, transaction, rendererSha, now, path: `/authors/${authors[0].slug}/` });
       if (serving) for (const author of authors) author.profilePageReady = serving.has(`/authors/${author.slug}/`);
     }
   }
@@ -179,9 +180,12 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
     // then apply the repository visibility predicate before counting current
     // dependencies. Hitting the candidate cap refuses the entire context,
     // so a bounded read can never hide live rows behind retained history.
-    const candidates = await transaction.get(firestore.collection("cmsPosts").where("published.metadata.type", "==", "post")
-      .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published"))).limit(1001)
-      .select("deleted", "publiclyVisible", "status", "publishAt", "published.publishedAt", "published.metadata.slug"));
+    // The candidate rows are the same for every Home request in one public context revision;
+    // the visibility clock below still runs with this request's time.
+    const candidates = await readForPublicRevision(transaction, "home-post-candidates", () =>
+      transaction.get(firestore.collection("cmsPosts").where("published.metadata.type", "==", "post")
+        .where(Filter.or(Filter.where("publiclyVisible", "==", true), Filter.where("status", "==", "published"))).limit(1001)
+        .select("deleted", "publiclyVisible", "status", "publishAt", "published.publishedAt", "published.metadata.slug")));
     if (candidates.size >= 1001) refuse("Home Post candidate reads exceed the current bound");
     const visible = candidates.docs.filter(row => {
       const document = row.data();
@@ -203,7 +207,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
   const dataHubSources = pageId === "data-hub" ? await require("./data-hub-reporting-context").readReportingContext({firestore,transaction,now,page,readProviderInput,strictPublicReleaseInputs}) : undefined;
   const schedule = ["schedule", "live"].includes(pageId)
     ? await require("./no-build-page-schedule-reader").readPageScheduleInputsInTransaction({
-      firestore, transaction, rendererSha: pointer.activeCommitSha, target, scheduleCapture }) : undefined;
+      firestore, transaction, rendererSha, target, scheduleCapture }) : undefined;
   return { assets: ids.map(id => ({ id, ...safeAssets[id] })), joinedRecords, settings, ...(chrome.contentLinks ? { contentLinks: chrome.contentLinks } : {}), ...(chrome.coverageLabels ? { coverageLabels: chrome.coverageLabels } : {}), navigationPages, posts, authors,
     ...(homeHeroPages.length ? { homeHeroPages } : {}),
     ...(dataHubSources ? {dataHubSources} : {}),

@@ -123,7 +123,7 @@ test("the rail retains its target allocation and scrolls its last destination ab
     }).map(link => link.textContent);
   });
   expect(clipped).toEqual([]);
-  const last = nav.getByRole("link", { name: "Open Around NJ in a new tab", exact: true });
+  const last = nav.getByRole("link", { name: "Admin settings", exact: true });
   await last.scrollIntoViewIfNeeded();
   const navBox = await nav.boundingBox();
   const lastBox = await last.boundingBox();

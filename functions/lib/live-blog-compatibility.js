@@ -82,7 +82,7 @@ async function assertLiveBlogRenderer({ firestore, transaction, liveBlog }) {
   const capability = await readNoBuildPostCapability({ firestore, transaction });
   const pointer = assertPublicDeploymentPointer((await transaction.get(firestore.doc("system/publicDeployment"))).data());
   if (!supportsLiveBlog(capability) || capability.servingEnabled !== true ||
-      pointer.state !== "idle" || capability.rendererSha !== pointer.activeCommitSha) {
+      capability.rendererSha !== pointer.activeCommitSha) {
     throw operatorRefusal(Object.assign(new Error("The installed Post renderer does not support live blogs yet. Try again after its release is verified."), { status: 409, scheduleDeferred: true }));
   }
 }

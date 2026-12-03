@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, afterAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../tests/helpers/async-r2";
 import { publishRecordWithdrawalCatalog } from "./record-withdrawal-catalog";
 import { recordWithdrawalManifestKey, readDurableRecordAuthority, validateRecordWithdrawalManifest } from "../workers/src/durable-record-withdrawals";
 import { publicationTarget } from "../functions/lib/publication-target.js";
@@ -21,17 +22,14 @@ function observation(revision = 3): CatalogObservation {
     posts: new Map([[marker.recordId, { publiclyVisible: false, published: { sourceVersion: 7 } }]]) };
 }
 const options = () => ({ store, target, account: "unused-fixture-observer", commitSha: sha });
-const current = async () => JSON.parse(await (await runtime.getR2Bucket("WITHDRAWALS")).get(key).then(value => value!.text()));
+const current = async () => JSON.parse(await asyncR2Bucket(runtime, "WITHDRAWALS").get(key).then(value => value!.text()));
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "record-withdrawal-storage", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response('ok')}}" } } },
-    env: { WITHDRAWALS: { type: "r2", name: "withdrawals" } } },
-    dev: { outboundService: { type: "fetcher", handler: () => new Response(null, { status: 502 }) } } }] });
+  runtime = new Miniflare({ workers: [asyncR2Worker({ WITHDRAWALS: "withdrawals" })] });
   await runtime.ready;
-  store = await runtime.getR2Bucket("WITHDRAWALS") as unknown as CatalogStore;
+  store = asyncR2Bucket(runtime, "WITHDRAWALS") as unknown as CatalogStore;
 });
 afterAll(async () => { await runtime?.dispose(); });
-beforeEach(async () => { await (await runtime.getR2Bucket("WITHDRAWALS")).delete(key); });
+beforeEach(async () => { await asyncR2Bucket(runtime, "WITHDRAWALS").delete(key); });
 
 it("retains namespace ownership and every withdrawn canonical, alias and shows path before completion", async () => {
   expect(await readDurableRecordAuthority(store, target.workerName, "/programs/example/")).toEqual({ owned: false, withdrawal: null });
@@ -77,7 +75,7 @@ it("cannot release an owned namespace even after its final record is removed", a
 it("keeps environment keys separate and rejects an unreadable catalog as unknown", async () => {
   expect(recordWithdrawalManifestKey("njpbs-production")).not.toBe(key);
   expect(() => recordWithdrawalManifestKey("unknown")).toThrow();
-  await (await runtime.getR2Bucket("WITHDRAWALS")).put(key, "{}");
+  await asyncR2Bucket(runtime, "WITHDRAWALS").put(key, "{}");
   await expect(readDurableRecordAuthority(store, target.workerName, "/programs/example/")).rejects.toThrow();
   const valid = { schemaVersion: 1, workerName: target.workerName, contextRevision: 3, families: ["programs"], withdrawals: [] };
   expect(validateRecordWithdrawalManifest(valid, target.workerName)).toEqual(valid);
@@ -90,7 +88,7 @@ it("keeps environment keys separate and rejects an unreadable catalog as unknown
 it("never serves a withdrawn Record after its catalog becomes malformed", async () => {
   await publishRecordWithdrawalCatalog(options(), async () => observation());
   const valid = JSON.stringify(await current());
-  const bucket = await runtime.getR2Bucket("WITHDRAWALS");
+  const bucket = asyncR2Bucket(runtime, "WITHDRAWALS");
   for (const corrupt of ["{}", valid.slice(0, -1), valid.replace('"schemaVersion":1', '"schemaVersion":2'),
     valid.replace(target.workerName, "njpbs-production")]) {
     await bucket.put(key, corrupt);

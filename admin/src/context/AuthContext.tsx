@@ -5,6 +5,7 @@ import { clearMediaSessionCache, setMediaCachePrincipal, setMediaCacheUser } fro
 import { MediaTagTokenContext } from "../lib/shared-media-tags";
 import { clearOwnAvatarPhoto } from "../lib/own-author-photo-cache";
 import { resetUploadRouter } from "../lib/upload-router";
+import { resetUploadBatches } from "../lib/upload-batch-store";
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
@@ -236,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ) {
           clearConsoleLogs();
           resetUploadRouter();
+          resetUploadBatches();
           clearOwnAvatarPhoto();
         }
         consoleIdentity = nextConsoleIdentity;
@@ -595,7 +597,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // one after sign-out instead of returning to the last account. Do not set the `hd` hint:
     // any verified address can request access.
     provider.setCustomParameters({ prompt: "select_account" });
-    // Popup avoids the mobile storage-partition redirect bug from ADR 0008.
+    // Popup sign-in: redirect sign-in breaks under mobile browser storage partitioning.
     await signInWithPopup(auth, provider);
   }, []);
 

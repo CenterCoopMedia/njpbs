@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { qualifiedPairFixture } from "../helpers/qualified-public-release-pair";
 import { qualifyPublicReleasePair, verifyStoredQualificationEvidence,
@@ -14,10 +15,8 @@ let originalProof: FirebaseFirestore.DocumentData;
 const proofPath = () => catalog.publicReleasePairCatalogImagesProofPath(fixture.pair, fixture.contentView.manifestDigest);
 beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-qualification-composite.test.ts");
-  runtime = new Miniflare({ workers: [{ config: { name: "qualification-composite", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "qualification-composite" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "qualification-composite" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);
   fixture = await qualifiedPairFixture(db, store, { catalog: true });
   originalProof = (await db.doc(proofPath()).get()).data()!;

@@ -9,7 +9,7 @@ import { renderCoverageList, renderLinkCard } from "./coverage-list";
 import { renderDataTable } from "./data-table-render";
 import { renderBioCard } from "./bio-render.ts";
 import { renderVideoBlock } from "./video-block.ts";
-import { scrollStoryFigureId } from "./scroll-story.ts";
+import { scrollStoryFigureId, scrollStoryParagraphs } from "./scroll-story.ts";
 import { renderRailArrowIcon } from "./home-rail-render";
 // The shared block renderer: a validated `PageBlock` -> its canonical rendered
 // markup. This is the single source of truth for how a block looks, so the CMS
@@ -577,7 +577,7 @@ export function renderBlock(
     case "scroll_story": {
       const items = block.data.steps.flatMap((step, index) => {
         if (!step.text.trim()) return [];
-        const text = step.text.trim().split(/\n\s*\n/).map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join("");
+        const text = scrollStoryParagraphs(step.text).map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join("");
         let media = "";
         let fallback: string[] = [];
         if (step.video?.assetId) {

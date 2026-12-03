@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-01",
+  "kind": "improved",
+  "title": "Image and document uploads keep going when you leave Media",
+  "body": "After you start an image, audio or document upload, you can open another workspace. The upload continues, and an Uploads tray shows its progress wherever you are. Select View asset to open a finished file, Stop to end the current file, or Clear to remove a finished row. Boardwalk still warns you before you reload the page or sign out during an upload, because either one ends it.",
+  "prs": []
+}

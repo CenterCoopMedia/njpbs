@@ -1,5 +1,6 @@
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { withUnavailableReason } from "./public-unavailable-reason";
 import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS, spotlightArchivePath, spotlightArchiveRedirectShard } from "../../packages/content-core/src/spotlight-archive-paths";
 
 export function spotlightArchiveRedirectAssetPath(path: string): string {
@@ -46,6 +47,6 @@ export async function serveSpotlightArchiveRedirect(request: Request, original: 
     return new Response(null, { status: 301, headers });
   } catch {
     if (original.body) void original.body.cancel().catch(() => {});
-    return new Response(null, { status: 503, headers });
+    return withUnavailableReason(new Response(null, { status: 503, headers }), "spotlight-archive-unavailable");
   }
 }

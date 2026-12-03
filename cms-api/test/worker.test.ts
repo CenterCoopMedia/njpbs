@@ -336,7 +336,7 @@ describe("CMS API edge", () => {
     }
     expect((await handler(fetchOrigin).fetch(request("cmsSubmitBugReport", { method: "OPTIONS",
       headers: { origin: dev.ADMIN_ORIGIN } }), { ...dev, CMS_DEV_REPORT_INTAKE_MODE: undefined })).status).toBe(503);
-    expect((await handler(fetchOrigin).fetch(request("cmsGetBugReport", { headers: { origin: dev.ADMIN_ORIGIN } }), dev)).status).toBe(404);
+    expect((await handler(fetchOrigin).fetch(request("cmsResolveBugReport", { headers: { origin: dev.ADMIN_ORIGIN } }), dev)).status).toBe(404);
     expect(fetchOrigin).not.toHaveBeenCalled();
     const productionTuple = new Request("https://dev-api.example.org/cmsSubmitBugReport", request("cmsSubmitBugReport", {
       headers: { "content-type": "multipart/form-data; boundary=test" }, body: "--test--",
@@ -349,7 +349,7 @@ describe("CMS API edge", () => {
     expect(fetchOrigin).not.toHaveBeenCalled();
   });
 
-  it("refuses mixed dev targets, unused endpoints, and production Admin origins", async () => {
+  it("refuses mixed dev targets, withheld endpoints, and production Admin origins", async () => {
     vi.spyOn(console, "log").mockImplementation(() => undefined);
     const dev = {
       ...fakeEnv(),
@@ -359,13 +359,26 @@ describe("CMS API edge", () => {
       ADMIN_ORIGIN: "https://dev-admin.example.org",
     };
     expect((await handler().fetch(request("cmsGetSettings"), dev)).status).toBe(403);
-    const unavailable = await handler().fetch(request("cmsGetAnalytics", {
+    const unavailable = await handler().fetch(request("cmsCuezSendExport", {
       headers: { origin: "https://dev-admin.example.org" },
     }), dev);
     expect(unavailable.status).toBe(404);
     expect(unavailable.headers.get("access-control-allow-origin")).toBe("https://dev-admin.example.org");
     expect(unavailable.headers.get("x-njpbs-request-id")).toBe("request-id");
-    const preflight = await handler().fetch(request("cmsGetAnalytics", {
+    // Dev withholds every Cuez endpoint and each one that sends messages. It serves the rest.
+    const sendsMessages = ["submitStaffAccessRequest", "requestStaffPasswordReset", "decideStaffAccessRequest",
+      "cmsNudgeBugReport", "cmsResolveBugReport"];
+    const fetchOrigin = vi.fn<typeof fetch>(async () => Response.json({ success: true }));
+    for (const endpoint of Object.keys(ENDPOINTS)) {
+      const policy = ENDPOINTS[endpoint as keyof typeof ENDPOINTS];
+      const response = await handler(fetchOrigin).fetch(request(endpoint, { headers: { origin: dev.ADMIN_ORIGIN,
+        "content-type": policy.contentType === "multipart" ? "multipart/form-data; boundary=test" : "application/json" } }), dev);
+      expect(response.status === 404, endpoint).toBe(endpoint.startsWith("cmsCuez") || sendsMessages.includes(endpoint));
+    }
+    const forwarded = fetchOrigin.mock.calls.map(([url]) => String(url));
+    expect(forwarded).toContain(`${dev.FUNCTIONS_ORIGIN}/cmsUploadMedia`);
+    expect(forwarded).toContain(`${dev.FUNCTIONS_ORIGIN}/cmsReplaceMediaBinary`);
+    const preflight = await handler().fetch(request("cmsCuezSendExport", {
       method: "OPTIONS", headers: { origin: "https://dev-admin.example.org" },
     }), dev);
     expect(preflight.status).toBe(204);

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminUpdateNotice } from "../src/components/AdminUpdateNotice";
 import { adminPerf } from "../src/lib/perf-receipts";
 import { ExitGuardProvider, useRegisterExitGuard } from "../src/routes/ExitGuard";
+import { spoken } from "./helpers/announcement";
 
 const interval = 5 * 60_000;
 const loaded = "a".repeat(7);
@@ -44,7 +45,7 @@ describe("AdminUpdateNotice at the network boundary", () => {
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith("/admin-status.json", {
       cache: "no-store", credentials: "same-origin", headers: { Accept: "application/json" }, signal: expect.any(AbortSignal),
     });
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("A Boardwalk update is ready")).not.toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(interval));
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -54,7 +55,7 @@ describe("AdminUpdateNotice at the network boundary", () => {
     const draft = screen.getByRole("textbox");
     draft.focus();
     await focus();
-    expect(screen.getByRole("status")).toHaveTextContent("A Boardwalk update is ready");
+    expect(spoken()).toContain("A Boardwalk update is ready");
     expect(screen.getByRole("button", { name: "Reload Boardwalk" })).toBeVisible();
     const notes = screen.getByRole("link", { name: "What's new (opens in a new tab)" });
     expect(notes).toHaveAttribute("href", "/guide?whats-new=1");
@@ -77,11 +78,11 @@ describe("AdminUpdateNotice at the network boundary", () => {
     respond(response);
     render(<AdminUpdateNotice />);
     await focus();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("A Boardwalk update is ready")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     respond(deployed());
     await focus();
-    expect(screen.getByRole("status")).toHaveTextContent("A Boardwalk update is ready");
+    expect(spoken()).toContain("A Boardwalk update is ready");
   });
 
   it.each(["network", "http", "json"])("silently ignores a %s failure", async failure => {
@@ -89,7 +90,7 @@ describe("AdminUpdateNotice at the network boundary", () => {
     else fetchMock.mockResolvedValue(new Response("<html>Unavailable</html>", { status: failure === "http" ? 503 : 200 }));
     render(<AdminUpdateNotice />);
     await focus();
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("A Boardwalk update is ready")).not.toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -113,7 +114,7 @@ describe("AdminUpdateNotice at the network boundary", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     online.mockReturnValue(true);
     await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
-    expect(screen.getByRole("status")).toBeVisible();
+    expect(screen.getByText("A Boardwalk update is ready")).toBeVisible();
   });
 
   it("does not overlap checks, times them out silently, and aborts on unmount", async () => {
@@ -125,7 +126,7 @@ describe("AdminUpdateNotice at the network boundary", () => {
     await focus();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     await act(() => vi.advanceTimersByTimeAsync(8_000));
-    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByText("A Boardwalk update is ready")).not.toBeInTheDocument();
     await focus();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     unmount();

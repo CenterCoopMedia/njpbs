@@ -212,6 +212,18 @@ function assertPublishedMediaReadiness(value) {
   return pointer;
 }
 
+// Admitting uploaded media into published content needs a schema-one pointer
+// with media lifecycle on, nothing more. A reserved or leased release does not
+// close it: the publish writes its published usage row in its own transaction,
+// and tombstone and purge keep the strict fence below and refuse while any
+// usage row names the asset (#1001).
+function assertMediaPublicationReady(value) {
+  let pointer;
+  try { pointer = assertPublicDeploymentPointer(value); } catch { throw new PublicDeploymentFenceError(); }
+  if (pointer.mediaLifecycleReady !== true || pointer.activeGeneration < 1) throw new PublicDeploymentFenceError();
+  return pointer;
+}
+
 function assertMediaLifecycleDeploymentFence(value) {
   let pointer;
   try {
@@ -234,25 +246,5 @@ function assertMediaLifecycleDeploymentFence(value) {
   });
 }
 
-// A reservation above the active generation keeps uploaded media closed while it
-// can still go live. One that ended cannot, so it no longer keeps media closed.
-
-const ENDED_RESERVATION_STATUSES = new Set(["failed", "superseded", "cancelled", "retired"]);
-async function assertMediaLifecycleFenceInTransaction({ firestore, transaction = null, pointer: value }) {
-  let pointer;
-  try { pointer = assertPublicDeploymentPointer(value); } catch { throw new PublicDeploymentFenceError(); }
-  const reserved = pointer.lastReservedGeneration - pointer.activeGeneration;
-  if (reserved === 0 || pointer.newestEligibleGeneration !== pointer.activeGeneration) {
-    return assertMediaLifecycleDeploymentFence(pointer);
-  }
-  const query = firestore.collection("system/publicDeployment/buildBatches")
-    .where("generation", ">", pointer.activeGeneration).orderBy("generation");
-  const rows = (await (transaction ? transaction.get(query) : query.get())).docs;
-  if (rows.length !== reserved || rows.some(row => !ENDED_RESERVATION_STATUSES.has(row.get("status")))) {
-    throw new PublicDeploymentFenceError();
-  }
-  return assertMediaLifecycleDeploymentFence({ ...pointer, lastReservedGeneration: pointer.activeGeneration });
-}
-
 module.exports = {
-  assertMediaLifecycleFenceInTransaction, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer, readPublicDeploymentPointer };
+  assertMediaPublicationReady, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer, readPublicDeploymentPointer };

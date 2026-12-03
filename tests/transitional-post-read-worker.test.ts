@@ -3,7 +3,7 @@ import { createTransitionalPostReadWorker } from "../workers/src/transitional-po
 import { createNoBuildCodePostWorker } from "../workers/src/no-build-code-post-worker";
 import type { Withdrawal } from "../workers/src/durable-post-withdrawals";
 import type { NoBuildPostReply } from "../cms-api/src/index";
-import { publicationTarget } from "../functions/lib/publication-target.js";
+import { publicationPostCacheTag, publicationTarget } from "../functions/lib/publication-target.js";
 import type { PublishedPostContent } from "../site/src/lib/published-post-shadow";
 import fixture from "../site/tests/fixtures/shadow-posts/post.json";
 import { createHash } from "node:crypto";
@@ -407,6 +407,104 @@ describe("transitional public Post authority", () => {
     await h.drain();
   });
 
+  // #1017, dev release Dec. 2: the toggle Post kept an earlier withdrawal
+  // marker, and its republish was newer. The text and image Posts published
+  // every few seconds; each publication purges the shared background tag, which
+  // dropped this read's purge fence before the recheck, and readers got a 503.
+  describe("a republish newer than a retained tombstone while other Posts publish", () => {
+    const sharedPurge = (h: ReturnType<typeof harness>) => h.cache.purge(publicationPostCacheTag(publicationTarget("production"), "background"));
+    function republished(h: ReturnType<typeof harness>) {
+      h.withdrawals(async () => ({ ...receipt, revision: receipt.generation, verifiedAt: 1234 }));
+      const next = nextVersion().post;
+      next.receipt!.generation = receipt.generation + 1;
+      h.route(next);
+      return next;
+    }
+
+    it("reads current authority again and serves the republish", async () => {
+      const h = harness();
+      republished(h);
+      let purges = 1;
+      h.render(async content => {
+        if (purges-- > 0) sharedPurge(h);
+        return `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(200);
+      expect(await response!.text()).toContain("New published version");
+      await h.drain();
+    });
+
+    it("answers the newer withdrawal when the purge was this Post's", async () => {
+      const h = harness();
+      const next = republished(h);
+      let purges = 1;
+      h.render(async content => {
+        if (purges-- > 0) {
+          h.route({ kind: "gone", receipt: { ...next.receipt!, visible: false, generation: receipt.generation + 2 } });
+          sharedPurge(h);
+        }
+        return `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(410);
+      expect(await response!.text()).not.toContain("New published version");
+      await h.drain();
+    });
+
+    it("refuses without a copy, not with the older 410, when the second read fails", async () => {
+      const h = harness();
+      republished(h);
+      let purges = 1;
+      h.render(async content => {
+        if (purges-- > 0) {
+          sharedPurge(h);
+          h.authority(async () => { throw new Error("Authority unavailable"); });
+        }
+        return `<!doctype html><html><main>${content.posts[0].title}</main></html>`;
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(503);
+      expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-recheck-failed");
+      expect(h.assetPaths).toEqual([]);
+      await h.drain();
+    });
+
+    it("refuses without a copy when the second read's absence also loses its fence", async () => {
+      const h = harness();
+      const next = republished(h);
+      // Marker reads: route selection, then one recheck per authority read.
+      let markerReads = 0;
+      h.withdrawals(async () => {
+        if (++markerReads >= 2) {
+          h.route({ kind: "gone", receipt: { ...next.receipt!, visible: false, generation: receipt.generation + 2 } });
+          sharedPurge(h);
+        }
+        return { ...receipt, revision: receipt.generation, verifiedAt: 1234 };
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(503);
+      expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-recheck-failed");
+      expect(markerReads).toBe(3);
+      await h.drain();
+    });
+
+    it("still refuses a copy when every read loses its fence", async () => {
+      const h = harness();
+      republished(h);
+      // The marker read runs between every render and its fence check.
+      h.withdrawals(async () => {
+        sharedPurge(h);
+        return { ...receipt, revision: receipt.generation, verifiedAt: 1234 };
+      });
+      const response = await h.request();
+      expect(response!.status).toBe(503);
+      expect(response!.headers.get("x-njpbs-unavailable-reason")).toBe("tombstone-recheck-failed");
+      expect(h.assetPaths).toEqual([]);
+      await h.drain();
+    });
+  });
+
   it("refuses old asset bytes when a cached withdrawal cannot be requalified", async () => {
     const h = harness();
     const gone = { ...receipt, visible: false };
@@ -636,7 +734,7 @@ describe("transitional public Post authority", () => {
     h.authority(async () => { throw new Error("Private provider error details"); });
     const failed = await h.request();
     expect(failed!.status).toBe(503);
-    expect(failed!.headers.get("x-njpbs-publication-refresh")).toBe("pending");
+    expect([failed!.headers.get("x-njpbs-publication-refresh"), failed!.headers.get("x-njpbs-unavailable-reason")]).toEqual(["pending", "post-decision-pending"]);
     await h.drain();
     for (let index = 0; index < 4; index++) expect((await h.request())!.status).toBe(503);
     expect(h.calls).toHaveLength(1);

@@ -614,6 +614,23 @@ describe("immediate image purge", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("purges an entry queued before thumbnail keys were derived", async () => {
+    // A wider original derives thumbnail keys that this older entry never listed.
+    await db.doc(`media_assets/${assetId}`).update({ width: 2000 });
+    const asset = (await db.doc(`media_assets/${assetId}`).get()).data();
+    const entry = (await entryRef().get()).data();
+    const attached = new Set([key, thumbnailKey]);
+    const older = entry.objects.filter(object => object.store !== "public" || attached.has(object.key));
+    await entryRef().update({ objects: older });
+    expect(bin.createImagePurgeEntry(assetId, asset, entry.queuedAt).objects.length).toBeGreaterThan(older.length);
+    // A width written but never attached is deleted with the image.
+    const unattached = bin.derivedThumbnailKeys(assetId, asset).find(derived => !attached.has(derived));
+    expect(unattached).toMatch(/-w\d+\.webp$/);
+    objects.add(unattached);
+    expect(await request()).toEqual({ status: 200, body: { success: true, outcome: "purged" } });
+    expect([...objects]).toEqual([neighborKey]);
+  });
+
   it("removes the confirmed objects and verifies only their public delivery before retention is due", async () => {
     expect((await fetchImpl(`${origin}/${key}`)).status).toBe(200);
     expect(await request()).toEqual({ status: 200, body: { success: true, outcome: "purged" } });

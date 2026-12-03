@@ -9,6 +9,7 @@ import { createBlock, type AdminBlock } from "../../admin/src/lib/block-factory"
 import { editableBlocksForPublicPage } from "../../admin/src/lib/public-page-block-ownership";
 import { pageBlocksSaveRequest, recordSaveRequest, storedPageContentFromDocument } from "../../admin/src/lib/content-save-request";
 import { moveStoryCredit, type StoryCredit } from "../../packages/content-core/src/story-credits";
+import { freezeLiveBlogData } from "../../packages/content-core/src/live-blog-draft";
 import { handleContentOps } from "../../cms-api/src/content-ops-route";
 import { claimLease, renewLease } from "../../cms-api/src/editor-lease";
 import type { PublicPageId } from "../../packages/content-core/src/public-pages";
@@ -87,6 +88,16 @@ function storedPost() {
     credits: [{ kind: "registered", authorId: ADA }, { kind: "custom", name: "NJ PBS staff" }] };
 }
 
+function storedLivePost() {
+  const liveBlog = { schemaVersion: 1, coverageState: "ongoing", updates: [
+    { id: "entry-1", headline: "Polls close", body: richText("Polls closed at 8 PM."), credits: [{ kind: "custom", name: "NJ PBS staff" }], keyUpdate: false },
+  ] };
+  // entry-1 is public, so the panel offers a correction for it.
+  const published = freezeLiveBlogData(liveBlog, { at: "2026-11-03T01:00:00.000Z", freezeCredits: credits => credits });
+  return { ...storedPost(), id: "post-live", slug: "post-live", title: "Election night", blocks: [], liveBlog,
+    published: { metadata: { liveBlog: published } } };
+}
+
 async function seedAuthor(authorId: string, uid: string, displayName: string) {
   await db.collection(AUTHOR_PROFILE_COLLECTIONS.staffRecords).doc(uid).set({ uid, authorId, email: `${uid}@example.org`,
     status: "active", version: 1, createdAt: NOW, createdBy: STAFF, updatedAt: NOW, updatedBy: STAFF });
@@ -101,6 +112,7 @@ async function reset() {
     { method: "DELETE" });
   await db.collection("cmsPages").doc(PAGE).set(storedPage());
   await db.collection("cmsPosts").doc("post-1").set(storedPost());
+  await db.collection("cmsPosts").doc("post-live").set(storedLivePost());
   await db.collection("cmsAutomationAccounts").doc(AGENT).set({ label: "NJ PBS agent" });
   // The lease rules read the caller's staff profile.
   await db.doc("system/staffAccessActivation").set({ schema: 1, state: "active", cleanScan: true });
@@ -152,7 +164,10 @@ async function applyOps(collection: string, id: string, baseVersion: number, ops
 }
 
 const VOLATILE = new Set(["updatedBy", "timestamp", "at", "userId", "userEmail", "actorUid", "actorEmail", "automation"]);
+// The save mints live update ids with randomUUID, so two saves of one new update differ only there.
+const MINTED_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function stable(value: unknown): unknown {
+  if (typeof value === "string" && MINTED_UUID.test(value)) return "minted-uuid";
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === "object" && !(value instanceof admin.firestore.Timestamp)) {
     return Object.fromEntries(Object.entries(value).filter(([key]) => !VOLATILE.has(key)).map(([key, item]) => [key, stable(item)]));
@@ -209,6 +224,22 @@ async function editorPostSave(actions: (blocks: AdminBlock[]) => BlockEditorActi
 }
 
 const dataOf = (blocks: AdminBlock[], id: string) => blocks.find(block => block.id === id)!.data;
+
+type LiveBlog = ReturnType<typeof storedLivePost>["liveBlog"];
+type LiveEntry = LiveBlog["updates"][number] & { correction?: string };
+
+// The live blog panel's add, change and correction steps (LiveBlogEditor.tsx), then the Post save.
+async function editorLiveBlogSave(edit: (blog: LiveBlog, credits: unknown[]) => LiveBlog) {
+  const { id, version, title, tags, blocks, credits, liveBlog } = storedLivePost();
+  const result = await call(saveHandler(STAFF), recordSaveRequest("post", { id, version, title, tags, blocks, credits,
+    liveBlog: edit(liveBlog, credits) }));
+  expect(result.statusCode, String(result.body.error)).toBe(200);
+}
+const addEntry = (blog: LiveBlog, credits: unknown[]): LiveBlog => ({ ...blog, updates: [{ id: "tmp-editor",
+  headline: "", body: { type: "doc", content: [] }, credits: structuredClone(credits), keyUpdate: false } as unknown as LiveEntry,
+...blog.updates] });
+const changeEntry = (blog: LiveBlog, id: string, patch: Partial<LiveEntry>): LiveBlog =>
+  ({ ...blog, updates: blog.updates.map(entry => entry.id === id ? { ...entry, ...patch } : entry) });
 
 describe("content API contract with the Boardwalk editor", () => {
   beforeAll(() => {
@@ -291,6 +322,29 @@ describe("content API contract with the Boardwalk editor", () => {
       { op: "setData", id: "prose-p", data: { content: richText("Rewritten") } },
       { op: "setCredits", credits },
     ]));
+  });
+
+  it("adds a live update the same way as the editor", async () => {
+    await expectSameStoredResult("cmsPosts", "post-live",
+      () => editorLiveBlogSave((blog, credits) => changeEntry(addEntry(blog, credits), "tmp-editor",
+        { headline: "Results are in", body: richText("The measure passed."), keyUpdate: true })),
+      () => applyOps("cmsPosts", "post-live", 3, [
+        { op: "addLiveUpdate", headline: "Results are in", body: richText("The measure passed."), keyUpdate: true },
+      ]));
+  });
+
+  it("edits a live update the same way as the editor", async () => {
+    await expectSameStoredResult("cmsPosts", "post-live",
+      () => editorLiveBlogSave(blog => changeEntry(blog, "entry-1", { headline: "Polls are closed", keyUpdate: true })),
+      () => applyOps("cmsPosts", "post-live", 3, [{ op: "editLiveUpdate", id: "entry-1", headline: "Polls are closed", keyUpdate: true }]));
+  });
+
+  it("corrects a public live update with a note the same way as the editor", async () => {
+    await expectSameStoredResult("cmsPosts", "post-live",
+      () => editorLiveBlogSave(blog => changeEntry(blog, "entry-1",
+        { body: richText("Polls closed at 9 PM."), correction: "An earlier version gave the wrong closing time." })),
+      () => applyOps("cmsPosts", "post-live", 3, [{ op: "correctLiveUpdate", id: "entry-1",
+        body: richText("Polls closed at 9 PM."), correction: "An earlier version gave the wrong closing time." }]));
   });
 
   it("reorders and adds Post credits the same way as the editor", async () => {

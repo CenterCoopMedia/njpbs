@@ -37,6 +37,7 @@ import { BlockEditor, type BlockEditorHandle } from "./BlockEditor";
 import { EditorBento, type BentoPanel } from "./EditorBento";
 import { LifecycleFeedbackRevealProvider } from "./LifecycleActionsPanel";
 import type { RecordForm } from "./RecordForm";
+import { EditorReadOnlyBoundary } from "./EditorReadOnlyBoundary";
 import { renderRecordFieldGroup, renderRecordSectionFieldset } from "./RecordFormFieldGroups";
 import { buildPostMetadataPanels, renderPostStoryMetadata } from "./RecordFormPostMetadata";
 import { Button, Select } from "./ui/Primitives";
@@ -334,7 +335,6 @@ export function RecordFormFields({
     canManageSettings,
     editorView,
     interactionLocked,
-    toggleReadonlyBoundary,
     renderEditorField,
     bylineAuthors,
     formId,
@@ -345,7 +345,6 @@ export function RecordFormFields({
     sectionIsEditable,
     headless,
     interactionLocked,
-    toggleReadonlyBoundary,
     record,
     changeField,
     kind,
@@ -371,10 +370,6 @@ export function RecordFormFields({
   const parsedPostBlocks = parseBlocks(postBlocks, { complete: !allowIncomplete });
   const presentationError = kind === "post" && parsedPostBlocks.ok
     ? postPresentationError({ tags: postTags, blocks: parsedPostBlocks.blocks, heroImage: record.heroImage, leadMedia: record.leadMedia }) : null;
-
-  function toggleReadonlyBoundary(element: HTMLFieldSetElement | null) {
-    element?.toggleAttribute("inert", interactionLocked);
-  }
 
   const postPresentationField = (
     <div className="editor-field post-presentation-field">
@@ -437,17 +432,16 @@ export function RecordFormFields({
             allowedZones: ["main"],
             body: (
               <>
-              <fieldset
-                className="editor-readonly-boundary post-editor-writing-boundary post-editor-title-fields"
-                disabled={interactionLocked}
-                ref={toggleReadonlyBoundary}
+              <EditorReadOnlyBoundary
+                className="post-editor-writing-boundary post-editor-title-fields"
+                readOnly={interactionLocked}
               >
                 <legend className="sr-only">Post title</legend>
                 {postBrandingMarkup ? <span dangerouslySetInnerHTML={{ __html: postBrandingMarkup }} /> : null}
                 {renderEditorField(postTitleField)}
                 {renderEditorField(postSummaryField)}
                 {storyMeta}
-              </fieldset>
+              </EditorReadOnlyBoundary>
               {renderSectionFieldset(true)}
               </>
             ),
@@ -461,7 +455,7 @@ export function RecordFormFields({
             allowedZones: ["main"],
             body: (
               <div className="post-editor-writing-boundary" role="group" aria-label="Post body">
-                {editorView?.kind ? null : <fieldset className="editor-readonly-boundary" disabled={interactionLocked} ref={toggleReadonlyBoundary}>{postPresentationField}</fieldset>}
+                {editorView?.kind ? null : <EditorReadOnlyBoundary readOnly={interactionLocked}>{postPresentationField}</EditorReadOnlyBoundary>}
                 <BioCatalogProvider><BlockEditor
                   electionResultsApprovals={Array.isArray(record.electionResultsApprovals) ? record.electionResultsApprovals : undefined}
                   electionSourceHost={electionSourceHost ? { ...electionSourceHost, documentId: typeof record.id === "string" ? record.id : undefined, version: typeof record.version === "number" ? record.version : undefined, publicBlocks: Array.isArray((record.published as { blocks?: unknown[] } | undefined)?.blocks) ? (record.published as { blocks: AdminBlock[] }).blocks.filter(block => block.type === "election_results") : [] } : undefined}
@@ -540,15 +534,14 @@ export function RecordFormFields({
       : [];
 
   const pageWritingFields = pageWritingInMain && pageTitleField && pageSummaryField ? (
-    <fieldset
-      className="editor-readonly-boundary page-editor-title-fields post-editor-title-fields"
-      disabled={interactionLocked}
-      ref={toggleReadonlyBoundary}
+    <EditorReadOnlyBoundary
+      className="page-editor-title-fields post-editor-title-fields"
+      readOnly={interactionLocked}
     >
       <legend className="sr-only">Page title</legend>
       {renderEditorField(pageTitleField)}
       {renderEditorField(pageSummaryField)}
-    </fieldset>
+    </EditorReadOnlyBoundary>
   ) : null;
 
   const homeHeroFields = kind === "page" && pageId === "home" ? (
@@ -559,7 +552,7 @@ export function RecordFormFields({
             backgroundPosition={record.heroBackgroundPosition === "center" || record.heroBackgroundPosition === "top" || record.heroBackgroundPosition === "bottom" ? record.heroBackgroundPosition : undefined} />
         : undefined}
       fallback={<><strong>{typeof record.homeHeroTitle === "string" && record.homeHeroTitle || "Current Home fallback"}</strong><p>{typeof record.homeHeroSubtitle === "string" ? record.homeHeroSubtitle : ""}</p></>}>
-    <fieldset className="editor-readonly-boundary" disabled={interactionLocked} ref={toggleReadonlyBoundary}>
+    <EditorReadOnlyBoundary readOnly={interactionLocked}>
       <HomeHeroEditor
         selectionId={`${formId}-hero-selection`}
         value={record.homeHero} error={errors.homeHero}
@@ -570,7 +563,7 @@ export function RecordFormFields({
         canUploadCategory={canUploadCategory} onMediaPickerDirtyChange={onMediaPickerDirtyChange}
       />
       {homeHeroTarget ? groups.filter(group => group.id === "home-hero" || group.id === "hero-image").map(group => renderFieldGroup(group)) : null}
-    </fieldset>
+    </EditorReadOnlyBoundary>
     </HomeHeroModal>
   ) : null;
 
@@ -596,19 +589,16 @@ export function RecordFormFields({
         panels={postPanels}
         revealPanel={postBentoReveal}
       />
-      <fieldset
-        className="editor-readonly-boundary post-editor-feedback-boundary"
-        disabled={interactionLocked}
-        ref={toggleReadonlyBoundary}
+      <EditorReadOnlyBoundary
+        className="post-editor-feedback-boundary"
+        readOnly={interactionLocked}
       >
         {feedback}
-      </fieldset>
+      </EditorReadOnlyBoundary>
     </>
   ) : (
-    <fieldset
-      className="editor-readonly-boundary"
-      disabled={interactionLocked}
-      ref={toggleReadonlyBoundary}
+    <EditorReadOnlyBoundary
+      readOnly={interactionLocked}
     >
       {sectionFieldset}
       {groups.filter(group => !homeHeroTarget || (group.id !== "home-hero" && group.id !== "hero-image")).map((group) =>
@@ -630,6 +620,6 @@ export function RecordFormFields({
       ) : homeHeroFields}
       <RetainedEditorHost target={dataHubReportingTarget ?? null}>{reportingFields}</RetainedEditorHost>
       {feedback}
-    </fieldset>
+    </EditorReadOnlyBoundary>
   );
 }

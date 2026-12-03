@@ -67,6 +67,8 @@ it("batches prepared-file readbacks eight at a time and commits the manifest onl
   } finally { release(); await checkpoint; boundary.onRead(null); }
   const digest = await checkpoint;
   expect(maximum).toBe(8);
+  // Each file is read back once. The committed local files are not downloaded again.
+  expect(boundary.reads.filter(key => key.includes("/bytes/"))).toHaveLength(names.length);
   await rm(directory, { recursive: true, force: true });
   expect(await cloud.restore("prepared", directory, digest)).toBe(digest);
   expect(await readFile(path.join(directory, "files/20.html"), "utf8")).toBe("unique files/20.html");

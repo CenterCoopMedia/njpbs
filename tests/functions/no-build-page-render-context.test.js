@@ -1,7 +1,7 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 import context from "../../functions/lib/no-build-page-render-context.js";
 import contextDecision from "../../functions/lib/no-build-page-context-decision.js";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
@@ -86,6 +86,10 @@ it.each(["pending replacement", "missing media", "retired media", "unready media
     expect(JSON.stringify(result)).not.toContain("PRIVATE");
   },
 );
+// Production writes that change public content advance the public context revision
+// (public-context-revision.js); a fixture that writes directly between reads does the same.
+const admitted = () => firestore.doc("system/publicDeployment/contexts/public").update({ revision: FieldValue.increment(1) });
+
 beforeAll(async () => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") ||
       process.env.GCLOUD_PROJECT !== "demo-njpbs") throw new Error("Use the local demo Firestore emulator");
@@ -218,6 +222,7 @@ it("counts current public Home Posts rather than retained withdrawn/deleted hist
     publiclyVisible: true, deleted: false, status: "published",
   });
   await visible.commit();
+  await admitted();
   await expect(read({ pageId: "home" })).rejects.toThrow("Home Post dependencies exceed the current bound");
 });
 
@@ -273,9 +278,11 @@ it("refuses a malformed published Home banner while preserving missing/unpublish
   await firestore.doc("cmsPages/home").set({ ...homeFixture, version: 8, status: "draft", publiclyVisible: true, published });
   expect((await read({ pageId: "home" })).settings.some(setting => setting.id === "public-homepage-banner")).toBe(false);
   await firestore.doc("cmsSettings/public-homepage-banner").set({ version: 1, values: { message: "PRIVATE draft" } });
+  await admitted();
   expect((await read({ pageId: "home" })).settings.some(setting => setting.id === "public-homepage-banner")).toBe(false);
   await firestore.doc("cmsSettings/public-homepage-banner").set({ version: 2, published: { schemaVersion: 1, sourceVersion: 1,
     publishedAt: "2026-10-12T11:00:00.000Z", values: { enabled: true, message: 42 } } });
+  await admitted();
   await expect(read({ pageId: "home" })).rejects.toThrow();
 });
 it.each([{ slug: "Invalid Slug" }, { displayName: "" }, { snapshotVersion: 0 }])("refuses invalid detached Staff identity %j before acceptance", async invalid => {
@@ -426,6 +433,7 @@ it("omits not-yet-due native Posts using the same Home admission cutoff as the f
   await firestore.doc("cmsPosts/native-live").set(post);
   expect((await read({ pageId: "home" })).posts).toEqual([]);
   await firestore.doc("cmsPosts/native-live").update({ status: "draft", "published.publishedAt": "2026-10-12T11:00:00.000Z" });
+  await admitted();
   expect((await read({ pageId: "home" })).posts.map(post => post.document.id)).toEqual(["native-live"]);
 });
 

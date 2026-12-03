@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createRequire } from "node:module";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { FieldValue } from "firebase-admin/firestore";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { switchedPairFixture } from "../helpers/public-release-switched-pair";
@@ -18,13 +19,11 @@ import { pairTerminalRpc } from "../../publisher/pair-terminal-rpc";
 import { publicReleaseTerminalTransport } from "../../site/scripts/public-release-terminal-transport";
 const require = createRequire(import.meta.url), family = require("../../functions/lib/public-release-family-admission.js");
 let runtime: Miniflare, fixture: Awaited<ReturnType<typeof switchedPairFixture>>;
-let store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>;
+let store: R2Bucket;
 const operationId = "T".repeat(20);
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "terminal-owner", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "terminal-owner" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "terminal-owner" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   fixture = await switchedPairFixture(isolatedFirestore("publication-terminal-owner"), store);
   const { firestore, pair } = fixture;
   const code = await fixture.captureCode();

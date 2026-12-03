@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair, pairReference } from "../helpers/private-public-release-pair.js";
 import { publicReleaseCodePackFixture } from "../helpers/public-release-code-pack";
@@ -44,10 +45,8 @@ let directory: string;
 beforeAll(async () => {
   db = isolatedFirestore("pair-code-pack-executor");
   boundary = await backgroundStorageFixture("njpbs-dev-public-artifacts");
-  runtime = new Miniflare({ workers: [{ config: { name: "pair-code-pack", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "pair-code-pack" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "pair-code-pack" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 async function reset() {
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);

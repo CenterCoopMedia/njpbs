@@ -24,7 +24,7 @@ async function currentPageContext({ firestore, transaction, rendererSha, context
     firestore.doc("system/publicDeployment/contexts/public"), firestore.doc(CURRENT_PATH));
   const runtime = { owner: "cloudflare", release: rendererSha };
   const identity = current.data();
-  if (pointer.data()?.state !== "idle" || pointer.data().activeCommitSha !== rendererSha ||
+  if (pointer.data()?.activeCommitSha !== rendererSha ||
       publicContextDigest(context.data()?.revision) !== contextDigest ||
       identity?.schemaVersion !== 1 || identity.runtime?.owner !== runtime.owner || identity.runtime.release !== runtime.release ||
       !Number.isSafeInteger(identity.contextRevision) || identity.contextRevision < 1 ||

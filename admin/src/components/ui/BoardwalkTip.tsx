@@ -47,6 +47,9 @@ export function BoardwalkTip({ intervalMs, stopped = false, className = "" }: {
         >
           {paused ? "Resume text" : "Pause text"}
         </button>
+      ) : stopped && !reducedMotion ? (
+        // Tips that stop keep the control's line, so the row below does not move up.
+        <span className="loading-indicator-pause loading-indicator-pause-reserve" aria-hidden="true">Pause text</span>
       ) : null}
     </span>
   );

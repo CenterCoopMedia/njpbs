@@ -89,7 +89,7 @@ const LIFECYCLE_ACTIONS: Record<string, readonly QuickLifecycleAction[]> = {
       label: "Unpublish",
       confirmation:
         "Remove this content from the next public build while retaining its working copy and revision history.",
-      success: "Unpublished and returned to draft.",
+      success: "Back in draft. Unpublishing is in progress until the public status confirms it.",
       danger: true,
     },
     {

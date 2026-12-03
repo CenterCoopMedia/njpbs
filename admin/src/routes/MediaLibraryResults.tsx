@@ -4,16 +4,16 @@ import { MediaRowHeader, type MediaRowHeaderProps } from "../components/media/Me
 import { Spinner } from "../components/ui/LoadingIndicator";
 import { Button, EmptyState } from "../components/ui/Primitives";
 import type { ListMediaResponse, MediaAssetSummary } from "../lib/functions";
+import { mediaEmptyMessage } from "../lib/media-filters";
 import { MediaLoading } from "./MediaRouteLoading";
 
 interface MediaLibraryResultsProps {
   result: ListMediaResponse | null;
   loading: boolean;
   requestPending: boolean;
-  keywordFilter: boolean;
-  resultKeyword: boolean;
+  /** The search text of the result on screen. */
+  resultQuery: string;
   filterLabels: readonly string[];
-  filtered: boolean;
   clearFilters: () => void;
   grid: Omit<MediaGridProps<MediaAssetSummary>, "items" | "header">;
   rowHeader: MediaRowHeaderProps;
@@ -27,10 +27,8 @@ export function MediaLibraryResults({
   result,
   loading,
   requestPending,
-  keywordFilter,
-  resultKeyword,
+  resultQuery,
   filterLabels,
-  filtered,
   clearFilters,
   grid,
   rowHeader,
@@ -39,6 +37,8 @@ export function MediaLibraryResults({
   onNextCursorPage,
   onPage,
 }: MediaLibraryResultsProps) {
+  const resultKeyword = Boolean(resultQuery.trim());
+  const empty = mediaEmptyMessage({ q: resultQuery, filterCount: filterLabels.length, plural: "media" });
   return (
     <>
       {requestPending && result ? (
@@ -69,10 +69,10 @@ export function MediaLibraryResults({
             />
           ) : (
             <EmptyState
-              title={keywordFilter ? "No keyword matches" : "No media found"}
-              description="Change or clear the current filters."
-              action={filtered ? (
-                <Button onClick={clearFilters}>Clear filters</Button>
+              title={empty.title}
+              description={empty.description}
+              action={empty.clearLabel ? (
+                <Button onClick={clearFilters}>{empty.clearLabel}</Button>
               ) : undefined}
             />
           )}

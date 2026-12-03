@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { releasePair } from "../helpers/private-public-release-pair.js";
 import work from "../../functions/lib/public-release-pair-work.js";
@@ -20,10 +21,8 @@ async function* outputs() { yield { path: "/about/", status: 200 as const,
   headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }, bytes: html }; }
 beforeAll(async () => {
   db = isolatedFirestore("public-release-pair-view-staging.test.ts");
-  runtime = new Miniflare({ workers: [{ config: { name: "pair-stage-test", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "stage-views" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "stage-views" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
 });
 beforeEach(async () => {
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`,

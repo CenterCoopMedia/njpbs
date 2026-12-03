@@ -12,6 +12,17 @@ const wrappers = [
     descriptors: [
       [3, "cloudflare-api-token"],
       [4, "firebase-service-account"],
+      [5, "cloudflare-access-service-token"],
+    ],
+  },
+  {
+    command: "upload:public-worker-release",
+    path: "../../scripts/upload-public-worker-candidate.sh",
+    operator: "upload-public-worker-candidate.ts",
+    descriptors: [
+      [3, "cloudflare-api-token"],
+      [4, "firebase-service-account"],
+      [5, "preview-storage"],
     ],
   },
   {

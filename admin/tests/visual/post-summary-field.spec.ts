@@ -42,7 +42,11 @@ test("an approved Post keeps its summary visible and read only", async ({ page }
   await openSpecimen(page, { id: "shell-post-saved", title: "Saved Post", width: 1280, presentation: "icons" }, { normalizeGeneratedIds: false });
   await expect(page.locator('label[for="record-post-summary"]')).toBeVisible();
   const summary = page.getByRole("textbox", { name: "Summary", exact: true });
-  await expect(summary).toBeDisabled();
+  // Read only, not disabled: keyboard users can reach and copy the summary.
+  await expect(summary).toBeEnabled();
+  await expect(summary).not.toBeEditable();
   await expect(summary).toHaveValue("A newsroom update prepared for review.");
-  await expect(page.getByRole("textbox", { name: "Headline", exact: true })).toBeDisabled();
+  const headline = page.getByRole("textbox", { name: "Headline", exact: true });
+  await expect(headline).toBeEnabled();
+  await expect(headline).not.toBeEditable();
 });

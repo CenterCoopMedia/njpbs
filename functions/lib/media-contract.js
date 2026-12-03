@@ -241,6 +241,15 @@ function finalObjectKey({ category, assetId, contentHash, mimeType }) {
   return `cms-media/${category}/${assetId}/${contentHash}.${type.extension}`;
 }
 
+// The widths an image's thumbnails take: each target width at or below the source width.
+function thumbnailWidths(width) {
+  if (!Number.isSafeInteger(width) || width < 1) {
+    throw new Error("The image width is invalid");
+  }
+  const smaller = [480, 960, 1600].filter((target) => target <= width);
+  return smaller.length ? smaller : [width];
+}
+
 function thumbnailObjectKey({ category, assetId, contentHash, width }) {
   if (!Number.isSafeInteger(width) || width < 1 || width > 1600) {
     throw new MediaValidationError("The media thumbnail width is invalid", 500);
@@ -297,6 +306,7 @@ module.exports = {
   assertAssetId,
   finalObjectKey,
   thumbnailObjectKey,
+  thumbnailWidths,
   mediaProjection,
   mediaType,
   normalizeTags,

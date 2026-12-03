@@ -52,6 +52,8 @@ on:
       - "workers/src/no-build-code-post-worker.ts"
       - "workers/src/no-build-page-worker.ts"
       - "workers/src/no-build-post-worker.ts"
+      - "workers/src/public-absence.ts"
+      - "workers/src/withdrawn-post-lists.ts"
       - "workers/src/public-author-pending.ts"
       - "workers/src/public-content-baseline.ts"
       - "workers/src/public-content-last-good.ts"

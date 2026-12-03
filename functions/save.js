@@ -9,7 +9,7 @@ const { readNoBuildPostOwner } = require("./lib/no-build-post-ownership");
 const { resolveDatasetFiguresInTransaction } = require("./lib/dataset-dependencies");
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 const { prepareNoBuildContentPublication, assertNoBuildContentScheduleInTransaction } = require("./lib/no-build-content-publication");
-const { bumpPublicContextRevision } = require("./lib/public-context-revision");
+const { bumpPublicContextRevision, gainsLegacyVisibility } = require("./lib/public-context-revision");
 const { contentVersion, hasContentChanges } = require("./lib/content-version");
 const { DEFAULT_SCHEDULE_COPY, parseScheduleCopy } = require("./lib/schedule-copy");
 const { parsePublishInstant } = require("./lib/publish-instant");
@@ -23,7 +23,7 @@ const { changesCustomHtml } = require("./lib/custom-html");
 const { isCustomPageId, isAvailablePageSlug, publicPageDefinition } = require("./lib/public-page-contract");
 
 // cmsSaveContent: the transactional content half of the CMS publishing model
-// (ADR 0012). A normal request persists the mutable working document. An explicit
+// (ADR 0023). A normal request persists the mutable working document. An explicit
 // `publish:true` request also freezes its viewer-visible metadata and canonical
 // blocks into `published` and moves the lifecycle to published in that same
 // transaction. On the serializer transport, that transaction also creates the
@@ -2015,7 +2015,7 @@ function createCmsSaveHandler(deps = {}) {
           );
         }
 
-        // An ordinary save is decoupled from publishing (ADR 0012). Only the
+        // An ordinary save is decoupled from publishing (ADR 0023). Only the
         // explicit publish action below can enter published and freeze the snapshot.
         if (
           !publishesSnapshot &&
@@ -2735,7 +2735,7 @@ function createCmsSaveHandler(deps = {}) {
             await require("./lib/page-reader-compatibility").assertInstalledPageReaders({
               firestore, transaction: tx, pageId: docId, blocks: composed.blocks, preview: true,
               scheduleCopy: publishesSnapshot || schedulesPublication ? composed.scheduleCopy : undefined,
-              requireIdle: publishesSnapshot || schedulesPublication });
+              publishing: publishesSnapshot }); // A schedule is checked again when it runs.
           } catch (error) {
             if (error.status) throw new SaveRejection(error.status, error.message, error.code ? { code: error.code } : {});
             throw error;
@@ -3103,7 +3103,7 @@ function createCmsSaveHandler(deps = {}) {
         // by its audit), which closes the window in both directions: no unlogged
         // mutation, and no compliance row claiming a change that never wrote.
         writeReleaseChange();
-        if (!noBuildPublication && publishesSnapshot) bumpPublicContextRevision(tx, firestore, {
+        if (!noBuildPublication && (publishesSnapshot || gainsLegacyVisibility(stored, composed))) bumpPublicContextRevision(tx, firestore, {
           homePublication: publishesSnapshot && collection === "cmsPages" && docId === "home",
         });
         datasetUsageWrite();

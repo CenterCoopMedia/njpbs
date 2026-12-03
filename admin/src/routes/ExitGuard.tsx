@@ -6,10 +6,12 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
 import type { ExitSaveOutcome } from "../lib/exit-save";
+import { hasActiveUploads, hasUnsavedUploadWork, subscribeUploadBatches } from "../lib/upload-batch-store";
 
 // The one place an exit that is not a route change asks about unsaved work (#1032).
 //
@@ -53,6 +55,7 @@ interface PendingExit {
   prompt?: ExitGuardContract["prompt"];
 }
 
+
 export function ExitGuardProvider({ children }: { children: ReactNode }) {
   const [contract, setContract] = useState<ExitGuardContract | null>(null);
   const contractRef = useRef<ExitGuardContract | null>(null);
@@ -65,19 +68,16 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
 
   const requestExit = useCallback((proceed: () => void) => {
     const current = contractRef.current;
-    if (!current) {
-      proceed();
-      return;
-    }
-    if (current.saving) {
+    if (current?.saving) {
       setPending({ proceed, mode: "save-hold" });
       return;
     }
-    if (!current.hasUnsavedWork()) {
+    // Upload work lives in the shell store, outside any route, so it counts wherever staff are.
+    if (!current?.hasUnsavedWork() && !hasUnsavedUploadWork()) {
       proceed();
       return;
     }
-    setPending({ proceed, mode: "confirm", prompt: current.prompt });
+    setPending({ proceed, mode: "confirm", prompt: current?.prompt });
   }, []);
 
   // Release a held exit once the save it was waiting on settles, then ask the question again
@@ -92,6 +92,10 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
   }, [contract, pending, requestExit]);
 
   const value = useMemo(() => ({ register, requestExit }), [register, requestExit]);
+  // The open prompt follows the store, so an upload that ends while it is open updates it.
+  const uploadWorkHeld = useSyncExternalStore(subscribeUploadBatches, hasUnsavedUploadWork);
+  const uploadRunning = useSyncExternalStore(subscribeUploadBatches, hasActiveUploads);
+  const editorDirty = pending?.mode === "confirm" && Boolean(contract?.hasUnsavedWork());
 
   return (
     <ExitGuardContext.Provider value={value}>
@@ -99,7 +103,18 @@ export function ExitGuardProvider({ children }: { children: ReactNode }) {
       {pending?.mode === "confirm" ? (
         <LeaveGuardDialog
           {...pending.prompt}
-          onSave={contract?.save}
+          // Saving does not upload files, so Save and leave would still lose them. While upload
+          // work is held, the prompt names both losses and staff save from the editor first.
+          onSave={uploadWorkHeld ? undefined : contract?.save}
+          {...(uploadWorkHeld ? {
+            description: uploadRunning
+              ? editorDirty
+                ? "You have unsaved changes, and an upload is still running. If you leave now, the changes are discarded and the upload stops."
+                : "An upload is still running. If you leave now, it stops."
+              : editorDirty
+                ? "You have unsaved changes, and some files are not uploaded yet. If you leave now, the changes and the files are discarded."
+                : "Some files are not uploaded yet. If you leave now, they are discarded.",
+          } : {})}
           onConfirm={() => {
             const { proceed } = pending;
             setPending(null);

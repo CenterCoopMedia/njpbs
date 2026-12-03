@@ -444,7 +444,7 @@ export async function readNoBuildPublicationWork(options: {
   const idle = pointer?.state === "idle";
   let refreshDue = false;
   try {
-    if (idle && control.phase === "ready" && pointer.activeCommitSha === options.commitSha && await read("system/publicDeployment/contexts/public")) {
+    if (control.phase === "ready" && pointer?.activeCommitSha === options.commitSha && await read("system/publicDeployment/contexts/public")) {
       refreshDue = externalRefresh.externalRefreshDue(await read(externalRefresh.EXTERNAL_REFRESH_PATH), { owner: "cloudflare", release: options.commitSha });
     }
   } catch { workUnreadable = true; }

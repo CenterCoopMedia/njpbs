@@ -4,6 +4,7 @@
   ".github/scripts/ensure-panel-browser-deps.mjs": [],
   ".github/scripts/metered-api-scan.mjs": [],
   ".github/scripts/publisher-image.mjs": ["SOURCE_SHA"],
+  ".github/scripts/prune-container-images.mjs": ["CLOUDFLARE_API_TOKEN"],
   ".github/scripts/require-cms-release-sources.mjs": ["CMS_RELEASE_CHECKS_SHA", "CMS_TRUSTED_WORKFLOW_SHA"],
   ".github/scripts/require-main-ci.mjs": ["CANONICAL_GITHUB_REPOSITORY", "CANONICAL_GITHUB_REPOSITORY_ID", "DEPLOY_SHA", "GH_TOKEN"],
   ".github/scripts/require-release-source.mjs": [],

@@ -2,6 +2,7 @@ import { liveBlogFeed, manifestFromLiveBlogHtml } from "../../packages/content-c
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
+import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { publicationPostCacheTag, type PublicationTarget } from "../../functions/lib/publication-target.js";
 
 const FEED_CACHE_CONTROL = "public, max-age=0, s-maxage=20, stale-while-revalidate=30";
@@ -22,8 +23,10 @@ export function createLiveBlogFeedReader({ target, rendererSha, cache, readPage,
     if (url.origin !== target.origin || !slug || !["GET", "HEAD"].includes(request.method) ||
         url.searchParams.size !== 1 || url.searchParams.get("live-blog") !== "updates") return null;
     const headers = { ...SECURITY_HEADER_BASELINE, "Content-Type": "application/json; charset=utf-8", "X-Robots-Tag": "noindex" };
-    const failure = (status: number, branch?: string) => new Response(null, { status, headers: {
+    const plain = (status: number, branch?: string) => new Response(null, { status, headers: {
       ...headers, "Cache-Control": "no-store", ...(branch ? { [PUBLIC_GONE_BRANCH_HEADER]: branch } : {}) } });
+    const failure = (status: 404 | 410, branch?: string) => plain(status, branch);
+    const unavailable = (reason: UnavailableReason) => withUnavailableReason(plain(503), reason);
     const key = new Request(`${target.origin}${url.pathname}?__live_blog_manifest=${rendererSha}`);
     const read = async () => {
       const cached = await cache.match(key).catch(() => undefined);
@@ -36,15 +39,15 @@ export function createLiveBlogFeedReader({ target, rendererSha, cache, readPage,
       }
       const source = await readPage(new Request(`${target.origin}${url.pathname}`, { headers: { Accept: "text/html" } }));
       if (source?.status === 410) return failure(410, source.headers.get(PUBLIC_GONE_BRANCH_HEADER) ?? "post-feed-withdrawal");
-      if (!source || source.status !== 200) return failure(source?.status === 404 ? 404 : 503);
-      if (!source.headers.get("content-type")?.includes("text/html")) return failure(503);
+      if (!source || source.status !== 200) return source?.status === 404 ? failure(404) : unavailable("live-blog-page-unavailable");
+      if (!source.headers.get("content-type")?.includes("text/html")) return unavailable("live-blog-page-not-html");
       const reader = source.body?.getReader();
-      if (!reader) return failure(503);
+      if (!reader) return unavailable("live-blog-page-empty");
       const decoder = new TextDecoder(); let size = 0, text = "";
       try {
         while (true) {
           const chunk = await reader.read(); if (chunk.done) break;
-          size += chunk.value.byteLength; if (size > 2 * 1024 * 1024) return failure(503);
+          size += chunk.value.byteLength; if (size > 2 * 1024 * 1024) return unavailable("live-blog-page-too-large");
           text += decoder.decode(chunk.value, { stream: true });
         }
         text += decoder.decode();
@@ -72,6 +75,6 @@ export function createLiveBlogFeedReader({ target, rendererSha, cache, readPage,
       outgoing.delete("x-njpbs-live-blog-expires"); outgoing.delete("Cache-Tag");
       if (response.status === 200) outgoing.set("Cache-Control", FEED_CACHE_CONTROL);
       return new Response(request.method === "HEAD" ? null : response.body, { status: response.status, headers: outgoing });
-    } catch { return failure(503); }
+    } catch { return unavailable("live-blog-feed-failed"); }
   };
 }

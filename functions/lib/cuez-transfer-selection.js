@@ -1,6 +1,5 @@
 "use strict";
 
-const { createHash } = require("node:crypto");
 const { parseExportRequest, transferError, SAFE_ERROR_CODES } = require("./cuez-transfer-contract");
 const { ID_PATTERN, parseSourceMediaAsset, sourceMediaFileVersion } = require("./source-media-contract");
 const { authorizeMediaSource, objectKeyWithinSource } = require("./media-sources");
@@ -11,7 +10,6 @@ const { mediaAssetSummary } = require("./media-library");
 const { mediaReplacementRef } = require("./media-replacement");
 const { mayUseMedia, isAudioReadAdmitted } = require("./media-access");
 const { registeredPrincipalFromUserDoc } = require("./principal");
-const { hasCapability } = require("./rbac");
 const { authorizeContentWrite, contentResource } = require("./content-authorization");
 
 function documentRevision(snapshot) {
@@ -124,32 +122,13 @@ async function resolveImage({ firestore, tx, selection: s, actor }) {
   } }, origin: originMarker(stored.cuezOrigin) };
 }
 
-function validateAroundNj(stored, recordId, now) {
-  // #2295 defines this schema; its ingestion owner is absent from this base.
-  let url;
-  try { url = new URL(stored.canonicalUrl); } catch { throw transferError("output_unavailable"); }
-  if (url.protocol !== "https:" || url.username || url.password || url.hash ||
-      !stored.headline || typeof stored.headline !== "string" || stored.headline.length > 250 ||
-      !stored.outlet || typeof stored.outlet !== "string" || stored.outlet.length > 120 ||
-      typeof stored.partner !== "boolean" ||
-      createHash("sha256").update(stored.canonicalUrl).digest("hex") !== recordId ||
-      !Number.isFinite(Date.parse(stored.lastSeenAt)) || Date.parse(stored.lastSeenAt) > now ||
-      Date.parse(stored.lastSeenAt) < now - 180 * 86400000) throw transferError("output_unavailable");
-}
-
-async function resolveEditorial({ firestore, tx, selection: s, actor, now }) {
-  const collection = s.kind === "post" ? "cmsPosts" : "aroundNjStories";
-  const snapshot = await tx.get(firestore.collection(collection).doc(s.recordId));
+async function resolveEditorial({ firestore, tx, selection: s, actor }) {
+  const snapshot = await tx.get(firestore.collection("cmsPosts").doc(s.recordId));
   const stored = requireSelected(snapshot, s.expectedUpdateTime, s.expectedVersion);
-  if (s.kind === "post") {
-    const resource = contentResource({ collection, documentId: s.recordId, stored });
-    if (!authorizeContentWrite(actor.principal, { creating: false, publishing: false,
-      storedStatus: stored.status, nextStatus: stored.status, resource }).allowed) throw transferError("not_authorized");
-    if (stored.deleted === true || stored.status === "archived") throw transferError("output_unavailable");
-  } else {
-    if (!hasCapability(actor.principal, "guide.view")) throw transferError("not_authorized");
-    validateAroundNj(stored, s.recordId, now);
-  }
+  const resource = contentResource({ collection: "cmsPosts", documentId: s.recordId, stored });
+  if (!authorizeContentWrite(actor.principal, { creating: false, publishing: false,
+    storedStatus: stored.status, nextStatus: stored.status, resource }).allowed) throw transferError("not_authorized");
+  if (stored.deleted === true || stored.status === "archived") throw transferError("output_unavailable");
   return { resolved: { record: recordIdentity(snapshot, s.expectedVersion) }, origin: originMarker(stored.cuezOrigin) };
 }
 

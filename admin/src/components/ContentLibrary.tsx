@@ -67,8 +67,8 @@ import {
   StatusBadge,
   TableFrame,
 } from "./ui/Primitives";
-import { SkeletonBlock, SkeletonRegion, SkeletonText } from "./ui/Skeleton";
-import { ContentLibraryTableShapes } from "./EditorSkeleton";
+import { SkeletonRegion } from "./ui/Skeleton";
+import { ContentLibraryBodyShapes, ContentLibraryCreateShape, ContentLibraryToolbarShape } from "./EditorSkeleton";
 import { ActionControl } from "./ui/ActionControl";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
 import { ContentQuickEdit } from "./ContentQuickEdit";
@@ -1504,50 +1504,15 @@ function ContentLibrarySkeleton({
 }) {
   return (
     <SkeletonRegion label={`Loading ${contentLabel}`} className="content-library">
-      <div className="content-library-actions">
-        <div className="content-library-view-row content-library-views" onFocus={event => revealInlineFocus(event.currentTarget, event.target)} role="group" aria-label={`${contentLabel} quick views`}>
-          {/* The eight fixed views; saved views vary, so none is reserved. */}
-          {[86, 176, 160, 90, 130, 135, 140, 135].map((width, index) => (
-            <SkeletonBlock key={index} style={{ minWidth: width }} height="var(--cms-control-height)" radius="control" />
-          ))}
-        </div>
-      </div>
-      <div className="content-library-actions">
-        <div className="content-library-view-row" role="search" aria-label={`${contentLabel} tools`}>
-          <label className="content-library-search">
-            <span>{contentLabel === "Posts" ? "Search posts" : "Search content"}</span>
-            <SkeletonBlock style={{ minWidth: "12rem" }} height="var(--cms-control-height)" radius="control" />
-          </label>
-          <div className="content-library-sort">
-            <label>
-              <span>Sort by</span>
-              <SkeletonBlock style={{ minWidth: 160 }} height="var(--cms-control-height)" radius="control" />
-            </label>
-            <SkeletonBlock style={{ minWidth: 132, alignSelf: "flex-end" }} height="var(--cms-control-height)" radius="control" />
-          </div>
-          <SkeletonBlock style={{ minWidth: 104, alignSelf: "flex-end" }} height="var(--cms-control-height)" radius="control" />
-          {canSaveViews ? <SkeletonBlock style={{ minWidth: 162, alignSelf: "flex-end" }} height="var(--cms-control-height)" radius="control" /> : null}
-        </div>
-        <div className="content-library-primary-actions">
-          {postOnly || !canCreate ? <SkeletonBlock style={{ minWidth: 124 }} height="var(--cms-control-height)" radius="control" /> : null}
-          {canCreate ? (
-            // The create control goes where the loaded one goes: into the browse heading when the
-            // page has one. That target sits outside this region, so the shape hides itself.
-            <WorkspaceActions>
-              <div className={postOnly ? "post-start-choice" : "content-library-create"} aria-hidden="true" data-skeleton="">
-                <SkeletonBlock style={{ minWidth: postOnly ? 118 : 130 }} height="var(--cms-control-height)" radius="control" />
-                {postOnly ? (
-                  <SkeletonBlock width="var(--cms-control-height)" height="var(--cms-control-height)" radius="control" />
-                ) : null}
-              </div>
-            </WorkspaceActions>
-          ) : null}
-        </div>
-      </div>
-      <div className="content-library-result-bar">
-        <p><SkeletonText width={72} /></p>
-      </div>
-      <ContentLibraryTableShapes withSelect={withSelect} postOnly={postOnly} />
+      <ContentLibraryBodyShapes
+        contentLabel={contentLabel}
+        withSelect={withSelect}
+        postOnly={postOnly}
+        tools={<>
+          <ContentLibraryToolbarShape postOnly={postOnly} canCreate={canCreate} canSaveViews={canSaveViews} />
+          {canCreate ? <ContentLibraryCreateShape postOnly={postOnly} /> : null}
+        </>}
+      />
     </SkeletonRegion>
   );
 }

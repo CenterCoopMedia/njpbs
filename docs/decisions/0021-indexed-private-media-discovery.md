@@ -1,12 +1,21 @@
 # 0021. Indexed private media discovery
 
-- Status: accepted for implementation
-- Date: 2026-10-03
-
 ## Decision
 
-Use bounded server-owned indexes for private media discovery. Search results must obey the same authorization and lifecycle checks as direct reads. Keep binary access capability-gated.
+Search private media through bounded, server-owned Firestore indexes. Each
+record derives at most 512 search terms; terms past that budget fall back to an
+overflow term that every search reads and filters on full text. Search uses the
+same source authorization and lifecycle filter as browsing, and binary access
+stays capability-gated.
 
-## Consequences
+## Why
 
-Implementations must preserve this boundary and verify changes with focused checks.
+Every term writes an entry in each composite index, and Firestore rejects a
+write whose index entries are too large. The budget sits just under the largest
+write proven to succeed. Sharing the browse checks means search cannot return
+an asset that a direct read would refuse.
+
+## Options considered
+
+- An external search service. Not chosen: it would hold a second copy of
+  private metadata outside the Firestore authorization path.

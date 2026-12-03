@@ -95,6 +95,7 @@ describe("public Page decisions", () => {
       if (owned) await seedOwnedHomeDecisionFixture(firestore);
       const { fresh, cached } = handlers();
       const before = await measured(fresh, page(path));
+      const warm = await measured(fresh, page(path)); // reuses this revision's shared reads (public-revision-cache.js)
       const miss = await measured(cached, page(path));
       const hit = await measured(cached, page(path));
       expect(before.statusCode).toBe(200);
@@ -107,7 +108,9 @@ describe("public Page decisions", () => {
       expect(until).toBeLessThanOrEqual(Date.now() + 60_000);
       expect(hit.headers["x-njpbs-public-decision-valid-until"]).toBe(String(until));
       expect(before.headers["x-njpbs-public-decision-valid-until"]).toBeUndefined();
-      expect(miss.reads).toBe(before.reads + cache.VALIDATOR_PATHS.length);
+      expect(warm.text).toBe(before.text);
+      expect(warm.reads).toBeLessThan(before.reads);
+      expect(miss.reads).toBe(warm.reads + cache.VALIDATOR_PATHS.length);
       expect(hit.reads).toBe(cache.VALIDATOR_PATHS.length);
     });
 
@@ -233,6 +236,7 @@ describe("public Page decisions", () => {
   it("rebuilds after the time bound and never caches a release in progress", async () => {
     let now = 0;
     const { fresh, cached } = handlers({ clock: () => now });
+    await measured(fresh, page("/contact/")); // later reads in this revision reuse its shared reads
     const full = (await measured(fresh, page("/contact/"))).reads;
     await measured(cached, page("/contact/"));
     now = cache.DEFAULT_TTL_MS - 1;

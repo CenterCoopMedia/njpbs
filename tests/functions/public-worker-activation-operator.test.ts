@@ -13,6 +13,7 @@ import {
   RefusedRequestError,
   UnansweredRequestError,
   runPublicWorkerActivationOperator,
+  runRunnerActivation,
 } from "../../site/scripts/activate-public-worker-candidate";
 
 const ACCOUNT_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -199,6 +200,9 @@ function operator(overrides: Record<string, unknown> = {}) {
     requestPublication,
     acquireLeaseFn,
     settleOutcomeFn,
+    recordLeaseFn: vi.fn(async () => "recorded" as const),
+    claimWriteFn: vi.fn(async () => "claimed" as const),
+    writeRecordedFn: vi.fn(async () => "sent" as const),
     ...overrides,
   };
   return {
@@ -655,7 +659,10 @@ describe("activation operator output and credential boundary", () => {
     });
   });
   it("bounds explicit predecessor restore and preserves the ordinary apply command", () => {
-    expect(parseApplyArguments(["--apply", "/tmp/prepared-worker.json"])).toEqual({ preparedArtifactPath: "/tmp/prepared-worker.json" });
+    expect(parseApplyArguments(["--apply", "/tmp/prepared-worker.json"]))
+      .toEqual({ preparedArtifactPath: "/tmp/prepared-worker.json", cloudflare: false });
+    expect(parseApplyArguments(["--apply", "/tmp/prepared-worker.json", "--cloudflare"]))
+      .toEqual({ preparedArtifactPath: "/tmp/prepared-worker.json", cloudflare: true });
     expect(parseApplyArguments(["--restore-predecessor", "cms-current", "cms-previous"]))
       .toEqual({ buildBatchId: "cms-current", predecessorBuildBatchId: "cms-previous" });
     for (const args of [["--restore-predecessor", "cms-current"], ["--restore-predecessor", "../escape", "cms-previous"],
@@ -684,5 +691,34 @@ describe("activation operator output and credential boundary", () => {
     expect(source).not.toContain("console.log(serviceAccount");
     expect(source).toContain("readFileSync(3");
     expect(source).toContain("readFileSync(4");
+  });
+});
+
+describe("the runner's lease while the publisher's journal holds a release job (#1047)", () => {
+  const job = { queueId: "OLDJOB", commitSha: "a".repeat(40), createdAt: "2026-12-02T20:00:00.000Z" };
+  it("asks again while the journal is busy, logging the job's age, then takes the lease", async () => {
+    const results = [{ outcome: "busy", idempotent: false, journal: job }, { outcome: "busy", idempotent: false, journal: job },
+      { outcome: "deployed", idempotent: false }];
+    const lines: string[] = [];
+    let clock = Date.parse(job.createdAt) + 5_000;
+    const result = await runRunnerActivation({ activate: async () => results.shift() as never,
+      sleep: async ms => { clock += ms as number; }, now: () => clock, log: line => lines.push(line) });
+    expect(result).toMatchObject({ outcome: "deployed" });
+    expect(lines).toEqual([
+      "The lease waits: the publisher's journal holds job OLDJOB of " + "a".repeat(40) + ", 5 s old",
+      "The lease waits: the publisher's journal holds job OLDJOB of " + "a".repeat(40) + ", 35 s old",
+    ]);
+  });
+
+  it("stops at its bound with the journal still busy, and never waits on another batch's lease", async () => {
+    let clock = 0;
+    const busy = await runRunnerActivation({ activate: async () => ({ outcome: "busy", idempotent: false, journal: job }),
+      sleep: async ms => { clock += ms as number; }, now: () => clock, log: () => {} });
+    expect(busy).toMatchObject({ outcome: "busy", journal: job });
+    expect(clock).toBe(600_000);
+    let calls = 0;
+    expect(await runRunnerActivation({ activate: async () => { calls += 1; return { outcome: "busy", idempotent: false }; },
+      sleep: async () => { throw new Error("another batch's lease is not waited on"); } })).toMatchObject({ outcome: "busy" });
+    expect(calls).toBe(1);
   });
 });

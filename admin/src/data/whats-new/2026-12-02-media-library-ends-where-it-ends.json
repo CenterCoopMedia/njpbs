@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-02",
+  "kind": "fixed",
+  "title": "Media library no longer scrolls past its end",
+  "body": "With an image selected in Media > Images on a large screen, the page could scroll past the end of the library and leave a blank area below the side menu. The page now ends where the library ends.",
+  "prs": []
+}

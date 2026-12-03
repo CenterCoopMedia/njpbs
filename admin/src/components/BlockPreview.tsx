@@ -6,6 +6,7 @@ import { createElement, Suspense, type ReactNode } from "react";
 import { isRichTextDoc, parseBlocks, renderRichText, richTextRendersEmpty, type RichTextNode } from "../../../packages/content-core/src/content-model";
 import { clampHeadingLevel, renderBlock } from "../../../packages/content-core/src/content-render";
 import { parseDataTable } from "../../../packages/content-core/src/data-table";
+import { scrollStoryParagraphs } from "../../../packages/content-core/src/scroll-story";
 import { pageSeedAsset } from "../../../packages/content-core/src/page-composition-seeds";
 import type { AdminBlock } from "../lib/block-factory";
 import { outlineSummary } from "../lib/content-outline";
@@ -19,6 +20,7 @@ import { HomePreviewFrame } from "./HomePreviewFrame";
 import blockStyles from "../../../packages/content-core/src/component-blocks.css?inline";
 
 const DataHubSectionPreview = lazyPage(() => import("./DataHubSectionPreview"));
+const InlineDataFigure = lazyPage(() => import("./InlineDataFigure").then(module => ({ default: module.InlineDataFigure })));
 function text(value: unknown): string { return typeof value === "string" ? value : ""; }
 function items(value: unknown): Record<string, unknown>[] {
   return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];
@@ -38,27 +40,32 @@ function RichPreview({ value, parentLevel }: { value: unknown; parentLevel?: num
   return <div className="block-preview-rich" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-function Thumbnail({ assetId, caption, loadMedia, showPageSeedAssets }: {
-  assetId: string; caption?: string; loadMedia?: MediaPickerLoader; showPageSeedAssets: boolean;
+function Thumbnail({ assetId, caption, alt, loadMedia, showPageSeedAssets }: {
+  assetId: string; caption?: string; alt?: string; loadMedia?: MediaPickerLoader; showPageSeedAssets: boolean;
 }) {
   const asset = useResolvedMediaAsset(assetId, loadMedia);
   const seed = showPageSeedAssets ? pageSeedAsset(assetId) : null;
   const image = asset ? mediaImageSources(asset, 480) : { src: seed?.sourceUrl };
-  const fallback = <span className="block-preview-empty">{assetId ? "Image preview unavailable" : "Choose an image"}</span>;
+  const description = alt && alt !== caption ? alt : "";
+  const fallback = <span className="block-preview-empty">{!assetId ? "Choose an image" : description ? `Image preview unavailable: ${description}` : "Image preview unavailable"}</span>;
   return <figure className="block-preview-image">
-    {image.src ? <AssetImage {...image} alt="" loading="lazy" decoding="async" fallback={fallback} /> : fallback}
+    {image.src ? <AssetImage {...image} alt={description} loading="lazy" decoding="async" fallback={fallback} /> : fallback}
     {caption ? <figcaption>{caption}</figcaption> : null}
   </figure>;
 }
 
-function TablePreview({ data }: { data: Record<string, unknown> }) {
+function firstItems<T>(list: T[], count: number, complete: boolean) {
+  return complete ? list : list.slice(0, count);
+}
+
+function TablePreview({ data, complete }: { data: Record<string, unknown>; complete: boolean }) {
   let table;
   try { table = parseDataTable(text(data.csv)); }
   catch { return <><strong>{text(data.title) || "Data table"}</strong><p>Add table data</p></>; }
   return <><strong>{text(data.title) || "Data table"}</strong>
     <p>{table.rows.length} rows · {table.headers.length} columns</p>
-    <table><thead><tr>{table.headers.slice(0, 4).map((header, index) => <th key={index}>{header}</th>)}</tr></thead>
-      <tbody>{table.rows.slice(0, 2).map((row, index) => <tr key={index}>{row.slice(0, 4).map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody></table>
+    <table><thead><tr>{firstItems(table.headers, 4, complete).map((header, index) => <th key={index}>{header}</th>)}</tr></thead>
+      <tbody>{firstItems(table.rows, 2, complete).map((row, index) => <tr key={index}>{firstItems(row, 4, complete).map((cell, column) => <td key={column}>{cell}</td>)}</tr>)}</tbody></table>
     {text(data.source) ? <p>{text(data.source)}</p> : null}
   </>;
 }
@@ -75,15 +82,17 @@ function SupportAppealPreview({ block, loadMedia, generatedHeadingLevel }: { blo
     : <p>Complete the appeal fields to see its preview.</p>;
 }
 
-export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPageSeedAssets = false, generatedHeadingLevel = 2, editorFrame, onInspect, onMediaPickerDirtyChange }: {
+export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPageSeedAssets = false, generatedHeadingLevel = 2, editorFrame, onInspect, onMediaPickerDirtyChange, complete = false }: {
   resolvedDataFigureLabel?: string;
+  /** Read-only documents show every item and expose the preview to assistive technology. */
+  complete?: boolean;
   block: AdminBlock; loadMedia?: MediaPickerLoader; showPageSeedAssets?: boolean; generatedHeadingLevel?: number; editorFrame?: "page" | "post"; onInspect?: () => void; onMediaPickerDirtyChange?: (dirty: boolean) => void;
 }) {
   const data = block.data;
   if (block.type === "support_appeal") return <SupportAppealPreview block={block} loadMedia={loadMedia} generatedHeadingLevel={generatedHeadingLevel} />;
   if (editorFrame && block.type === "video") return <div className="block-preview"><VideoResourcePreview block={block} onInspect={onInspect} onMediaPickerDirtyChange={onMediaPickerDirtyChange} /></div>;
   if (editorFrame === "page" && ["content_shelf", "home_newscast", "embed", "newsletter_signup"].includes(block.type)) return <div className="block-preview"><SectionSourcePreview block={block} /></div>;
-  const image = (assetId: unknown, caption?: string) => <Thumbnail assetId={text(assetId)} caption={caption} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} />;
+  const image = (assetId: unknown, caption?: string, alt?: string) => <Thumbnail assetId={text(assetId)} caption={caption} alt={complete ? alt : undefined} loadMedia={loadMedia} showPageSeedAssets={showPageSeedAssets} />;
   let content: ReactNode;
   switch (block.type) {
     case "document_list": content = <>
@@ -93,7 +102,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
       </li>)}</ul>
     </>; break;
     case "bio_card": content = <>
-      {data.image && typeof data.image === "object" && text((data.image as Record<string, unknown>).assetId) ? image((data.image as Record<string, unknown>).assetId) : null}
+      {data.image && typeof data.image === "object" && text((data.image as Record<string, unknown>).assetId) ? image((data.image as Record<string, unknown>).assetId, undefined, text((data.image as Record<string, unknown>).alt)) : null}
       <strong>{text(data.name) || "Choose a bio"}</strong><p>{text(data.role)}</p>
       <p>{[text(data.party), text(data.area)].filter(Boolean).join(" · ")}</p>
       <p>{text(data.summary)}</p>
@@ -118,7 +127,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
       content = entries.length
         ? <>
             <p>{entries.length} {entries.length === 1 ? "article" : "articles"}</p>
-            <ul>{entries.slice(0, 3).map((entry, index) => (
+            <ul>{firstItems(entries, 3, complete).map((entry, index) => (
               <li key={index}>
                 {text(entry.title) || "Untitled article"}
                 {text(entry.outlet) ? ` · ${text(entry.outlet)}` : ""}
@@ -128,10 +137,10 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
         : <p>Add an article</p>;
       break;
     }
-    case "image": content = image(data.assetId, text(data.caption) || text(data.alt)); break;
+    case "image": content = image(data.assetId, text(data.caption) || text(data.alt), text(data.alt)); break;
     case "image_gallery": {
       const images = items(data.images);
-      content = <><p>{images.length} images</p><div className="block-preview-collection">{images.slice(0, 3).map((item, index) => <div key={index}>{image(item.assetId, text(item.caption) || text(item.alt))}</div>)}</div></>;
+      content = <><p>{images.length} images</p><div className="block-preview-collection">{firstItems(images, 3, complete).map((item, index) => <div key={index}>{image(item.assetId, text(item.caption) || text(item.alt), text(item.alt))}</div>)}</div></>;
       break;
     }
     case "card_grid":
@@ -145,18 +154,18 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
         break;
       }
       content = <>{text(data.title) ? <strong>{text(data.title)}</strong> : null}<p>{cards.length} cards</p>
-        <div className="block-preview-collection">{cards.slice(0, 3).map((card, index) => <div key={index}>
-          {text(card.imageAssetId) ? image(card.imageAssetId) : null}
+        <div className="block-preview-collection">{firstItems(cards, 3, complete).map((card, index) => <div key={index}>
+          {text(card.imageAssetId) ? image(card.imageAssetId, undefined, text(card.imageAlt)) : null}
           <Heading level={generatedHeadingLevel}>{text(card.title) || "Untitled card"}</Heading>
           {card.body ? <RichPreview value={card.body} parentLevel={generatedHeadingLevel} /> : <p>{text(card.summary)}</p>}
         </div>)}</div></>;
       break;
     }
-    case "cta_row": content = <div className="block-preview-actions">{items(data.ctas).length ? items(data.ctas).slice(0, 4).map((cta, index) => <span key={index}>{text(cta.label) || "Add a button label"}</span>) : <p>Add a button</p>}</div>; break;
+    case "cta_row": content = <div className="block-preview-actions">{items(data.ctas).length ? firstItems(items(data.ctas), 4, complete).map((cta, index) => <span key={index}>{text(cta.label) || "Add a button label"}</span>) : <p>Add a button</p>}</div>; break;
     case "embed": content = <><strong>Embedded content</strong><p>{text(data.url) || "Add an embed URL"}</p><p>{text(data.caption)}</p></>; break;
     case "html": content = <><strong>Custom HTML</strong><p>{text(data.title) || "Untitled frame"}</p><p>{text(data.html) ? "Scripts run on the published page, not in this editor." : "Add HTML"}</p></>; break;
     case "embed_anchor": content = <><strong>NJ PBS newsletter signup</strong><p>Visitors can choose Show sign-up form or allow newsletter tools for automatic loading.</p></>; break;
-    case "data_table": content = <TablePreview data={data} />; break;
+    case "data_table": content = <TablePreview data={data} complete={complete} />; break;
     case "data_hub_section": content = <Suspense fallback={<strong>{DATA_HUB_SECTIONS[data.sectionId as DataHubSectionId]}</strong>}><DataHubSectionPreview data={data as unknown as DataHubSectionData} level={generatedHeadingLevel} /></Suspense>; break;
     case "data_figure": {
       const version = data.version && typeof data.version === "object" && !Array.isArray(data.version)
@@ -184,12 +193,28 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
     case "video_playlist": content = <><strong>{text(data.title) || "Add a shelf title"}</strong>
       <p>{text(data.source) || text(data.library) || "Choose a source"}{text(data.topic) ? ` · ${text(data.topic)}` : ""}</p>
       <p>{typeof data.itemLimit === "number" ? `Up to ${data.itemLimit} items` : "Choose an item count"}</p></>; break;
+    case "scroll_story": {
+      const steps = items(data.steps);
+      content = complete ? <><strong>Scroll story</strong><ol>{steps.map((step, index) => {
+        const video = step.video && typeof step.video === "object" ? step.video as Record<string, unknown> : null;
+        return <li key={index}>
+          {scrollStoryParagraphs(text(step.text)).map((paragraph, part) => <p key={part}>{paragraph}</p>)}
+          {text(step.assetId) ? image(step.assetId, text(step.caption), text(step.alt)) : null}
+          {video ? <p>Video: {text(video.title) || "Untitled video"}{text(video.caption) ? ` · ${text(video.caption)}` : ""}</p> : null}
+          {step.figure && typeof step.figure === "object" ? <Suspense fallback={<p>Loading data figure…</p>}><InlineDataFigure readOnly onChange={() => {}}
+            block={{ ...block, id: `${block.id}-step-${index}`, type: "data_figure", data: { ...step.figure as Record<string, unknown> } }}
+            generatedHeadingLevel={generatedHeadingLevel + 1} /></Suspense> : null}
+        </li>;
+      })}</ol></> : <p>{outlineSummary(block)}</p>;
+      break;
+    }
     case "divider": content = <hr />; break;
     default: content = <p>{outlineSummary(block)}</p>;
   }
-  return <div className="block-preview">
-    <div className="block-preview-content" aria-hidden="true" ref={element => element?.setAttribute("inert", "")}>{content}</div>
-    <span className="sr-only">{outlineSummary(block)}</span>
-    {block.section !== "home-donor" && ["image_gallery", "card_grid", "promotion_playlist", "data_table", "cta_row", "coverage_list"].includes(block.type) ? <p className="block-preview-note">Edit to view all items</p> : null}
+  // One element serves both modes, so `inert` is set or cleared on every render.
+  return <div className={complete ? "block-preview block-preview-complete" : "block-preview"}>
+    <div className="block-preview-content" aria-hidden={complete ? undefined : "true"} ref={element => element?.toggleAttribute("inert", !complete)}>{content}</div>
+    {complete ? null : <span className="sr-only">{outlineSummary(block)}</span>}
+    {!complete && block.section !== "home-donor" && ["image_gallery", "card_grid", "promotion_playlist", "data_table", "cta_row", "coverage_list"].includes(block.type) ? <p className="block-preview-note">Edit to view all items</p> : null}
   </div>;
 }

@@ -1,4 +1,5 @@
 import { EditorInlineWriting } from "../src/context/EditorInlineWriting";
+import { EditorReadOnlyBoundary } from "../src/components/EditorReadOnlyBoundary";
 import { useState } from "react";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -384,4 +385,18 @@ it("locks the retained inline editor without replacing its document host", () =>
   expect(surface).toHaveAttribute("contenteditable", "false");
   view.rerender(editor(false)); expect(screen.getByRole("textbox", { name: "Body" })).toBe(surface);
   expect(surface).toHaveAttribute("contenteditable", "true"); expect(surface).toHaveTextContent("Retained writing"); expect(onChange).not.toHaveBeenCalled();
+});
+
+it("keeps rich text read-only inside a read-only boundary, which `disabled` alone cannot do", () => {
+  const onChange = vi.fn();
+  const editor = (readOnly: boolean) => <EditorReadOnlyBoundary readOnly={readOnly}><EditorReadOnlyBoundary readOnly={false}>
+    <RichTextEditor value={docWithText("Approved text")} onChange={onChange} ariaLabel="Summary" />
+  </EditorReadOnlyBoundary></EditorReadOnlyBoundary>;
+  const view = render(editor(true));
+  const surface = screen.getByRole("textbox", { name: "Summary" });
+  expect(surface).toHaveAttribute("contenteditable", "false");
+  expect(surface.closest("[inert]")).toBeNull();
+  view.rerender(editor(false));
+  expect(surface).toHaveAttribute("contenteditable", "true");
+  expect(onChange).not.toHaveBeenCalled();
 });

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import protocol from "../../functions/lib/public-release-pair.js";
@@ -13,13 +14,11 @@ import { capturePublicReleasePairInput, openPublicReleasePairInput } from "../..
 import { preparePublicReleasePairMediaPin, retainPreparedPublicReleasePairMediaPin } from "../../site/scripts/public-release-pair-media-pin";
 import type { PairViewStore } from "../../site/scripts/public-release-pair-view-storage";
 
-let runtime: Miniflare, store: Awaited<ReturnType<Miniflare["getR2Bucket"]>>, directory: string;
+let runtime: Miniflare, store: R2Bucket, directory: string;
 let fixture: Awaited<ReturnType<typeof publicReleasePairCompositeFixture>>;
 beforeAll(async () => {
-  runtime = new Miniflare({ workers: [{ config: { name: "media-migration", type: "worker", compatibilityDate: "2026-07-09",
-    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-    env: { CONTENT: { type: "r2", name: "media-migration" } } } }] });
-  store = await runtime.getR2Bucket("CONTENT");
+  runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "media-migration" })] });
+  store = asyncR2Bucket(runtime, "CONTENT");
   directory = await mkdtemp(path.join(os.tmpdir(), "media-migration-"));
   fixture = await publicReleasePairCompositeFixture({ firestore: isolatedFirestore("media-migration"), store, directory });
 }, 60_000);

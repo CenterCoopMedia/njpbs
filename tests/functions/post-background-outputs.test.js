@@ -828,6 +828,44 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(await (await request("/_astro/new.def456.css", worker)).text()).toBe("body { color: blue; }");
   });
 
+  it("publishes a second update inside the asset grace, and holds it only when its assets differ", async () => {
+    let css = "new.def456.css";
+    const waits = [];
+    const publisher = () => owner({
+      wait: async ms => { waits.push(ms); time += ms; },
+      build: async task => ({ input: { kind: "public-background", rendererSha, contextDigest: digest("frozen public context"),
+        routes: [{ path: "/posts/old-story/", sourceVersion: task.dependencies.after.sourceVersion, digest: task.dependencies.after.digest }] },
+      files: files[task.output].map(path => ({ path, contentType: "text/plain", bytes: `version ${task.dependencies.after.sourceVersion}` })),
+      assets: [{ path: `/_astro/${css}`, contentType: "text/css", bytes: css }] }) });
+    const verified = async () => (await db.getAll(...outputs.map(output => db.doc(`cmsBackgroundOutputs/${output}`))))
+      .map(row => row.data().status);
+    await accept("publish-1", document());
+    await owner().recover();
+    time += 60_000;
+    await accept("publish-2", document(2));
+    await publisher().recover();
+    // The first graph is in its grace. The same assets need no second handoff.
+    time += 1_000;
+    await accept("publish-3", document(3));
+    await publisher().recover();
+    expect(waits).toEqual([]);
+    expect(await verified()).toEqual(outputs.map(() => "verified"));
+    for (const path of ["/posts/", "/pagefind/pagefind.js"]) expect(await (await request(path)).text()).toBe("version 3");
+    expect((await request("/_astro/old.abc123.css")).status).toBe(200);
+    // Different assets wait for the end of the first grace, then publish in the same pass.
+    css = "next.789abc.css";
+    time += 1_000;
+    const before = time;
+    await accept("publish-4", document(4));
+    await publisher().recover();
+    expect(Math.max(...waits)).toBe(13_000);
+    expect(time).toBeGreaterThanOrEqual(before + 13_000);
+    expect(await verified()).toEqual(outputs.map(() => "verified"));
+    expect(await (await request("/posts/")).text()).toBe("version 4");
+    expect((await request("/_astro/old.abc123.css")).status).toBe(404);
+    expect((await request("/_astro/new.def456.css")).status).toBe(200);
+  });
+
   it("rejects corrupt retained assets and withdrawals that expire during asset reads", async () => {
     await accept("publish-1", document());
     await owner().recover();

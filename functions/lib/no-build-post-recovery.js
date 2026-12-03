@@ -11,7 +11,7 @@ const { readNoBuildPostOwner, listNoBuildPostOwners, readNoBuildPostCapability, 
 const { settleBuildQueue, settleBuildQueueInTransaction } = require("./publish-build-state");
 const { publishedBlockResourceError } = require("./published-resource-check");
 const { postProofDue } = require("./no-build-post-proof-state");
-const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry } = require("./background-output-attempt");
+const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry, readReleaseLeased } = require("./background-output-attempt");
 const { readNoBuildFamilyAdmission } = require("./no-build-family-admission");
 const { publicationTarget, assertPublicationTarget, assertPublicationDatabase, publicationPostCacheTag } = require("./publication-target");
 const { readPublicContextRevisionInTransaction, publicContextDigestInRange } = require("./public-context-revision");
@@ -108,7 +108,14 @@ async function readPublicPostAfterRefresh(url, fetchPublic, signal, headers, obs
 }
 
 async function readPublicPostReceipt(state, fetchPublic, signal, target, headers, observed) {
-  const response = await readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
+  const read = () => readPublicPostAfterRefresh(`${target.origin}${postRoutePath(state.slug)}`, fetchPublic, signal, headers, observed);
+  let response = await read();
+  // The publisher writes the durable withdrawal marker while this check runs.
+  while (!state.visible && response.status === 410 && !response.headers.has("x-njpbs-durable-withdrawal-operation")) {
+    await response.body?.cancel();
+    await delay(1_000, undefined, { signal });
+    response = await read();
+  }
   const header = name => response.headers.get(name);
   const redirect = state.visible && state.contentRedirectUrl;
   await refuseFirstMismatch(response, "Public Post receipt is unavailable", [
@@ -121,6 +128,8 @@ async function readPublicPostReceipt(state, fetchPublic, signal, target, headers
     ["x-njpbs-source-version", String(state.sourceVersion), header("x-njpbs-source-version")],
     ["x-njpbs-snapshot-sha256", state.snapshotDigest ?? null, header("x-njpbs-snapshot-sha256")],
     ["x-njpbs-dataset-figures-sha256", state.datasetFiguresDigest ?? null, header("x-njpbs-dataset-figures-sha256")],
+    // Without the durable marker an outage copy could still show this Post.
+    ...state.visible ? [] : [["x-njpbs-durable-withdrawal-operation", state.operationId, header("x-njpbs-durable-withdrawal-operation")]],
   ]);
   const revisionHeader = response.headers.get("x-njpbs-admission-revision");
   const admissionRevision = /^[1-9][0-9]*$/.test(revisionHeader ?? "") ? Number(revisionHeader) : null;
@@ -179,7 +188,7 @@ async function assertCurrentPostReceipt(firestore, transaction, state, receipt, 
   const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
   const serving = effectiveNoBuildPostState(current, await readNoBuildPostCapability({ firestore, transaction }));
   if (admission.admissionRevision !== receipt.admissionRevision) throw new Error("Public admission changed");
-  if (pointer?.state !== "idle" || current?.operationId !== receipt.operationId ||
+  if (current?.operationId !== receipt.operationId ||
       current.sourceVersion !== receipt.sourceVersion || current.visible !== receipt.visible ||
       current.snapshotDigest !== receipt.snapshotDigest || current.datasetFiguresDigest !== receipt.datasetFiguresDigest ||
       serving?.rendererSha !== receipt.rendererSha || serving.rendererSha !== pointer.activeCommitSha) throw new Error("Public Post receipt changed");
@@ -256,7 +265,7 @@ async function verifyServedPost({ firestore, state, claim, fetchPublic, target, 
     const queue = (await transaction.get(queueRef)).data();
     const document = (await transaction.get(postRef)).data();
     if (queue?.status !== "success" || queue.postProof?.claim !== claim) return;
-    const failure = publicationFailure(queue.postProof, "postProof", now());
+    const failure = publicationFailure(queue.postProof, "postProof", now(), await readReleaseLeased(firestore, transaction));
     const resourceError = document?.published?.sourceVersion === state.sourceVersion
       ? publishedBlockResourceError(document.published.blocks ?? [], "/posts/") : null;
     failure.error = resourceError ?? cause;
@@ -354,11 +363,11 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
         const postRef = firestore.doc(`cmsPosts/${state.postId}`);
         const document = (await transaction.get(postRef)).data();
         // Exhaustion keeps the last attempt's reason instead of the generic one.
-        const failure = publicationFailure(queue.postProof, "postProof", now());
+        const failure = publicationFailure(queue.postProof, "postProof", now(), await readReleaseLeased(firestore, transaction));
         if (queue.postProof.error) failure.error = queue.postProof.error;
         transaction.update(queueRef, { postProof: { ...queue.postProof, ...failure } });
         if (document?.publicPostProof?.operationId === state.operationId && document.published?.sourceVersion === state.sourceVersion) {
-          transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": false,
+          transaction.update(postRef, { "publicPostProof.status": "failed", "publicPostProof.retryPending": failure.nextAttemptAt !== null,
             "publicPostProof.error": failure.error });
         }
         return "exhausted";
@@ -375,7 +384,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
       if (operation?.schemaVersion !== 1 || ["postId", "operationId", "sourceVersion", "visible", "rendererSha", "generation",
         "slug", "ownedSlugs", "snapshotDigest", "datasetFiguresDigest", "contentRedirectUrl"].some(key => !same(operation[key], current[key])) ||
           !same(current.runtime, queue.backgroundRuntime)) return false;
-      transaction.update(queueRef, publicationFailure(queue, "post", now()));
+      transaction.update(queueRef, publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)));
       return "exhausted";
     }
     transaction.update(queueRef, publicationClaim(queue, claim, now()));
@@ -405,7 +414,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
   await firestore.runTransaction(async transaction => {
     const queue = (await transaction.get(queueRef)).data();
     if (queue?.claim !== claim || queue.status === "success") return;
-    transaction.update(queueRef, publicationFailure(queue, "post", now()));
+    transaction.update(queueRef, publicationFailure(queue, "post", now(), await readReleaseLeased(firestore, transaction)));
   });
 }
 
@@ -640,7 +649,7 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
   const admission = await readNoBuildFamilyAdmission({ firestore });
   const options = { candidate, admission, fetchPublic, target, previousRendererSha, rollout,
     headers: { ...Object.fromEntries(readHeaders), "cache-control": "no-cache" } };
-  await readTogether(owners, async ({ state }, stopped) => {
+  const verifyOwner = async (state, stopped) => {
     const staticProof = candidate.noBuildStatic?.postId === state.postId ? candidate.noBuildStatic
       : state.mode === "static" ? state.staticProof : null;
     let contentRedirectUrl = state.contentRedirectUrl;
@@ -650,6 +659,16 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
     }
     await verifyOwnedPostRoutes({ ...options, stopped, state, staticProof, contentRedirectUrl });
     if (staticProof) await verifyStaticPostOutputs({ ...options, stopped, staticProof });
+  };
+  await readTogether(owners, async ({ state }, stopped) => {
+    try { await verifyOwner(state, stopped); } catch (error) {
+      // Staff keep publishing during the lease, so a mismatch may be a newer
+      // publication of this Post. Judge its current owner once more.
+      if (stopped.aborted) throw error;
+      const current = (await readNoBuildPostOwner({ firestore, transaction: undefined, postId: state.postId })).state;
+      if (!current?.operationId || current.operationId === state.operationId && current.sourceVersion === state.sourceVersion) throw error;
+      await verifyOwner(current, stopped);
+    }
   });
   if (JSON.stringify(await readNoBuildFamilyAdmission({ firestore })) !== JSON.stringify(admission)) {
     throw new Error("Public admission changed during code verification");

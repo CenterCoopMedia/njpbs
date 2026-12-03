@@ -194,7 +194,7 @@ describe("export orchestration with the real operation store", () => {
     expect((await send(kind, true)).state).toBe("conflict");
     expect(provider.calls.filter(call => call.name.endsWith("_update"))).toHaveLength(before);
   });
-  it("refuses unavailable viewing copies, changed selections, revoked access, and absent Around NJ ownership", async () => {
+  it("refuses unavailable viewing copies, changed selections, and revoked access", async () => {
     const request = await fixture.request("video", true);
     await fixture.ref("mediaSourceAssets", "asset").update({ rendition: null });
     await expect(flow.prepareExport(request)).rejects.toMatchObject({ code: "selection_changed" });
@@ -207,15 +207,5 @@ describe("export orchestration with the real operation store", () => {
     await fixture.ref("cmsPosts", "post").update({ published: { metadata: { slug: "public-story" } } });
     expect((await send("post", true)).state).toBe("complete");
     expect(provider.objects.stories[0].description).toContain("https://njpbs.org/posts/public-story/");
-  });
-  it("refuses Around NJ even when a stray document has the proposed feed shape", async () => {
-    const { createHash } = await import("node:crypto");
-    const canonicalUrl = "https://outlet.example.test/story";
-    const id = createHash("sha256").update(canonicalUrl).digest("hex");
-    await fixture.ref("aroundNjStories", id).set({ canonicalUrl, headline: "Outlet story", outlet: "Example outlet",
-      partner: true, summary: "Feed summary", lastSeenAt: "2026-10-29T12:00:00Z" });
-    await expect(flow.prepareExport(await fixture.request("around-nj", true))).rejects.toMatchObject({ code: "output_unavailable" });
-    expect(provider.calls).toHaveLength(0);
-    expect((await db.collection("cuezTransferOperations").get()).empty).toBe(true);
   });
 });

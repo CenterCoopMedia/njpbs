@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { Miniflare } from "miniflare";
+import { asyncR2Bucket, asyncR2Worker } from "../helpers/async-r2";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { publicReleasePairCompositeFixture } from "../helpers/public-release-pair-composite";
 import protocol from "../../functions/lib/public-release-pair.js";
@@ -22,17 +23,15 @@ import view from "../../functions/lib/public-release-pair-view.js";
 import { publicReleaseCodePackFixture } from "../helpers/public-release-code-pack";
 import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS, spotlightArchiveRedirectShard } from "../../packages/content-core/src/spotlight-archive-paths";
 let runtime: Miniflare;
-beforeAll(async () => { runtime = new Miniflare({ workers: [{ config: { name: "composite-source", type: "worker", compatibilityDate: "2026-07-09",
-  manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: "export default {fetch(){return new Response(null,{status:404})}}" } } },
-  env: { CONTENT: { type: "r2", name: "composite-source" } } } }] }); });
+beforeAll(async () => { runtime = new Miniflare({ workers: [asyncR2Worker({ CONTENT: "composite-source" })] }); });
 afterAll(async () => { await runtime?.dispose(); });
 beforeEach(async () => {
-  const store = await runtime.getR2Bucket("CONTENT");
+  const store = asyncR2Bucket(runtime, "CONTENT");
   const listed = await store.list();
   if (listed.objects.length) await store.delete(listed.objects.map(row => row.key));
 });
 it("exports a real complete same-cursor source fixture with Home/Schedule/Program catalog and an accepted Post", async () => {
-  const firestore = isolatedFirestore(`composite-source-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-source-"));
+  const firestore = isolatedFirestore(`composite-source-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-source-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory });
@@ -60,7 +59,7 @@ it("exports a real complete same-cursor source fixture with Home/Schedule/Progra
 }, 60_000);
 
 it("reuses only the exact opened H for catalog derivation and still refuses changed stored input", async () => {
-  const firestore = isolatedFirestore(`composite-catalog-reuse-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-catalog-reuse-"));
+  const firestore = isolatedFirestore(`composite-catalog-reuse-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-catalog-reuse-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory });
@@ -87,7 +86,7 @@ it("reuses only the exact opened H for catalog derivation and still refuses chan
 }, 60_000);
 
 it.each(["complete", "crash"])("stages the complete real H composite under its original claim after %s", async mode => {
-  const firestore = isolatedFirestore(`composite-${mode}-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-stage-"));
+  const firestore = isolatedFirestore(`composite-${mode}-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-stage-"));
   let fixture;
   try {
     const alias = "/2012/02/old-transit/";
@@ -115,7 +114,7 @@ it.each(["complete", "crash"])("stages the complete real H composite under its o
 }, 60_000);
 
 it.each(["complete", "failed", "corrupt"])("bounds original H target preparation and drains a %s batch", async mode => {
-  const firestore = isolatedFirestore(`composite-target-batch-${mode}-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-target-batch-"));
+  const firestore = isolatedFirestore(`composite-target-batch-${mode}-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-target-batch-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory });
@@ -170,7 +169,7 @@ it.each(["complete", "failed", "corrupt"])("bounds original H target preparation
 }, 60_000);
 
 it.each(["missing", "corrupt"])("refuses a %s composite body before staging and after a completed readback", async mode => {
-  const firestore = isolatedFirestore(`composite-${mode}-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-refuse-"));
+  const firestore = isolatedFirestore(`composite-${mode}-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-refuse-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory });
@@ -191,7 +190,7 @@ it.each(["missing", "corrupt"])("refuses a %s composite body before staging and 
 }, 60_000);
 
 it.each([1, 2] as const)("retains actual producer owner generations after %i operations in immutable H", async ownerOperations => {
-  const firestore = isolatedFirestore(`composite-owners-${ownerOperations}-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-owners-"));
+  const firestore = isolatedFirestore(`composite-owners-${ownerOperations}-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-owners-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory, ownerOperations });
@@ -210,7 +209,7 @@ it.each([1, 2] as const)("retains actual producer owner generations after %i ope
 }, 60_000);
 
 it("derives a higher effective capability generation from real immutable H after the live authority is removed", async () => {
-  const firestore = isolatedFirestore(`composite-capability-${Date.now()}`), store = await runtime.getR2Bucket("CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-capability-"));
+  const firestore = isolatedFirestore(`composite-capability-${Date.now()}`), store = asyncR2Bucket(runtime, "CONTENT"), directory = await mkdtemp(path.join(os.tmpdir(), "composite-capability-"));
   let fixture;
   try {
     fixture = await publicReleasePairCompositeFixture({ firestore, store, directory, content: "baseline", ownerOperations: 1, capabilityGeneration: 42 });

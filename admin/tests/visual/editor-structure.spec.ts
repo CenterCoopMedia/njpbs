@@ -174,17 +174,19 @@ test("the validation state identifies the incomplete field and permits a correct
 test("the read-only page exposes no usable editing, insertion or save actions", async ({ page }) => {
   await openEditor(page, "editor-structure-readonly", 320, "icons");
   await expect(page.getByText("Select Edit before changing approved content.", { exact: true })).toBeVisible();
-  // Inert descendants have no computed accessible name. Inspect the retained
-  // native controls directly, then verify keyboard exclusion below.
+  // Read-only, not inert: assistive technology reads the canvas, keyboard users reach its
+  // controls, and every control is disabled or aria-disabled.
   const boundary = page.locator(".block-editor > fieldset.editor-readonly-boundary");
-  await expect(boundary).toHaveJSProperty("disabled", true);
-  await expect(boundary).toHaveJSProperty("inert", true);
+  await expect(boundary).toHaveAttribute("data-readonly", "true");
+  await expect(boundary).toHaveJSProperty("inert", false);
+  const unavailable = async (control: Locator) => expect(await control.evaluate(element =>
+    (element as HTMLButtonElement).disabled || element.getAttribute("aria-disabled") === "true")).toBe(true);
   const save = boundary.locator(".block-editor-command-bar button.async-action-button");
   await expect(save.locator(".button-compact-label")).toHaveText("Save page");
-  await expect(save).toBeDisabled();
-  await expect(boundary.locator('#block-card-editor-structure-page-lead .content-row-toolbar button[data-action="settings"]')).toBeDisabled();
-  await expect(boundary.locator('#block-card-editor-structure-page-copy .block-card-head button[data-action="settings"]')).toBeDisabled();
-  await expect(boundary.locator('.content-row-column[aria-label="Row 3, column 3"] button[data-action="add-block"]')).toBeDisabled();
+  await unavailable(boundary.getByRole("button", { name: "Save page" }));
+  await unavailable(boundary.locator('#block-card-editor-structure-page-lead .content-row-toolbar button[data-action="settings"]'));
+  await unavailable(boundary.locator('#block-card-editor-structure-page-copy .block-card-head button[data-action="settings"]'));
+  await unavailable(boundary.locator('.content-row-column[aria-label="Row 3, column 3"] button[data-action="add-block"]'));
 
   const controlledTargets = await boundary.locator("[aria-controls]").evaluateAll(controls => controls.flatMap(control =>
     (control.getAttribute("aria-controls") ?? "").trim().split(/\s+/).map(id => ({
@@ -196,9 +198,11 @@ test("the read-only page exposes no usable editing, insertion or save actions", 
   expect(controlledTargets.filter(target => target.count !== 1)).toEqual([]);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // Native keyboard navigation must skip the frozen canvas, including disclosure
-  // summaries; the first available target is the fixture's local reopen control.
-  await page.keyboard.press("Tab");
-  await expect(page.getByRole("button", { name: "Reopen saved page", exact: true })).toBeFocused();
+  // Disclosures and links stay reachable for inspection; nothing in the canvas can edit.
+  await expect(boundary.locator('button:enabled:not([aria-disabled="true"]), select:enabled:not([aria-disabled="true"]), '
+    + 'input:enabled:not([readonly]):not([aria-disabled="true"]), textarea:enabled:not([readonly]), [contenteditable="true"]')).toHaveCount(0);
+  // A blocked click changes nothing.
+  await boundary.locator('.content-row-column[aria-label="Row 3, column 3"] button[data-action="add-block"]').click({ force: true });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expectNoPageOverflow(page);
 });

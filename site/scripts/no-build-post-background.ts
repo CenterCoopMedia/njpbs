@@ -1,7 +1,7 @@
 // The runtime composes this maintenance pass independently of the serializer. Frozen generation
 // happens before the bounded family owner reads and verifies immutable bytes.
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile, rename } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { restoreCloudExternalInputs } from "./cloud-external-refresh";
@@ -28,7 +28,8 @@ const { retryDue, cloudBillingPaused } = require("../../functions/lib/no-build-c
 const { slowBackgroundRetryDue, expiredBackgroundClaim } = require("../../functions/lib/background-output-attempt");
 const { assertCmsPublicationCloudAdmission, CmsPublicationRuntimeControlError } = require("../../functions/lib/cms-publication-runtime-control");
 const { FieldValue } = firebaseAdminRuntime;
-const { OUTPUTS: legacyFamilies, createPostBackgroundOutputs, backgroundOutputForPath: outputForPath, dependency, isBackgroundAssetPath } = require("../../functions/lib/post-background-outputs");
+const { OUTPUTS: legacyFamilies, createPostBackgroundOutputs, backgroundOutputForPath: outputForPath, dependency, isBackgroundAssetPath, lastGood } = require("../../functions/lib/post-background-outputs");
+const { readRecordManifest } = require("../../functions/lib/post-background-record-manifest");
 const { readPublicContextInTransaction, readPublicBackgroundContextInTransaction } = require("../../functions/lib/public-context-revision") as {
   readPublicContextInTransaction(transaction: unknown, firestore: Firestore): Promise<string>;
   readPublicBackgroundContextInTransaction(transaction: unknown, firestore: Firestore): Promise<unknown> };
@@ -38,6 +39,7 @@ const { enqueuePostWithdrawalBuild, warnFirstHomeFailure } = require("../../func
 const { contextOutputs, outputLimits, CHECKPOINT_FAMILIES, CHECKPOINT_FILES_MAX, CHECKPOINT_MANIFEST_BYTES_MAX } = require("../../functions/lib/no-build-record-namespace");
 const { enqueuePublicContextInTransaction, settlePublicContext, failPublicContextPreparation, verifiedPreparation, frozenContextMatches, canSupersedeFrozenContext,
   readSelectedPublicContextInTransaction, publicContextFollowUpQueuesInTransaction, CURRENT_PATH } = require("../../functions/lib/public-context-publication");
+const CLAIM_MS = 10 * 60_000;
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 interface PreparedBackground { schemaVersion: 2; contextDigest: string;
   routes: { path: string; sourceVersion: number; digest: string }[]; files: FileRecord[] }
@@ -118,6 +120,25 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
     try { await warnFirstHomeFailure({ firestore, operationId: queueId, preparationFailed }); }
     catch { console.error("First Home withdrawal warning receipt failed"); }
   }
+  // A new release, a fresh container and a killed render all start without a
+  // finished index. Give the render the last verified one, so it encodes only new text.
+  async function seedSearchVectors(bucket: string) {
+    try {
+      const receipt = lastGood((await firestore.doc("cmsBackgroundOutputs/search").get()).data())?.receipt;
+      if (!receipt?.fileManifest) return;
+      const artifacts = createPostBackgroundStorage(bucket, firebaseApp);
+      const signal = AbortSignal.timeout(20_000);
+      const files: { path: string; key: string; digest: string }[] = await readRecordManifest({ receipt, output: "search", artifacts, signal, scope: bucket });
+      const index = files.find(file => file.path === "/search/meaning-index.json");
+      if (!index) return;
+      const bytes = await artifacts.get(index.key, { signal });
+      if (sha256(bytes) !== index.digest) throw new Error("Search index differs");
+      // The previous render wrote this folder. Replace it, so no link from that render is followed.
+      await rm(path.join(distDirectory, "search"), { recursive: true, force: true });
+      await mkdir(path.join(distDirectory, "search"), { recursive: true, mode: 0o700 });
+      await writeFile(path.join(distDirectory, "search/meaning-index.json"), bytes, { mode: 0o600 });
+    } catch { console.error("The last verified search index is unavailable; this render may encode every passage"); }
+  }
   async function prepareJob({ state, queueId, contextOnly = false }: BackgroundJob, contextDigest: string, admission: BackgroundAdmission) {
     const queueRef = firestore.doc(`cmsPublishQueue/${queueId}`);
     const preparation = firestore.doc(`cmsPublishQueue/${queueId}/backgroundPreparation/${contextDigest}`);
@@ -163,7 +184,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         : await readPublicContextInTransaction(transaction, firestore);
       if ((!liveTask && !privateRecovery) || !currentAdmission.valid || (!contextOnly && !eligibleState(liveState, null)) ||
           currentAdmission.backgroundBucket !== admission.backgroundBucket ||
-          pointer?.state !== "idle" || pointer.activeCommitSha !== commitSha ||
+          pointer?.activeCommitSha !== commitSha ||
           selectedDigest !== contextDigest) return false;
       if (before?.status === "verified") return false;
       if (before?.attempts >= 4 || before?.nextAttemptAt > Date.now()) return false;
@@ -174,7 +195,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         ...(contextOnly && admitted.publicContext?.recordFamilies?.length ? { recordFamilies: admitted.publicContext.recordFamilies } : {}),
         ...(contextOnly && admitted.publicContext?.videoCatalog === true ? { videoCatalog: true } : {}),
         admissionRevision: before?.admissionRevision ?? admission.admissionRevision, backgroundBucket: before?.backgroundBucket ?? admission.backgroundBucket,
-        attempts: (before?.attempts ?? 0) + 1, nextAttemptAt: Date.now() + 10 * 60_000,
+        attempts: (before?.attempts ?? 0) + 1, nextAttemptAt: Date.now() + CLAIM_MS,
         reservation: before?.reservation ?? { schemaVersion: 1, buildBatchId, generation: Math.max(liveState?.generation ?? pointer.activeGeneration, pointer.activeGeneration) + 1, commitSha, status: "reserved",
           reservedAgainstGeneration: pointer.activeGeneration, reservedAgainstDeploymentId: pointer.activeDeploymentId,
           reservedAgainstCommitSha: pointer.activeCommitSha, cutoffAt: FieldValue.serverTimestamp(), reservedAt: FieldValue.serverTimestamp() } });
@@ -195,7 +216,8 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         const current = (await transaction.get(preparation)).data();
         if (!current || !ownsPublication(current, runtime) || current.claim !== claim) throw new Error("Background preparation lease changed");
         // Stage entry is diagnostic timing, not evidence of new durable work.
-        transaction.update(preparation, { stage, timings });
+        // The claim covers one stage. The render is the longest, at 420 s.
+        transaction.update(preparation, { stage, timings, nextAttemptAt: Date.now() + CLAIM_MS });
       });
     }
     try {
@@ -286,6 +308,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
           }
         }
         await advanceStage("renderer");
+        if (runtime.owner === "cloudflare") await seedSearchVectors(stored.backgroundBucket);
         await buildPublication({ buildBatchId, commitSha, artifactReceiptPath: path.join(retained, "artifact-inventory.json"),
           retainedInputDirectory: retained,
           buildEnvironment: { ...buildEnvironment, PUBLIC_POST_RENDERER_COMPILE: "0", PUBLIC_ARTIFACT_BATCH_MODE: "background" } },
@@ -371,10 +394,12 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         return true;
       }
       console.error(`No-build background preparation failed: ${diagnostic}`);
+      timings[stage] = (timings[stage] ?? 0) + Math.max(0, Date.now() - stageStartedAt);
       await firestore.runTransaction(async transaction => {
         const current = (await transaction.get(preparation)).data();
         if (!current || !ownsPublication(current, runtime) || (acquired ? current.claim !== claim : current.status !== "verified")) return;
         transaction.update(preparation, { status: "failed", claim: null, error: "background_preparation_failed", diagnostic,
+          ...(acquired ? { timings } : {}),
           nextAttemptAt: current.attempts >= 4 ? null : Date.now() + 60_000 * 2 ** (current.attempts - 1) });
       });
       if (!contextOnly) await attemptHomeFallback(queueId, true);
@@ -421,7 +446,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         const [current, context, pointer, control] = await transaction.getAll(firestore.doc(CURRENT_PATH),
           firestore.doc("system/publicDeployment/contexts/public"), firestore.doc("system/publicDeployment"),
           firestore.doc("system/cmsPublicationRuntime"));
-        if (pointer.data()?.state !== "idle" || pointer.data()?.activeCommitSha !== commitSha) return null;
+        if (pointer.data()?.activeCommitSha !== commitSha) return null;
         const digest = await readPublicContextInTransaction(transaction, firestore);
         const previous = current.data();
         let frozenToDrain: typeof previous = undefined;

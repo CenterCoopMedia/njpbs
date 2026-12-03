@@ -47,12 +47,13 @@ const DESK_MAILBOXES = [
   "editor-c@example.org",
   "desk-a@example.org",
 ];
+const ADMIN_MAILBOXES = ["admin-a@example.org", ...STATION_MAILBOXES];
 
 const worker: typeof deployedWorker = {
   email(message, env) {
     return deployedWorker.email(message, { FANOUT_DESTINATIONS_JSON: JSON.stringify({
       default: STATION_MAILBOXES, info: INFO_MAILBOXES, engineering: ENGINEERS,
-      programming: PROGRAMMING_MAILBOXES, desk: DESK_MAILBOXES,
+      programming: PROGRAMMING_MAILBOXES, desk: DESK_MAILBOXES, admin: ADMIN_MAILBOXES,
     }), ...env });
   },
 };
@@ -79,10 +80,10 @@ function fakeMessage(
 }
 
 describe("destinationsFor", () => {
-  it("still covers all eleven station-wide addresses", () => {
+  it("still covers all nine station-wide addresses", () => {
     // A guard on the list itself. Dropping one here would not fail any routing
     // assertion below, since an address with no entry gets the same default.
-    expect(STATION_LOCALS).toHaveLength(11);
+    expect(STATION_LOCALS).toHaveLength(9);
   });
 
   it.each(GENERIC_STATION_LOCALS)("routes %s to the configured station group", (local) => {
@@ -92,10 +93,18 @@ describe("destinationsFor", () => {
   it("uses independent configured membership for info only", () => {
     expect(destinationsFor(`info@${ZONE}`)).toEqual(INFO_MAILBOXES);
     expect(destinationsFor(`Info+question@${ZONE}`)).toEqual(INFO_MAILBOXES);
-    expect(destinationsFor(`support@${ZONE}`)).toEqual(STATION_MAILBOXES);
+    expect(destinationsFor(`press@${ZONE}`)).toEqual(STATION_MAILBOXES);
     expect(destinationsFor("info@newnjpbs.org")).toEqual(STATION_MAILBOXES);
     expect(destinationsFor(`info@${ZONE}`)).not.toContain("editor-c@example.org");
-    expect(destinationsFor(`support@${ZONE}`)).toContain("editor-c@example.org");
+    expect(destinationsFor(`press@${ZONE}`)).toContain("editor-c@example.org");
+  });
+
+  it("routes admin@ and support@ to their shared group, on the zone only", () => {
+    expect(destinationsFor(`admin@${ZONE}`)).toEqual(ADMIN_MAILBOXES);
+    expect(destinationsFor(`Support+billing@${ZONE}`)).toEqual(ADMIN_MAILBOXES);
+    expect(destinationsFor("support@other.example.org")).toEqual(STATION_MAILBOXES);
+    expect(isKnownAddress(`admin@${ZONE}`)).toBe(true);
+    expect(isKnownAddress(`support@${ZONE}`)).toBe(true);
   });
 
   it(`routes engineering@${ZONE} to the two engineers only`, () => {
@@ -397,12 +406,13 @@ describe("the email handler", () => {
 
 describe("configured recipient groups", () => {
   const groups = { default: ["station@example.org"], info: ["info-recipient@example.org"], engineering: ["engineer@example.org"],
-    programming: ["producer@example.org"], desk: ["desk@example.org"] };
+    programming: ["producer@example.org"], desk: ["desk@example.org"], admin: ["admin-recipient@example.org", "station@example.org"] };
 
   it("uses Worker bindings for department recipients and keeps off-zone mail on the default group", async () => {
     for (const [recipient, expected] of [[`info@${ZONE}`, groups.info], [`Info+question@${ZONE}`, groups.info],
       ["info@other.example.org", groups.default], [`engineering@${ZONE}`, groups.engineering],
-      ["desk@other.example.org", groups.default], [`support@${ZONE}`, groups.default]] as const) {
+      ["desk@other.example.org", groups.default], [`support@${ZONE}`, groups.admin], [`Admin+billing@${ZONE}`, groups.admin],
+      ["support@other.example.org", groups.default], [`press@${ZONE}`, groups.default]] as const) {
       const message = fakeMessage(recipient);
       await worker.email(message.message, { FANOUT_DESTINATIONS_JSON: JSON.stringify(groups) });
       expect(message.forwarded).toEqual(expected);
@@ -411,7 +421,8 @@ describe("configured recipient groups", () => {
 
   it("fails before forwarding when a configured group is empty or malformed", async () => {
     for (const invalid of [{ ...groups, info: undefined }, { ...groups, info: [] },
-      { ...groups, info: ["invalid"] }, { ...groups, desk: [] }, { ...groups, engineering: ["invalid"] }, null]) {
+      { ...groups, info: ["invalid"] }, { ...groups, desk: [] }, { ...groups, engineering: ["invalid"] },
+      { ...groups, admin: undefined }, { ...groups, admin: [] }, null]) {
       const message = fakeMessage(`desk@${ZONE}`);
       await expect(worker.email(message.message, { FANOUT_DESTINATIONS_JSON: JSON.stringify(invalid) })).rejects.toThrow();
       expect(message.attempted).toEqual([]);

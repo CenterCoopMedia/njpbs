@@ -161,7 +161,7 @@ it("keeps public passes independent of a blocked private restore and drains its 
   } finally { unblock(); await pass; owner.stop(); await owner.closed; }
 });
 
-it.each(["stopped", "deploying"])("keeps private-start and public-release guards under %s", async guard => {
+it.each(["stopped", "deploying"])("keeps the public-release guard under %s", async guard => {
   const documents = postWorkDocuments(); delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
   if (guard === "deploying") documents["system/publicDeployment"].state = "deploying";
   const firestore = {
@@ -173,7 +173,9 @@ it.each(["stopped", "deploying"])("keeps private-start and public-release guards
     previewStorageCredential: {}, mediaManagerCredential: {} } as unknown as Parameters<typeof startNoBuildCloudRuntime>[0]);
   if (guard === "stopped") owner.stop();
   await boundary.pass!(); owner.stop(); await owner.closed;
-  expect(boundary.retainPreview).not.toHaveBeenCalled(); expect(boundary.release).not.toHaveBeenCalled();
+  // A stopped runtime starts no private work; the active release keeps it through a lease.
+  if (guard === "stopped") expect(boundary.retainPreview).not.toHaveBeenCalled();
+  expect(boundary.release).not.toHaveBeenCalled();
 });
 
 it("holds maintenance, release and private retention during a billing stop, then resumes", async () => {
