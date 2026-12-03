@@ -217,7 +217,9 @@ async function processReplacements({ firestore = db, source = runtimeRegistry().
   }));
   // Persist selection before work so a failing or interrupted batch cannot starve
   // later IDs, including across scheduler cold starts. Each kind wraps separately.
-  await scan.set(Object.fromEntries(batches.map((batch, index) => [kinds[index], batch.docs.at(-1)?.id ?? null])));
+  // An idle minute finds the cursors it would write and writes nothing.
+  const next = Object.fromEntries(batches.map((batch, index) => [kinds[index], batch.docs.at(-1)?.id ?? null]));
+  if (kinds.some(kind => (cursors[kind] ?? null) !== next[kind])) await scan.set(next);
   const rows = batches.flatMap(batch => batch.docs);
   for (const row of new Map(rows.map(row => [row.id, row])).values()) {
     try { await processReplacement({ firestore, ref: row.ref, source, now, log, ...deps }); }

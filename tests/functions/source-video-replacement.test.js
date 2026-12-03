@@ -1175,6 +1175,19 @@ it.each(["failed", "cancelled", "public_unconfirmed", "retry"].flatMap(status =>
   expect((await call("rollback", { sourceId: source.id, assetId, expectedVersion: state.asset.version, confirmed: true })).statusCode).toBe(200);
 });
 
+it("writes no cursor on a minute with no replacement work", async () => {
+  const tick = () => runtime.processReplacements({ firestore: db, source, now: Date.now(), dryRun: true, log: { warn() {} } });
+  await tick();
+  expect((await db.doc("mediaSourceReplacementScans/tick").get()).exists).toBe(false);
+  await db.doc("mediaSourceReplacementScans/tick").set({ promotions: "gone", migrations: null, transcripts: null });
+  await tick();
+  // The stale cursor resets once; the next idle minute leaves the document as it was.
+  const reset = await db.doc("mediaSourceReplacementScans/tick").get();
+  expect(reset.data()).toEqual({ promotions: null, migrations: null, transcripts: null });
+  await tick();
+  expect((await db.doc("mediaSourceReplacementScans/tick").get()).updateTime.isEqual(reset.updateTime)).toBe(true);
+});
+
 it.each(["promotions", "migrations", "transcripts"])("rotates %s past a full persistently blocked batch and wraps", async kind => {
   if (kind === "promotions") { await upload(); await processPreview(); }
   else {

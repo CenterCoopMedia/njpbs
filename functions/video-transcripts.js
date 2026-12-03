@@ -224,6 +224,8 @@ async function releaseTranscriptSweep(firestore, sweep, after) {
 async function processTranscriptTick({ firestore = db, config = transcriptConfig(), processor, now = Date.now, paidFallback } = {}) {
   if (!config.enabled) return { enabled: false };
   if (!configured(config)) throw new Error("transcript_configuration_incomplete");
+  // An idle minute reads one row and writes no lease.
+  if (!(await firestore.collection(TRANSCRIPT_JOBS).where("active", "==", true).limit(1).get()).docs.length) return { enabled: true, idle: true };
   const sweep = await claimTranscriptSweep(firestore, now());
   if (!sweep) return { enabled: true, busy: true };
   let cursor = sweep.after;
