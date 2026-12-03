@@ -9,8 +9,9 @@ import { connectVideoTransfers, uploadWorkChanged } from "./upload-batch-store";
 // One video transfer queue for each staff account and video source (#282). The queue runs the
 // transfers: it holds the chosen files, the abort controllers, the upload slots and the browser
 // lock that lets one tab own the queue. VideoUploadPanel shows the queue and its forms; while no
-// panel shows it, the shell upload tray does. A queue outlives its panel while it holds files,
-// runs a transfer or has a result or problem to show, so leaving Media does not stop a transfer.
+// panel shows it, the shell upload tray does. A queue outlives its panel while it holds files or
+// runs a transfer, so leaving Media does not stop a transfer. Then it ends and frees the lock for
+// other tabs; what staff still need to see moves to the receipts below.
 // Queue rows persist in localStorage; file bytes stay in this tab's memory, so a reload or
 // sign-out still ends a transfer, and upload-batch-store's warnings count them.
 
@@ -164,11 +165,20 @@ export interface VideoTransferSnapshot {
   ownsQueue: boolean;
   ownershipUnavailable: boolean;
   assignment: BatchAssignment;
-  /** Transfers that finished while no panel showed the queue, kept for the shell tray. */
-  results: readonly VideoTransferResult[];
 }
 
-export interface VideoTransferResult { id: string; name: string; assetId: string; message: string }
+/**
+ * A transfer that finished, or stopped with a problem, while no panel showed its queue. The shell
+ * tray lists it until staff clear it, and polls a processing viewing copy for its outcome.
+ */
+export interface VideoTransferReceipt {
+  id: string;
+  fileName: string;
+  sourceId: string;
+  getIdToken: () => Promise<string>;
+  asset?: VideoUploadResult;
+  error?: string;
+}
 
 export class VideoTransferQueue {
   readonly key: string;
@@ -207,7 +217,7 @@ export class VideoTransferQueue {
     this.rows = savedTransfers(this.storageKey);
     this.snapshot = {
       transfers: this.rows, states: {}, active: [], cancelingIds: [], notice: "", completionEvent: 0,
-      isClearing: false, ownsQueue: false, ownershipUnavailable: false, assignment: this.assignment, results: [],
+      isClearing: false, ownsQueue: false, ownershipUnavailable: false, assignment: this.assignment,
     };
   }
 
@@ -243,17 +253,18 @@ export class VideoTransferQueue {
   /** File bytes that a reload or sign-out would lose. */
   hasUnsavedWork() { return this.busy.size > 0 || this.files.size > 0; }
   hasRunningTransfer() { return this.busy.size > 0; }
-  /** Work that keeps the queue alive after its panel closes. */
-  private hasWork() {
-    return this.hasUnsavedWork() || this.pendingMutations.size > 0 || this.snapshot.results.length > 0
-      || this.rows.some(row => this.snapshot.states[row.id]?.phase === "error");
-  }
   private settleSoon() {
     if (this.settling) return;
     this.settling = true;
     queueMicrotask(() => {
       this.settling = false;
-      if (!this.panel && this.alive && !this.hasWork()) this.stop();
+      if (this.panel || !this.alive || this.hasUnsavedWork() || this.pendingMutations.size > 0) return;
+      // A problem the queue cannot fix without its panel stays listed after the queue ends.
+      for (const row of this.rows) {
+        const error = this.snapshot.states[row.id]?.error;
+        if (error) addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, error });
+      }
+      this.stop();
     });
   }
 
@@ -316,10 +327,6 @@ export class VideoTransferQueue {
     forgetVideoTransferQueue(this);
   }
 
-  clearResult(id: string) {
-    this.set({ results: this.snapshot.results.filter(result => result.id !== id) });
-  }
-
   private abortAll() {
     for (const controller of this.controllers.values()) controller.abort();
   }
@@ -376,10 +383,11 @@ export class VideoTransferQueue {
   }
   private trackMutation<T>(operation: Promise<T>) {
     this.pendingMutations.add(operation);
-    void operation.then(
-      () => this.pendingMutations.delete(operation),
-      () => this.pendingMutations.delete(operation),
-    );
+    const settled = () => {
+      this.pendingMutations.delete(operation);
+      if (!this.panel) this.settleSoon();
+    };
+    void operation.then(settled, settled);
     return operation;
   }
   private routedLeft(exceptId?: string) {
@@ -424,7 +432,7 @@ export class VideoTransferQueue {
       this.view?.onMoreWork?.(this.routedLeft(row.id));
       if (this.alive && !this.panel) {
         setMediaSourceCount(this.sourceId, null);
-        this.set({ results: [...this.snapshot.results, { id: row.id, name: row.name, assetId: asset.id, message: videoUploadCompletionMessage(asset) }] });
+        addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, asset });
       } else if (this.alive) {
         this.view?.recordUpload?.(row.name, asset);
         const message = videoUploadCompletionMessage(asset);
@@ -687,6 +695,7 @@ export class VideoTransferQueue {
 }
 
 const queues = new Map<string, VideoTransferQueue>();
+let receipts: readonly VideoTransferReceipt[] = [];
 const registryListeners = new Set<() => void>();
 let registrySnapshot: readonly VideoTransferQueue[] = [];
 let registryVersion = 0;
@@ -713,6 +722,26 @@ export function videoTransferQueue(userId: string, sourceId: string): VideoTrans
   return queue;
 }
 
+function addReceipt(receipt: VideoTransferReceipt) {
+  receipts = [...receipts.filter(item => item.id !== receipt.id), receipt];
+  queuesChanged();
+}
+
+export function videoTransferReceipts(): readonly VideoTransferReceipt[] {
+  return receipts;
+}
+
+export function clearVideoTransferReceipt(id: string) {
+  receipts = receipts.filter(item => item.id !== id);
+  queuesChanged();
+}
+
+/** The status poll answered for a receipt's processing viewing copy. */
+export function updateVideoTransferReceipt(id: string, asset: VideoUploadResult) {
+  receipts = receipts.map(item => item.id === id ? { ...item, asset } : item);
+  queuesChanged();
+}
+
 export function subscribeVideoTransfers(listener: () => void) {
   registryListeners.add(listener);
   return () => { registryListeners.delete(listener); };
@@ -736,6 +765,10 @@ function forgetVideoTransferQueue(queue: VideoTransferQueue) {
 connectVideoTransfers({
   hasUnsavedWork: () => [...queues.values()].some(queue => queue.hasUnsavedWork()),
   hasRunning: () => [...queues.values()].some(queue => queue.hasRunningTransfer()),
-  // Sign-out ends every transfer: the next account must not inherit them.
-  stopAll: () => { for (const queue of [...queues.values()]) queue.stop(); },
+  // Sign-out ends every transfer: the next account must not inherit them or their receipts.
+  stopAll: () => {
+    for (const queue of [...queues.values()]) queue.stop();
+    receipts = [];
+    queuesChanged();
+  },
 });

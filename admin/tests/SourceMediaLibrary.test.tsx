@@ -12,7 +12,7 @@ import { installTestLockManager } from "./helpers/web-locks";
 import { cachedPoster, clearMediaSessionCache, invalidateMediaLists } from "../src/lib/media-session-cache";
 import { resetUploadRouter, uploadRouterSnapshot } from "../src/lib/upload-router";
 import { resetUploadBatches } from "../src/lib/upload-batch-store";
-import { videoTransferQueues } from "../src/lib/video-transfer-store";
+import { videoTransferQueues, videoTransferReceipts } from "../src/lib/video-transfer-store";
 import { SuccessNoticeProvider } from "../src/components/ui/SuccessNoticeRegion";
 import type { Principal } from "../../packages/content-core/src/rbac";
 import { useSourceMediaAssetRefresh } from "../src/lib/use-source-media-asset-refresh";
@@ -2292,11 +2292,11 @@ describe("private video library", () => {
     await act(async () => { await router.navigate("/media/images"); });
     expect(await screen.findByRole("heading", { name: "Images" })).toBeInTheDocument();
     await act(async () => { finishTransfer(asset); });
-    const [queue] = videoTransferQueues();
-    await waitFor(() => expect(queue.getSnapshot().results).toEqual([
-      expect.objectContaining({ name: "news.mp4", assetId: asset.id }),
+    await waitFor(() => expect(videoTransferReceipts()).toEqual([
+      expect.objectContaining({ fileName: "news.mp4", asset: expect.objectContaining({ id: asset.id }) }),
     ]));
-    expect(queue.getSnapshot().transfers).toEqual([]);
+    // Nothing is left to transfer, so the queue ended and freed the lock.
+    expect(videoTransferQueues()).toEqual([]);
   });
 });
 

@@ -170,6 +170,24 @@ describe("video upload panel", () => {
     expect(vi.mocked(startVideoUpload).mock.calls[2][2]).toMatchObject({ name: "second.mp4" });
     expect(vi.mocked(startVideoUpload).mock.calls[2][4])
       .toMatchObject({ requestId: failed?.requestId });
+    await screen.findByText("Connection lost");
+
+    // A reload loses the file. Resume then asks for it, and refuses a different file.
+    cleanup();
+    act(() => resetUploadBatches());
+    const reloaded = render(<VideoUploadPanel {...props} />);
+    const resumeAfterReload = await screen.findByRole("button", { name: "Resume second.mp4" });
+    await waitFor(() => expect(resumeAfterReload).toBeEnabled());
+    const input = reloaded.container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.click(resumeAfterReload);
+    fireEvent.change(input, { target: { files: [originals[0]] } });
+    expect(await screen.findByText("Select the original file to resume this upload.")).toBeInTheDocument();
+    expect(startVideoUpload).toHaveBeenCalledTimes(3);
+    fireEvent.click(resumeAfterReload);
+    fireEvent.change(input, { target: { files: [originals[1]] } });
+    await waitFor(() => expect(startVideoUpload).toHaveBeenCalledTimes(4));
+    expect(vi.mocked(startVideoUpload).mock.calls[3][4])
+      .toMatchObject({ requestId: failed?.requestId });
   });
 
   it("keeps defaults guarded without reporting an active transfer after a batch finishes", async () => {

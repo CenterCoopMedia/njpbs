@@ -1,5 +1,6 @@
 import { mediaVideosPath } from "../../lib/routes";
-import { MAX_ACTIVE_TRANSFERS, metadataFor, type VideoTransferQueue } from "../../lib/video-transfer-store";
+import { videoUploadCompletionMessage } from "../../lib/upload-destination";
+import { clearVideoTransferReceipt, MAX_ACTIVE_TRANSFERS, metadataFor, type VideoTransferQueue, type VideoTransferReceipt } from "../../lib/video-transfer-store";
 import type { UploadTrayRow } from "./UploadTray";
 
 /**
@@ -7,9 +8,9 @@ import type { UploadTrayRow } from "./UploadTray";
  * and cancel here. A row that needs the Videos page (details to review, or a file to select
  * again after the tab lost it) opens that page, where the panel takes over the queue.
  */
-export function shellVideoRows(queues: readonly VideoTransferQueue[], open: (path: string) => void): UploadTrayRow[] {
-  return queues.filter((queue) => !queue.panelOpen).flatMap((queue) => {
-    const { transfers, states, active, cancelingIds, isClearing, ownsQueue, results } = queue.getSnapshot();
+export function shellVideoRows(queues: readonly VideoTransferQueue[], receipts: readonly VideoTransferReceipt[], open: (path: string) => void): UploadTrayRow[] {
+  const transferRows = queues.filter((queue) => !queue.panelOpen).flatMap((queue) => {
+    const { transfers, states, active, cancelingIds, isClearing, ownsQueue } = queue.getSnapshot();
     const videosPage = mediaVideosPath(queue.sourceId);
     const slotsFull = active.length >= MAX_ACTIVE_TRANSFERS;
     const rows = transfers.map((row): UploadTrayRow => {
@@ -58,14 +59,23 @@ export function shellVideoRows(queues: readonly VideoTransferQueue[], open: (pat
         ...actions,
       };
     });
-    const finished = results.map((result): UploadTrayRow => ({
-      id: `video:${queue.key}:${result.id}`,
-      name: result.name,
-      status: "succeeded",
-      message: result.message,
-      onViewAsset: () => open(`${videosPage}?asset=${encodeURIComponent(result.assetId)}`),
-      onClear: () => queue.clearResult(result.id),
-    }));
-    return [...rows, ...finished];
+    return rows;
   });
+  const receiptRows = receipts.map((receipt): UploadTrayRow => {
+    const videosPage = mediaVideosPath(receipt.sourceId);
+    const clear = { onClear: () => clearVideoTransferReceipt(receipt.id), clearLabel: `Dismiss ${receipt.fileName}`, clearText: "Dismiss" };
+    if (!receipt.asset) {
+      return {
+        id: `video-receipt:${receipt.id}`, name: receipt.fileName, status: "failed", message: receipt.error,
+        onResume: () => open(videosPage), resumeLabel: `Open Videos to check ${receipt.fileName}`, resumeText: "Open Videos", ...clear,
+      };
+    }
+    const asset = receipt.asset;
+    return {
+      id: `video-receipt:${receipt.id}`, name: receipt.fileName, status: "succeeded",
+      message: videoUploadCompletionMessage(asset), announceMessage: true,
+      onViewAsset: () => open(`${videosPage}?asset=${encodeURIComponent(asset.id)}`), ...clear,
+    };
+  });
+  return [...transferRows, ...receiptRows];
 }

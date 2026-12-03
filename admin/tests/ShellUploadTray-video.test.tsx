@@ -5,7 +5,8 @@ import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
 import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches } from "../src/lib/upload-batch-store";
 import { videoTransferQueue, videoTransferQueues, type VideoTransferView } from "../src/lib/video-transfer-store";
-import { startVideoUpload, transferVideo } from "../src/lib/source-media-upload";
+import { startVideoUpload, transferVideo, UploadFileMismatchError } from "../src/lib/source-media-upload";
+import { listSourceMedia } from "../src/lib/source-media";
 import { installTestLockManager } from "./helpers/web-locks";
 
 vi.mock("../src/lib/source-media-upload", () => ({
@@ -15,6 +16,10 @@ vi.mock("../src/lib/source-media-upload", () => ({
   cancelVideoUpload: vi.fn(),
   UploadFileMismatchError: class extends Error {},
   VideoUploadValidationError: class extends Error {},
+}));
+vi.mock("../src/lib/source-media", async (original) => ({
+  ...await original<typeof import("../src/lib/source-media")>(),
+  listSourceMedia: vi.fn(),
 }));
 
 const session = { sessionId: "session", assetId: "video-new", partSize: 4, totalParts: 1, expiresAt: "2026-12-03T00:00:00Z", version: 1 };
@@ -64,7 +69,7 @@ beforeEach(() => {
     });
   });
 });
-afterEach(() => { act(() => resetUploadBatches()); });
+afterEach(() => { act(() => resetUploadBatches()); vi.useRealTimers(); });
 
 describe("video transfers in the shell upload tray", () => {
   it("keeps a running transfer controllable after its panel closes, and asks before sign-out ends it", async () => {
@@ -121,21 +126,45 @@ describe("video transfers in the shell upload tray", () => {
     expect(router.state.location.pathname).toBe("/media/videos/video-library");
     expect(router.state.location.search).toBe("?asset=video-new");
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear clip.mp4" }));
-    await waitFor(() => expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument());
-    // With nothing left to show, the queue ends and lets another tab take the lock.
+    // The receipt does not hold the transfer lock: the queue already ended, so another tab can upload.
     await waitFor(() => expect(videoTransferQueues()).toEqual([]));
+    const otherTab = videoTransferQueue("staff", "video-library");
+    otherTab.attach({ current: view });
+    await waitFor(() => expect(otherTab.getSnapshot().ownsQueue).toBe(true));
+    act(() => otherTab.stop());
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss clip.mp4" }));
+    await waitFor(() => expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument());
   });
 
-  it("leaves a queue to its open panel", async () => {
+  it("follows a processing viewing copy after its panel closed and shows its outcome", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(listSourceMedia).mockResolvedValue({ success: true, records: [{ id: "video-new", viewingCopy: { state: "failed" } }] } as unknown as Awaited<ReturnType<typeof listSourceMedia>>);
+    let finish!: (asset: Awaited<ReturnType<typeof transferVideo>>) => void;
+    vi.mocked(transferVideo).mockReturnValue(new Promise(resolve => { finish = resolve; }));
     renderShell();
-    const queue = videoTransferQueue("staff", "video-library");
-    queue.attach({ current: view });
-    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
-    act(() => queue.addFiles([clip()]));
-    act(() => { queue.resume(queue.getSnapshot().transfers[0]); });
-    await waitFor(() => expect(transferVideo).toHaveBeenCalled());
-    expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument();
+    await closedPanelQueue(true);
+    await act(async () => {
+      finish({ id: "video-new", sourceId: "video-library", name: "Clip", viewingCopy: { state: "processing" } } as Awaited<ReturnType<typeof transferVideo>>);
+    });
+    expect(await screen.findByText("Clip uploaded. Its viewing copy is processing.")).toBeInTheDocument();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(await screen.findByText("Clip uploaded. Its viewing copy could not be prepared. Check the video in Videos.")).toBeInTheDocument();
+    expect(listSourceMedia).toHaveBeenCalledWith("token", { sourceId: "video-library", pendingIds: ["video-new"] });
+  });
+
+  it("keeps a problem listed after its queue ends", async () => {
+    vi.mocked(transferVideo).mockRejectedValue(new UploadFileMismatchError("This file differs from the original upload."));
+    const router = renderShell();
+    await closedPanelQueue(true);
+    // The tab dropped the file, so the queue has nothing to run and ends; the problem stays listed.
+    await waitFor(() => expect(videoTransferQueues()).toEqual([]));
+    expect(await screen.findByText("This file differs from the original upload.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open Videos to check clip.mp4" }));
+    expect(router.state.location.pathname).toBe("/media/videos/video-library");
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss clip.mp4" }));
+    await waitFor(() => expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument());
   });
 });
 

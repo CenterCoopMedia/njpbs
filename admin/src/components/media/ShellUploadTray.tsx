@@ -14,7 +14,9 @@ import {
   uploadOwnerMounted,
 } from "../../lib/upload-batch-store";
 import { routeChosenFiles } from "../../lib/upload-router";
-import { subscribeVideoTransfers, videoTransferQueues } from "../../lib/video-transfer-store";
+import { subscribeVideoTransfers, updateVideoTransferReceipt, videoTransferQueues, videoTransferReceipts, type VideoTransferReceipt } from "../../lib/video-transfer-store";
+import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
+import { sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
 import { shellVideoRows } from "./shell-video-rows";
 import type { UploadTrayRow } from "./UploadTray";
 import "./UploadTrayDock.css";
@@ -26,10 +28,36 @@ import "./UploadTrayDock.css";
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
 
+function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {
+  const bySource = new Map<string, VideoTransferReceipt[]>();
+  for (const receipt of receipts) {
+    if (receipt.asset?.viewingCopy?.state !== "processing") continue;
+    bySource.set(receipt.sourceId, [...bySource.get(receipt.sourceId) ?? [], receipt]);
+  }
+  return bySource;
+}
+
+/** Polls one source's processing viewing copies, like Media's upload results, until each settles. */
+function VideoReceiptPoll({ sourceId, receipts }: { sourceId: string; receipts: readonly VideoTransferReceipt[] }) {
+  const ids = useMemo(() => receipts.map((receipt) => receipt.asset!.id), [receipts]);
+  useMediaProcessingPoll(`shell-video-receipts:${sourceId}`, sourceId, ids, receipts[0].getIdToken, ({ records }, requestedIds) => {
+    const statuses = new Map(records.map((status) => [status.id, status]));
+    for (const receipt of videoTransferReceipts()) {
+      const asset = receipt.asset;
+      if (!asset || asset.viewingCopy?.state !== "processing" || !requestedIds.includes(asset.id)) continue;
+      const status = statuses.get(asset.id);
+      const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
+      if (viewingCopy?.state !== "processing") updateVideoTransferReceipt(receipt.id, { ...asset, viewingCopy });
+    }
+  });
+  return null;
+}
+
 /** Uploads whose upload form or video panel has closed, shown in every workspace until cleared. */
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
   const videoQueues = useSyncExternalStore(subscribeVideoTransfers, videoTransferQueues);
+  const videoReceipts = useSyncExternalStore(subscribeVideoTransfers, videoTransferReceipts);
   const navigate = useNavigate();
   const location = useLocation();
   const navigationType = useNavigationType();
@@ -48,7 +76,9 @@ export function ShellUploadTray() {
     event.returnValue = "";
   }, []));
   const closed = useMemo(() => rows.filter((row) => !uploadOwnerMounted(row.owner)), [rows]);
-  const videoRows = useMemo(() => shellVideoRows(videoQueues, (path) => navigate(path)), [videoQueues, navigate]);
+  const videoRows = useMemo(() => shellVideoRows(videoQueues, videoReceipts, (path) => navigate(path)), [videoQueues, videoReceipts, navigate]);
+  const processing = useMemo(() => processingReceiptsBySource(videoReceipts), [videoReceipts]);
+  const polls = [...processing].map(([sourceId, items]) => <VideoReceiptPoll key={sourceId} sourceId={sourceId} receipts={items} />);
   if (closed.length === 0 && videoRows.length === 0) return null;
 
   const libraryRows: UploadTrayRow[] = closed.map((row) => ({
@@ -101,6 +131,7 @@ export function ShellUploadTray() {
         </div>
       </InlineMessage></div>
     )}>
+      {polls}
       <Suspense fallback={null}>
         <ShellUploadTrayView rows={trayRows} summary={summary} />
       </Suspense>
