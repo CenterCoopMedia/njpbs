@@ -6,7 +6,8 @@ const postFunction = vi.fn(async () => ({}));
 vi.mock("./functions", () => ({ postFunction }));
 vi.mock("./firebase", () => ({ auth: { currentUser: { getIdToken: async () => "token" } }, emulatorMode: false }));
 vi.mock("./perf-receipts", () => ({ adminPerf: { receipt: () => ({ build: "1d81ab1" }) } }));
-vi.mock("./admin-status", () => ({ fetchAdminBuildRevision: vi.fn(async () => "2e92bc2") }));
+const fetchAdminBuildRevision = vi.fn(async () => "2e92bc2");
+vi.mock("./admin-status", () => ({ fetchAdminBuildRevision }));
 
 const { sendClientErrorReport } = await import("./client-error-reports");
 const sentStatuses = () => postFunction.mock.calls.map((call) => (call as unknown[])[2] as { status: number | null }).map((report) => report.status);
@@ -31,6 +32,11 @@ describe("client error report status", () => {
     await sendClientErrorReport({ kind: "asset_load", message: "The script file did not load", path: "/assets/broken.js" });
     expect(fetchMock).toHaveBeenCalledWith("/assets/broken.js", expect.objectContaining({ method: "HEAD" }));
     expect(sentStatuses()).toEqual([502]);
+    // A file that loads by the time of the probe sends no status, which the endpoint accepts.
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
+    fetchAdminBuildRevision.mockResolvedValueOnce("1d81ab1");
+    await sendClientErrorReport({ kind: "asset_load", message: "The stylesheet file did not load", path: "/assets/recovered.css" });
+    expect(sentStatuses()).toEqual([502, null]);
     vi.unstubAllGlobals();
   });
 });

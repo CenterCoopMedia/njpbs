@@ -171,9 +171,11 @@ function fileFailure(input: ClientErrorInput): boolean {
 let fetchFile: typeof window.fetch = (input, init) => window.fetch(input, init);
 
 // A failed script or style load carries no status, so a HEAD request for the same file reads it.
+// A file that loads now has no error status to send; the report endpoint takes 400 to 599 only.
 async function assetStatus(path: string): Promise<number | undefined> {
   try {
-    return (await fetchFile(path, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8_000) })).status;
+    const { status } = await fetchFile(path, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(8_000) });
+    return status >= 400 && status <= 599 ? status : undefined;
   } catch {
     return undefined;
   }
