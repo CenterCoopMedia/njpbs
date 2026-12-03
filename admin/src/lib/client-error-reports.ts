@@ -31,9 +31,10 @@ export interface ClientErrorReport {
 }
 
 // One tab in an error loop would otherwise send a report for every repeat. The record survives a
-// reload, so a crash that reloads the page reports once per window. The window matches the
-// server's 10-minute check for an error that several staff hit, so a repeat after it counts again.
-const REPORT_WINDOW_MS = 10 * 60 * 1_000;
+// reload, so a crash that reloads the page reports once per window. A repeat after the window is
+// sent again, so the server's check for an error that several staff hit sees each person within
+// one window of their latest hit (CLIENT_REPEAT_WINDOW_MS in functions/client-error-report.js).
+const REPORT_WINDOW_MS = 60 * 1_000;
 const MAX_REPORTS_PER_WINDOW = 20;
 const SENT_KEY = "njpbs:client-error-reports";
 // Browser and extension noise that no Boardwalk change can fix.

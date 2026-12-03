@@ -20,6 +20,10 @@ const CLIENT_ERROR_GROUPS = "clientErrorGroups";
 const KINDS = new Set(["window_error", "unhandled_rejection", "route_crash", "asset_load", "request_failed"]);
 const FIELDS = new Set(["kind", "message", "stack", "route", "status", "path", "build"]);
 const SPREAD_WINDOW_MS = 10 * 60 * 1_000;
+// Boardwalk sends a repeat of the same error at most once a minute (REPORT_WINDOW_MS in
+// admin/src/lib/client-error-reports.ts), so a person's latest hit can be up to a minute newer
+// than their last report. Counting that minute keeps a 10-minute spread from going unseen.
+const CLIENT_REPEAT_WINDOW_MS = 60 * 1_000;
 const SPREAD_STAFF = 2;
 // Bounds the group document. Boardwalk has far fewer staff than this.
 const MAX_TRACKED_STAFF = 100;
@@ -97,7 +101,7 @@ async function recordClientError({ firestore, report, uid, now, queueAlerts }) {
     const at = now.getTime();
     const staffKeys = current?.staffKeys ?? [];
     const nextStaff = staffKeys.includes(staff) || staffKeys.length >= MAX_TRACKED_STAFF ? staffKeys : [...staffKeys, staff];
-    const recent = [...(current?.recent ?? []).filter((entry) => entry.staff !== staff && at - entry.at < SPREAD_WINDOW_MS),
+    const recent = [...(current?.recent ?? []).filter((entry) => entry.staff !== staff && at - entry.at < SPREAD_WINDOW_MS + CLIENT_REPEAT_WINDOW_MS),
       { staff, at }];
     const recentStaff = recent.length;
     const count = (current?.count ?? 0) + 1;
