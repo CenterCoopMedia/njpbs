@@ -16,8 +16,8 @@ const fn = (name, revision, extra = {}) => ({ name: `projects/njpbs-site/locatio
 const expected = { CMS_ADMIN_BUILD_REVISION: head, CMS_PREVIEW_RENDERER_SHA: older, CMS_MODE: "on" };
 
 function select({ graphs = { [head]: graph(same), [older]: graph(same) }, live = names.map(name => fn(name, older)),
-  secretChanges = {}, changed = false, env = expected } = {}) {
-  return selectFunctionDeploy({ head, names, live, expected: env, secretChanges,
+  secretChanges = {}, changed = false, env = expected, managed = [] } = {}) {
+  return selectFunctionDeploy({ head, names, live, expected: env, managed, secretChanges,
     graphAt: async sha => graphs[sha] ?? null, changedSince: async () => changed });
 }
 
@@ -46,6 +46,9 @@ describe("Functions deploy selection", () => {
     expect((await select({ changed: true })).all).toBe("deploy_entry_changed");
     const all = await select({ env: { ...expected, CMS_MODE: "off" } });
     expect(all).toMatchObject({ all: "runtime_config_changed", targets: names });
+    const { CMS_MODE, ...removed } = expected;
+    expect(CMS_MODE).toBe("on");
+    expect((await select({ env: removed, managed: ["CMS_MODE"] })).all).toBe("runtime_config_changed");
   });
 
   it("deploys every Function when the graph or the secret versions cannot be read", async () => {

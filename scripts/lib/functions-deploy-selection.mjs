@@ -64,17 +64,19 @@ export async function closureChanges({ head, live, graphAt, changedSince }) {
 
 /**
  * - names: the exports of this commit; live: Cloud Functions v2 rows of this codebase and region
- * - expected: the runtime variables this deploy sets (functions/.env files), stamps included
+ * - expected: the runtime variables this deploy sets (functions/.env files), stamps included; managed: every parameter
+ *   name the configuration table defines, so a removed one counts as changed
  * - secretChanges: { name: [reasons] } from boundSecretVersionChanges, or null when unread
  * Returns { all: reason|null, targets, reasons: { name: [reasons] } }.
  */
-export async function selectFunctionDeploy({ head, names, live, expected, secretChanges, graphAt, changedSince }) {
+export async function selectFunctionDeploy({ head, names, live, expected, managed = [], secretChanges, graphAt, changedSince }) {
   const sorted = [...names].sort();
   const all = reason => ({ all: reason, targets: sorted, reasons: Object.fromEntries(sorted.map(name => [name, [reason]])) });
   const byName = new Map(live.map(fn => [shortName(fn), fn]));
   const present = sorted.filter(name => byName.get(name)?.state === "ACTIVE").map(name => byName.get(name));
-  const config = Object.entries(expected).filter(([key]) => !STAMP_KEYS.includes(key));
-  if (present.some(fn => config.some(([key, value]) => vars(fn)[key] !== value))) return all("runtime_config_changed");
+  // A managed parameter that left the environment must leave the live Functions too.
+  const config = [...new Set([...Object.keys(expected), ...managed])].filter(key => !STAMP_KEYS.includes(key));
+  if (present.some(fn => config.some(key => vars(fn)[key] !== expected[key]))) return all("runtime_config_changed");
   if (!secretChanges) return all("secret_versions_unread");
   const closure = await closureChanges({ head, graphAt, changedSince,
     live: present.map(fn => ({ name: shortName(fn), revision: vars(fn).CMS_ADMIN_BUILD_REVISION })) });

@@ -98,7 +98,7 @@ async function functionSource() {
 async function selectFunctions(client, codebase, exported) {
   const { gitSelectionSource, selectFunctionDeploy } = await import("./lib/functions-deploy-selection.mjs");
   const { boundSecretVersionChanges } = await import("./lib/cms-release-plan.mjs");
-  const { servingRuntimeParameters } = await import("./lib/functions-configuration.mjs");
+  const { RUNTIME_PARAMETERS, servingRuntimeParameters } = await import("./lib/functions-configuration.mjs");
   const { loadUserEnvs } = require("firebase-tools/lib/functions/env");
   const call = async url => (await client.request({ url })).data;
   const live = [];
@@ -111,7 +111,7 @@ async function selectFunctions(client, codebase, exported) {
   const active = live.filter(fn => fn.state === "ACTIVE" && exported.includes(fn.name.split("/").at(-1)));
   const secretChanges = active.length ? await boundSecretVersionChanges(active, (projectId, secret) =>
     call(`https://secretmanager.googleapis.com/v1/projects/${projectId}/secrets/${secret}/versions/latest`), new Map(), project) : {};
-  return selectFunctionDeploy({ head: sha, names: exported, live, secretChanges,
+  return selectFunctionDeploy({ head: sha, names: exported, live, secretChanges, managed: Object.keys(RUNTIME_PARAMETERS),
     // Firebase serves list parameters as JSON.
     expected: servingRuntimeParameters(loadUserEnvs({ functionsSource: join(root, "functions"), projectDir: root, projectId: project })),
     ...gitSelectionSource({ cwd: root, env }) });
