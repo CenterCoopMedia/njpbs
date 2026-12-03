@@ -95,7 +95,9 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
     if (before && before.repositoryId !== pinned.repositoryId) fail("This plugin id belongs to another repository.", 409);
     const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: pinned.repository,
       repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: before?.enabled ?? true,
-      previousVersionId: before?.previousVersionId ?? null, requireVersionApproval: before?.requireVersionApproval ?? false,
+      // A reinstall at another commit moves the pointer, so the replaced version becomes the rollback target.
+      previousVersionId: before && before.activeVersionId !== versionRef.id ? before.activeVersionId : before?.previousVersionId ?? null,
+      requireVersionApproval: before?.requireVersionApproval ?? false,
       version: (before?.version ?? 0) + 1, installedAt: before?.installedAt ?? now, installedBy: before?.installedBy ?? actor.uid,
       updatedAt: now, updatedBy: actor.uid };
     transaction.set(versionRef, { schemaVersion: 1, pluginId, commit: request.commit, repositoryId: pinned.repositoryId,

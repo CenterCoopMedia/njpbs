@@ -23,6 +23,8 @@ const PLUGIN_REVIEW_JOBS = "cmsPluginReviewJobs";
 const PLUGIN_INTAKE_AUDIENCE = "boardwalk-plugin-intake";
 const INTAKE_WORKFLOW = ".github/workflows/plugin-intake.yml";
 const INTAKE_ACTOR = "plugin-intake";
+// The version record holds every schema; Firestore refuses a document over 1 MiB.
+const MAX_SCHEMA_BYTES = 512 * 1024;
 const INTAKE_REPOSITORY = defineString("PLUGIN_INTAKE_REPOSITORY");
 const INTAKE_REPOSITORY_ID = defineString("PLUGIN_INTAKE_REPOSITORY_ID");
 const REVIEW_UID = defineString("PLUGIN_REVIEW_UID");
@@ -112,6 +114,10 @@ function checkBuild(archive, pluginId, activeManifest) {
     return { manifest: null, problems: [{ check: "static", path: "plugin.tgz", message }], accessIncrease: [], schemas: {} };
   }
   const result = checkPluginArchive(files, pluginId, activeManifest, validateSample);
+  const schemaFiles = [...new Set(result.manifest?.datasets.map(dataset => dataset.schema) ?? [])];
+  if (schemaFiles.reduce((sum, path) => sum + (files.get(path)?.length ?? 0), 0) > MAX_SCHEMA_BYTES) {
+    result.problems.push({ check: "static", path: schemaFiles[0], message: "Keep the dataset schemas under 512 KiB together." });
+  }
   const schemas = {};
   if (!result.problems.length) {
     for (const dataset of result.manifest.datasets) {

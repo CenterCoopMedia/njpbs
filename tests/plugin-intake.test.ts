@@ -92,11 +92,13 @@ describe("plugin archive", () => {
     files["./screens/editor.html"] = screen.replace("</main>", "</main><script src=\"https://cdn.example.org/lib.js\"></script><script>start()</script><button onclick=\"go()\">Go</button>");
     files["./embeds/number.css"] = "@import url(//fonts.example.org/font.css);\n";
     files["./screens/editor.js"] = "import lib from \"https://cdn.example.org/lib.js\";\neval(lib);\nconst key = \"ghp_abcdefghijklmnopqrstuvwx\";\n";
+    files["./screens/editor.js.map"] = "{\"sourcesContent\":[\"const key = 'ghp_abcdefghijklmnopqrstuvwx';\"]}";
     expect(messages(files).sort()).toEqual([
       "static embeds/number.css: Load styles, fonts and images only from the build.",
       "static screens/editor.html: Load scripts, styles, images and frames only from the build.",
       "static screens/editor.html: Move inline event handlers and javascript: addresses into script files.",
       "static screens/editor.html: Move inline scripts into files.",
+      "static screens/editor.js.map: Remove the text that looks like a credential.",
       "static screens/editor.js: Remove eval and new Function.",
       "static screens/editor.js: Remove the text that looks like a credential.",
     ]);

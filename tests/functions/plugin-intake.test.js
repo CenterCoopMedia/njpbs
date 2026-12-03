@@ -38,8 +38,8 @@ function tar(files) {
   }
   return Buffer.concat([...blocks, Buffer.alloc(1024)]);
 }
-const archive = ({ value = 4.2, permissions } = {}) => gzipSync(tar({ "./boardwalk-plugin.json": JSON.stringify(manifest(permissions)),
-  "./schemas/electricity.json": JSON.stringify(schema), "./samples/electricity.json": JSON.stringify(sample(value)) }));
+const archive = ({ value = 4.2, permissions, schemaFile = schema } = {}) => gzipSync(tar({ "./boardwalk-plugin.json": JSON.stringify(manifest(permissions)),
+  "./schemas/electricity.json": JSON.stringify(schemaFile), "./samples/electricity.json": JSON.stringify(sample(value)) }));
 
 const signingKey = generateKeyPairSync("rsa", { modulusLength: 2048 });
 function intakeToken(claims = {}) {
@@ -51,8 +51,9 @@ function intakeToken(claims = {}) {
   return `${body}.${sign("RSA-SHA256", Buffer.from(body), signingKey.privateKey).toString("base64url")}`;
 }
 const jwks = { keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), kid: "synthetic-intake", alg: "RS256", use: "sig" }] };
-const fakeGitHub = url => Promise.resolve(url === "https://token.actions.githubusercontent.com/.well-known/jwks"
-  ? new Response(JSON.stringify(jwks), { status: 200 }) : new Response("{}", { status: 404 }));
+const github = { "https://token.actions.githubusercontent.com/.well-known/jwks": jwks,
+  [`https://api.github.com/repos/${REPOSITORY}`]: { id: 4343, full_name: REPOSITORY, default_branch: "main" } };
+const fakeGitHub = url => Promise.resolve(github[url] === undefined ? new Response("{}", { status: 404 }) : new Response(JSON.stringify(github[url]), { status: 200 }));
 
 const stored = new Map();
 const store = { save: async (path, bytes) => { stored.set(path, Buffer.from(bytes)); }, read: async path => stored.get(path) };
@@ -154,6 +155,8 @@ describe("plugin host intake", () => {
     expect(failed.body.problems).toEqual([expect.objectContaining({ check: "data", path: "samples/electricity.json" })]);
     expect(await version(sha)).toMatchObject({ reviewJobId: null, waitReason: "A build check failed.", build: { passed: false } });
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${BASE}`);
+    const large = await send(commit(), archive({ schemaFile: { ...schema, description: "x".repeat(600 * 1024) } }));
+    expect(large.body.problems).toEqual([expect.objectContaining({ path: "schemas/electricity.json", message: expect.stringMatching(/512 KiB/) })]);
   });
 
   it("activates a version only on one matching pass from the review identity", async () => {
@@ -247,5 +250,13 @@ describe("plugin host intake", () => {
     expect(rolled.status, rolled.body.error).toBe(200);
     expect(rolled.body.plugin.activeVersionId).toBe(before.activeVersionId);
     expect((await audits("plugin.version.rollback")).filter(row => row.target === `cmsPlugins/${PLUGIN}`)).toHaveLength(1);
+
+    // An admin install at another commit makes the replaced version the rollback target.
+    const pinned = commit();
+    github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/boardwalk-plugin.json`] = manifest();
+    github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/schemas/electricity.json`] = schema;
+    const installed = await call({ action: "install", repository: REPOSITORY, commit: pinned, baseVersion: rolled.body.plugin.version });
+    expect(installed.status, installed.body.error).toBe(200);
+    expect(installed.body.plugin).toMatchObject({ activeVersionId: `${PLUGIN}-${pinned}`, previousVersionId: before.activeVersionId });
   });
 });

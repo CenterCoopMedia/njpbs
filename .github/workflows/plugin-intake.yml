@@ -62,6 +62,7 @@ jobs:
           npm run build:plugin
       - name: Pack
         run: |
+          set -euo pipefail
           test -f plugin/dist/plugin/boardwalk-plugin.json || { echo "The build made no dist/plugin/boardwalk-plugin.json."; exit 1; }
           tar --format=ustar --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 -C plugin/dist/plugin -cf - . | gzip -n > plugin.tgz
           size=$(stat -c %s plugin.tgz)

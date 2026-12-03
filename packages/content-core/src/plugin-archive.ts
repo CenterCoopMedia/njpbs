@@ -220,8 +220,8 @@ export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: 
   const entries = [...manifest.screens.map(screen => screen.entry), ...manifest.embeds.map(embed => embed.entry),
     ...manifest.datasets.map(dataset => dataset.schema)];
   for (const entry of entries) if (!files.has(entry)) add("static", entry, "The file named in the manifest is not in the build.");
+  // Every file gets the credential check, source maps included; the other checks follow the file type.
   for (const [path, bytes] of files) {
-    if (!/\.(?:html?|svg|css|m?js|json|txt|md)$/i.test(path)) continue;
     for (const message of staticProblems(path, decoder.decode(bytes))) add("static", path, message);
   }
 
