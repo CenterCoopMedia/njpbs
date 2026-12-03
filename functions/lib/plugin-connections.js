@@ -139,32 +139,34 @@ const clearFailure = (connection, feed) => {
     ? {} : { feedFailure: null };
 };
 
-/** Records a temporary hold. `basis` is the connection the check started from: a check stored since then stands. */
+// `basis` is the connection a check started from; false when another check has stored a result since then.
+const unchangedSince = (current, basis) => current.configRevision === basis.configRevision && (current.checkSequence ?? 0) === (basis.checkSequence ?? 0);
+
+/** Records a temporary hold. A check stored since `basis` stands. */
 async function recordHold({ firestore, ref, now, reason, basis }) {
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
-    if (!current || current.configRevision !== basis.configRevision || (current.checkSequence ?? 0) !== (basis.checkSequence ?? 0)) return;
+    if (!current || !unchangedSince(current, basis)) return;
     transaction.update(ref, checked(current, now, { lastHoldReason: reason }));
   });
   return { held: reason };
 }
 
 const latest = marks => marks.filter(mark => feedInstant(mark) !== null).sort((a, b) => feedInstant(a) < feedInstant(b) ? 1 : -1)[0] ?? null;
-const newestFeed = connection => latest([connection.pendingData?.generatedAt, connection.lastGoodGeneratedAt]);
 
 /**
  * Records why the feed at `commit` failed validation; the last good release stays public. `generatedAt`
  * is a time the feed contract accepted, or null. A failure with no usable time (none read, or more than
  * five minutes ahead) counts as newer than every feed stored when its check began (`basis`), so only a
- * later feed clears it; when a feed was stored since then, the failure cannot be ordered and is dropped.
+ * later feed clears it; when another check stored a result since then, it cannot be ordered and is dropped.
  */
 async function recordFeedFailure({ firestore, ref, now, reason, commit, basis, generatedAt = null }) {
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
     if (!current || current.configRevision !== basis.configRevision) return;
     const timed = feedInstant(generatedAt) !== null && Date.parse(generatedAt) <= Date.parse(now) + 300_000;
-    if (timed ? staleFeed(current, { generatedAt }) : newestFeed(current) !== newestFeed(basis)) return;
-    const after = timed ? generatedAt : latest([newestFeed(basis), current.feedFailure?.after]);
+    if (timed ? staleFeed(current, { generatedAt }) : !unchangedSince(current, basis)) return;
+    const after = timed ? generatedAt : latest([current.pendingData?.generatedAt, current.lastGoodGeneratedAt, current.feedFailure?.after]);
     // An older failure never replaces a newer one.
     if (current.feedFailure?.after && (after === null || feedInstant(after) < feedInstant(current.feedFailure.after))) return;
     transaction.update(ref, checked(current, now, { feedFailure: { reason, commit, after, at: now } }));

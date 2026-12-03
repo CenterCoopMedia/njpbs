@@ -295,8 +295,8 @@ describe("plugin feed ingress", () => {
     expect((await connection()).feedFailure).toMatchObject({ commit: untimed, after: watermark });
     await fail("future", "2099-01-01T00:00:00Z");
     expect((await connection()).feedFailure).toMatchObject({ reason: "future", after: watermark });
-    // An untimed failure from a check that began before a feed was stored cannot be ordered, so it is dropped.
-    await fail("unordered", null, { ...stored, lastGoodGeneratedAt: "2026-01-01T00:00:00Z" });
+    // An untimed failure from a check that began before another check stored a result cannot be ordered, so it is dropped.
+    await fail("unordered", null, stored);
     expect((await connection()).feedFailure.reason).toBe("future");
 
     // A failed refresh keeps the pending feed; the staff retry that succeeds publishes it.
