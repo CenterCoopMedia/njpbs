@@ -4,7 +4,9 @@ import type { UnderwritingPlacement } from "../lib/underwriting-render";
 // The bookings for one spot, each scaled to the column. The live booking shows
 // now; later ones stay hidden until the schedule script reveals them at their
 // start. The box keeps the image's aspect ratio, so a late image never shifts
-// the page. A banner with a phone image swaps to it on narrow screens.
+// the page. A banner with a phone image renders both, each with its own alt
+// text, and shows one per screen width; a lazy image that is not displayed
+// does not load.
 interface Props {
   placements: readonly UnderwritingPlacement[];
   variant: "banner" | "rail" | "inline";
@@ -16,8 +18,9 @@ const { placements, variant } = Astro.props;
   const { billboard, mobile, rectangle } = placement.images;
   const image = variant === "banner" ? billboard! : rectangle!;
   return <aside
-    class:list={["underwriting", `underwriting--${variant}`, { "underwriting--phone-image": variant === "banner" && mobile }]}
+    class:list={["underwriting", `underwriting--${variant}`]}
     aria-label={placement.label}
+    data-underwriting
     hidden={!placement.live}
     data-homepage-announcement-schedule
     data-starts-at={placement.startsAt}
@@ -27,20 +30,18 @@ const { placements, variant } = Astro.props;
     {placement.labelHref
       ? <a class="underwriting__label" href={placement.labelHref}>{placement.label}</a>
       : <p class="underwriting__label" aria-hidden="true">{placement.label}</p>}
-    <a class="underwriting__link" href={placement.href} rel="sponsored noopener">
-      <picture>
-        {variant === "banner" && mobile && <source media="(max-width: 39.99rem)" srcset={mobile.url} width={mobile.width} height={mobile.height} />}
+    {(variant === "banner" && mobile ? [{ image, className: "underwriting__link--wide" }, { image: mobile, className: "underwriting__link--phone" }] : [{ image, className: "" }])
+      .map(({ image: shown, className }) => <a class:list={["underwriting__link", className]} href={placement.href} rel="sponsored noopener">
         <img
-          src={image.url}
-          width={image.width}
-          height={image.height}
-          alt={image.alt}
-          loading={variant === "banner" && placement.live ? "eager" : "lazy"}
-          fetchpriority={variant === "banner" && placement.live ? "low" : undefined}
+          src={shown.url}
+          width={shown.width}
+          height={shown.height}
+          alt={shown.alt}
+          loading={variant === "banner" && placement.live && !mobile ? "eager" : "lazy"}
+          fetchpriority={variant === "banner" && placement.live && !mobile ? "low" : undefined}
           decoding="async"
         />
-      </picture>
-    </a>
+      </a>)}
   </aside>;
 })}
 <script>
@@ -104,15 +105,25 @@ const { placements, variant } = Astro.props;
     aspect-ratio: 300 / 250;
   }
 
+  .underwriting__link--phone {
+    display: none;
+  }
+
   @media (max-width: 39.99rem) {
-    .underwriting--phone-image .underwriting__link {
+    .underwriting__link--wide {
+      display: none;
+    }
+
+    .underwriting--banner .underwriting__link--phone {
+      display: block;
       width: min(100%, 320px);
     }
 
-    .underwriting--phone-image img {
+    .underwriting__link--phone img {
       aspect-ratio: 320 / 100;
     }
   }
+
 
   @media print {
     .underwriting {

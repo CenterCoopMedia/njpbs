@@ -195,8 +195,8 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
           {(["startsAt", "endsAt"] as const).map(key => <FieldRenderer key={`${selected.id}-${key}`} field={DATE_FIELDS[key]} fieldId={`underwriting-${key}`}
             value={selected[key]} onChange={value => edit({ [key]: typeof value === "string" ? value : "" })}
             onDraftError={message => setDateErrors(current => { const next = { ...current }; if (message) next[key] = message; else delete next[key]; return next; })} />)}
-          <label className="editor-field">Keep off stories tagged<TextInput value={tagDraft} onChange={event => setTagDraft(event.target.value)}
-            onBlur={() => edit({ excludedTags: parseTags(tagDraft) })} placeholder="NJEA, Education" /></label>
+          <label className="editor-field">Keep off stories tagged<TextInput value={tagDraft} onChange={event => { setTagDraft(event.target.value); edit({ excludedTags: parseTags(event.target.value) }); }}
+            placeholder="NJEA, Education" /></label>
           <p className="editor-field-help">Separate tags with commas. A story with any of these tags never shows this booking.</p>
           {sizes.map(size => <div key={`${selected.id}-${size}`}>
             <FieldRenderer field={creativeField(size, required.has(size))} fieldId={`underwriting-${size}`} value={selected.creatives[size]?.assetId ?? ""}

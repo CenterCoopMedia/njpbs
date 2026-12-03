@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { underwritingPlacements } from "../src/lib/underwriting-render";
+import { withoutUnderwriting } from "../src/lib/underwriting-page";
 import type { UnderwritingBuildData } from "../src/lib/underwriting-settings";
 
 const asset = (width: number, height: number) => ({ url: `/media/${width}x${height}.png`, mimeType: "image/png", width, height });
@@ -31,5 +32,13 @@ describe("underwritingPlacements", () => {
   it("shows nothing when the required image is missing or misshapen", () => {
     expect(underwritingPlacements(data({ phone: asset(320, 100) }), "banner", context)).toEqual([]);
     expect(underwritingPlacements(data({ wide: asset(728, 90) }), "banner", context)).toEqual([]);
+  });
+});
+
+describe("withoutUnderwriting", () => {
+  it("removes every underwriting slot and keeps the rest of the page", () => {
+    const slot = (id: string) => `<aside class="underwriting underwriting--banner" aria-label="Underwriting" data-underwriting hidden data-starts-at="x"><a href="https://${id}.example/"><img alt="${id}"></a></aside>`;
+    const page = `<main><p>Story</p>${slot("one")}<aside class="note">Keep</aside>${slot("two")}</main>`;
+    expect(withoutUnderwriting(page)).toBe('<main><p>Story</p><aside class="note">Keep</aside></main>');
   });
 });

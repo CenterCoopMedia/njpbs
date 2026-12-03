@@ -94,7 +94,7 @@ const hideSidebar = post.postSidebar?.enabled === false;
 const sidebarBlocks = hideSidebar ? [] : authoredSidebar;
 const composition = storyCtaComposition(authoredBody, settings, { liveBlog: Boolean(post.liveBlog), optOut: archive || post.disableStoryCtas });
 const bodyBlocks = composition.body;
-const underwriting = await postUnderwriting(Astro.locals, post, Astro.url.pathname);
+const underwriting = await postUnderwriting(Astro.locals, post);
 const underwritingRail = underwriting.rail.length > 0;
 const printVideoUrls = postPrintVideoUrls(post.leadMedia, [...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
 const newsletters = await newsletterSignupResolution([...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates], getImage, recordCards);

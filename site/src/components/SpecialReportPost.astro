@@ -29,7 +29,7 @@ interface Props {
 
 const { entry, credits, canonicalUrl } = Astro.props as Props;
 const post = entry.data;
-const underwriting = await postUnderwriting(Astro.locals, post, Astro.url.pathname);
+const underwriting = await postUnderwriting(Astro.locals, post);
 const chapters = postChapters(post.blocks);
 const showContents = chapters.length >= 2;
 const topics = publicPostTopics(post.tags);

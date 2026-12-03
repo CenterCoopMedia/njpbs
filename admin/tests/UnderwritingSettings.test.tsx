@@ -21,7 +21,6 @@ describe("UnderwritingSettings", () => {
     render(<UnderwritingSettings load={async () => loaded(values)} save={save} publish={vi.fn()} />);
     const tags = await screen.findByLabelText("Keep off stories tagged");
     fireEvent.change(tags, { target: { value: " NJEA, Education ,," } });
-    fireEvent.blur(tags);
     fireEvent.click(screen.getByRole("button", { name: "Save draft" }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0][0]).toEqual({ id: PUBLIC_UNDERWRITING_SETTINGS_ID, baseVersion: 3,
