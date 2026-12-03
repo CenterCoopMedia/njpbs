@@ -28,6 +28,7 @@ const DEV_FUNCTIONS = Object.freeze({
   cmsElectionResultsSources: "./election-results-sources",
   cmsPlugins: "./plugins",
   cmsPluginNudge: "./plugin-feeds",
+  cmsPluginIntake: "./plugin-intake",
   onElectionResultsSourcePoll: "./election-results-sources",
   onDatasetRefresh: "./dataset-refresh",
   onPluginFeedSweep: "./plugin-feeds",

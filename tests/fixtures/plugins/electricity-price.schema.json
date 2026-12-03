@@ -1,0 +1,294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "label",
+    "unit",
+    "value",
+    "period",
+    "geography",
+    "adjustment",
+    "points",
+    "chartText",
+    "methodNote",
+    "comparators",
+    "source",
+    "releasedOn",
+    "verifiedOn",
+    "changeKind",
+    "changeNote",
+    "reuse"
+  ],
+  "properties": {
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 300
+    },
+    "unit": {
+      "const": "cents_kwh"
+    },
+    "value": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 200
+    },
+    "period": {
+      "$ref": "#/$defs/period"
+    },
+    "geography": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "level",
+        "code",
+        "label"
+      ],
+      "properties": {
+        "level": {
+          "const": "state"
+        },
+        "code": {
+          "const": "NJ"
+        },
+        "label": {
+          "const": "New Jersey"
+        }
+      }
+    },
+    "adjustment": {
+      "const": "not_applicable"
+    },
+    "points": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "period",
+          "value"
+        ],
+        "properties": {
+          "period": {
+            "$ref": "#/$defs/date"
+          },
+          "value": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 200
+          }
+        }
+      }
+    },
+    "chartText": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "methodNote": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000
+    },
+    "comparators": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "label",
+          "unit",
+          "value",
+          "period",
+          "geography",
+          "adjustment",
+          "source",
+          "comparisonNote"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "unit": {
+            "const": "cents_kwh"
+          },
+          "value": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 200
+          },
+          "period": {
+            "$ref": "#/$defs/period"
+          },
+          "geography": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "level",
+              "code",
+              "label"
+            ],
+            "properties": {
+              "level": {
+                "const": "nation"
+              },
+              "code": {
+                "const": "US"
+              },
+              "label": {
+                "const": "United States"
+              }
+            }
+          },
+          "adjustment": {
+            "const": "not_applicable"
+          },
+          "source": {
+            "$ref": "#/$defs/usSource"
+          },
+          "comparisonNote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          }
+        }
+      }
+    },
+    "source": {
+      "$ref": "#/$defs/njSource"
+    },
+    "releasedOn": {
+      "$ref": "#/$defs/date"
+    },
+    "verifiedOn": {
+      "$ref": "#/$defs/date"
+    },
+    "nextReviewOn": {
+      "$ref": "#/$defs/date"
+    },
+    "changeKind": {
+      "const": "new_release"
+    },
+    "changeNote": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "reuse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "display",
+        "exports",
+        "evidence",
+        "note"
+      ],
+      "properties": {
+        "display": {
+          "const": "allowed"
+        },
+        "exports": {
+          "const": "allowed"
+        },
+        "evidence": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 2000,
+          "pattern": "^[\\t\\n\\r\\u0020-\\u007e\\u00a0-\\u017e\\u2013\\u2014\\u2018-\\u201d\\u2022\\u2026\\u20ac\\u2122]*$"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "date": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "maxLength": 10
+    },
+    "period": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "start",
+        "end",
+        "label"
+      ],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/date"
+        },
+        "end": {
+          "$ref": "#/$defs/date"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "njSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publisher",
+        "title",
+        "url",
+        "seriesId"
+      ],
+      "properties": {
+        "publisher": {
+          "const": "U.S. Energy Information Administration"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "url": {
+          "const": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a"
+        },
+        "seriesId": {
+          "const": "EIA-EPM-5.6.A-NJ-RES"
+        }
+      }
+    },
+    "usSource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "publisher",
+        "title",
+        "url",
+        "seriesId"
+      ],
+      "properties": {
+        "publisher": {
+          "const": "U.S. Energy Information Administration"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "url": {
+          "const": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a"
+        },
+        "seriesId": {
+          "const": "EIA-EPM-5.6.A-US-RES"
+        }
+      }
+    }
+  }
+}

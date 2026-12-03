@@ -188,6 +188,7 @@ const COMPOSED_CODES = {
   "cost-ledger-store.js": Object.values(costLedgerStore.AUDIT_ACTIONS),
   "datasets.js": DATASET_MUTATION_ACTIONS.map(action => `dataset.${action}`),
   "source-video-replacement.js": ["media.video.replace", "media.video.rollback"],
+  "plugin-intake.js": ["plugin.version.activate", "plugin.version.rollback"],
   "public-deployment-outcome-store.js": [
     "public-deployment.activate",
     "public-deployment.fail",

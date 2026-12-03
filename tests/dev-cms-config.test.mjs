@@ -191,7 +191,7 @@ test("dev manifest has exactly the reviewed endpoints and only admitted secrets"
     "deactivateStaff", "cmsValidateSiteAccess", "cmsGetContent",
     "cmsListContent", "cmsSaveContent", "cmsTransitionContent", "cmsGetRevision",
     "cmsListRevisions", "cmsRestoreRevision", "cmsAssignContent", "cmsListAudit",
-    "cmsPostTemplates", "cmsDatasets", "cmsElectionResultsSources", "cmsPlugins", "cmsPluginNudge", "onElectionResultsSourcePoll", "onDatasetRefresh", "onPluginFeedSweep", "cmsGetNewsroomBanner", "cmsGetSettings", "cmsGetCoverageLabels", "cmsSaveSettings",
+    "cmsPostTemplates", "cmsDatasets", "cmsElectionResultsSources", "cmsPlugins", "cmsPluginNudge", "cmsPluginIntake", "onElectionResultsSourcePoll", "onDatasetRefresh", "onPluginFeedSweep", "cmsGetNewsroomBanner", "cmsGetSettings", "cmsGetCoverageLabels", "cmsSaveSettings",
     "cmsPublishSettings", "cmsGetPublicPage", "cmsListMedia", "cmsListMediaCategories",
     "cmsListMediaUsage", "cmsListBylineAuthors", "cmsGetAuthorProfile",
     "cmsPreview", "cmsPreviewStatus", "cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "cmsPublish", "cmsRecheckPublication", "cmsSubmitBugReport", "onNoBuildPostConfirmation",

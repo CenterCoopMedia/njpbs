@@ -87,6 +87,8 @@ export const ENDPOINTS = Object.freeze({
   cmsPlugins: { contentType: "json", maxBytes: 16 * KIB, rateClass: "mutation" },
   // A plugin data workflow, signed in with its GitHub Actions OIDC token; the Function verifies it.
   cmsPluginNudge: { contentType: "json", maxBytes: 2 * KIB, rateClass: "worker", auth: "github-oidc" },
+  // The host intake workflow's record job: a base64 plugin archive of at most 5 MB, with the same token check.
+  cmsPluginIntake: { contentType: "json", maxBytes: 7 * MIB, rateClass: "worker", auth: "github-oidc" },
   cmsPostTemplates: { contentType: "json", maxBytes: 1.25 * MIB, rateClass: "mutation" },
   cmsGetCoverageLabels: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },
   cmsGetSettings: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },

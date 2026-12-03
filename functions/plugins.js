@@ -8,8 +8,11 @@ const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { jsonGet } = require("./lib/election-source-http");
 const { fingerprint } = require("./lib/dataset-release-approval");
-const { schemaValidator } = require("./lib/plugin-feed");
+const { remoteRef, schemaValidator } = require("./lib/plugin-feed");
 const { MAX_PLUGIN_MANIFEST_BYTES, PluginError: ContractError, readPluginManifest } = require("./lib/plugins");
+const { PluginError: ReviewError, acceptPluginReviewResult, validatePluginReviewResult } = require("./lib/plugin-review");
+const { PLUGIN_REVIEW_JOBS, defaultArchiveStore, readArchive, reviewPrincipal, moveActivePointer,
+  versionActivation } = require("./lib/plugin-intake");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
   mutatePluginConnection } = require("./lib/plugin-connections");
 
@@ -24,29 +27,35 @@ const REQUEST_FIELDS = Object.freeze({
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
   approve: ["pluginId", "datasetKey", "baseVersion"], pause: ["pluginId", "datasetKey", "baseVersion"], resume: ["pluginId", "datasetKey", "baseVersion"],
+  activate: ["pluginId", "versionId", "baseVersion"], rollback: ["pluginId", "baseVersion"],
+  // The review identity only.
+  reviewJobs: [], reviewArchive: ["jobId"], reviewResult: ["result"],
 });
 // Plugin files come from this host only, at a full commit SHA; repository ids from the GitHub API.
 const RAW_HOST = "https://raw.githubusercontent.com";
 const API_HOST = "https://api.github.com";
 
+const matches = pattern => value => typeof value === "string" && pattern.test(value);
+// Each request field and the reply when its value is malformed.
+/** @type {Readonly<Record<string, [(value: unknown) => boolean, string]>>} */
+const FIELD_CHECKS = Object.freeze({
+  pluginId: [validPluginId, "Choose an installed plugin."],
+  datasetKey: [validKey, "Choose a plugin dataset."],
+  datasetId: [validKey, "Choose a Boardwalk dataset."],
+  baseVersion: [validBase, "Reload the plugin before changing it."],
+  repository: [matches(/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/), "Use a GitHub repository as owner/name."],
+  commit: [matches(/^[a-f0-9]{40}$/), "Use a full 40-character commit SHA."],
+  versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
+  jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
+});
+
 function parseRequest(body) {
   if (!object(body) || !Object.hasOwn(REQUEST_FIELDS, body.action)) fail("Choose a plugin action.");
   const fields = ["action", ...REQUEST_FIELDS[body.action]];
   if (fields.some(key => !Object.hasOwn(body, key)) || Object.keys(body).some(key => !fields.includes(key))) fail("Unknown or missing plugin request fields.");
-  if (body.pluginId !== undefined && !validPluginId(body.pluginId)) fail("Choose an installed plugin.");
-  if (body.datasetKey !== undefined && !validKey(body.datasetKey)) fail("Choose a plugin dataset.");
-  if (body.datasetId !== undefined && !validKey(body.datasetId)) fail("Choose a Boardwalk dataset.");
-  if (body.baseVersion !== undefined && !validBase(body.baseVersion)) fail("Reload the plugin before changing it.");
-  if (body.repository !== undefined && (typeof body.repository !== "string" || !/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(body.repository))) fail("Use a GitHub repository as owner/name.");
-  if (body.commit !== undefined && (typeof body.commit !== "string" || !/^[a-f0-9]{40}$/.test(body.commit))) fail("Use a full 40-character commit SHA.");
+  for (const [key, [valid, message]] of Object.entries(FIELD_CHECKS)) if (body[key] !== undefined && !valid(body[key])) fail(message);
+  if (body.result !== undefined) validatePluginReviewResult(body.result);
   return body;
-}
-
-/** A schema may refer only to its own definitions; a remote $ref would load rules Boardwalk never pinned. */
-function remoteRef(value) {
-  if (Array.isArray(value)) return value.some(remoteRef);
-  if (!object(value)) return false;
-  return Object.entries(value).some(([key, item]) => key === "$ref" ? typeof item !== "string" || !item.startsWith("#") : remoteRef(item));
 }
 
 async function readPinned({ repository, commit, fetchImpl }) {
@@ -82,18 +91,18 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
     const before = (await transaction.get(ref)).data();
-    if ((before?.version ?? 0) !== request.baseVersion) fail("This plugin changed. Reload it before continuing.", 409);
-    if (before && before.repositoryId !== pinned.repositoryId) fail("This plugin id belongs to another repository.", 409);
+    // Install is the first approval only. Later versions pass the intake checks and the review.
+    if (before) fail("This plugin is installed. Send a new version through plugin intake.", 409);
+    if (request.baseVersion !== 0) fail("This plugin changed. Reload it before continuing.", 409);
     const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: pinned.repository,
-      repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: before?.enabled ?? true,
-      version: (before?.version ?? 0) + 1, installedAt: before?.installedAt ?? now, installedBy: before?.installedBy ?? actor.uid,
+      repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: true,
+      previousVersionId: null, requireVersionApproval: false, version: 1, installedAt: now, installedBy: actor.uid,
       updatedAt: now, updatedBy: actor.uid };
     transaction.set(versionRef, { schemaVersion: 1, pluginId, commit: request.commit, repositoryId: pinned.repositoryId,
       manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest), schemas: pinned.schemas, pinnedBy: actor.uid, pinnedAt: now });
     transaction.set(ref, after);
     transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
       action: "plugin.install", target: ref.path,
-      before: before ? { version: before.version, activeVersionId: before.activeVersionId } : null,
       after: { version: after.version, activeVersionId: after.activeVersionId, commit: request.commit } }));
     return { plugin: after };
   });
@@ -116,6 +125,7 @@ async function setEnabled({ firestore, actor, request, now }) {
   });
 }
 
+// Returns the active version only; the staff read of held and failed versions belongs to the plugin page (docs/cms/plugins.md, item 7).
 async function status({ firestore, actor, request }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
@@ -128,7 +138,103 @@ async function status({ firestore, actor, request }) {
   });
 }
 
-function createPluginsHandler({ firestore = db, now = () => new Date().toISOString(), fetchImpl = fetch } = {}) {
+async function lockedPlugin({ firestore, transaction, request }) {
+  const plugin = (await transaction.get(firestore.doc(`${PLUGINS}/${request.pluginId}`))).data();
+  if (!plugin) fail("This plugin is not installed.", 404);
+  if (plugin.version !== request.baseVersion) fail("This plugin changed. Reload it before continuing.", 409);
+  return plugin;
+}
+
+/** An admin activates a version that waits for approval: an access increase or the per-version switch. */
+async function activate({ firestore, actor, request, now }) {
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const plugin = await lockedPlugin({ firestore, transaction, request });
+    const version = (await transaction.get(firestore.doc(`${PLUGIN_VERSIONS}/${request.versionId}`))).data();
+    if (!version || version.pluginId !== plugin.id || !version.build) fail("This plugin has no build of that version.", 404);
+    // The admin decides the access increase and the per-version switch; the checks and the review still apply.
+    const decision = versionActivation({ ...version, build: { ...version.build, accessIncrease: [] } }, { ...plugin, requireVersionApproval: false });
+    if (!decision.activate) fail(decision.reason, 409);
+    transaction.update(firestore.doc(`${PLUGIN_VERSIONS}/${request.versionId}`), { waitReason: null });
+    return { plugin: moveActivePointer({ firestore, transaction, plugin, versionId: request.versionId, actorUid: actor.uid,
+      action: "plugin.version.activate", now }) };
+  });
+}
+
+/** One click moves the pointer back to the version that was active before. */
+async function rollback({ firestore, actor, request, now }) {
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const plugin = await lockedPlugin({ firestore, transaction, request });
+    if (!plugin.previousVersionId) fail("This plugin has no earlier version.", 409);
+    return { plugin: moveActivePointer({ firestore, transaction, plugin, versionId: plugin.previousVersionId, actorUid: actor.uid,
+      action: "plugin.version.rollback", now }) };
+  });
+}
+
+/** Open review jobs, with the plugin repository the fleet diffs. */
+async function reviewJobs({ firestore, actor, now }) {
+  return firestore.runTransaction(async transaction => {
+    await reviewPrincipal({ firestore, transaction, actor });
+    // Unexpired jobs first by end time, so expired rows never fill the page.
+    const rows = await transaction.get(firestore.collection(PLUGIN_REVIEW_JOBS).where("state", "==", "open")
+      .where("expiresAt", ">", now).orderBy("expiresAt").limit(50));
+    const open = rows.docs.map(row => row.data());
+    const plugins = new Map();
+    for (const job of open) {
+      if (!plugins.has(job.plugin)) plugins.set(job.plugin, (await transaction.get(firestore.doc(`${PLUGINS}/${job.plugin}`))).data());
+    }
+    return { jobs: open.map(job => ({ ...job, repository: plugins.get(job.plugin)?.repository ?? null })) };
+  });
+}
+
+/**
+ * The archive of an open job, checked against its digest. Only the candidate: the fleet watch builds the
+ * base itself, since the first base (the install commit) never had a host build (docs/cms/plugins.md, item 6).
+ */
+async function reviewArchive({ firestore, actor, request, now, store }) {
+  const job = await firestore.runTransaction(async transaction => {
+    await reviewPrincipal({ firestore, transaction, actor });
+    return (await transaction.get(firestore.doc(`${PLUGIN_REVIEW_JOBS}/${request.jobId}`))).data();
+  });
+  if (!job || job.state !== "open" || Date.parse(job.expiresAt) <= Date.parse(now)) fail("No open review job has this id.", 404);
+  return { jobId: job.id, digest: job.digest, archive: (await readArchive(store, job.plugin, job.digest)).toString("base64") };
+}
+
+/**
+ * The review identity answers one open job, one time. The same transaction closes the job, records
+ * the verdict on the version and moves the active pointer when nothing else waits.
+ */
+async function reviewResult({ firestore, actor, request, now }) {
+  const result = request.result;
+  const jobRef = firestore.doc(`${PLUGIN_REVIEW_JOBS}/${result.jobId}`);
+  return firestore.runTransaction(async transaction => {
+    await reviewPrincipal({ firestore, transaction, actor });
+    const job = (await transaction.get(jobRef)).data();
+    if (!job) fail("No review job has this id.", 404);
+    const versionRef = firestore.doc(`${PLUGIN_VERSIONS}/${job.plugin}-${job.commit}`);
+    const [version, plugin] = (await Promise.all([transaction.get(versionRef), transaction.get(firestore.doc(`${PLUGINS}/${job.plugin}`))]))
+      .map(row => row.data());
+    let closed;
+    try { closed = acceptPluginReviewResult(job, result, new Date(now)); }
+    catch (error) { if (error instanceof ReviewError) fail(error.message, 409); throw error; }
+    if (!version || !plugin || version.reviewJobId !== job.id || version.build?.digest !== job.digest) fail("A newer build replaced this review job.", 409);
+    const reviewed = { ...version, review: { jobId: job.id, verdict: result.verdict, blockingFindings: result.blockingFindings, by: actor.uid, at: now } };
+    const decision = versionActivation(reviewed, plugin);
+    transaction.set(jobRef, closed);
+    transaction.set(versionRef, { ...reviewed, waitReason: decision.activate ? null : decision.reason });
+    transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
+      action: "plugin.version.review", target: versionRef.path,
+      after: { jobId: job.id, commit: job.commit, digest: job.digest, verdict: result.verdict, blockingFindings: result.blockingFindings } }));
+    const after = decision.activate ? moveActivePointer({ firestore, transaction, plugin, versionId: versionRef.id, actorUid: actor.uid,
+      action: "plugin.version.activate", now }) : plugin;
+    return { activated: decision.activate, reason: decision.activate ? null : decision.reason, activeVersionId: after.activeVersionId };
+  });
+}
+
+const ACTIONS = { status, install, enable: setEnabled, disable: setEnabled, activate, rollback, reviewJobs, reviewArchive, reviewResult };
+
+function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(), fetchImpl = fetch } = {}) {
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
@@ -136,11 +242,9 @@ function createPluginsHandler({ firestore = db, now = () => new Date().toISOStri
       validateBoundedJsonRequest(req, 16 * 1024);
       const actor = await requirePrincipal(req, { cacheRevocation: false });
       const request = parseRequest(req.body);
-      const context = { firestore, actor, request, now: now(), fetchImpl };
+      const context = { firestore, actor, request, now: now(), fetchImpl, store };
       let result;
-      if (request.action === "status") result = await status(context);
-      else if (request.action === "install") result = await install(context);
-      else if (["enable", "disable"].includes(request.action)) result = await setEnabled(context);
+      if (Object.hasOwn(ACTIONS, request.action)) result = await ACTIONS[request.action](context);
       else {
         // An approval publishes the feed that waited for it in the same transaction.
         const { connection, publication } = await mutatePluginConnection(context);
@@ -148,7 +252,7 @@ function createPluginsHandler({ firestore = db, now = () => new Date().toISOStri
       }
       return res.status(200).json({ success: true, ...result });
     } catch (error) {
-      const status = Number.isInteger(error.status) ? error.status : error instanceof ContractError ? 400 : 500;
+      const status = Number.isInteger(error.status) ? error.status : error instanceof ContractError || error instanceof ReviewError ? 400 : 500;
       if (status >= 500) console.error("Plugin request failed", { name: error.name });
       return res.status(status).json({ error: status >= 500 ? "Plugins are unavailable. Try again." : error.message });
     }

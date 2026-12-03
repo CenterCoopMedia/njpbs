@@ -81,37 +81,64 @@ an admin, the same as any other increase.
 
 The builder does not control the build or the review that Boardwalk trusts.
 
-- The builder tags a commit in the plugin repository. Intake finds the tag on
-  its scheduled run, or an admin starts it from the plugin page.
-- A host intake workflow in the njpbs repository checks out that exact commit.
-  A build job with no secrets runs `npm ci --ignore-scripts` and
-  `npm run build:plugin`, then packs `dist/plugin/` into `plugin.tgz`. No
-  dependency install script runs. A separate job attests the archive: a
-  signed statement from GitHub that names the njpbs workflow and the archive's
-  SHA-256 digest (a fingerprint of the exact bytes).
-- The same workflow runs the mechanical checks below and sends Boardwalk a
-  build record: plugin id, repository, commit, check results and archive
-  digest. It proves itself with a GitHub OIDC token (a short-lived token GitHub
-  gives a running workflow, which names the repository and workflow). Boardwalk
-  stores the archive under its digest. Boardwalk never loads plugin code from
-  the builder's address.
+- The builder tags a commit in the plugin repository. The fleet watch or an
+  admin starts the host intake workflow,
+  [`.github/workflows/plugin-intake.yml`](../../.github/workflows/plugin-intake.yml),
+  with the plugin id, repository and full commit SHA. No scheduled tag scan
+  exists.
+- The workflow's `build` job checks out that exact commit and runs
+  `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
+  pinned by digest, so plugin code cannot reach the runner's cache token. It then packs
+  `dist/plugin/` into a ustar `plugin.tgz`. It is the only job that runs plugin
+  code, and it has no secrets, no OIDC token and no stored credential.
+- The `record` job runs no plugin code. It sends the archive and the plugin id,
+  repository, commit and SHA-256 digest (a fingerprint of the exact bytes) to
+  Boardwalk with a GitHub OIDC token (a short-lived token GitHub gives a running
+  workflow, which names the repository and workflow).
+- The record job posts to `cmsPluginIntake` (gateway auth `github-oidc`, JSON
+  body with the archive in base64, at most 7 MiB). Boardwalk accepts the
+  archive only when the token's audience is `boardwalk-plugin-intake`, its
+  `repository` and `repository_id` are the configured host repository
+  (Functions parameters `PLUGIN_INTAKE_REPOSITORY` and
+  `PLUGIN_INTAKE_REPOSITORY_ID`; `CenterCoopMedia/njpbs` in production), its
+  `ref` is `refs/heads/main`, its `event_name` is
+  `workflow_dispatch`, and its `workflow_ref` is
+  `CenterCoopMedia/njpbs/.github/workflows/plugin-intake.yml@refs/heads/main`.
+  When the token also has `job_workflow_ref`, it must name the same file. A
+  token from a plugin repository's own workflow is refused. Boardwalk computes the digest itself and runs checks 2, 3, 4 and 6 on
+  the bytes it received, so a change to the workflow cannot skip a check. No
+  separate attestation job exists, because the token already proves which
+  workflow built the archive.
+- Boardwalk stores the archive in the Functions default storage bucket at
+  `plugins/<id>/<sha256>.tgz`, records the digest in the build record, and
+  checks the digest on every read. Boardwalk never loads plugin code from the
+  builder's address.
 - The code review runs on the NJ PBS agent fleet, not in GitHub Actions. A fleet
   watch starts it on the new-version event with the fleet's existing
   cross-provider review script. The njpbs repository holds no model credential,
   and a version adds no spend beyond the existing plans.
 - Boardwalk creates a review job when the build record arrives. The job names
   the plugin, base commit (the active version's), commit and digest, and has a
-  random id and an end time. One dedicated review identity, a Boardwalk agent
-  account created for this purpose only, may read jobs and post results. The
+  random id and an end time. A newer build of the same commit replaces the
+  job. One dedicated review identity, a Boardwalk agent account created for
+  this purpose only, may read jobs and post results. Its uid is the Functions
+  parameter `PLUGIN_REVIEW_UID`, and it must also carry the automation account
+  marker. It uses three `cmsPlugins` actions: `reviewJobs` lists open jobs with
+  the plugin repository, `reviewArchive` returns a job's archive after the
+  digest check, and `reviewResult` answers a job. The
   server marker on an automation account only says "this is a script"
   (`functions/lib/automation-accounts.js:3-5`), so no other account can answer
   a job. Boardwalk accepts a result only for an open job whose four values
   match, closes the job in the same transaction, and refuses a second result
   for it.
 - Activation needs both the build record and a passing review result that name
-  the same commit and digest.
+  the same commit and digest, and the active version must still be the base
+  that the build was checked against. When nothing waits for an admin,
+  `reviewResult` moves the pointer in the same transaction.
 - One version per plugin is active. Activation moves a pointer. One click moves
-  it back.
+  it back. The `cmsPlugins` actions `activate` (a version that waits for an
+  admin) and `rollback` (to the version that was active before) need
+  `settings.manage`.
 
 The plugin repository's own build and review are advisory. They help the
 builder and do not count as checks.
@@ -124,7 +151,9 @@ do, for example: "Screens from this plugin can read the approved data in its
 own datasets. They cannot read drafts. A screen can send what it reads to an
 outside address. It cannot read staff names, emails, sign-ins or other
 Boardwalk content." The admin picks which role levels see the screens. Approval
-binds the plugin `id` to that repository.
+binds the plugin `id` to that repository. Install runs once per plugin; every later
+version comes through the intake workflow, whose build must come from the
+repository with the approved GitHub id.
 
 Screens never read drafts. A draft can hold text a staff member typed that
 nobody has approved for release, and a screen can send out what it reads. So
@@ -132,8 +161,9 @@ nobody has approved for release, and a screen can send out what it reads. So
 draft; staff read and review drafts in Boardwalk's own dataset dialog, which
 `ui.openDraft` opens.
 
-Later versions activate without an admin when all six checks pass. The host
-workflow runs checks 1 to 4 and 6. The fleet runs check 5.
+Later versions activate without an admin when all six checks pass. Boardwalk
+runs checks 1 to 4 and 6 on the archive that the host workflow sends. The
+fleet runs check 5.
 
 1. **Source and build.** The archive was built by the host workflow from the
    tagged commit of the approved repository. Proves the reviewed source and the
@@ -144,10 +174,13 @@ workflow runs checks 1 to 4 and 6. The fleet runs check 5.
    keys, scripted embeds and secret names are compared with the active version.
    Any increase sends the version to an admin. A changed schema holds that
    dataset for one staff approval instead.
-4. **Static checks.** Archive size under the limit; each `entry` file exists; no
-   file loads a script, style or frame from another host; no inline script; no
-   credential patterns. Proves the frames load only reviewed code and no secret
-   shipped.
+4. **Static checks.** Archive size under the limit; each `entry` file exists;
+   no HTML or CSS file loads a script, style, image or frame from another host
+   (HTML is parsed, so encoded addresses count); no inline script, event
+   handler or `javascript:` address; no `eval` or `new Function`; no credential
+   patterns. JavaScript is not scanned for imports: the frame content policy
+   refuses a remote script, worker or connection at run time. Proves the frames
+   load only reviewed code and no secret shipped.
 5. **Code review.** The fleet reviews two diffs from the base version with a
    model from a different provider than the author: the source diff, and the
    diff of the unpacked archive, which holds every file that will be served,
@@ -178,8 +211,12 @@ tightening.
   popups, no top navigation, no `allow-same-origin`. The browser gives the
   screen no cookies, no storage and no named origin. A frame with both
   `allow-scripts` and `allow-same-origin` can remove its own sandbox.
-- The plugin Worker sends
-  `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; frame-ancestors https://admin.njpbs.org`.
+- The plugin Worker sends the headers that
+  `packages/content-core/src/plugin-headers.ts` defines, and nothing else
+  defines them. For a screen the content policy is
+  `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'; frame-ancestors https://admin.njpbs.org`.
+  A test pins that every kind of plugin frame runs only its own scripts and
+  workers, reaches no network, submits no form and allows no `unsafe-eval`.
 - Boardwalk opens a `MessageChannel` (a private two-way pipe between two
   windows) for the frame. It never hands over a port on window identity alone,
   because a frame can navigate itself and another page would then sit in the
@@ -355,11 +392,11 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
   every `<` as the six characters `\u003c` (one backslash, then `u003c`), which JSON parsing turns back into `<`, so a string in the data cannot end the element; the
   author's local fixture uses the same rule. Before it serves, the resolver
   checks each dataset the embed names: it belongs to that plugin, its
-  connection is approved, and its visibility is public. Unscripted embeds get
-  today's figure embed policy (`packages/content-core/src/data-hub-embed.ts:18`)
-  with the plugin origin's own styles, fonts and images allowed:
-  `default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors *; base-uri 'none'; form-action 'none'; object-src 'none'`.
-  Scripted embeds add `script-src 'self'` and are framed with
+  connection is approved, and its visibility is public. Embeds get the
+  screen policy with `frame-ancestors *`
+  (`packages/content-core/src/plugin-headers.ts`). An unscripted embed has no
+  `script-src` or `worker-src`, so no script runs. Scripted embeds keep
+  `script-src 'self'` and `worker-src 'self'` and are framed with
   `sandbox="allow-scripts"`.
 - **Content security policy changes, one release.** Add the embed origin to
   `frame-src` in both definitions:
@@ -402,7 +439,9 @@ once:
 
 Every action writes one entry with the existing helpers
 (`functions/lib/audit.js:15`, `:41`, collection `admin_logs`, `audit.js:7`):
-`plugin.install`, `plugin.version.activate`, `plugin.version.rollback`,
+`plugin.install`, `plugin.version.build` (actor `plugin-intake`, with the
+workflow run id), `plugin.version.review`, `plugin.version.activate`,
+`plugin.version.rollback`,
 `plugin.enable`, `plugin.disable`, `plugin.connection.approve`, `.pause`,
 `.resume`, `plugin.data.publish`, `plugin.request`. An automatic action records
 the actor `plugin:<id>` and the authorizing staff member, as election
@@ -514,8 +553,8 @@ live site.
      is recorded against the 60-second target, twice.
 
    This closes the first "done when" line of #879.
-6. **Host intake.** Intake workflow (build job without secrets, attest job),
-   build record, digest storage, checks 1 to 4 and 6; server-issued review jobs
+6. **Host intake.** Intake workflow (build job without secrets, record job
+   with the OIDC token), build record, digest storage, checks 1 to 4 and 6; server-issued review jobs
    and a `reviewResult` action that accepts a result only from the dedicated
    review identity, for an open job, with matching plugin, base, commit and
    digest, one time; a fleet watch that takes open jobs and runs the review;
@@ -526,9 +565,16 @@ live site.
    result sent twice, with a result for an expired job, or with a result from a
    staff account or another automation account. Finish: Data Hub 1.0.1
    activates with no admin action, and the audit log shows the build record and
-   the review result.
+   the review result. The fleet watch is a separate fleet task, not part of the
+   njpbs repository. It builds the base version itself with `npm ci
+   --ignore-scripts` and `npm run build:plugin` at `baseCommit` for the
+   unpacked-archive diff: `reviewArchive` returns only the candidate archive,
+   and the first base, the install commit, never had a host build.
 7. **Sealed screens.** Plugin Worker, frame host component, message bridge,
-   runtime menu destinations, menu preferences. Proof: bridge tests with a fake
+   runtime menu destinations, menu preferences, and a staff read of held and
+   failed versions (build problems, access increase and `waitReason` from
+   `cmsPluginVersions`) on the plugin page, so an admin can find a version that
+   waits before `activate`. Proof: bridge tests with a fake
    frame; handshake tests in a real browser (no port without the nonce; no port
    to a frame that navigated before `ready`; the port closes and calls fail
    after a navigation or reload that follows `ready`; a used nonce is refused);

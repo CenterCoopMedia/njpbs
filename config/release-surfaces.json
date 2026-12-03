@@ -14,6 +14,7 @@
     ".github/workflows/dev-staff-gateway-deploy.yml",
     ".github/workflows/firebase-ci.yml",
     ".github/workflows/npm-cache.yml",
+    ".github/workflows/plugin-intake.yml",
     ".github/workflows/preview.yml",
     ".github/workflows/probe-media-manager.yml",
     ".github/workflows/promote.yml",
@@ -74,6 +75,10 @@
         {
           "name": "cmsPluginNudge",
           "module": "functions/plugin-feeds.js"
+        },
+        {
+          "name": "cmsPluginIntake",
+          "module": "functions/plugin-intake.js"
         },
         {
           "name": "cmsGetAuthorProfile",
@@ -379,6 +384,10 @@
         {
           "name": "cmsPluginNudge",
           "module": "functions/plugin-feeds.js"
+        },
+        {
+          "name": "cmsPluginIntake",
+          "module": "functions/plugin-intake.js"
         },
         {
           "name": "cmsGetAnalytics",

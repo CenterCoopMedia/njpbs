@@ -37,6 +37,8 @@ functions/cloud-publication-wake.generated.json
 /functions/lib/home-source-catalog.js
 /functions/lib/live-blog.js
 /functions/lib/live-production-contract.js
+/functions/lib/plugin-archive.js
+/functions/lib/plugin-review.js
 /functions/lib/plugins.js
 /functions/lib/post-formats.js
 /functions/lib/post-lead-media.js

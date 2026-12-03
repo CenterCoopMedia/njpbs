@@ -23,6 +23,8 @@
     "home-source-catalog": "packages/content-core/src/home-source-catalog.ts",
     "live-blog": "packages/content-core/src/live-blog-draft.ts",
     "live-production-contract": "packages/content-core/src/live-production.ts",
+    "plugin-archive": "packages/content-core/src/plugin-archive.ts",
+    "plugin-review": "packages/content-core/src/plugin-review.ts",
     "plugins": "packages/content-core/src/plugins.ts",
     "post-formats": "packages/content-core/src/post-formats.ts",
     "post-lead-media": "packages/content-core/src/post-lead-media.ts",

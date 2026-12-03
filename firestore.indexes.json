@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "cmsPluginReviewJobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "state", "order": "ASCENDING" },
+        { "fieldPath": "expiresAt", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "admin_logs",
       "queryScope": "COLLECTION",
       "fields": [

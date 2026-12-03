@@ -35,7 +35,7 @@ boardwalk-plugin.json        manifest (section 4)
 package.json                 has the script "build:plugin"
 package-lock.json            committed
 schemas/                     one JSON Schema file per dataset
-samples/                     one valid sample feed per dataset
+samples/                     one valid sample feed per dataset, named <dataset key>.json
 screens/                     staff screen source
 embeds/                      embed source
 test/fixtures/               fake-host and embed fixtures
@@ -369,7 +369,7 @@ const price = datasets["electricity-price"]; // { data, approvedOn, revision }
 
 ### A version
 
-Boardwalk builds your plugin itself. A workflow in the njpbs repository checks out your tagged commit, builds it and runs the mechanical checks in section 11. NJ PBS agents then review the change on their own machines and send Boardwalk the result. Your own builds and reviews help you but do not count.
+Boardwalk builds your plugin itself. A workflow in the njpbs repository checks out your tagged commit and builds it, and Boardwalk runs the mechanical checks in section 11 on the built files. NJ PBS agents then review the change on their own machines and send Boardwalk the result. Your own builds and reviews help you but do not count.
 
 Your repository must meet this build contract:
 
@@ -382,7 +382,7 @@ To publish:
 
 1. Raise `version` in the manifest and merge.
 2. Tag the merge commit `v<version>` and push the tag.
-3. Boardwalk's intake finds the tag on its next run. An admin can also start it from the plugin page.
+3. NJ PBS agents or an admin start Boardwalk's intake for the tagged commit.
 4. The host build and the mechanical checks run. The plugin page shows the result.
 5. The code review starts after the build. It is not instant: the plugin page shows "waiting for review" until the result arrives.
 6. When the build record and a passing review name the same commit and the same built files, and the version asks for no more access, it becomes active. If not, the plugin page shows the reason, and the old version stays active.
@@ -422,7 +422,7 @@ A fake host kit will ship with the host as `@njpbs/boardwalk-plugin-kit`. Until 
 
 - A page on `http://localhost:4000` that frames your screen from a different port (`http://localhost:4001`) with `sandbox="allow-scripts"` and no other sandbox word.
 - A static server for your build on port 4001 that sends this header:
-  `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'`.
+  `Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'`.
 - The static server adds `<meta name="boardwalk-nonce" content="<random>">` to each served screen, a new value for each load.
 - A port handler that waits for `boardwalk:ready`, checks the nonce, sends `boardwalk:port` one time for that nonce, closes the port on the frame's second `load` event, and answers each call in section 6 from fixture files.
 - Fixtures for these cases: a staff member with all calls allowed; a staff member with read-only calls; a `conflict` on save; an `invalid` on save.
@@ -440,14 +440,14 @@ Drive browser tests by element roles and labels, not by screen coordinates.
 
 ## 11. What the automatic checks look for
 
-Six checks run on each new version. The host workflow in the njpbs repository runs checks 1 to 4 and 6. NJ PBS agents run check 5, as a review job that Boardwalk issues for your exact commit and built files. A version becomes active only when all six pass for the same commit and the same built files. A failure keeps the old version active.
+Six checks run on each new version. Boardwalk runs checks 1 to 4 and 6 on the archive that the host workflow in the njpbs repository builds. NJ PBS agents run check 5, as a review job that Boardwalk issues for your exact commit and built files. A version becomes active only when all six pass for the same commit and the same built files. A failure keeps the old version active.
 
 1. **Source and build.** The host builds the archive from your tagged commit under the build contract in section 9.
 2. **Manifest.** The manifest is valid for its `hostApi` version, `id` matches the installed plugin, and every dataset is `public`.
 3. **Access difference.** The version asks for no more access than the active version (section 12).
-4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No file loads a script, style, font, image or frame from another host. No inline scripts or `eval`. Each embed token matches a path in the sample feed. No text that looks like a credential.
+4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No HTML or CSS file loads a script, style, font, image or frame from another host. No inline scripts, inline event handlers, `javascript:` addresses, `eval` or `new Function`. Boardwalk does not scan JavaScript for imports; the frame's content policy refuses a script, worker or connection from another host, so such code fails in the frame. Each embed token matches a path in the sample feed. No text that looks like a credential.
 5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the tag message or the release notes which model wrote the code, so the right reviewer is picked. The review reads your source at the tagged commit and every built file in the archive, dependency code included, not your pull request history. Keep the build output readable: a large minified bundle is hard to review and can hold the version back. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
-6. **Data check.** Each file in `samples/` passes its schema, and each `dataset-release` sample passes Boardwalk's dataset rules.
+6. **Data check.** Each dataset has a sample at `samples/<dataset key>.json`. Each sample passes its schema, and each `dataset-release` sample passes Boardwalk's dataset rules.
 
 ## 12. What makes a version wait for an admin
 
