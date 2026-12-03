@@ -3,7 +3,10 @@ import { pathToFileURL } from "node:url";
 import { launchCmsBrowser, parseBrowserCredential, submitCmsSignIn } from "./cms-debug-browser.mjs";
 import { editorPath } from "./lib/cms-development-settings.mjs";
 import { developmentInstallAccess } from "./lib/development-install-credentials.mjs";
+import { abortCode, routeOriginAccess as routePreviewSmokeAccess } from "./lib/origin-access-route.mjs";
 import { developmentValues } from "./render-development-config.mjs";
+
+export { abortCode, routePreviewSmokeAccess };
 
 const production = { admin: "https://admin.njpbs.org", preview: "https://preview.njpbs.org" };
 const previewPath = /^\/p\/[A-Za-z0-9]{20}\//;
@@ -26,32 +29,6 @@ export function previewSmokeSettings(environment, env) {
   const access = [[admin, developmentInstallAccess(JSON.stringify(input.adminAccess))],
     [preview, developmentInstallAccess(JSON.stringify(input.previewAccess))]];
   return { admin, preview, credential, editor, heading, access };
-}
-
-export async function routePreviewSmokeAccess(context, origin, headers) {
-  await context.route(url => url.origin === origin, async route => {
-    let response;
-    try {
-      // Fetch one hop so Access credentials cannot follow a redirect.
-      response = await route.fetch({ headers: { ...route.request().headers(), ...headers }, maxRedirects: 0 });
-      await route.fulfill({ response });
-    } catch (error) {
-      await route.abort(abortCode(error)).catch(() => {});
-    } finally {
-      await response?.dispose().catch(() => {});
-    }
-  });
-}
-
-// Keep the upstream failure class so the browser's requestfailed names it.
-export function abortCode(error) {
-  const text = String(error?.message ?? "");
-  if (/ENOTFOUND|EAI_AGAIN/.test(text)) return "namenotresolved";
-  if (/ECONNREFUSED/.test(text)) return "connectionrefused";
-  if (/ECONNRESET|socket hang up/.test(text)) return "connectionreset";
-  if (/EHOSTUNREACH|ENETUNREACH/.test(text)) return "addressunreachable";
-  if (/ETIMEDOUT|Timeout \d+ms exceeded/.test(text)) return "timedout";
-  return "failed";
 }
 
 class PreviewSmokeFailure extends Error {}
