@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { stripVTControlCharacters } from "node:util";
 
 const OUTPUT_TAIL_LENGTH = 512;
 
@@ -56,7 +57,8 @@ export function waitForOwnedPreview({
     const onExit = () => finish(new Error("Admin E2E preview exited before readiness."));
     const onOutput = (chunk) => {
       outputTail = (outputTail + chunk.toString("utf8")).slice(-1024);
-      if (verifying || !outputTail.includes(`${origin}/`)) return;
+      // The harness sets CI, so Vite colors its output and puts escape codes inside the URL.
+      if (verifying || !stripVTControlCharacters(outputTail).includes(`${origin}/`)) return;
       verifying = true;
       void (async () => {
         try {
