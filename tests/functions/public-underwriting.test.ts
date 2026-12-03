@@ -43,18 +43,24 @@ describe.each([["content-core", core.validateUnderwritingItems], ["functions mir
     });
   });
 
-describe("selectUnderwriting", () => {
+describe("underwritingSchedule", () => {
   const now = Date.parse("2027-01-15T12:00:00.000Z");
-  it("picks the live booking for the spot and site", () => {
-    expect(core.selectUnderwriting([booking()], { spot: "rail", site: "njpbs", tags: ["Schools"], now })?.id).toBe("njea");
+  const ids = (items: core.UnderwritingItem[], context: Partial<core.UnderwritingContext> = {}) =>
+    core.underwritingSchedule(items, { spot: "banner", site: "njpbs", tags: [], now, ...context }).map(item => item.id);
+  it("lists the live booking and later ones, oldest first, and drops ended ones", () => {
+    const later = booking({ id: "later", startsAt: "2027-03-01T05:00:00.000Z", endsAt: "2027-06-01T04:00:00.000Z" });
+    const ended = booking({ id: "ended", startsAt: "2026-06-01T04:00:00.000Z", endsAt: "2026-12-01T05:00:00.000Z" });
+    expect(ids([later, ended, booking()])).toEqual(["njea", "later"]);
+    expect(ids([booking()], { now: Date.parse("2027-03-01T05:00:00.000Z") })).toEqual([]);
   });
   it("keeps a booking off stories tagged with an excluded tag, ignoring case and spaces", () => {
-    expect(core.selectUnderwriting([booking()], { spot: "banner", site: "njpbs", tags: [" njea "], now })).toBeUndefined();
+    expect(ids([booking()], { tags: [" njea "] })).toEqual([]);
+    expect(ids([booking()], { tags: ["Schools"] })).toEqual(["njea"]);
   });
-  it("shows nothing outside the window, on another site, or while paused", () => {
-    expect(core.selectUnderwriting([booking()], { spot: "banner", site: "njpbs", tags: [], now: Date.parse("2027-03-01T05:00:00.000Z") })).toBeUndefined();
-    expect(core.selectUnderwriting([booking()], { spot: "banner", site: "spotlight", tags: [], now })).toBeUndefined();
-    expect(core.selectUnderwriting([booking({ paused: true })], { spot: "banner", site: "njpbs", tags: [], now })).toBeUndefined();
+  it("skips other sites, other spots and paused bookings", () => {
+    expect(ids([booking()], { site: "spotlight" })).toEqual([]);
+    expect(ids([booking({ spots: ["rail"] })])).toEqual([]);
+    expect(ids([booking({ paused: true })])).toEqual([]);
   });
 });
 

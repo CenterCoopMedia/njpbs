@@ -33,7 +33,7 @@ import {
 
 import HomeCompositionSections from "./HomeCompositionSections.astro";
 import UnderwritingSlot from "./UnderwritingSlot.astro";
-import { underwritingPlacement } from "../lib/underwriting-render";
+import { underwritingPlacements } from "../lib/underwriting-render";
 import { underwritingSettings } from "../lib/underwriting-source";
 import { renderStandardHomeNewsletter } from "../../../packages/content-core/src/home-newsletter-section";
 import { publicSiteNewsletter } from "../lib/public-site-newsletter";
@@ -115,8 +115,8 @@ const recentCards: HomeProgramRailCard[] = homeSources.pbs.more.map((card, index
 }));
 const spotlightCards = homeSources.spotlight.cards;
 const underwriting = await underwritingSettings(Astro.locals);
-const underwritingBanner = underwritingPlacement(underwriting, "banner", { site: "njpbs" });
-const underwritingRail = underwritingPlacement(underwriting, "rail", { site: "njpbs" });
+const underwritingBanner = underwritingPlacements(underwriting, "banner", { site: "njpbs" });
+const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "njpbs" });
 ---
 
 {newsTopics.length > 0 && <HomepageNewsTopicBar topics={newsTopics} />}
@@ -131,7 +131,7 @@ const underwritingRail = underwritingPlacement(underwriting, "rail", { site: "nj
   image={heroBackgroundImage} position={heroBackgroundPosition}
   watchHref={watchHref} watchLabel="Watch on demand"
   giveHref={giveHref} aboutHref={aboutHref} externalActions={true} />
-{underwritingBanner && <UnderwritingSlot placement={underwritingBanner} variant="banner" />}
+<UnderwritingSlot placements={underwritingBanner} variant="banner" />
 
 {!orderedContent && content.before_start && <CmsBlocks entry={content.before_start} />}
 {!orderedContent && promotions.filter(block => block.data.placement === "before_start").map(block => (
@@ -142,7 +142,7 @@ const underwritingRail = underwritingPlacement(underwriting, "rail", { site: "nj
 
 {!ownsNewsletter && <Fragment set:html={renderStandardHomeNewsletter(undefined, undefined, newsletterSignup)} />}
 
-{underwritingRail && <UnderwritingSlot placement={underwritingRail} variant="inline" />}
+<UnderwritingSlot placements={underwritingRail} variant="inline" />
 {afterNewsletter && composition && <HomeCompositionSections entry={afterNewsletter} composition={composition} featured={featuredCards} more={recentCards} spotlight={spotlightCards} promotionAssets={promotionAssets} catalog={homeSources.editorial?.catalog} />}
 
 {!orderedContent && content.before_featured && <CmsBlocks entry={content.before_featured} />}

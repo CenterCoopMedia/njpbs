@@ -67,6 +67,7 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
   const [ready, setReady] = useState<Ready>();
   const [draft, setDraft] = useState<PublicUnderwritingSettingsValues>(EMPTY);
   const [tagDraft, setTagDraft] = useState("");
+  const [dateErrors, setDateErrors] = useState<Partial<Record<"startsAt" | "endsAt", string>>>({});
   const [selectedId, setSelectedId] = useState<string>();
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -90,8 +91,9 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
   }, [load, attempt, observe]);
   useEffect(() => { if (focusNew.current) { focusNew.current = false; document.getElementById(advertiserInputId)?.focus(); } }, [selectedId, advertiserInputId]);
   const selected = draft.items.find(item => item.id === selectedId);
-  useEffect(() => { setTagDraft(tagsText(selected?.excludedTags ?? [])); }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const error = validateCmsSettingsValues(schema, draft);
+  // Switching bookings remounts the date fields with the stored times, so unfinished date text is gone.
+  useEffect(() => { setTagDraft(tagsText(selected?.excludedTags ?? [])); setDateErrors({}); }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const error = dateErrors.startsAt ?? dateErrors.endsAt ?? validateCmsSettingsValues(schema, draft);
   const dirty = Boolean(ready && !same(draft, ready.values));
   useSettingsDirty(dirty, pending !== null || retrying);
   function edit(patch: Partial<UnderwritingItem>) {
@@ -164,12 +166,12 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
       {draft.contact ? <p>Questions: {draft.contact}</p> : null}</div></div>
     <form className="admin-settings-form settings-section-layout" onSubmit={saveDraft}>
       <div className="settings-section-fields">
-      <label className="editor-field">Label shown above each spot<TextInput required maxLength={40} value={draft.label}
+      <label className="editor-field">Label shown above each spot<TextInput required maxLength={40} disabled={pending !== null} value={draft.label}
         onChange={event => { setDraft(current => ({ ...current, label: event.target.value })); setMessage(undefined); }} /></label>
-      <label className="editor-field">Label link (optional)<TextInput type="text" maxLength={2048} value={draft.labelHref ?? ""} placeholder="/sponsorship/"
+      <label className="editor-field">Label link (optional)<TextInput type="text" maxLength={2048} disabled={pending !== null} value={draft.labelHref ?? ""} placeholder="/sponsorship/"
         onChange={event => setOptional("labelHref", event.target.value)} /></label>
       <p className="editor-field-help">A page that explains underwriting. Use a path such as /sponsorship/ or an https address.</p>
-      <label className="editor-field">Contact for questions (optional)<TextInput maxLength={120} value={draft.contact ?? ""}
+      <label className="editor-field">Contact for questions (optional)<TextInput maxLength={120} disabled={pending !== null} value={draft.contact ?? ""}
         onChange={event => setOptional("contact", event.target.value)} /></label>
       <div className="coverage-labels-settings__layout">
         <div><div className="coverage-labels-settings__list-heading"><h3>Bookings</h3>
@@ -190,7 +192,8 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
               onChange={() => edit({ sites: toggle(selected.sites, site) })} /> {SITE_LABELS[site]}</label>)}
           </fieldset>
           {(["startsAt", "endsAt"] as const).map(key => <FieldRenderer key={`${selected.id}-${key}`} field={DATE_FIELDS[key]} fieldId={`underwriting-${key}`}
-            value={selected[key]} onChange={value => { if (typeof value === "string" && value) edit({ [key]: value }); }} />)}
+            value={selected[key]} onChange={value => edit({ [key]: typeof value === "string" ? value : "" })}
+            onDraftError={message => setDateErrors(current => { const next = { ...current }; if (message) next[key] = message; else delete next[key]; return next; })} />)}
           <label className="editor-field">Keep off stories tagged<TextInput value={tagDraft} onChange={event => setTagDraft(event.target.value)}
             onBlur={() => edit({ excludedTags: parseTags(tagDraft) })} placeholder="NJEA, Education" /></label>
           <p className="editor-field-help">Separate tags with commas. A story with any of these tags never shows this booking.</p>

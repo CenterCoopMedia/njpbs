@@ -126,18 +126,18 @@ export interface UnderwritingContext {
   readonly now: number;
 }
 
-/** At most one booking is live per spot and site; validation refuses overlaps. */
-export function selectUnderwriting(items: readonly UnderwritingItem[], { spot, site, tags = [], now }: UnderwritingContext): UnderwritingItem | undefined {
-  if (!Number.isFinite(now)) return undefined;
+/**
+ * Bookings a page rendered at `now` must carry for one spot: the live one and
+ * every later one, oldest first. A cached page keeps them hidden until their
+ * start, so a flight begins on time without a new render. Validation refuses
+ * overlaps, so at most one is visible at a time.
+ */
+export function underwritingSchedule(items: readonly UnderwritingItem[], { spot, site, tags = [], now }: UnderwritingContext): UnderwritingItem[] {
+  if (!Number.isFinite(now)) return [];
   const storyTags = new Set(tags.map(tagKey));
-  return items.find(item => !item.paused && item.spots.includes(spot) && item.sites.includes(site) &&
-    Date.parse(item.startsAt) <= now && now < Date.parse(item.endsAt) &&
-    !item.excludedTags.some(tag => storyTags.has(tagKey(tag))));
-}
-
-/** Rendered pages can outlive a booking; the browser hides it at its end. */
-export function underwritingVisible(startsAt: string, endsAt: string, now: number): boolean {
-  return instant(startsAt) && instant(endsAt) && Date.parse(startsAt) <= now && now < Date.parse(endsAt);
+  return items.filter(item => !item.paused && item.spots.includes(spot) && item.sites.includes(site) &&
+    now < Date.parse(item.endsAt) && !item.excludedTags.some(tag => storyTags.has(tagKey(tag))))
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
 }
 
 export function underwritingCreativeAssetIds(items: readonly UnderwritingItem[]): string[] {

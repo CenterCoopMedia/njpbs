@@ -6,6 +6,8 @@ import PostPublication from "./PostPublication.astro";
 import PostBlockList from "./PostBlockList.astro";
 import PostByline from "./PostByline.astro";
 import PostShareControls from "./PostShareControls.astro";
+import UnderwritingSlot from "./UnderwritingSlot.astro";
+import { postUnderwriting } from "../lib/underwriting-source";
 import CmsHeroBackground from "./CmsHeroBackground.astro";
 import PostLeadPlayer from "./PostLeadPlayer.astro";
 import PostImageCaption from "./PostImageCaption.astro";
@@ -27,6 +29,7 @@ interface Props {
 
 const { entry, credits, canonicalUrl } = Astro.props as Props;
 const post = entry.data;
+const underwriting = await postUnderwriting(Astro.locals, post, Astro.url.pathname);
 const chapters = postChapters(post.blocks);
 const showContents = chapters.length >= 2;
 const topics = publicPostTopics(post.tags);
@@ -90,6 +93,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
       {videoLead && <figure class="special-report__lead-media"><PostLeadPlayer post={post} /></figure>}
     </div>
   </header>
+  <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 
   <ReaderTextSize />
 
@@ -113,6 +117,7 @@ const heroAlt = post.heroImageDecorative ? "" : post.heroImageAlt;
         chapters={chapters}
       />
 
+      <UnderwritingSlot placements={underwriting.rail} variant="inline" />
       <PostShareControls title={post.title} url={canonicalUrl} placement="bottom" />
 
       {(categories.length > 0 || topics.length > 0) && (

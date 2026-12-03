@@ -1,44 +1,48 @@
 ---
 import type { UnderwritingPlacement } from "../lib/underwriting-render";
 
-// One booked underwriting creative, scaled to the column. The box keeps the
-// image's aspect ratio, so a late image never shifts the page. A banner with a
-// phone image swaps to it on narrow screens.
+// The bookings for one spot, each scaled to the column. The live booking shows
+// now; later ones stay hidden until the schedule script reveals them at their
+// start. The box keeps the image's aspect ratio, so a late image never shifts
+// the page. A banner with a phone image swaps to it on narrow screens.
 interface Props {
-  placement: UnderwritingPlacement;
+  placements: readonly UnderwritingPlacement[];
   variant: "banner" | "rail" | "inline";
 }
-const { placement, variant } = Astro.props;
-const { billboard, mobile, rectangle } = placement.images;
-const image = variant === "banner" ? billboard! : rectangle!;
+const { placements, variant } = Astro.props;
 ---
 
-<aside
-  class:list={["underwriting", `underwriting--${variant}`, { "underwriting--phone-image": variant === "banner" && mobile }]}
-  aria-label={placement.label}
-  data-homepage-announcement-schedule
-  data-starts-at={placement.startsAt}
-  data-ends-at={placement.endsAt}
-  data-pagefind-ignore
->
-  {placement.labelHref
-    ? <a class="underwriting__label" href={placement.labelHref}>{placement.label}</a>
-    : <p class="underwriting__label" aria-hidden="true">{placement.label}</p>}
-  <a class="underwriting__link" href={placement.href} rel="sponsored noopener">
-    <picture>
-      {variant === "banner" && mobile && <source media="(max-width: 39.99rem)" srcset={mobile.url} width={mobile.width} height={mobile.height} />}
-      <img
-        src={image.url}
-        width={image.width}
-        height={image.height}
-        alt={image.alt}
-        loading={variant === "banner" ? "eager" : "lazy"}
-        fetchpriority={variant === "banner" ? "low" : undefined}
-        decoding="async"
-      />
-    </picture>
-  </a>
-</aside>
+{placements.map(placement => {
+  const { billboard, mobile, rectangle } = placement.images;
+  const image = variant === "banner" ? billboard! : rectangle!;
+  return <aside
+    class:list={["underwriting", `underwriting--${variant}`, { "underwriting--phone-image": variant === "banner" && mobile }]}
+    aria-label={placement.label}
+    hidden={!placement.live}
+    data-homepage-announcement-schedule
+    data-starts-at={placement.startsAt}
+    data-ends-at={placement.endsAt}
+    data-pagefind-ignore
+  >
+    {placement.labelHref
+      ? <a class="underwriting__label" href={placement.labelHref}>{placement.label}</a>
+      : <p class="underwriting__label" aria-hidden="true">{placement.label}</p>}
+    <a class="underwriting__link" href={placement.href} rel="sponsored noopener">
+      <picture>
+        {variant === "banner" && mobile && <source media="(max-width: 39.99rem)" srcset={mobile.url} width={mobile.width} height={mobile.height} />}
+        <img
+          src={image.url}
+          width={image.width}
+          height={image.height}
+          alt={image.alt}
+          loading={variant === "banner" && placement.live ? "eager" : "lazy"}
+          fetchpriority={variant === "banner" && placement.live ? "low" : undefined}
+          decoding="async"
+        />
+      </picture>
+    </a>
+  </aside>;
+})}
 <script>
   import { mountHomepageBannerSchedule } from "../lib/homepage-banner-dom";
   document.querySelectorAll<HTMLElement>(".underwriting[data-homepage-announcement-schedule]").forEach(mountHomepageBannerSchedule);

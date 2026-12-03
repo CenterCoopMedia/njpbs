@@ -38,4 +38,18 @@ describe("UnderwritingSettings", () => {
     fireEvent.click(screen.getByLabelText("Pause this booking"));
     await waitFor(() => expect(screen.queryByText(/overlap/)).toBeNull());
   });
+
+  it("blocks saving while a date is unfinished or cleared", async () => {
+    render(<UnderwritingSettings load={async () => loaded({ label: "Underwriting", items: [booking] })} save={vi.fn()} publish={vi.fn()} />);
+    const end = await screen.findByLabelText(/^End date and time/) as HTMLInputElement;
+    const save = screen.getByRole("button", { name: "Save draft" }) as HTMLButtonElement;
+    fireEvent.change(screen.getByLabelText("Advertiser"), { target: { value: "NJEA Foundation" } });
+    expect(save.disabled).toBe(false);
+    fireEvent.change(end, { target: { value: "0202-08-01T13:00" } });
+    expect(await screen.findByText(/not a complete date and time/)).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    fireEvent.change(end, { target: { value: "" } });
+    await waitFor(() => expect(screen.getByText("NJEA Foundation: the end must come after the start.")).toBeTruthy());
+    expect(save.disabled).toBe(true);
+  });
 });

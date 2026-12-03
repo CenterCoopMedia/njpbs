@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { underwritingPlacement } from "../src/lib/underwriting-render";
+import { underwritingPlacements } from "../src/lib/underwriting-render";
 import type { UnderwritingBuildData } from "../src/lib/underwriting-settings";
 
 const asset = (width: number, height: number) => ({ url: `/media/${width}x${height}.png`, mimeType: "image/png", width, height });
@@ -12,19 +12,24 @@ const data = (assets: UnderwritingBuildData["assets"]): UnderwritingBuildData =>
 });
 const context = { site: "njpbs" as const, now: Date.parse("2027-01-15T12:00:00.000Z") };
 
-describe("underwritingPlacement", () => {
+describe("underwritingPlacements", () => {
+  it("carries a later booking hidden, so a cached page can start it on time", () => {
+    const [placement] = underwritingPlacements(data({ wide: asset(970, 250) }), "banner", { site: "njpbs", now: Date.parse("2026-11-20T12:00:00.000Z") });
+    expect(placement).toMatchObject({ id: "njea", live: false, startsAt: "2026-12-01T05:00:00.000Z" });
+  });
   it("accepts a 2x wide creative and adds the phone image when its shape fits", () => {
-    const placement = underwritingPlacement(data({ wide: asset(1940, 500), phone: asset(320, 100) }), "banner", context);
+    const [placement] = underwritingPlacements(data({ wide: asset(1940, 500), phone: asset(320, 100) }), "banner", context);
+    expect(placement?.live).toBe(true);
     expect(placement?.labelHref).toBe("/sponsorship/");
     expect(Object.keys(placement?.images ?? {})).toEqual(["billboard", "mobile"]);
     expect(placement?.images.billboard).toMatchObject({ width: 970, height: 250, url: "/media/1940x500.png" });
   });
   it("drops a misshapen phone image but keeps the banner", () => {
-    expect(Object.keys(underwritingPlacement(data({ wide: asset(970, 250), phone: asset(300, 250) }), "banner", context)?.images ?? {}))
+    expect(Object.keys(underwritingPlacements(data({ wide: asset(970, 250), phone: asset(300, 250) }), "banner", context)[0]?.images ?? {}))
       .toEqual(["billboard"]);
   });
   it("shows nothing when the required image is missing or misshapen", () => {
-    expect(underwritingPlacement(data({ phone: asset(320, 100) }), "banner", context)).toBeNull();
-    expect(underwritingPlacement(data({ wide: asset(728, 90) }), "banner", context)).toBeNull();
+    expect(underwritingPlacements(data({ phone: asset(320, 100) }), "banner", context)).toEqual([]);
+    expect(underwritingPlacements(data({ wide: asset(728, 90) }), "banner", context)).toEqual([]);
   });
 });
