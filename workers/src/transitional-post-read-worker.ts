@@ -380,33 +380,45 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   /** Unknown withdrawal state refuses every copy. A missing address has no
-   * copy to refuse, so it stays 404. Callers prove first that only Assets can
-   * own the address, and a publication during the Assets read ends that proof.
-   * A proof without a purge fence cannot show that, so it refuses too. */
-  async function missingOrUnavailable(request: Request, reason: UnavailableReason, proof?: { key: Request; entry: Entry }): Promise<Response> {
+   * copy to refuse, so it stays 404. CMS authority decides before and after the
+   * Assets read, so a publication during that read wins. */
+  async function missingOrUnavailable(request: Request, reason: UnavailableReason, absent: () => Promise<boolean>): Promise<Response> {
     try {
-      const asset = await dependencies.fetchAsset(request);
-      if (asset.status === 404 && (!proof || proof.entry.purgeFence && await current(proof.key, proof.entry) === true)) {
-        const headers = new Headers(asset.headers);
-        headers.set("cache-control", "no-store");
-        return new Response(request.method === "HEAD" ? null : asset.body, { status: 404, headers });
+      if (await absent()) {
+        const asset = await dependencies.fetchAsset(request);
+        if (asset.status === 404 && await absent()) {
+          const headers = new Headers(asset.headers);
+          headers.set("cache-control", "no-store");
+          return new Response(request.method === "HEAD" ? null : asset.body, { status: 404, headers });
+        }
+        void asset.body?.cancel().catch(() => {});
       }
-      void asset.body?.cancel().catch(() => {});
-    } catch { /* An unread Asset cannot prove a missing address. */ }
+    } catch { /* An unread authority or Asset cannot prove a missing address. */ }
     return unavailable(request, reason);
   }
 
-  /** A record route with unknown withdrawal state. Fresh CMS authority can
-   * still say that no record has this address. */
-  async function unknownRecord(request: Request, path: string, reason: UnavailableReason): Promise<Response> {
-    if (!isRecordPath(path) || !["GET", "HEAD"].includes(request.method)) return unavailable(request, reason);
-    if (dependencies.recordRendererReady !== true) return missingOrUnavailable(request, reason);
-    const key = keyFor(path, "GET");
+  /** Current authority only. The stale window cannot prove absence. */
+  async function freshReply(key: Request, path: string): Promise<NoBuildPostReply | null> {
     let entry = await decision(key, path, "GET");
     if (entry.state === "ready" && entry.expiresAt <= now()) entry = await refresh(key, path, "GET");
-    const missing = entry.state === "ready" && entry.expiresAt > now() &&
-      (entry.reply.kind === "pass" || entry.reply.kind === "background" && entry.reply.status === 404);
-    return missing ? missingOrUnavailable(request, reason, { key, entry }) : unavailable(request, reason);
+    return entry.state === "ready" && entry.expiresAt > now() ? entry.reply : null;
+  }
+
+  async function unknownRecord(request: Request, path: string, reason: UnavailableReason): Promise<Response> {
+    if (!isRecordPath(path) || !["GET", "HEAD"].includes(request.method)) return unavailable(request, reason);
+    return missingOrUnavailable(request, reason, async () => {
+      // Without the record renderer, Assets hold every record.
+      if (dependencies.recordRendererReady !== true) return true;
+      const reply = await freshReply(keyFor(path, "GET"), path);
+      return reply?.kind === "pass" || reply?.kind === "background" && reply.status === 404;
+    });
+  }
+
+  function unknownPost(request: Request, slug: string): Promise<Response> {
+    return missingOrUnavailable(request, "post-withdrawal-unknown", async () => {
+      const reply = await freshReply(catalogKey, "/_publication.json");
+      return !!reply && !catalogPosts(reply).some(post => post.ownedSlugs.includes(slug));
+    });
   }
 
   function unavailableWithoutCopy(request: Request, reason: UnavailableReason): Response {
@@ -641,9 +653,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       // authorizes an Assets or last-good copy; fresh authority may still decide.
       const copy = (pending: boolean, codeRequest?: Request) =>
         withdrawalKnown ? assets(request, pending, codeRequest, staticMiss)
-          // Only a fresh catalog without this Post sets codeRequest.
-          : codeRequest ? missingOrUnavailable(request, "post-withdrawal-unknown", { key: authorityKey, entry: catalog })
-          : unavailable(request, "post-withdrawal-unknown");
+          // A fresh catalog without this Post sets codeRequest.
+          : codeRequest && slug ? unknownPost(request, slug) : unavailable(request, "post-withdrawal-unknown");
       const url = new URL(request.url);
       if (url.origin !== target.origin) return null;
       let path: string | null;

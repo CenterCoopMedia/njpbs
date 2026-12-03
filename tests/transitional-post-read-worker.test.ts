@@ -222,14 +222,18 @@ it.each(["known", "unknown"])("answers a stale-window Post during a CMS outage w
   await h.drain();
 });
 
-it.each([[404, "a fresh catalog", 404], [200, "a fresh catalog", 503], [404, "no catalog", 503],
-  [404, "a publication during the Assets read", 503], [404, "no Cache API", 503]] as const)(
-  "with unknown withdrawal state, an unlisted Post with Assets %s and %s answers %s", async (assetStatus, mode, status) => {
-  const h = harness(cacheBoundary(mode === "no Cache API"));
+it.each([["Assets have no copy", 404], ["Assets have a copy", 503], ["the CMS is unavailable", 503], ["the Cache API is unavailable", 404],
+  ["another Post publishes during the Assets read", 404], ["this Post publishes during the Assets read", 503]] as const)(
+  "with unknown withdrawal state, an unlisted Post answers when %s: %s", async (mode, status) => {
+  const h = harness(cacheBoundary(mode.startsWith("the Cache")));
   h.catalog(catalog);
-  h.assets(assetStatus, mode.startsWith("a publication") ? () => h.cache.purge("njpbs-post-background") : undefined);
   h.withdrawals(async () => { throw new Error("Durable withdrawal manifest is invalid"); });
-  if (mode === "no catalog") h.authority(async () => { throw new Error("CMS authority unavailable"); });
+  if (mode.startsWith("the CMS")) h.authority(async () => { throw new Error("CMS authority unavailable"); });
+  h.assets(mode === "Assets have a copy" ? 200 : 404, mode.includes("publishes") ? () => {
+    h.cache.purge("njpbs-post-background");
+    if (mode.startsWith("this")) h.catalog({ ...catalog, catalog: { ...catalog.catalog!,
+      posts: [receipt, { ...receipt, postId: "new", slug: "missing-story", ownedSlugs: ["missing-story"] }] } });
+  } : undefined);
   const response = await h.request(h.worker(), "/posts/missing-story/");
   expect([response!.status, response!.headers.get("cache-control")]).toEqual([status, "no-store"]);
 });
