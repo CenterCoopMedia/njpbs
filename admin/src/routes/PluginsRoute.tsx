@@ -311,7 +311,15 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
       <div><dt>Boardwalk dataset</dt><dd>{datasetTitle(connection.config?.datasetId)}</dd></div>
       <div><dt>Last published</dt><dd>{dateLabel(connection.lastGoodAt)}</dd></div>
       <div><dt>Last checked</dt><dd>{dateLabel(connection.lastCheckAt)}</dd></div>
-      {connection.pendingCommit ? <div><dt>Waiting feed</dt><dd className="plugins-code">{connection.pendingCommit}</dd></div> : null}
+      {connection.pendingCommit ? <div><dt>Waiting feed</dt><dd>
+        {[connection.pendingGeneratedAt ? `Made ${dateLabel(connection.pendingGeneratedAt)}` : null,
+          connection.pendingPointCount !== null ? `${connection.pendingPointCount} data point${connection.pendingPointCount === 1 ? "" : "s"}` : null]
+          .filter(Boolean).join(" · ") || "Ready for approval"}
+        <details className="plugins-disclosure">
+          <summary><Icon name="chevron-down" />Feed commit</summary>
+          <span className="plugins-code">{connection.pendingCommit}</span>
+        </details>
+      </dd></div> : null}
     </dl> : null}
     {connection?.lastHoldReason ? <InlineMessage tone="warning" title="Held">
       {connection.lastHoldReason}{connection.holdKind ? ` ${HOLD_KIND_HELP[connection.holdKind]}` : ""}
@@ -425,8 +433,8 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
             <div><dt>Repository</dt><dd>{plugin.repository}</dd></div>
             <div><dt>Installed</dt><dd>{dateLabel(plugin.installedAt)}</dd></div>
           </dl>
-          <details className="plugins-digests">
-            <summary>Pinned file digests</summary>
+          <details className="plugins-disclosure">
+            <summary><Icon name="chevron-down" />Pinned file digests ({Object.keys(activeVersion.schemaDigests).length + 1 + (activeVersion.iconDigest ? 1 : 0)})</summary>
             <dl className="plugins-facts plugins-facts-stacked">
               <div><dt>Manifest</dt><dd className="plugins-code">{activeVersion.manifestDigest}</dd></div>
               {Object.entries(activeVersion.schemaDigests).map(([key, digest]) =>
@@ -441,6 +449,26 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
 }
 
 // ---- Library ----
+
+const PLUGIN_STEPS: { icon: "download" | "check" | "link" | "eye"; title: string; text: string }[] = [
+  { icon: "download", title: "Install", text: "An admin installs a plugin from one commit of its GitHub repository. Boardwalk keeps that copy." },
+  { icon: "check", title: "Turn on", text: "A plugin starts off. An admin turns it on when it is ready to send data." },
+  { icon: "link", title: "Connect", text: "A publisher points each plugin dataset at a Boardwalk dataset." },
+  { icon: "eye", title: "Approve", text: "The first feed waits for a publisher's approval. Later feeds publish on their own until someone pauses them." },
+];
+
+function HowPluginsWork({ admin }: { admin: boolean }) {
+  return <Panel className="plugins-steps" aria-labelledby="plugins-steps-title">
+    <h3 id="plugins-steps-title">How plugins work</h3>
+    <ol>
+      {PLUGIN_STEPS.map((step) => <li key={step.title}>
+        <span className="plugins-step-icon" aria-hidden="true"><Icon name={step.icon} /></span>
+        <span><strong>{step.title}</strong><span className="plugins-muted">{step.text}</span></span>
+      </li>)}
+    </ol>
+    {!admin ? <p className="plugins-muted">Only admins install plugins and turn them on or off.</p> : null}
+  </Panel>;
+}
 
 function PluginCard({ status, iconUrl }: { status: PluginStatus; iconUrl: string | null | undefined }) {
   const { plugin, activeVersion } = status;
@@ -478,6 +506,10 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   // after the list was read shows up.
   const [detail, setDetail] = useState<PluginStatus | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [detailRevision, setDetailRevision] = useState(0);
+  // While a plugin is open only its own status is read again, and its entry in the loaded pages is
+  // replaced in place, so the pages and the card that takes focus on return never change under it.
+  const refreshDetail = useCallback(() => setDetailRevision((value) => value + 1), []);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const libraryRef = useRef<HTMLElement | null>(null);
   const libraryHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -514,10 +546,14 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     if (!selectedId) { setDetail(null); return undefined; }
     let active = true;
     setRefreshing(true);
-    api.status(selectedId).then((status) => { if (active) setDetail(status); }, (cause) => { if (active) setError(errorText(cause)); })
+    api.status(selectedId).then((status) => {
+      if (!active) return;
+      setDetail(status);
+      setPlugins((current) => current?.map((item) => item.plugin.id === status.plugin.id ? status : item) ?? current);
+    }, (cause) => { if (active) setError(errorText(cause)); })
       .finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
-  }, [api, selectedId, revision]);
+  }, [api, selectedId, detailRevision]);
   const selected = detail?.plugin.id === selectedId ? detail : null;
   const icons = usePluginIcons(api, useMemo(() => [...(plugins ?? []), ...(detail ? [detail] : [])], [plugins, detail]));
   // Opening a plugin and going back change only the query, so the shell does not move focus: the
@@ -545,10 +581,10 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
 
   return <div className="plugins-page">
     {notice ? <InlineMessage tone="success" title="Plugin installed">{notice}</InlineMessage> : null}
-    {error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={refresh}>Try again</Button></InlineMessage> : null}
+    {error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={() => { setError(""); refresh(); refreshDetail(); }}>Try again</Button></InlineMessage> : null}
     {selectedId ? selected
       ? <PluginDetail api={api} status={selected} iconUrl={icons[selected.plugin.id]} admin={admin} canAct={canAct}
-        datasets={datasets} ask={setConfirmation} refresh={refresh}
+        datasets={datasets} ask={setConfirmation} refresh={refreshDetail}
         headingRef={headingRef} refreshing={refreshing} />
       : !error ? <LoadingIndicator label="Loading the plugin" /> : null
       : <section className="plugins-library" aria-labelledby="plugins-library-title" ref={libraryRef}>
@@ -565,6 +601,8 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
         {plugins?.length ? <ul className="plugins-grid">
           {plugins.map((status) => <PluginCard key={status.plugin.id} status={status} iconUrl={icons[status.plugin.id]} />)}
         </ul> : null}
+        {/* With few plugins the page would be mostly empty; it explains the steps instead. */}
+        {plugins && plugins.length < 4 && !nextCursor ? <HowPluginsWork admin={admin} /> : null}
         {nextCursor ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading more plugins" : "Show more plugins"}</Button> : null}
       </section>}
     <InstallDialog open={installing} onClose={() => setInstalling(false)} install={install} />

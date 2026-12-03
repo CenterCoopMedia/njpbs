@@ -66,6 +66,9 @@ export interface PluginConnection {
   holdKind: "source" | "binding" | "dataset" | null;
   feedFailure: { reason: string; commit: string; at: string } | null;
   pendingCommit: string | null;
+  /** When the plugin made the waiting feed, and how many data points it carries. */
+  pendingGeneratedAt: string | null;
+  pendingPointCount: number | null;
 }
 
 export interface PluginStatus {

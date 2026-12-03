@@ -18,7 +18,8 @@ const COMMIT = "a".repeat(40);
 const connection = (patch: Partial<PluginConnection>): PluginConnection => ({
   pluginId: "data-hub", datasetKey: "electricity", config: { datasetId: "rates" }, version: 3, configRevision: 1,
   authorizedConfigRevision: null, paused: false, lastCheckAt: "2026-12-03T12:00:00Z", lastSourceSuccessAt: "2026-12-03T12:00:00Z",
-  lastGoodAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "b".repeat(40), ...patch,
+  lastGoodAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "b".repeat(40),
+  pendingGeneratedAt: "2026-12-03T11:00:00Z", pendingPointCount: 12, ...patch,
 });
 const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus => ({
   plugin: { id: "data-hub", name: "Data Hub", repository: "owner/data-hub", enabled, version: 4, activeVersionId: `data-hub-${COMMIT}`,
@@ -70,6 +71,8 @@ describe("plugin library", () => {
     expect(within(card).getByText("Figures for New Jersey stories.")).toBeInTheDocument();
     expect(within(card).getByText("Off")).toBeInTheDocument();
     expect(within(card).getByText("DH")).toBeInTheDocument();
+    // One plugin leaves room for the steps that explain plugins.
+    expect(screen.getByRole("region", { name: "How plugins work" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
     const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
@@ -113,6 +116,8 @@ describe("plugin library", () => {
     expect(within(detail).queryByRole("button", { name: /Turn (on|off)/ })).toBeNull();
     const rates = within(detail).getByText("Electricity rates").closest("li")!;
     expect(within(rates).getByText("Waiting for approval")).toBeInTheDocument();
+    expect(within(rates).getByText(/12 data points/)).toBeInTheDocument();
+    expect(within(rates).getByText("Feed commit").closest("details")).not.toHaveAttribute("open");
     fireEvent.click(within(rates).getByRole("button", { name: "Approve" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" }))
       .getByRole("button", { name: "Approve and publish" }));
@@ -151,16 +156,20 @@ describe("plugin library", () => {
     await waitFor(() => expect(screen.getByRole("link", { name: /Data Hub/ })).toHaveFocus());
   });
 
-  it("gives the library heading focus when the plugin left is not on the loaded page", async () => {
+  it("reads only the open plugin on a check, so the loaded pages and the card to return to stay put", async () => {
     serve([status(true, [])]);
-    renderAt("/plugins?plugin=data-hub");
+    renderAt();
+    fireEvent.click(await screen.findByRole("link", { name: /Data Hub/ }));
     await screen.findByRole("heading", { name: "Data Hub", level: 2 });
-    // The refreshed first page no longer holds this plugin.
-    serve([], status(true, []));
+    const lists = calls("list").length;
+    serve([status(true, [])], status(false, []));
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
-    await waitFor(() => expect(calls("list").length).toBeGreaterThan(1));
+    await screen.findByRole("button", { name: "Turn on" });
+    expect(calls("list")).toHaveLength(lists);
     fireEvent.click(screen.getByRole("link", { name: "All plugins" }));
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Plugin library" })).toHaveFocus());
+    const card = screen.getByRole("link", { name: /Data Hub/ });
+    await waitFor(() => expect(card).toHaveFocus());
+    expect(within(card).getByText("Off")).toBeInTheDocument();
   });
 
   it("keeps a failed dataset list apart from an empty one and lets staff try again", async () => {

@@ -19,7 +19,8 @@ const status = (id: string, name: string, enabled: boolean, connections: object[
 const connection = (datasetKey: string, patch: object) => ({
   pluginId: "electricity", datasetKey, config: { datasetId: "nj-electricity" }, version: 2, configRevision: 1, authorizedConfigRevision: null,
   paused: false, lastCheckAt: "2026-12-03T15:10:00Z", lastSourceSuccessAt: "2026-12-03T15:10:00Z", lastGoodAt: null,
-  lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10), ...patch,
+  lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10),
+  pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24, ...patch,
 });
 const PLUGINS = [
   status("electricity", "NJ electricity", true, [
@@ -60,6 +61,14 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(page.getByRole("link", { name: /Data Hub/ }).getByText("DH")).toBeVisible();
     await expect(card.getByText("Held")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByRole("region", { name: "How plugins work" })).toBeVisible();
+    // The rail scrolls: its last destination can always be reached.
+    if (width >= 992) {
+      const last = page.getByRole("navigation", { name: "Primary" }).getByRole("link").last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await page.getByRole("navigation", { name: "Primary" }).evaluate((nav) => { nav.scrollTop = 0; });
+    }
     await page.screenshot({ path: testInfo.outputPath(`plugins-library-${width}.png`), fullPage: true });
 
     await card.click();

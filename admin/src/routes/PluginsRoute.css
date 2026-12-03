@@ -130,10 +130,7 @@
 }
 
 .plugins-card-summary {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
 }
 
 .plugins-card-foot {
@@ -283,11 +280,74 @@
   gap: var(--cms-space-1);
 }
 
-.plugins-digests summary {
-  cursor: pointer;
-  min-height: 2.75rem;
-  display: flex;
+/* A disclosure that reads as a control: a chevron that turns when it opens. */
+.plugins-disclosure summary {
+  display: inline-flex;
   align-items: center;
+  gap: var(--cms-space-2);
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  color: var(--cms-brand-ink);
+  font-weight: 600;
+}
+
+.plugins-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.plugins-disclosure summary svg {
+  transition: transform 120ms ease;
+}
+
+.plugins-disclosure[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.plugins-disclosure > :not(summary) {
+  display: block;
+  margin-top: var(--cms-space-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .plugins-disclosure summary svg { transition: none; }
+}
+
+.plugins-steps {
+  display: grid;
+  gap: var(--cms-space-4);
+  width: 100%;
+}
+
+.plugins-steps ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--cms-space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugins-steps li {
+  display: flex;
+  align-items: start;
+  gap: var(--cms-space-3);
+}
+
+.plugins-steps li > span:last-child {
+  display: grid;
+  gap: var(--cms-space-1);
+}
+
+.plugins-step-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--cms-radius-round);
+  background: var(--cms-brand-soft);
+  color: var(--cms-brand-ink);
 }
 
 .plugins-actions,
