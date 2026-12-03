@@ -91,11 +91,12 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
   }, [load, attempt, observe]);
   useEffect(() => { if (focusNew.current) { focusNew.current = false; document.getElementById(advertiserInputId)?.focus(); } }, [selectedId, advertiserInputId]);
   const selected = draft.items.find(item => item.id === selectedId);
-  // Switching bookings remounts the date fields with the stored times, so unfinished date text is gone.
   useEffect(() => { setTagDraft(tagsText(selected?.excludedTags ?? [])); setDateErrors({}); }, [selectedId]); // eslint-disable-line react-hooks/exhaustive-deps
   const error = dateErrors.startsAt ?? dateErrors.endsAt ?? validateCmsSettingsValues(schema, draft);
   const dirty = Boolean(ready && !same(draft, ready.values));
-  useSettingsDirty(dirty, pending !== null || retrying);
+  // Unfinished date text lives only in its control, so it counts as unsaved work.
+  const dateDraft = Boolean(dateErrors.startsAt || dateErrors.endsAt);
+  useSettingsDirty(dirty || dateDraft, pending !== null || retrying);
   function edit(patch: Partial<UnderwritingItem>) {
     setDraft(current => ({ ...current, items: current.items.map(item => item.id === selectedId ? { ...item, ...patch } : item) }));
     setMessage(undefined);
@@ -175,9 +176,9 @@ export function UnderwritingSettings({ load, save, publish, loadMedia, uploadMed
         onChange={event => setOptional("contact", event.target.value)} /></label>
       <div className="coverage-labels-settings__layout">
         <div><div className="coverage-labels-settings__list-heading"><h3>Bookings</h3>
-          <ActionControl action="add-item" accessibleName="Add underwriting booking" disabled={pending !== null || draft.items.length >= MAX_UNDERWRITING_ITEMS} onClick={add} /></div>
+          <ActionControl action="add-item" accessibleName="Add underwriting booking" disabled={pending !== null || dateDraft || draft.items.length >= MAX_UNDERWRITING_ITEMS} onClick={add} /></div>
           {draft.items.length ? <ul className="coverage-labels-settings__list">{draft.items.map(item => <li key={item.id}>
-            <Button aria-pressed={item.id === selectedId} onClick={() => setSelectedId(item.id)}>{item.advertiser || "Untitled booking"}{item.paused ? " (paused)" : ""}</Button>
+            <Button aria-pressed={item.id === selectedId} disabled={dateDraft && item.id !== selectedId} onClick={() => setSelectedId(item.id)}>{item.advertiser || "Untitled booking"}{item.paused ? " (paused)" : ""}</Button>
           </li>)}</ul> : <p>No bookings yet. Add the first booking.</p>}
         </div>
         {selected ? <fieldset className="coverage-labels-settings__fields" disabled={pending !== null}><legend>Edit booking</legend>

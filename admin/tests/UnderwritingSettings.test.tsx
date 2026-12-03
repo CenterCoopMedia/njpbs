@@ -48,6 +48,7 @@ describe("UnderwritingSettings", () => {
     fireEvent.change(end, { target: { value: "0202-08-01T13:00" } });
     expect(await screen.findByText(/not a complete date and time/)).toBeTruthy();
     expect(save.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Add underwriting booking" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(end, { target: { value: "" } });
     await waitFor(() => expect(screen.getByText("NJEA Foundation: the end must come after the start.")).toBeTruthy());
     expect(save.disabled).toBe(true);
