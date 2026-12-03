@@ -480,6 +480,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   const [refreshing, setRefreshing] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const libraryRef = useRef<HTMLElement | null>(null);
+  const libraryHeadingRef = useRef<HTMLHeadingElement>(null);
   const lastOpened = useRef<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [installing, setInstalling] = useState(false);
@@ -527,9 +528,11 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
       lastOpened.current = selectedId;
       headingRef.current?.focus();
     } else if (!selectedId && lastOpened.current && plugins) {
-      const card = libraryRef.current?.querySelector<HTMLElement>(`[data-plugin-id="${CSS.escape(lastOpened.current)}"]`);
+      const left = lastOpened.current;
       lastOpened.current = null;
-      card?.focus();
+      const card = [...(libraryRef.current?.querySelectorAll<HTMLElement>("[data-plugin-id]") ?? [])].find((item) => item.dataset.pluginId === left);
+      // A refresh reloads only the first page, so the card may be gone; the library heading takes focus then.
+      (card ?? libraryHeadingRef.current)?.focus();
     }
   }, [selectedId, selectedReady, plugins]);
   const datasets = useApprovedDatasets(getIdToken, Boolean(selected) && canAct);
@@ -551,7 +554,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
       : <section className="plugins-library" aria-labelledby="plugins-library-title" ref={libraryRef}>
         <div className="plugins-library-head">
           <div>
-            <h2 id="plugins-library-title">Plugin library</h2>
+            <h2 id="plugins-library-title" ref={libraryHeadingRef} tabIndex={-1}>Plugin library</h2>
             <p className="plugins-muted">Plugins bring data into Boardwalk from their own repositories. Each one starts off until an admin turns it on.</p>
           </div>
           {admin ? <Button variant="primary" onClick={() => setInstalling(true)}><Icon name="plus" />Install a plugin</Button> : null}

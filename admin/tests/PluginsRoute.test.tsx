@@ -32,7 +32,7 @@ const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus
 });
 
 /** Answers each cmsPlugins and cmsDatasets call; datasets come in two pages. */
-function serve(plugins: PluginStatus[]) {
+function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugins[0]) {
   mocks.postFunction.mockImplementation(async (endpoint: string, _token: string, body: { action: string; cursor?: string }) => {
     if (endpoint === "cmsDatasets") {
       if (mocks.datasetFailures > 0) { mocks.datasetFailures -= 1; throw new Error("offline"); }
@@ -40,7 +40,7 @@ function serve(plugins: PluginStatus[]) {
         : { datasets: [{ id: "rates", title: "Utility rates" }], nextCursor: "page-2" };
     }
     if (body.action === "list") return { plugins, nextCursor: null };
-    if (body.action === "status") return plugins[0];
+    if (body.action === "status") return detail;
     if (body.action === "icon") return { icon: null };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "enable") return { plugin: { ...status(true, []).plugin } };
@@ -149,6 +149,18 @@ describe("plugin library", () => {
     await waitFor(() => expect(calls("status").length).toBe(reads + 1));
     fireEvent.click(screen.getByRole("link", { name: "All plugins" }));
     await waitFor(() => expect(screen.getByRole("link", { name: /Data Hub/ })).toHaveFocus());
+  });
+
+  it("gives the library heading focus when the plugin left is not on the loaded page", async () => {
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    await screen.findByRole("heading", { name: "Data Hub", level: 2 });
+    // The refreshed first page no longer holds this plugin.
+    serve([], status(true, []));
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(calls("list").length).toBeGreaterThan(1));
+    fireEvent.click(screen.getByRole("link", { name: "All plugins" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Plugin library" })).toHaveFocus());
   });
 
   it("keeps a failed dataset list apart from an empty one and lets staff try again", async () => {
