@@ -1,25 +1,20 @@
 ---
-import type { UnderwritingPlacement } from "../lib/underwriting-render";
 import { underwritingMarkers } from "../lib/underwriting-page";
+import { underwritingSlot } from "../lib/underwriting-render";
 
 // The bookings for one spot, each scaled to the column. The live booking shows
 // now; later ones stay hidden until the schedule script reveals them at their
 // start. The box keeps the image's aspect ratio, so a late image never shifts
 // the page. A banner with a phone image renders both, each with its own alt
 // text, and shows one per screen width; a lazy image that is not displayed
-// does not load.
-interface Props {
-  placements: readonly UnderwritingPlacement[];
-  variant: "banner" | "rail" | "inline";
-}
-const { placements, variant } = Astro.props;
+// does not load. The frontmatter stays plain JavaScript, which the root
+// ESLint config can parse; underwritingSlot carries the prop types.
+const { placements, variant } = underwritingSlot(Astro.props);
 const nonce = Astro.locals.underwritingNonce;
 const markers = nonce ? underwritingMarkers(nonce) : undefined;
 ---
 
 {markers && placements.map(placement => {
-  const { billboard, mobile, rectangle } = placement.images;
-  const image = variant === "banner" ? billboard! : rectangle!;
   return <><Fragment set:html={markers.start} /><aside
     class:list={["underwriting", `underwriting--${variant}`]}
     aria-label={placement.label}
@@ -32,15 +27,14 @@ const markers = nonce ? underwritingMarkers(nonce) : undefined;
     {placement.labelHref
       ? <a class="underwriting__label" href={placement.labelHref}>{placement.label}</a>
       : <p class="underwriting__label" aria-hidden="true">{placement.label}</p>}
-    {(variant === "banner" && mobile ? [{ image, className: "underwriting__link--wide" }, { image: mobile, className: "underwriting__link--phone" }] : [{ image, className: "" }])
-      .map(({ image: shown, className }) => <a class:list={["underwriting__link", className]} href={placement.href} rel="sponsored noopener">
+    {placement.links.map(({ image: shown, className }) => <a class:list={["underwriting__link", className]} href={placement.href} rel="sponsored noopener">
         <img
           src={shown.url}
           width={shown.width}
           height={shown.height}
           alt={shown.alt}
-          loading={variant === "banner" && placement.live && !mobile ? "eager" : "lazy"}
-          fetchpriority={variant === "banner" && placement.live && !mobile ? "low" : undefined}
+          loading={variant === "banner" && placement.live && !placement.phone ? "eager" : "lazy"}
+          fetchpriority={variant === "banner" && placement.live && !placement.phone ? "low" : undefined}
           decoding="async"
         />
       </a>)}

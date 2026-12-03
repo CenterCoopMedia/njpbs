@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
-import { underwritingPlacements } from "../src/lib/underwriting-render";
+import { describe, expect, it } from "vitest";
+import { underwritingPlacements, underwritingSlot } from "../src/lib/underwriting-render";
 import { underwritingMarkers, withoutUnderwriting } from "../src/lib/underwriting-page";
 import type { UnderwritingBuildData } from "../src/lib/underwriting-settings";
 
@@ -32,6 +32,15 @@ describe("underwritingPlacements", () => {
   it("shows nothing when the required image is missing or misshapen", () => {
     expect(underwritingPlacements(data({ phone: asset(320, 100) }), "banner", context)).toEqual([]);
     expect(underwritingPlacements(data({ wide: asset(728, 90) }), "banner", context)).toEqual([]);
+  });
+});
+
+describe("underwritingSlot", () => {
+  const placements = underwritingPlacements(data({ wide: asset(970, 250), phone: asset(320, 100) }), "banner", context);
+  const classes = (variant: string) => underwritingSlot({ placements, variant }).placements.map(({ links }) => links.map(link => link.className));
+  it("links the wide and phone images on a banner, and only the spot image elsewhere", () => {
+    expect(classes("banner")).toEqual([["underwriting__link--wide", "underwriting__link--phone"]]);
+    expect(classes("rail")).toEqual([]);
   });
 });
 

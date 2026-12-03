@@ -14,6 +14,7 @@ const MEDIA_FIELD_KINDS = new Set(["assetId", "assetIdList", "underwritingItems"
 /** Pure projection over raw public read records. Both the live reader and
  * frozen replay use this owner; it has no database, SDK or transport handle. */
 function publishedChromeSettings(records, { strictBanner = false } = {}) {
+  /** @type {{ id: string, version: any, published: NonNullable<ReturnType<typeof projectPublishedCmsSettings>>, assets?: Record<string, unknown> }[]} */
   const settings = [];
   for (const id of PUBLIC_CHROME_SETTINGS_IDS) {
     const document = records.get(`cmsSettings/${id}`);
@@ -78,12 +79,12 @@ function projectPublishedChromeRecords(records, now, options) {
   for (const setting of settings) {
     const settingIds = settingAssetIds(setting);
     if (!settingIds) continue;
-    setting.assets = {};
+    const assets = setting.assets = {};
     for (const id of settingIds) {
       try {
         const image = projectPairedAsset({ assetId: id, privateSnapshot: snapshot(`media_assets/${id}`),
           publicSnapshot: snapshot(`media_assets_public/${id}`), uploadedMediaReady });
-        Object.assign(setting.assets, selectedAssets({ assetIds: [id] }, new Map([[id, image]])));
+        Object.assign(assets, selectedAssets({ assetIds: [id] }, new Map([[id, image]])));
       } catch { /* A settings image cannot remove a readable route. */ }
     }
   }

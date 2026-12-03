@@ -46,3 +46,25 @@ export function underwritingPlacements(data: UnderwritingBuildData | undefined, 
       startsAt: item.startsAt, endsAt: item.endsAt, live: Date.parse(item.startsAt) <= now, images }];
   });
 }
+
+export interface UnderwritingSlotProps {
+  readonly placements: readonly UnderwritingPlacement[];
+  readonly variant: "banner" | "rail" | "inline";
+}
+/**
+ * UnderwritingSlot's typed props, with the image links each booking shows: the
+ * spot's image and, on a banner, the phone image. The component's frontmatter
+ * holds no TypeScript syntax, so the types live here.
+ */
+export function underwritingSlot(props: Record<string, unknown>) {
+  const { placements, variant } = props as unknown as UnderwritingSlotProps;
+  return { variant, placements: placements.flatMap(placement => {
+    const image = variant === "banner" ? placement.images.billboard : placement.images.rectangle;
+    const phone = variant === "banner" ? placement.images.mobile : undefined;
+    if (!image) return [];
+    const links = phone
+      ? [{ image, className: "underwriting__link--wide" }, { image: phone, className: "underwriting__link--phone" }]
+      : [{ image, className: "" }];
+    return [{ ...placement, phone: Boolean(phone), links }];
+  }) };
+}
