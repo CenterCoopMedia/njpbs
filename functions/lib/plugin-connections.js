@@ -76,7 +76,9 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
         schemaVersion: 1, pluginId: request.pluginId, datasetKey: request.datasetKey,
         config, configRevision, version, paused: false, authorizedConfigRevision, authorizedBy,
         lastCheckAt: null, lastSourceSuccessAt: null, lastHoldReason: null, pendingData: null, pendingDigest: null,
-        lastGoodDigest: before?.lastGoodDigest ?? null, lastGoodAt: before?.lastGoodAt ?? null,
+        // The last good digest describes the bound dataset; a new target starts with none.
+        ...(before?.config.datasetId === config.datasetId ? { lastGoodDigest: before.lastGoodDigest, lastGoodAt: before.lastGoodAt }
+          : { lastGoodDigest: null, lastGoodAt: null }),
         publicationRevision: before?.publicationRevision ?? 0, lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid }),
       admitExisting() {},
       resume() {},
@@ -90,7 +92,9 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
 }
 
 /**
- * The system publication operation. `feed` is a feed that passed validation: { commit, release,
+ * The system publication operation. Its callers, the nudge with feed validation, the recovery sweep and
+ * the retry of a pending feed after a refresh, are #879 plan slice 4b; this slice proves the operation.
+ * `feed` is a feed that passed validation: { commit, release,
  * binding: { versionId, schemaDigest, configRevision } }. Publishes nothing unless every check
  * below passes; a refused feed leaves the last good release public.
  */

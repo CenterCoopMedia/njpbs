@@ -146,6 +146,16 @@ describe("plugin host data path", () => {
     expect((await call({ action: "resume", pluginId: "data-hub", datasetKey: "electricity", baseVersion: current.version })).status).toBe(409);
     expect((await call({ action: "enable", pluginId: "data-hub", baseVersion: (await plugin()).version })).status).toBe(200);
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBe(before);
+    const rebound = `plugin-${randomUUID()}`;
+    await db.doc(`cmsDatasets/${rebound}`).set({ title: "Second dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1,
+      state: "approved", archived: false, approvedReleaseId: null, updatedBy: adminAccount.uid, updatedAt: new Date().toISOString() });
+    current = await connection();
+    expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: rebound, baseVersion: current.version })).status).toBe(200);
+    expect((await connection()).lastGoodDigest).toBeNull();
+    expect(await publish(await feed(release(18.4)))).toEqual({ pendingApproval: true });
+    const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    expect(moved.body.publication).toMatchObject({ published: true });
+    expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
     const status = await call({ action: "status", pluginId: "data-hub" });
     expect(status.body.connections).toHaveLength(1);
     expect(status.body.activeVersion.schemaDigests.electricity).toMatch(/^[a-f0-9]{64}$/);
