@@ -1,0 +1,640 @@
+import { EMPTY_UPLOAD_MEDIA_TAGS, uploadMediaTagsText, type UploadMediaTagDraft } from "./media-tags";
+import { startVideoUpload, findVideoUploadSession, cancelVideoUpload, transferVideo, UploadFileMismatchError, VideoUploadValidationError, type VideoUploadMetadata, type VideoUploadResult, type VideoUploadSession } from "./source-media-upload";
+import { HttpError, RequestNotDispatchedError } from "./functions";
+import { videoUploadCompletionMessage } from "./upload-destination";
+import { invalidateVideoSearchCorpus } from "./video-search-session-cache";
+
+// One video transfer queue for each staff account and video source (#282). The queue runs the
+// transfers: it holds the chosen files, the abort controllers, the upload slots and the browser
+// lock that lets one tab own the queue. VideoUploadPanel shows the queue and its forms.
+// Queue rows persist in localStorage; file bytes stay in this tab's memory.
+
+export interface TransferDraft {
+  name: string;
+  description: string;
+  credit: string;
+  license: string;
+  tags: UploadMediaTagDraft;
+  metadataUpdateRequested: boolean;
+  metadataRequestOverridden?: boolean;
+  nameOverridden?: boolean;
+  descriptionOverridden?: boolean;
+  tagsOverridden?: boolean;
+  rightsStatus: "pending" | "complete";
+}
+export interface Transfer {
+  id: string;
+  name: string;
+  size: number;
+  lastModified: number;
+  draft?: TransferDraft;
+  queued?: boolean;
+  startRequested?: boolean;
+  session?: VideoUploadSession;
+}
+export type TransferPhase = "checking" | "uploading" | "finishing" | "paused" | "error" | "ready";
+export interface TransferState { phase: TransferPhase; bytes: number; error?: string }
+export interface BatchAssignment {
+  name: string;
+  description: string;
+  tags: UploadMediaTagDraft;
+  metadataUpdateRequested: boolean;
+}
+export const MAX_TRANSFERS = 20;
+export const MAX_ACTIVE_TRANSFERS = 2;
+const EMPTY_ASSIGNMENT: BatchAssignment = { name: "", description: "", tags: EMPTY_UPLOAD_MEDIA_TAGS, metadataUpdateRequested: false };
+
+export function defaultDraft(fileName: string): TransferDraft {
+  return {
+    name: fileName.replace(/\.[^.]+$/, ""),
+    description: "",
+    credit: "",
+    license: "",
+    tags: EMPTY_UPLOAD_MEDIA_TAGS,
+    metadataUpdateRequested: false,
+    nameOverridden: false,
+    descriptionOverridden: false,
+    tagsOverridden: false,
+    rightsStatus: "pending",
+  };
+}
+function restoredTagText(value: unknown): string {
+  return typeof value === "string" && value.length <= 2_429 ? value : "";
+}
+
+function restoredDraft(value: unknown, fileName: string): TransferDraft {
+  const fallback = defaultDraft(fileName);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
+  const candidate = value as Partial<Record<keyof TransferDraft, unknown>>;
+  const tags = typeof candidate.tags === "string"
+    ? { draft: candidate.tags }
+    : candidate.tags as Partial<UploadMediaTagDraft> | undefined;
+  return {
+    name: typeof candidate.name === "string" && candidate.name.length <= 500 ? candidate.name : fallback.name,
+    description: typeof candidate.description === "string" && candidate.description.length <= 2_000 ? candidate.description : "",
+    credit: typeof candidate.credit === "string" && candidate.credit.length <= 500 ? candidate.credit : "",
+    license: typeof candidate.license === "string" && candidate.license.length <= 500 ? candidate.license : "",
+    tags: { committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) },
+    metadataUpdateRequested: candidate.metadataUpdateRequested === true,
+    metadataRequestOverridden: candidate.metadataRequestOverridden === true,
+    nameOverridden: candidate.nameOverridden !== false,
+    descriptionOverridden: candidate.descriptionOverridden !== false,
+    // Drafts saved before batch tags existed have no flag: their own nonempty tags stay theirs,
+    // and empty tags can take the batch tags visibly.
+    tagsOverridden: typeof candidate.tagsOverridden === "boolean"
+      ? candidate.tagsOverridden
+      : Boolean(uploadMediaTagsText({ committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) }).trim()),
+    rightsStatus: candidate.rightsStatus === "complete" ? "complete" : "pending",
+  };
+}
+export function draftFor(transfer: Transfer): TransferDraft {
+  return transfer.draft ?? defaultDraft(transfer.name);
+}
+export function metadataFor(transfer: Transfer): VideoUploadMetadata {
+  const draft = draftFor(transfer);
+  const tags: string[] = [];
+  const seen = new Set<string>();
+  for (const part of uploadMediaTagsText(draft.tags).split(",")) {
+    const tag = part.trim();
+    const key = tag.toLocaleLowerCase("en-US");
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+  }
+  const description = draft.description.trim();
+  const credit = draft.credit.trim();
+  const license = draft.license.trim();
+  return {
+    name: draft.name.trim(),
+    ...(draft.metadataUpdateRequested ? { metadataUpdateRequested: true } : {}),
+    ...(description ? { description } : {}),
+    ...(credit ? { credit } : {}),
+    ...(license ? { license } : {}),
+    ...(tags.length ? { tags } : {}),
+    rightsStatus: draft.rightsStatus,
+  };
+}
+function metadataErrorFor(transfer: Transfer): string | undefined {
+  const metadata = metadataFor(transfer);
+  if (!metadata.name) return "Enter a title before uploading.";
+  if ((metadata.tags?.length ?? 0) > 30) return "Enter no more than 30 tags.";
+  if (metadata.tags?.some(tag => tag.length > 80)) return "Keep each tag at 80 characters or fewer.";
+  return undefined;
+}
+function savedTransfers(key: string): Transfer[] {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+    if (!Array.isArray(value)) return [];
+    return value.filter((item): item is Transfer => item && typeof item.id === "string" && typeof item.name === "string" && Number.isSafeInteger(item.size) && item.size > 0 && Number.isFinite(item.lastModified) && (!item.session || typeof item.session.sessionId === "string"))
+      .slice(0, MAX_TRANSFERS)
+      .map(item => ({ ...item, queued: false, draft: restoredDraft(item.draft, item.name) }));
+  } catch { return []; }
+}
+
+/** What the queue's current view wants to hear. The queue reads the latest values each time. */
+export interface VideoTransferView {
+  getIdToken: () => Promise<string>;
+  presentation: "inline" | "sheet";
+  recordUpload?: ((fileName: string, asset: VideoUploadResult) => void) | null;
+  onUploaded?: (asset: VideoUploadResult) => void;
+  onMoreWork?: (more: boolean) => void;
+  onTransferStarted?: () => void;
+  onTransferStopped?: (note?: string) => void;
+  onCanceled?: (message: string) => void;
+  onAdmissionFailed?: (message: string) => void;
+  onOwnershipUnavailable?: () => void;
+  /** Runs before the rows are replaced, while the old rows are still in the page. */
+  onRowsChanging?: (previous: readonly Transfer[], next: readonly Transfer[]) => void;
+}
+
+export interface VideoTransferSnapshot {
+  transfers: readonly Transfer[];
+  states: Readonly<Record<string, TransferState>>;
+  active: readonly string[];
+  cancelingIds: readonly string[];
+  notice: string;
+  /** Each upload confirmation is its own event, so a repeated message gets a full interval. */
+  completionEvent: number;
+  isClearing: boolean;
+  ownsQueue: boolean;
+  ownershipUnavailable: boolean;
+  assignment: BatchAssignment;
+}
+
+export class VideoTransferQueue {
+  readonly key: string;
+  readonly sourceId: string;
+  readonly storageKey: string;
+  private readonly ownerKey: string;
+  private rows: Transfer[];
+  private readonly files = new Map<string, File>();
+  private readonly controllers = new Map<string, AbortController>();
+  private readonly busy = new Set<string>();
+  private readonly operations = new Map<string, Promise<void>>();
+  private readonly cancellations = new Map<string, Promise<boolean>>();
+  private readonly pendingMutations = new Set<Promise<unknown>>();
+  private readonly listeners = new Set<() => void>();
+  /** Rows that arrived through the upload router, so a routed session knows when it is done. */
+  readonly routedIds = new Set<string>();
+  private clearing = false;
+  private ownsQueue = false;
+  private alive = true;
+  private lastNote = "";
+  private completionNotice = "";
+  private assignment: BatchAssignment = EMPTY_ASSIGNMENT;
+  private lockAbort: AbortController | null = null;
+  private releaseLock: (() => void) | undefined;
+  private snapshot: VideoTransferSnapshot;
+  view: VideoTransferView | null = null;
+
+  constructor(userId: string, sourceId: string) {
+    this.key = queueKey(userId, sourceId);
+    this.sourceId = sourceId;
+    this.storageKey = `boardwalk-video-transfers:${userId}:${sourceId}`;
+    this.ownerKey = `${this.storageKey}:owner`;
+    this.rows = savedTransfers(this.storageKey);
+    this.snapshot = {
+      transfers: this.rows, states: {}, active: [], cancelingIds: [], notice: "", completionEvent: 0,
+      isClearing: false, ownsQueue: false, ownershipUnavailable: false, assignment: this.assignment,
+    };
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  getSnapshot = () => this.snapshot;
+
+  private set(patch: Partial<VideoTransferSnapshot>) {
+    if (!this.alive) return;
+    this.snapshot = { ...this.snapshot, ...patch };
+    for (const listener of this.listeners) listener();
+  }
+
+  hasFile(id: string) { return this.files.has(id); }
+
+  /** Takes the browser lock that lets this tab own the queue. The returned function lets go. */
+  attach(): () => void {
+    this.alive = true;
+    const abort = new AbortController();
+    this.lockAbort = abort;
+    let attached = true;
+    const setOwner = (value: boolean, unavailable = false) => {
+      this.ownsQueue = value;
+      if (attached) this.set({ ownsQueue: value, ownershipUnavailable: unavailable });
+      if (unavailable) this.view?.onOwnershipUnavailable?.();
+      if (!value) this.abortAll();
+    };
+    if (!navigator.locks) {
+      setOwner(false, true);
+      return () => { attached = false; this.ownsQueue = false; this.abortAll(); this.alive = false; };
+    }
+    void navigator.locks.request(this.ownerKey, { mode: "exclusive", signal: abort.signal }, async () => {
+      if (!attached) return;
+      this.rows = savedTransfers(this.storageKey);
+      this.set({ transfers: this.rows });
+      setOwner(true);
+      await new Promise<void>(resolve => { this.releaseLock = resolve; });
+    }).catch(error => {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setOwner(false, true);
+    });
+    return () => {
+      attached = false;
+      abort.abort();
+      this.ownsQueue = false;
+      this.abortAll();
+      const release = () => this.releaseLock?.();
+      void Promise.allSettled([...this.pendingMutations]).then(release);
+      this.alive = false;
+    };
+  }
+
+  private abortAll() {
+    for (const controller of this.controllers.values()) controller.abort();
+  }
+
+  private store(next: Transfer[]) {
+    if (this.alive) this.view?.onRowsChanging?.(this.rows, next);
+    this.rows = next;
+    this.set({ transfers: next });
+    try { localStorage.setItem(this.storageKey, JSON.stringify(next)); }
+    catch { this.set({ notice: "Browser storage is unavailable. Keep this page open to retain upload progress." }); }
+  }
+  private update(id: string, phase: TransferPhase, transferred = 0, error?: string) {
+    this.set({ states: { ...this.snapshot.states, [id]: { phase, bytes: transferred, error } } });
+  }
+  private clearStates(ids: ReadonlySet<string>) {
+    const previous = this.snapshot.states;
+    if (![...ids].some(id => previous[id])) return;
+    const next = { ...previous };
+    for (const id of ids) delete next[id];
+    this.set({ states: next });
+  }
+  private setActive() { this.set({ active: [...this.busy] }); }
+  private setNotice(notice: string) { this.set({ notice }); }
+
+  /** Clears an upload confirmation once its time is up, unless a newer notice replaced it. */
+  expireNotice(notice: string) {
+    if (this.snapshot.notice === notice) this.setNotice("");
+  }
+  isCompletionNotice(notice: string) { return notice !== "" && notice === this.completionNotice; }
+
+  updateDraft(id: string, patch: Partial<TransferDraft> | ((draft: TransferDraft) => Partial<TransferDraft>)) {
+    this.store(this.rows.map(item => {
+      if (item.id !== id) return item;
+      const draft = draftFor(item);
+      return { ...item, draft: { ...draft, ...(typeof patch === "function" ? patch(draft) : patch) } };
+    }));
+    this.clearStates(new Set([id]));
+  }
+  currentAssignment() { return this.assignment; }
+  updateAssignment(next: BatchAssignment) {
+    const previous = this.assignment;
+    this.assignment = next;
+    this.set({ assignment: next });
+    this.store(this.rows.map(item => {
+      if (item.session || item.queued || item.startRequested !== false || this.busy.has(item.id)) return item;
+      const draft = draftFor(item);
+      return { ...item, draft: { ...draft,
+        ...(next.name !== previous.name && !draft.nameOverridden ? { name: next.name.trim() ? next.name : defaultDraft(item.name).name } : {}),
+        ...(next.description !== previous.description && !draft.descriptionOverridden ? { description: next.description } : {}),
+        ...(next.tags !== previous.tags && !draft.tagsOverridden ? { tags: next.tags } : {}),
+        ...(next.metadataUpdateRequested !== previous.metadataUpdateRequested && !draft.metadataRequestOverridden ? { metadataUpdateRequested: next.metadataUpdateRequested } : {}),
+      } };
+    }));
+  }
+  private trackMutation<T>(operation: Promise<T>) {
+    this.pendingMutations.add(operation);
+    void operation.then(
+      () => this.pendingMutations.delete(operation),
+      () => this.pendingMutations.delete(operation),
+    );
+    return operation;
+  }
+  private routedLeft(exceptId?: string) {
+    return this.rows.some(item => this.routedIds.has(item.id))
+      || [...this.busy].some(id => id !== exceptId);
+  }
+  private async run(row: Transfer, file: File) {
+    if (this.busy.has(row.id) || this.busy.size >= MAX_ACTIVE_TRANSFERS) return;
+    const view = this.view;
+    if (!view) return;
+    this.busy.add(row.id);
+    this.setActive();
+    const controller = new AbortController();
+    this.controllers.set(row.id, controller);
+    let phase: TransferPhase = "checking";
+    let transferred = 0;
+    let session = row.session;
+    const firstStart = row.startRequested === false;
+    this.update(row.id, phase);
+    try {
+      if (!session) {
+        if (row.startRequested === false) {
+          this.store(this.rows.map(item => item.id === row.id
+            ? { ...item, queued: false, startRequested: true }
+            : item));
+        }
+        session = (await startVideoUpload(view.getIdToken, this.sourceId, row,
+          metadataFor(row),
+          { requestId: row.id, signal: controller.signal })).upload;
+        this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+      }
+      const asset = await transferVideo({ file, sourceId: this.sourceId, session, getIdToken: view.getIdToken, signal: controller.signal,
+        onProgress: value => { transferred = value; this.update(row.id, phase, value); },
+        onPhase: value => { phase = value; this.update(row.id, value, transferred); },
+        onSession: value => {
+          const clean: VideoUploadSession = { sessionId: value.sessionId, assetId: value.assetId, partSize: value.partSize, totalParts: value.totalParts, expiresAt: value.expiresAt, version: value.version };
+          this.store(this.rows.map(item => item.id === row.id ? { ...item, session: clean } : item));
+        },
+      });
+      invalidateVideoSearchCorpus(this.sourceId);
+      this.store(this.rows.filter(item => item.id !== row.id));
+      this.files.delete(row.id);
+      this.routedIds.delete(row.id);
+      this.view?.onMoreWork?.(this.routedLeft(row.id));
+      if (this.alive) {
+        this.view?.recordUpload?.(row.name, asset);
+        const message = videoUploadCompletionMessage(asset);
+        const state = asset.viewingCopy?.state;
+        if (state === "ready" || state === "processing") {
+          this.completionNotice = message;
+          this.set({ notice: message, completionEvent: this.snapshot.completionEvent + 1 });
+        }
+        this.view?.onUploaded?.(asset);
+      }
+    } catch (error) {
+      if (!session && firstStart && (error instanceof RequestNotDispatchedError ||
+          error instanceof VideoUploadValidationError ||
+          (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))) {
+        this.store(this.rows.map(item => item.id === row.id
+          ? { ...item, queued: false, startRequested: false }
+          : item));
+      }
+      if (error instanceof UploadFileMismatchError) this.files.delete(row.id);
+      this.view?.onMoreWork?.(this.routedLeft(row.id));
+      this.view?.onTransferStopped?.();
+      this.update(row.id, controller.signal.aborted ? "paused" : "error", transferred,
+        controller.signal.aborted ? undefined : error instanceof Error ? error.message : "The transfer stopped. Resume to try again.");
+    } finally {
+      this.busy.delete(row.id);
+      this.controllers.delete(row.id);
+      this.setActive();
+      this.drainQueue();
+    }
+  }
+  private launch(row: Transfer, file: File, staffInitiated = false) {
+    if (!this.ownsQueue || this.clearing || this.busy.has(row.id) || this.busy.size >= MAX_ACTIVE_TRANSFERS) return;
+    if (!row.session) {
+      const error = metadataErrorFor(row);
+      if (error) {
+        this.update(row.id, "error", 0, error);
+        return;
+      }
+    }
+    if (staffInitiated) this.view?.onTransferStarted?.();
+    const operation = this.trackMutation(this.run(row, file));
+    this.operations.set(row.id, operation);
+    void operation.finally(() => { if (this.operations.get(row.id) === operation) this.operations.delete(row.id); });
+  }
+  private drainQueue() {
+    if (!this.ownsQueue || this.clearing) return;
+    for (const row of this.rows) {
+      if (this.busy.size >= MAX_ACTIVE_TRANSFERS) return;
+      if (!row.queued || this.busy.has(row.id)) continue;
+      const file = this.files.get(row.id);
+      if (file) this.launch(row, file);
+    }
+  }
+  withAssignment(row: Transfer): Transfer {
+    const draft = draftFor(row);
+    return { ...row, draft: { ...draft,
+      name: draft.name.trim() ? draft.name : this.assignment.name,
+      description: draft.description.trim() ? draft.description : this.assignment.description,
+    } };
+  }
+  private requestStart(row: Transfer, file: File) {
+    if (!row.session && row.startRequested === false) {
+      const approved = row.queued ? row : this.withAssignment(row);
+      const error = metadataErrorFor(approved);
+      if (error) {
+        this.update(row.id, "error", 0, error);
+        return;
+      }
+      this.clearStates(new Set([row.id]));
+      if (!row.queued) {
+        this.store(this.rows.map(item => item.id === row.id ? { ...approved, queued: true } : item));
+      }
+      this.view?.onTransferStarted?.();
+      this.drainQueue();
+      return;
+    }
+    this.launch(row, file, true);
+  }
+  /** Starts or resumes a row. Returns "select-file" when staff must select the original file. */
+  resume(row: Transfer): "started" | "select-file" | "refused" {
+    if (!this.ownsQueue || this.clearing || (!row.session && row.startRequested === undefined)) return "refused";
+    const file = this.files.get(row.id);
+    if (!file) return "select-file";
+    this.requestStart(row, file);
+    return "started";
+  }
+  pause(id: string) { this.controllers.get(id)?.abort(); }
+  startPreparedBatch() {
+    const prepared = this.rows
+      .filter(row => !row.session && row.startRequested === false && !row.queued && this.files.has(row.id));
+    const ids = new Set(prepared.map(row => row.id));
+    if (ids.size < 2) return;
+    for (const row of prepared) {
+      const error = metadataErrorFor(this.withAssignment(row));
+      if (error) {
+        this.update(row.id, "error", 0, error);
+        return;
+      }
+    }
+    this.clearStates(ids);
+    this.store(this.rows.map(row => ids.has(row.id) ? { ...this.withAssignment(row), queued: true } : row));
+    this.view?.onTransferStarted?.();
+    this.drainQueue();
+  }
+  private async cancel(row: Transfer): Promise<boolean> {
+    if (!this.ownsQueue) return false;
+    if (this.busy.has(row.id)) {
+      const operation = this.operations.get(row.id);
+      if (!operation) return false;
+      this.controllers.get(row.id)?.abort();
+      await operation;
+      const current = this.rows.find(item => item.id === row.id);
+      if (!current) return true;
+      row = current;
+    }
+    if (this.busy.has(row.id)) return false;
+    const view = this.view;
+    if (!view) return false;
+    this.busy.add(row.id);
+    this.setActive();
+    this.update(row.id, "finishing");
+    try {
+      let session = row.session;
+      if (!session && row.startRequested === undefined) {
+        this.store(this.rows.filter(item => item.id !== row.id));
+        this.files.delete(row.id);
+        this.lastNote = this.lastNote
+          ? `${this.lastNote} Saved transfer removed from this browser. Server cancellation could not be confirmed.`
+          : "Saved transfer removed from this browser. Server cancellation could not be confirmed. The upload session expires after 24 hours; incomplete S3 parts are cleaned up after seven days.";
+        this.setNotice(this.lastNote);
+        if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(this.lastNote);
+        return true;
+      }
+      if (!session && row.startRequested) {
+        session = (await findVideoUploadSession(view.getIdToken, this.sourceId, row,
+          metadataFor(row),
+          { requestId: row.id })).upload;
+        this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+      }
+      if (session) {
+        try { await cancelVideoUpload(view.getIdToken, this.sourceId, session); }
+        catch (error) {
+          if (error instanceof HttpError && error.status === 409 && error.data.code === "upload_completed") {
+            const completed = `${row.name} is already in the video library. Refresh the library to see it.`;
+            this.lastNote = this.lastNote ? `${this.lastNote} ${completed}` : completed;
+            this.setNotice(this.lastNote);
+          } else if (!(error instanceof HttpError) || ![404, 410].includes(error.status)) throw error;
+        }
+      }
+      this.store(this.rows.filter(item => item.id !== row.id));
+      this.files.delete(row.id);
+      const message = this.lastNote || `${row.name} was canceled.`;
+      this.setNotice(message);
+      if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);
+      return true;
+    } catch (error) {
+      this.update(row.id, "error", 0, error instanceof Error ? error.message : "Cancellation failed. Try again.");
+      return false;
+    } finally {
+      this.busy.delete(row.id);
+      this.setActive();
+      const routedLeft = this.routedLeft();
+      this.view?.onMoreWork?.(routedLeft);
+      if (!routedLeft) {
+        const note = this.lastNote;
+        this.lastNote = "";
+        this.view?.onTransferStopped?.(note);
+      }
+      this.drainQueue();
+    }
+  }
+  private beginCancellation(row: Transfer): Promise<boolean> {
+    const existing = this.cancellations.get(row.id);
+    if (existing) return existing;
+    this.set({ cancelingIds: [...this.snapshot.cancelingIds, row.id] });
+    const operation = this.trackMutation(this.cancel(row));
+    this.cancellations.set(row.id, operation);
+    void operation.finally(() => {
+      if (this.cancellations.get(row.id) === operation) this.cancellations.delete(row.id);
+      this.set({ cancelingIds: this.snapshot.cancelingIds.filter(id => id !== row.id) });
+    });
+    return operation;
+  }
+  startCancel(row: Transfer) {
+    if (!this.ownsQueue || this.clearing) return;
+    void this.beginCancellation(row);
+  }
+  clearQueue() {
+    if (!this.ownsQueue || this.clearing || this.rows.length === 0) return;
+    this.clearing = true;
+    this.set({ isClearing: true });
+    const operation = (async () => {
+      for (const saved of [...this.rows]) {
+        const existing = this.cancellations.get(saved.id);
+        if (existing) {
+          if (!(await existing)) {
+            this.setNotice("Some transfers could not be canceled. Try Clear queue again.");
+            break;
+          }
+          continue;
+        }
+        const row = this.rows.find(item => item.id === saved.id);
+        if (row && !row.session && row.startRequested === undefined) {
+          this.setNotice("Older saved transfers need individual removal. Select Remove saved transfer for each one; server cancellation cannot be confirmed.");
+          break;
+        }
+        if (row && !(await this.beginCancellation(row))) {
+          this.setNotice("Some transfers could not be canceled. Try Clear queue again.");
+          break;
+        }
+      }
+    })().finally(() => {
+      if (this.rows.some(row => row.queued)) {
+        this.store(this.rows.map(row => row.queued ? { ...row, queued: false } : row));
+      }
+      this.clearing = false;
+      this.set({ isClearing: false });
+    });
+    void this.trackMutation(operation);
+  }
+  /** Staff selected the file again for a saved row. */
+  resumeWithFile(id: string, file: File) {
+    if (!this.ownsQueue || this.clearing) return;
+    const row = this.rows.find(item => item.id === id);
+    if (!row) return;
+    if (file.name !== row.name || file.size !== row.size || file.lastModified !== row.lastModified) {
+      this.update(row.id, "error", 0, "Select the original file to resume this upload.");
+      return;
+    }
+    this.files.set(row.id, file);
+    this.requestStart(row, file);
+  }
+  /** Adds new files as rows that wait for staff to review their details. */
+  addFiles(selected: readonly File[], routed = false) {
+    if (!this.ownsQueue || this.clearing || !selected.length) return;
+    const available = MAX_TRANSFERS - this.rows.length;
+    if (selected.length > available) {
+      const message = `Add up to ${available} more files to this transfer list.`;
+      this.setNotice(message);
+      if (routed || this.rows.length === 0 || this.view?.presentation === "sheet") this.view?.onAdmissionFailed?.(message);
+      return;
+    }
+    const assignment = this.assignment;
+    const additions = selected.map(file => {
+      const row: Transfer = { id: crypto.randomUUID(), name: file.name, size: file.size, lastModified: file.lastModified, draft: { ...defaultDraft(file.name), ...(assignment.name.trim() ? { name: assignment.name } : {}), description: assignment.description, tags: assignment.tags, metadataUpdateRequested: assignment.metadataUpdateRequested }, startRequested: false };
+      this.files.set(row.id, file);
+      return row;
+    });
+    this.store([...this.rows, ...additions]);
+  }
+  /** Files from the upload router. Rows added here count toward the routed session. */
+  addRoutedFiles(picked: readonly File[], initialBatch: boolean) {
+    const before = new Set(this.rows.map(item => item.id));
+    try {
+      this.addFiles(picked, initialBatch);
+    } finally {
+      for (const item of this.rows) {
+        if (!before.has(item.id)) this.routedIds.add(item.id);
+      }
+    }
+  }
+}
+
+const queues = new Map<string, VideoTransferQueue>();
+function queueKey(userId: string, sourceId: string) {
+  return `${userId}\u0000${sourceId}`;
+}
+
+/** The queue for one account and source, created on first use. */
+export function videoTransferQueue(userId: string, sourceId: string): VideoTransferQueue {
+  const key = queueKey(userId, sourceId);
+  let queue = queues.get(key);
+  if (!queue) {
+    queue = new VideoTransferQueue(userId, sourceId);
+    queues.set(key, queue);
+  }
+  return queue;
+}
+
+/** The view closed: the queue stops its transfers and lets go of the lock and its files. */
+export function forgetVideoTransferQueue(queue: VideoTransferQueue) {
+  if (queues.get(queue.key) === queue) queues.delete(queue.key);
+}

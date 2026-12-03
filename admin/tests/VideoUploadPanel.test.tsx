@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError, RequestNotDispatchedError } from "../src/lib/functions";
 import { VideoUploadPanel } from "../src/components/VideoUploadPanel";
+import { VideoTransferQueue } from "../src/lib/video-transfer-store";
 import { SUCCESS_NOTICE_TIMEOUT_MS } from "../src/components/ui/SuccessNoticeRegion";
 import { startVideoUpload, findVideoUploadSession, transferVideo, cancelVideoUpload } from "../src/lib/source-media-upload";
 import { installTestLockManager } from "./helpers/web-locks";
@@ -846,11 +847,14 @@ describe("video upload panel", () => {
   });
 
   it("gives one tab control of a stored queue and preserves it during handoff", async () => {
-    const first = render(<VideoUploadPanel {...props} />);
-    await waitFor(() => expect(within(first.container).getByRole("button", { name: "Upload media" })).toBeEnabled());
+    // Each tab has its own queue. The other tab runs the same queue code in its own page.
+    const otherTab = new VideoTransferQueue("staff", "video-library");
+    otherTab.view = { getIdToken: props.getIdToken, presentation: "sheet" };
+    const closeOtherTab = otherTab.attach();
+    await waitFor(() => expect(otherTab.getSnapshot().ownsQueue).toBe(true));
     const original = new File(["data"], "original.mp4", { type: "video/mp4", lastModified: 42 });
-    fireEvent.drop(within(first.container).getByRole("region", { name: "Video transfers" }), { dataTransfer: { files: [original] } });
-    fireEvent.click(within(first.container).getByRole("button", { name: "Start upload original.mp4" }));
+    otherTab.addFiles([original]);
+    expect(otherTab.resume(otherTab.getSnapshot().transfers[0])).toBe("started");
     await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(JSON.parse(localStorage.getItem("boardwalk-video-transfers:staff:video-library") ?? "[]"))
       .toEqual([expect.objectContaining({ name: "original.mp4", session: expect.objectContaining({ sessionId: "original.mp4" }) })]));
@@ -864,7 +868,7 @@ describe("video upload panel", () => {
     expect(JSON.parse(localStorage.getItem("boardwalk-video-transfers:staff:video-library") ?? "[]"))
       .toEqual([expect.objectContaining({ name: "original.mp4" })]);
 
-    first.unmount();
+    closeOtherTab();
     await waitFor(() => expect(within(second.container).getByRole("button", { name: "Upload media" })).toBeEnabled());
     expect(within(second.container).getByText("original.mp4")).toBeInTheDocument();
     expect(within(second.container).queryByText("other.mp4")).not.toBeInTheDocument();

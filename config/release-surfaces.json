@@ -1171,7 +1171,7 @@
     {"id":"ema-save-flight","kind":"ui","sources":["admin/src/hooks/useSaveFlight.ts"],"states":["idle","saving"]},
     {"id":"ema-block-history","kind":"ui","sources":["admin/src/lib/block-editor-state.ts"],"states":["clean_history","undo_available","redo_available","rejected"]},
     {"id":"ema-text-history","kind":"ui","sources":["admin/src/context/EditorTextHistory.tsx"],"states":["none","native","rich"]},
-    {"id":"ema-video-upload-ui","kind":"ui","sources":["admin/src/components/VideoUploadPanel.tsx"],"states":["ready","checking","uploading","finishing","paused","error","completed"]},
+    {"id":"ema-video-upload-ui","kind":"ui","sources":["admin/src/components/VideoUploadPanel.tsx","admin/src/lib/video-transfer-store.ts"],"states":["ready","checking","uploading","finishing","paused","error","completed"]},
     {"id":"ema-upload-router","kind":"ui","sources":["admin/src/lib/upload-router.ts"],"states":["empty","held","routed","rejected"]},
     {"id":"ema-bulk-metadata-ui","kind":"ui","sources":["admin/src/lib/source-media-bulk.ts"],"states":["pending","unchanged"]},
     {"id":"media-metadata-batch","kind":"media","sources":["functions/lib/metadata-batch.js"],"states":["active","completed","canceled"]},
