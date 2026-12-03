@@ -150,8 +150,14 @@ async function send(input: ClientErrorInput): Promise<void> {
   inFlight.add(key);
   try {
     if (!(fileFailure(input) && await newerBuildIsDeployed(build))) {
-      // A hung request must not hold its in-flight claim and block later reports.
-      await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      // A hung token refresh or request must not hold its in-flight claim and block later reports,
+      // so one time limit covers the whole send.
+      const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+      const timedOut = new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      await Promise.race([
+        user.getIdToken().then((token) => postFunction("cmsReportClientError", token, report, {}, { appCheck: true, signal })),
+        timedOut,
+      ]);
     }
     recordHandled(key);
   } catch {
