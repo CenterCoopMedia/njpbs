@@ -8,6 +8,7 @@ import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { isPostRouteSlug, isPublicContentSlug, postPublicPath } from "../../site/src/lib/public-content-routes";
+import { projectPublishedProgramRead, type PublishedRecordContent } from "../../site/src/lib/published-record-render";
 import { projectPublishedPostRead, type PublishedPostContent, type PublishedPostReader } from "../../site/src/lib/published-post-shadow";
 
 export interface NoBuildPostConfig {
@@ -42,6 +43,7 @@ export function createNoBuildPostWorker(dependencies: {
   target?: PublicationTarget;
   reader?: PublishedPostReader;
   render(content: PublishedPostContent): Promise<string>;
+  renderRecord?(content: PublishedRecordContent): Promise<string>;
   rendererSha: string;
   cache: Pick<Cache, "match" | "put">;
   now?: () => Date;
@@ -121,6 +123,7 @@ type AuthoritativeDependencies = {
   rendererSha: string;
   cache: Pick<Cache, "match" | "put">;
   render(content: PublishedPostContent): Promise<string>;
+  renderRecord?(content: PublishedRecordContent): Promise<string>;
   getDecision(path: string, method: string, probe?: { buildBatchId: string; versionId: string }): Promise<NoBuildPostReply>;
   fetchAsset(request: Request): Promise<Response>;
 };
@@ -349,6 +352,32 @@ export function isIndependentPostBackgroundPath(path: string): boolean {
   return isBackgroundPath(path) && !isHomePath(path) || path.startsWith("/_astro/");
 }
 
+/** An accepted Program that is newer than its prepared output. The result has no background state header, so the
+ * publication proof still waits for the prepared bytes. */
+async function renderRecordReply(path: string, reply: NoBuildPostReply, dependencies: AuthoritativeDependencies):
+  Promise<{ reply: NoBuildPostReply; bytes?: Uint8Array<ArrayBuffer> }> {
+  if (!dependencies.renderRecord || publicRecordFamily(path) !== "programs" || reply.status !== 200 ||
+      reply.headers?.["x-njpbs-record-visible"] !== "true") throw new Error("Invalid record reply");
+  const content = await projectPublishedProgramRead(reply.published, path, dependencies.rendererSha, new Date());
+  if (content.target.documentId !== reply.headers["x-njpbs-record-id"] ||
+      String(content.target.sourceVersion) !== reply.headers["x-njpbs-source-version"]) throw new Error("Record identity changed");
+  const html = await dependencies.renderRecord(content);
+  if (!/^\s*<!doctype html>/i.test(html) || !/<\/html>/i.test(html)) throw new Error("Incomplete record render");
+  const bytes = new TextEncoder().encode(html);
+  if (bytes.length > 2 * 1024 * 1024) throw new Error("Record render exceeds its bound");
+  const current = await dependencies.getDecision(path, "GET");
+  // The full build can catch up during the render. Its prepared bytes win.
+  if (current.kind === "background") return { reply: current };
+  // The shared context revision moves with unrelated publications.
+  const source = (value: NoBuildPostReply) => JSON.stringify([value.kind, value.headers?.["x-njpbs-publication-operation"],
+    value.headers?.["x-njpbs-record-generation"], value.headers?.["x-njpbs-snapshot-sha256"],
+    { ...value.published as object, sourceSeal: null }]);
+  if (source(current) !== source(reply)) throw new Error("Public context changed");
+  return { bytes, reply: { ...reply, kind: "background", headers: { ...reply.headers, "content-type": "text/html; charset=utf-8",
+    "x-njpbs-content-source": "cms-no-build", "x-njpbs-background-renderer-sha": dependencies.rendererSha,
+    "x-njpbs-background-context-sha256": content.target.contextDigest } } };
+}
+
 async function serveBackground(request: Request, path: string, dependencies: AuthoritativeDependencies): Promise<Response | null> {
   const started = Date.now();
   const url = new URL(request.url);
@@ -379,8 +408,10 @@ async function serveBackground(request: Request, path: string, dependencies: Aut
   // subsequently available removal authority.
   if (reply.kind === "pass" || isHomePath(path) && reply.kind === "background" && reply.status === 503) return null;
   if (reply.kind === "static") return serveStaticPost(path, reply, dependencies, request.method === "HEAD");
+  let rendered: Uint8Array<ArrayBuffer> | undefined;
+  if (reply.kind === "record") ({ reply, bytes: rendered } = await renderRecordReply(path, reply, dependencies));
   if (reply.kind !== "background" || ![200, 404, 405, 410, 503].includes(reply.status!) ||
-      typeof reply.bytes !== "string" || reply.bytes.length > 24 * 1024 * 1024) throw new Error("Invalid background reply");
+      !rendered && (typeof reply.bytes !== "string" || reply.bytes.length > 24 * 1024 * 1024)) throw new Error("Invalid background reply");
   const contextRevision = reply.headers?.["x-njpbs-public-context-revision"];
   const revision = contextRevision ?? reply.headers?.["x-njpbs-admission-revision"];
   if (reply.status !== 503 && (!revision || !/^[1-9]\d*$/.test(revision) ||
@@ -396,7 +427,7 @@ async function serveBackground(request: Request, path: string, dependencies: Aut
   }
   // Set one case-insensitive Cache-Control value.
   headers.set("Cache-Control", "no-store");
-  const bytes = Uint8Array.from(atob(reply.bytes), character => character.charCodeAt(0));
+  const bytes = rendered ?? Uint8Array.from(atob(reply.bytes!), character => character.charCodeAt(0));
   if (reply.status === 200 && /^\/(programs|shows|events)\/[^/]+\/$/.test(path) &&
       headers.get("x-njpbs-record-visible") === "true" && headers.get("content-type") === "text/html; charset=utf-8") {
     headers.set("x-njpbs-html-sha256", await sha256(bytes));

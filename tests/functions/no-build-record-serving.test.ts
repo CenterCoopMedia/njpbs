@@ -1,7 +1,7 @@
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
-import { getFirestore, Timestamp } from "firebase-admin/firestore";
+import { getFirestore, Timestamp, type Transaction } from "firebase-admin/firestore";
 import capability from "../../functions/lib/no-build-record-capability.js";
 import ownership from "../../functions/lib/no-build-record-ownership.js";
 import contract from "../../functions/lib/no-build-record-contract.js";
@@ -13,7 +13,8 @@ import background from "../../functions/lib/post-background-outputs.js";
 import post from "../../functions/lib/no-build-post-publication.js";
 import absence from "../../functions/lib/public-absence.js";
 import publicContent from "../../functions/public-content.js";
-import { recordDocument } from "../../site/tests/fixtures/published-records/fixtures";
+import media from "../../functions/lib/media-contract.js";
+import { asset as artwork, recordDocument } from "../../site/tests/fixtures/published-records/fixtures";
 
 const sha = "a".repeat(40), operationId = "A".repeat(20), runtime = { owner: "cloudflare", release: sha };
 const app = initializeApp({ projectId: "demo-njpbs-record-serving" }, "record-serving-proof"), db = getFirestore(app);
@@ -201,4 +202,66 @@ it("returns namespace 404 for non-mintable slugs without a claim lookup error", 
     const result = await request(path);
     expect(result.statusCode).toBe(200); expect(result.body.kind).toBe("background"); expect(result.body.status).toBe(404);
   }
+});
+
+// #1097: the edited Program answers from its accepted snapshot while the full build runs.
+async function edit(metadata: Record<string, unknown> = {}) {
+  const { document, state } = fixture();
+  document.version = 8;
+  document.published = snapshots.createPublishedSnapshot({ collection: "cmsPosts", document: { ...document.published.metadata,
+    title: "Edited title", ...metadata, version: 8 }, publishedAt: "2026-10-11T12:00:00.000Z", publishedBy: "editor" });
+  await db.doc("cmsPosts/program-one").set(document);
+  await db.doc(`${ownership.RECORD_OWNER_COLLECTION}/program-one`).set({ ...state, sourceVersion: 8, generation: 4,
+    snapshotDigest: contract.recordSnapshotDigest(document.published), contextRevision: 5, contextDigest: context.publicContextDigest(5) });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 5 });
+}
+const artFile = "/programs/_key-art.json", artAsset = "/_astro/art.jpeg";
+async function prepareWithArt(programs: unknown[] = [{ programId: "program-one", sourceVersion: 7 }]) {
+  const { state } = fixture();
+  const owner = background.createPostBackgroundOutputs({ firestore, runtime, enabled: true, postIds: [], recoveryOutputs: ["programs"],
+    readContextInTransaction: (transaction: Transaction) => context.readPublicBackgroundContextInTransaction(transaction, firestore), artifacts,
+    build: async () => ({ input: { kind: "public-background", rendererSha: sha, contextDigest: context.publicContextDigest(4), routes: [] },
+      files: [...["/programs/", "/shows/", ...state.ownedPaths].map(path => ({ path, bytes: Buffer.from(html(path)), contentType: "text/html; charset=utf-8" })),
+        { path: artFile, bytes: Buffer.from(JSON.stringify({ schemaVersion: 1, programs })),
+          contentType: "application/json; charset=utf-8" }],
+      assets: [{ path: artAsset, bytes: Buffer.from("art"), contentType: "image/jpeg" }] }) });
+  await owner.recover();
+}
+it("answers an edited Program from its snapshot while the prepared output is older", async () => {
+  const state = await admit(); await prepareWithArt(); await edit({ keyArtAssetId: null });
+  const result = await request(state.canonicalPath);
+  expect(result.body, JSON.stringify(result.body)).toMatchObject({ kind: "record", status: 200, published: { kind: "published-program", assets: [] },
+    headers: { "x-njpbs-record-id": "program-one", "x-njpbs-source-version": "8", "x-njpbs-record-generation": "4", "x-njpbs-record-visible": "true" } });
+  expect(result.body.published.documents).toHaveLength(1);
+  expect(result.body.published.documents[0].published.metadata.title).toBe("Edited title");
+  expect(JSON.stringify(result.body)).not.toContain("PRIVATE");
+  expect(result.body.headers).not.toHaveProperty("x-njpbs-background-state");
+});
+async function saveArt() {
+  const art = { lifecycle: "active", source: "site_seed", url: artwork.url, mimeType: artwork.mimeType, width: artwork.width, height: artwork.height, altText: "Public art" };
+  await db.doc("media_assets/record-art").set(art); await db.doc("media_assets_public/record-art").set(media.mediaProjection(art));
+}
+it("keeps the wait for the full build when the verified output has no key-art file", async () => {
+  const state = await admit(); await prepare(); await saveArt(); await edit();
+  expect((await request(state.canonicalPath)).statusCode).toBe(503);
+});
+it("uses the key art of the last verified output and keeps its files through a release switch", async () => {
+  const state = await admit(); await prepareWithArt(); await saveArt(); await edit();
+  expect((await request(state.canonicalPath)).body).toMatchObject({ kind: "record",
+    published: { assets: [{ id: "record-art" }], programKeyArt: { programId: "program-one", sourceVersion: 7 } },
+    headers: { "x-njpbs-background-expires-at": expect.stringMatching(/^\d+$/) } });
+  // The next release serves the same last-good file and image bytes until its own output is verified.
+  const next = "b".repeat(40);
+  await db.doc("system/publicDeployment").update({ activeCommitSha: next });
+  const released = await request(state.canonicalPath, next);
+  expect(released.body, JSON.stringify(released.body)).toMatchObject({ kind: "record", published: { programKeyArt: { programId: "program-one" } } });
+  const image = await request(artAsset, next);
+  expect(image.body).toMatchObject({ kind: "background", status: 200 });
+  expect(Buffer.from(image.body.bytes, "base64").toString()).toBe("art");
+});
+it("answers a Program whose art the build suppresses, and leaves the art rule to the Worker", async () => {
+  const state = await admit(); await prepareWithArt([]); await saveArt(); await edit();
+  const result = await request(state.canonicalPath);
+  expect(result.body, JSON.stringify(result.body)).toMatchObject({ kind: "record", status: 200 });
+  expect(result.body.published).not.toHaveProperty("programKeyArt");
 });

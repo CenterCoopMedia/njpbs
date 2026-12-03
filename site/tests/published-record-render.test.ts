@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { projectPublishedRecordRead } from "../src/lib/published-record-render";
-import { now, recordDocument, recordRead, rendererSha } from "./fixtures/published-records/fixtures";
+import { projectPublishedProgramRead, projectPublishedRecordRead } from "../src/lib/published-record-render";
+import { now, recordAsset, recordDocument, recordRead, rendererSha } from "./fixtures/published-records/fixtures";
 
 describe("compiled Program/Event immutable inputs", () => {
   it.each(["programs", "events"] as const)("projects %s details, aliases and index with exact context", async family => {
@@ -58,5 +58,28 @@ describe("compiled Program/Event immutable inputs", () => {
     const events = recordRead("events");
     events.assets[0].url = "javascript:alert(1)";
     await expect(projectPublishedRecordRead(events, "/events/", rendererSha, now)).rejects.toThrow();
+  });
+  it("renders one edited Program only with key art the build described exactly", async () => {
+    const { id: assetId, ...art } = recordAsset("jpeg");
+    const file = (format: string) => `/_astro/art.${format}`;
+    const keyArt = { programId: "program-one", sourceVersion: 6, original: { assetId, ...art },
+      content: { ...art, url: file("jpeg"), srcset: `${file("jpeg")} 960w`, sizes: "100vw", sources: [
+        { type: "image/avif", srcset: `${file("avif")} 960w` }, { type: "image/webp", srcset: `${file("webp")} 960w` }] } };
+    const read = { ...recordRead("programs", rendererSha, "mixed", "jpeg"), kind: "published-program", programKeyArt: keyArt };
+    const path = "/programs/current-program-one/";
+    const project = (value: unknown, route = path) => projectPublishedProgramRead(value, route, rendererSha, now);
+    expect((await project(read)).programKeyArt).toEqual(keyArt.content);
+    for (const original of [{ assetId: "other" }, { url: `${art.url}?v=2` }, { mimeType: "image/png" }, { width: 961 }, { height: 541 }, { credit: "New" }]) {
+      await expect(project({ ...read, programKeyArt: { ...keyArt, original: { ...keyArt.original, ...original } } })).rejects.toThrow();
+    }
+    await expect(project({ ...read, programKeyArt: { ...keyArt, sourceVersion: 8 } })).rejects.toThrow();
+    await expect(project({ ...read, programKeyArt: undefined })).rejects.toThrow();
+    await expect(project(read, "/programs/")).rejects.toThrow();
+    // The build suppresses this logo on this page, so it lists no art for it.
+    const logo = "8ba39d8d-adc2-47d9-af5f-c07dcdf3f10b", suppressed = structuredClone({ ...read, programKeyArt: undefined });
+    Object.assign(suppressed.documents[0].published.metadata, { slug: "state-of-the-arts", keyArtAssetId: logo });
+    suppressed.assets[0].id = logo;
+    expect((await project(suppressed, "/programs/state-of-the-arts/")).programKeyArt).toBeNull();
+    await expect(project({ ...read, documents: [...read.documents, recordDocument("program", "program-two")] })).rejects.toThrow();
   });
 });

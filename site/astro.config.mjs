@@ -193,6 +193,10 @@ const externalContentRoutes = {
         pattern: "/feeds/news.xml",
         entrypoint: "./src/pages/_external-content/news.xml.ts",
       });
+      injectRoute({
+        pattern: "/programs/_key-art.json",
+        entrypoint: "./src/pages/_program-key-art.json.ts",
+      });
     },
   },
 };

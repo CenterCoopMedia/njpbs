@@ -5,7 +5,7 @@ import { createNoBuildPageWorker, isPageScheduleExportPath } from "./no-build-pa
 import { readDurablePageWithdrawal } from "./durable-page-withdrawals";
 import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "./transitional-post-read-worker";
-import { renderPublishedPost, renderPublishedPage, renderPublicPageContext, rendererSha } from "../../site/.public-post-renderer/server/entry.mjs";
+import { renderPublishedPost, renderPublishedPage, renderPublicPageContext, renderPublishedRecordFamily, rendererSha } from "../../site/.public-post-renderer/server/entry.mjs";
 import type { PublicContentEntrypoint } from "../../cms-api/src/index";
 import { readDurablePostWithdrawal, readDurableWithdrawnSlugs } from "./durable-post-withdrawals";
 import { createNoBuildCodePostWorker } from "./no-build-code-post-worker";
@@ -85,7 +85,7 @@ async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, ta
     readWithdrawal: slug => readDurablePostWithdrawal(env.DURABLE_POST_WITHDRAWALS, target.workerName, slug),
     getDecision: (path, method) => env.CMS_API.getNoBuildCodePost(path, rendererSha, method) });
   const noBuildPosts = createTransitionalPostReadWorker({
-    target, rendererSha, render: renderPublishedPost, cache: caches.default,
+    target, rendererSha, render: renderPublishedPost, renderRecord: renderPublishedRecordFamily, cache: caches.default,
     rendererReady: !env.NO_BUILD_POST_RENDERER_SHA || env.NO_BUILD_POST_RENDERER_SHA === rendererSha,
     recordRendererReady: env.NO_BUILD_RECORD_RENDERER_SHA === rendererSha,
     readRecordAuthority: path => readDurableRecordAuthority(env.DURABLE_POST_WITHDRAWALS, target.workerName, path),

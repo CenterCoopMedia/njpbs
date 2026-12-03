@@ -57,7 +57,7 @@ beforeAll(async () => {
       bundler.onLoad({ filter: /.*/, namespace: "compiled-fixture" }, () => ({ contents:
         `export const rendererSha = "${"a".repeat(40)}";
          function inactive() { throw new Error("Inactive renderer was reached"); }
-         export { inactive as renderPublishedPost, inactive as renderPublishedPage, inactive as renderPublicPageContext };`, loader: "js" }));
+         export { inactive as renderPublishedPost, inactive as renderPublishedPage, inactive as renderPublicPageContext, inactive as renderPublishedRecordFamily };`, loader: "js" }));
     } }],
   });
   options = {

@@ -70,7 +70,7 @@ function selectPublicRecord(documentId, document, family) {
  * trusted prospective snapshot let acceptance inspect collisions before writes.
  * The returned source roster stays private; the read contains no draft or actor. */
 async function readPendingRecordFamilyInTransaction({ firestore, transaction, family, rendererSha,
-  now = new Date(), nextDocument, documentId, releaseSelector }) {
+  now = new Date(), nextDocument = undefined, documentId = undefined, releaseSelector = undefined }) {
   if (!["programs", "events"].includes(family) || !/^[a-f0-9]{40}$/.test(rendererSha ?? "") ||
       !(now instanceof Date) || !Number.isFinite(now.getTime())) refuse("Invalid family or renderer.");
   pagePublicationTarget({ firestore });

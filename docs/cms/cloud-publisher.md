@@ -105,6 +105,13 @@ a custom content link, and Home does not place it (`everListed: false` on the Po
 preparation read-time and the final-ready check qualify the release itself.
 Each output keeps its original serving timestamps through both checks.
 
+While the `programs` output is older than an accepted Program, the reader renders
+that Program's page from its published snapshot. Its key art comes from
+`/programs/_key-art.json` in the last verified output, and only when every art
+field is the same. Changed key art, a missing file, or a fenced output keeps the
+wait for the full build. The indexes, search and the publication proof always
+wait for the prepared bytes.
+
 ## Release order
 
 Start a release with `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha> --json`.

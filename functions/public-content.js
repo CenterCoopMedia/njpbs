@@ -274,6 +274,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
             : await owner.serve(new Request(`https://njpbs.org${path}`, { method }));
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
+          let live = null;
           if (result.record?.visible) {
             // A fenced owner (release rebuild, expired withdrawal) answers 503. That is not an
             // ordering fault; report it as itself (#1095: 23 owner 503s logged as "predates").
@@ -281,7 +282,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
             const preparedRevision = Number(response.headers.get("x-njpbs-background-context-revision"));
             if (!Number.isSafeInteger(preparedRevision) || preparedRevision < result.record.contextRevision ||
                 publicContextDigest(preparedRevision) !== response.headers.get("x-njpbs-background-context-sha256")) {
-              throw new Error("Record output predates its accepted source");
+              // The accepted Program can be rendered from its own snapshot until the full build catches up (#1097).
+              live = await require("./lib/no-build-record-live").readLiveProgram({ firestore, owner, record: result.record, rendererSha, log });
+              if (!live) throw new Error("Record output predates its accepted source");
             }
           }
           const bytes = Buffer.from(await response.arrayBuffer());
@@ -307,8 +310,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
           const localEmulator = environment === "emulator" && /^demo-[a-z0-9-]+$/.test(firestore.projectId ?? "") &&
             /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "");
           const target = publicationTarget(localEmulator ? "production" : environment);
-          return reply(req, res, { kind: "background", status: response.status,
-            headers: { ...Object.fromEntries(response.headers),
+          if (live && !contentLinkReadFits(live, 2 * 1024 * 1024)) throw new Error("Published Program read too large");
+          return reply(req, res, { ...(live ? { kind: "record", published: live } : { kind: "background", bytes: bytes.toString("base64") }),
+            status: response.status,
+            // The key-art files stop with the prepared output, so a live reply keeps its deadline.
+            headers: { ...Object.fromEntries([...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at")),
               ...(result.record ? { "x-njpbs-record-id": result.record.documentId, "x-njpbs-record-family": result.record.family,
                 "x-njpbs-publication-operation": result.record.operationId, "x-njpbs-source-version": String(result.record.sourceVersion),
                 "x-njpbs-record-generation": String(result.record.generation), "x-njpbs-snapshot-sha256": result.record.snapshotDigest,
@@ -316,7 +322,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
               ...(result.context ? { "x-njpbs-public-context-revision": String(identity.contextRevision),
                 "x-njpbs-admission-revision": String(identity.contextRevision) } :
                 { "x-njpbs-admission-revision": String(identity.admissionRevision) }),
-              "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background") }, bytes: bytes.toString("base64") });
+              "x-njpbs-background-purge-tag": publicationPostCacheTag(target, "background") } });
         }
         delete result.backgroundBucket;
         if (!contentLinkReadFits(result, 2 * 1024 * 1024, "published")) throw new Error("Published read too large");
