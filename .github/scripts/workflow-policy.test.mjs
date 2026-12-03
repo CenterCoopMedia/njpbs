@@ -120,6 +120,12 @@ describe("workflow policy", () => {
     assert.match(restore, /restore-keys: npm-/);
   });
 
+  it("leaves setup-node npm caching off in every workflow", () => {
+    for (const path of workflowPaths) {
+      assert.doesNotMatch(readRepo(path), /^\s+(?:cache: ["']?npm|package-manager-cache: ["']?true)/m, path);
+    }
+  });
+
   it("disables npm caching for CMS deployment source", () => {
     const setups = readRepo(".github/workflows/cms-staging-deploy.yml").split(/\n      - /)
       .filter(step => /(?:^|\n        )uses: actions\/setup-node@/.test(step));
