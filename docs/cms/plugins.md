@@ -81,20 +81,30 @@ an admin, the same as any other increase.
 
 The builder does not control the build or the review that Boardwalk trusts.
 
-- The builder tags a commit in the plugin repository. Intake finds the tag on
-  its scheduled run, or an admin starts it from the plugin page.
-- A host intake workflow in the njpbs repository checks out that exact commit.
-  A build job with no secrets runs `npm ci --ignore-scripts` and
-  `npm run build:plugin`, then packs `dist/plugin/` into `plugin.tgz`. No
-  dependency install script runs. A separate job attests the archive: a
-  signed statement from GitHub that names the njpbs workflow and the archive's
-  SHA-256 digest (a fingerprint of the exact bytes).
-- The same workflow runs the mechanical checks below and sends Boardwalk a
-  build record: plugin id, repository, commit, check results and archive
-  digest. It proves itself with a GitHub OIDC token (a short-lived token GitHub
-  gives a running workflow, which names the repository and workflow). Boardwalk
-  stores the archive under its digest. Boardwalk never loads plugin code from
-  the builder's address.
+- The builder tags a commit in the plugin repository. The fleet watch or an
+  admin starts the host intake workflow,
+  [`.github/workflows/plugin-intake.yml`](../../.github/workflows/plugin-intake.yml),
+  with the plugin id, repository and full commit SHA. No scheduled tag scan
+  exists.
+- The workflow's `build` job checks out that exact commit and runs
+  `npm ci --ignore-scripts` and `npm run build:plugin`. It then packs
+  `dist/plugin/` into a ustar `plugin.tgz`. It is the only job that runs plugin
+  code, and it has no secrets, no OIDC token and no stored credential.
+- The `record` job runs no plugin code. It sends the archive and the plugin id,
+  repository, commit and SHA-256 digest (a fingerprint of the exact bytes) to
+  Boardwalk with a GitHub OIDC token (a short-lived token GitHub gives a running
+  workflow, which names the repository and workflow).
+- Boardwalk accepts the archive only when the token names
+  `CenterCoopMedia/njpbs`, this workflow file and `refs/heads/main`
+  (`job_workflow_ref`). A token from a plugin repository's own workflow is
+  refused. Boardwalk computes the digest itself and runs checks 2, 3, 4 and 6 on
+  the bytes it received, so a change to the workflow cannot skip a check. No
+  separate attestation job exists, because the token already proves which
+  workflow built the archive.
+- Boardwalk stores the archive in the Functions default storage bucket at
+  `plugins/<id>/<sha256>.tgz`, records the digest in the build record, and
+  checks the digest on every read. Boardwalk never loads plugin code from the
+  builder's address.
 - The code review runs on the NJ PBS agent fleet, not in GitHub Actions. A fleet
   watch starts it on the new-version event with the fleet's existing
   cross-provider review script. The njpbs repository holds no model credential,
@@ -132,8 +142,9 @@ nobody has approved for release, and a screen can send out what it reads. So
 draft; staff read and review drafts in Boardwalk's own dataset dialog, which
 `ui.openDraft` opens.
 
-Later versions activate without an admin when all six checks pass. The host
-workflow runs checks 1 to 4 and 6. The fleet runs check 5.
+Later versions activate without an admin when all six checks pass. Boardwalk
+runs checks 1 to 4 and 6 on the archive that the host workflow sends. The
+fleet runs check 5.
 
 1. **Source and build.** The archive was built by the host workflow from the
    tagged commit of the approved repository. Proves the reviewed source and the
@@ -507,8 +518,8 @@ live site.
      is recorded against the 60-second target, twice.
 
    This closes the first "done when" line of #879.
-6. **Host intake.** Intake workflow (build job without secrets, attest job),
-   build record, digest storage, checks 1 to 4 and 6; server-issued review jobs
+6. **Host intake.** Intake workflow (build job without secrets, record job
+   with the OIDC token), build record, digest storage, checks 1 to 4 and 6; server-issued review jobs
    and a `reviewResult` action that accepts a result only from the dedicated
    review identity, for an open job, with matching plugin, base, commit and
    digest, one time; a fleet watch that takes open jobs and runs the review;
