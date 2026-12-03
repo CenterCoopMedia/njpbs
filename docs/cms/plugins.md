@@ -1,6 +1,9 @@
 # Boardwalk plugin host contract
 
-Status: design, Dec. 3, 2026. No host code exists yet. The build order is at the
+Status: Dec. 3, 2026. Build-order steps 2 to 4 and 6 are built: the contract,
+the shared connection core, the host data path with its hold kinds, and host
+intake with version review, approval and rollback. Steps 5, 7 and 8 are not:
+the `/plugins` page, sealed staff screens and embeds. The build order is at the
 end of this file, and the options not taken are before the open decisions.
 Plugin authors read the [author guide](../plugins/author-guide.md); this file is
 the host side. Code references are `file:line` on main. Statements marked "inferred" were not read
@@ -506,7 +509,7 @@ Works without a release after that:
 The work lands as stacked PRs. Each finish line is read from GitHub, CI or the
 live site.
 
-1. **Design record.** Decision 0024, this file and the author guide. No code.
+1. **Design.** This file and the author guide. No code.
 2. **Contract.** `packages/content-core/src/plugins.ts` (manifest, feed
    envelope, access difference, nudge claims) and its Functions copy. Tests use
    the Data Hub manifest, the electricity feed from the author guide, and

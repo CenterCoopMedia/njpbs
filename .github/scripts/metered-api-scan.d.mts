@@ -44,9 +44,13 @@ export function scanFilesUnder(
   root: string,
 ): string[];
 export function scanSiteRootFiles(siteRoot: string): string[];
+export const ALLOWED_METERED_CALLERS: Readonly<
+  Record<string, { matches: string[]; reason: string }>
+>;
 export function meteredOffenders(
   base: string,
   relPaths: string[],
+  repoRoot?: string,
 ): MeteredApiOffender[];
 export function manifestOffenders(
   base: string,

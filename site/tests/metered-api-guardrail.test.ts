@@ -16,6 +16,7 @@ import {
   findMeteredApiViolations,
   isMeteredApiScanTarget,
   isMarkdownlintConfigPath,
+  meteredOffenders,
   scanMarkdownlintConfigFiles,
   scanPackageManifestFiles,
   runSourceScan,
@@ -31,6 +32,19 @@ const scannerPath = join(
 );
 
 describe("findMeteredApiViolations", () => {
+  it("flags the paid transcription host and SDK", () => {
+    expect(
+      findMeteredApiViolations(
+        'fetch("https://api.elevenlabs.io/v1/speech-to-text")',
+      ).map((x) => x.rule),
+    ).toEqual(["metered-api-host"]);
+    expect(
+      findMeteredApiViolations(
+        'const { TranscribeClient } = require("@aws-sdk/client-transcribe");',
+      ).map((x) => x.rule),
+    ).toEqual(["metered-api-sdk"]);
+  });
+
   it("returns nothing for empty input", () => {
     expect(findMeteredApiViolations("")).toEqual([]);
   });
@@ -609,5 +623,54 @@ describe("isMeteredApiScanTarget", () => {
       isMeteredApiScanTarget("site/src/data/launch-media-manager.json"),
     ).toBe(false);
     expect(isMeteredApiScanTarget("site/public/CNAME")).toBe(false);
+  });
+});
+
+describe("allowed metered callers", () => {
+  const elevenLabs = 'const ENDPOINT = "https://api.elevenlabs.io/v1/speech-to-text";\n';
+  const transcribe = 'const { TranscribeClient } = require("@aws-sdk/client-transcribe");\n';
+
+  it("passes only the listed file for each paid transcription call", () => {
+    const root = mkdtempSync(join(tmpdir(), "metered-api-allowed-"));
+    try {
+      const files = {
+        "functions/lib/video-transcript-elevenlabs.js": elevenLabs,
+        "functions/lib/video-transcript-processor.js": transcribe,
+        "scripts/transcript-audio-provider-canary.mjs": transcribe,
+        "functions/lib/new-caller.js": elevenLabs + transcribe,
+        "functions/lib/video-transcript-processor-copy.js": transcribe,
+      };
+      for (const [file, source] of Object.entries(files)) {
+        mkdirSync(join(root, file, ".."), { recursive: true });
+        writeFileSync(join(root, file), source);
+      }
+      expect(
+        meteredOffenders(root, Object.keys(files)).map((x) => x.file),
+      ).toEqual([
+        "functions/lib/new-caller.js",
+        "functions/lib/video-transcript-processor-copy.js",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("still flags another metered host in an allowed file", () => {
+    const root = mkdtempSync(join(tmpdir(), "metered-api-allowed-"));
+    try {
+      const file = "functions/lib/video-transcript-elevenlabs.js";
+      mkdirSync(join(root, "functions/lib"), { recursive: true });
+      writeFileSync(
+        join(root, file),
+        elevenLabs + 'fetch("https://api.openai.com/v1/audio");\n',
+      );
+      expect(
+        meteredOffenders(root, [file]).flatMap((x) =>
+          x.violations.map((v) => v.match),
+        ),
+      ).toEqual(["api.openai.com"]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
