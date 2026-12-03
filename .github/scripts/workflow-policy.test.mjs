@@ -94,7 +94,7 @@ describe("workflow policy", () => {
     assert.match(readRepo("admin/playwright.config.ts"), /chromiumSandbox: true/);
   });
 
-  it("restores one shared npm cache in the main consumers and saves it only from the Functions shards on main", () => {
+  it("restores one shared npm cache in the main consumers and saves it only from the npm cache workflow on main", () => {
     for (const name of ["ci", "admin-ci", "firebase-ci", "code-health"]) {
       const steps = readRepo(`.github/workflows/${name}.yml`).split(/\n      - /);
       const setups = steps.flatMap((step, index) => step.startsWith("uses: actions/setup-node@v7") ? [index] : []);
@@ -105,14 +105,17 @@ describe("workflow policy", () => {
         assert.match(steps[index + 1], /^uses: \.\/(?:candidate\/)?\.github\/actions\/npm-cache$/m);
       }
     }
-    const saving = readRepo(".github/workflows/firebase-ci.yml").split(/\n  (?=[a-z][a-z-]*:\n)/)
-      .filter(job => job.includes("save: 'true'")).map(job => job.split(":")[0]);
-    assert.deepEqual(saving, ["functions"]);
-    for (const name of ["ci", "admin-ci", "code-health"]) assert.doesNotMatch(readRepo(`.github/workflows/${name}.yml`), /save: 'true'/);
+    for (const name of ["ci", "admin-ci", "firebase-ci", "code-health"]) assert.doesNotMatch(readRepo(`.github/workflows/${name}.yml`), /save: 'true'/);
+    const writer = readRepo(".github/workflows/npm-cache.yml");
+    assert.match(writer, /on:\n  push:\n    branches: \[main\]\n/);
+    assert.match(writer, /        with:\n          save: 'true'\n/);
+    assert.match(writer, /npm ci --ignore-scripts /);
     const action = readRepo(".github/actions/npm-cache/action.yml");
-    assert.match(action, /if: inputs\.save == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n      uses: actions\/cache@v6\n/);
-    assert.match(action, /uses: actions\/cache\/restore@v6\n/);
-    assert.equal(action.match(/uses: actions\/cache/g).length, 2);
+    const [save, restore] = action.split("    - name: Restore the npm cache\n");
+    assert.match(save, /if: inputs\.save == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n      uses: actions\/cache@v6\n/);
+    assert.doesNotMatch(save, /restore-keys:/);
+    assert.match(restore, /uses: actions\/cache\/restore@v6\n/);
+    assert.match(restore, /restore-keys: npm-/);
   });
 
   it("disables npm caching for CMS deployment source", () => {
