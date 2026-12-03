@@ -650,6 +650,10 @@
           "module": "functions/video-clips.js"
         },
         {
+          "name": "cmsReportClientError",
+          "module": "functions/client-error-report.js"
+        },
+        {
           "name": "cmsRequestByokVideoTranscript",
           "module": "functions/video-transcript-byok.js"
         },

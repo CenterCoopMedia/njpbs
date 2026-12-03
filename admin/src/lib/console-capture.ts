@@ -57,7 +57,8 @@ function redactText(value: string): string {
   return redacted;
 }
 
-function safeString(value: string, maxBytes: number): string {
+// Also bounds and redacts the automatic error reports (client-error-reports.ts).
+export function safeString(value: string, maxBytes: number): string {
   const boundedInput = value.slice(0, maxBytes * 2);
   return truncateUtf8(redactText(boundedInput), maxBytes);
 }

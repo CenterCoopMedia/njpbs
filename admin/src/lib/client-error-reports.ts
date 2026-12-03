@@ -1,0 +1,160 @@
+import { fetchAdminBuildRevision } from "./admin-status";
+import { safeString } from "./console-capture";
+import { auth, emulatorMode } from "./firebase";
+import { postFunction } from "./functions";
+import { PageFileLoadError } from "./page-file-load";
+import { adminPerf } from "./perf-receipts";
+
+// Sends one compact report to the agents when a signed-in staff session hits an uncaught error, a
+// route crash, a failed app file or a failed guide request (functions/client-error-report.js).
+// Staff see nothing from this. Reporting never throws and never logs, so a failure in reporting
+// cannot report itself.
+
+export type ClientErrorKind = "window_error" | "unhandled_rejection" | "route_crash" | "asset_load" | "request_failed";
+
+export interface ClientErrorInput {
+  kind: ClientErrorKind;
+  error?: unknown;
+  message?: string;
+  status?: number;
+  path?: string;
+}
+
+export interface ClientErrorReport {
+  kind: ClientErrorKind;
+  message: string;
+  stack: string | null;
+  route: string;
+  status: number | null;
+  path: string | null;
+  build: string | null;
+}
+
+// One tab in an error loop would otherwise send a report for every repeat. The key survives a
+// reload, so a crash that reloads the page reports once.
+const MAX_REPORTS_PER_SESSION = 20;
+const SENT_KEY = "njpbs:client-error-reports";
+// Browser and extension noise that no Boardwalk change can fix.
+const NOISE = /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-(?:web-)?extension:\/\/|extension context invalidated/i;
+
+function pathOnly(value: string): string {
+  try {
+    return new URL(value, window.location.origin).pathname;
+  } catch {
+    return value.split(/[?#]/)[0];
+  }
+}
+
+function describe(error: unknown, fallback: string): { message: string; stack: string | null } {
+  if (error instanceof Error) {
+    return { message: `${error.name}: ${error.message}`, stack: typeof error.stack === "string" ? error.stack : null };
+  }
+  if (typeof error === "string" && error) return { message: error, stack: null };
+  return { message: fallback, stack: null };
+}
+
+/** The report for one error, or null when it is noise or a release explains it. */
+export function clientErrorReport(input: ClientErrorInput, route: string, build: string | null): ClientErrorReport | null {
+  if (input.error instanceof PageFileLoadError && input.error.missingAfterRelease) return null;
+  const { message, stack } = describe(input.error, input.message ?? "Unknown error");
+  if (NOISE.test(message) || (stack && NOISE.test(stack))) return null;
+  return {
+    kind: input.kind,
+    message: safeString(message, 500),
+    stack: stack ? safeString(stack, 1_500) : null,
+    // A path without its query or fragment carries no secret; the redaction would hide it whole.
+    route: pathOnly(route).slice(0, 200),
+    status: input.status ?? null,
+    path: input.path ? pathOnly(input.path).slice(0, 300) : null,
+    build,
+  };
+}
+
+function claimSessionSlot(key: string): boolean {
+  try {
+    const sent: string[] = JSON.parse(window.sessionStorage.getItem(SENT_KEY) ?? "[]");
+    if (sent.includes(key) || sent.length >= MAX_REPORTS_PER_SESSION) return false;
+    window.sessionStorage.setItem(SENT_KEY, JSON.stringify([...sent, key]));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// A file that the deployed build no longer has is the expected result of a release, and
+// Boardwalk already asks the person to reload.
+async function loadedBuildIsDeployed(build: string | null): Promise<boolean> {
+  if (!build) return true;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 8_000);
+  try {
+    const deployed = await fetchAdminBuildRevision(controller.signal);
+    return !deployed || deployed.startsWith(build);
+  } finally {
+    window.clearTimeout(timeout);
+  }
+}
+
+async function send(input: ClientErrorInput): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const build = adminPerf.receipt().build;
+  const report = clientErrorReport(input, window.location.pathname, build);
+  if (!report) return;
+  if ((report.kind === "asset_load" || report.kind === "request_failed") && !(await loadedBuildIsDeployed(build))) return;
+  if (!claimSessionSlot(`${report.kind}|${report.message}|${report.route}|${report.path ?? ""}`)) return;
+  await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true });
+}
+
+export function reportClientError(input: ClientErrorInput): void {
+  if (!import.meta.env.PROD || emulatorMode) return;
+  send(input).catch(() => undefined);
+}
+
+let installed = false;
+
+// Same-origin files that Boardwalk itself serves. A 404 or 5xx here is a missing or broken release
+// file, never a person's mistake.
+const SERVED_PATH = /^\/(?:guide-content|assets)\//;
+
+// Observes every response from one place, so a new caller of these files is covered too. The
+// response goes back to the caller unchanged.
+function observeServedFileResponses(): void {
+  const original = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const response = await original(input, init);
+    try {
+      const url = new URL(response.url || (input instanceof Request ? input.url : String(input)), window.location.origin);
+      if (url.origin === window.location.origin && SERVED_PATH.test(url.pathname) &&
+        (response.status === 404 || response.status >= 500)) {
+        reportClientError({ kind: "request_failed", message: "A Boardwalk file request failed", status: response.status, path: url.pathname });
+      }
+    } catch {
+      // An unparseable address is not a served file.
+    }
+    return response;
+  };
+}
+
+// Script and stylesheet load failures do not bubble, so the listener runs in the capture phase.
+export function installClientErrorReports(): void {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
+  observeServedFileResponses();
+  window.addEventListener("error", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLScriptElement || target instanceof HTMLLinkElement) {
+      const url = target instanceof HTMLScriptElement ? target.src : target.href;
+      if (url && new URL(url, window.location.origin).origin === window.location.origin) {
+        reportClientError({ kind: "asset_load", message: `The ${target.tagName.toLowerCase()} file did not load`, path: url });
+      }
+      return;
+    }
+    if (event instanceof ErrorEvent) {
+      reportClientError({ kind: "window_error", error: event.error, message: event.message || undefined });
+    }
+  }, true);
+  window.addEventListener("unhandledrejection", (event) => {
+    reportClientError({ kind: "unhandled_rejection", error: event.reason, message: "Unhandled promise rejection" });
+  });
+}
