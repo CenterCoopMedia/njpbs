@@ -159,6 +159,12 @@ describe("plugin host intake", () => {
     const large = await send(commit(), archive({ schemaFile: { ...schema, examples: Array(150_000).fill(-1) } }));
     expect(large.status, large.body.error).toBe(202);
     expect(large.body.problems).toEqual([expect.objectContaining({ path: "schemas/electricity.json", message: expect.stringMatching(/512 KiB/) })]);
+    let deep = {};
+    for (let level = 0; level < 25; level += 1) deep = { nested: deep };
+    for (const extra of [{ examples: Array.from({ length: 300_000 }, () => ({})) }, { examples: [deep] }]) {
+      const refused = await send(commit(), archive({ schemaFile: { ...schema, ...extra } }));
+      expect(refused.body.problems).toEqual([expect.objectContaining({ message: expect.stringMatching(/512 KiB/) })]);
+    }
   });
 
   it("activates a version only on one matching pass from the review identity", async () => {

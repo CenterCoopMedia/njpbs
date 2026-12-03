@@ -105,15 +105,17 @@ function validateSample(schema, data) {
 }
 
 /**
- * The Firestore storage size of a JSON value (https://firebase.google.com/docs/firestore/storage-size):
- * a string is its UTF-8 bytes plus one, a number eight, a boolean or null one, and a map key counts as a string.
+ * An upper bound on the stored size of a JSON value. Firestore counts a string as its UTF-8 bytes plus
+ * one and a number as eight (https://firebase.google.com/docs/firestore/storage-size); each value and
+ * key also gets eight bytes for its encoding, so empty maps and arrays count too. A value nested deeper
+ * than Firestore's 20 levels counts as too large.
  */
-function storedSize(value) {
-  if (typeof value === "string") return Buffer.byteLength(value) + 1;
-  if (typeof value === "number") return 8;
-  if (value === null || typeof value === "boolean") return 1;
-  if (Array.isArray(value)) return value.reduce((sum, item) => sum + storedSize(item), 0);
-  return Object.entries(value).reduce((sum, [key, item]) => sum + Buffer.byteLength(key) + 1 + storedSize(item), 0);
+function storedSize(value, depth = 0) {
+  if (depth > 20) return Infinity;
+  if (typeof value === "string") return Buffer.byteLength(value) + 9;
+  if (value === null || typeof value !== "object") return 16;
+  const items = Array.isArray(value) ? value.map(item => [null, item]) : Object.entries(value);
+  return items.reduce((sum, [key, item]) => sum + (key === null ? 0 : Buffer.byteLength(key) + 9) + storedSize(item, depth + 1), 8);
 }
 
 /** Checks 2, 3, 4 and 6 on the received bytes. A broken archive is a failed check, not an error. */
@@ -134,7 +136,7 @@ function checkBuild(archive, pluginId, activeManifest) {
   }
   if (storedSize(schemas) <= MAX_SCHEMA_STORED_BYTES) return { ...result, schemas };
   return { ...result, schemas: {}, problems: [{ check: "static", path: result.manifest.datasets[0].schema,
-    message: "Keep the dataset schemas under 512 KiB together, as Boardwalk stores them." }] };
+    message: "Keep the dataset schemas under 512 KiB together, as Boardwalk stores them, and under 20 levels deep." }] };
 }
 
 /**
