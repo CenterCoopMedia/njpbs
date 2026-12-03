@@ -81,68 +81,6 @@ function cssAddresses(text: string): string[] {
   }
   return out;
 }
-/** The index after a comment that starts at `i`, or -1 when none starts there. */
-function commentEnd(text: string, i: number): number {
-  if (text[i] !== "/") return -1;
-  if (text[i + 1] === "/") { const end = text.indexOf("\n", i); return end === -1 ? text.length : end; }
-  if (text[i + 1] === "*") { const end = text.indexOf("*/", i + 2); return end === -1 ? text.length : end + 2; }
-  return -1;
-}
-/** The index of the closing quote (or line end) of a string that opens at `i`. */
-function quotedEnd(text: string, i: number): number {
-  let j = i + 1;
-  while (j < text.length && text[j] !== text[i] && text[j] !== "\n") j += text[j] === "\\" ? 2 : 1;
-  return j;
-}
-/** The index where template text that starts at `from` ends: a backtick or `${`. */
-function templateTextEnd(text: string, from: number): number {
-  let j = from;
-  while (j < text.length && text[j] !== "`" && !(text[j] === "$" && text[j + 1] === "{")) j += text[j] === "\\" ? 2 : 1;
-  return j;
-}
-
-/**
- * Each import, dynamic import and importScripts specifier: the first string after the keyword and
- * before a semicolon. A single forward pass over characters (strings, comments and template
- * interpolations included), so the time is linear in the file size.
- */
-function jsSpecifiers(text: string): string[] {
-  const out: string[] = [];
-  const interpolations: number[] = [];
-  let braces = 0;
-  let pending = false;
-  let previous = "";
-  const literal = (value: string) => { if (pending) { out.push(value); pending = false; } };
-  const afterTemplateText = (from: number) => {
-    const end = templateTextEnd(text, from);
-    literal(text.slice(from, end));
-    if (text[end] !== "$") return end + 1;
-    interpolations.push(braces++);
-    return end + 2;
-  };
-  const identifier = /[A-Za-z_$][\w$]*/y;
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i];
-    const comment = commentEnd(text, i);
-    if (comment !== -1) { i = comment; continue; }
-    if (c === "\"" || c === "'") { const end = quotedEnd(text, i); literal(text.slice(i + 1, end)); i = end + 1; previous = c; continue; }
-    if (c === "`") { i = afterTemplateText(i + 1); previous = c; continue; }
-    if (c === "}" && interpolations.at(-1) === braces - 1) { interpolations.pop(); braces--; i = afterTemplateText(i + 1); continue; }
-    identifier.lastIndex = i;
-    const word = identifier.exec(text)?.[0];
-    if (word) {
-      if ((word === "import" || word === "importScripts") && previous !== ".") pending = true;
-      i += word.length; previous = "a"; continue;
-    }
-    braces += c === "{" ? 1 : c === "}" ? -1 : 0;
-    if (c === ";") pending = false;
-    if (!/\s/.test(c)) previous = c;
-    i++;
-  }
-  return out;
-}
-
 const LOAD_ATTRIBUTES = new Set(["src", "href", "srcset", "data", "poster", "background"]);
 const NAVIGATION_TAGS = new Set(["a", "area", "form", "base"]);
 const CREDENTIAL = /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_live_|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
@@ -191,10 +129,8 @@ function staticProblems(path: string, text: string): string[] {
   if (CREDENTIAL.test(text)) problems.add("Remove the text that looks like a credential.");
   if ([".html", ".htm", ".svg"].includes(extension)) for (const problem of htmlProblems(text)) problems.add(problem);
   if (extension === ".css" && cssAddresses(text).some(remote)) problems.add("Load styles, fonts and images only from the build.");
-  if ([".js", ".mjs"].includes(extension)) {
-    if (jsSpecifiers(text).some(remote)) problems.add("Import scripts only from the build.");
-    if (DYNAMIC_CODE.test(text)) problems.add("Remove eval and new Function.");
-  }
+  // Remote script imports are not scanned: the frame content policy in plugin-headers.ts refuses them.
+  if ([".js", ".mjs"].includes(extension) && DYNAMIC_CODE.test(text)) problems.add("Remove eval and new Function.");
   return [...problems];
 }
 

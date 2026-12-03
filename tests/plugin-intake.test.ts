@@ -3,6 +3,7 @@ import Ajv2020 from "ajv/dist/2020";
 import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 import { checkPluginArchive, readPluginTar } from "../packages/content-core/src/plugin-archive";
+import { pluginContentPolicy, pluginResponseHeaders, type PluginFrameKind } from "../packages/content-core/src/plugin-headers";
 import { acceptPluginReviewResult, newPluginReviewJob, pluginActivation, validatePluginReviewResult, type PluginReviewResult } from "../packages/content-core/src/plugin-review";
 import { PluginError, type PluginManifest } from "../packages/content-core/src/plugins";
 
@@ -96,7 +97,6 @@ describe("plugin archive", () => {
       "static screens/editor.html: Load scripts, styles, images and frames only from the build.",
       "static screens/editor.html: Move inline event handlers and javascript: addresses into script files.",
       "static screens/editor.html: Move inline scripts into files.",
-      "static screens/editor.js: Import scripts only from the build.",
       "static screens/editor.js: Remove eval and new Function.",
       "static screens/editor.js: Remove the text that looks like a credential.",
     ]);
@@ -120,22 +120,10 @@ describe("plugin archive", () => {
     expect(messages(files)).toEqual([]);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
-  it("finds a remote import after any amount of space, and keeps data images and deep nesting working", () => {
+  it("keeps data images and deep nesting working", () => {
     const files = build();
-    files["./screens/editor.js"] = `import${" ".repeat(5_000)}"https://cdn.example.org/lib.js";\nconst note = "import here is text";\n`;
     files["./embeds/number.css"] = "main { background: url(data:image/gif;base64,R0lGODlhAQABAAAAACw=); }\n";
     files["./screens/editor.html"] = `${screen}${"<div>".repeat(20_000)}${"<i></i>".repeat(200_000)}<span style="background: url('data:image/png;base64,AA==')"></span>`;
-    expect(messages(files)).toEqual(["static screens/editor.js: Import scripts only from the build."]);
-  });
-  it("reads imports through comments, escaped quotes and template interpolations in linear time", () => {
-    const files = build();
-    const noise = "// it\\'s".repeat(40_000);
-    files["./screens/editor.js"] = `${noise}\nconst note = "import is a word here";\n/* import "https://a.example.org/x.js" */\n` +
-      "const view = `${import(\"https://cdn.example.org/lib.js\")}`;\n";
-    const started = performance.now();
-    expect(messages(files)).toEqual(["static screens/editor.js: Import scripts only from the build."]);
-    expect(performance.now() - started).toBeLessThan(2_000);
-    files["./screens/editor.js"] = "const a = `x${b}y`;\nimport { start } from \"./start.js\";\nconst s = \"sk------------\";\n";
     expect(messages(files)).toEqual([]);
   });
   it("checks each sample against its own dataset and schema", () => {
@@ -233,5 +221,28 @@ describe("plugin review jobs", () => {
       .toEqual({ activate: false, reason: "Waits for an admin: permission embeds:scripted." });
     expect(pluginActivation(version, { ...install, requireVersionApproval: true }).activate).toBe(false);
     expect(pluginActivation(version, { ...install, enabled: false }).activate).toBe(false);
+  });
+});
+
+describe("plugin frame headers", () => {
+  const directives = (policy: string) => new Map(policy.split(";").map(part => {
+    const [name, ...values] = part.trim().split(/\s+/);
+    return [name, values] as const;
+  }));
+  // The content policy is the guard against remote code; the archive checks do not parse JavaScript.
+  it.each<PluginFrameKind>(["screen", "embed", "scripted-embed"])("lets a %s run only its own scripts and reach no network", kind => {
+    const policy = directives(pluginContentPolicy(kind, "https://admin.example.org/path"));
+    const scripts = policy.get("script-src") ?? policy.get("default-src");
+    expect(scripts).toEqual(kind === "embed" ? ["'none'"] : ["'self'"]);
+    expect(policy.get("worker-src") ?? policy.get("script-src") ?? policy.get("default-src")).toEqual(kind === "embed" ? ["'none'"] : ["'self'"]);
+    expect(policy.get("connect-src")).toEqual(["'none'"]);
+    expect(policy.get("form-action")).toEqual(["'none'"]);
+    expect(policy.get("default-src")).toEqual(["'none'"]);
+    for (const values of policy.values()) expect(values).not.toContain("'unsafe-eval'");
+    expect(scripts).not.toContain("'unsafe-inline'");
+  });
+  it("lets only Boardwalk frame a screen and sends the other headers", () => {
+    expect(directives(pluginContentPolicy("screen", "https://admin.example.org/path")).get("frame-ancestors")).toEqual(["https://admin.example.org"]);
+    expect(pluginResponseHeaders("embed", "https://admin.example.org")).toMatchObject({ "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" });
   });
 });

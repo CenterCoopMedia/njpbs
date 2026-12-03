@@ -422,7 +422,7 @@ A fake host kit will ship with the host as `@njpbs/boardwalk-plugin-kit`. Until 
 
 - A page on `http://localhost:4000` that frames your screen from a different port (`http://localhost:4001`) with `sandbox="allow-scripts"` and no other sandbox word.
 - A static server for your build on port 4001 that sends this header:
-  `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'`.
+  `Content-Security-Policy: default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'`.
 - The static server adds `<meta name="boardwalk-nonce" content="<random>">` to each served screen, a new value for each load.
 - A port handler that waits for `boardwalk:ready`, checks the nonce, sends `boardwalk:port` one time for that nonce, closes the port on the frame's second `load` event, and answers each call in section 6 from fixture files.
 - Fixtures for these cases: a staff member with all calls allowed; a staff member with read-only calls; a `conflict` on save; an `invalid` on save.
@@ -445,7 +445,7 @@ Six checks run on each new version. Boardwalk runs checks 1 to 4 and 6 on the ar
 1. **Source and build.** The host builds the archive from your tagged commit under the build contract in section 9.
 2. **Manifest.** The manifest is valid for its `hostApi` version, `id` matches the installed plugin, and every dataset is `public`.
 3. **Access difference.** The version asks for no more access than the active version (section 12).
-4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No file loads a script, style, font, image or frame from another host. No inline scripts or `eval`. Each embed token matches a path in the sample feed. No text that looks like a credential.
+4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No HTML or CSS file loads a script, style, font, image or frame from another host. No inline scripts, inline event handlers, `javascript:` addresses, `eval` or `new Function`. Boardwalk does not scan JavaScript for imports; the frame's content policy refuses a script, worker or connection from another host, so such code fails in the frame. Each embed token matches a path in the sample feed. No text that looks like a credential.
 5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the tag message or the release notes which model wrote the code, so the right reviewer is picked. The review reads your source at the tagged commit and every built file in the archive, dependency code included, not your pull request history. Keep the build output readable: a large minified bundle is hard to review and can hold the version back. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
 6. **Data check.** Each dataset has a sample at `samples/<dataset key>.json`. Each sample passes its schema, and each `dataset-release` sample passes Boardwalk's dataset rules.
 

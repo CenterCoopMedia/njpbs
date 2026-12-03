@@ -157,10 +157,13 @@ fleet runs check 5.
    keys, scripted embeds and secret names are compared with the active version.
    Any increase sends the version to an admin. A changed schema holds that
    dataset for one staff approval instead.
-4. **Static checks.** Archive size under the limit; each `entry` file exists; no
-   file loads a script, style or frame from another host; no inline script; no
-   credential patterns. Proves the frames load only reviewed code and no secret
-   shipped.
+4. **Static checks.** Archive size under the limit; each `entry` file exists;
+   no HTML or CSS file loads a script, style, image or frame from another host
+   (HTML is parsed, so encoded addresses count); no inline script, event
+   handler or `javascript:` address; no `eval` or `new Function`; no credential
+   patterns. JavaScript is not scanned for imports: the frame content policy
+   refuses a remote script, worker or connection at run time. Proves the frames
+   load only reviewed code and no secret shipped.
 5. **Code review.** The fleet reviews two diffs from the base version with a
    model from a different provider than the author: the source diff, and the
    diff of the unpacked archive, which holds every file that will be served,
@@ -191,8 +194,12 @@ tightening.
   popups, no top navigation, no `allow-same-origin`. The browser gives the
   screen no cookies, no storage and no named origin. A frame with both
   `allow-scripts` and `allow-same-origin` can remove its own sandbox.
-- The plugin Worker sends
-  `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; frame-ancestors https://admin.njpbs.org`.
+- The plugin Worker sends the headers that
+  `packages/content-core/src/plugin-headers.ts` defines, and nothing else
+  defines them. For a screen the content policy is
+  `default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; script-src 'self'; worker-src 'self'; frame-ancestors https://admin.njpbs.org`.
+  A test pins that every kind of plugin frame runs only its own scripts and
+  workers, reaches no network, submits no form and allows no `unsafe-eval`.
 - Boardwalk opens a `MessageChannel` (a private two-way pipe between two
   windows) for the frame. It never hands over a port on window identity alone,
   because a frame can navigate itself and another page would then sit in the
@@ -361,11 +368,11 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
   every `<` as the six characters `\u003c` (one backslash, then `u003c`), which JSON parsing turns back into `<`, so a string in the data cannot end the element; the
   author's local fixture uses the same rule. Before it serves, the resolver
   checks each dataset the embed names: it belongs to that plugin, its
-  connection is approved, and its visibility is public. Unscripted embeds get
-  today's figure embed policy (`packages/content-core/src/data-hub-embed.ts:18`)
-  with the plugin origin's own styles, fonts and images allowed:
-  `default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors *; base-uri 'none'; form-action 'none'; object-src 'none'`.
-  Scripted embeds add `script-src 'self'` and are framed with
+  connection is approved, and its visibility is public. Embeds get the
+  screen policy with `frame-ancestors *`
+  (`packages/content-core/src/plugin-headers.ts`). An unscripted embed has no
+  `script-src` or `worker-src`, so no script runs. Scripted embeds keep
+  `script-src 'self'` and `worker-src 'self'` and are framed with
   `sandbox="allow-scripts"`.
 - **Content security policy changes, one release.** Add the embed origin to
   `frame-src` in both definitions:
