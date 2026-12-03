@@ -1,0 +1,32 @@
+name: npm download cache
+description: >-
+  Restore npm's download cache for the workspace and Site lockfiles. A changed
+  lockfile falls back to the last saved cache, so a job asks the registry only
+  for changed packages. `npm ci` still checks each package against the
+  lockfile's integrity hash. Only a push to main saves, from a job that installs
+  both trees: a pull request or merge group cannot read a cache that another
+  group saved, and each copy counts against the repository's 10 GiB.
+inputs:
+  source:
+    description: Directory of the checkout, with a trailing slash. Empty for the workspace.
+    default: ''
+  save:
+    description: Save on a push to main. Only for jobs that install both trees in full.
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Restore and save the npm cache
+      if: inputs.save == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache@v6
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}package-lock.json', inputs.source), format('{0}site/package-lock.json', inputs.source)) }}
+        restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore the npm cache
+      if: inputs.save != 'true' || github.event_name != 'push' || github.ref != 'refs/heads/main'
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}package-lock.json', inputs.source), format('{0}site/package-lock.json', inputs.source)) }}
+        restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
