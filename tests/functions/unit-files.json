@@ -2,6 +2,7 @@
   "admin/tests/functions.test.ts",
   "tests/functions/activity-action-coverage.test.js",
   "tests/functions/activity-directory.test.js",
+  "tests/functions/admin-e2e-secrets.test.js",
   "tests/functions/admin-status-revision.test.js",
   "tests/functions/analytics.test.js",
   "tests/functions/approved-library-records.test.js",

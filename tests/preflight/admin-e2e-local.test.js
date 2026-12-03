@@ -447,7 +447,8 @@ describe("Admin E2E fail-closed guard", () => {
       fetchFn,
       timeoutMs: 100,
     });
-    child.stdout.write("Local: http://127.0.0.1:4173/\n");
+    // Vite's line under CI=true, which the harness sets.
+    child.stdout.write("  \x1b[1mLocal\x1b[22m:   \x1b[36mhttp://127.0.0.1:\x1b[1m4173\x1b[22m/\x1b[39m\n");
     await expect(ready).resolves.toBeUndefined();
     expect(fetchFn).toHaveBeenCalledTimes(1);
 

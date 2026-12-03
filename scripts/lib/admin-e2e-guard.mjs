@@ -93,21 +93,36 @@ const CREDENTIAL_SHAPED_ENV_VALUES = Object.freeze([
   /\b(?:github_pat_|gh[pousr]_|AKIA|AIza)[A-Za-z0-9_-]+/,
   /^[A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/,
 ]);
-const ADMIN_E2E_SECRET_FILE_CONTENT = [
-  "CMS_ANALYTICS_CF_TOKEN=local-emulator-analytics-cloudflare-token",
-  "CMS_ANALYTICS_MAILCHIMP_KEY=local-emulator-analytics-mailchimp-key",
-  `CMS_EDGE_ORIGIN_SECRET=${ADMIN_E2E_EDGE_SECRET}`,
-  "CMS_MEDIA_R2_ACCESS_KEY_ID=local-emulator-media-write-id",
-  "CMS_MEDIA_R2_SECRET_ACCESS_KEY=local-emulator-media-write-value",
-  "CMS_PRIVATE_VIDEO_R2_READ_ACCESS_KEY_ID=local-emulator-private-video-read-id",
-  "CMS_PRIVATE_VIDEO_R2_READ_SECRET_ACCESS_KEY=local-emulator-private-video-read-value",
-  "CMS_PRIVATE_VIDEO_R2_WRITE_ACCESS_KEY_ID=local-emulator-private-video-write-id",
-  "CMS_PRIVATE_VIDEO_R2_WRITE_SECRET_ACCESS_KEY=local-emulator-private-video-write-value",
-  "CMS_STAFF_EMAIL_API_TOKEN=local-emulator-staff-email-api-token-value",
-  "CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN=1000000000:local-emulator-telegram-bot-token-value",
-  "CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET=local_emulator_webhook_secret_value_1234",
-  "",
-].join("\n");
+// Every secret that a Function in the emulator codebase binds. The emulator asks Secret Manager
+// for any bound secret missing here, and the run is refused. A Functions unit test fails when the
+// codebase binds a secret this list lacks (tests/functions/admin-e2e-secrets.test.js).
+export const ADMIN_E2E_FUNCTIONS_SECRETS = Object.freeze({
+  CMS_ANALYTICS_CF_TOKEN: "local-emulator-analytics-cloudflare-token",
+  CMS_ANALYTICS_MAILCHIMP_KEY: "local-emulator-analytics-mailchimp-key",
+  CMS_BUG_REPORT_GITHUB_TOKEN: "local-emulator-bug-report-github-token-value",
+  CMS_BUG_REPORT_GITHUB_WEBHOOK_SECRET: "local-emulator-bug-report-github-webhook-value",
+  CMS_BUG_REPORT_TELEGRAM_BOT_TOKEN: "1000000000:local-emulator-telegram-bot-token-value",
+  CMS_BUG_REPORT_TELEGRAM_WEBHOOK_SECRET: "local_emulator_webhook_secret_value_1234",
+  CMS_EDGE_ORIGIN_SECRET: ADMIN_E2E_EDGE_SECRET,
+  CMS_MEDIA_CACHE_PURGE_TOKEN: "local-emulator-media-cache-purge-token-value",
+  CMS_MEDIA_R2_ACCESS_KEY_ID: "local-emulator-media-write-id",
+  CMS_MEDIA_R2_SECRET_ACCESS_KEY: "local-emulator-media-write-value",
+  CMS_PRIVATE_VIDEO_R2_READ_ACCESS_KEY_ID: "local-emulator-private-video-read-id",
+  CMS_PRIVATE_VIDEO_R2_READ_SECRET_ACCESS_KEY: "local-emulator-private-video-read-value",
+  CMS_PRIVATE_VIDEO_R2_WRITE_ACCESS_KEY_ID: "local-emulator-private-video-write-id",
+  CMS_PRIVATE_VIDEO_R2_WRITE_SECRET_ACCESS_KEY: "local-emulator-private-video-write-value",
+  CMS_STAFF_EMAIL_API_TOKEN: "local-emulator-staff-email-api-token-value",
+  CMS_TRANSCRIPTION_CREDENTIAL_KEY: "local-emulator-transcription-credential-key-value",
+  CMS_VOICEOVER_R2_ACCESS_KEY_ID: "local-emulator-voiceover-read-id",
+  CMS_VOICEOVER_R2_SECRET_ACCESS_KEY: "local-emulator-voiceover-read-value",
+  CUEZ_STORYDESK_API_KEY: "local-emulator-cuez-storydesk-api-key-value",
+  PUBLISHED_POST_READER_HMAC_KEY: "local-emulator-published-post-reader-hmac-key-value",
+  UGC_R2_ACCESS_KEY_ID: "local-emulator-ugc-id",
+  UGC_R2_SECRET_ACCESS_KEY: "local-emulator-ugc-value",
+});
+const ADMIN_E2E_SECRET_FILE_CONTENT = Object.entries(ADMIN_E2E_FUNCTIONS_SECRETS)
+  .map(([name, value]) => `${name}=${value}\n`)
+  .join("");
 
 const FORBIDDEN_EMULATOR_OUTPUT_MARKERS = Object.freeze([
   "trying to access secret",
