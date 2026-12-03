@@ -397,7 +397,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     return unavailable(request, reason);
   }
 
-  /** Current authority only. The stale window cannot prove absence. */
+  /** Current authority only. The stale window cannot prove absence. The shared
+   * 10 s cache (TTL_MS, purged on publication) can: a normal read of an unlisted
+   * Post answers its 404 from the same entry, and this 404 is no-store. A forced
+   * CMS read per missing address would put bot traffic on cmsGetPublicPage
+   * during a storage outage. */
   async function freshReply(key: Request, path: string): Promise<NoBuildPostReply | null> {
     let entry = await decision(key, path, "GET");
     if (entry.state === "ready" && entry.expiresAt <= now()) entry = await refresh(key, path, "GET");
