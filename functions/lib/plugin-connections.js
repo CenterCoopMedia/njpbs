@@ -187,6 +187,8 @@ async function publishConnectedRelease({ firestore, pluginId, datasetKey, feed, 
       };
       // A new schema needs a new connection revision, which meets the approve-once hold.
       if (connection.config.schemaDigest !== schemaDigest) return hold("The plugin's data schema changed. Connect the dataset again and approve its next feed.");
+      // Each installed version names its own permissions: a version without automatic updates publishes nothing.
+      if (!version.manifest.permissions.includes("datasets:connect")) return hold("The active plugin version does not ask for automatic data updates.");
       // A feed that still needs approval runs the whole publication below, then rolls it back, so staff
       // approve only a feed that the dataset and Data Hub rules accept.
       const awaitingApproval = connection.authorizedConfigRevision !== connection.configRevision;

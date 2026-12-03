@@ -196,6 +196,13 @@ describe("plugin host data path", () => {
     current = await connection();
     expect((await call({ action: "resume", pluginId: "data-hub", datasetKey: "electricity", baseVersion: current.version })).status).toBe(409);
     expect((await call({ action: "enable", pluginId: "data-hub", baseVersion: (await plugin()).version })).status).toBe(200);
+    // A newer installed version that drops datasets:connect publishes nothing through the old connection.
+    const active = (await plugin()).activeVersionId;
+    const pinned = (await db.doc(`cmsPluginVersions/${active}`).get()).data();
+    await db.doc("cmsPluginVersions/data-hub-newer").set({ ...pinned, manifest: { ...pinned.manifest, version: "1.1.0", permissions: [] } });
+    await db.doc("cmsPlugins/data-hub").update({ activeVersionId: "data-hub-newer" });
+    expect(await publish(await feed(release(20)))).toEqual({ held: "The active plugin version does not ask for automatic data updates." });
+    await db.doc("cmsPlugins/data-hub").update({ activeVersionId: active });
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBe(before);
     const rebound = `plugin-${randomUUID()}`;
     await db.doc(`cmsDatasets/${rebound}`).set({ title: "Second dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1,
