@@ -19,10 +19,10 @@ export const publicationAttemptsExhausted = (record: Record<string, any> | null,
 
 /** Observe durable progress only. Neither a process HTTP 200 nor readable
  * last-good output proves that the replacement owner is making progress. */
-export type DuePreparation = { queueId: string; preparation: Record<string, any> };
+export type DuePreparation = { queueId: string; preparation: Record<string, unknown> };
 export async function readPublicationHealth({ read, listDuePreparations, listOwnersForOperations, runtime, now, clock = Date.now }: {
   read: Read; listDuePreparations?: (contextDigest: string) => Promise<DuePreparation[]>;
-  listOwnersForOperations?: (operationIds: string[]) => Promise<Record<string, any>[]>; runtime: Runtime; now?: number; clock?: () => number;
+  listOwnersForOperations?: (operationIds: string[]) => Promise<Record<string, unknown>[]>; runtime: Runtime; now?: number; clock?: () => number;
 }): Promise<PublicationHealth> {
   ownership.publicationRuntime(runtime);
   const reasons = new Set<string>();
@@ -132,7 +132,7 @@ export async function readPublicationHealth({ read, listDuePreparations, listOwn
   if (operationIds.some(id => !/^[A-Za-z0-9]{20}$/.test(id))) throw new Error("Invalid publication health operation");
   // An owner is found by its current operation, so a missing or changed queue cannot hide it.
   const owners = operationIds.length && listOwnersForOperations ? await listOwnersForOperations(operationIds) : [];
-  const byOperation = new Map<string, Record<string, any>>();
+  const byOperation = new Map<string, Record<string, unknown>>();
   for (const state of [...owners, ...(legacy ? [legacy] : [])]) {
     if (!operationIds.includes(state?.operationId)) continue;
     if (byOperation.has(state.operationId)) throw new Error("Ambiguous publication health ownership");

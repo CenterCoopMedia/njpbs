@@ -25,17 +25,24 @@ function wire(value: any): any {
   return { stringValue: value };
 }
 const document = (path: string, value: any) => ({ name: `${prefix}${path}`, fields: wire(value).mapValue.fields });
+type QueryValue = { stringValue?: string; referenceValue?: string };
+type FieldReference = { fieldPath: string };
+type CandidateQuery = { from: { collectionId: string }[]; limit: number; orderBy: { field: FieldReference }[];
+  startAt?: { values: QueryValue[] };
+  where: { unaryFilter?: { op: string; field: FieldReference }; fieldFilter?: { op: string; field: FieldReference; value: QueryValue } } };
+type Owner = Record<string, unknown>;
 /** Firestore's answer to a catalog candidate query over fixture owners. */
-function candidateRows(body: any, owners: any[], collectionPath: string, documentPrefix = prefix) {
+function candidateRows(body: { structuredQuery: CandidateQuery }, owners: Owner[], collectionPath: string, documentPrefix = prefix) {
   const query = body.structuredQuery;
   expect(`system/publicDeployment/${query.from[0].collectionId}`).toBe(collectionPath);
-  const path = (value: any, fieldPath: string) => fieldPath.split(".").reduce((item, key) => item?.[key], value);
-  const matches = (value: any) => query.where.unaryFilter
-    ? query.where.unaryFilter.op === "IS_NOT_NULL" && path(value, query.where.unaryFilter.field.fieldPath) != null
-    : query.where.fieldFilter.op === "EQUAL" && path(value, query.where.fieldFilter.field.fieldPath) ===
-      Object.values(query.where.fieldFilter.value)[0];
+  const path = (value: Owner, fieldPath: string) => fieldPath.split(".")
+    .reduce<unknown>((item, key) => (item as Owner | undefined)?.[key], value);
+  const { unaryFilter, fieldFilter } = query.where;
+  const matches = (value: Owner) => unaryFilter
+    ? unaryFilter.op === "IS_NOT_NULL" && path(value, unaryFilter.field.fieldPath) != null
+    : fieldFilter!.op === "EQUAL" && path(value, fieldFilter!.field.fieldPath) === Object.values(fieldFilter!.value)[0];
   const idField = collectionPath.endsWith("PageOwners") ? "pageId" : collectionPath.endsWith("RecordOwners") ? "documentId" : "postId";
-  const after = query.startAt?.values.at(-1).referenceValue;
+  const after = query.startAt?.values.at(-1)?.referenceValue;
   const rows = owners.filter(matches).map(value => ({ document: { name: `${documentPrefix}${collectionPath}/${value[idField]}`,
     fields: wire(value).mapValue.fields } })).sort((left, right) => left.document.name.localeCompare(right.document.name))
     .filter(row => after === undefined || row.document.name > after).slice(0, query.limit);
@@ -295,7 +302,7 @@ it("pages Page withdrawal candidates with a cursor on the filtered field", async
     operationId: `P${String(i).padStart(19, "0")}`, sourceVersion: 1, generation: 2, ownedPaths: [`/page-${i}/`], visible: false,
     durableWithdrawal: { schemaVersion: 1, pageId: `page-${String(i).padStart(2, "0")}`, operationId: `W${String(i).padStart(19, "0")}`,
       sourceVersion: 1, revision: 2, ownedPaths: [`/page-${i}/`], snapshotDigest: "c".repeat(64), contextRevision: 1 } }));
-  const queries: any[] = [];
+  const queries: CandidateQuery[] = [];
   const request = vi.fn<typeof fetch>(async (input, init) => {
     const url = new URL(String(input));
     if (url.hostname === "oauth2.googleapis.com") return Response.json({ access_token: "synthetic-page-token", token_type: "Bearer" });
@@ -319,7 +326,7 @@ it("pages Page withdrawal candidates with a cursor on the filtered field", async
   const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha, family: "page" }, request);
   expect(observed.owners).toHaveLength(30);
   expect(queries).toHaveLength(2);
-  expect(queries[1].orderBy.map((order: any) => order.field.fieldPath)).toEqual(["durableWithdrawal.operationId", "__name__"]);
-  expect(queries[1].startAt.values).toEqual([{ stringValue: `W${"24".padStart(19, "0")}` },
+  expect(queries[1].orderBy.map(order => order.field.fieldPath)).toEqual(["durableWithdrawal.operationId", "__name__"]);
+  expect(queries[1].startAt?.values).toEqual([{ stringValue: `W${"24".padStart(19, "0")}` },
     { referenceValue: `${prefix}system/publicDeployment/noBuildPageOwners/page-24` }]);
 });

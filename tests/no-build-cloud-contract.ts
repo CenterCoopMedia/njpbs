@@ -9,7 +9,7 @@ export const preparationPath = `cmsPublishQueue/${operation}/backgroundPreparati
 export const taskPath = `cmsPublishQueue/${operation}/backgroundOutputs/listings`;
 /** Firestore's due-work queries over a fixture map: the database boundary. A
  * preparation's document id is its context digest, as every writer stores it. */
-export function dueQueries(docs: Record<string, Record<string, any> | null | undefined>) {
+export function dueQueries(docs: Record<string, ReturnType<typeof documents>[string] | null | undefined>) {
   return {
     listReservedHomeBuilds: async () => Object.entries(docs).flatMap(([path, value]) => {
       const match = /^cmsPublishQueue\/([^/]+)$/.exec(path);

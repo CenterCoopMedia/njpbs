@@ -24,6 +24,35 @@ vi.mock("../scripts/cloud-editorial-preview-retention", () => ({ cloudEditorialP
 import { startNoBuildCloudRuntime } from "../scripts/no-build-cloud-runtime";
 import { documents as postWorkDocuments } from "../../tests/no-build-cloud-contract";
 
+
+// Firestore query boundary: answers the minute due-work queries (#1140) from
+// the same fixture documents that the document reads use.
+type Ref = { id: string; parent: Ref } | null;
+type Snapshot = { id: string; data: () => unknown; ref: Ref };
+type Query = { where(name: string, op: string, value: unknown): Query; select(): Query; get(): Promise<{ docs: Snapshot[] }> };
+function queries(documents: Record<string, unknown>, spy: () => Promise<unknown> = async () => {}) {
+  const field = (value: unknown, name: string) => name.split(".")
+    .reduce<unknown>((row, key) => (row as Record<string, unknown> | undefined)?.[key], value);
+  const snapshot = (path: string): Snapshot => {
+    const parts = path.split("/");
+    const ref = (index: number): Ref => index < 0 ? null : { id: parts[index], parent: ref(index - 1) };
+    return { id: parts.at(-1)!, data: () => documents[path], ref: ref(parts.length - 1) };
+  };
+  const query = (match: (path: string) => boolean, filters: Array<[string, string, unknown]> = []): Query => ({
+    where: (name: string, op: string, value: unknown) => query(match, [...filters, [name, op, value]]),
+    select: () => query(match, filters),
+    get: async () => {
+      await spy();
+      const paths = Object.keys(documents).filter(path => match(path) && filters.every(([name, op, value]) =>
+        op === "in" ? (value as unknown[]).includes(field(documents[path], name)) : field(documents[path], name) === value));
+      return { docs: paths.map(snapshot) };
+    },
+  });
+  return {
+    collection: (name: string) => query(path => path.startsWith(`${name}/`) && !path.slice(name.length + 1).includes("/")),
+    collectionGroup: (name: string) => query(path => path.split("/").at(-2) === name),
+  };
+}
 beforeEach(() => { vi.clearAllMocks(); boundary.pass = null; });
 const sha = "a".repeat(40);
 const operationId = "11111111111111111111";
@@ -33,7 +62,7 @@ it.each(["already sealed", "sealed during compilation"])("starts retention for a
   const documents = postWorkDocuments();
   if (projection === "already sealed") delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
   const firestore = { doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    collection: () => ({ get: async () => ({ docs: [] }) }) };
+    ...queries(documents) };
   let release!: () => void;
   const blocked = new Promise<void>(resolve => { release = resolve; });
   boundary.maintain.mockImplementationOnce(async () => {
@@ -60,7 +89,7 @@ it.each(["discovery", "maintenance"])("keeps preview and staged release availabl
   else boundary.maintain.mockRejectedValueOnce(backgroundError);
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    collection: () => ({ get: enumerate }),
+    ...queries(documents, enumerate),
   };
   const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
     stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
@@ -95,13 +124,11 @@ it.each(["missing", "invalid", "excluded", "wrong-owner", "wrong-release"])(
     if (mode === "invalid") documents["system/noBuildPostAdmission"] = { schemaVersion: 99 };
     if (mode === "excluded") documents["system/noBuildPostAdmission"] = { schemaVersion: 2, revision: 2,
       enabled: false, families: { posts: { mode: "ids", ids: ["other-post"] } } };
-    const enumerate = vi.fn(async () => ({ docs: [{ data: () => state }] }));
+    documents["system/publicDeployment/noBuildPostOwners/family-post"] = state;
+    const enumerate = vi.fn(async () => {});
     const firestore = {
       doc: (path: string) => ({ get: async () => ({ data: () => documents[path] }) }),
-      collection: (path: string) => {
-        expect(path).toBe("system/publicDeployment/noBuildPostOwners");
-        return { get: enumerate };
-      },
+      ...queries(documents, enumerate),
     };
     const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
       stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
@@ -117,7 +144,7 @@ it.each([false, true])("runs private retention without hiding public work or rel
   delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    collection: () => ({ get: async () => ({ docs: [] }) }),
+    ...queries(documents),
   };
   const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
     stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
@@ -142,7 +169,7 @@ it("keeps public passes independent of a blocked private restore and drains its 
   boundary.retainPreview.mockImplementationOnce(async () => { reached(); await blocked; return false; });
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    collection: () => ({ get: async () => ({ docs: [] }) }),
+    ...queries(documents),
   };
   const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
     stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
@@ -166,7 +193,7 @@ it.each(["stopped", "deploying"])("keeps the public-release guard under %s", asy
   if (guard === "deploying") documents["system/publicDeployment"].state = "deploying";
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    collection: () => ({ get: async () => ({ docs: [] }) }),
+    ...queries(documents),
   };
   const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
     stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
@@ -193,7 +220,7 @@ it("holds maintenance, release and private retention during a billing stop, then
   const enumerate = vi.fn(async () => ({ docs: [] }));
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    collection: () => ({ get: enumerate }),
+    ...queries(documents, enumerate),
   };
   const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
     stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
@@ -220,7 +247,7 @@ it.each(["paused", "starting"])("drains accepted work and runs staged releases d
   documents["system/cmsPublicationRuntime"] = { schemaVersion: 1, phase, commitSha: sha, serializerId: "cloudflare-publisher" };
   const firestore = {
     doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }),
-    collection: () => ({ get: async () => ({ docs: [] }) }),
+    ...queries(documents),
   };
   const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
     stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
@@ -246,7 +273,7 @@ it("does not start private retention after stop while its billing read is pendin
       if (name === "system/billing" && ++reads === 3) { reach(); await blocked; }
       return { data: () => documents[name] };
     } }),
-    collection: () => ({ get: async () => ({ docs: [] }) }),
+    ...queries(documents),
   };
   const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
     stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },

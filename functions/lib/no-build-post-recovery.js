@@ -315,7 +315,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     for (const row of [...details.docs, ...proofs.docs]) {
       const postId = row.data()?.noBuildPost?.postId;
       if (row.data()?.transport !== TRANSPORT || !isNoBuildPostId(postId)) continue;
-      const { state } = await readNoBuildPostOwner({ firestore, postId });
+      const { state } = await readNoBuildPostOwner({ firestore, transaction: undefined, postId });
       if (isActive(state) && state.operationId === row.id) activeIds.add(row.id);
     }
     const due = new Map();

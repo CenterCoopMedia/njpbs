@@ -238,12 +238,12 @@ function firestoreFields(input: Record<string, any>): Record<string, unknown> {
 
 
 /** Firestore's answer to the two minute due-work queries, over a fixture map. */
-async function dueQuery(url: string, init: RequestInit | undefined, docs: Record<string, any>) {
+async function dueQuery(url: string, init: RequestInit | undefined, docs: ReturnType<typeof documents>) {
   const parsed = new URL(url);
   const queries = dueQueries(docs);
   if (parsed.pathname.endsWith("/documents/system/publicDeployment:runQuery")) {
     const prefix = `${parsed.pathname.split("/v1/")[1].replace(/system\/publicDeployment:runQuery$/, "")}`;
-    const ids = JSON.parse(String(init?.body)).structuredQuery.where.fieldFilter.value.arrayValue.values.map((value: any) => value.stringValue);
+    const ids = JSON.parse(String(init?.body)).structuredQuery.where.fieldFilter.value.arrayValue.values.map((value: { stringValue: string }) => value.stringValue);
     return json((await queries.listOwnersForOperations(ids)).map(owner => ({ document: {
       name: `${prefix}system/publicDeployment/noBuildPostOwners/${owner.postId}`, fields: firestoreFields(owner) } })));
   }
@@ -525,7 +525,7 @@ it("preserves an independently due release wake when a due-work query cannot com
   const docs = documents();
   docs["system/cmsPublicationRuntime"] = { schemaVersion: 1, phase: "ready", commitSha: COMMIT_SHA, serializerId: SERIALIZER_ID };
   docs["system/noBuildPostAdmission"].backgroundBucket = "njpbs-public-artifacts";
-  const request = (async (url: string, init?: RequestInit) => {
+  const request = (async (url: string) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
     if (new URL(url).pathname.endsWith("/documents:runQuery")) return new Response(null, { status: 403 });
     if (url.includes(":runQuery")) return json([{ document: { name: "due-cloud-release" } }]);
@@ -735,7 +735,7 @@ it.each(["pending", "failed"])("wakes private retention through masked reads whi
 it("makes the same Firestore requests in an idle check whatever the number of owners", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1000);
   const requests = async (extraOwners: number) => {
-    const docs: Record<string, any> = documents();
+    const docs = documents();
     // Paused holds the unmarked namespace handoff, as in the due-release test above.
     docs["system/cmsPublicationRuntime"] = { schemaVersion: 1, phase: "paused", commitSha: COMMIT_SHA, serializerId: SERIALIZER_ID };
     docs["system/noBuildPostAdmission"].backgroundBucket = "njpbs-public-artifacts";
