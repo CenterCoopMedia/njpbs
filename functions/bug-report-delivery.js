@@ -37,6 +37,7 @@ const {
   createCloudflareEmailSender,
 } = require("./staff-access-email");
 const {
+  dueStaffAccessNotificationQueries,
   processPendingStaffAccessNotifications,
   recoverExpiredStaffAccessNotifications,
 } = require("./lib/staff-access-notification");
@@ -1118,16 +1119,30 @@ async function deliverOutboxRow(id, deps = {}) {
   }
 }
 
+// The outbox rows the delivery work takes: expired sends to settle and pending rows that are due.
+function dueOutboxQueries(firestore, at) {
+  const outbox = firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox);
+  return {
+    expired: outbox.where("state", "==", "sending").where("leaseUntil", "<=", at).orderBy("leaseUntil", "asc"),
+    pending: outbox.where("state", "==", "pending").where("nextAttemptAt", "<=", at).orderBy("nextAttemptAt", "asc"),
+  };
+}
+
+// Whether any of the four queries of runDeliveryWork has a row; an idle run reads one row of each and writes no lease.
+async function deliveryWorkDue(deps = {}) {
+  const firestore = deps.firestore ?? db;
+  const at = (deps.now ?? (() => new Date()))();
+  for (const query of [...Object.values(dueOutboxQueries(firestore, at)), ...Object.values(dueStaffAccessNotificationQueries(firestore, at))]) {
+    if ((await query.limit(1).get()).docs.length) return true;
+  }
+  return false;
+}
+
 async function recoverExpiredDeliveries(deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const at = now();
-  const snapshot = await firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
-    .where("state", "==", "sending")
-    .where("leaseUntil", "<=", at)
-    .orderBy("leaseUntil", "asc")
-    .limit(BATCH_SIZE)
-    .get();
+  const snapshot = await dueOutboxQueries(firestore, at).expired.limit(BATCH_SIZE).get();
   const results = [];
   for (const document of snapshot.docs) {
     const row = document.data();
@@ -1149,12 +1164,7 @@ async function recoverExpiredDeliveries(deps = {}) {
 async function processPendingDeliveries(deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
-  const snapshot = await firestore.collection(BUG_REPORT_COLLECTIONS.deliveryOutbox)
-    .where("state", "==", "pending")
-    .where("nextAttemptAt", "<=", now())
-    .orderBy("nextAttemptAt", "asc")
-    .limit(BATCH_SIZE)
-    .get();
+  const snapshot = await dueOutboxQueries(firestore, now()).pending.limit(BATCH_SIZE).get();
   const results = [];
   for (const document of snapshot.docs) {
     results.push(await deliverOutboxRow(document.id, deps));
@@ -1262,7 +1272,7 @@ const onBugReportDelivery = onSchedule(
     timeoutSeconds: 300,
     secrets: [TELEGRAM_BOT_TOKEN, STAFF_EMAIL_API_TOKEN],
   },
-  async () => withDeliveryLease(db, runDeliveryWork),
+  async () => { if (await deliveryWorkDue()) await withDeliveryLease(db, runDeliveryWork); },
 );
 
 const telegramBugReportCallback = onRequest(
@@ -1278,6 +1288,7 @@ const telegramBugReportCallback = onRequest(
 
 module.exports = {
   BUG_REPORT_ADMIN_ORIGIN,
+  deliveryWorkDue,
   BUG_REPORT_EMAIL_FROM,
   BUG_REPORT_EMAIL_REPLY_TO,
   DeliveryError,

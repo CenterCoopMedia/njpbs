@@ -542,6 +542,16 @@ describe("durable delivery", () => {
       .toBe("every 10 minutes");
   });
 
+  it("finds scheduled delivery work only when a row of one of its four queries is due", async () => {
+    const at = { firestore: db, now: () => NOW };
+    expect(await delivery.deliveryWorkDue(at)).toBe(false);
+    await db.collection("bugReportDeliveryOutbox").doc("later").set({ state: "pending", nextAttemptAt: new Date(NOW.getTime() + 1) });
+    await db.collection("staffAccessNotificationOutbox").doc("held").set({ state: "sending", leaseUntil: new Date(NOW.getTime() + 1) });
+    expect(await delivery.deliveryWorkDue(at)).toBe(false);
+    expect(await delivery.deliveryWorkDue({ ...at, now: () => new Date(NOW.getTime() + 1) })).toBe(true);
+    expect((await db.collection("system").doc("bugReportDeliveryRun").get()).exists).toBe(false);
+  });
+
   it("serializes two delivery passes for separate rows on one report", async () => {
     const stored = report();
     await db.collection("bug_reports").doc(stored.id).set(stored);

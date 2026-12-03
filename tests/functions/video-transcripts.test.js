@@ -121,6 +121,14 @@ describe('transcript identity, authorization and durable claims',()=>{
     expect(second).toEqual({cached:true,job:first.job});
     expect([...store.rows]).toEqual(saved);
   });
+  it('takes no lease on a minute with no active job and still prepares and cleans audio',async()=>{
+    const store=memoryStore();const saved=structuredClone([...store.rows]);const calls=[];
+    expect(await handlers.processTranscriptTick({firestore:store.firestore,config,processor:{
+      process:async()=>{throw Error('no work');},prepareLocalInputs:async()=>calls.push('prepare'),cleanupAudio:async()=>calls.push('cleanup')}}))
+      .toEqual({enabled:true,idle:true});
+    expect(calls).toEqual(['prepare','cleanup']);
+    expect([...store.rows]).toEqual(saved);
+  });
   it('holds an operator Amazon canary from normal routing and provider processing',async()=>{
     const s=await queued();
     s.rows.get(`${jobs.TRANSCRIPT_JOBS}/${s.job.id}`).operatorCanaryId='a'.repeat(64);

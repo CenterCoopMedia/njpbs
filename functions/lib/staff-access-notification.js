@@ -325,17 +325,20 @@ async function deliverStaffAccessNotification(id, deps = {}) {
   }
 }
 
+// The rows the delivery work takes: expired sends to settle and pending rows that are due.
+function dueStaffAccessNotificationQueries(firestore, at) {
+  const rows = firestore.collection(STAFF_ACCESS_NOTIFICATION_COLLECTION);
+  return {
+    expired: rows.where("state", "==", "sending").where("leaseUntil", "<=", at).orderBy("leaseUntil", "asc"),
+    pending: rows.where("state", "==", "pending").where("nextAttemptAt", "<=", at).orderBy("nextAttemptAt", "asc"),
+  };
+}
+
 async function recoverExpiredStaffAccessNotifications(deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
   const at = now();
-  const snapshot = await firestore
-    .collection(STAFF_ACCESS_NOTIFICATION_COLLECTION)
-    .where("state", "==", "sending")
-    .where("leaseUntil", "<=", at)
-    .orderBy("leaseUntil", "asc")
-    .limit(BATCH_SIZE)
-    .get();
+  const snapshot = await dueStaffAccessNotificationQueries(firestore, at).expired.limit(BATCH_SIZE).get();
   const results = [];
   for (const document of snapshot.docs) {
     const state = await firestore.runTransaction(async (transaction) => {
@@ -367,13 +370,7 @@ async function recoverExpiredStaffAccessNotifications(deps = {}) {
 async function processPendingStaffAccessNotifications(deps = {}) {
   const firestore = deps.firestore ?? db;
   const now = deps.now ?? (() => new Date());
-  const snapshot = await firestore
-    .collection(STAFF_ACCESS_NOTIFICATION_COLLECTION)
-    .where("state", "==", "pending")
-    .where("nextAttemptAt", "<=", now())
-    .orderBy("nextAttemptAt", "asc")
-    .limit(BATCH_SIZE)
-    .get();
+  const snapshot = await dueStaffAccessNotificationQueries(firestore, now()).pending.limit(BATCH_SIZE).get();
   const results = [];
   for (const document of snapshot.docs) {
     results.push(await deliverStaffAccessNotification(document.id, deps));
@@ -383,6 +380,7 @@ async function processPendingStaffAccessNotifications(deps = {}) {
 
 module.exports = {
   BATCH_SIZE,
+  dueStaffAccessNotificationQueries,
   LEASE_MILLIS,
   MAX_ATTEMPTS,
   STAFF_ACCESS_NOTIFICATION_COLLECTION,
