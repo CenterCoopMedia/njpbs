@@ -524,6 +524,21 @@ describe("cmsGetPublicPage", () => {
     expect(log.error.mock.calls[0][1]).toMatchObject({ mode: "no-build-post-v1", path: "/programs/think-tank/",
       errorMessage: "Record output is unavailable (owner status 503)" });
   });
+
+  it("answers a malformed Post path with 400 and a warning, without a read", async () => {
+    // Production path from the Dec. 3, 2026 logs: crawler template text.
+    const log = { error: vi.fn(), warn: vi.fn() };
+    const readNoBuildPostFn = vi.fn();
+    const handler = createCmsGetPublicPageHandler({ log, firestore: {}, readNoBuildPostFn });
+    const failed = makeRes();
+    await handler(makeReq({ mode: "no-build-post-v1", path: "/_astro/${e}ort-wasm-simd-threaded${t}.mjs",
+      rendererSha: "a".repeat(40) }), failed);
+    expect(failed.statusCode).toBe(400);
+    expect(failed.body).toEqual({ error: "Invalid public content request" });
+    expect(readNoBuildPostFn).not.toHaveBeenCalled();
+    expect(log.error).not.toHaveBeenCalled();
+    expect(log.warn.mock.calls[0][1]).toMatchObject({ mode: "no-build-post-v1", errorMessage: "Invalid public Post request" });
+  });
 });
 
 
