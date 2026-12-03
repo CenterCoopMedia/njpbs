@@ -14,10 +14,10 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const METERED_API_HOST =
-  /\b(?:api\.anthropic\.com|api\.openai\.com|openai\.azure\.com|generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com|api\.cohere\.(?:ai|com)|api\.mistral\.ai|api\.groq\.com|api\.perplexity\.ai|api\.x\.ai|api\.deepseek\.com|openrouter\.ai)\b/gi;
+  /\b(?:api\.anthropic\.com|api\.openai\.com|openai\.azure\.com|generativelanguage\.googleapis\.com|aiplatform\.googleapis\.com|api\.cohere\.(?:ai|com)|api\.mistral\.ai|api\.groq\.com|api\.perplexity\.ai|api\.x\.ai|api\.deepseek\.com|openrouter\.ai|api\.elevenlabs\.io)\b/gi;
 
 const METERED_SDK_JS =
-  /(?:\bfrom|\brequire|\bimport)\s*\(?\s*["'`](@anthropic-ai\/sdk|openai|@google\/generative-ai|@google\/genai|@mistralai\/mistralai|cohere-ai|groq-sdk|@aws-sdk\/client-bedrock-runtime|@ai-sdk\/(?:openai|anthropic|google|mistral|cohere|groq|xai)|@langchain\/(?:openai|anthropic|google-genai|google-vertexai|mistralai|cohere)|langchain\/(?:chat_models|llms|embeddings)\/(?:openai|anthropic|googlevertexai|mistral|cohere))(?:\/[^"'`]*)?["'`]/g;
+  /(?:\bfrom|\brequire|\bimport)\s*\(?\s*["'`](@anthropic-ai\/sdk|openai|@google\/generative-ai|@google\/genai|@mistralai\/mistralai|cohere-ai|groq-sdk|@aws-sdk\/client-bedrock-runtime|@aws-sdk\/client-transcribe|@ai-sdk\/(?:openai|anthropic|google|mistral|cohere|groq|xai)|@langchain\/(?:openai|anthropic|google-genai|google-vertexai|mistralai|cohere)|langchain\/(?:chat_models|llms|embeddings)\/(?:openai|anthropic|googlevertexai|mistral|cohere))(?:\/[^"'`]*)?["'`]/g;
 
 const METERED_SDK_PY =
   /^[ \t]*import[ \t]+[\w.,\t ]*\b(?:anthropic|openai|google\.generativeai|google\.genai|cohere|mistralai|groq)\b|^[ \t]*from[ \t]+(?:anthropic|openai|google\.generativeai|google\.genai|cohere|mistralai|groq)\b|^[ \t]*from[ \t]+google[ \t]+import[ \t]+(?:generativeai|genai)\b/gm;
@@ -64,6 +64,29 @@ const GUARDRAIL_OWN_FILES = new Set([
   ".github/scripts/metered-api-scan.mjs",
   "site/tests/metered-api-guardrail.test.ts",
 ]);
+
+// Paid transcription is the one metered service this project calls on purpose.
+// Each listed file may call it because a switch that defaults to off guards it,
+// or an operator runs the file by hand. Any other caller fails the scan.
+export const ALLOWED_METERED_CALLERS = Object.freeze({
+  "functions/lib/video-transcript-elevenlabs.js": {
+    matches: ["api.elevenlabs.io"],
+    reason: "bring-your-own-key transcription, CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED defaults to false",
+  },
+  "functions/lib/video-transcript-processor.js": {
+    matches: ['require("@aws-sdk/client-transcribe"'],
+    reason: "Amazon Transcribe, CMS_MEDIA_TRANSCRIPT_PROCESSING_ENABLED defaults to false",
+  },
+  "scripts/transcript-audio-provider-canary.mjs": {
+    matches: ['require("@aws-sdk/client-transcribe"'],
+    reason: "operator-run canary that starts paid provider jobs",
+  },
+});
+
+function allowedMeteredCall(repoRoot, base, file, violation) {
+  const path = relative(repoRoot, resolve(base, file)).replace(/\\/g, "/");
+  return ALLOWED_METERED_CALLERS[path]?.matches.includes(violation.match) === true;
+}
 
 export const SITE_SCAN_ROOTS = [
   "src",
@@ -283,13 +306,15 @@ export function scanSiteRootFiles(siteRoot) {
     .map((entry) => entry.name);
 }
 
-export function meteredOffenders(base, relPaths) {
+// repoRoot is the root of the scanned checkout, so the allowed paths hold when a
+// copied scanner runs with --target-root.
+export function meteredOffenders(base, relPaths, repoRoot = base) {
   return relPaths
     .map((file) => ({
       file,
       violations: findMeteredApiViolations(
         readFileSync(join(base, file), "utf8"),
-      ),
+      ).filter((violation) => !allowedMeteredCall(repoRoot, base, file, violation)),
     }))
     .filter((offender) => offender.violations.length > 0);
 }
@@ -338,7 +363,7 @@ export function runSourceScan(
       );
       return;
     }
-    for (const offender of findOffenders(base, files)) {
+    for (const offender of findOffenders(base, files, repoRoot)) {
       failed = true;
       for (const violation of offender.violations) {
         console.error(

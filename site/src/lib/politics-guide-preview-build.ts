@@ -42,6 +42,8 @@ export async function readPoliticsPreviewAsset(asset: PoliticsPreviewAsset, env:
     bundle: true, write: false, format: "esm", target: "es2022", minify: true,
     jsx: "automatic", sourcemap: false, legalComments: "inline",
     define: { "process.env.NODE_ENV": '"production"' },
+    // React resolves from the site install, so react, react-dom and react-router
+    // stay site dependencies although no site source imports them.
     nodePaths: [path.join(siteRoot, "node_modules")],
     external: ["/brand/*"], outdir: "politics-preview-build",
   }).then(result => new Map(result.outputFiles.map(file => [file.path.endsWith(".css") ? "guide.css" : "guide.js", file.text]))).catch(error => { presentation = undefined; throw error; });
