@@ -1,0 +1,477 @@
+# Boardwalk plugin author guide
+
+**Status: draft, Dec. 3, 2026.** The host side of this contract is not built yet. The host contract is [docs/cms/plugins.md](../cms/plugins.md), and the reasons are in [decision 0024](../decisions/0024-boardwalk-plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. Two values are assigned by the host and are filled in when the host data path merges: `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
+
+This guide is for people and coding agents who build a plugin for Boardwalk, the NJ PBS staff CMS (content management system) at admin.njpbs.org. You can follow it without access to the Boardwalk source code.
+
+## 1. What a plugin is
+
+A plugin is a feature in its own GitHub repository. It connects to Boardwalk through the rules in this guide. Boardwalk is the "host". A plugin can supply three things:
+
+- **Datasets.** Public JSON data that Boardwalk checks, then draws on njpbs.org with its own page sections.
+- **Staff screens.** HTML pages shown inside Boardwalk in a sealed frame.
+- **Embeds.** HTML figures shown in a sealed frame on njpbs.org and on other sites.
+
+A plugin cannot do these things:
+
+- Run a script on njpbs.org outside a sealed frame.
+- Read a staff member's name, email, sign-in, token or cookies, or any Boardwalk content other than its own datasets.
+- Carry staff-only data. Version 1 is for public data only (section 7).
+- Publish, approve, pause or switch itself on. Those actions belong to staff, in Boardwalk's own dialogs.
+
+## 2. What an installed plugin looks like to staff
+
+- An admin installs the plugin one time for all of Boardwalk. No per-person install exists.
+- At install, Boardwalk shows the admin in plain words what the plugin can read and do. The admin picks the lowest role level that sees the plugin's screens. Design each screen for the lowest level that can open it.
+- Boardwalk has a plugin page. It lists each installed plugin with its name, description, version, data connections and state. Your manifest `name` and `description` appear there, so write them for staff.
+- Each screen appears as an item in the Boardwalk menu, with the `title` and `icon` from your manifest. A staff member can hide the item or move it up in their own menu. A hidden screen still opens by its address.
+- A staff member who does not see a plugin can ask an admin for it from the plugin page.
+- When an admin switches the plugin off, all plugin code stops. Screens do not open. Readers keep the last approved data: each embed address shows a plain view of that data with its date, drawn by Boardwalk without your code.
+
+## 3. Repository layout
+
+```text
+boardwalk-plugin.json        manifest (section 4)
+package.json                 has the script "build:plugin"
+package-lock.json            committed
+schemas/                     one JSON Schema file per dataset
+samples/                     one valid sample feed per dataset
+screens/                     staff screen source
+embeds/                      embed source
+test/fixtures/               fake-host and embed fixtures
+.github/workflows/data.yml   produce and publish feeds, send the nudge
+```
+
+The `boardwalk-data` branch holds only the published feed files. Your data workflow writes it. Do not edit it by hand.
+
+## 4. Manifest reference
+
+The manifest is `boardwalk-plugin.json` at the repository root.
+
+- `manifestVersion` (integer, required): `1`.
+- `id` (string, required): lowercase letters, digits and hyphens, 3 to 40 characters. Permanent. Boardwalk binds it to your repository at install.
+- `name` (string, required): up to 60 characters. Shown to staff.
+- `description` (string, required): up to 200 characters. Shown to staff.
+- `maintainers` (list of GitHub logins, required).
+- `version` (string, required): semantic version, for example `1.2.0`. Each release needs a new value.
+- `hostApi` (string, required): the host API version you built for. Now: `2026-12`.
+- `permissions` (list, required): see section 5.
+- `datasets` (list): each item has
+  - `key`: lowercase letters, digits and hyphens. Permanent for that data.
+  - `title`: shown to staff in approval dialogs.
+  - `kind`: `dataset-release` or `record` (section 7).
+  - `visibility`: must be `public`. Boardwalk rejects any other value in version 1.
+  - `schema`: path to a JSON Schema file in the build.
+  - `feed`: path of the feed file on the `boardwalk-data` branch.
+- `screens` (list): each item has `id`, `title` (up to 60 characters), `entry` (HTML path in the build) and `icon` (one of `link`, `file`, `folder`, `home`, `calendar`, `media`, `users`, `settings`).
+- `embeds` (list): each item has `id`, `title`, `entry`, `datasets` (keys the embed reads) and `scripted` (true if the embed runs JavaScript).
+- `secrets` (list of names): secrets the host must hold for you. Normally empty. Never put a value here.
+
+The Data Hub manifest:
+
+```json
+{
+  "manifestVersion": 1,
+  "id": "data-hub",
+  "name": "Data Hub",
+  "description": "New Jersey figures with sources and embeds.",
+  "maintainers": ["sanchezbrent", "jamditis"],
+  "version": "1.0.0",
+  "hostApi": "2026-12",
+  "permissions": ["datasets:read", "datasets:draft", "datasets:connect", "screens", "embeds"],
+  "datasets": [{
+    "key": "electricity-price",
+    "title": "Residential electricity price",
+    "kind": "dataset-release",
+    "visibility": "public",
+    "schema": "schemas/electricity-price.schema.json",
+    "feed": "data/electricity-price.json"
+  }],
+  "screens": [{ "id": "editor", "title": "Data Hub", "entry": "screens/editor.html", "icon": "file" }],
+  "embeds": [{ "id": "electricity-price", "title": "Electricity price", "entry": "embeds/number.html",
+    "datasets": ["electricity-price"], "scripted": false }],
+  "secrets": []
+}
+```
+
+## 5. Permissions
+
+Ask only for what the plugin uses. A permission never gives a staff member more rights. Boardwalk checks the plugin's permission and the staff member's own rights for each action.
+
+- `datasets:read`: screens can read the approved data in the plugin's own datasets. Screens never read drafts.
+- `datasets:draft`: screens can save a draft and request review. The staff member must be allowed to create or edit that dataset.
+- `datasets:connect`: Boardwalk pulls your feeds and publishes valid updates after staff approve the dataset one time.
+- `screens`: the plugin has staff screens.
+- `embeds`: the plugin has embeds.
+- `embeds:scripted`: one or more embeds run JavaScript in their frame.
+
+Every permission is access, read permissions too. Adding one makes the version wait for an admin.
+
+## 6. Message API for sealed staff screens
+
+A staff screen runs in a frame with `sandbox="allow-scripts"` and a strict content policy. In that frame:
+
+- `fetch`, `XMLHttpRequest`, WebSocket, cookies, `localStorage` and `sessionStorage` do not work.
+- A `<form>` cannot submit. Use buttons and script handlers.
+- Popups, new windows and links that open another page do not work.
+- Scripts, styles, fonts and images load only from your own build.
+
+Your screen talks to Boardwalk through a message channel: a private two-way pipe between your screen and Boardwalk. Do not try to send data anywhere else. The code review treats any attempt to move data out of the frame as a blocking finding.
+
+### Start
+
+1. Boardwalk puts a one-time code, the nonce, into each page it serves to the frame: `<meta name="boardwalk-nonce" content="...">`. You do not write this tag. Boardwalk adds it to your `entry` file's `<head>`.
+2. When your screen loads, read the nonce and send one message to the parent window:
+   `window.parent.postMessage({ type: "boardwalk:ready", hostApi: "2026-12", nonce }, "*")`,
+   where `nonce` is `document.querySelector('meta[name="boardwalk-nonce"]').content`.
+3. Boardwalk answers with `{ type: "boardwalk:port" }` and one `MessagePort` in `event.ports[0]`. Accept this only when `event.source === window.parent`.
+4. Use that port for every later message. Ignore any other window message.
+
+A nonce works one time. Do not send it anywhere else. If the frame reloads or goes to another address, Boardwalk closes the port and the screen, and the staff member must open it again. So build each screen as one page: change views with script, never with `location`, links or a reload. Use `ui.navigate` to open another screen of your plugin.
+
+### Request and reply
+
+Send `{ id, method, params }` on the port. `id` is a string you choose, unique for each request. Boardwalk replies with `{ id, ok: true, result }` or `{ id, ok: false, error: { code, message } }`.
+
+Error codes: `forbidden` (the staff member or the plugin lacks the right), `not-found`, `conflict` (the data changed; read it again), `invalid` (your data failed a check; `message` says which), `rate-limited`, `unavailable`.
+
+### Calls in host API 2026-12
+
+- `context.get`: returns `{ pluginId, version, hostApi, theme, allowed }`. `allowed` lists the calls this staff member can use. Hide controls for calls that are not listed. You do not get a name, email or token.
+- `datasets.list`: returns your datasets with `key`, `title`, `state` (`none`, `draft`, `review`, `approved`), `version` and `updatedAt`.
+- `datasets.get` with `{ key }`: returns the approved data, `state` and `version`. It never returns draft content. Keep unsaved input in memory in your screen.
+- `datasets.saveDraft` with `{ key, baseVersion, data }`: saves a draft with the staff member's own rights. `baseVersion` is the `version` you last read. A `conflict` error means another person saved first.
+- `datasets.requestReview` with `{ key, baseVersion }`: sends the draft for review.
+- `connection.get` with `{ key }`: returns `{ paused, lastGoodAt, pendingApproval, holdReason }`.
+- `ui.openDraft` with `{ key }`: opens Boardwalk's own view of the saved draft, where staff read and review it.
+- `ui.openApproval` with `{ key }`: opens Boardwalk's own approval dialog. Your screen cannot approve.
+- `ui.openConnection` with `{ key }`: opens Boardwalk's own pause and resume dialog.
+- `ui.resize` with `{ height }`: sets the frame height in pixels.
+- `ui.notify` with `{ kind, text }`: shows a short Boardwalk notice. `kind` is `info`, `success` or `error`.
+- `ui.navigate` with `{ screen }`: opens another screen of your plugin.
+
+Boardwalk can also send events on the port: `{ event: "theme", theme }` and `{ event: "dataset-changed", key }`.
+
+### Screen rules
+
+- No inline `<script>` blocks and no `eval`. Put scripts in files.
+- Meet WCAG 2.2 AA: keyboard use, visible focus, labels on inputs, enough contrast.
+- When a call fails, tell the staff member what happened and what to do next. Do not show codes or stack traces.
+
+## 7. Data rules
+
+Version 1 carries public data only. Your feed files sit on a GitHub branch that anyone can read when the repository is public. Do not put staff-only or personal data in a feed, a sample or a schema.
+
+### Feed file
+
+Your data workflow writes one feed file per dataset to the `boardwalk-data` branch, at the manifest `feed` path. A feed is one JSON object with exactly these fields: `feedVersion` (`1`), `plugin`, `dataset`, `generatedAt` (UTC time) and `data`.
+
+This is a complete feed for the electricity price. The numbers are sample values, not real figures.
+
+```json
+{
+  "feedVersion": 1,
+  "plugin": "data-hub",
+  "dataset": "electricity-price",
+  "generatedAt": "2026-11-25T15:00:00Z",
+  "data": {
+    "label": "Average residential electricity price in New Jersey",
+    "unit": "cents_kwh",
+    "value": 22.47,
+    "period": { "start": "2026-09-01", "end": "2026-09-30", "label": "September 2026" },
+    "geography": { "level": "state", "code": "NJ", "label": "New Jersey" },
+    "adjustment": "not_applicable",
+    "points": [
+      { "period": "2025-09-01", "value": 20.61 },
+      { "period": "2026-09-01", "value": 22.47 }
+    ],
+    "chartText": "New Jersey households paid 22.47 cents per kilowatt-hour in September 2026.",
+    "methodNote": "Average price of electricity to residential customers, from EIA Electric Power Monthly table 5.6.A. Recent months are preliminary.",
+    "comparators": [
+      {
+        "label": "United States, September 2026", "unit": "cents_kwh", "value": 18.07,
+        "period": { "start": "2026-09-01", "end": "2026-09-30", "label": "September 2026" },
+        "geography": { "level": "nation", "code": "US", "label": "United States" },
+        "adjustment": "not_applicable",
+        "source": { "publisher": "U.S. Energy Information Administration", "title": "Electric Power Monthly, table 5.6.A",
+          "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a", "seriesId": "EIA-EPM-5.6.A-US-RES" },
+        "comparisonNote": "National average for the same month and customer class."
+      },
+      {
+        "label": "United States, September 2025", "unit": "cents_kwh", "value": 17.62,
+        "period": { "start": "2025-09-01", "end": "2025-09-30", "label": "September 2025" },
+        "geography": { "level": "nation", "code": "US", "label": "United States" },
+        "adjustment": "not_applicable",
+        "source": { "publisher": "U.S. Energy Information Administration", "title": "Electric Power Monthly, table 5.6.A",
+          "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a", "seriesId": "EIA-EPM-5.6.A-US-RES" },
+        "comparisonNote": "National average for the same month one year earlier."
+      }
+    ],
+    "source": { "publisher": "U.S. Energy Information Administration", "title": "Electric Power Monthly, table 5.6.A",
+      "url": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a", "seriesId": "EIA-EPM-5.6.A-NJ-RES" },
+    "releasedOn": "2026-11-24",
+    "verifiedOn": "2026-11-25",
+    "changeKind": "new_release",
+    "changeNote": "",
+    "reuse": { "display": "allowed", "exports": "allowed",
+      "evidence": "EIA publications are in the public domain: https://www.eia.gov/about/copyrights_reuse.php",
+      "note": "Source: U.S. Energy Information Administration" }
+  }
+}
+```
+
+This example passed Boardwalk's dataset validator and its Data Hub electricity check on Dec. 3, 2026. The host contract PR adds it as a test fixture.
+
+### Rules for `kind: "dataset-release"`
+
+`data` has exactly the fields in the example, plus optional `nextReviewOn`. Boardwalk's rules:
+
+- `unit`: one of `percent`, `percent_change`, `percentage_points`, `number`, `jobs`, `people`, `usd`, `usd_month`, `usd_hour`, `usd_billion`, `cents_kwh`, `inches`, `fahrenheit`.
+- `adjustment`: `seasonally_adjusted`, `not_seasonally_adjusted` or `not_applicable`.
+- `geography.level`: `nation` or `state` (two capital letters), `county` (5 digits), `municipality` (10 digits) or `metro`.
+- Dates are real `YYYY-MM-DD` dates. `period.start` is on or before `period.end`. `verifiedOn` is on or after `releasedOn`.
+- `points`: 1 to 240, in date order, no repeated date. A point has a number, or `null` with a `missingReason`.
+- `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
+- `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
+- `reuse.display` must be `allowed`, with `evidence`.
+- `changeKind` must be `new_release`. A `correction` does not publish by itself; Boardwalk holds it for staff.
+- No extra fields at any level.
+
+Extra rules when the dataset is the Data Hub electricity price:
+
+- `source.seriesId` is `EIA-EPM-5.6.A-NJ-RES`, and `source.url` is exactly the address in the example.
+- `period` is one full calendar month.
+- `points` has one New Jersey value for that month and one for the same month a year earlier. `value` equals the newer one.
+- `comparators` has one U.S. value for each of those two months, with series `EIA-EPM-5.6.A-US-RES` and the same publisher, address and adjustment as the release.
+- `reuse.exports` is `allowed`, and `reuse.note` uses Latin letters, digits and common punctuation.
+
+### Schema file
+
+Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema draft 2020-12, `additionalProperties: false` on each object, a `maxLength` on each string, a `maxItems` on each list, and no remote `$ref`. Boardwalk checks `format: "date"`, so an impossible date such as `2026-02-30` fails. Rules that a schema cannot state, such as "one full calendar month", are checked by Boardwalk after the schema. This plugin sends exactly two points, so its schema allows exactly two; Boardwalk's own limit is 240. This is the schema for the example, `schemas/electricity-price.schema.json`.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["label", "unit", "value", "period", "geography", "adjustment", "points", "chartText",
+    "methodNote", "comparators", "source", "releasedOn", "verifiedOn", "changeKind", "changeNote", "reuse"],
+  "properties": {
+    "label": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "unit": { "const": "cents_kwh" },
+    "value": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+    "period": { "$ref": "#/$defs/period" },
+    "geography": { "type": "object", "additionalProperties": false, "required": ["level", "code", "label"],
+      "properties": { "level": { "const": "state" }, "code": { "const": "NJ" }, "label": { "const": "New Jersey" } } },
+    "adjustment": { "const": "not_applicable" },
+    "points": { "type": "array", "minItems": 2, "maxItems": 2, "items": {
+      "type": "object", "additionalProperties": false, "required": ["period", "value"],
+      "properties": { "period": { "$ref": "#/$defs/date" }, "value": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 } } } },
+    "chartText": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "methodNote": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "comparators": { "type": "array", "minItems": 2, "maxItems": 2, "items": {
+      "type": "object", "additionalProperties": false,
+      "required": ["label", "unit", "value", "period", "geography", "adjustment", "source", "comparisonNote"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "unit": { "const": "cents_kwh" },
+        "value": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+        "period": { "$ref": "#/$defs/period" },
+        "geography": { "type": "object", "additionalProperties": false, "required": ["level", "code", "label"],
+          "properties": { "level": { "const": "nation" }, "code": { "const": "US" }, "label": { "const": "United States" } } },
+        "adjustment": { "const": "not_applicable" },
+        "source": { "$ref": "#/$defs/usSource" },
+        "comparisonNote": { "type": "string", "minLength": 1, "maxLength": 2000 } } } },
+    "source": { "$ref": "#/$defs/njSource" },
+    "releasedOn": { "$ref": "#/$defs/date" },
+    "verifiedOn": { "$ref": "#/$defs/date" },
+    "nextReviewOn": { "$ref": "#/$defs/date" },
+    "changeKind": { "const": "new_release" },
+    "changeNote": { "type": "string", "maxLength": 2000 },
+    "reuse": { "type": "object", "additionalProperties": false, "required": ["display", "exports", "evidence", "note"],
+      "properties": { "display": { "const": "allowed" }, "exports": { "const": "allowed" },
+        "evidence": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "note": { "type": "string", "maxLength": 2000,
+          "pattern": "^[\\t\\n\\r\\u0020-\\u007e\\u00a0-\\u017e\\u2013\\u2014\\u2018-\\u201d\\u2022\\u2026\\u20ac\\u2122]*$" } } }
+  },
+  "$defs": {
+    "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+    "period": { "type": "object", "additionalProperties": false, "required": ["start", "end", "label"],
+      "properties": { "start": { "$ref": "#/$defs/date" }, "end": { "$ref": "#/$defs/date" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 } } },
+    "njSource": { "type": "object", "additionalProperties": false, "required": ["publisher", "title", "url", "seriesId"],
+      "properties": { "publisher": { "const": "U.S. Energy Information Administration" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "url": { "const": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a" },
+        "seriesId": { "const": "EIA-EPM-5.6.A-NJ-RES" } } },
+    "usSource": { "type": "object", "additionalProperties": false, "required": ["publisher", "title", "url", "seriesId"],
+      "properties": { "publisher": { "const": "U.S. Energy Information Administration" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "url": { "const": "https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_6_a" },
+        "seriesId": { "const": "EIA-EPM-5.6.A-US-RES" } } }
+  }
+}
+```
+
+### Rules for `kind: "record"`
+
+`data` is your own shape, checked against your schema, with one required block, `summary`: `{ "title", "valueText", "sourceName", "sourceUrl", "asOf" }`, all strings, `asOf` a date. Boardwalk draws `summary` without your code when the plugin is off.
+
+### Rules for every feed
+
+- UTF-8 JSON, 200 KiB or less.
+- `plugin` and `dataset` match the manifest.
+- `generatedAt` is later than the last accepted feed for that dataset.
+- No HTML or scripts in data. Boardwalk treats every string as text.
+- Boardwalk checks `data` with the schema from the active version of your plugin, not from the data branch.
+
+### What happens to a feed
+
+- The first valid feed for a dataset waits. A staff member with dataset approval rights approves it one time in Boardwalk. The first feed after a schema change waits the same way.
+- After that, each valid feed goes live without a person. Target: 60 seconds or less from your nudge to the public page.
+- A feed that fails a check changes nothing. Readers keep the last approved data. Boardwalk shows the reason on the plugin page and in `connection.get`.
+- A feed is held while staff have an open draft or review on the same dataset.
+- Staff can pause one dataset at any time.
+
+## 8. How an embed gets its data
+
+Boardwalk serves your embed file from its own copy of your build and inserts the approved data before it sends the page. An embed makes no network request. Boardwalk serves only public datasets that the embed lists in the manifest.
+
+Embed addresses are on the host's embed origin. `/<plugin id>/<embed id>/` shows the latest approved data. `/<plugin id>/<embed id>/<YYYY-MM-DD>/` shows the data approved on that date.
+
+**Unscripted embed (`scripted: false`).** Write tokens in the HTML: `{{<dataset key>:<path>}}`. The path uses dots into `data`, with numbers for list positions. Boardwalk replaces each token with the value as escaped text. The value must be a string or a number. Two built-in paths exist: `$approvedOn` and `$revision`. This example is `embeds/number.html`:
+
+```html
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Electricity price - NJ PBS</title>
+<link rel="stylesheet" href="number.css">
+<main>
+  <h1>{{electricity-price:label}}</h1>
+  <p class="value">{{electricity-price:value}} cents per kilowatt-hour</p>
+  <p>{{electricity-price:period.label}}. {{electricity-price:reuse.note}}.</p>
+  <p>Data approved {{electricity-price:$approvedOn}}.</p>
+</main>
+</html>
+```
+
+**Scripted embed (`scripted: true`).** Put this empty element in the HTML: `<script id="boardwalk-data" type="application/json"></script>`. Boardwalk fills it. Your script reads it:
+
+```js
+const { datasets } = JSON.parse(document.getElementById("boardwalk-data").textContent);
+const price = datasets["electricity-price"]; // { data, approvedOn, revision }
+```
+
+**Local fixture.** Keep `test/fixtures/embed-data.json` in the shape `{ "hostApi": "2026-12", "datasets": { "<key>": { "data": {}, "approvedOn": "2026-11-25", "revision": 1 } } }`, with `data` copied from your sample feed. Write `scripts/render-embed.mjs`: it reads an embed file and the fixture, replaces each token (escape `&`, `<`, `>`, `"` and `'`), fills the `boardwalk-data` element with `JSON.stringify(fixture).replaceAll("<", "\\u003c")`, and writes the result to `dist/preview/`. A token with no matching path must fail the script; the host check fails on it too. Boardwalk fills the element by the same rule: JSON serialization with every `<` written as `\u003c`. Without it, a string that contains `</script>` would end the element. Add a fixture string with `</script>` in it and test that the page still parses.
+
+## 9. Build and publish
+
+### A version
+
+Boardwalk builds your plugin itself. A workflow in the njpbs repository checks out your tagged commit, builds it and runs the mechanical checks in section 11. NJ PBS agents then review the change on their own machines and send Boardwalk the result. Your own builds and reviews help you but do not count.
+
+Your repository must meet this build contract:
+
+- Node 22, with `package-lock.json` committed.
+- `npm ci` then `npm run build:plugin` makes the folder `dist/plugin/` with `boardwalk-plugin.json`, `schemas/`, `samples/`, `screens/` and `embeds/` (built files only).
+- The build needs no secret and no network after `npm ci`. The host build job has neither.
+- The same commit always gives the same files.
+
+To publish:
+
+1. Raise `version` in the manifest and merge.
+2. Tag the merge commit `v<version>` and push the tag.
+3. Boardwalk's intake finds the tag on its next run. An admin can also start it from the plugin page.
+4. The host build and the mechanical checks run. The plugin page shows the result.
+5. The code review starts after the build. It is not instant: the plugin page shows "waiting for review" until the result arrives.
+6. When the build record and a passing review name the same commit and the same built files, and the version asks for no more access, it becomes active. If not, the plugin page shows the reason, and the old version stays active.
+
+### A data update
+
+`.github/workflows/data.yml` runs on your default branch, on a schedule or by hand. It needs `permissions: { contents: write, id-token: write }`. Steps:
+
+1. Fetch and compute the data. Keep any API key in the repository's GitHub Actions secrets and read it only here.
+2. Validate each feed against its schema. Stop on failure.
+3. Commit the feed files to the `boardwalk-data` branch. Keep the full commit SHA.
+4. Send the nudge.
+
+The nudge uses the workflow's GitHub OIDC token: a short-lived token that GitHub gives a running workflow to prove which repository and workflow it is. No Boardwalk secret exists for you to store.
+
+```sh
+TOKEN=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+  "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$NUDGE_AUDIENCE" | jq -r .value)
+curl -sS -X POST "$NUDGE_URL" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d "{\"plugin\":\"data-hub\",\"dataset\":\"electricity-price\",\"commit\":\"$FEED_COMMIT\"}"
+```
+
+- `NUDGE_URL` and `NUDGE_AUDIENCE`: assigned by the host. Not secret. Filled in here when the host data path merges; until then set them as repository variables with any test value.
+- The body has exactly these fields: `plugin` (manifest `id`), `dataset` (dataset `key`), `commit` (40-character SHA of the `boardwalk-data` commit that holds the feed).
+- Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
+- Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }` or `{ "reason": "plugin-off" }`; `429` (more than 12 nudges in an hour for that dataset).
+
+A missed nudge is not lost. Boardwalk also reads each data branch twice a day.
+
+## 10. Test locally against a fake host
+
+A fake host kit will ship with the host as `@njpbs/boardwalk-plugin-kit`. Until it exists, write a small fake host in `test/fake-host/` with these parts:
+
+- A page on `http://localhost:4000` that frames your screen from a different port (`http://localhost:4001`) with `sandbox="allow-scripts"` and no other sandbox word.
+- A static server for your build on port 4001 that sends this header:
+  `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'`.
+- The static server adds `<meta name="boardwalk-nonce" content="<random>">` to each served screen, a new value for each load.
+- A port handler that waits for `boardwalk:ready`, checks the nonce, sends `boardwalk:port` one time for that nonce, closes the port on the frame's second `load` event, and answers each call in section 6 from fixture files.
+- Fixtures for these cases: a staff member with all calls allowed; a staff member with read-only calls; a `conflict` on save; an `invalid` on save.
+
+Tests to write:
+
+- The screen sends `boardwalk:ready` one time with the nonce from the page, makes no network request and never navigates or reloads its frame.
+- With a wrong nonce the fake host sends no port, and the screen shows a plain message.
+- Each control is hidden when its call is absent from `allowed`.
+- A `conflict` reply reads the new `version`, keeps the staff member's unsaved input and tells them.
+- Each sample feed in `samples/` passes its schema. A feed with an extra field fails.
+- `scripts/render-embed.mjs` renders each embed from the fixture. An unscripted embed's output contains no `<script>` that runs.
+
+Drive browser tests by element roles and labels, not by screen coordinates.
+
+## 11. What the automatic checks look for
+
+Six checks run on each new version. The host workflow in the njpbs repository runs checks 1 to 4 and 6. NJ PBS agents run check 5, as a review job that Boardwalk issues for your exact commit and built files. A version becomes active only when all six pass for the same commit and the same built files. A failure keeps the old version active.
+
+1. **Source and build.** The host builds the archive from your tagged commit under the build contract in section 9.
+2. **Manifest.** The manifest is valid for its `hostApi` version, `id` matches the installed plugin, and every dataset is `public`.
+3. **Access difference.** The version asks for no more access than the active version (section 12).
+4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No file loads a script, style, font, image or frame from another host. No inline scripts or `eval`. Each embed token matches a path in the sample feed. No text that looks like a credential.
+5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the tag message or the release notes which model wrote the code, so the right reviewer is picked. The review reads your source at the tagged commit, not your pull request history. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
+6. **Data check.** Each file in `samples/` passes its schema, and each `dataset-release` sample passes Boardwalk's dataset rules.
+
+## 12. What makes a version wait for an admin
+
+- A new entry in `permissions`, a read permission included.
+- A new dataset `key`.
+- A new name in `secrets`.
+- `scripted` changed from false to true on an embed.
+- A `hostApi` version that Boardwalk no longer supports.
+- An admin has switched on per-version approval for the plugin.
+
+A changed schema file for an existing dataset does not wait for an admin. The next feed for that dataset waits for one staff approval.
+
+A move to another repository is a new install. Removing a permission, a dataset, a screen or an embed does not wait.
+
+## 13. Checklist
+
+- [ ] `boardwalk-plugin.json` is at the root and validates.
+- [ ] `id` and each dataset `key` are final.
+- [ ] `permissions` lists only what the code uses.
+- [ ] Every dataset is `public`. No staff-only or personal data anywhere in the repository or the data branch.
+- [ ] Each dataset has a strict schema and a sample feed that passes it.
+- [ ] `npm ci && npm run build:plugin` makes `dist/plugin/` with no secret and no network.
+- [ ] Screens use only the message API. No forms, network, storage, cookies or navigation.
+- [ ] Screens hide controls that `allowed` does not list.
+- [ ] All assets come from the build. No CDN (a third-party file host), no inline scripts.
+- [ ] Embeds render from the local fixture. Unscripted embeds contain no script.
+- [ ] No secret in the repository, the manifest, a feed or a log.
+- [ ] `data.yml` validates before it commits, then sends the nudge with the feed commit.
+- [ ] Fake-host tests pass.
+- [ ] `name`, `description` and each `title` read clearly to a staff member who has never seen the plugin.

@@ -22,3 +22,4 @@ the history.
 - [0021. Indexed private media discovery](0021-indexed-private-media-discovery.md)
 - [0022. Video editing panel](0022-premiere-boardwalk-panel.md)
 - [0023. Content-only publication](0023-content-only-publication.md)
+- [0024. Boardwalk plugins](0024-boardwalk-plugins.md)

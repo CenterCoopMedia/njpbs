@@ -1,0 +1,599 @@
+# Boardwalk plugin host contract
+
+Status: design, Dec. 3, 2026. No host code exists yet. The build order is at the
+end of this file. The reasons for this design are in
+[decision 0024](../decisions/0024-boardwalk-plugins.md). Plugin authors read the
+[author guide](../plugins/author-guide.md); this file is the host side. Code
+references are `file:line` on main. Statements marked "inferred" were not read
+in code.
+
+## What the system does
+
+A plugin is a feature that lives in its own repository and connects to
+Boardwalk through the rules below. A builder (a CCM or NJ PBS developer, or an
+approved vendor) writes the plugin. An admin installs it one time. After that,
+the plugin can do three things:
+
+- Supply public data that Boardwalk draws on njpbs.org with its own sections.
+- Show staff screens inside Boardwalk, sealed in a frame so the plugin cannot
+  read a staff sign-in.
+- Offer interactive embeds, shown in a sealed frame on njpbs.org and on other
+  sites.
+
+Staff get new tools without a wait for a site release. Builders work in their
+own repository and do not need write access to the njpbs repository. Admins keep
+one page that lists each plugin, its version, its data connections and an off
+switch. Readers always see the last approved data.
+
+## Manifest
+
+The manifest is a JSON file, `boardwalk-plugin.json`, at the root of the plugin
+repository. Fields:
+
+- `manifestVersion`: integer, `1`.
+- `id`: lowercase letters, digits and hyphens. Permanent.
+- `name`, `description`, `maintainers` (GitHub logins).
+- `version`: semantic version of this build.
+- `hostApi`: the host API version the plugin was built for.
+- `permissions`: list of permission names.
+- `datasets`: each with `key`, `title`, `kind`, `visibility`, `schema` (path to
+  a JSON Schema file) and `feed` (path of the data file on the data branch). In
+  version 1, `visibility` must be `public`. Boardwalk rejects `staff`.
+- `screens`: each with `id`, `title`, `entry` (HTML path in the build) and
+  `icon`.
+- `embeds`: each with `id`, `title`, `entry`, `datasets` and `scripted` (true or
+  false).
+- `secrets`: names only, never values.
+
+The author guide has the field limits and the Data Hub manifest as an example.
+
+## Host API version and support promise
+
+The host API is the set of manifest fields, message calls and data rules that
+Boardwalk accepts. Versions are dated (`2026-12`). Boardwalk supports each
+version for 12 months after the next version ships, adds only optional fields
+inside a version, and gives 90 days of notice on the plugin page before it
+removes one. A manifest that names an unknown version fails intake.
+
+## Permissions and existing access rules
+
+Boardwalk's access rules are capabilities: named rights that a role holds
+(`packages/content-core/src/rbac.ts:30-57`, levels at `rbac.ts:152-160`). A
+plugin permission never adds rights. Each action needs the plugin permission
+and the staff member's own capability, both.
+
+| Plugin permission | What it allows | Staff capability checked |
+| --- | --- | --- |
+| `datasets:read` | Screens read approved revisions of the plugin's own datasets, never drafts | Editorial read (`functions/datasets.js:40`) |
+| `datasets:draft` | Save a draft, request review | `content.create`, owner or `content.edit.any` (`datasets.js:88-89`) |
+| `datasets:connect` | Automatic data updates after approve-once | Approval needs `datasets.approve` (`datasets.js:91`) |
+| `screens` | Staff screens in Boardwalk | The role level the admin picked at install |
+| `embeds` | Sealed public embeds | None at view time |
+| `embeds:scripted` | Embeds that run scripts in their frame | None at view time |
+
+Install, version control and the off switch need `settings.manage`, which the
+admin and owner levels hold (`rbac.ts:157-159`). No new capability.
+
+A read permission is access. A new read permission in a later version waits for
+an admin, the same as any other increase.
+
+## Build, fetch and pin
+
+The builder does not control the build or the review that Boardwalk trusts.
+
+- The builder tags a commit in the plugin repository. Intake finds the tag on
+  its scheduled run, or an admin starts it from the plugin page.
+- A host intake workflow in the njpbs repository checks out that exact commit.
+  A build job with no secrets runs `npm ci` and `npm run build:plugin`, then
+  packs `dist/plugin/` into `plugin.tgz`. A separate job attests the archive: a
+  signed statement from GitHub that names the njpbs workflow and the archive's
+  SHA-256 digest (a fingerprint of the exact bytes).
+- The same workflow runs the mechanical checks below and sends Boardwalk a
+  build record: plugin id, repository, commit, check results and archive
+  digest. It proves itself with a GitHub OIDC token (a short-lived token GitHub
+  gives a running workflow, which names the repository and workflow). Boardwalk
+  stores the archive under its digest. Boardwalk never loads plugin code from
+  the builder's address.
+- The code review runs on the NJ PBS agent fleet, not in GitHub Actions. A fleet
+  watch starts it on the new-version event with the fleet's existing
+  cross-provider review script. The njpbs repository holds no model credential,
+  and a version adds no spend beyond the existing plans.
+- Boardwalk creates a review job when the build record arrives. The job names
+  the plugin, base commit (the active version's), commit and digest, and has a
+  random id and an end time. One dedicated review identity, a Boardwalk agent
+  account created for this purpose only, may read jobs and post results. The
+  server marker on an automation account only says "this is a script"
+  (`functions/lib/automation-accounts.js:3-5`), so no other account can answer
+  a job. Boardwalk accepts a result only for an open job whose four values
+  match, closes the job in the same transaction, and refuses a second result
+  for it.
+- Activation needs both the build record and a passing review result that name
+  the same commit and digest.
+- One version per plugin is active. Activation moves a pointer. One click moves
+  it back.
+
+The plugin repository's own build and review are advisory. They help the
+builder and do not count as checks.
+
+## Approval and checks
+
+First install: an admin enters the repository, reviews the manifest, and
+approves. The approval screen says in plain words what the plugin can read and
+do, for example: "Screens from this plugin can read the approved data in its
+own datasets. They cannot read drafts. A screen can send what it reads to an
+outside address. It cannot read staff names, emails, sign-ins or other
+Boardwalk content." The admin picks which role levels see the screens. Approval
+binds the plugin `id` to that repository.
+
+Screens never read drafts. A draft can hold text a staff member typed that
+nobody has approved for release, and a screen can send out what it reads. So
+`datasets.get` returns approved revisions only. A screen can still save a
+draft; staff read and review drafts in Boardwalk's own dataset dialog, which
+`ui.openDraft` opens.
+
+Later versions activate without an admin when all six checks pass. The host
+workflow runs checks 1 to 4 and 6. The fleet runs check 5.
+
+1. **Source and build.** The archive was built by the host workflow from the
+   tagged commit of the approved repository. Proves the reviewed source and the
+   served bytes are the same thing.
+2. **Manifest.** The manifest validates for its `hostApi`, and no dataset has
+   `visibility: staff`. Proves Boardwalk understands every field.
+3. **Access difference.** Permissions (read permissions included), dataset
+   keys, scripted embeds and secret names are compared with the active version.
+   Any increase sends the version to an admin. A changed schema holds that
+   dataset for one staff approval instead.
+4. **Static checks.** Archive size under the limit; each `entry` file exists; no
+   file loads a script, style or frame from another host; no inline script; no
+   credential patterns. Proves the frames load only reviewed code and no secret
+   shipped.
+5. **Code review.** The fleet reviews the diff from the base commit with a model
+   from a different provider than the author, and its result answers the
+   review job for that commit and archive digest. No blocking finding. Proves
+   an independent reader, outside the builder's control, saw exactly the change
+   that will be served.
+6. **Data check.** Each sample feed validates against its schema and, for
+   `dataset-release`, against Boardwalk's dataset rules. Proves the plugin's
+   data and schema agree before live data flows.
+
+A failed check leaves the old version active and shows the reason on the plugin
+page. A per-version approval switch exists on each install record from day one,
+default off.
+
+## Sealed staff screens
+
+Boardwalk forbids other sites from framing it (`admin/public/_headers:4-5`).
+That rule stays. Boardwalk frames the plugin, never the reverse. Boardwalk's own
+header sets no `frame-src` (`_headers:4`), so a plugin frame needs no header
+change. The design adds a `frame-src` that names only the plugin origin, as a
+tightening.
+
+- Plugin files are served by a new Worker from Boardwalk's storage, by digest,
+  on a separate origin (recommended: `https://<id>.plugins.njpbs.org`, open
+  decision D1).
+- The frame uses `sandbox="allow-scripts"` and nothing else: no forms, no
+  popups, no top navigation, no `allow-same-origin`. The browser gives the
+  screen no cookies, no storage and no named origin. A frame with both
+  `allow-scripts` and `allow-same-origin` can remove its own sandbox.
+- The plugin Worker sends
+  `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; object-src 'none'; frame-ancestors https://admin.njpbs.org`.
+- Boardwalk opens a `MessageChannel` (a private two-way pipe between two
+  windows) for the frame. It never hands over a port on window identity alone,
+  because a frame can navigate itself and another page would then sit in the
+  same window. For each frame load Boardwalk makes a random one-time nonce and
+  puts it in the frame address. The plugin Worker writes the nonce into the
+  plugin document it serves (`<meta name="boardwalk-nonce">`) and sends
+  `Referrer-Policy: no-referrer`. The `ready` message must come from the
+  frame's window, carry that nonce, and arrive before the frame's second `load`
+  event. A nonce works one time.
+- Open requirement for the screens PR, not yet a solved design: the port must
+  reach only the document that sent the verified nonce. A `ready` can be queued
+  just before the frame navigates, and Boardwalk could then transfer the port
+  after the navigation starts and before the second `load` event. A sandboxed
+  frame without `allow-same-origin` has an opaque origin, so the `targetOrigin`
+  argument of `postMessage` cannot bind delivery to the plugin document alone.
+  The screens PR must choose a mechanism that closes this race and prove it.
+  Staff screens do not ship until that test passes.
+- Boardwalk counts the frame's `load` events. A second one means the frame
+  navigated or reloaded: Boardwalk closes the port, removes the frame and shows
+  "This screen closed. Open it again." A navigation before `ready` means no
+  port is issued.
+
+What the seal does and does not do: the screen cannot read a sign-in, token,
+cookie or any Boardwalk page, and it cannot act without Boardwalk's check. A
+screen can still send out data that the message API gave it, because a browser
+cannot stop a frame from navigating itself to another address. Three rules
+follow:
+
+- The message API returns only data inside the plugin's granted read
+  permissions. In version 1 that is the approved revisions of the plugin's own
+  datasets. It never returns drafts or staff identity.
+- The admin approval screen states that fact.
+- A read permission increase waits for an admin.
+
+### Message calls in host API 2026-12
+
+- `context.get`: plugin id, version, host API, theme, and the list of calls
+  this staff member may use. No name, email or token.
+- `datasets.list`, `datasets.get`: the plugin's own datasets, their state and
+  their approved revisions. No draft content.
+- `datasets.saveDraft`, `datasets.requestReview`: Boardwalk sends the existing
+  `cmsDatasets` actions `save` and `review` (`functions/datasets.js:49-50`).
+- `connection.get`: connection state, last good time, hold reason.
+- `ui.openDraft`, `ui.openApproval`, `ui.openConnection`: open Boardwalk's own
+  dialog.
+- `ui.resize`, `ui.notify`, `ui.navigate`.
+
+The author guide gives the request and reply shapes, parameters and error
+codes.
+
+How Boardwalk acts with the staff member's rights: the plugin never holds a
+Firebase token. Boardwalk's shell receives the message, checks the plugin's
+permission, then calls the gateway with the signed-in staff member's token, as
+its own screens do. The Function then checks that person's capability
+(`datasets.js:85-91`). Approve, pause, resume and the off switch are not
+message calls. They happen only in Boardwalk's own dialogs.
+
+### Install model
+
+One install covers all of Boardwalk. The install record holds
+`screenAudience`, the lowest access level that sees the screens (`rbac.ts:20`).
+A plugin page lists each installed plugin. Each staff member hides or orders
+plugin screens with the existing menu preferences
+(`admin/src/lib/navigation-preferences.ts:21-28`, saved by
+`functions/navigation-preferences.js:191-193`). A hidden screen stays reachable by
+address (`navigation-preferences.ts:12`). "Pin" uses the existing `order` list
+(inferred: no separate pin field exists). "Ask an admin" writes one request row
+that admins see on the plugin page.
+
+## Data path
+
+Version 1 carries public data only. Feeds travel through a GitHub branch that
+the public can read when the repository is public, so a staff-only dataset
+would leak there. Boardwalk rejects `visibility: staff` in the manifest and in
+a feed until a private signed-in channel exists.
+
+1. The plugin's data workflow commits a JSON feed file for each dataset to the
+   repository's `boardwalk-data` branch.
+2. The workflow sends Boardwalk a "nudge" with its GitHub OIDC token and the
+   feed commit. Boardwalk checks the token's issuer, audience, repository,
+   repository id, branch and workflow path against the install record. No
+   shared secret exists. The route is a new gateway auth kind beside the
+   existing ones (`cms-api/src/config.ts:32`).
+3. Boardwalk pulls the feed at that exact commit from a pinned GitHub host, the
+   way the election "repo" source reads its files
+   (`functions/lib/election-source-http.js:6`, `:33`: fixed host, 8-second
+   timeout, redirects refused).
+4. Boardwalk validates the feed twice: against the schema pinned in the active
+   version (in the first slice, the copy pinned at install), then against the
+   host's own dataset rules (`validateDatasetRelease`,
+   `packages/content-core/src/datasets.ts:88`; 200 KiB limit,
+   `datasets.ts:3`).
+5. Approve once: at connect, a staff member binds the manifest dataset to one
+   Boardwalk dataset (existing or new). The first valid feed, or the first
+   after a schema change, waits as pending. A staff member with
+   `datasets.approve` approves it in Boardwalk. This is the election
+   `approve-once` mode (`functions/lib/election-source-connections.js:136`,
+   `:164-166`; hold at `functions/lib/election-source-poller.js:161-163`).
+6. After that, each valid feed publishes through the system publication
+   operation below.
+7. Pause and resume work per dataset, like election connections
+   (`election-source-connections.js:151-160`).
+
+Speed target: 60 seconds or less from the nudge to the new value on the public
+page, measured in production. A scheduled sweep at the election cadence
+(`functions/election-results-sources.js:56`) reads each branch head and
+recovers a missed nudge. The sweep is for recovery only.
+
+### System publication operation
+
+`mutateDataset` cannot publish for a plugin: it loads a signed-in staff member
+and checks edit and approval rights on every change, and approval needs a
+review state and a use count from the caller (`functions/datasets.js:85-91`,
+`:74`, `:134`). The host adds one narrow server function,
+`publishConnectedRelease`, with no public route. In one transaction it:
+
+- compares the binding recorded when the feed was validated (active version
+  id, schema digest, connection revision) with the install record and
+  connection read inside the transaction; on any difference it publishes
+  nothing and sends the feed back to validation, where a new schema meets the
+  approve-once hold;
+- reads the connection and refuses unless the plugin is on, the connection is
+  not paused, the approved revision equals the current revision
+  (`election-source-poller.js:161`), and the dataset id equals the one bound at
+  connect;
+- refuses, with a hold reason, when staff have a draft or review open on that
+  dataset, or the last refresh has not finished (`datasets.js:97-99`);
+- validates the release as complete (`datasets.ts:88`), accepts only
+  `changeKind: "new_release"`, and holds a `correction` for staff;
+- counts affected uses itself, then writes the revision, the release head and
+  the refresh job through the same code that staff approval uses
+  (`datasets.js:140-152`, moved into a shared function), so the Data Hub
+  checks in `functions/lib/dataset-refresh.js:28-33` still run;
+- writes the audit entry with actor `plugin:<id>` and the staff member whose
+  approval authorized the connection.
+
+An invalid or refused feed changes nothing public. The connection records a
+hold reason and the last good release stays (`election-source-poller.js:72`).
+
+A valid feed that arrives while a refresh runs does not wait for the sweep. The
+connection stores it as the pending commit. A newer nudge replaces an older
+pending commit, so one publication follows. When the refresh job finishes
+(`functions/dataset-refresh.js:13`), the handler runs the pending commit
+through validation and publication again. After a failed refresh the pending
+commit stays, with the reason on the plugin page, and publishes when a staff
+retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
+
+### Dataset kinds
+
+- `dataset-release`: Boardwalk's existing dataset shape. The core `data_figure`
+  section (`packages/content-core/src/content-model.ts:870`) draws it with
+  `renderDataFigure` (`packages/content-core/src/data-figure-render.ts:364`).
+- `record`: plugin-defined JSON, checked against the plugin's schema, with a
+  required `summary` block (title, value text, source, date) that Boardwalk can
+  draw without plugin code. A plugin embed draws the rest. The specialized Data
+  Hub figures in #872 need it.
+
+## Public output
+
+- **Data drawn by core sections.** No plugin code runs. A `data_figure` block
+  set to the latest approved release updates on each approval (#668). No header
+  change.
+- **Framed embeds.** The plugin Worker serves the active version's embed file
+  with approved data inserted (the delivery rules are in the author guide,
+  section 8). Data for a scripted embed is written with JSON serialization and
+  every `<` as `<`, so a string in the data cannot end the element; the
+  author's local fixture uses the same rule. Before it serves, the resolver
+  checks each dataset the embed names: it belongs to that plugin, its
+  connection is approved, and its visibility is public. Unscripted embeds get
+  the same policy as today's figure embeds
+  (`packages/content-core/src/data-hub-embed.ts:18`). Scripted embeds add
+  `script-src 'self'` and are framed with `sandbox="allow-scripts"`.
+- **Content security policy changes, one release.** Add the embed origin to
+  `frame-src` in both definitions:
+  `packages/content-core/src/public-security-headers.ts:7` and
+  `site/public/_headers:51`. The public policy is report-only today
+  ([security headers policy](../security-headers-policy.md)), so this must land
+  before enforcement.
+- No plugin script on njpbs.org, ever.
+
+## Secrets
+
+A plugin repository holds no secret in its files. A key the plugin's data
+workflow needs lives in that repository's GitHub Actions secrets and is used
+only there. Boardwalk needs no plugin secret: nudges and intake use OIDC. The
+host build job runs plugin code with no secrets. A secret that must live on the
+host goes in Google Secret Manager under the name the manifest declares, as the
+AP key does (`election-source-http.js:116`). Adding a secret name is an access
+increase.
+
+## Off switch and last good data
+
+One field, `enabled`, on the install record. Any admin sets it from the plugin
+page. An agent sets it through the same endpoint with an agent account that
+holds the admin level (inferred: the repository does not record which agent
+account holds it, and the automation account test uses the editor level). When off, plugin code stops at
+once:
+
+- Screens do not load. Nudges and sweeps are refused. Intake records new
+  versions but activates none.
+- Public data stays: dataset releases are not touched, and core sections keep
+  drawing them.
+- Every embed address serves a view that Boardwalk draws with no script and no
+  plugin file: the last approved data and its date. A `dataset-release` uses
+  the core figure renderer
+  (`packages/content-core/src/data-figure-render.ts:364`). A `record` uses its
+  `summary` block.
+- Switching on does not replay missed feeds. The next valid feed publishes.
+
+## Audit log
+
+Every action writes one entry with the existing helpers
+(`functions/lib/audit.js:15`, `:41`, collection `admin_logs`, `audit.js:7`):
+`plugin.install`, `plugin.version.activate`, `plugin.version.rollback`,
+`plugin.enable`, `plugin.disable`, `plugin.connection.approve`, `.pause`,
+`.resume`, `plugin.data.publish`, `plugin.request`. An automatic action records
+the actor `plugin:<id>` and the authorizing staff member, as election
+connections record `authorizedBy` (`election-source-connections.js:137`).
+
+## Limits
+
+Each limit names the failure it stops. All are fields on the install record.
+
+- Feed size 200 KiB per dataset: the existing dataset bound (`datasets.ts:3`).
+- 20 active connections per plugin: the election bound
+  (`election-source-connections.js:130`); stops one plugin from filling the
+  refresh queue.
+- 12 nudges per hour per dataset: stops a looping workflow from causing a
+  publication on each run.
+- Archive 5 MB: keeps intake inside one workflow job and one upload.
+
+## Where each piece attaches
+
+Needs one site release (code):
+
+- Manifest and feed validators: new `packages/content-core/src/plugins.ts`,
+  compiled for Functions through `scripts/functions-contract-sources.json:16-17`,
+  as datasets and election sources are.
+- Function exports `cmsPlugins` (staff actions), `cmsPluginNudge` and a
+  scheduled sweep, beside `functions/index.js:43-46`; gateway rows in
+  `cms-api/src/config.ts:38` beside `cmsDatasets` (`config.ts:85`). Each new
+  export, workflow and Worker config goes in `config/release-surfaces.json`
+  ([surface registry](../release/surface-registry.md)).
+- Firestore collections `cmsPlugins`, `cmsPluginVersions`,
+  `cmsPluginConnections`. Server-only, like content collections
+  (`firestore.rules:730-732`). Unlisted collections are denied by default
+  (`firestore.rules:1118-1120`).
+- Connection state: extract the shared parts of
+  `election-source-connections.js:105-186` (version check, approve, pause,
+  resume, audit) into one module that elections and plugins both use. No
+  second copy.
+- Dataset writes: staff actions from screens go through `mutateDataset`
+  (`functions/datasets.js:79`). Automatic releases go through
+  `publishConnectedRelease`, which shares the approval write with it.
+- Boardwalk: route `/plugins` and a splat `/plugins/*` in
+  `admin/src/lib/routes.ts:22-52`, `admin/src/routes/buildRoutes.tsx`,
+  `admin/public/_redirects` and `_headers`. Plugin screens become menu
+  destinations resolved at run time next to `NAV_DESTINATIONS`
+  (`admin/src/lib/nav-destinations.ts:109`).
+- The host intake workflow, the review result action, a new Worker and storage
+  bucket for plugin files, and DNS for the plugin origins.
+- Public Worker: the embed route extends `workers/src/public-worker.ts:481`,
+  plus the `frame-src` change.
+
+Works without a release after that:
+
+- Installing a plugin, activating or rolling back a version, the off switch.
+- A new dataset in an approved plugin (one admin approval for the key, one
+  staff approval for the data), and every later data update.
+- New or changed staff screens and embeds in a new plugin version.
+- Per-role screen audience and per-user menu choices.
+
+## Build order
+
+The work lands as stacked PRs. Each finish line is read from GitHub, CI or the
+live site.
+
+1. **Design record.** Decision 0024, this file and the author guide. No code.
+2. **Contract.** `packages/content-core/src/plugins.ts` (manifest, feed
+   envelope, access difference, nudge claims) and its Functions copy. Tests use
+   the Data Hub manifest, the electricity feed from the author guide, and
+   rejected cases (`visibility: staff`, extra fields, a `correction`).
+3. **Shared connection core.** Extract from `election-source-connections.js`;
+   elections use it. The existing election tests pass with no changed test
+   file.
+4. **Host data path.** `cmsPlugins` (`install`, `connect`, `approve`, `pause`,
+   `resume`, `enable`, `disable`, `status`); `cmsPluginNudge` with OIDC checks;
+   pull by commit; `publishConnectedRelease`; pending-commit storage with retry
+   on refresh completion; the validation binding; recovery sweep; gateway rows;
+   surface registry. `install` takes a full commit SHA: the server fetches
+   `boardwalk-plugin.json` and each dataset's schema file at that commit from
+   the pinned GitHub host, validates the manifest, refuses a schema with a
+   remote `$ref`, and stores both files with their SHA-256 digests as the
+   plugin's first version record. That record is the active version, and its
+   schema is the one feeds are checked against, until host intake replaces
+   commit pins with built versions. In this slice a new commit is a new admin
+   approval each time, because no review runs yet. Proof: an emulator run in
+   which a first feed is held, approved once, and a second feed publishes with
+   no staff call and writes the revision, refresh job and audit entry
+   together; a feed is refused for each of: wrong repository token, paused,
+   plugin off, open staff draft, Data Hub rule failure, `correction`; two
+   nudges that overlap a running refresh end in one publication of the newer
+   feed, without the sweep; a pending feed survives a failed refresh and
+   publishes after the retry; a schema pin changed between validation and
+   commit publishes nothing. The nudge address and audience value go into the
+   author guide in the same PR.
+5. **Plugin page, smallest version.** `/plugins`: list, install at a chosen
+   commit with the plain-words approval screen and the pinned manifest and
+   schema digests shown, connect a dataset, approve, pause, off switch, request
+   row. This is the first production slice. It is done when, after one
+   release:
+   - the approved electricity dataset from #668 exists in production;
+   - the Data Hub page has a published data figure block bound to it with the
+     latest approved policy, shown as a `latestApproved` use
+     (`functions/lib/dataset-refresh.js:18`);
+   - the plugin's sample feed passes the Data Hub electricity rules;
+   - an admin installs the Data Hub plugin and a publisher approves the
+     connection once;
+   - the Data Hub repository then publishes a new electricity feed and no
+     njpbs release runs;
+   - the refresh receipt reads `success` (`datasets.js:219-222`), the new price
+     is read back from `https://njpbs.org/data-hub/`, and nudge-to-public time
+     is recorded against the 60-second target, twice.
+
+   This closes the first "done when" line of #879.
+6. **Host intake.** Intake workflow (build job without secrets, attest job),
+   build record, digest storage, checks 1 to 4 and 6; server-issued review jobs
+   and a `reviewResult` action that accepts a result only from the dedicated
+   review identity, for an open job, with matching plugin, base, commit and
+   digest, one time; a fleet watch that takes open jobs and runs the review;
+   activation and rollback. This PR creates the review identity. Proof: an
+   archive that differs from the host build is refused; a version with one more
+   permission waits; a version does not activate with a build record alone,
+   with a failing verdict, with a result for another digest or base, with a
+   result sent twice, with a result for an expired job, or with a result from a
+   staff account or another automation account. Finish: Data Hub 1.0.1
+   activates with no admin action, and the audit log shows the build record and
+   the review result.
+7. **Sealed screens.** Plugin Worker, frame host component, message bridge,
+   runtime menu destinations, menu preferences. Proof: bridge tests with a fake
+   frame; handshake tests in a real browser (no port without the nonce; no port
+   to a frame that navigated before `ready`; the port closes and calls fail
+   after a navigation or reload that follows `ready`; a used nonce is refused);
+   a race test in which a valid `ready` is sent just before the frame
+   navigates, and the page that replaces it must receive no port and no data;
+   and an exfiltration test in a real browser: a test screen tries a form post,
+   `fetch`, an image request to another host, a popup, top navigation and
+   self-navigation. All but self-navigation must fail. The test then confirms
+   that the bridge returned no data outside the granted permissions. Finish: a
+   staff member saves a Data Hub draft from the plugin screen in production.
+8. **Embeds.** Embed route with the visibility check, data insertion, `record`
+   datasets, `frame-src`, and the off-state view. Proof: embed output matches
+   the current electricity embed for the same data; with the plugin off, the
+   address returns the host view with no script and no plugin file. Finish: an
+   embed on a live page serves from the plugin origin, and the #546 build time
+   drops in CI.
+9. **Remaining 17 figures.** One issue each under #879.
+
+PRs 1 to 5 are the smallest slice that moves one figure through the plugin path
+in production. Intake, screens and embeds are not needed for it. In that slice
+the plugin supplies data only, so no plugin code runs anywhere.
+
+## Open decisions, with a recommended answer
+
+- **D1. Plugin origin.** Recommended: `<id>.plugins.njpbs.org` for screens and
+  `embeds.plugins.njpbs.org` for embeds, with the sandbox above. A separate
+  registered domain gives stronger cookie separation and costs a domain; move
+  there before outside partners build plugins.
+- **D3. Old embeds: frozen bytes or frozen data.** #213 says dated embeds keep
+  their original bytes. #879 asks how a reader fix reaches old embeds.
+  Recommended: freeze the data revision and draw it with the active plugin
+  version, so accessibility and security fixes reach every embed. Keep the
+  digest of the first render in the log.
+- **D4. Who approves a first data feed.** Recommended: any staff member with
+  `datasets.approve` (publisher level and up, `rbac.ts:149-151`), the same as
+  datasets today.
+
+## Risks
+
+- **A builder's GitHub account is taken over.** Most plugin damage in other
+  systems came this way. Limits: host build and fleet review, sealed frames, no
+  host secrets, access increases wait for an admin, one-click rollback, an off
+  switch that stops plugin code.
+- **Another page lands in a plugin frame.** Limits: the one-time nonce in the
+  served plugin document, and the port closes on any navigation. A plugin that
+  hands its own nonce away gains nothing beyond what its own code already
+  holds. A `ready` queued just before a navigation is still open; the screens
+  PR carries it as a stated requirement with a race test.
+- **A screen sends out data it was given.** The seal cannot stop
+  self-navigation. Limits: the bridge returns only the plugin's own approved
+  data; the admin sees that statement at approval; a read increase waits.
+- **Bad data that passes the schema.** A wrong but well-formed number goes live
+  in seconds. Limits: per-dataset pause, the dataset correction path, an audit
+  entry for each publication.
+- **The shared connection extraction breaks elections.** Limit: that PR changes
+  no test file and lands outside an election period.
+- **The fleet review is late or down.** A new version waits; the old version
+  stays active and data updates continue. The plugin page shows "waiting for
+  review" with the time.
+- **The host build runs builder code.** Limit: that job has no secrets and
+  read-only repository rights.
+- **Report-only policy is enforced before the embed origin is listed.** Limit:
+  the embeds PR changes both definitions together.
+
+## Guardrails that switch on later without a redesign
+
+Each is an existing field or one more check:
+
+- Per-version admin approval: `requireVersionApproval` on the install record.
+- Per-update data approval for one dataset: set its connection mode from
+  `approve-once` to manual.
+- A threshold check on data (for example, hold a change over 30%): one more
+  hold reason in the connection.
+- A second approver for access increases.
+- A builder allowlist stricter than "repository approved at install": check the
+  tag author in the review job.
+- A separate registered domain for plugin origins (D1).
+- Spend and call limits per plugin: more fields beside the limits above.
+- A private signed-in data channel for staff-only datasets: one more
+  `visibility` value and one channel.
