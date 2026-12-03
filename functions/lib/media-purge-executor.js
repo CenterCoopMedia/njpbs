@@ -91,20 +91,21 @@ async function claimEntry({ transaction, firestore, entryRef, entry, assetRef, a
       ? [{ reason: masterHoldReason, key: entry.masterKey }] : [])] };
   if (inspectOnly) return checked;
   const token = randomUUID();
+  // A scheduled delegate deletion keeps its actor and retires public copies like an immediate one.
+  const immediateDelete = immediate ?? entry.immediateDelete ?? null;
   const leaseExpiresAt = new Date(Math.min(checkedAt + ENTRY_LEASE_MS,
     runDeadlineMs === undefined ? Infinity : runDeadlineMs + IO_MARGIN_MS)).toISOString();
   // The durable fences remain on error; only the execution token has a deadline.
   transaction.update(entryRef, { state: "purging", runId, deleteToken: token, leaseExpiresAt,
     attempts: entry.attempts + 1, lastError: null, deleteObjects: objects, ownerPath: receipt.ref.path,
     retainedMasterKey: entry.masterKey && !deleteMaster ? entry.masterKey : null,
-    ...(immediate ? { immediateDelete: immediate, eligibleAt: new Date(checkedAt).toISOString(),
-      cacheRetirement: "pending" } : {}) });
+    ...(immediate ? { eligibleAt: new Date(checkedAt).toISOString() } : {}),
+    ...(immediateDelete ? { immediateDelete, cacheRetirement: "pending" } : {}) });
   transaction.update(receipt.ref, { state: "purging", purgeEntryId: entryRef.id });
   if (entryRef.id.startsWith("asset:")) transaction.update(assetRef, { lifecycle: "purging" });
   if (deleteMaster) transaction.set(lockRef, { state: "purging", key: entry.masterKey, purgeEntryId: entryRef.id });
   return { ...checked, claim: { token, objects, leaseExpiresAt, ownerPath: receipt.ref.path,
-    masterLockPath: deleteMaster ? lockRef.path : null, scheduledRunId,
-    immediateDelete: immediate ?? entry.immediateDelete ?? null } };
+    masterLockPath: deleteMaster ? lockRef.path : null, scheduledRunId, immediateDelete } };
 }
 
 async function executeClaim({ firestore, entryRef, claim, configRef, runId, storage, clock, readConfig,

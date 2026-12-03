@@ -215,8 +215,9 @@ function assertPublishedMediaReadiness(value) {
 // Admitting uploaded media into published content needs a schema-one pointer
 // with media lifecycle on, nothing more. A reserved or leased release does not
 // close it: the publish writes its published usage row in its own transaction,
-// and tombstone and purge keep the strict fence below and refuse while any
-// usage row names the asset (#1001).
+// and tombstone keeps the strict fence below. Purge uses this check, refuses
+// while a batch is reserved, and refuses while any usage row names the asset
+// (#1001, #1075).
 function assertMediaPublicationReady(value) {
   let pointer;
   try { pointer = assertPublicDeploymentPointer(value); } catch { throw new PublicDeploymentFenceError(); }

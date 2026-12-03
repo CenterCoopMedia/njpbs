@@ -12,7 +12,7 @@ const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { MEDIA_RETENTION_MS, MEDIA_PURGE_CONTROL_PATH, derivedThumbnailKeys } = require("./lib/media-bin");
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { readRetainedPairMediaHoldInTransaction } = require("./lib/public-release-media-retention");
-const { assertMediaLifecycleDeploymentFence } = require("./lib/public-deployment-pointer");
+const { assertMediaPublicationReady } = require("./lib/public-deployment-pointer");
 
 const { readPurgeDeployment } = require("./lib/media-purge-deployment");
 const executor = require("./lib/media-purge-executor");
@@ -107,9 +107,14 @@ async function inspectEntry({ firestore, entryRef, nowMs, config, prepare, confi
     if (!["pending", "purging"].includes(entry.state)) return skip("entry_not_pending");
     const recoveringImmediate = assetEntry && entry.state === "purging" &&
       typeof entry.immediateDelete?.actorUid === "string" && entry.cacheRetirement === "pending";
+    // A delegate's confirmed deletion that had to wait for a release build is
+    // still pending; it skips retention but keeps every confirmed-purge check.
+    const scheduledImmediate = assetEntry && entry.state === "pending" &&
+      typeof entry.immediateDelete?.actorUid === "string";
+    const immediateDelete = recoveringImmediate || scheduledImmediate;
     // Once a confirmed claim enters purging it cannot return to the normal retention path.
     if (!confirm && (!Number.isFinite(millis(entry.eligibleAt)) || millis(entry.eligibleAt) > nowMs ||
-        !Number.isFinite(millis(entry.queuedAt)) || (!recoveringImmediate && nowMs - millis(entry.queuedAt) < MEDIA_RETENTION_MS))) {
+        !Number.isFinite(millis(entry.queuedAt)) || (!immediateDelete && nowMs - millis(entry.queuedAt) < MEDIA_RETENTION_MS))) {
       return skip("retention_period");
     }
     if (entry.state === "purging" &&
@@ -140,11 +145,13 @@ async function inspectEntry({ firestore, entryRef, nowMs, config, prepare, confi
       if (active.size > 100) return skip("public_key_reference_limit");
       if (active.docs.some((doc) => doc.data().lifecycle === "active")) return skip("public_key_referenced");
     }
-    // An older reserved build can stage media usage after this transaction.
-    // Keep its inputs until it finishes or is explicitly retired, even when
-    // its immutable deployed usage rows do not exist yet.
+    // A reserved build can stage media usage after this transaction. Keep its
+    // inputs until it is ready or explicitly retired. A batch becomes ready only
+    // after all of its deployed usage rows are written and verified
+    // (public-media-manifest-store.js markPublicMediaManifestReady), so a ready,
+    // deploying or reconciling candidate is held by those rows below.
     const building = await transaction.get(firestore.collection("system/publicDeployment/buildBatches")
-      .where("status", "in", ["reserved", "ready", "deploying", "reconciling"]).limit(1));
+      .where("status", "==", "reserved").limit(1));
     if (!building.empty) return skip("public_build_in_progress");
     // public-media-manifest-store.js publicMediaUsageRef/stageChunk stores an
     // immutable deployed-{generation} document for every generation. The
@@ -160,11 +167,14 @@ async function inspectEntry({ firestore, entryRef, nowMs, config, prepare, confi
       const pairHold = await readRetainedPairMediaHoldInTransaction({ firestore, transaction,
         root: root.data(), assetId: entry.assetId });
       if (pairHold) return skip(pairHold);
-    } else if (confirm || recoveringImmediate) {
-      try { assertMediaLifecycleDeploymentFence(root.data()); }
+    } else if (confirm || immediateDelete) {
+      // Usage rows prove what each retained generation serves only once media
+      // lifecycle is on. A leased candidate needs no idle pointer: no batch is
+      // reserved, so its rows exist and were checked above.
+      try { assertMediaPublicationReady(root.data()); }
       catch { return skip("public_release_unproven"); }
     }
-    if (confirm || recoveringImmediate) {
+    if (confirm || immediateDelete) {
       const projection = await transaction.get(firestore.collection("media_assets_public").doc(entry.assetId));
       if (projection.exists) return skip("public_projection_present");
     }

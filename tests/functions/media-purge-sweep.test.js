@@ -664,4 +664,93 @@ describe("immediate image purge", () => {
     expect((await entryRef().get()).data()).toMatchObject({ state: "purged", cacheRetirement: "verified", attempts: 2 });
     expect((await db.collection("admin_logs").where("action", "==", "media.purge").get()).size).toBe(1);
   });
+
+  // Generation 2 is the release candidate; its batch is ready once its usage rows are staged.
+  async function release(status, { names = false } = {}) {
+    const leased = ["deploying", "reconciling"].includes(status);
+    const state = leased ? status : "idle";
+    await db.doc("system/publicDeployment").set({ schemaVersion: 1, state, mediaLifecycleReady: true,
+      activeGeneration: 1, lastReservedGeneration: 2, newestEligibleGeneration: status === "reserved" ? 1 : 2,
+      activeDeploymentId: "baseline", newestEligibleBuildBatchId: status === "reserved" ? "baseline" : "build-two",
+      activeCommitSha: "b".repeat(40),
+      ...(leased ? { leaseToken: "11111111-1111-4111-8111-111111111111",
+        leaseAcquiredAt: admin.firestore.Timestamp.fromMillis(NOW - 60_000), candidateGeneration: 2,
+        candidateBuildBatchId: "build-two", candidateCommitSha: "c".repeat(40), predecessorGeneration: 1,
+        predecessorDeploymentId: "baseline", predecessorCommitSha: "b".repeat(40) } : {}),
+      ...(state === "reconciling" ? { reconcilingAt: admin.firestore.Timestamp.fromMillis(NOW - 30_000),
+        cloudflareEvidenceDigest: "c".repeat(64) } : {}) });
+    await db.doc("system/publicDeployment/buildBatches/build-two").set({ status, generation: 2 });
+    if (status !== "reserved") {
+      await db.doc("cmsPosts/candidate-post/mediaUsage/deployed-2").set({ state: "deployed", generation: 2,
+        buildBatchId: "build-two", assetIds: names ? ["asset-2", assetId] : ["asset-2"] });
+    }
+  }
+
+  it.each(["deploying", "reconciling"])("purges at once during a %s lease when the candidate's staged usage omits the image", async (state) => {
+    await release(state);
+    expect(await request()).toEqual({ status: 200, body: { success: true, outcome: "purged" } });
+    expect([...objects]).toEqual([neighborKey]);
+    expect((await db.doc(`media_assets/${assetId}`).get()).data()).toMatchObject({ lifecycle: "purged", purgedBy: uid });
+  });
+
+  it.each(["deploying", "reconciling"])("refuses an image the %s candidate's staged usage names", async (state) => {
+    await release(state, { names: true });
+    expect(await request()).toMatchObject({ status: 409, body: { error: expect.stringContaining("in use") } });
+    expect((await entryRef().get()).data()).toMatchObject({ state: "pending", attempts: 0 });
+    expect((await entryRef().get()).data()).not.toHaveProperty("immediateDelete");
+    expect(objects.size).toBe(4);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("schedules a confirmed deletion while a release build is reserved and lets the sweep finish it", async () => {
+    await release("reserved");
+    expect(await request()).toEqual({ status: 202, body: { success: true, outcome: "scheduled" } });
+    const due = new Date(NOW).toISOString();
+    expect((await entryRef().get()).data()).toMatchObject({ state: "pending", attempts: 0, eligibleAt: due,
+      immediateDelete: { actorUid: uid } });
+    expect((await db.doc(`media_assets/${assetId}`).get()).data()).toMatchObject({ lifecycle: "tombstoned", version: 2, purgeAfter: due });
+    expect(objects.size).toBe(4);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await db.collection("admin_logs").where("action", "==", "media.purge.schedule").get()).docs[0].data())
+      .toMatchObject({ actorUid: uid, target: `media_assets/${assetId}` });
+
+    const sweepNow = () => runner({ deployment: { enabled: true, realDeletesEnabled: true }, now: () => clock,
+      storageFactory: () => storage, retirePublicCopies: cache.retire })();
+    clock += 60_000;
+    expect((await sweepNow()).entries[0].skips).toEqual([{ reason: "public_build_in_progress" }]);
+    expect(objects.size).toBe(4);
+    await release("deploying");
+    clock += 60_000;
+    expect((await sweepNow()).entries[0].execution.outcome).toBe("purged");
+    expect([...objects]).toEqual([neighborKey]);
+    expect((await fetchImpl(`${origin}/${key}`)).status).toBe(404);
+    expect((await entryRef().get()).data()).toMatchObject({ state: "purged", cacheRetirement: "verified" });
+    expect((await db.doc(`media_assets/${assetId}`).get()).data()).toMatchObject({ lifecycle: "purged", purgedBy: uid });
+  });
+
+  it.each(["ready", "deploying"])("never deletes a scheduled image that the build then stages (%s after staging)", async (state) => {
+    await release("reserved");
+    expect((await request()).status).toBe(202);
+    await release(state, { names: true });
+    clock += 60_000;
+    const report = await runner({ deployment: { enabled: true, realDeletesEnabled: true }, now: () => clock,
+      storageFactory: () => storage, retirePublicCopies: cache.retire })();
+    expect(report.entries[0].skips).toEqual([{ reason: "deployed_usage" }]);
+    expect(objects.size).toBe(4);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect((await entryRef().get()).data()).toMatchObject({ state: "pending", attempts: 0 });
+    expect((await db.doc(`media_assets/${assetId}`).get()).data().lifecycle).toBe("tombstoned");
+  });
+
+  it("leaves a scheduled deletion to the sweep's confirmed-purge checks", async () => {
+    await release("reserved");
+    expect((await request()).status).toBe(202);
+    await db.doc("system/publicDeployment/buildBatches/build-two").set({ status: "cancelled", generation: 2 });
+    await db.doc(`media_assets_public/${assetId}`).set({ id: assetId });
+    clock += 60_000;
+    const report = await runner({ deployment: { enabled: true, realDeletesEnabled: true }, now: () => clock,
+      storageFactory: () => storage, retirePublicCopies: cache.retire })();
+    expect(report.entries[0].skips).toEqual([{ reason: "public_projection_present" }]);
+    expect(objects.size).toBe(4);
+  });
 });

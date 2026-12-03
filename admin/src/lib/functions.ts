@@ -1679,7 +1679,7 @@ export async function cmsRestoreMedia(idToken: string, asset: BinnedMediaAsset) 
 }
 
 export function cmsPurgeBinnedImage(idToken: string, asset: BinnedMediaAsset) {
-  return postFunction<{ success: true; outcome: "purged" | "retry_required" }>("cmsPurgeBinnedImage", idToken,
+  return postFunction<{ success: true; outcome: "purged" | "retry_required" | "scheduled" }>("cmsPurgeBinnedImage", idToken,
     { assetId: asset.id, confirmAssetId: asset.id }, { "If-Match": asset.etag });
 }
 
