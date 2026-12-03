@@ -18,7 +18,7 @@ import {
   sortDirections,
 } from "../../lib/media-filters";
 import type { MediaLocationState } from "../../lib/media-query";
-import { UNIVERSAL_UPLOAD_ACCEPT } from "../../lib/upload-destination";
+import { universalUploadAccept } from "../../lib/upload-destination";
 import { mediaShortcut } from "../../lib/media-search";
 import { revealInlineFocus } from "../../lib/reveal-inline-focus";
 import { useMediaFilterDraft } from "../../lib/use-media-filter-draft";
@@ -415,7 +415,7 @@ function ImagesMediaToolbar(props: MediaToolbarProps) {
           : "Upload images, PDFs, or videos",
       onUpload: () => onUpload?.(),
       onFiles: onPickFiles,
-      accept: UNIVERSAL_UPLOAD_ACCEPT,
+      accept: universalUploadAccept(),
       multiple: true,
       focusRequest: uploadFocusRequest,
       lockedReason: detailsDirty ? "Save or discard details first." : undefined,

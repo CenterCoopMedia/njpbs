@@ -21,9 +21,10 @@ const RESTORABLE_SECTIONS = [
   ["home-featured", "Featured programs", "video"], ["home-passport-copy", "Passport", "lock"],
   ["home-more", "More to watch", "external-link"], ["home-spotlight", "NJ Spotlight News", "flag"],
 ] as const;
-const HOME_MENU_BLOCK_ICONS: Readonly<Record<BlockType, IconName>> = {
-  ...BLOCK_TYPE_ICONS, image_gallery: "table-row",
-};
+// Read BLOCK_TYPE_ICONS when the menu renders: its built chunk can run after this one.
+function homeMenuBlockIcon(type: BlockType): IconName {
+  return type === "image_gallery" ? "table-row" : BLOCK_TYPE_ICONS[type];
+}
 
 export function HomeAddMenu({ variant = "secondary", blocks, palette, allowRows, readOnly, destination, loadSources, onAddSection, onRestore, onAddPosts, onInsert }: {
   variant?: "secondary" | "ghost";
@@ -61,9 +62,9 @@ export function HomeAddMenu({ variant = "secondary", blocks, palette, allowRows,
       return { key: section, label: title, description: "Restore hidden section", icon, group: "Home sections",
         hidden: !block || block.visible, onSelect: () => { if (block) onRestore(block.id); } };
     }),
-    ...palette.map(type => ({ key: `block-${type}`, label: BLOCK_LABELS[type][0].toLocaleUpperCase() + BLOCK_LABELS[type].slice(1), icon: HOME_MENU_BLOCK_ICONS[type], group: "Content blocks",
+    ...palette.map(type => ({ key: `block-${type}`, label: BLOCK_LABELS[type][0].toLocaleUpperCase() + BLOCK_LABELS[type].slice(1), icon: homeMenuBlockIcon(type), group: "Content blocks",
       hidden: atLimit || Boolean(contentPlacementReason(blocks, type, destination)), onSelect: () => insert(type) })),
-    { key: "block-row", label: "Row", icon: HOME_MENU_BLOCK_ICONS.row, group: "Content blocks",
+    { key: "block-row", label: "Row", icon: homeMenuBlockIcon("row"), group: "Content blocks",
       hidden: !allowRows || atLimit || Boolean(destination.layout), onSelect: () => insert("row") },
   ];
   return <div className="home-add-toolbar">

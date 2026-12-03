@@ -7,6 +7,7 @@ import { ROUTE_PATHS } from "../src/lib/routes";
 import { onRequest } from "../functions/_middleware";
 import { WHATS_NEW_NOTES } from "../src/data/whats-new";
 import { LATEST_WHATS_NEW_ID } from "../src/lib/whats-new-seen";
+import { cycleLoadReads } from "./chunk-cycle-reads";
 
 // Proves the Cloudflare Pages routing files survive a real build: Vite copies the explicit route
 // allowlist and top-level 404 boundary from public/ to dist/. The string resolver below checks only
@@ -438,6 +439,13 @@ describe("built _redirects", () => {
   // application code the entry loads before any route has roughly doubled, which is worth a
   // deliberate decision (split a surface behind a route, or move the code) rather than a
   // silent slide back toward the cap.
+  it("reads no value from its own chunk import cycle while a chunk loads", () => {
+    // Which chunk of a cycle runs first depends on the route, so such a read can see undefined.
+    // Move the read into a function, or keep the value out of the cycle (chunk-cycle-reads.ts).
+    // Delete this test and its helper when #1121 removes the chunk cycles and asserts none remain.
+    expect(cycleLoadReads(path.join(distDir, "assets"))).toEqual([]);
+  });
+
   it("keeps the entry chunk within its application-code budget", () => {
     const entry = javascriptAssets.filter((name) => name.startsWith("index-"));
     expect(entry.length).toBe(1);

@@ -26,7 +26,7 @@ import {
   reusedUploadMessage,
   validateMediaUploadFile,
 } from "../lib/media-upload";
-import { splitUploadFiles, UNIVERSAL_UPLOAD_ACCEPT, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../lib/upload-destination";
+import { splitUploadFiles, universalUploadAccept, UNSUPPORTED_UPLOAD_MESSAGE, VIDEO_UPLOAD_ACCEPT } from "../lib/upload-destination";
 import { routeChosenFiles } from "../lib/upload-router";
 import {
   attachUploadOwner,
@@ -1000,7 +1000,7 @@ export function MediaUploadForm({
           type="file"
           multiple
           accept={resolvedUploadScope === "library"
-            ? UNIVERSAL_UPLOAD_ACCEPT
+            ? universalUploadAccept()
             : SCOPED_UPLOAD_ACCEPT[resolvedUploadScope]}
           aria-describedby={realItems.length > 0 ? queueStatusId : undefined}
           disabled={!acceptsFiles}

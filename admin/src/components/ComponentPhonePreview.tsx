@@ -35,7 +35,8 @@ import { Select } from "./ui/Primitives";
 import { useContext } from "react";
 import "./ComponentPhonePreview.css";
 
-const previewStyles = `${blockStyles}\n${tableStyles}\n${shelfStyles}\n${linkCardStyles}\n${bioStyles}\n${electionResultsStyles}\n${countyComparisonStyles}\n${townLookupStyles}\nhtml, body { background: var(--color-surface-page); color: var(--color-text-on-surface); } #home-preview-root { padding: 16px; overflow-wrap: anywhere; } .cms-page__blocks { padding: 0; gap: 0; }`;
+// Join the imported styles when a frame renders: their built chunk can run after this one.
+const previewStyles = () => `${blockStyles}\n${tableStyles}\n${shelfStyles}\n${linkCardStyles}\n${bioStyles}\n${electionResultsStyles}\n${countyComparisonStyles}\n${townLookupStyles}\nhtml, body { background: var(--color-surface-page); color: var(--color-text-on-surface); } #home-preview-root { padding: 16px; overflow-wrap: anywhere; } .cms-page__blocks { padding: 0; gap: 0; }`;
 
 function installAuthoredPreviewControls(root: HTMLElement): () => void {
   const disposeTables = installDataTableControls(root);
@@ -205,7 +206,7 @@ const phoneSizes = [
   { width: 430, height: 932, label: "Large phone" },
 ];
 
-export function ComponentPhoneFrame({ html, title = "Current component", styles = previewStyles, onRender }: {
+export function ComponentPhoneFrame({ html, title = "Current component", styles = previewStyles(), onRender }: {
   html: string; title?: string; styles?: string; onRender?: (root: HTMLElement) => void | (() => void);
 }) {
   const viewport = useRef<HTMLDivElement>(null);

@@ -10,7 +10,7 @@ import { UploadTray, type UploadTrayRow } from "./media/UploadTray";
 import { useRecordVideoUpload } from "./media/VideoUploadResults";
 import type { VideoUploadResult } from "../lib/source-media-upload";
 import { clearRejectedUploads, registerVideoUpload, routeChosenFiles, uploadRouterSnapshot } from "../lib/upload-router";
-import { UNSUPPORTED_UPLOAD_MESSAGE, UNIVERSAL_UPLOAD_ACCEPT } from "../lib/upload-destination";
+import { UNSUPPORTED_UPLOAD_MESSAGE, universalUploadAccept } from "../lib/upload-destination";
 import { formatVideoBytes } from "../lib/media-format";
 import { draftFor, MAX_ACTIVE_TRANSFERS, MAX_TRANSFERS, metadataFor, videoTransferQueue, type Transfer, type VideoTransferView } from "../lib/video-transfer-store";
 import "./VideoUploadPanel.css";
@@ -243,7 +243,7 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
       <Button variant="danger-quiet" disabled={!ownsQueue || isClearing || transfers.length === 0} onClick={() => queue.clearQueue()}>{isClearing ? "Clearing queue…" : "Clear queue"}</Button>
       <Button ref={uploadButton} disabled={!ownsQueue || isClearing || transfers.length >= MAX_TRANSFERS} aria-label="Upload media" title="Upload images, PDFs, WAV audio, or videos" onClick={() => { reselect.current = undefined; input.current?.click(); }}><Icon name="upload" /></Button>
     </div></header>
-    <input ref={input} type="file" disabled={!ownsQueue || isClearing} accept={UNIVERSAL_UPLOAD_ACCEPT} multiple hidden onChange={event => { if (reselect.current) choose(event.target.files); else routeChosenFiles(event.target.files ?? []); event.target.value = ""; }} />
+    <input ref={input} type="file" disabled={!ownsQueue || isClearing} accept={universalUploadAccept()} multiple hidden onChange={event => { if (reselect.current) choose(event.target.files); else routeChosenFiles(event.target.files ?? []); event.target.value = ""; }} />
     <p>{presentation === "sheet" ? "Choose images, PDFs, WAV audio, or videos. Each file goes to the matching library." : "Drop images, PDFs, WAV audio, or videos. Each file goes to the matching library."} After reopening Boardwalk, select the original video to resume a transfer.</p>
     {!ownsQueue ? <p role="status">{ownershipUnavailable
       ? "Uploads are unavailable in this browser. You can still view and download videos."

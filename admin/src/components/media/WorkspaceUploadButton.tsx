@@ -1,6 +1,6 @@
 import { useRef, type Ref } from "react";
 import { routeChosenFiles } from "../../lib/upload-router";
-import { UNIVERSAL_UPLOAD_ACCEPT } from "../../lib/upload-destination";
+import { universalUploadAccept } from "../../lib/upload-destination";
 import { Icon } from "../ui/Icon";
 import { Button } from "../ui/Primitives";
 import { ControlSizingProvider } from "../../context/ControlSizingContext";
@@ -18,7 +18,7 @@ export function WorkspaceUploadButton({ buttonRef }: { buttonRef?: Ref<HTMLButto
         type="file"
         hidden
         multiple
-        accept={UNIVERSAL_UPLOAD_ACCEPT}
+        accept={universalUploadAccept()}
         onChange={(event) => {
           const picked = Array.from(event.target.files ?? []);
           event.target.value = "";
