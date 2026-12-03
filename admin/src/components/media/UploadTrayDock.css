@@ -13,25 +13,29 @@
   pointer-events: none;
 }
 
-/* The notice keeps its height; a tall tray shrinks and scrolls inside, so Open Videos stays in view. */
-.shell-upload-dock > * {
-  flex-shrink: 0;
-}
-
-.shell-upload-dock > .media-upload-tray-dock:has(> .media-upload-tray) {
+/* Every part shrinks to the dock and scrolls inside. A part below another (the tray or the upload
+   list fallback under the video notice) keeps up to half the dock and the notice takes the rest, so
+   Open Videos, the tray's controls and Stop upload all stay reachable. */
+.shell-upload-dock > .media-upload-tray-dock {
   flex-direction: column;
-  flex-shrink: 1;
   align-items: flex-end;
   min-height: 0;
 }
 
-.shell-upload-dock .media-upload-tray {
+.shell-upload-dock > .media-upload-tray-dock > * {
   min-height: 0;
 }
 
-/* The upload-list fallback scrolls inside the same height as the dock, so its Stop upload stays reachable. */
-.shell-upload-dock .media-upload-tray-dock > .inline-message {
-  max-height: calc(100dvh - var(--cms-header-height) - var(--cms-space-8));
+.shell-upload-dock > .media-upload-tray-dock + .media-upload-tray-dock {
+  flex-shrink: 0;
+}
+
+.shell-upload-dock > .media-upload-tray-dock + .media-upload-tray-dock > .inline-message {
+  max-height: calc((100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--cms-space-2)) / 2);
+}
+
+.shell-upload-dock > .media-upload-tray-dock + .media-upload-tray-dock > .media-upload-tray {
+  max-height: min(28rem, calc((100dvh - var(--cms-header-height) - var(--cms-space-8) - var(--cms-space-2)) / 2));
 }
 
 .shell-upload-dock:empty {
