@@ -26,6 +26,7 @@ const DEV_FUNCTIONS = Object.freeze({
   cmsPostTemplates: "./post-templates",
   cmsDatasets: "./datasets",
   cmsElectionResultsSources: "./election-results-sources",
+  cmsPlugins: "./plugins",
   onElectionResultsSourcePoll: "./election-results-sources",
   onDatasetRefresh: "./dataset-refresh",
   cmsGetNewsroomBanner: "./settings",

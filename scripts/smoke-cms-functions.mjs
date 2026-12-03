@@ -86,6 +86,7 @@ export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
   "cmsPostTemplates",
   "cmsDatasets",
   "cmsElectionResultsSources",
+  "cmsPlugins",
   "cmsLiveProduction",
   "cmsRundownSource",
   "cmsRundownParser",

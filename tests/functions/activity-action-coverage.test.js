@@ -26,6 +26,7 @@ import mediaFeedbackContract from "../../functions/lib/media-feedback.js";
 import reportNudge from "../../functions/lib/bug-report-nudge.js";
 import datasets from "../../functions/datasets.js";
 import electionConnections from "../../functions/lib/election-source-connections.js";
+import pluginConnections from "../../functions/lib/plugin-connections.js";
 
 const { describeActivityAction, parseActivityTarget, resolveActivityEntries } = activityDirectory;
 const { LIFECYCLE_TRANSITIONS } = lifecycleTransition;
@@ -147,6 +148,7 @@ function actionExpression(objectText) {
 // until it has a label.
 const COMPOSED_CODES = {
   "election-source-connections.js": electionConnections.MUTATION_ACTIONS.map(action => `election_source.${action}`),
+  "plugin-connections.js": pluginConnections.PLUGIN_CONNECTION_ACTIONS.map(action => `plugin.connection.${action}`),
   "bug-report-nudge.js": reportNudge.NUDGE_DECISIONS.map((decision) => `bug_report.nudge_${decision}`),
   "post-templates.js": postTemplates.MUTATION_ACTIONS.map(action => `post_template_${action}`),
   "media-categories.js": [...MEDIA_CATEGORY_MUTATION_ACTIONS].map(

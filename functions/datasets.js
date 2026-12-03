@@ -12,16 +12,11 @@ const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { readApprovedDatasetProjection } = require("./lib/dataset-dependencies");
 const { captureDatasetRefresh, affectedUse } = require("./lib/dataset-refresh");
+const { fingerprint, writeApprovedRelease } = require("./lib/dataset-release-approval");
 const { DATASET_COLLECTION, MAX_DATASET_BYTES, DatasetError, validDatasetId, validateDatasetRelease } = require("./lib/datasets");
 
 const MUTATION_ACTIONS = Object.freeze(["assign", "save", "review", "approve", "archive"]);
 const hash = value => createHash("sha256").update(value).digest("hex");
-function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === "object") return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
-  return value;
-}
-const fingerprint = value => hash(JSON.stringify(canonical(value)));
 const fail = (message, status = 400) => { throw new DatasetError(message, status); };
 const resource = record => ({ ownerId: record.ownerUid, unassignedDraft: true });
 function summary(id, record, principal) {
@@ -132,24 +127,11 @@ async function mutateDataset(firestore, actor, request) {
       let refresh;
       if (request.action === "approve") {
         if (before.state !== "review") fail("Request review before approval.", 409);
-        validateDatasetRelease(before.workingRelease, { complete: true });
-        const releaseRef = ref.collection("releases").doc(before.workingReleaseId);
-        const prior = (await transaction.get(releaseRef)).data();
-        if (before.workingRelease.changeKind === "new_release" && prior) fail("This reporting release already exists.", 409);
-        if (before.workingRelease.changeKind === "correction" && !prior) fail("The reporting release is unavailable.", 409);
-        const revision = (prior?.approvedRevision ?? 0) + 1;
-        const digest = fingerprint(before.workingRelease);
-        refresh = await captureDatasetRefresh({ firestore, transaction, datasetId: id,
-          action: before.workingRelease.changeKind, releaseId: releaseRef.id, revision, approvedDigest: digest,
-          expectedUseCount: request.expectedUseCount, requestId: request.requestId, release: before.workingRelease });
-        transaction.create(releaseRef.collection("revisions").doc(String(revision)), {
-          release: before.workingRelease, datasetId: id, releaseId: releaseRef.id, revision, digest,
-          approvedBy: actor.uid, approvedAt: after.updatedAt,
-        });
-        transaction.set(releaseRef, { approvedRevision: revision, approvedDigest: digest,
-          period: before.workingRelease.period, releasedOn: before.workingRelease.releasedOn, label: before.workingRelease.label });
+        ({ refresh } = await writeApprovedRelease({ firestore, transaction, datasetRef: ref, release: before.workingRelease,
+          releaseId: before.workingReleaseId, expectedUseCount: request.expectedUseCount, requestId: request.requestId,
+          approval: { approvedBy: actor.uid, approvedAt: after.updatedAt } }));
         after.state = "approved";
-        if (before.workingRelease.changeKind === "new_release") after.approvedReleaseId = releaseRef.id;
+        if (before.workingRelease.changeKind === "new_release") after.approvedReleaseId = before.workingReleaseId;
       } else {
         refresh = await captureDatasetRefresh({ firestore, transaction, datasetId: id, action: "archive",
           expectedUseCount: request.expectedUseCount, requestId: request.requestId });

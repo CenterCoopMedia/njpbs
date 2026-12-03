@@ -68,6 +68,10 @@
           "module": "functions/election-results-sources.js"
         },
         {
+          "name": "cmsPlugins",
+          "module": "functions/plugins.js"
+        },
+        {
           "name": "cmsGetAuthorProfile",
           "module": "functions/author-profiles.js"
         },
@@ -359,6 +363,10 @@
         {
           "name": "cmsElectionResultsSources",
           "module": "functions/election-results-sources.js"
+        },
+        {
+          "name": "cmsPlugins",
+          "module": "functions/plugins.js"
         },
         {
           "name": "cmsGetAnalytics",

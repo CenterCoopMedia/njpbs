@@ -84,6 +84,7 @@ export const ENDPOINTS = Object.freeze({
   cmsLiveProductionAgent: { contentType: "json", maxBytes: 256 * KIB, rateClass: "liveProduction" },
   cmsDatasets: { contentType: "json", maxBytes: 204 * KIB, rateClass: "mutation" },
   cmsElectionResultsSources: { contentType: "json", maxBytes: 128 * KIB, rateClass: "mutation" },
+  cmsPlugins: { contentType: "json", maxBytes: 16 * KIB, rateClass: "mutation" },
   cmsPostTemplates: { contentType: "json", maxBytes: 1.25 * MIB, rateClass: "mutation" },
   cmsGetCoverageLabels: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },
   cmsGetSettings: { contentType: "json", maxBytes: 16 * KIB, rateClass: "read" },
