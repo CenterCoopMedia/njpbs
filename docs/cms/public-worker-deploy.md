@@ -79,6 +79,12 @@ still reconciles, stop and tell the release coordinator. Development has no
 predecessor restore, and dev releases stay blocked until a reviewed step ends the
 lease (#1020).
 
+A lease left `reconciling` does not pause staff: Post publish, revise, unpublish
+and uploaded media publish exactly as during `deploying`. Only static-pilot
+Posts, media reactivation, the purge sweep and (below pointer schema 2) media
+retirement wait for idle. Re-run the same activation command promptly, because
+public reads stay uncached until the pointer is idle (#1072).
+
 A release whose four attempts failed before a lease keeps its publisher journal
 job, so no other release can start. `stage-cms-publication-cloud-release.sh` ends
 it; it only reads without `--apply`. With no candidate,
