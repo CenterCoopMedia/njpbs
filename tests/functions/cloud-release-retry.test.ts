@@ -135,10 +135,11 @@ it.each(["pending", "failed"].flatMap(status => ["reserved", "ready", "reconcili
   const docs = documents();
   docs[requestPath] = { ...docs[requestPath], status, nextAttemptAt: 0 };
   docs[batchPath] = { ...docs[batchPath], status: batchStatus };
-  if (batchStatus === "reconciling") docs[pointerPath] = { ...docs[pointerPath], state: "reconciling", lease: { retained: "fixture-lease" } };
   await seed(docs);
+  // The publisher reserves its job before it takes the lease.
   const journal = await openCmsPublicationCloudTokenJournal({ firestore, serializerId: "cloudflare-publisher", runtime: { owner: "cloudflare", release: newSha } });
   await journal.reserve({ queueId, buildBatchId, commitSha: newSha });
+  if (batchStatus === "reconciling") await firestore.doc(pointerPath).update({ state: "reconciling", lease: { retained: "fixture-lease" } });
   const before = await snapshot();
   const logged = vi.spyOn(console, "error").mockImplementation(() => {});
   const run = () => runNoBuildCloudRelease({ firestore, serializerId: "cloudflare-publisher", commitSha: newSha,
@@ -178,4 +179,16 @@ it("clears the previous failure reason when the retained batch is already deploy
     expect(logged).not.toHaveBeenCalled();
     expect(await journal.read()).toBeNull();
   } finally { logged.mockRestore(); }
+});
+it("leaves a due request queued and the journal empty while another batch holds the lease (#1047)", async () => {
+  const docs = documents();
+  docs[requestPath] = { ...docs[requestPath], status: "pending", attempts: 0, nextAttemptAt: 0, failureReason: null };
+  docs[pointerPath] = { ...docs[pointerPath], state: "deploying", candidateBuildBatchId: "cms-runnerbatchaaaaaaaaa" };
+  await seed(docs);
+  const before = await snapshot();
+  await runNoBuildCloudRelease({ firestore, serializerId: "cloudflare-publisher", commitSha: newSha,
+    stateDirectory: scratch, cloudflareApiToken: "fixture-token", previewStorageCredential: {} as never,
+    storage: { readInput: async () => { throw new Error("A refused claim must not read storage"); } } as never });
+  expect(await snapshot()).toEqual(before);
+  expect(before[journalPath]).toBeUndefined();
 });
