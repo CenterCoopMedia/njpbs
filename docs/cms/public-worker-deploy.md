@@ -99,8 +99,9 @@ command promptly: until the pointer is idle, later releases cannot start and
 public decisions other than Post and Page decisions bypass the decision cache
 (#1072).
 
-A release request that an earlier release left, whose four attempts failed
-before a lease, keeps its publisher journal job, so no other release can start. `stage-cms-publication-cloud-release.sh` ends
+A release request whose four attempts failed before a lease keeps its publisher
+journal job, so no other release can start. The release run creates no request;
+one comes from a promoted detached preparation or from an earlier release. `stage-cms-publication-cloud-release.sh` ends
 it; it only reads without `--apply`. With no candidate,
 `--supersede-upload-exhausted` retires the reserved batch and clears the job, for
 any failure reason. It needs both publication phases `paused` at this release, or

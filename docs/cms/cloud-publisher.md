@@ -129,9 +129,11 @@ lists each step and each stop.
 
 The producer also supports
 `--retry <operation-id> <new-commit-sha> <old-commit-sha>` and
-`--retire <operation-id> <commit>` under its own source validation. A release
-creates no release request, so `--retry` and the exhausted-request commands
-below apply only to a request that an earlier release left.
+`--retire <operation-id> <commit>` under its own source validation. The release
+run creates no release request. A promoted detached preparation
+(`prepared-cms-publication-cloud-release.sh --promote`) still creates one, and
+`--retry` and the exhausted-request commands below apply to that request and to
+any request that an earlier release left.
 
 Retain `dist/`, `artifact-inventory.json`, `prepared-worker.json`,
 `public-context.json` and the complete renderer graph/seals. Immutable private
