@@ -19,6 +19,11 @@
   position: static;
 }
 
+/* The tray's upload details sheet and its scrim sit in this dock too; staff must reach them. */
+.shell-upload-dock > :not(.media-upload-tray-dock) {
+  pointer-events: auto;
+}
+
 .media-upload-tray-dock {
   position: sticky;
   z-index: var(--cms-z-selection-bar);

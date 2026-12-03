@@ -68,6 +68,11 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(rows.getByRole("progressbar", { name: "harbor-interview.mp4 upload progress" })).toHaveAttribute("value", "50");
     await expect(rows.getByRole("button", { name: "Review details for council-meeting.mp4" })).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath(`after-two-${width}.png`) });
+    // The details sheet takes a pointer: staff can close it.
+    if (compact) {
+      await page.getByRole("button", { name: "Close uploads" }).click();
+      await expect(rows).toBeHidden();
+    }
   });
 }
 
