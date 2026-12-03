@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import Ajv2020 from "ajv/dist/2020";
+import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 import { checkPluginArchive, readPluginTar } from "../packages/content-core/src/plugin-archive";
 import { acceptPluginReviewResult, newPluginReviewJob, pluginActivation, validatePluginReviewResult, type PluginReviewResult } from "../packages/content-core/src/plugin-review";
@@ -6,6 +8,16 @@ import { PluginError, type PluginManifest } from "../packages/content-core/src/p
 
 const raw = (name: string) => readFileSync(new URL(`./fixtures/plugins/${name}.json`, import.meta.url), "utf8");
 const encoder = new TextEncoder();
+// A real JSON Schema 2020-12 validator, the kind the host passes in for samples and live feeds.
+const ajv = addFormats(new Ajv2020({ allErrors: true, strict: true }), ["date"]);
+const validateSchema = (schema: unknown, data: unknown): string[] => {
+  try {
+    const validate = ajv.compile(schema as object);
+    return validate(data) ? [] : (validate.errors ?? []).map(error => `data${error.instancePath}: ${error.message}`);
+  } catch (error) {
+    return [`schema: ${(error as Error).message}`];
+  }
+};
 
 /** A ustar archive, written the way `tar --format=ustar` lays out headers. */
 function tar(entries: { name: string; body?: string; type?: string; size?: number }[], end = true): Uint8Array {
@@ -44,7 +56,7 @@ const screen = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Data
 type Files = Record<string, string>;
 const build = (): Files => ({
   "./boardwalk-plugin.json": raw("data-hub-manifest"),
-  "./schemas/electricity-price.schema.json": "{}",
+  "./schemas/electricity-price.schema.json": raw("electricity-price.schema"),
   "./samples/electricity-price.json": raw("electricity-feed"),
   "./screens/editor.html": screen,
   "./screens/editor.js": "import { start } from \"./start.js\";\nstart();\n",
@@ -53,7 +65,7 @@ const build = (): Files => ({
 });
 const archive = (files: Files) => readPluginTar(tar([{ name: "./", type: "5" }, ...Object.entries(files).map(([name, body]) => ({ name, body }))]));
 const manifest = (): PluginManifest => JSON.parse(raw("data-hub-manifest"));
-const check = (files: Files, active: PluginManifest | null = null) => checkPluginArchive(archive(files), "data-hub", active);
+const check = (files: Files, active: PluginManifest | null = null) => checkPluginArchive(archive(files), "data-hub", active, validateSchema);
 const messages = (files: Files) => check(files).problems.map(problem => `${problem.check} ${problem.path}: ${problem.message}`);
 
 describe("plugin archive", () => {
@@ -89,6 +101,41 @@ describe("plugin archive", () => {
       "static screens/editor.js: Remove the text that looks like a credential.",
     ]);
   });
+  it("reads HTML and CSS as the browser decodes them", () => {
+    const files = build();
+    files["./screens/editor.html"] = screen.replace("editor.js", "https&#58;//cdn.example.org/lib.js");
+    files["./embeds/number.css"] = "main { background: url(\\68 ttps://img.example.org/a.png); }\n";
+    expect(messages(files).sort()).toEqual([
+      "static embeds/number.css: Load styles, fonts and images only from the build.",
+      "static screens/editor.html: Load scripts, styles, images and frames only from the build.",
+    ]);
+  });
+  it("scans long runs of whitespace in linear time", () => {
+    const files = build();
+    const spaces = " ".repeat(500_000);
+    files["./screens/editor.js"] = `import${spaces}x`;
+    files["./embeds/number.css"] = `a { b: url(${spaces}x`;
+    files["./screens/editor.html"] = `${screen}<img${spaces}x`;
+    const started = performance.now();
+    expect(messages(files)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+  it("checks each sample against its own dataset and schema", () => {
+    const wrongDataset = build();
+    const feed = JSON.parse(raw("electricity-feed"));
+    wrongDataset["./samples/electricity-price.json"] = JSON.stringify({ ...feed, dataset: "gas-price" });
+    expect(messages(wrongDataset)).toEqual(["data samples/electricity-price.json: dataset: Use a dataset key from the manifest."]);
+    const rejectAll = build();
+    rejectAll["./schemas/electricity-price.schema.json"] = "false";
+    expect(messages(rejectAll)).toEqual(["data samples/electricity-price.json: data: boolean schema is false"]);
+    const brokenSchema = build();
+    brokenSchema["./schemas/electricity-price.schema.json"] = "{";
+    expect(messages(brokenSchema)).toEqual(["data schemas/electricity-price.schema.json: Use a valid JSON Schema file."]);
+    const extraPoint = build();
+    feed.data.points.unshift({ period: "2024-09-01", value: 19.1 });
+    extraPoint["./samples/electricity-price.json"] = JSON.stringify(feed);
+    expect(messages(extraPoint)).toEqual(["data samples/electricity-price.json: data/points: must NOT have more than 2 items"]);
+  });
   it("allows the empty data element of a scripted embed", () => {
     const files = build();
     files["./embeds/number.html"] = "<!doctype html><script id=\"boardwalk-data\" type=\"application/json\"></script><script src=\"number.js\"></script>";
@@ -115,7 +162,7 @@ describe("plugin archive", () => {
     files["./boardwalk-plugin.json"] = raw("data-hub-manifest").replace("\"public\"", "\"staff\"");
     expect(check(files).manifest).toBeNull();
     expect(messages(files)).toEqual(["manifest boardwalk-plugin.json: datasets.0.visibility: Version 1 carries public data only."]);
-    expect(checkPluginArchive(archive(build()), "gas-hub", null).problems.map(problem => problem.message)).toEqual(["id: Use the installed id gas-hub."]);
+    expect(checkPluginArchive(archive(build()), "gas-hub", null, validateSchema).problems.map(problem => problem.message)).toEqual(["id: Use the installed id gas-hub."]);
   });
   it("reports an access increase against the active version", () => {
     const active = manifest();

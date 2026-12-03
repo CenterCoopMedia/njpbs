@@ -1,4 +1,5 @@
 /** Host checks on a built plugin archive: checks 2, 3, 4 and 6 in docs/cms/plugins.md. Pure; the caller unzips. */
+import { parse } from "parse5";
 import { PluginError, pluginAccessIncrease, readPluginFeed, readPluginManifest, type PluginManifest } from "./plugins.ts";
 
 /** Keeps intake inside one workflow job and one upload. */
@@ -56,38 +57,95 @@ export function readPluginTar(bytes: Uint8Array): Map<string, Uint8Array> {
   throw new PluginError("archive: The archive has no end marker.");
 }
 
-const SCHEME_OR_HOST = String.raw`(?:\/\/|(?!data:)[a-z][a-z0-9+.-]*:)`;
-const REMOTE_HTML = new RegExp(String.raw`<(?:script|link|img|iframe|frame|source|video|audio|track|embed|object|image|use)\b[^>]*?\s(?:src|href|xlink:href|srcset|data|poster)\s*=\s*["']?\s*${SCHEME_OR_HOST}`, "i");
-const REMOTE_CSS = new RegExp(String.raw`(?:url\(\s*["']?\s*|@import\s+["']\s*)${SCHEME_OR_HOST}`, "i");
-const REMOTE_JS = new RegExp(String.raw`(?:\bimport\s*(?:[\w*{}\s,]*\bfrom\s*)?|\bimport\s*\(\s*|\bimportScripts\s*\(\s*)["'\x60]\s*${SCHEME_OR_HOST}`, "i");
-const SCRIPT_TAG = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-const EVENT_HANDLER = /<[a-z][^>]*\son[a-z]+\s*=/i;
-const JAVASCRIPT_URL = /\bjavascript\s*:/i;
+/** Removes control characters and spaces, as browsers ignore them inside a URL scheme. */
+function compact(value: string): string {
+  return [...value].filter(char => char.charCodeAt(0) > 0x20).join("");
+}
+/** True when an address leaves the build: a scheme (data: included) or a host. Escapes count as remote. */
+function remote(address: string): boolean {
+  const value = compact(address).toLowerCase();
+  return value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/.test(value) || value.includes("\\");
+}
+/** Decode CSS escapes so `\68 ttps:` reads as `https:`. */
+function cssText(text: string): string {
+  return text.replace(/\\([0-9a-f]{1,6})[ \t\n]?/gi, (_, hex: string) => String.fromCodePoint(Math.min(Number.parseInt(hex, 16), 0x10ffff)))
+    .replace(/\\(.)/g, "$1");
+}
+/** Each url() and @import address in a stylesheet. Linear: no overlapping repetition. */
+function cssAddresses(text: string): string[] {
+  const css = cssText(text);
+  const out: string[] = [];
+  for (const match of css.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s]*))|@import\s*(?:"([^"]*)"|'([^']*)')/gi)) {
+    out.push(match.slice(1).find(part => part !== undefined) ?? "");
+  }
+  return out;
+}
+/** Each import, dynamic import and importScripts specifier. Reads a bounded window after each keyword. */
+function jsSpecifiers(text: string): string[] {
+  const out: string[] = [];
+  for (const match of text.matchAll(/(?<![\w$.])(?:import|importScripts)\b/g)) {
+    const window = text.slice(match.index + match[0].length, match.index + match[0].length + 400);
+    const quote = window.search(/["'`;]/);
+    if (quote === -1 || window[quote] === ";") continue;
+    const close = window.indexOf(window[quote], quote + 1);
+    out.push(window.slice(quote + 1, close === -1 ? undefined : close));
+  }
+  return out;
+}
+
+const LOAD_ATTRIBUTES = new Set(["src", "href", "srcset", "data", "poster", "background"]);
+const NAVIGATION_TAGS = new Set(["a", "area", "form", "base"]);
+const CREDENTIAL = /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_live_|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const DYNAMIC_CODE = /\beval\s*\(|\bnew\s+Function\s*\(/;
-const CREDENTIAL = /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_live_|pk_live_|rk_live_)[A-Za-z0-9._-]{12,}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
-const DATA_ELEMENT = /^\s(?=.*\bid\s*=\s*["']boardwalk-data["'])(?=.*\btype\s*=\s*["']application\/json["'])[^]*$/i;
+
+interface HtmlNode { nodeName: string; tagName?: string; attrs?: { name: string; value: string }[]; childNodes?: HtmlNode[]; content?: HtmlNode; value?: string }
+const INLINE_CODE = "Move inline event handlers and javascript: addresses into script files.";
+const REMOTE_LOAD = "Load scripts, styles, images and frames only from the build.";
+const REMOTE_STYLE = "Load styles, fonts and images only from the build.";
+
+function attributeProblem(tag: string, name: string, value: string): string | null {
+  if (name.startsWith("on") || compact(value).toLowerCase().startsWith("javascript:")) return INLINE_CODE;
+  if (name === "style") return cssAddresses(value).some(remote) ? REMOTE_STYLE : null;
+  if (!LOAD_ATTRIBUTES.has(name) || NAVIGATION_TAGS.has(tag)) return null;
+  const addresses = name === "srcset" ? value.split(",").map(part => part.trim().split(/\s+/)[0] ?? "") : [value];
+  const inlineImage = (address: string) => tag === "img" && compact(address).toLowerCase().startsWith("data:image/");
+  return addresses.some(address => remote(address) && !inlineImage(address)) ? REMOTE_LOAD : null;
+}
+
+function elementProblem(node: HtmlNode): string | null {
+  const attr = (name: string) => node.attrs?.find(item => item.name === name)?.value;
+  const inner = (node.childNodes ?? []).map(child => child.value ?? "").join("");
+  if (node.tagName === "style") return cssAddresses(inner).some(remote) ? REMOTE_STYLE : null;
+  if (node.tagName !== "script" || attr("src") !== undefined) return null;
+  const dataElement = attr("id") === "boardwalk-data" && attr("type") === "application/json" && !inner.trim();
+  return dataElement ? null : "Move inline scripts into files.";
+}
+
+/** Problems in parsed HTML, with attribute values decoded the way the browser reads them. */
+function htmlProblems(text: string): Set<string> {
+  const problems = new Set<string>();
+  const add = (problem: string | null) => { if (problem) problems.add(problem); };
+  const visit = (node: HtmlNode) => {
+    for (const { name, value } of node.attrs ?? []) add(attributeProblem(node.tagName ?? "", name, value));
+    add(elementProblem(node));
+    for (const child of node.childNodes ?? []) visit(child);
+    if (node.content) visit(node.content);
+  };
+  visit(parse(text) as unknown as HtmlNode);
+  return problems;
+}
 
 function staticProblems(path: string, text: string): string[] {
   const extension = path.slice(path.lastIndexOf(".")).toLowerCase();
-  const html = [".html", ".htm", ".svg"].includes(extension);
-  const css = extension === ".css";
-  const js = [".js", ".mjs"].includes(extension);
-  const problems: string[] = [];
-  if (CREDENTIAL.test(text)) problems.push("Remove the text that looks like a credential.");
-  if (html && REMOTE_HTML.test(text)) problems.push("Load scripts, styles, images and frames only from the build.");
-  if ((html || css) && REMOTE_CSS.test(text)) problems.push("Load styles, fonts and images only from the build.");
-  if (js && REMOTE_JS.test(text)) problems.push("Import scripts only from the build.");
-  if ((html || js) && DYNAMIC_CODE.test(text)) problems.push("Remove eval and new Function.");
-  if (html) {
-    for (const [, attributes, body] of text.matchAll(SCRIPT_TAG)) {
-      if (/\ssrc\s*=/i.test(attributes)) continue;
-      if (DATA_ELEMENT.test(attributes) && !body.trim()) continue;
-      problems.push("Move inline scripts into files.");
-      break;
-    }
-    if (EVENT_HANDLER.test(text) || JAVASCRIPT_URL.test(text)) problems.push("Move inline event handlers and javascript: addresses into script files.");
+  const problems = new Set<string>();
+  if (CREDENTIAL.test(text)) problems.add("Remove the text that looks like a credential.");
+  if ([".html", ".htm", ".svg"].includes(extension)) for (const problem of htmlProblems(text)) problems.add(problem);
+  if (extension === ".css" && cssAddresses(text).some(remote)) problems.add("Load styles, fonts and images only from the build.");
+  if ([".js", ".mjs"].includes(extension)) {
+    if (jsSpecifiers(text).some(remote)) problems.add("Import scripts only from the build.");
+    if (DYNAMIC_CODE.test(text)) problems.add("Remove eval and new Function.");
   }
-  return problems;
+  return [...problems];
 }
 
 function tokenProblems(html: string, embedDatasets: string[], samples: Map<string, unknown>): string[] {
@@ -107,7 +165,46 @@ function tokenProblems(html: string, embedDatasets: string[], samples: Map<strin
  * Checks a built archive. `active` is the manifest of the active version, if one exists; the
  * installed id comes from the install record. A manifest failure stops the other checks.
  */
-export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: string, active: PluginManifest | null): PluginArchiveResult {
+/** Check 6: each dataset's sample feed, against the manifest, the host rules and its own schema. */
+function sampleChecks(files: Map<string, Uint8Array>, manifest: PluginManifest, validateSchema: PluginSchemaValidator,
+  add: (check: PluginArchiveCheckName, path: string, message: string) => void): Map<string, unknown> {
+  const samples = new Map<string, unknown>();
+  for (const dataset of manifest.datasets) {
+    const path = `samples/${dataset.key}.json`;
+    const bytes = files.get(path);
+    if (!bytes) { add("data", path, "Each dataset needs a sample feed."); continue; }
+    let data: unknown;
+    try {
+      const feed = readPluginFeed(bytes, manifest);
+      if (feed.dataset !== dataset.key) throw new PluginError(`dataset: Use ${dataset.key} in this sample.`);
+      data = feed.data;
+    } catch (error) {
+      if (!(error instanceof PluginError)) throw error;
+      add("data", path, error.message);
+      continue;
+    }
+    const schemaBytes = files.get(dataset.schema);
+    if (!schemaBytes) continue; // The missing schema is reported with the other entries.
+    let schema: unknown;
+    try { schema = JSON.parse(decoder.decode(schemaBytes)); } catch {
+      add("data", dataset.schema, "Use a valid JSON Schema file.");
+      continue;
+    }
+    const schemaProblems = validateSchema(schema, data);
+    for (const message of schemaProblems) add("data", path, message);
+    if (!schemaProblems.length) samples.set(dataset.key, data);
+  }
+  return samples;
+}
+
+/**
+ * Validates data against a dataset's JSON Schema and returns problem messages. The host supplies
+ * the same validator that checks live feeds, so samples and feeds meet one rule.
+ */
+export type PluginSchemaValidator = (schema: unknown, data: unknown) => string[];
+
+export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: string, active: PluginManifest | null,
+  validateSchema: PluginSchemaValidator): PluginArchiveResult {
   const problems: PluginArchiveProblem[] = [];
   const add = (check: PluginArchiveCheckName, path: string, message: string) => problems.push({ check, path, message });
   const manifestBytes = files.get("boardwalk-plugin.json");
@@ -133,18 +230,7 @@ export function checkPluginArchive(files: Map<string, Uint8Array>, installedId: 
     for (const message of staticProblems(path, decoder.decode(bytes))) add("static", path, message);
   }
 
-  const samples = new Map<string, unknown>();
-  for (const dataset of manifest.datasets) {
-    const path = `samples/${dataset.key}.json`;
-    const bytes = files.get(path);
-    if (!bytes) { add("data", path, "Each dataset needs a sample feed."); continue; }
-    try {
-      samples.set(dataset.key, readPluginFeed(bytes, manifest).data);
-    } catch (error) {
-      if (!(error instanceof PluginError)) throw error;
-      add("data", path, error.message);
-    }
-  }
+  const samples = sampleChecks(files, manifest, validateSchema, add);
   for (const embed of manifest.embeds) {
     const bytes = files.get(embed.entry);
     if (!bytes || embed.scripted) continue;

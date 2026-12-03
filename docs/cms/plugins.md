@@ -94,10 +94,12 @@ The builder does not control the build or the review that Boardwalk trusts.
   repository, commit and SHA-256 digest (a fingerprint of the exact bytes) to
   Boardwalk with a GitHub OIDC token (a short-lived token GitHub gives a running
   workflow, which names the repository and workflow).
-- Boardwalk accepts the archive only when the token names
-  `CenterCoopMedia/njpbs`, this workflow file and `refs/heads/main`
-  (`job_workflow_ref`). A token from a plugin repository's own workflow is
-  refused. Boardwalk computes the digest itself and runs checks 2, 3, 4 and 6 on
+- Boardwalk accepts the archive only when the token's `repository` is
+  `CenterCoopMedia/njpbs`, its `ref` is `refs/heads/main`, its `event_name` is
+  `workflow_dispatch`, and its `workflow_ref` is
+  `CenterCoopMedia/njpbs/.github/workflows/plugin-intake.yml@refs/heads/main`.
+  When the token also has `job_workflow_ref`, it must name the same file. A
+  token from a plugin repository's own workflow is refused. Boardwalk computes the digest itself and runs checks 2, 3, 4 and 6 on
   the bytes it received, so a change to the workflow cannot skip a check. No
   separate attestation job exists, because the token already proves which
   workflow built the archive.
