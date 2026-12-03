@@ -23,8 +23,10 @@ const env = {
   CLOUDFLARE_API_TOKEN: "cloudflare-test-token", CMS_ADMIN_ACCESS_API_TOKEN: "access-test-token",
   CMS_PREVIEW_SMOKE_TARGET: JSON.stringify({ editor: "/content/post/6afdc0cf0abb8dba4e23441deab3f47a/edit", heading: "Fixture" }),
 };
-const source = (snippetSha256 = recorded.snippetSourceSha256) => ({
-  sha: main, exported, functionsSha: functionsCommit, rendererSha: functionsCommit,
+// The function graph stands in for git: code deployed at the Functions commit equals the source's.
+const closure = async live => ({ all: null, stale: live.filter(fn => fn.revision !== functionsCommit) });
+const source = (snippetSha256 = recorded.snippetSourceSha256, staleFunctions = closure) => ({
+  sha: main, exported, rendererSha: functionsCommit, staleFunctions,
   files: { "firestore.rules": "rules_version = '2';", "storage.rules": "rules_version = '2';" },
   snippetSha256, exportsAt: async () => exported, behind: async () => ({ commits: 0, days: 0 }),
 });
@@ -66,7 +68,7 @@ function provider({ functions = recorded.functions, fixture = recorded.fixtureAr
   return { http, calls };
 }
 const run = (fake, options = {}) => checkReleaseDrift({ target: { environment: "production", projectId: "njpbs-site", publicOrigin: "https://njpbs.org" },
-  registry, source: source(options.snippetSha256), env, http: fake.http, after: options.after ?? false });
+  registry, source: source(options.snippetSha256, options.staleFunctions), env, http: fake.http, after: options.after ?? false });
 const line = (lines, start) => lines.find(text => text.includes(start)) ?? "";
 
 test("the Nov. 25-26 production states stop the release and name each cause", async () => {
@@ -113,4 +115,14 @@ test("a target that equals the source passes, also after a release", async () =>
   const { lines, failed } = await run(fake, { after: true, snippetSha256: oct8 });
   assert.deepEqual(lines.filter(text => /^(FAIL|diff)/.test(text)), []);
   assert.equal(failed, false);
+});
+
+test("a Function counts as current when its code at the deploy commit equals the source's", async () => {
+  const live = { functions: [...exported].map((name, index) => ({ name: `projects/njpbs-site/locations/us-central1/functions/${name}`,
+    serviceConfig: { environmentVariables: { CMS_ADMIN_BUILD_REVISION: index % 2 ? functionsCommit : main } } })) };
+  const read = async staleFunctions => line((await run(provider({ functions: live }), { after: true, staleFunctions })).lines, "Functions: ");
+  assert.equal(await read(async () => ({ all: null, stale: [] })), `info Functions: equal ${main.slice(0, 12)}`);
+  assert.match(await read(async rows => ({ all: null, stale: rows.slice(0, 2) })), /^FAIL Functions: differs: live 2 Functions at [0-9a-f]{12}/);
+  assert.match(await read(async rows => ({ all: "shared_inputs_changed", stale: rows })), /^FAIL Functions: differs: live \d+ Functions at .* \(shared_inputs_changed\)/);
+  assert.match(await read(async () => ({ all: "function_graph_unavailable", stale: [] })), /^FAIL Functions: not read: the function graph/);
 });
