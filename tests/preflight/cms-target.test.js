@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { assertDevelopmentPagesConfig, assertDevelopmentWorkerConfig, cmsTarget, isDevelopmentHostname, isDevelopmentName } from "../../scripts/lib/cms-target.mjs";
 import { assertDevelopmentSettings } from "../../scripts/lib/cms-development-settings.mjs";
-import { configurationInputs, runtimeParameters } from "../../scripts/lib/functions-configuration.mjs";
+import { configurationInputs, runtimeParameters, validateConfigurationTable } from "../../scripts/lib/functions-configuration.mjs";
 
 const read = path => JSON.parse(readFileSync(new URL(`../../${path}`, import.meta.url), "utf8"));
 const devEnv = {
@@ -148,5 +148,38 @@ describe("development Cloudflare writes", () => {
       .filter(value => !value.startsWith("https://api.cloudflare.com/"));
     expect(named.length).toBeGreaterThan(0);
     for (const value of named) expect(new URL(value.startsWith("http") ? value : `https://${value}`).hostname).toBe("dev-media.njpbs.org");
+  });
+});
+
+describe("development Functions inputs", () => {
+  it("takes each variable-backed input from the development source its row names", () => {
+    const table = read("config/functions-configuration.json");
+    const rows = Object.entries(table.inputs).filter(([, row]) => row.variable);
+    const variables = {};
+    for (const [key, row] of rows) {
+      variables[row.variable] = `production-${key}`;
+      if (row.development.startsWith("CMS_DEV_")) variables[row.development] = `dev-${key}`;
+    }
+    const input = configurationInputs({ ...devEnv, CMS_DEV_MEDIA_BUCKET: "njpbs-dev-media", CMS_DEPLOYMENT_VARIABLES_JSON: JSON.stringify(variables) });
+    for (const [key, row] of rows) {
+      if (row.development === "target") {
+        // developmentInputs computes it: neither the table default nor the production variable.
+        expect([key, input[key]]).not.toEqual([key, row.default]);
+        expect([key, input[key]]).not.toEqual([key, `production-${key}`]);
+      } else {
+        const expected = row.development === "production" ? `production-${key}` : row.development === "off" ? row.default : `dev-${key}`;
+        expect([key, input[key]]).toEqual([key, expected]);
+      }
+    }
+    expect(rows.filter(([, row]) => row.development.startsWith("CMS_DEV_")).map(([key]) => key)).toEqual(expect.arrayContaining([
+      "PLUGIN_INTAKE_REPOSITORY", "PLUGIN_INTAKE_REPOSITORY_ID", "PLUGIN_REVIEW_UID", "CMS_BUG_REPORT_GITHUB_REPOSITORY", "CMS_STAFF_EMAIL_FROM"]));
+
+    // A new variable-backed input cannot fall to its default in dev unnoticed.
+    const row = { ...table.inputs.CMS_STAFF_EMAIL_FROM };
+    delete row.development;
+    expect(() => validateConfigurationTable({ ...table, inputs: { ...table.inputs, CMS_STAFF_EMAIL_FROM: row } }))
+      .toThrow("Invalid development source in Functions table: CMS_STAFF_EMAIL_FROM");
+    expect(() => validateConfigurationTable({ ...table, inputs: { ...table.inputs, CMS_STAFF_EMAIL_FROM: { ...row, development: "CMS_STAFF_EMAIL_FROM" } } }))
+      .toThrow("Invalid development source");
   });
 });
