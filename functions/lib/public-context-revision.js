@@ -2,15 +2,17 @@
 
 const { createHash } = require("node:crypto");
 const { FieldValue, Transaction } = require("firebase-admin/firestore");
+const { listedWithdrawalRevision } = require("./listed-withdrawal");
 
 // One identity for every admitted public dependency, updated with its owning
 // transaction. Draft-only writes never advance it. Recovery reads one document.
 const PUBLIC_CONTEXT_PATH = "system/publicDeployment/contexts/public";
-function bumpPublicContextRevision(transaction, firestore, { withdrawal = false, homePublication = false } = {}) {
+function bumpPublicContextRevision(transaction, firestore, { withdrawal = false, unlistedWithdrawal = undefined, homePublication = false } = {}) {
   transaction.set(firestore.doc(PUBLIC_CONTEXT_PATH), {
     schemaVersion: 1, revision: FieldValue.increment(1), changedAt: FieldValue.serverTimestamp(),
     ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
     ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
+    ...(unlistedWithdrawal ? { unlistedWithdrawal } : {}),
   }, { merge: true });
 }
 // A legacy published record has no visibility field and is public by its status. The first
@@ -78,7 +80,7 @@ async function readPublicBackgroundContextInTransaction(transaction, firestore) 
   const digest = publicContextDigest(state.revision);
   recordContextVersion(transaction, snapshot);
   return { digest, rendererSha: deployment.data().activeCommitSha,
-    withdrawalRevision: state.withdrawalRevision ?? 0, homeRevision: state.homeRevision ?? 0,
+    withdrawalRevision: state.withdrawalRevision ?? 0, listedWithdrawalRevision: listedWithdrawalRevision(state), homeRevision: state.homeRevision ?? 0,
     changedAt: state.changedAt?.toMillis() ?? null };
 }
 module.exports = { readPublicBackgroundContextInTransaction, PUBLIC_CONTEXT_PATH, bumpPublicContextRevision, gainsLegacyVisibility, readPublicContextInTransaction,

@@ -154,7 +154,8 @@ async function preparePairContentPublication({ firestore, transaction, collectio
     ...(snapshot.datasetFigures ? { datasetFiguresDigest: require("./dataset-dependencies").digest(snapshot.datasetFigures) } : {}) };
   let state;
   if (kind === "post") {
-    state = { ...owner.state, ...operation, postId: documentId, servingEnabled: capability?.servingEnabled ?? owner.state.servingEnabled, runtime };
+    // This path does not track listing, so a later removal fences every output.
+    state = { ...owner.state, ...operation, everListed: true, postId: documentId, servingEnabled: capability?.servingEnabled ?? owner.state.servingEnabled, runtime };
     if (!operation.datasetFiguresDigest) delete state.datasetFiguresDigest;
     require("./no-build-post-ownership").validateState(state);
   }

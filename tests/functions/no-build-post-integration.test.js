@@ -321,6 +321,48 @@ describe("cloud Post withdrawal reservation cutoff", () => {
     expect((await db.collection("cmsPublishQueue").where("transport", "==", "serializer").get()).empty).toBe(true);
     expect((await db.collection("cmsPublishQueue").where("transport", "==", "github").get()).empty).toBe(true);
   });
+  // Every listing output excludes noindex Posts, so only a Post that was never indexed leaves them unfenced (#1097).
+  it.each([
+    ["never-indexed Post", { versions: [true], fenced: false }],
+    ["once-indexed Post", { versions: [false, true], fenced: true }],
+    ["Post with an owner older than the field", { versions: [true], legacyOwner: true, fenced: true }],
+    ["never-indexed Post with a custom link", { versions: [true], custom: true, fenced: true }],
+    ["never-indexed Post after an indexed removal", { versions: [true], earlier: true, fenced: true }],
+    ["never-indexed Post before an indexed removal", { versions: [true], later: true, fenced: true }],
+  ])("fences the listing outputs only for a listed removal: %s", async (_name, { versions, legacyOwner, custom, earlier, later, fenced }) => {
+    await db.doc(publication.STATE_PATH).update({ runtime: { owner: "cloudflare", release: sha }, ...(legacyOwner ? {} : { everListed: false }) });
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready",
+      commitSha: "c".repeat(40), serializerId: "node-compute-primary", cloud });
+    await db.doc(`cmsPosts/${config.postId}`).update({ seo: { noindex: versions[0] },
+      ...(custom ? { contentLinkMode: "custom", contentLinkUrl: "https://example.org/story" } : {}) });
+    expect((await publish()).code).toBe(200);
+    for (const noindex of versions.slice(1)) {
+      await savePublishedRevision({ seo: { noindex } });
+      const version = (await current()).version;
+      await db.doc(`cmsPosts/${config.postId}`).update({ status: "approved" });
+      expect((await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId, baseVersion: version, publish: true, document: {} })).code).toBe(200);
+    }
+    expect((await state()).everListed).toBe(versions.includes(false) || legacyOwner === true || custom === true);
+    const bump = () => db.runTransaction(async transaction => context.bumpPublicContextRevision(transaction, db, { withdrawal: true }));
+    const before = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data().withdrawalRevision ?? 0;
+    if (earlier) await bump();
+    const response = await invoke(transition(), { collection: "cmsPosts", id: config.postId,
+      baseVersion: (await current()).version, action: "unpublish" });
+    expect(response.code, JSON.stringify(response.body)).toBe(200);
+    if (later) await bump();
+    const now = Date.now();
+    const receipt = { revision: 1, rendererSha: sha, contextDigest: "d".repeat(64), withdrawalRevision: before,
+      verifiedAt: now - 5 * 60_000, manifest: [], assets: [] };
+    const live = await db.runTransaction(transaction => context.readPublicBackgroundContextInTransaction(transaction, db));
+    for (const output of ["listings", "authors", "feed", "contentApi", "sitemap", "search", "programs", "videoCatalog"]) {
+      const health = backgroundOutputs.backgroundHealth({ schemaVersion: 1, owner: "post-background-v1", output, revision: 1,
+        contextOnly: true, status: "verified", contextDigest: receipt.contextDigest, receipt, after: backgroundOutputs.dependency(null) },
+      backgroundOutputs.dependency(null), live, now);
+      expect(health.servingBlocked, output).toBe(fenced);
+    }
+    // The removal itself still advances the revision that its own proof and the private previews check.
+    expect(live.withdrawalRevision).toBe(before + 1 + Number(Boolean(earlier)) + Number(Boolean(later)));
+  });
   it("accepts cloud removal with primary paused and retains the same operation after a lost response", async () => {
     await setup();
     const response = await remove();

@@ -1,5 +1,6 @@
 import externalRefresh from "../functions/lib/cloud-external-refresh-state.js";
 import cloudWork from "../functions/lib/no-build-cloud-work.js";
+import listedWithdrawals from "../functions/lib/listed-withdrawal.js";
 import ownership from "../functions/lib/publication-runtime-owner.js";
 import projection from "../functions/lib/editorial-preview-projection.js";
 
@@ -154,7 +155,8 @@ export async function readPublicationHealth({ read, listOwners, runtime, now, cl
       `cmsPublishQueue/${aggregate?.namespaceOperationId}/backgroundOutputs/${family}` ? aggregateProgressAt : null);
     const good = output.status === "verified" && output.receipt ? { receipt: output.receipt, after: output.after } : output.lastGood;
     const withdrawalRevision = context.withdrawalRevision ?? 0;
-    const withdrawal = good && (withdrawalRevision !== (good.receipt.withdrawalRevision ?? 0) ||
+    const goodWithdrawals = good?.receipt.withdrawalRevision ?? 0;
+    const withdrawal = good && (goodWithdrawals < listedWithdrawals.listedWithdrawalRevision(context) || goodWithdrawals > withdrawalRevision ||
       (!output.contextOnly && output.after?.visible === false && good.after?.visible === true));
     if (withdrawal) {
       // Match the serving owner's repeated-removal rule: only the deadline for

@@ -175,7 +175,9 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   const releaseCompatible = releaseKnown && (releaseMatches || Array.isArray(good.receipt.assets));
   const current = releaseMatches && state.status === "verified" && good?.receipt === state.receipt &&
     source.digest === state.after.digest && context.digest === state.receipt.contextDigest;
-  const withdrawal = good && (context.withdrawalRevision !== (good.receipt.withdrawalRevision ?? 0) ||
+  const goodWithdrawals = good?.receipt.withdrawalRevision ?? 0;
+  const withdrawal = good && (goodWithdrawals < (context.listedWithdrawalRevision ?? context.withdrawalRevision) ||
+    goodWithdrawals > context.withdrawalRevision ||
     (!state.contextOnly && !source.visible && good.after.visible));
   // Repeated removals must not extend exposure of an earlier removal. The pilot
   // carries its first atomic deadline. Other removals use verification + 60s.

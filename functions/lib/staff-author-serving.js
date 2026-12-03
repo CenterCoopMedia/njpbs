@@ -1,6 +1,7 @@
 "use strict";
 const { dependency, selectServingState } = require("./post-background-outputs");
 const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-revision");
+const { listedWithdrawalRevision } = require("./listed-withdrawal");
 
 /** One family receipt, never an HTTP request per card. Use the author reader's
  * exact current/last-good selection and withdrawal/staleness limits. */
@@ -40,7 +41,7 @@ async function readServingStaffAuthorPaths({ firestore, transaction, rendererSha
         ![context.withdrawalRevision ?? 0, context.homeRevision ?? 0].every(value => Number.isSafeInteger(value) && value >= 0)) return new Set();
     const source = state.contextOnly ? dependency(null) : dependency(document);
     const selected = selectServingState(state, source, { rendererSha, digest: publicContextDigest(context.revision),
-      withdrawalRevision: context.withdrawalRevision ?? 0, homeRevision: context.homeRevision ?? 0,
+      withdrawalRevision: context.withdrawalRevision ?? 0, listedWithdrawalRevision: listedWithdrawalRevision(context), homeRevision: context.homeRevision ?? 0,
       changedAt: context.changedAt?.toMillis?.() ?? null }, now.getTime());
     return new Set(selected.receipt.manifest.filter(file =>
       /^\/authors\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(file.path) && file.size > 0 &&
