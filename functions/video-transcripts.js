@@ -224,6 +224,14 @@ async function releaseTranscriptSweep(firestore, sweep, after) {
 async function processTranscriptTick({ firestore = db, config = transcriptConfig(), processor, now = Date.now, paidFallback } = {}) {
   if (!config.enabled) return { enabled: false };
   if (!configured(config)) throw new Error("transcript_configuration_incomplete");
+  // A minute with no active job takes no lease: alignment preparation and audio cleanup only read when they find
+  // nothing, and the scheduler runs one tick at a time (maxInstances 1, concurrency 1).
+  if (!(await firestore.collection(TRANSCRIPT_JOBS).where("active", "==", true).limit(1).get()).docs.length) {
+    const run = processor ?? createVideoTranscriptProcessor(config, { firestore });
+    await run.prepareLocalInputs?.();
+    await run.cleanupAudio?.();
+    return { enabled: true, idle: true };
+  }
   const sweep = await claimTranscriptSweep(firestore, now());
   if (!sweep) return { enabled: true, busy: true };
   let cursor = sweep.after;
