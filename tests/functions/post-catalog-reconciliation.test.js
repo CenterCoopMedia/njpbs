@@ -58,8 +58,8 @@ describe("48-owner Post catalog during reconciliation", () => {
     let active = 0;
     let peak = 0;
     let reads = 0;
-    const original = Transaction.prototype.get;
-    vi.spyOn(Transaction.prototype, "get").mockImplementation(async function (ref, ...args) {
+    const original = Transaction.prototype.getAll;
+    vi.spyOn(Transaction.prototype, "getAll").mockImplementation(async function (ref, ...args) {
       if (!ref.path?.startsWith("cmsPosts/")) return original.call(this, ref, ...args);
       active++;
       peak = Math.max(peak, active);
@@ -89,8 +89,8 @@ describe("48-owner Post catalog during reconciliation", () => {
       decisionCache: cache.createPublicDecisionCache(), log: { error() {} } });
     const request = { method: "POST", headers: {}, body: { mode: "no-build-post-v1", path: "/_publication.json", rendererSha: candidateSha } };
     let ownerReads = 0;
-    const original = Transaction.prototype.get;
-    vi.spyOn(Transaction.prototype, "get").mockImplementation(function (ref, ...args) {
+    const original = Transaction.prototype.getAll;
+    vi.spyOn(Transaction.prototype, "getAll").mockImplementation(function (ref, ...args) {
       if (ref.path?.startsWith("cmsPosts/")) ownerReads++;
       return original.call(this, ref, ...args);
     });
@@ -114,5 +114,54 @@ describe("48-owner Post catalog during reconciliation", () => {
     await db.doc("system/publicDeployment/buildBatches/release/candidates/worker").update({ noBuildPost: {
       schemaVersion: 2, rendererSha: "c".repeat(40), enabled: true, authoritative: true, families: ["posts"] } });
     expect((await call()).statusCode).toBe(503);
+  });
+
+  it("reads Home once, and every field that the decision uses is in its mask", async () => {
+    const image = { lifecycle: "active", source: "upload", mimeType: "image/webp", width: 1600, height: 900, animated: false,
+      url: `https://media.njpbs.org/cms-media/news/shared/${"d".repeat(64)}.webp`, altText: "Library building", credit: "Example photographer",
+      thumbnails: [{ url: "https://media.njpbs.org/cms-media/news/shared/480.webp", width: 480, height: 270 }],
+      mediaDiscovery: { words: ["unused"] } };
+    const batch = db.batch();
+    batch.set(db.doc("media_assets/shared-image"), image);
+    batch.set(db.doc("media_assets_public/shared-image"), { url: image.url, altText: image.altText, credit: image.credit,
+      mimeType: image.mimeType, width: image.width, height: image.height });
+    for (const id of ids.slice(0, 2)) {
+      const document = { ...(await db.doc(`cmsPosts/${id}`).get()).data(), heroImage: "shared-image", heroImageAlt: "Library building" };
+      delete document.published;
+      document.published = snapshots.createPublishedSnapshot({ collection: "cmsPosts", document,
+        publishedAt: "2026-10-26T17:00:00.000Z", publishedBy: "fixture-editor" });
+      batch.set(db.doc(`cmsPosts/${id}`), document);
+    }
+    batch.set(db.doc("cmsPages/home"), { status: "published", publiclyVisible: true,
+      published: { blocks: [], metadata: {}, publishedAt: "2026-10-26T17:00:00.000Z" } });
+    await batch.commit();
+    const read = () => publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: sha });
+    const masked = await read();
+    expect(masked.kind).toBe("receipts");
+
+    // Read whole documents and record each top-level field that the code reads.
+    const used = new Map();
+    let homeReads = 0;
+    const { get, getAll } = Transaction.prototype;
+    vi.spyOn(Transaction.prototype, "get").mockImplementation(function (ref, ...args) {
+      if (ref.path === "cmsPages/home") homeReads++;
+      return get.call(this, ref, ...args);
+    });
+    vi.spyOn(Transaction.prototype, "getAll").mockImplementation(async function (...args) {
+      const mask = args.at(-1)?.fieldMask;
+      if (!mask) return getAll.apply(this, args);
+      const rows = await getAll.apply(this, args.slice(0, -1));
+      return rows.map(row => ({ exists: row.exists, data: () => row.exists ? new Proxy(row.data(), { get(target, name) {
+        const key = row.ref.parent.id;
+        if (!used.has(key)) used.set(key, { mask, fields: new Set() });
+        if (typeof name === "string") used.get(key).fields.add(name);
+        return target[name];
+      } }) : undefined }));
+    });
+    expect(await read()).toEqual(masked);
+    expect(homeReads).toBe(1);
+    expect([...used.keys()].sort()).toEqual(["cmsPosts", "media_assets"]);
+    for (const { mask, fields } of used.values()) expect([...fields].filter(field => !mask.includes(field))).toEqual([]);
+    expect(used.get("media_assets").fields).toContain("thumbnails");
   });
 });

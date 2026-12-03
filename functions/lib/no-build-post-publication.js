@@ -31,6 +31,11 @@ const { homePostPlacements } = require("./home-source-catalog");
 const { prepareHomePostRefreshInTransaction } = require("./no-build-home-ownership");
 const STATE_PATH = "system/publicDeployment/noBuildPosts/current";
 const TRANSPORT = "post-no-build-v1";
+// The fields that the public Post decision reads. The other fields are larger:
+// draft blocks, and the discovery data of a media asset.
+const POST_DECISION_FIELDS = Object.freeze(["published", "publiclyVisible", "deleted", "status"]);
+const MEDIA_DECISION_FIELDS = Object.freeze(["lifecycle", "source", "url", "altText", "credit", "mimeType", "width", "height",
+  "animated", "thumbnails"]);
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refusal(message, scheduleDeferred) {
   return Object.assign(new Error(message), { status: 409, code: "post_publication_unavailable",
@@ -81,21 +86,23 @@ async function refuseUnlessSerializerFallback({ firestore, transaction, owned, f
 async function supportsPostMediaInTransaction(transaction, firestore, document, { accepting = false } = {}) {
   const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: document.published });
   if (assetIds.length > 100) return false;
-  const refs = assetIds.flatMap(id => [firestore.doc(`media_assets/${id}`),
-    firestore.doc(`media_assets_public/${id}`), mediaReplacementRef(firestore, id)]);
-  const assets = refs.length ? await transaction.getAll(...refs) : [];
+  // Public projections and replacements are small, and their exact fields are compared, so they have no mask.
+  const [privateAssets, assets] = assetIds.length ? await Promise.all([
+    transaction.getAll(...assetIds.map(id => firestore.doc(`media_assets/${id}`)), { fieldMask: [...MEDIA_DECISION_FIELDS] }),
+    transaction.getAll(...assetIds.flatMap(id => [firestore.doc(`media_assets_public/${id}`), mediaReplacementRef(firestore, id)])),
+  ]) : [[], []];
   try {
     let uploadedMediaReady = false;
-    if (assetIds.some((_id, index) => assets[index * 3]?.data()?.source === "upload")) {
+    if (privateAssets.some(asset => asset?.data()?.source === "upload")) {
       const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
       if (accepting) assertMediaPublicationReady(pointer);
       else assertPublishedMediaReadiness(pointer);
       uploadedMediaReady = true;
     }
     const projections = new Map(assetIds.map((id, index) => {
-      if (assets[index * 3 + 2]?.exists) refuse();
+      if (assets[index * 2 + 1]?.exists) refuse();
       return [id, assertPublishedAssetProjection({ assetId: id, owner: "published Post",
-        privateSnapshot: assets[index * 3], publicSnapshot: assets[index * 3 + 1], uploadedMediaReady })];
+        privateSnapshot: privateAssets[index], publicSnapshot: assets[index * 2], uploadedMediaReady })];
     }));
     // Use the public reader's origin, MIME and dimension contract at acceptance,
     // in addition to the save owner's exact projection and lifecycle fence.
@@ -109,8 +116,9 @@ async function supportsPostMediaInTransaction(transaction, firestore, document, 
 function postPlacements(snapshot, postId, slugs, metadata) {
   return homePostPlacements({ blocks: snapshot?.blocks, homeHero: snapshot?.metadata?.homeHero }, postId, slugs, metadata);
 }
-async function readHomePlacements(transaction, firestore, postId, slugs, metadata, previousMetadata) {
-  const home = (await transaction.get(firestore.doc("cmsPages/home"))).data();
+async function readHomePlacements(transaction, firestore, postId, slugs, metadata, previousMetadata,
+  readHome = () => transaction.get(firestore.doc("cmsPages/home"))) {
+  const home = (await readHome()).data();
   if (!publiclyVisible(home)) return [];
   const placements = postPlacements(home.published, postId, slugs, metadata);
   const previous = previousMetadata ? postPlacements(home.published, postId, slugs, previousMetadata) : [];
@@ -402,7 +410,10 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
   }
   const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
   const contextDigest = await readPublicContextInTransaction(transaction, firestore);
-  const context = { firestore, transaction, pointer, capability, candidate, rendererSha, admission, contextDigest };
+  // Every owner checks the same Home document of this one transaction.
+  let home;
+  const readHome = () => home ??= transaction.get(firestore.doc("cmsPages/home"));
+  const context = { firestore, transaction, pointer, capability, candidate, rendererSha, admission, contextDigest, readHome };
   if (slug) return readOwnedPostDecision({ ...context, owner: owners[0], path, slug });
   // A held lease changes nothing for the active renderer. The leased candidate must qualify
   // every owner, and so must every renderer while the switch result is uncertain.
@@ -446,7 +457,7 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
 }
 
 async function readOwnedPostDecision({ firestore, transaction, owner, pointer, capability, candidate, rendererSha,
-  admission, contextDigest, path, slug = undefined, catalog = false, canSkipUnverifiedSnapshot = false }) {
+  admission, contextDigest, readHome, path, slug = undefined, catalog = false, canSkipUnverifiedSnapshot = false }) {
   const state = effectiveNoBuildPostState(owner.state, capability);
   const staticCandidate = candidate?.noBuildStatic?.postId === state.postId ? candidate : null;
   if (state.mode === "static" || staticCandidate) {
@@ -466,7 +477,7 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
     servingEnabled = contract.enabled;
   } else if (rendererSha !== state.rendererSha) refuse();
   if (pointer.state === "idle" && pointer.activeCommitSha !== rendererSha) refuse();
-  const document = (await transaction.get(firestore.doc(`cmsPosts/${state.postId}`))).data();
+  const document = (await transaction.getAll(firestore.doc(`cmsPosts/${state.postId}`), { fieldMask: [...POST_DECISION_FIELDS] }))[0].data();
   const liveBlogCompatibility = require("./live-blog-compatibility");
   let liveBlogContract = candidate ? candidateNoBuildContract(candidate.noBuildPost) : capability;
   if (liveBlogCompatibility.requiredLiveBlogContractVersion(document?.published?.metadata?.liveBlog) > 1) liveBlogContract = {
@@ -495,7 +506,8 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
   // its exact published snapshot and can finish confirmation after a pause.
   if (!servingEnabled || !admission.valid) refuse();
   if (state.visible && (!supportedSnapshot(document) || !await supportsPostMediaInTransaction(transaction, firestore, document))) refuse();
-  assertRefreshableHome(await readHomePlacements(transaction, firestore, state.postId, state.ownedSlugs, document?.published?.metadata));
+  assertRefreshableHome(await readHomePlacements(transaction, firestore, state.postId, state.ownedSlugs,
+    document?.published?.metadata, undefined, readHome));
   if (catalog || ["/_publication.json", "/_content-status.json"].includes(path)) return { kind: "receipts", receipt };
   const { backgroundOutputForPath: outputForPath, isBackgroundAssetPath } = require("./post-background-outputs");
   if (outputForPath(path) || isBackgroundAssetPath(path)) return { kind: "background", receipt, backgroundBucket: admission.backgroundBucket };
