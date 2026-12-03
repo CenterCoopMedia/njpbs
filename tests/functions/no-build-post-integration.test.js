@@ -91,6 +91,16 @@ function leasedPointer() {
   deployment.assertPublicDeploymentPointer(value);
   return value;
 }
+// A lease whose Cloudflare write was sent and whose readback has not passed yet (#1072).
+function reconcilingPointer() {
+  const value = { ...leasedPointer(), state: "reconciling", reconcilingAt: Timestamp.now(),
+    cloudflareEvidenceDigest: "c".repeat(64) };
+  deployment.assertPublicDeploymentPointer(value);
+  return value;
+}
+const renderingCandidate = () => db.doc("system/publicDeployment/buildBatches/release/candidates/worker").set({
+  commitSha: "b".repeat(40), noBuildPost: { schemaVersion: 1, rendererSha: "b".repeat(40), postId: config.postId,
+    enabled: true, authoritative: true } });
 function result() {
   return { code: 200, headersSent: false, headers: {}, status(code) { this.code = code; return this; },
     set(key, value) { this.headers[key] = value; return this; }, json(body) { this.body = body; this.headersSent = true; return this; } };
@@ -2129,6 +2139,23 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
     expect(republished.code, JSON.stringify(republished.body)).toBe(200);
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
+  // Zero staff pause: a lease left reconciling keeps staff publishing open exactly like a deploying lease (#1072).
+  it.each([["deploying", leasedPointer], ["reconciling", reconcilingPointer]])(
+    "accepts staff publish, revision and unpublish while the release lease is %s", async (_, leased) => {
+    expect((await publish()).code).toBe(200);
+    await db.doc("system/publicDeployment").set(leased());
+    await renderingCandidate();
+    await savePublishedRevision({ title: "Published during the lease" });
+    const republished = await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId,
+      baseVersion: (await current()).version, publish: true, document: {} });
+    expect(republished.code, JSON.stringify(republished.body)).toBe(200);
+    const removed = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
+      requirePrincipalFn: async () => actor, noBuildConfig: config, log: quiet }),
+    { collection: "cmsPosts", id: config.postId, baseVersion: (await current()).version, action: "unpublish" });
+    expect(removed.code, JSON.stringify(removed.body)).toBe(200);
+    expect(await current()).toMatchObject({ status: "draft" });
+    expect((await db.doc("system/publicDeployment").get()).data().state).toBe(leased().state);
+  });
 });
 
 const returnDirectories = [];
@@ -2981,6 +3008,20 @@ describe("uploaded Post media admission", () => {
     await db.doc("system/publicDeployment").update({ lastReservedGeneration: activeGeneration + 1 });
     await db.doc("system/publicDeployment/buildBatches/cms-next").set({ buildBatchId: "cms-next",
       generation: activeGeneration + 1, status: "reserved" });
+    const published = await invoke(handler(), request(config.postId));
+    expect(published.code, JSON.stringify(published.body)).toBe(200);
+    expect((await db.doc(`cmsPosts/${config.postId}/mediaUsage/published`).get()).data())
+      .toMatchObject({ assetIds: ["shared-upload"], state: "published" });
+    const removed = await invoke(lifecycle.createCmsTransitionContentHandler({ firestore: db,
+      requirePrincipalFn: async () => actor, noBuildConfig: config, log: quiet }),
+    { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
+    expect(removed.code, JSON.stringify(removed.body)).toBe(200);
+    expect(await current()).toMatchObject({ status: "draft" });
+  });
+  it("publishes and unpublishes a Post with an upload while the release lease is reconciling (#1072)", async () => {
+    await setup();
+    await db.doc("system/publicDeployment").set(reconcilingPointer());
+    await renderingCandidate();
     const published = await invoke(handler(), request(config.postId));
     expect(published.code, JSON.stringify(published.body)).toBe(200);
     expect((await db.doc(`cmsPosts/${config.postId}/mediaUsage/published`).get()).data())
