@@ -7,7 +7,7 @@ const { listedWithdrawalRevision } = require("./listed-withdrawal");
 // One identity for every admitted public dependency, updated with its owning
 // transaction. Draft-only writes never advance it. Recovery reads one document.
 const PUBLIC_CONTEXT_PATH = "system/publicDeployment/contexts/public";
-function bumpPublicContextRevision(transaction, firestore, { withdrawal = false, unlistedWithdrawal, homePublication = false } = {}) {
+function bumpPublicContextRevision(transaction, firestore, { withdrawal = false, unlistedWithdrawal = undefined, homePublication = false } = {}) {
   transaction.set(firestore.doc(PUBLIC_CONTEXT_PATH), {
     schemaVersion: 1, revision: FieldValue.increment(1), changedAt: FieldValue.serverTimestamp(),
     ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
