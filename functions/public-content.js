@@ -275,8 +275,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
           if (result.record?.visible) {
+            // A fenced owner (release rebuild, expired withdrawal) answers 503. That is not an
+            // ordering fault; report it as itself (#1095: 23 owner 503s logged as "predates").
+            if (response.status !== 200) throw new Error(`Record output is unavailable (owner status ${response.status})`);
             const preparedRevision = Number(response.headers.get("x-njpbs-background-context-revision"));
-            if (response.status !== 200 || !Number.isSafeInteger(preparedRevision) || preparedRevision < result.record.contextRevision ||
+            if (!Number.isSafeInteger(preparedRevision) || preparedRevision < result.record.contextRevision ||
                 publicContextDigest(preparedRevision) !== response.headers.get("x-njpbs-background-context-sha256")) {
               throw new Error("Record output predates its accepted source");
             }
@@ -337,6 +340,9 @@ function createCmsGetPublicPageHandler(deps = {}) {
           : 503;
       log.error("cmsGetPublicPage failed", {
         pageId: typeof pageId === "string" ? pageId : null,
+        // Every mode except the legacy pageId read names its request by mode and public path.
+        mode: typeof req.body?.mode === "string" ? req.body.mode.slice(0, 64) : null,
+        path: typeof req.body?.path === "string" ? req.body.path.slice(0, 512) : null,
         errorMessage: error?.message ?? String(error),
         errorClass: error?.constructor?.name ?? typeof error,
         errorCode: ["string", "number"].includes(typeof (error?.readerCode ?? error?.code))

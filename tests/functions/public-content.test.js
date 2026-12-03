@@ -509,9 +509,20 @@ describe("cmsGetPublicPage", () => {
     expect(JSON.stringify(failed.body)).not.toContain("database");
     expect(JSON.parse(JSON.stringify(log.error.mock.calls[0]))).toEqual([
       "cmsGetPublicPage failed",
-      { pageId: "contact", errorMessage: "private database detail", errorClass: "Error",
+      { pageId: "contact", mode: null, path: null, errorMessage: "private database detail", errorClass: "Error",
         errorCode: "reader_invalid_version", errorStatus: 409 },
     ]);
+  });
+
+  it("names the mode and public path of a failed decision in its log", async () => {
+    const log = { error: vi.fn() };
+    const handler = createCmsGetPublicPageHandler({ log, firestore: {},
+      readNoBuildPostFn: vi.fn().mockRejectedValue(new Error("Record output is unavailable (owner status 503)")) });
+    const failed = makeRes();
+    await handler(makeReq({ mode: "no-build-post-v1", path: "/programs/think-tank/", rendererSha: "a".repeat(40) }), failed);
+    expect(failed.statusCode).toBe(503);
+    expect(log.error.mock.calls[0][1]).toMatchObject({ mode: "no-build-post-v1", path: "/programs/think-tank/",
+      errorMessage: "Record output is unavailable (owner status 503)" });
   });
 });
 
