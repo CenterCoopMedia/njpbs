@@ -177,6 +177,8 @@ export interface VideoTransferReceipt {
   sourceId: string;
   getIdToken: () => Promise<string>;
   asset?: VideoUploadResult;
+  /** The video reached the library, but the queue has no asset details for it. */
+  uploaded?: string;
   error?: string;
 }
 
@@ -276,6 +278,8 @@ export class VideoTransferQueue {
   attach(panel: { readonly current: VideoTransferView }): () => void {
     this.panel = panel;
     this.idToken = panel.current.getIdToken;
+    // The panel now shows these rows, so the shell tray drops them.
+    queuesChanged();
     if (!this.lockRequested) this.requestLock();
     return () => {
       if (this.panel !== panel) return;
@@ -554,6 +558,7 @@ export class VideoTransferQueue {
     this.busy.add(row.id);
     this.setActive();
     this.update(row.id, "finishing");
+    let completed = "";
     try {
       let session = row.session;
       if (!session && row.startRequested === undefined) {
@@ -577,7 +582,7 @@ export class VideoTransferQueue {
         try { await cancelVideoUpload(this.getIdToken, this.sourceId, session); }
         catch (error) {
           if (error instanceof HttpError && error.status === 409 && error.data.code === "upload_completed") {
-            const completed = `${row.name} is already in the video library. Refresh the library to see it.`;
+            completed = `${row.name} is already in the video library. Refresh the library to see it.`;
             this.lastNote = this.lastNote ? `${this.lastNote} ${completed}` : completed;
             this.setNotice(this.lastNote);
           } else if (!(error instanceof HttpError) || ![404, 410].includes(error.status)) throw error;
@@ -586,6 +591,8 @@ export class VideoTransferQueue {
       this.store(this.rows.filter(item => item.id !== row.id));
       this.files.delete(row.id);
       clearProblemReceipt(row.id);
+      // Cancellation lost the race with completion. Without a panel, only a receipt can say so.
+      if (completed && !this.panel) addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, uploaded: completed });
       const message = this.lastNote || `${row.name} was canceled.`;
       this.setNotice(message);
       if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);
@@ -732,7 +739,7 @@ function addReceipt(receipt: VideoTransferReceipt) {
 }
 
 function clearProblemReceipt(id: string) {
-  if (receipts.some(item => item.id === id && !item.asset)) clearVideoTransferReceipt(id);
+  if (receipts.some(item => item.id === id && item.error)) clearVideoTransferReceipt(id);
 }
 
 export function videoTransferReceipts(): readonly VideoTransferReceipt[] {

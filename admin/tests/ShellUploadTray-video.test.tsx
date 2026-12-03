@@ -7,6 +7,7 @@ import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches } from "../s
 import { videoTransferQueue, videoTransferQueues, type VideoTransferView } from "../src/lib/video-transfer-store";
 import { cancelVideoUpload, startVideoUpload, transferVideo, UploadFileMismatchError } from "../src/lib/source-media-upload";
 import { listSourceMedia } from "../src/lib/source-media";
+import { HttpError } from "../src/lib/functions";
 import { installTestLockManager } from "./helpers/web-locks";
 
 vi.mock("../src/lib/source-media-upload", () => ({
@@ -190,6 +191,36 @@ describe("video transfers in the shell upload tray", () => {
     act(() => reopened.startCancel(reopened.getSnapshot().transfers[0]));
     await waitFor(() => expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument());
     expect(cancelVideoUpload).toHaveBeenCalledOnce();
+  });
+
+  it("says a video is in the library when a cancel from the shell loses the race with completion", async () => {
+    vi.mocked(cancelVideoUpload).mockRejectedValue(new HttpError(409, "Upload completed", { code: "upload_completed" }));
+    renderShell();
+    await closedPanelQueue(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel clip.mp4" }));
+    expect(await screen.findByText("clip.mp4 is already in the video library. Refresh the library to see it.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Pause clip.mp4" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dismiss clip.mp4" })).toBeEnabled();
+  });
+
+  it("hands a paused transfer back to Videos when staff reopen it", async () => {
+    renderShell();
+    const queue = await closedPanelQueue(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Pause clip.mp4" }));
+    await screen.findByRole("button", { name: "Resume clip.mp4" });
+    act(() => { queue.attach({ current: view }); });
+    await waitFor(() => expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument());
+  });
+
+  it("leaves a queue to its open panel", async () => {
+    renderShell();
+    const queue = videoTransferQueue("staff", "video-library");
+    queue.attach({ current: view });
+    await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
+    act(() => queue.addFiles([clip()]));
+    act(() => { queue.resume(queue.getSnapshot().transfers[0]); });
+    await waitFor(() => expect(transferVideo).toHaveBeenCalled());
+    expect(screen.queryByText("clip.mp4")).not.toBeInTheDocument();
   });
 });
 
