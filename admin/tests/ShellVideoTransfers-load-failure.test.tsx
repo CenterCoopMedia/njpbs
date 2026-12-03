@@ -22,7 +22,7 @@ vi.mock("../src/lib/source-media-upload", () => ({
 afterEach(() => { act(() => resetUploadBatches()); });
 
 describe("shell video rows that cannot load", () => {
-  it("says the videos are still uploading and opens Videos, only while there is a video to show", async () => {
+  it("says what the hidden videos are doing and opens their library, only while there is a video to show", async () => {
     installTestLockManager();
     vi.mocked(startVideoUpload).mockResolvedValue({ success: true, upload: { sessionId: "s", assetId: "a", partSize: 4, totalParts: 1, expiresAt: "2099-01-01T00:00:00Z", version: 1 } });
     vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
@@ -36,9 +36,12 @@ describe("shell video rows that cannot load", () => {
     const view = { current: { getIdToken: async () => "token", presentation: "sheet" as const } };
     const close = queue.attach(view);
     await waitFor(() => expect(queue.getSnapshot().ownsQueue).toBe(true));
-    act(() => queue.addFiles([new File(["data"], "clip.mp4", { type: "video/mp4", lastModified: 42 })]));
-    act(() => { queue.resume(queue.getSnapshot().transfers[0]); });
-    await waitFor(() => expect(transferVideo).toHaveBeenCalled());
+    act(() => queue.addFiles([
+      new File(["data"], "clip.mp4", { type: "video/mp4", lastModified: 42 }),
+      new File(["data"], "second.mp4", { type: "video/mp4", lastModified: 43 }),
+    ]));
+    act(() => { queue.startPreparedBatch(); });
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledTimes(2));
     // While the panel shows the queue, the shell has nothing to show, so it says nothing.
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(screen.queryByText("Video uploads not shown here")).not.toBeInTheDocument();
@@ -49,13 +52,25 @@ describe("shell video rows that cannot load", () => {
     expect(screen.getByText("Editor with unsaved work")).toBeInTheDocument();
     expect(vi.mocked(transferVideo).mock.calls[0][0].signal.aborted).toBe(false);
 
-    // A paused video is not uploading, so the notice stops saying so.
-    act(() => queue.pause(queue.getSnapshot().transfers[0].id));
-    await waitFor(() => expect(screen.queryByText(/They are still uploading/)).not.toBeInTheDocument());
-    expect(screen.getByText(/this page cannot show your video uploads\. Open Videos to see and control them\./)).toBeInTheDocument();
+    // One paused, one running: the notice says both.
+    const [first, second] = queue.getSnapshot().transfers;
+    act(() => queue.pause(first.id));
+    expect(await screen.findByText(/Some are still uploading, and some need you to resume or check them\./)).toBeInTheDocument();
+    act(() => queue.pause(second.id));
+    expect(await screen.findByText(/this page cannot show your video uploads\. They need you to resume or check them\./)).toBeInTheDocument();
 
     // Open Videos opens the library that owns the transfer.
     fireEvent.click(screen.getByRole("button", { name: "Open Videos" }));
     expect(router.state.location.pathname).toBe("/media/videos/video-library");
+
+    // A second library gets its own button, named by a file even when the name holds a tab.
+    const archive = videoTransferQueue("staff", "archive-working");
+    const closeArchive = archive.attach(view);
+    await waitFor(() => expect(archive.getSnapshot().ownsQueue).toBe(true));
+    act(() => archive.addFiles([new File(["data"], "tab\there.mp4", { type: "video/mp4", lastModified: 44 })]));
+    act(closeArchive);
+    fireEvent.click(await screen.findByRole("button", { name: /^Open Videos for tab\s+here\.mp4$/ }));
+    expect(router.state.location.pathname).toBe("/media/videos/archive-working");
+    expect(screen.getByRole("button", { name: "Open Videos for clip.mp4" })).toBeEnabled();
   });
 });

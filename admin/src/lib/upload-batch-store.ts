@@ -327,8 +327,8 @@ let videoTransfers: {
   hasRunning: () => boolean;
   stopAll: () => void;
   /**
-   * Transfers whose panel has closed, one line per video source: source ID, first file name and
-   * 1 when one of them is uploading, separated by tabs. Text, so the shell can compare snapshots.
+   * Transfers whose panel has closed, as JSON: for each video source, its ID, first file name,
+   * and how many are uploading or waiting for staff. Text, so the shell can compare snapshots.
    */
   hiddenTransfers: () => string;
   /** The shell tray's video rows module, loaded with the store. */

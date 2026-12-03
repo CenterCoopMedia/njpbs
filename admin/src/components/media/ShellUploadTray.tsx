@@ -35,16 +35,18 @@ const ShellVideoTransfers = lazy(() => loadPageFile(loadVideoShellRows)
 function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
   const summary = useSyncExternalStore(subscribeUploadBatches, hiddenVideoTransfers);
   if (!summary) return null;
-  const sources = summary.split("\n").map((line) => {
-    const [sourceId, fileName, uploading] = line.split("\t");
-    return { sourceId, fileName, uploading: uploading === "1" };
-  });
+  const sources = JSON.parse(summary) as { sourceId: string; fileName: string; uploading: number; waiting: number }[];
+  const uploading = sources.some((source) => source.uploading > 0);
+  const waiting = sources.some((source) => source.waiting > 0);
+  const state = uploading && waiting ? " Some are still uploading, and some need you to resume or check them."
+    : uploading ? " They are still uploading."
+      : waiting ? " They need you to resume or check them."
+        : "";
   return (
     <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Video uploads not shown here">
       <div>
         <p>
-          Part of Boardwalk did not load, so this page cannot show your video uploads.
-          {sources.some((source) => source.uploading) ? " They are still uploading." : ""} Open Videos to see and control them.
+          Part of Boardwalk did not load, so this page cannot show your video uploads.{state} Open Videos to see and control them.
         </p>
         {sources.map(({ sourceId, fileName }) => (
           <Button key={sourceId} onClick={() => open(mediaVideosPath(sourceId))}>
@@ -116,6 +118,9 @@ export function ShellUploadTray() {
   const activeRow = activeIndex >= 0 ? trayRows[activeIndex] : undefined;
   // A video stops by pausing, so staff can resume it.
   const stopActive = activeRow?.onStop ?? activeRow?.onPause;
+  // The tray's live region stays mounted when its rows are collapsed or in the closed drawer, so the
+  // newest video result is announced there, once, with the summary.
+  const newestResult = videoRows.filter((row) => row.id.startsWith("video-receipt:") && row.message).at(-1)?.message;
   const summary = activeIndex >= 0
     ? `Uploading ${activeIndex + 1} of ${total}`
     : trayRows.some((row) => row.status === "waiting" || row.status === "ready" || row.status === "paused")
@@ -123,6 +128,7 @@ export function ShellUploadTray() {
       : failedRows.length > 0
         ? `${failedRows.length} of ${total} not uploaded`
         : `Uploaded ${uploaded} of ${total}`;
+  const announcement = newestResult ? `${summary}. ${newestResult}` : summary;
 
   return <>{videoSource}{(
     <PageFileBoundary automaticReload={false} fallback={() => (
@@ -139,7 +145,7 @@ export function ShellUploadTray() {
       </InlineMessage></div>
     )}>
       <Suspense fallback={null}>
-        <ShellUploadTrayView rows={trayRows} summary={summary} />
+        <ShellUploadTrayView rows={trayRows} summary={summary} announcement={announcement} />
       </Suspense>
     </PageFileBoundary>
   )}</>;

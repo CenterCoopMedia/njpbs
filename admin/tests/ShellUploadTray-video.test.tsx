@@ -87,6 +87,9 @@ beforeEach(() => {
     value: (query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} }),
   });
   vi.mocked(startVideoUpload).mockResolvedValue({ success: true, upload: session });
+  // A processing receipt is polled at once; it stays processing unless a test answers otherwise.
+  vi.mocked(listSourceMedia).mockImplementation(async (_token, query) => ({ success: true,
+    records: ((query as { pendingIds?: string[] }).pendingIds ?? []).map((id: string) => ({ id, viewingCopy: { state: "processing" } })) }) as unknown as Awaited<ReturnType<typeof listSourceMedia>>);
   vi.mocked(transferVideo).mockImplementation(({ signal, onPhase }) => {
     onPhase("uploading");
     return new Promise((_resolve, reject) => {
@@ -238,6 +241,17 @@ describe("video transfers in the shell upload tray", () => {
     act(() => resetUploadBatches());
     await act(async () => { answerCancel(new HttpError(409, "Upload completed", { code: "upload_completed" })); });
     expect(videoTransferReceipts()).toEqual([]);
+  });
+
+  it("announces a video result while the tray is collapsed", async () => {
+    vi.mocked(cancelVideoUpload).mockRejectedValue(new HttpError(409, "Upload completed", { code: "upload_completed" }));
+    renderShell();
+    const queue = await closedPanelQueue(true);
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse upload tray" }));
+    expect(screen.queryByRole("button", { name: "Cancel clip.mp4" })).not.toBeInTheDocument();
+    act(() => queue.startCancel(queue.getSnapshot().transfers[0]));
+    await waitFor(() => expect(screen.getAllByRole("status").some((region) =>
+      region.textContent?.includes("clip.mp4 is already in the video library. Refresh the library to see it."))).toBe(true));
   });
 
   it("hands a paused transfer back to Videos when staff reopen it", async () => {

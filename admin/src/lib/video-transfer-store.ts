@@ -791,10 +791,18 @@ shellRows.catch(() => undefined);
 connectVideoTransfers({
   // Receipts are left out: a finished video is in its library, and a failed row stays saved, so
   // Videos shows it.
-  hiddenTransfers: () => [...queues.values()]
-    .filter(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0)
-    .map(queue => [queue.sourceId, queue.getSnapshot().transfers[0].name, queue.hasRunningTransfer() ? "1" : "0"].join("\t"))
-    .join("\n"),
+  hiddenTransfers: () => {
+    const hidden = [...queues.values()]
+      .filter(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0)
+      .map(queue => {
+        const { transfers, states, active } = queue.getSnapshot();
+        // Waiting for staff: failed, paused, or details not reviewed yet. A queued row starts by itself.
+        const waiting = transfers.filter(row => !active.includes(row.id) && !row.queued
+          && (states[row.id]?.phase === "error" || Boolean(row.session) || row.startRequested === false)).length;
+        return { sourceId: queue.sourceId, fileName: transfers[0].name, uploading: active.length, waiting };
+      });
+    return hidden.length ? JSON.stringify(hidden) : "";
+  },
   loadShellRows: () => shellRows.catch(() => (shellRows = importShellRows())),
   hasUnsavedWork: () => [...queues.values()].some(queue => queue.hasUnsavedWork()),
   hasRunning: () => [...queues.values()].some(queue => queue.hasRunningTransfer()),

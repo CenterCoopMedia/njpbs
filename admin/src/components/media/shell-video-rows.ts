@@ -67,7 +67,7 @@ export function shellVideoRows(queues: readonly VideoTransferQueue[], receipts: 
     if (!receipt.asset) {
       return {
         id: `video-receipt:${receipt.id}`, name: receipt.fileName,
-        ...(receipt.uploaded ? { status: "succeeded", message: receipt.uploaded, announceMessage: true } : { status: "failed", message: receipt.error }),
+        ...(receipt.uploaded ? { status: "succeeded", message: receipt.uploaded } : { status: "failed", message: receipt.error }),
         onResume: () => open(videosPage), resumeLabel: `Open Videos to check ${receipt.fileName}`, resumeText: "Open Videos", ...clear,
       };
     }
@@ -76,7 +76,6 @@ export function shellVideoRows(queues: readonly VideoTransferQueue[], receipts: 
       id: `video-receipt:${receipt.id}`, name: receipt.fileName, status: "succeeded",
       // A status for another file version (Replace file during the wait) leaves the outcome unknown.
       message: asset.viewingCopy ? videoUploadCompletionMessage(asset) : `${asset.name} uploaded. Viewing copy status unavailable.`,
-      announceMessage: true,
       onViewAsset: () => open(`${videosPage}?asset=${encodeURIComponent(asset.id)}`), ...clear,
     };
   });
