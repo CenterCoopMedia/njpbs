@@ -1,7 +1,7 @@
 "use strict";
 
 const { SEARCH_SHARDS, SEARCH_STATE } = require("./video-search-outbox");
-const { assetStamp, sourceIdentity, videoSearchManifest } = require("./video-search-shards");
+const { stampCurrent, sourceIdentity, videoSearchManifest } = require("./video-search-shards");
 const { ID_PATTERN, parseSourceMediaAsset } = require("./source-media-contract");
 const { objectKeyWithinSource } = require("./media-sources");
 const { presentSourceMediaAsset } = require("./source-media-uploader");
@@ -79,7 +79,7 @@ async function deliverVideoSearchShards({ request, firestore, source, config, ac
     const current = descriptor.data();
     const asset = parseSourceMediaAsset(snapshot.id, snapshot.data());
     if (!current || current.pending || current.tombstone || current.generation !== item.generation ||
-        !asset || current.assetStamp !== assetStamp(snapshot) || asset.sourceId !== source.id || asset.version !== item.asset.version || !objectKeyWithinSource(source, asset.objectKey)) throw fail(409);
+        !asset || !stampCurrent(current.assetStamp, snapshot) || asset.sourceId !== source.id || asset.version !== item.asset.version || !objectKeyWithinSource(source, asset.objectKey)) throw fail(409);
   }
   await reauthorize();
   const users = hasCapability(actor?.principal, "users.view");

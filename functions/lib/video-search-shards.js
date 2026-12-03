@@ -10,8 +10,15 @@ const MAX_MANIFEST_ASSETS = 5000;
 const FRESHNESS_MS = 60_000;
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const sourceIdentity = (source, config) => hash(JSON.stringify([1, source.id, source.bucket, source.prefix, source.expectedBucketOwner ?? null, config.bucket, config.accountId ?? null]));
-// Include all output/review selection fields, including alignment changes without editRevision.
-const assetStamp = snapshot => snapshot.updateTime ? `${snapshot.updateTime.seconds}:${snapshot.updateTime.nanoseconds}` : null;
+// The asset part of a shard is the parsed asset: the corpus reader takes nothing else from the asset document, and
+// transcript and alignment changes enqueue their shard themselves. A write to a field the contract does not parse
+// (thumbnail, private copy) changes no shard.
+const assetStamp = snapshot => snapshot?.exists
+  ? `asset:${hash(JSON.stringify(parseSourceMediaAsset(snapshot.id, snapshot.data()) ?? null))}` : null;
+// Shards built before the content stamp carry the asset's update time, which still proves that asset unchanged.
+// Delete the second test once no shard carries a stamp without the "asset:" prefix.
+const stampCurrent = (stamp, snapshot) => stamp === assetStamp(snapshot)
+  || Boolean(snapshot?.updateTime && stamp === `${snapshot.updateTime.seconds}:${snapshot.updateTime.nanoseconds}`);
 const jobIdentity = job => hash(JSON.stringify(job ?? null));
 
 async function bootstrapSearchShards(firestore) {
@@ -127,8 +134,8 @@ async function videoSearchManifest({ firestore, source, config, bootstrap = boot
   const candidates = page.docs.filter(row => !row.data().pending && !row.data().tombstone);
   const catalog = new Map();
   for (let index = 0; index < candidates.length; index += 100) {
-    const snapshots = await firestore.getAll(...candidates.slice(index, index + 100).map(row => firestore.collection("mediaSourceAssets").doc(row.id)),
-      { fieldMask: ["sourceId", "lifecycle", "objectKey"] });
+    // The whole document: the stamp covers the parsed asset.
+    const snapshots = await firestore.getAll(...candidates.slice(index, index + 100).map(row => firestore.collection("mediaSourceAssets").doc(row.id)));
     for (const snapshot of snapshots) catalog.set(snapshot.id, snapshot);
   }
   const shards = [], tombstones = [], repairs = [];
@@ -139,7 +146,7 @@ async function videoSearchManifest({ firestore, source, config, bootstrap = boot
     const snapshot = catalog.get(row.id);
     const asset = snapshot?.data();
     const changed = !item.tombstone && (!asset || asset.lifecycle !== "active" || asset.sourceId !== source.id ||
-      !objectKeyWithinSource(source, asset.objectKey) || item.assetStamp !== assetStamp(snapshot));
+      !objectKeyWithinSource(source, asset.objectKey) || !stampCurrent(item.assetStamp, snapshot));
     if (item.pending || item.tombstone || item.identity !== identity || changed) {
       tombstones.push(row.id);
       // Configuration changed: remove access to the old realm, then rebuild lazily.
@@ -161,4 +168,4 @@ async function videoSearchManifest({ firestore, source, config, bootstrap = boot
     shards, tombstones, pending, freshnessMs: FRESHNESS_MS };
 }
 
-module.exports = { assetStamp, sourceIdentity, buildVideoSearchShard, bootstrapSearchShards, videoSearchManifest, FRESHNESS_MS };
+module.exports = { assetStamp, stampCurrent, sourceIdentity, buildVideoSearchShard, bootstrapSearchShards, videoSearchManifest, FRESHNESS_MS };

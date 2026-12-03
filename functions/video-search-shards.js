@@ -3,7 +3,7 @@
 const { onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { db } = require("./lib/firebase");
 const { SEARCH_SHARDS, enqueueVideoSearchShard } = require("./lib/video-search-outbox");
-const { buildVideoSearchShard, assetStamp, bootstrapSearchShards } = require("./lib/video-search-shards");
+const { buildVideoSearchShard, assetStamp, stampCurrent, bootstrapSearchShards } = require("./lib/video-search-shards");
 const { createVideoSearchShardStorage } = require("./lib/video-search-shard-storage");
 const { createVideoTranscriptProcessor } = require("./lib/video-transcript-processor");
 const { readAssetCorpus } = require("./video-search-corpus");
@@ -31,6 +31,8 @@ function createSearchShardWorker(dependencies = {}) {
 async function reconcileSearchAsset(event, firestore = db) {
   const snapshot = event.data?.after ?? event.data?.before;
   if (!snapshot) return;
+  // A write that leaves the parsed asset as it was changes no shard, so it reads nothing.
+  if (event.data?.before?.exists && event.data?.after?.exists && assetStamp(event.data.before) === assetStamp(event.data.after)) return;
   const assetRef = firestore.collection("mediaSourceAssets").doc(snapshot.id);
   const ref = firestore.collection(SEARCH_SHARDS).doc(snapshot.id);
   await firestore.runTransaction(async tx => {
@@ -38,7 +40,7 @@ async function reconcileSearchAsset(event, firestore = db) {
     const asset = current.data();
     const previous = descriptor.data();
     if (asset?.sourceId !== "video-library" && previous?.sourceId !== "video-library") return;
-    if (previous?.pending || (previous && previous.assetStamp === assetStamp(current))) return;
+    if (previous?.pending || (previous && stampCurrent(previous.assetStamp, current))) return;
     enqueueVideoSearchShard(tx, firestore, snapshot.id);
   });
 }

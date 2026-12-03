@@ -170,6 +170,27 @@ describe("private search outbox and authenticated delivery", () => {
     await worker.reconcileSearchAsset(event, firestore);
     expect((await ref("asset").get()).data()).toEqual(before);
   });
+  it("skips a write that leaves the parsed asset as it was, and keeps the shard current in the manifest", async () => {
+    const doc = firestore.collection("mediaSourceAssets").doc("asset");
+    await doc.set(asset());
+    await worker.reconcileSearchAsset({ data: { after: await doc.get() } }, firestore); await build();
+    const built = (await ref("asset").get()).data();
+    const before = await doc.get();
+    await doc.update({ thumbnailJob: { state: "ready" } });
+    const after = await doc.get();
+    expect(after.updateTime.isEqual(before.updateTime)).toBe(false);
+    await worker.reconcileSearchAsset({ data: { before, after } }, firestore);
+    expect((await ref("asset").get()).data()).toEqual(built);
+    expect(shards.stampCurrent(built.assetStamp, after)).toBe(true);
+    await doc.update({ name: "Budget hearing" });
+    expect(shards.stampCurrent(built.assetStamp, await doc.get())).toBe(false);
+  });
+  it("accepts a shard stamped with the asset update time until the asset changes", async () => {
+    await firestore.collection("mediaSourceAssets").doc("asset").set(asset());
+    const snapshot = await firestore.collection("mediaSourceAssets").doc("asset").get();
+    expect(shards.stampCurrent(`${snapshot.updateTime.seconds}:${snapshot.updateTime.nanoseconds}`, snapshot)).toBe(true);
+    expect(shards.stampCurrent("1:2", snapshot)).toBe(false);
+  });
   it("reawakens old pending work without replacing its generation", async () => {
     await commit(); const before = (await ref("asset").get()).data().generation;
     await ref("asset").update({ requestedAt: "2026-01-01T00:00:00Z" });
