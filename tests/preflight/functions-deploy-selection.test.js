@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSelection, selectFunctionDeploy, selectionRecord } from "../../scripts/lib/functions-deploy-selection.mjs";
+import { describeSelection, mergeSelections, selectFunctionDeploy, selectionRecord } from "../../scripts/lib/functions-deploy-selection.mjs";
 
 const head = "a".repeat(40), older = "b".repeat(40), oldest = "c".repeat(40);
 const names = ["cmsPreview", "cmsSaveContent", "health", "onBugReportGithubSync"];
@@ -83,6 +83,10 @@ describe("Functions deploy selection", () => {
       deployed: 2, total: 4, all: null, fallback: false, buildMinutes: 3.5,
       reasons: { "secret_version:KEY": 1, "runtime_parameter:CMS_ADMIN_BUILD_REVISION": 1 } });
     expect(record(selectionRecord(await select({ secretChanges: null }), 4))).toMatchObject({ deployed: 4, all: "secret_versions_unread", fallback: true });
+    // A repeat after a lost connection finds the first attempt's Functions unchanged; the record keeps them.
+    const first = await select({ secretChanges: { health: ["secret_version:KEY"] } }), repeat = await select();
+    expect(record(selectionRecord(mergeSelections(first, repeat), 4))).toMatchObject({ deployed: 2,
+      reasons: { "secret_version:KEY": 1, "runtime_parameter:CMS_ADMIN_BUILD_REVISION": 1 } });
   });
 });
 

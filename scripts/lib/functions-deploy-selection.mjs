@@ -124,6 +124,14 @@ export async function selectFunctionDeploy({ head, names, live, expected, manage
 // A whole deploy for one of these says the selection could not run, not that every Function changed.
 export const FALLBACK_REASONS = Object.freeze(["function_graph_unavailable", "secret_versions_unread", "selection_unavailable"]);
 
+// A repeat of the firebase step finds what an earlier attempt deployed unchanged; the record keeps every attempt.
+export function mergeSelections(earlier, next) {
+  if (!earlier) return next;
+  const reasons = { ...next.reasons };
+  for (const name of earlier.targets) reasons[name] = [...new Set([...earlier.reasons[name] ?? [], ...(next.targets.includes(name) ? reasons[name] : [])])];
+  return { all: earlier.all ?? next.all, targets: [...new Set([...earlier.targets, ...next.targets])].sort(), reasons };
+}
+
 // The record line that jawn-ops release run reads into the release record (njpbs-release-functions-deploy).
 export function selectionRecord({ all, targets, reasons }, total, buildMinutes = null) {
   const counts = {};
