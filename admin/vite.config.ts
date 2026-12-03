@@ -53,8 +53,7 @@ function adminStatusManifestPlugin(): Plugin {
     if (includeMilestones) return `${JSON.stringify(manifest)}\n`;
     // Only the staff-protected asset can contain private repository milestones. The public
     // asset also leaves out build.version: tabs opened before it existed refuse any other build
-    // key and would stop offering the update notice. Add it here in the release after the first
-    // versioned one, when no older tab is left.
+    // key, and this asset is their update check.
     const build = manifest.build && { revision: manifest.build.revision, builtAt: manifest.build.builtAt };
     return `${JSON.stringify({ ...manifest, build, milestone: null, milestones: null })}\n`;
   };
