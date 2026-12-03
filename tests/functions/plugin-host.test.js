@@ -163,12 +163,13 @@ describe("plugin host data path", () => {
     const audit = await db.collection("admin_logs").where("target", "==", `cmsDatasets/${datasetId}`).where("action", "==", "plugin.data.publish").get();
     expect(audit.size).toBe(2);
     expect(await publish(await feed(release(18.4)))).toEqual({ unchanged: true });
-    // A feed that failed a dataset rule clears its own hold when it passes after staff repair the dataset.
+    // A feed that failed a dataset rule clears its own failure when it passes after staff repair the dataset.
     const repaired = await feed(release(18.4));
-    await pluginConnections.recordHold({ firestore: db, ref: connectionRef(db, "data-hub", "electricity"), now: new Date().toISOString(),
-      reason: "Repair the dataset uses.", generatedAt: repaired.generatedAt });
+    await pluginConnections.recordFeedFailure({ firestore: db, ref: connectionRef(db, "data-hub", "electricity"), now: new Date().toISOString(),
+      reason: "Repair the dataset uses.", commit: repaired.commit, basis: await connection(), generatedAt: repaired.generatedAt });
+    expect((await connection()).feedFailure).toMatchObject({ reason: "Repair the dataset uses.", after: repaired.generatedAt });
     expect(await publish(repaired)).toEqual({ unchanged: true });
-    expect(await connection()).toMatchObject({ lastHoldReason: null, heldGeneratedAt: null });
+    expect(await connection()).toMatchObject({ lastHoldReason: null, feedFailure: null });
     // Feed times order at full precision, with Z and +00:00 alike.
     const last = (await connection()).lastGoodGeneratedAt.slice(0, 19);
     expect(await publish({ ...await feed(release(18.4)), generatedAt: `${last}.000000001+00:00` })).toEqual({ unchanged: true });
@@ -182,7 +183,7 @@ describe("plugin host data path", () => {
     const incomplete = release(19);
     delete incomplete.source;
     expect((await publish(await feed(incomplete))).held).toBeTruthy();
-    expect((await connection()).lastHoldReason).toBeTruthy();
+    expect((await connection()).feedFailure.reason).toBeTruthy();
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
     expect(await publish(await feed(release(19)))).toEqual({ held: "Staff have a draft or review open on this dataset." });
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "approved" });
@@ -230,6 +231,12 @@ describe("plugin host data path", () => {
     await brokenUse.delete();
     expect(await publish(await feed(release(18.4)))).toEqual({ pendingApproval: true });
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBeNull();
+    // A dataset use that breaks after the feed became pending refuses the approval: nothing is authorized.
+    await brokenUse.set({ datasetId: rebound, collection: "cmsMedia", documentId: "x", blockId: "y", releasePolicy: "pinned" });
+    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    expect(refused).toMatchObject({ status: 409, body: { error: "A dataset use needs repair before approval." } });
+    expect((await connection()).authorizedConfigRevision).not.toBe((await connection()).configRevision);
+    await brokenUse.delete();
     const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
     expect(moved.body.publication).toMatchObject({ published: true });
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
@@ -252,7 +259,7 @@ describe("plugin feed ingress", () => {
     expect((await nudge(valid, githubToken(), { plugin: "data-hub", dataset: "electricity", commit: "short" })).status).toBe(400);
     const schemaFailure = serveFeed(release(60));
     expect(await nudge(schemaFailure)).toEqual({ status: 202, body: { accepted: true } });
-    expect((await connection()).lastHoldReason).toMatch(/^data\/value: must be <= 50/);
+    expect((await connection()).feedFailure.reason).toMatch(/^data\/value: must be <= 50/);
 
     // Two nudges while a refresh runs: the newer feed waits, and the refresh completion publishes it.
     const running = (await dataset()).refreshJobId;
@@ -262,21 +269,35 @@ describe("plugin feed ingress", () => {
     const newer = serveFeed(release(22));
     expect((await nudge(newer)).status).toBe(202);
     expect((await connection()).pendingData.commit).toBe(newer);
-    // A still newer feed fails validation: the older pending feed publishes, and the failure stays visible.
+    // Still newer feeds fail validation, the last with no readable time. The older pending feed publishes
+    // after the refresh, and a repeat check of it during the refresh does not hide the failure.
     expect((await nudge(serveFeed(release(61)))).status).toBe(202);
+    const untimed = serveFeed(release(22.5));
+    files[feedUrl(untimed)].generatedAt = "not a time";
+    expect((await nudge(untimed)).status).toBe(202);
+    const watermark = (await connection()).feedFailure.after;
+    expect(watermark > (await connection()).pendingData.generatedAt).toBe(true);
+    expect(await pluginFeed.checkPluginFeed({ firestore: db, fetchImpl: fakeGitHub, pluginId: "data-hub", datasetKey: "electricity",
+      commit: newer, now: new Date().toISOString() })).toEqual({ held: "The last dataset refresh has not finished." });
+    expect((await connection()).feedFailure.commit).toBe(untimed);
     expect(await publications()).toBe(published);
     await db.doc(`cmsDatasetRefreshJobs/${running}`).update({ status: "success" });
     await refreshEvent(running, { status: "pending", datasetId: bound }, { status: "success", datasetId: bound });
     expect(await publications()).toBe(published + 1);
     expect((await dataset()).workingRelease.value).toBe(22);
-    expect(await connection()).toMatchObject({ pendingData: null, lastHoldReason: expect.stringMatching(/^data\/value: must be <= 50/) });
-    // An older failure does not replace the newer one, and a failure from the future sets no watermark.
-    const watermark = (await connection()).heldGeneratedAt;
+    expect(await connection()).toMatchObject({ pendingData: null, lastHoldReason: null, feedFailure: { commit: untimed, after: watermark } });
+    // An older failure does not replace the newer one; a failure from the future counts as untimed.
     const ref = connectionRef(db, "data-hub", "electricity");
-    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", generatedAt: "2026-01-01T00:00:00Z" });
-    expect(await connection()).toMatchObject({ heldGeneratedAt: watermark, lastHoldReason: expect.stringMatching(/^data\/value/) });
-    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "future", generatedAt: "2099-01-01T00:00:00Z" });
-    expect(await connection()).toMatchObject({ heldGeneratedAt: watermark, lastHoldReason: "future" });
+    const fail = async (reason, generatedAt, basis) => pluginConnections.recordFeedFailure({ firestore: db, ref, now: new Date().toISOString(), reason,
+      commit: "c".repeat(40), basis: basis ?? await connection(), generatedAt });
+    const stored = await connection();
+    await fail("older", "2026-01-01T00:00:00Z");
+    expect((await connection()).feedFailure).toMatchObject({ commit: untimed, after: watermark });
+    await fail("future", "2099-01-01T00:00:00Z");
+    expect((await connection()).feedFailure).toMatchObject({ reason: "future", after: watermark });
+    // An untimed failure from a check that began before another check stored a result cannot be ordered, so it is dropped.
+    await fail("unordered", null, stored);
+    expect((await connection()).feedFailure.reason).toBe("future");
 
     // A failed refresh keeps the pending feed; the staff retry that succeeds publishes it.
     const failing = (await dataset()).refreshJobId;
@@ -288,6 +309,10 @@ describe("plugin feed ingress", () => {
     await db.doc(`cmsDatasetRefreshJobs/${failing}`).update({ status: "success" });
     await refreshEvent(failing, { status: "partial", datasetId: bound }, { status: "success", datasetId: bound });
     expect((await dataset()).workingRelease.value).toBe(23);
+    expect((await connection()).feedFailure).toBeNull();
+    // A recheck of the published feed against newer rules records its failure.
+    await fail("recheck", (await connection()).lastGoodGeneratedAt);
+    expect((await connection()).feedFailure.reason).toBe("recheck");
     // An older feed sent late changes nothing.
     expect(await pluginFeed.checkPluginFeed({ firestore: db, fetchImpl: fakeGitHub, pluginId: "data-hub", datasetKey: "electricity",
       commit: valid, now: new Date().toISOString() })).toEqual({ stale: true });
@@ -349,10 +374,14 @@ describe("plugin feed ingress", () => {
     expect((await connection()).pendingData.commit).toBe(later);
     expect((await db.doc("system/pluginFeedSweep").get()).data().after).toBe(connectionRef(db, "data-hub", "electricity").id);
 
-    // A check that started before a newer feed was stored cannot leave its hold on that feed.
+    // A check that started before a repeat check of the same feed was stored cannot leave its hold on it.
+    const basis = await connection();
+    expect(await pluginFeed.checkPluginFeed({ firestore: db, fetchImpl: fakeGitHub, pluginId: "data-hub", datasetKey: "electricity",
+      commit: later, now: new Date().toISOString() })).toEqual({ pendingApproval: true });
     current = await connection();
+    expect(current.pendingData).toEqual(basis.pendingData);
     const ref = connectionRef(db, "data-hub", "electricity");
-    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis: { ...current, pendingData: { ...current.pendingData, commit: "b".repeat(40) } } });
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis });
     expect((await connection()).lastHoldReason).toBeNull();
     await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "current", basis: current });
     expect((await connection()).lastHoldReason).toBe("current");
