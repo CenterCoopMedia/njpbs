@@ -228,11 +228,16 @@ describe("CI path classifier", () => {
     }
     mkdirSync(join(root, "tests"), { recursive: true });
     writeFileSync(join(root, "tests/doc.test.mjs"), 'readFileSync("docs/read-by-test.md");\n');
+    // Procedures that no file name marks (njpbs docs/cms secret rotation and rehearsal).
+    writeFileSync(join(root, "docs/cms/rotation.md"), "# Rotation\n\nThis runbook revokes a key.\n");
+    writeFileSync(join(root, "docs/cms/rehearsal.md"), "# Rehearsal\n\n```bash\nnpm run seed\n```\n");
+    writeFileSync(join(root, "docs/cms/inline.md"), "# Steps\n\nRun `firebase deploy --only functions`.\n");
     const lane = (paths) => classifyChangedPaths(paths, { root }).docsOnly === true;
     assert.equal(lane(["docs/guide.md", "docs/cms/editor.md"]), true);
     assert.deepEqual(classifyChangedPaths(["docs/guide.md"], { root }).gates, gates(true, false, false, false));
     for (const procedure of ["docs/cms/staff-access-runbook.md", "docs/cms/admin-deploy.md",
-      "docs/release/production-branch.md", "AGENTS.md"]) {
+      "docs/release/production-branch.md", "AGENTS.md", "docs/cms/rotation.md", "docs/cms/rehearsal.md",
+      "docs/cms/inline.md", "docs/cms/deleted.md"]) {
       assert.equal(lane(["docs/guide.md", procedure]), false, procedure);
     }
     assert.equal(lane(["docs/read-by-test.md"]), false);

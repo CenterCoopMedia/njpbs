@@ -184,9 +184,18 @@ function isDocsOnlyPath(path) {
 }
 
 // Agents execute runbooks, release and deploy procedures and AGENTS.md, so a
-// change to one keeps the normal CI path instead of the docs-only lane.
-function isAgentProcedure(path) {
-  return /(?:^|\/)(?:AGENTS|CLAUDE)\.md$/i.test(path) || /runbook|release|deploy/i.test(path);
+// change to one keeps the normal CI path instead of the docs-only lane. Names
+// do not identify every procedure, so a document with a code block, a command
+// or the word runbook or procedure is one too. A deleted document cannot be read
+// and keeps the normal path.
+const PROCEDURE_TEXT = /^\s*(?:```|~~~)|runbook|procedure|`(?:npm|npx|node|gh|git|firebase|wrangler|gcloud|gsutil|curl|bash|sh|jawn-ops|python3?|aws|docker|pass) /im;
+function isAgentProcedure(root, path) {
+  if (/(?:^|\/)(?:AGENTS|CLAUDE)\.md$/i.test(path) || /runbook|release|deploy|procedure/i.test(path)) return true;
+  try {
+    return PROCEDURE_TEXT.test(readFileSync(join(root, path), "utf8"));
+  } catch {
+    return true;
+  }
 }
 
 function hasReader(graph, path) {
@@ -567,7 +576,7 @@ export function classifyChangedPaths(changedPaths, { root } = {}) {
   }
   // Only a checkout scan can prove that no test or build reads a document.
   const docsOnly = graph !== null && changedPaths.every((path) =>
-    isDocsOnlyPath(path) && !isAgentProcedure(path) && !hasReader(graph, path));
+    isDocsOnlyPath(path) && !isAgentProcedure(root, path) && !hasReader(graph, path));
 
   return { gates, classification: "exact", reason: null, ...(docsOnly && { docsOnly }) };
 }
