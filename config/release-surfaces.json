@@ -177,6 +177,10 @@
           "module": "functions/recheck-publication.js"
         },
         {
+          "name": "cmsReportClientError",
+          "module": "functions/client-error-report.js"
+        },
+        {
           "name": "cmsRestoreRevision",
           "module": "functions/restore-revision.js"
         },

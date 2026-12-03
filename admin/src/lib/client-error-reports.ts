@@ -30,9 +30,11 @@ export interface ClientErrorReport {
   build: string | null;
 }
 
-// One tab in an error loop would otherwise send a report for every repeat. The key survives a
-// reload, so a crash that reloads the page reports once.
-const MAX_REPORTS_PER_SESSION = 20;
+// One tab in an error loop would otherwise send a report for every repeat. The record survives a
+// reload, so a crash that reloads the page reports once per window. The window matches the
+// server's 10-minute check for an error that several staff hit, so a repeat after it counts again.
+const REPORT_WINDOW_MS = 10 * 60 * 1_000;
+const MAX_REPORTS_PER_WINDOW = 20;
 const SENT_KEY = "njpbs:client-error-reports";
 // Browser and extension noise that no Boardwalk change can fix.
 const NOISE = /ResizeObserver loop|chrome-extension:\/\/|moz-extension:\/\/|safari-(?:web-)?extension:\/\/|extension context invalidated/i;
@@ -53,9 +55,8 @@ function describe(error: unknown, fallback: string): { message: string; stack: s
   return { message: fallback, stack: null };
 }
 
-/** The report for one error, or null when it is noise or a release explains it. */
+/** The report for one error, or null when it is browser or extension noise. */
 export function clientErrorReport(input: ClientErrorInput, route: string, build: string | null): ClientErrorReport | null {
-  if (input.error instanceof PageFileLoadError && input.error.missingAfterRelease) return null;
   const { message, stack } = describe(input.error, input.message ?? "Unknown error");
   if (NOISE.test(message) || (stack && NOISE.test(stack))) return null;
   return {
@@ -70,29 +71,56 @@ export function clientErrorReport(input: ClientErrorInput, route: string, build:
   };
 }
 
-function claimSessionSlot(key: string): boolean {
+type SentReport = { key: string; at: number };
+
+function sentReports(now: number): SentReport[] {
+  const sent: unknown = JSON.parse(window.sessionStorage.getItem(SENT_KEY) ?? "[]");
+  return Array.isArray(sent)
+    ? sent.filter((entry): entry is SentReport => typeof entry?.key === "string" && now - entry.at < REPORT_WINDOW_MS)
+    : [];
+}
+
+// Claimed before the request, so concurrent repeats send once, and released if it fails.
+function claimSlot(key: string): boolean {
   try {
-    const sent: string[] = JSON.parse(window.sessionStorage.getItem(SENT_KEY) ?? "[]");
-    if (sent.includes(key) || sent.length >= MAX_REPORTS_PER_SESSION) return false;
-    window.sessionStorage.setItem(SENT_KEY, JSON.stringify([...sent, key]));
+    const now = Date.now();
+    const sent = sentReports(now);
+    if (sent.some((entry) => entry.key === key) || sent.length >= MAX_REPORTS_PER_WINDOW) return false;
+    window.sessionStorage.setItem(SENT_KEY, JSON.stringify([...sent, { key, at: now }]));
     return true;
   } catch {
     return false;
   }
 }
 
+function releaseSlot(key: string): void {
+  try {
+    window.sessionStorage.setItem(SENT_KEY, JSON.stringify(sentReports(Date.now()).filter((entry) => entry.key !== key)));
+  } catch {
+    // Nothing to release.
+  }
+}
+
 // A file that the deployed build no longer has is the expected result of a release, and
-// Boardwalk already asks the person to reload.
-async function loadedBuildIsDeployed(build: string | null): Promise<boolean> {
-  if (!build) return true;
+// Boardwalk already asks the person to reload. Only a newer deployment explains it: when the
+// build cannot be read, the failure may be the outage itself, so it is reported.
+async function newerBuildIsDeployed(build: string | null): Promise<boolean> {
+  if (!build) return false;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 8_000);
   try {
     const deployed = await fetchAdminBuildRevision(controller.signal);
-    return !deployed || deployed.startsWith(build);
+    return deployed !== null && !deployed.startsWith(build);
+  } catch {
+    return false;
   } finally {
     window.clearTimeout(timeout);
   }
+}
+
+function fileFailure(input: ClientErrorInput): boolean {
+  return input.kind === "asset_load" || input.kind === "request_failed" ||
+    (input.error instanceof PageFileLoadError && input.error.missingAfterRelease);
 }
 
 async function send(input: ClientErrorInput): Promise<void> {
@@ -101,9 +129,14 @@ async function send(input: ClientErrorInput): Promise<void> {
   const build = adminPerf.receipt().build;
   const report = clientErrorReport(input, window.location.pathname, build);
   if (!report) return;
-  if ((report.kind === "asset_load" || report.kind === "request_failed") && !(await loadedBuildIsDeployed(build))) return;
-  if (!claimSessionSlot(`${report.kind}|${report.message}|${report.route}|${report.path ?? ""}`)) return;
-  await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true });
+  const key = [build, report.kind, report.message, report.route, report.path].join("|");
+  if (!claimSlot(key)) return;
+  try {
+    if (fileFailure(input) && await newerBuildIsDeployed(build)) return;
+    await postFunction("cmsReportClientError", await user.getIdToken(), report, {}, { appCheck: true });
+  } catch {
+    releaseSlot(key);
+  }
 }
 
 export function reportClientError(input: ClientErrorInput): void {

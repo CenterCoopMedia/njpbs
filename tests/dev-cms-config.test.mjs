@@ -194,7 +194,7 @@ test("dev manifest has exactly the reviewed endpoints and only admitted secrets"
     "cmsPostTemplates", "cmsDatasets", "cmsElectionResultsSources", "cmsPlugins", "cmsPluginNudge", "cmsPluginIntake", "onElectionResultsSourcePoll", "onDatasetRefresh", "onPluginFeedSweep", "cmsGetNewsroomBanner", "cmsGetSettings", "cmsGetCoverageLabels", "cmsSaveSettings",
     "cmsPublishSettings", "cmsGetPublicPage", "cmsListMedia", "cmsListMediaCategories",
     "cmsListMediaUsage", "cmsListBylineAuthors", "cmsGetAuthorProfile",
-    "cmsPreview", "cmsPreviewStatus", "cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "cmsPublish", "cmsRecheckPublication", "cmsSubmitBugReport", "onNoBuildPostConfirmation",
+    "cmsPreview", "cmsPreviewStatus", "cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "cmsPublish", "cmsRecheckPublication", "cmsSubmitBugReport", "cmsReportClientError", "onNoBuildPostConfirmation",
     "onNoBuildPostConfirmationRecovery", "onScheduledPublish",
   ];
   const { DEV_FUNCTIONS } = require("../functions/dev-manifest.js");
