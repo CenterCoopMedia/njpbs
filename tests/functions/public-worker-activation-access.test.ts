@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { PublicWorkerActivationOperatorError } from "../../site/scripts/activate-public-worker-candidate";
+import { publicationTarget } from "../../functions/lib/publication-target";
 import { checkPublicWorkerActivationAccess } from "../../site/scripts/check-public-worker-activation-access";
 
 const ACCOUNT = "https://api.cloudflare.com/client/v4/accounts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -83,5 +84,59 @@ describe("activation access check", () => {
     ]);
     expect(requestJson.mock.calls.map(([request]) => request.url)).not.toContain(`${ACCOUNT}/builds/workers/${WORKER_TAG}/triggers`);
     expect(JSON.stringify(checks)).not.toContain(TOKEN);
+  });
+
+  describe("development target", () => {
+    const API = "https://api.cloudflare.com/client/v4";
+    const DEV_WORKER = "template-dev-public";
+    const ZONE = "c".repeat(32);
+    const development = publicationTarget("development");
+    // The dev Worker has no Workers Builds trigger and no public route, domain or URL.
+    const devReplies: Record<string, unknown> = {
+      [`${ACCOUNT}/workers/scripts`]: { success: true, result: [{ id: WORKER_NAME, tag: "e".repeat(32) }, { id: DEV_WORKER, tag: WORKER_TAG }] },
+      [`${ACCOUNT}/builds/workers/${WORKER_TAG}/triggers`]: { success: true, result: [] },
+      [`${API}/zones?name=njpbs.org&account.id=${"a".repeat(32)}`]: { success: true, result: [{ id: ZONE, name: "njpbs.org", account: { id: "a".repeat(32) } }] },
+      [`${API}/zones/${ZONE}/workers/routes`]: { success: true, result: [{ pattern: "njpbs.org/*", script: WORKER_NAME }] },
+      [`${ACCOUNT}/workers/scripts/${DEV_WORKER}/subdomain`]: { success: true, result: { enabled: false, previews_enabled: false } },
+      [`${ACCOUNT}/workers/domains?service=${DEV_WORKER}`]: { success: true, result: [] },
+      [`${ACCOUNT}/workers/scripts/${DEV_WORKER}/deployments`]: { success: true, result: { deployments: [{
+        id: "44444444-4444-4444-8444-444444444444", versions: [{ version_id: "55555555-5555-4555-8555-555555555555", percentage: 100 }],
+      }] } },
+    };
+    const devProvider = (overrides: Record<string, unknown> = {}) => vi.fn(async (request: { url: string; method: string; token: string }) => {
+      const reply = request.url in overrides ? overrides[request.url] : devReplies[request.url];
+      if (reply === undefined) throw new Error(`unexpected request ${request.url}`);
+      return reply;
+    });
+
+    it("reads the dev Worker with the dev trigger and privacy rules, and never the production Worker", async () => {
+      const requestJson = devProvider();
+      const checks = await checkPublicWorkerActivationAccess({ cloudflareApiToken: TOKEN, target: development, requestJson });
+      expect(checks).toEqual([
+        { read: "worker-identity", ok: true },
+        { read: "build-trigger", ok: true },
+        { read: "worker-subdomain", ok: true },
+        { read: "active-deployment", ok: true },
+      ]);
+      const urls = requestJson.mock.calls.map(([request]) => request.url);
+      expect(urls.some(url => url.includes(`/workers/scripts/${WORKER_NAME}/`))).toBe(false);
+      expect(requestJson.mock.calls.every(([request]) => request.method === "GET" && request.token === TOKEN)).toBe(true);
+    });
+
+    it("refuses the production Worker's tag, a dev build trigger and a public dev route", async () => {
+      const requestJson = devProvider({
+        [`${ACCOUNT}/workers/scripts`]: { success: true, result: [{ id: WORKER_NAME, tag: WORKER_TAG }] },
+      });
+      const identity = await checkPublicWorkerActivationAccess({ cloudflareApiToken: TOKEN, target: development, requestJson });
+      expect(identity[0]).toEqual({ read: "worker-identity", ok: false, reason: "The Cloudflare Worker identity is invalid" });
+      const exposed = await checkPublicWorkerActivationAccess({ cloudflareApiToken: TOKEN, target: development, requestJson: devProvider({
+        [`${ACCOUNT}/builds/workers/${WORKER_TAG}/triggers`]: { success: true, result: [{ trigger_uuid: "11111111-1111-4111-8111-111111111111" }] },
+        [`${API}/zones/${ZONE}/workers/routes`]: { success: true, result: [{ pattern: "dev.example.org/*", script: DEV_WORKER }] },
+      }) });
+      expect(exposed.map(entry => [entry.read, entry.ok])).toEqual([
+        ["worker-identity", true], ["build-trigger", false], ["worker-subdomain", false], ["active-deployment", true],
+      ]);
+      expect(exposed[1].reason).toBe("The Cloudflare development Worker has a build trigger");
+    });
   });
 });
