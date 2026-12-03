@@ -812,4 +812,21 @@ describe("independent public routes, catalog and confirmation", () => {
     expect(after.operationId).not.toBe(before.operationId);
     expect(reads).toBe(1);
   });
+  it("checks a background catalog's authority after the serve without qualifying every Post again", async () => {
+    expect((await publish("first")).code).toBe(200);
+    expect((await publish("second")).code).toBe(200);
+    const read = authorityOnly => publication.readNoBuildPostDecision({ firestore: db, path: "/_astro/missing.js", rendererSha: sha, log: quiet,
+      ...(authorityOnly ? { authorityOnly } : {}) });
+    const full = await read(false);
+    expect(full.kind).toBe("background");
+    const authority = await read(true);
+    expect(authority).toMatchObject({ kind: "background", backgroundBucket: full.backgroundBucket,
+      catalog: { admissionRevision: full.catalog.admissionRevision, contextDigest: full.catalog.contextDigest } });
+    await db.doc("system/noBuildPostAdmission").update({ revision: 2 });
+    expect((await read(true)).catalog.admissionRevision).not.toBe(full.catalog.admissionRevision);
+    await db.doc("system/publicDeployment").update({ activeCommitSha: "b".repeat(40) });
+    await expect(read(true)).rejects.toThrow();
+    await expect(publication.readNoBuildPostDecision({ firestore: db, path: "/posts/first-story/", rendererSha: sha, log: quiet,
+      authorityOnly: true })).rejects.toThrow("aggregate background output");
+  });
 });

@@ -372,10 +372,10 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
 
 /** Version and visibility are checked in the same read transaction as ownership.
  * Nothing here selects an older static baseline for an owned path. */
-async function readNoBuildPostDecision({ firestore, path, rendererSha, probe, log }) {
-  return firestore.runTransaction(transaction => readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha, probe, log }), { readOnly: true });
+async function readNoBuildPostDecision({ firestore, path, rendererSha, probe, log, authorityOnly = false }) {
+  return firestore.runTransaction(transaction => readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha, probe, log, authorityOnly }), { readOnly: true });
 }
-async function readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha, probe, log = console }) {
+async function readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha, probe, log = console, authorityOnly = false }) {
   const slug = postSlugForPath(path);
   const receipts = ["/_publication.json", "/_content-status.json"].includes(path);
   const { backgroundOutputForPath: outputForPath, isBackgroundAssetPath, lastGood } = require("./post-background-outputs");
@@ -404,6 +404,21 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
     if (pointer.state === "idle" || pointer.candidateBuildBatchId !== probe.buildBatchId ||
         candidate?.workerVersionId !== probe.versionId || candidate.commitSha !== rendererSha) refuse();
     return { kind: "baseline-probe" };
+  }
+  // The post-serve check of an aggregate background reply compares only the
+  // admission revision and bucket. The first read already qualified every
+  // owner, so the second read does not read every Post again (#1140).
+  if (authorityOnly) {
+    if (!background || slug) throw new Error("An authority-only read is for an aggregate background output.");
+    // A release switch during the serve still fences the bytes.
+    const { pointer } = await readLease();
+    if (pointer.state === "idle" && pointer.activeCommitSha !== rendererSha) refuse();
+    if (background === "home" && !lastGood((await transaction.get(firestore.doc("cmsBackgroundOutputs/home"))).data())) return { kind: "pass" };
+    const admission = await readNoBuildFamilyAdmission({ firestore, transaction });
+    if (!admission.valid) refuse("Instant publication admission is unavailable.");
+    const contextDigest = await readPublicContextInTransaction(transaction, firestore);
+    return { kind: "background", catalog: { schemaVersion: 1, rendererSha, admissionRevision: admission.admissionRevision, contextDigest },
+      backgroundBucket: admission.backgroundBucket };
   }
   const malformedOwners = [];
   const owners = (slug ? await findNoBuildPostOwnersForSlug({ firestore, transaction, slug })
