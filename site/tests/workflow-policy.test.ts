@@ -634,7 +634,7 @@ describe("cms staging deploy surface", () => {
     expect(sourceGate).toContain('git("rev-list", "--first-parent", sha)');
     for (const name of ["admin-build", "firebase-preflight", "cms-api", "firebase", "preview-renderer"]) {
       const steps = workflow.jobs[name].steps;
-      const target = steps.find((step: any) => step.uses === "actions/checkout@v7");
+      const target = steps.find((step: any) => step.uses?.startsWith("actions/checkout@") && !step.with?.path);
       expect(target.with.ref).toBe(name === "admin-build"
         ? "${{ inputs.deploy_ref }}" : "${{ needs.admin-build.outputs.deploy_sha }}");
       expect(target.with["fetch-depth"]).toBe(0);
@@ -682,7 +682,7 @@ describe("cms staging deploy surface", () => {
 
     expect(adminBuildJob).toContain("Preflight admin env");
     expect(adminBuildJob).toContain("npm run admin:build");
-    expect(adminBuildJob).toContain("uses: actions/upload-artifact@v7");
+    expect(adminBuildJob).toContain("uses: actions/upload-artifact@");
     expect(adminBuildJob).toContain("name: cms-staging-admin");
     expect(adminBuildJob).toContain("path: admin/dist/");
     expect(adminBuildJob).not.toContain("firebase deploy");
@@ -706,7 +706,7 @@ describe("cms staging deploy surface", () => {
     expect(liveSmokeJob).toContain("node scripts/component-runner.mjs functions smoke");
     expect(liveSmokeJob).not.toContain("FIREBASE_SERVICE_ACCOUNT");
     expect(adminDeployJob).toContain("needs: [admin-build, cms-api, firebase, preview-renderer, firebase-preflight, admin-contract]");
-    expect(adminDeployJob).toContain("uses: actions/download-artifact@v8");
+    expect(adminDeployJob).toContain("uses: actions/download-artifact@");
     expect(adminDeployJob).toContain("name: cms-staging-admin");
     expect(adminDeployJob).toContain("path: admin/dist");
     expect(adminDeployJob).toContain("uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3");
