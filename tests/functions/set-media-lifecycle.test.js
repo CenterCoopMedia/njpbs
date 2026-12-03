@@ -747,6 +747,17 @@ describe("image bin endpoints", () => {
     expect((await db.collection("media_assets_public").doc("asset-one").get()).exists).toBe(true);
     expect(await docsIn("admin_logs")).toEqual([expect.objectContaining({ action: "media.library.restore" })]);
   });
+  it("restores an image whose confirmed permanent deletion waits for the sweep", async () => {
+    await seedBin();
+    const due = "2026-08-13T20:40:00.000Z";
+    await bin.mediaPurgeRef(db, "asset-one").update({ eligibleAt: due, immediateDelete: { actorUid: "delegate" } });
+    await db.collection("media_assets").doc("asset-one").update({ purgeAfter: due });
+    const res = makeRes();
+    await restoreHandler()(restoreRequest(), res);
+    expect(res.statusCode).toBe(200);
+    expect((await db.collection("media_assets").doc("asset-one").get()).data()).toMatchObject({ lifecycle: "active" });
+    expect((await bin.mediaPurgeRef(db, "asset-one").get()).data().state).toBe("cancelled");
+  });
   describe.each([
     ["restore endpoint", true],
     ["private lifecycle endpoint", false],

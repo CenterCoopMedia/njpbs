@@ -55,6 +55,28 @@ function assertConfirmedImage({ asset, entry, assetId, version, cache }) {
   }
 }
 
+// A reserved release build can still stage this image, so nothing proves it
+// unused yet. Keep the delegate's confirmation and move the existing purge time
+// to now: the scheduled sweep deletes it with every check repeated, and Restore
+// cancels it until then. The version stays, so the bin's Restore still applies.
+async function scheduleConfirmedPurge({ firestore, entryRef, assetId, confirm, actorUid, version, nowMs }) {
+  const purgeAfter = new Date(nowMs).toISOString();
+  await firestore.runTransaction(async (transaction) => {
+    const entry = (await transaction.get(entryRef)).data();
+    const assetRef = firestore.collection("media_assets").doc(assetId);
+    const asset = (await transaction.get(assetRef)).data();
+    if (!entry || !asset || asset.kind !== "image") {
+      throw new PurgeRequestError(409, "This image is no longer available for permanent deletion.");
+    }
+    await confirm({ transaction, asset, entry });
+    transaction.update(entryRef, { eligibleAt: purgeAfter, immediateDelete: { actorUid } });
+    transaction.update(assetRef, { purgeAfter });
+    transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(),
+      adminLogEntry({ actorUid, action: "media.purge.schedule", target: `media_assets/${assetId}`,
+        before: { version, purgeAfter: asset.purgeAfter ?? null }, after: { purgeAfter } }));
+  });
+}
+
 function createCmsPurgeBinnedImageHandler({ firestore = db, requirePrincipalFn = requirePrincipal,
   realDeletesEnabled = REAL_DELETES_ENABLED, storageFactory = defaultStorage,
   cacheFactory = createMediaCacheRetirement, clock = Date.now, log = logger } = {}) {
@@ -87,17 +109,17 @@ function createCmsPurgeBinnedImageHandler({ firestore = db, requirePrincipalFn =
       const entryRef = mediaPurgeRef(firestore, assetId);
       const nowMs = clock();
       const runId = randomUUID();
-      const checked = await inspectEntry({ firestore, entryRef, nowMs, config,
-        confirm: async ({ transaction, asset, entry }) => {
-          const [currentControl, currentUser] = await Promise.all([
-            transaction.get(configRef), transaction.get(firestore.collection("users").doc(actor.uid)),
-          ]);
-          const principal = await principalFromStoredUserDoc(firestore, actor.uid, currentUser.data(), transaction);
-          if (!isImmediatePurgeDelegate({ uid: actor.uid, principal }, currentControl.data())) {
-            throw new PurgeRequestError(403, DENIED);
-          }
-          assertConfirmedImage({ asset, entry, assetId, version, cache });
-        },
+      const confirm = async ({ transaction, asset, entry }) => {
+        const [currentControl, currentUser] = await Promise.all([
+          transaction.get(configRef), transaction.get(firestore.collection("users").doc(actor.uid)),
+        ]);
+        const principal = await principalFromStoredUserDoc(firestore, actor.uid, currentUser.data(), transaction);
+        if (!isImmediatePurgeDelegate({ uid: actor.uid, principal }, currentControl.data())) {
+          throw new PurgeRequestError(403, DENIED);
+        }
+        assertConfirmedImage({ asset, entry, assetId, version, cache });
+      };
+      const checked = await inspectEntry({ firestore, entryRef, nowMs, config, confirm,
         prepare: async (context) => {
           const result = await claimEntry({ ...context, runId, clock, configRef, readConfig,
             runDeadlineMs: nowMs + 90_000, immediate: { actorUid: actor.uid } });
@@ -109,8 +131,12 @@ function createCmsPurgeBinnedImageHandler({ firestore = db, requirePrincipalFn =
       });
       if (!checked.claim) {
         if (checked.deferred === "disabled_or_lease_lost" || checked.deferred === "run_budget") throw new PurgeRequestError(503, UNAVAILABLE);
+        if (checked.skips.length === 1 && checked.skips[0].reason === "public_build_in_progress") {
+          await scheduleConfirmedPurge({ firestore, entryRef, assetId, confirm, actorUid: actor.uid, version, nowMs });
+          return res.status(202).json({ success: true, outcome: "scheduled" });
+        }
         if (checked.skips.some(({ reason }) => reason.endsWith("_usage") || reason.startsWith("pair-") ||
-          ["capture-gap", "public_build_in_progress", "public_key_referenced", "public_projection_present", "public_release_unproven"].includes(reason))) {
+          ["capture-gap", "public_key_referenced", "public_projection_present", "public_release_unproven"].includes(reason))) {
           throw new PurgeRequestError(409, IN_USE);
         }
         throw new PurgeRequestError(409, "This image is unavailable for permanent deletion. Refresh the bin and try again.");

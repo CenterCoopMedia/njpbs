@@ -135,6 +135,18 @@ describe("image recycle bin", () => {
     expect(screen.queryByRole("listitem", { name: "first" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Recycle bin" })).toHaveFocus();
   });
+  it("says when a confirmed deletion will finish later and keeps Restore", async () => {
+    const row = asset();
+    mocks.list.mockResolvedValue({ ...page([row]), canDeletePermanently: true });
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Delete photo permanently" }));
+    mocks.purge.mockResolvedValue({ success: true, outcome: "scheduled" });
+    mocks.list.mockResolvedValue({ ...page([asset("photo", 0)]), canDeletePermanently: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm permanent deletion" }));
+    await waitFor(() => expect(spoken()).toContain("“photo” will be deleted permanently within a day. Until then you can still restore it."));
+    expect(await screen.findByText("Due for removal")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Restore photo" })).toBeEnabled();
+  });
   it("restores using the listed asset and announces success with stable focus", async () => {
     const row = asset();
     open();
