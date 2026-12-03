@@ -162,7 +162,7 @@ async function send(input: ClientErrorInput): Promise<void> {
 }
 
 export function reportClientError(input: ClientErrorInput): void {
-  if (!import.meta.env.PROD || emulatorMode) return;
+  if (import.meta.env.DEV || emulatorMode) return;
   send(input).catch(() => undefined);
 }
 
