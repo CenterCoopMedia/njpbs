@@ -98,6 +98,7 @@ async function functionSource() {
 async function selectFunctions(client, codebase, exported) {
   const { gitSelectionSource, selectFunctionDeploy } = await import("./lib/functions-deploy-selection.mjs");
   const { boundSecretVersionChanges } = await import("./lib/cms-release-plan.mjs");
+  const { servingRuntimeParameters } = await import("./lib/functions-configuration.mjs");
   const { loadUserEnvs } = require("firebase-tools/lib/functions/env");
   const call = async url => (await client.request({ url })).data;
   const live = [];
@@ -111,7 +112,9 @@ async function selectFunctions(client, codebase, exported) {
   const secretChanges = active.length ? await boundSecretVersionChanges(active, (projectId, secret) =>
     call(`https://secretmanager.googleapis.com/v1/projects/${projectId}/secrets/${secret}/versions/latest`), new Map(), project) : {};
   return selectFunctionDeploy({ head: sha, names: exported, live, secretChanges,
-    expected: loadUserEnvs({ functionsSource: join(root, "functions"), projectId: project }), ...gitSelectionSource({ cwd: root, env }) });
+    // Firebase serves list parameters as JSON.
+    expected: servingRuntimeParameters(loadUserEnvs({ functionsSource: join(root, "functions"), projectDir: root, projectId: project })),
+    ...gitSelectionSource({ cwd: root, env }) });
 }
 
 const r2 = async () => ({
@@ -167,9 +170,9 @@ const steps = {
     await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets,
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
-    if (!selection.targets.length) return;
+    // Every export: a repeat after a lost connection finds nothing left to deploy and still repairs the policy.
     const { pinOnDeployBaseImage } = await import("./lib/functions-base-image.mjs");
-    await pinOnDeployBaseImage({ names: selection.targets, parent: `projects/${project}/locations/us-central1`,
+    await pinOnDeployBaseImage({ names: exported, parent: `projects/${project}/locations/us-central1`,
       request: options => client.request(options) });
   },
   // Firebase does not grant a new event trigger's identity the right to call it; its events would be dropped.
