@@ -178,6 +178,18 @@ it("reads a route that a newer owner adds during the readback", async () => {
   expect(check.paths).toEqual(["/posts/owned-story/", "/posts/renamed-story/"]);
 });
 
+it("reads every route again when a newer owner renames the Post back to an alias already read", async () => {
+  const before = { ...state, slug: "current", ownedSlugs: ["previous", "current"] };
+  const after = { ...before, slug: "previous", operationId: "op-2", sourceVersion: 3 };
+  let owner = before;
+  const toCurrent = () => answer(candidateSha, 308, { location: "/posts/current/" });
+  const toPrevious = () => answer(candidateSha, 308, { location: "/posts/previous/", "x-njpbs-publication-operation": "op-2", "x-njpbs-source-version": "3" });
+  const check = verify([], 60_000, { routeState: before, currentState: async () => owner,
+    answersFor: path => path === "/posts/previous/" ? [toCurrent, () => republished("op-2", 3)] : [() => { owner = after; return toPrevious(); }] });
+  await expect(check.run).resolves.toBeUndefined();
+  expect(check.paths).toEqual(["/posts/previous/", "/posts/current/", "/posts/previous/"]);
+});
+
 it("still refuses a wrong answer when the owner has not moved", async () => {
   let reads = 0;
   const check = verify([() => answer(candidateSha, 500)], 60_000, { currentState: async () => { reads++; return state; } });

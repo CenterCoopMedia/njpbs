@@ -612,7 +612,8 @@ async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, c
       ...expected === 302 ? [["location", redirect, header("location")], ["x-robots-tag", "noindex, nofollow", header("x-robots-tag")]] : [],
     ] };
   };
-  // A newer owner can own more routes (a slug change); those are read too.
+  // A newer owner is read in full again: it can own more routes (a slug
+  // change) or turn an already read alias back into its canonical route.
   const read = new Set();
   for (let slug; (slug = (staticProof ? slugs : owner.ownedSlugs).find(next => !read.has(next))) !== undefined;) {
     read.add(slug);
@@ -625,6 +626,8 @@ async function verifyOwnedPostRoutes({ state, staticProof, contentRedirectUrl, c
           (current.operationId !== owner.operationId || current.sourceVersion !== owner.sourceVersion)) {
         owner = current;
         redirect = current.contentRedirectUrl;
+        read.clear();
+        read.add(slug);
         judged = checks(slug, response);
       }
     }
