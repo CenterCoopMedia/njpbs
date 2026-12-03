@@ -264,6 +264,13 @@ describe("plugin feed ingress", () => {
     expect(await publications()).toBe(published + 1);
     expect((await dataset()).workingRelease.value).toBe(22);
     expect(await connection()).toMatchObject({ pendingData: null, lastHoldReason: expect.stringMatching(/^data\/value: must be <= 50/) });
+    // An older failure does not replace the newer one, and a failure from the future sets no watermark.
+    const watermark = (await connection()).heldGeneratedAt;
+    const ref = connectionRef(db, "data-hub", "electricity");
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", generatedAt: "2026-01-01T00:00:00Z" });
+    expect(await connection()).toMatchObject({ heldGeneratedAt: watermark, lastHoldReason: expect.stringMatching(/^data\/value/) });
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "future", generatedAt: "2099-01-01T00:00:00Z" });
+    expect(await connection()).toMatchObject({ heldGeneratedAt: watermark, lastHoldReason: "future" });
 
     // A failed refresh keeps the pending feed; the staff retry that succeeds publishes it.
     const failing = (await dataset()).refreshJobId;

@@ -132,8 +132,12 @@ async function recordHold({ firestore, ref, now, reason, basis, generatedAt = nu
   await firestore.runTransaction(async transaction => {
     const current = (await transaction.get(ref)).data();
     if (!current || basis && checkState(current) !== checkState(basis)) return;
-    // `generatedAt` is the time of a feed that failed validation, when the feed named one.
-    const failed = feedInstant(generatedAt) === null ? {} : { heldGeneratedAt: generatedAt };
+    // `generatedAt` is a time the feed contract accepted for a feed that then failed. A future time is not
+    // recorded, so it cannot keep the hold past later feeds; an older failure never replaces a newer one.
+    const at = feedInstant(generatedAt);
+    const recorded = feedInstant(current.heldGeneratedAt);
+    if (at !== null && recorded !== null && at < recorded) return;
+    const failed = at !== null && Date.parse(generatedAt) <= Date.parse(now) + 300_000 ? { heldGeneratedAt: generatedAt } : {};
     transaction.update(ref, { lastCheckAt: now, lastHoldReason: reason, ...failed });
   });
   return { held: reason };
