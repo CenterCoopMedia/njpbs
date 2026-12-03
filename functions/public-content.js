@@ -354,7 +354,8 @@ function createCmsGetPublicPageHandler(deps = {}) {
 }
 
 const cmsGetPublicPage = cmsOnRequest(
-  { invoker: "public", minInstances: 0 },
+  // Under load this reader passes the default 256 MiB and Cloud Run stops it (#1068).
+  { invoker: "public", minInstances: 0, memory: "512MiB" },
   createCmsGetPublicPageHandler({ decisionCache: createPublicDecisionCache() }),
 );
 
