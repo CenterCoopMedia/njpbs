@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeSelection, selectFunctionDeploy } from "../../scripts/lib/functions-deploy-selection.mjs";
+import { describeSelection, selectFunctionDeploy, selectionRecord } from "../../scripts/lib/functions-deploy-selection.mjs";
 
 const head = "a".repeat(40), older = "b".repeat(40), oldest = "c".repeat(40);
 const names = ["cmsPreview", "cmsSaveContent", "health", "onBugReportGithubSync"];
@@ -44,6 +44,8 @@ describe("Functions deploy selection", () => {
   it("deploys every Function when shared inputs, a deploy entry or a runtime variable changed", async () => {
     expect((await select({ graphs: { [head]: graph(same, "g2"), [older]: graph(same) } })).all).toBe("shared_inputs_changed");
     expect((await select({ changed: true })).all).toBe("deploy_entry_changed");
+    expect((await select({ env: { ...expected, CMS_FUNCTIONS_RENDER_INPUTS: "r2" },
+      live: names.map(name => fn(name, older, { CMS_FUNCTIONS_RENDER_INPUTS: "r1" })) })).all).toBe("render_inputs_changed");
     const all = await select({ env: { ...expected, CMS_MODE: "off" } });
     expect(all).toMatchObject({ all: "runtime_config_changed", targets: names });
     const { CMS_MODE, ...removed } = expected;
@@ -76,6 +78,11 @@ describe("Functions deploy selection", () => {
       "Functions to deploy: 2 of 4\n  secret_version:KEY: health\n  runtime_parameter:CMS_ADMIN_BUILD_REVISION: onBugReportGithubSync");
     expect(describeSelection(await select(), 4)).toBe("Functions to deploy: 0 of 4");
     expect(describeSelection(await select({ changed: true }), 4)).toBe("Functions to deploy: all 4 (deploy_entry_changed)");
+    const record = line => JSON.parse(line.replace(/^FUNCTIONS_DEPLOY_RECORD /, ""));
+    expect(record(selectionRecord(await select({ secretChanges: { health: ["secret_version:KEY"] } }), 4, 3.5))).toEqual({
+      deployed: 2, total: 4, all: null, fallback: false, buildMinutes: 3.5,
+      reasons: { "secret_version:KEY": 1, "runtime_parameter:CMS_ADMIN_BUILD_REVISION": 1 } });
+    expect(record(selectionRecord(await select({ secretChanges: null }), 4))).toMatchObject({ deployed: 4, all: "secret_versions_unread", fallback: true });
   });
 });
 
