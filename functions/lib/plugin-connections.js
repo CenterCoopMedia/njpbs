@@ -113,11 +113,11 @@ function staleFeed(connection, feed) {
   return (last !== null && at <= last) || (pending !== null && at < pending);
 }
 
-// A feed that failed validation keeps its hold visible until a newer feed passes; an older pending feed
-// may still publish, but it does not clear that hold.
+// A feed that failed validation keeps its hold visible until it or a newer feed passes; an older pending
+// feed may still publish, but it does not clear that hold.
 function clearHold(connection, feed) {
   const failed = feedInstant(connection.heldGeneratedAt);
-  return failed !== null && feedInstant(feed.generatedAt) <= failed ? {} : { lastHoldReason: null, heldGeneratedAt: null };
+  return failed !== null && feedInstant(feed.generatedAt) < failed ? {} : { lastHoldReason: null, heldGeneratedAt: null };
 }
 
 // What a newer check changes when it stores or publishes a feed.

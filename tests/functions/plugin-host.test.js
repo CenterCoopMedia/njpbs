@@ -163,6 +163,12 @@ describe("plugin host data path", () => {
     const audit = await db.collection("admin_logs").where("target", "==", `cmsDatasets/${datasetId}`).where("action", "==", "plugin.data.publish").get();
     expect(audit.size).toBe(2);
     expect(await publish(await feed(release(18.4)))).toEqual({ unchanged: true });
+    // A feed that failed a dataset rule clears its own hold when it passes after staff repair the dataset.
+    const repaired = await feed(release(18.4));
+    await pluginConnections.recordHold({ firestore: db, ref: connectionRef(db, "data-hub", "electricity"), now: new Date().toISOString(),
+      reason: "Repair the dataset uses.", generatedAt: repaired.generatedAt });
+    expect(await publish(repaired)).toEqual({ unchanged: true });
+    expect(await connection()).toMatchObject({ lastHoldReason: null, heldGeneratedAt: null });
     // Feed times order at full precision, with Z and +00:00 alike.
     const last = (await connection()).lastGoodGeneratedAt.slice(0, 19);
     expect(await publish({ ...await feed(release(18.4)), generatedAt: `${last}.000000001+00:00` })).toEqual({ unchanged: true });
