@@ -8,11 +8,35 @@ fi
 if [[ "${CMS_DEBUG_BROWSER_APPCHECK_REF:-}" == REPLACE_ME ]]; then
   unset CMS_DEBUG_BROWSER_APPCHECK_REF
 fi
+if [[ "${CMS_DEBUG_BROWSER_ACCESS_REF:-}" == REPLACE_ME ]]; then
+  unset CMS_DEBUG_BROWSER_ACCESS_REF
+fi
+# The target selects the Admin origin. Development also needs the dev Cloudflare Access
+# service token; production Admin has no Access gate, so it refuses one.
+export CMS_DEBUG_BROWSER_TARGET="${CMS_DEBUG_BROWSER_TARGET:-production}"
+case "$CMS_DEBUG_BROWSER_TARGET" in
+  production)
+    if [[ -n "${CMS_DEBUG_BROWSER_ACCESS_REF:-}" ]]; then
+      echo "CMS_DEBUG_BROWSER_ACCESS_REF is for the development target only" >&2
+      exit 1
+    fi ;;
+  development)
+    if [[ -z "${CMS_DEBUG_BROWSER_ACCESS_REF:-}" ]]; then
+      echo "Configure CMS_DEBUG_BROWSER_ACCESS_REF for the development target" >&2
+      exit 1
+    fi ;;
+  *)
+    echo "Configure CMS_DEBUG_BROWSER_TARGET as production or development" >&2
+    exit 1 ;;
+esac
 
-# Keep the credential pipe separate from the MCP JSON-RPC standard input.
+# Keep each credential pipe separate from the MCP JSON-RPC standard input.
+exec 3< <(pass show -- "$CMS_DEBUG_BROWSER_CREDENTIAL_REF" </dev/null)
 if [[ -n "${CMS_DEBUG_BROWSER_APPCHECK_REF:-}" ]]; then
   # The App Check debug token registered for the agent identity travels on its own pipe.
-  exec node scripts/cms-debug-browser.mjs 3< <(pass show -- "$CMS_DEBUG_BROWSER_CREDENTIAL_REF" </dev/null) \
-    4< <(pass show -- "$CMS_DEBUG_BROWSER_APPCHECK_REF" </dev/null)
+  exec 4< <(pass show -- "$CMS_DEBUG_BROWSER_APPCHECK_REF" </dev/null)
 fi
-exec node scripts/cms-debug-browser.mjs 3< <(pass show -- "$CMS_DEBUG_BROWSER_CREDENTIAL_REF" </dev/null)
+if [[ "$CMS_DEBUG_BROWSER_TARGET" == development ]]; then
+  exec 5< <(pass show -- "$CMS_DEBUG_BROWSER_ACCESS_REF" </dev/null)
+fi
+exec node scripts/cms-debug-browser.mjs

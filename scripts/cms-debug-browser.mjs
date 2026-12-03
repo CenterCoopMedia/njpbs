@@ -11,7 +11,8 @@ const SIGN_IN_TIMEOUT_MS = 60_000;
 const CREDENTIAL_TIMEOUT_MS = 10_000;
 const CREDENTIAL_FD = 3;
 const APP_CHECK_DEBUG_TOKEN_FD = 4;
-const ADMIN_ORIGIN = "https://admin.njpbs.org";
+const ACCESS_CREDENTIAL_FD = 5;
+const PRODUCTION_ADMIN_ORIGIN = "https://admin.njpbs.org";
 // Firebase App Check debug tokens are version 4 UUIDs.
 const APP_CHECK_DEBUG_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MINIMUM_BROWSER_VERSION = "156.0.8078.73";
@@ -20,6 +21,26 @@ const BROWSER_SAFETY_ERRORS = [
   "browser_sandbox_required",
   "browser_safety_check_failed",
 ];
+
+// CMS_DEBUG_BROWSER_TARGET selects the Admin origin. Production is the default. Development
+// reads CMS_DEV_ADMIN_ORIGIN through the dev configuration check, and its Cloudflare Access
+// service token reaches that origin only. Every origin below comes from this one record.
+export async function resolveBrowserTarget(env = process.env) {
+  // config-input: CMS_DEBUG_BROWSER_TARGET
+  const target = env.CMS_DEBUG_BROWSER_TARGET || "production";
+  if (target === "production") return { target, adminOrigin: PRODUCTION_ADMIN_ORIGIN, access: false };
+  if (target !== "development") throw new Error("invalid_target");
+  let adminOrigin;
+  try {
+    // Loaded here: production runs and sparse checkouts do not need the dev configuration.
+    const { developmentValues } = await import("./render-development-config.mjs");
+    ({ CMS_DEV_ADMIN_ORIGIN: adminOrigin } = developmentValues(env, { only: ["CMS_DEV_ADMIN_ORIGIN"] }));
+  } catch {
+    throw new Error("invalid_target");
+  }
+  if (adminOrigin === PRODUCTION_ADMIN_ORIGIN) throw new Error("invalid_target");
+  return { target, adminOrigin, access: true };
+}
 
 export const LAUNCH_OPTIONS = {
   channel: "chrome",
@@ -183,6 +204,8 @@ export async function openAuthenticatedCmsBrowser({
   chromium,
   credential,
   appCheckDebugToken,
+  adminOrigin = PRODUCTION_ADMIN_ORIGIN,
+  accessHeaders,
   tracesDir,
   onBrowser = () => {},
   shouldStop = () => false,
@@ -193,6 +216,11 @@ export async function openAuthenticatedCmsBrowser({
     onBrowser(browser);
     if (shouldStop()) throw new Error("browser_sign_in_failed");
     const context = await browser.newContext();
+    if (accessHeaders) {
+      // One hop per request, so the Access headers never follow a redirect to another host.
+      const { routePreviewSmokeAccess } = await import("./smoke-signed-in-preview.mjs");
+      await routePreviewSmokeAccess(context, adminOrigin, accessHeaders);
+    }
     if (appCheckDebugToken) {
       // The Firebase SDK reads the token when Boardwalk starts App Check. Other origins never get it.
       // initializeAppCheck logs the token with console.log, and MCP returns console messages, so
@@ -207,21 +235,21 @@ export async function openAuthenticatedCmsBrowser({
             return original.apply(this, args);
           };
         }
-      }, { origin: ADMIN_ORIGIN, token: appCheckDebugToken });
+      }, { origin: adminOrigin, token: appCheckDebugToken });
     }
     const page = await context.newPage();
     page.setDefaultTimeout(SIGN_IN_TIMEOUT_MS);
-    await page.goto(`${ADMIN_ORIGIN}/`, {
+    await page.goto(`${adminOrigin}/`, {
       waitUntil: "domcontentloaded",
       timeout: SIGN_IN_TIMEOUT_MS,
     });
-    if (new URL(page.url()).origin !== "https://admin.njpbs.org") {
+    if (new URL(page.url()).origin !== adminOrigin) {
       throw new Error("browser_sign_in_failed");
     }
     await submitCmsSignIn(page, async () => credential, () => page
       .getByRole("button", { name: /^Account menu for / })
       .waitFor({ state: "visible", timeout: SIGN_IN_TIMEOUT_MS }));
-    if (new URL(page.url()).origin !== "https://admin.njpbs.org") {
+    if (new URL(page.url()).origin !== adminOrigin) {
       throw new Error("browser_sign_in_failed");
     }
     const loadedBuild = await page.evaluate(() => {
@@ -243,6 +271,8 @@ export async function serveDebugBrowser({
   chromium,
   credential,
   appCheckDebugToken,
+  target = { target: "production", adminOrigin: PRODUCTION_ADMIN_ORIGIN },
+  accessHeaders,
   createConnection,
   createTransport,
   input = process.stdin,
@@ -277,6 +307,8 @@ export async function serveDebugBrowser({
       chromium,
       credential,
       appCheckDebugToken,
+      adminOrigin: target.adminOrigin,
+      accessHeaders,
       // MCP trace tools link files under outputDir/traces; keep them there,
       // in the private directory removed at close.
       tracesDir: join(outputDir, "traces"),
@@ -295,12 +327,17 @@ export async function serveDebugBrowser({
         outputDir,
         saveSession: false,
         webmcp: false,
-        // A second layer: MCP replaces the token in any tool response that still carries it.
-        ...(appCheckDebugToken ? { secrets: { APP_CHECK_DEBUG_TOKEN: appCheckDebugToken } } : {}),
+        // A second layer: MCP replaces each value in any tool response that still carries it.
+        ...(appCheckDebugToken || accessHeaders ? { secrets: {
+          ...(appCheckDebugToken ? { APP_CHECK_DEBUG_TOKEN: appCheckDebugToken } : {}),
+          ...(accessHeaders ? { CF_ACCESS_CLIENT_ID: accessHeaders["CF-Access-Client-Id"],
+            CF_ACCESS_CLIENT_SECRET: accessHeaders["CF-Access-Client-Secret"] } : {}),
+        } } : {}),
       },
       async () => session.context,
     );
     appCheckDebugToken = undefined;
+    accessHeaders = undefined;
     if (stopping) return;
     // Loaded here: other scripts import this module from sparse checkouts.
     const { redactingTransport, redactWrittenText } = await import("./cms-debug-browser-redact.mjs");
@@ -309,6 +346,7 @@ export async function serveDebugBrowser({
     if (stopping) return;
     await onReady({
       ready: true,
+      target: target.target,
       loadedBuild: session.loadedBuild,
       signIn: true,
       appCheck: session.appCheck,
@@ -329,12 +367,22 @@ export async function serveDebugBrowser({
   }
 }
 
+async function readAccessHeaders() {
+  try {
+    const { developmentInstallAccess } = await import("./lib/development-install-credentials.mjs");
+    return developmentInstallAccess(await readPipe(createReadStream("", { fd: ACCESS_CREDENTIAL_FD, autoClose: true })));
+  } catch {
+    throw new Error("invalid_access_credential");
+  }
+}
+
 async function main() {
   try {
     if (process.env.DEBUG || process.env.PWDEBUG) {
       throw new Error("debug_logging_not_allowed");
     }
     if (process.argv.length !== 2) throw new Error("invalid_arguments");
+    const target = await resolveBrowserTarget();
     const credentialStream = createReadStream("", {
       fd: CREDENTIAL_FD,
       autoClose: true,
@@ -344,6 +392,8 @@ async function main() {
     let appCheckDebugToken = process.env.CMS_DEBUG_BROWSER_APPCHECK_REF
       ? parseAppCheckDebugToken(await readPipe(createReadStream("", { fd: APP_CHECK_DEBUG_TOKEN_FD, autoClose: true })))
       : undefined;
+    // The launcher opens the Access pipe for the development target only.
+    let accessHeaders = target.access ? await readAccessHeaders() : undefined;
     const require = createRequire(new URL("../admin/package.json", import.meta.url));
     const { chromium } = require("@playwright/test");
     const { createConnection } = await import("@playwright/mcp");
@@ -354,6 +404,8 @@ async function main() {
       chromium,
       credential,
       appCheckDebugToken,
+      target,
+      accessHeaders,
       createConnection,
       createTransport: () => new StdioServerTransport(),
       onReady: (report) =>
@@ -363,6 +415,7 @@ async function main() {
     });
     credential = undefined;
     appCheckDebugToken = undefined;
+    accessHeaders = undefined;
     await serving;
   } catch (error) {
     const allowed = [
@@ -372,6 +425,8 @@ async function main() {
       "browser_sign_in_failed",
       "debug_logging_not_allowed",
       "invalid_app_check_debug_token",
+      "invalid_target",
+      "invalid_access_credential",
       ...BROWSER_SAFETY_ERRORS,
     ];
     const code = allowed.includes(error?.message)

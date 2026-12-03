@@ -13,6 +13,7 @@ import {
   parseAppCheckDebugToken,
   parseBrowserCredential,
   readBrowserCredential,
+  resolveBrowserTarget,
   serveDebugBrowser,
   submitCmsSignIn,
 } from "../../scripts/cms-debug-browser.mjs";
@@ -23,7 +24,10 @@ const credential = {
 };
 const appCheckDebugToken = "8c0f5a1e-2b3d-4c5e-9f60-1a2b3c4d5e6f";
 
-function fakeBrowser() {
+const devAdmin = "https://dev-admin.njpbs-fixture.test";
+const accessHeaders = { "CF-Access-Client-Id": "fixture.access", "CF-Access-Client-Secret": "synthetic-access-secret" };
+
+function fakeBrowser(origin = "https://admin.njpbs.org") {
   const browser = new EventEmitter();
   const locator = { fill: vi.fn(), click: vi.fn(), waitFor: vi.fn(async () => {}),
     evaluate: vi.fn(async () => true), dispose: vi.fn() };
@@ -32,13 +36,13 @@ function fakeBrowser() {
   const page = {
     setDefaultTimeout: vi.fn(),
     goto: vi.fn(),
-    url: () => "https://admin.njpbs.org/",
+    url: () => `${origin}/`,
     getByLabel: vi.fn(() => locator),
     getByRole: vi.fn(() => locator),
     evaluate: vi.fn(() => "a".repeat(40)),
   };
   page.locator = vi.fn((selector) => selector === "body" ? { ariaSnapshot } : page);
-  const context = { newPage: vi.fn(async () => page), addInitScript: vi.fn(async () => {}) };
+  const context = { newPage: vi.fn(async () => page), addInitScript: vi.fn(async () => {}), route: vi.fn(async () => {}) };
   browser.newContext = vi.fn(async () => context);
   browser.close = vi.fn(async () => browser.emit("disconnected"));
   browser.version = () => "156.0.8078.73";
@@ -293,6 +297,7 @@ describe("CMS debug browser", () => {
     expect(reports).toEqual([
       {
         ready: true,
+        target: "production",
         loadedBuild: "a".repeat(40),
         signIn: true,
         appCheck: "browser",
@@ -503,6 +508,124 @@ fi
         const without = run(extra);
         expect(without.status, without.stderr).toBe(0);
         expect(without.stdout).toBe("no token pipe\n");
+      }
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  });
+});
+
+describe("CMS debug browser target", () => {
+  it("selects production by default and development only with a checked dev Admin origin", async () => {
+    await expect(resolveBrowserTarget({})).resolves.toEqual(
+      { target: "production", adminOrigin: "https://admin.njpbs.org", access: false });
+    await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "production", CMS_DEV_ADMIN_ORIGIN: devAdmin }))
+      .resolves.toMatchObject({ adminOrigin: "https://admin.njpbs.org", access: false });
+    await expect(resolveBrowserTarget({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: devAdmin }))
+      .resolves.toEqual({ target: "development", adminOrigin: devAdmin, access: true });
+    for (const env of [
+      { CMS_DEBUG_BROWSER_TARGET: "staging", CMS_DEV_ADMIN_ORIGIN: devAdmin },
+      { CMS_DEBUG_BROWSER_TARGET: "development" },
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: "https://dev-admin.example.org" },
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: `${devAdmin}/path` },
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: "http://dev-admin.njpbs-fixture.test" },
+      { CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEV_ADMIN_ORIGIN: "https://admin.njpbs.org" },
+    ]) {
+      await expect(resolveBrowserTarget(env)).rejects.toThrow("invalid_target");
+    }
+  });
+
+  it("signs in to the selected origin and routes its Access headers before the first page", async () => {
+    const fake = fakeBrowser(devAdmin);
+    const session = await openAuthenticatedCmsBrowser({
+      ...fake, credential, appCheckDebugToken, adminOrigin: devAdmin, accessHeaders });
+    expect(fake.page.goto).toHaveBeenCalledWith(`${devAdmin}/`, expect.anything());
+    expect(fake.context.route).toHaveBeenCalledTimes(1);
+    expect(fake.context.route.mock.invocationCallOrder[0])
+      .toBeLessThan(fake.context.newPage.mock.invocationCallOrder[0]);
+    const [match] = fake.context.route.mock.calls[0];
+    expect(match(new URL(`${devAdmin}/posts`))).toBe(true);
+    for (const other of ["https://admin.njpbs.org/", "https://identitytoolkit.googleapis.com/", `${devAdmin}.evil.test/`]) {
+      expect(match(new URL(other))).toBe(false);
+    }
+    expect(fake.context.addInitScript.mock.calls[0][1]).toEqual({ origin: devAdmin, token: appCheckDebugToken });
+    await session.browser.close();
+  });
+
+  it("refuses a sign-in that ends outside the selected origin", async () => {
+    const fake = fakeBrowser("https://admin.njpbs.org");
+    await expect(openAuthenticatedCmsBrowser({ ...fake, credential, adminOrigin: devAdmin, accessHeaders }))
+      .rejects.toThrow("browser_sign_in_failed");
+    expect(fake.browser.close).toHaveBeenCalled();
+  });
+
+  it("routes nothing for production", async () => {
+    const fake = fakeBrowser();
+    const session = await openAuthenticatedCmsBrowser({ ...fake, credential });
+    expect(fake.context.route).not.toHaveBeenCalled();
+    await session.browser.close();
+  });
+
+  it("asks MCP to redact the Access service token and reports the target only", async () => {
+    const fake = fakeBrowser(devAdmin);
+    const signals = new EventEmitter();
+    const connection = { connect: vi.fn(async () => {}), close: vi.fn(async () => {}) };
+    const createConnection = vi.fn(async () => connection);
+    const reports = [];
+    await serveDebugBrowser({
+      ...fake, credential, accessHeaders, target: { target: "development", adminOrigin: devAdmin },
+      signals, input: new EventEmitter(), createConnection, createTransport: () => ({ send: vi.fn() }),
+      onReady: (report) => { reports.push(report); signals.emit("SIGTERM"); },
+    });
+    expect(createConnection.mock.calls[0][0].secrets).toEqual({
+      CF_ACCESS_CLIENT_ID: "fixture.access", CF_ACCESS_CLIENT_SECRET: "synthetic-access-secret" });
+    expect(reports).toMatchObject([{ ready: true, target: "development", appCheck: "browser" }]);
+    expect(JSON.stringify(reports)).not.toContain("synthetic-access-secret");
+  });
+});
+
+describe("browser launcher target", () => {
+  it("opens the Access pipe for development only and refuses a mismatched or unknown target", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "cms-browser-target-"));
+    try {
+      await writeFile(join(directory, "pass"), `#!/usr/bin/env bash
+set -euo pipefail
+[[ "$1" == show && "$2" == -- ]]
+case "$3" in
+  example/service/credential) printf '%s' '{"email":"editor@example.org","password":"synthetic-test-password"}' ;;
+  example/service/access) printf '%s' '{"CF-Access-Client-Id":"fixture.access","CF-Access-Client-Secret":"synthetic"}' ;;
+  *) exit 8 ;;
+esac
+`, { mode: 0o755 });
+      await writeFile(join(directory, "node"), `#!/usr/bin/env bash
+set -euo pipefail
+[[ "$(cat <&3)" == '{"email":"editor@example.org","password":"synthetic-test-password"}' ]]
+if [[ -e /dev/fd/5 ]]; then
+  [[ "$(cat <&5)" == '{"CF-Access-Client-Id":"fixture.access","CF-Access-Client-Secret":"synthetic"}' ]]
+  printf '%s access pipe\\n' "$CMS_DEBUG_BROWSER_TARGET"
+else
+  printf '%s no access pipe\\n' "$CMS_DEBUG_BROWSER_TARGET"
+fi
+`, { mode: 0o755 });
+      const run = extra => spawnSync("bash", ["scripts/cms-debug-browser.sh"], {
+        cwd: fileURLToPath(new URL("../../", import.meta.url)), input: "", encoding: "utf8",
+        env: { PATH: `${directory}:/usr/bin:/bin`, CMS_DEBUG_BROWSER_CREDENTIAL_REF: "example/service/credential", ...extra },
+      });
+      const development = run({ CMS_DEBUG_BROWSER_TARGET: "development", CMS_DEBUG_BROWSER_ACCESS_REF: "example/service/access" });
+      expect(development.status, development.stderr).toBe(0);
+      expect(development.stdout).toBe("development access pipe\n");
+      for (const extra of [{}, { CMS_DEBUG_BROWSER_TARGET: "production" }, { CMS_DEBUG_BROWSER_ACCESS_REF: "REPLACE_ME" }]) {
+        const production = run(extra);
+        expect(production.status, production.stderr).toBe(0);
+        expect(production.stdout).toBe("production no access pipe\n");
+      }
+      for (const [extra, message] of [
+        [{ CMS_DEBUG_BROWSER_TARGET: "development" }, /Configure CMS_DEBUG_BROWSER_ACCESS_REF/],
+        [{ CMS_DEBUG_BROWSER_ACCESS_REF: "example/service/access" }, /development target only/],
+        [{ CMS_DEBUG_BROWSER_TARGET: "staging" }, /production or development/],
+      ]) {
+        const refused = run(extra);
+        expect(refused.status).toBe(1);
+        expect(refused.stdout).toBe("");
+        expect(refused.stderr).toMatch(message);
       }
     } finally { await rm(directory, { recursive: true, force: true }); }
   });
