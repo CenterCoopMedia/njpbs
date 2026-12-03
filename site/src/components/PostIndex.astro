@@ -10,6 +10,9 @@ import PostsBrowse from "./PostsBrowse.astro";
 import PostByline from "./PostByline.astro";
 import PostPublication from "./PostPublication.astro";
 import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
+import UnderwritingSlot from "./UnderwritingSlot.astro";
+import { underwritingPlacements } from "../lib/underwriting-render";
+import { underwritingSettings } from "../lib/underwriting-source";
 import { compareEditorialRecency } from "../lib/author-pages";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { resolvePublicCreditLinks } from "../lib/public-author-links";
@@ -63,6 +66,9 @@ const browseBylines = browseItems(
   ),
   "by",
 );
+const underwriting = await underwritingSettings(Astro.locals);
+const underwritingBanner = underwritingPlacements(underwriting, "banner", { site: "njpbs" });
+const underwritingRail = underwritingPlacements(underwriting, "rail", { site: "njpbs" });
 const browseConfig = navigation.find(item => item.id === "site-navigation")?.data.postsBrowse;
 const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT;
 ---
@@ -84,6 +90,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
         Show all Posts
       </a>
     </header>
+    <UnderwritingSlot placements={underwritingBanner} variant="banner" />
 
     {posts.length > 0 ? (
       <div data-post-index-sections>
@@ -193,6 +200,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
             No published Posts match this filter.
           </p>
         </div>
+        {underwritingRail.length > 0 && <div class="post-index__rail"><UnderwritingSlot placements={underwritingRail} variant="rail" /></div>}
       </div>
       </div>
     ) : (
@@ -216,6 +224,9 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
           : null;
     const rawValue = filter ? params.get(filter)?.trim() ?? "" : "";
     if (filter && rawValue) {
+      // A booking's excluded tags stay out of public markup, so a view of one
+      // tag carries no underwriting rather than risk an advertiser's coverage.
+      if (filter === "tag") root.querySelectorAll(".underwriting").forEach(node => node.remove());
       const sections = root.querySelector<HTMLElement>("[data-post-index-sections]");
       if ((filter === "category" || filter === "tag") && sections && root.dataset.archiveLayout) {
         const archive = JSON.parse(root.dataset.archiveLayout) as PostArchiveLayout;
@@ -335,6 +346,19 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
 
   .post-index__results {
     min-width: 0;
+  }
+
+  /* The rail column exists only while a booking shows; a later booking is hidden until its start. */
+  @media (min-width: 64rem) {
+    .post-index__layout:has(> .post-index__rail > .underwriting:not([hidden])) {
+      grid-template-columns: minmax(0, 1fr) 300px;
+    }
+
+    .post-index__rail > :global(.underwriting) {
+      position: sticky;
+      top: var(--space-4);
+      padding-block-start: 0;
+    }
   }
 
 
