@@ -592,7 +592,7 @@ export class VideoTransferQueue {
       this.files.delete(row.id);
       clearProblemReceipt(row.id);
       // Cancellation lost the race with completion. Without a panel, only a receipt can say so.
-      if (completed && !this.panel) addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, uploaded: completed });
+      if (completed && this.alive && !this.panel) addReceipt({ id: row.id, fileName: row.name, sourceId: this.sourceId, getIdToken: this.getIdToken, uploaded: completed });
       const message = this.lastNote || `${row.name} was canceled.`;
       this.setNotice(message);
       if (this.alive && this.rows.length === 0) this.view?.onCanceled?.(message);

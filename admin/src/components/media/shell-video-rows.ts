@@ -67,7 +67,7 @@ export function shellVideoRows(queues: readonly VideoTransferQueue[], receipts: 
     if (!receipt.asset) {
       return {
         id: `video-receipt:${receipt.id}`, name: receipt.fileName,
-        ...(receipt.uploaded ? { status: "succeeded", message: receipt.uploaded } : { status: "failed", message: receipt.error }),
+        ...(receipt.uploaded ? { status: "succeeded", message: receipt.uploaded, announceMessage: true } : { status: "failed", message: receipt.error }),
         onResume: () => open(videosPage), resumeLabel: `Open Videos to check ${receipt.fileName}`, resumeText: "Open Videos", ...clear,
       };
     }

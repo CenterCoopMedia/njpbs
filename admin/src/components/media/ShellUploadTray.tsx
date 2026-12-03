@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { loadPageFile } from "../../lib/page-file-load";
 import { PageFileBoundary } from "../PageFileRecovery";
 import { Button, InlineMessage } from "../ui/Primitives";
@@ -12,12 +12,9 @@ import {
   subscribeUploadBatches,
   uploadBatchRows,
   uploadOwnerMounted,
+  videoTransfersConnected,
 } from "../../lib/upload-batch-store";
 import { routeChosenFiles } from "../../lib/upload-router";
-import { subscribeVideoTransfers, updateVideoTransferReceipt, videoTransferQueues, videoTransferReceipts, type VideoTransferReceipt } from "../../lib/video-transfer-store";
-import { useMediaProcessingPoll } from "../../lib/use-media-processing-poll";
-import { sourceMediaStatusMatches } from "../../lib/use-source-media-asset-refresh";
-import { shellVideoRows } from "./shell-video-rows";
 import type { UploadTrayRow } from "./UploadTray";
 import "./UploadTrayDock.css";
 
@@ -27,44 +24,19 @@ import "./UploadTrayDock.css";
 // asset links itself, because the media link helper shares the editor's chunk.
 const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadTrayView"))
   .then((module) => ({ default: module.ShellUploadTrayView })));
-
-const MAX_STATUS_IDS = 100;
-
-function processingReceiptsBySource(receipts: readonly VideoTransferReceipt[]) {
-  const bySource = new Map<string, VideoTransferReceipt[]>();
-  for (const receipt of receipts) {
-    if (receipt.asset?.viewingCopy?.state !== "processing") continue;
-    bySource.set(receipt.sourceId, [...bySource.get(receipt.sourceId) ?? [], receipt]);
-  }
-  return bySource;
-}
-
-/** Polls one source's processing viewing copies, like Media's upload results, until each settles. */
-function VideoReceiptPoll({ sourceId, receipts }: { sourceId: string; receipts: readonly VideoTransferReceipt[] }) {
-  // The status endpoint reads up to 100 IDs. Settled receipts leave this window, so later ones get
-  // polled. Media's upload results use the same window. A queue holds at most 20 transfers, so more
-  // than 100 viewing copies processing at once from one tab is not expected (coordinator decision,
-  // Dec. 2, 2026: review finding on #282 row 2 rejected).
-  const ids = useMemo(() => receipts.slice(0, MAX_STATUS_IDS).map((receipt) => receipt.asset!.id), [receipts]);
-  useMediaProcessingPoll(`shell-video-receipts:${sourceId}`, sourceId, ids, receipts[0].getIdToken, ({ records }, requestedIds) => {
-    const statuses = new Map(records.map((status) => [status.id, status]));
-    for (const receipt of videoTransferReceipts()) {
-      const asset = receipt.asset;
-      if (!asset || asset.viewingCopy?.state !== "processing" || !requestedIds.includes(asset.id)) continue;
-      const status = statuses.get(asset.id);
-      const viewingCopy = status && sourceMediaStatusMatches(asset, status) ? status.viewingCopy : undefined;
-      if (viewingCopy?.state !== "processing") updateVideoTransferReceipt(receipt.id, { ...asset, viewingCopy });
-    }
-  });
-  return null;
-}
+// Video transfer code shares chunks with Media and the editor. Only Media starts a video transfer,
+// and the video store announces itself when Media loads it, so the shell loads the video rows
+// then, from files the browser already has.
+const ShellVideoTransfers = lazy(() => loadPageFile(() => import("./ShellVideoTransfers"))
+  .then((module) => ({ default: module.ShellVideoTransfers })));
 
 /** Uploads whose upload form or video panel has closed, shown in every workspace until cleared. */
 export function ShellUploadTray() {
   const rows = useSyncExternalStore(subscribeUploadBatches, uploadBatchRows);
-  const videoQueues = useSyncExternalStore(subscribeVideoTransfers, videoTransferQueues);
-  const videoReceipts = useSyncExternalStore(subscribeVideoTransfers, videoTransferReceipts);
+  const videoLoaded = useSyncExternalStore(subscribeUploadBatches, videoTransfersConnected);
+  const [videoRows, setVideoRows] = useState<readonly UploadTrayRow[]>([]);
   const navigate = useNavigate();
+  const openPath = useCallback((path: string) => navigate(path), [navigate]);
   const location = useLocation();
   const navigationType = useNavigationType();
   // Retry names its row in the navigation, and the file goes out once Media shows that tab, so
@@ -82,10 +54,12 @@ export function ShellUploadTray() {
     event.returnValue = "";
   }, []));
   const closed = useMemo(() => rows.filter((row) => !uploadOwnerMounted(row.owner)), [rows]);
-  const videoRows = useMemo(() => shellVideoRows(videoQueues, videoReceipts, (path) => navigate(path)), [videoQueues, videoReceipts, navigate]);
-  const processing = useMemo(() => processingReceiptsBySource(videoReceipts), [videoReceipts]);
-  const polls = [...processing].map(([sourceId, items]) => <VideoReceiptPoll key={sourceId} sourceId={sourceId} receipts={items} />);
-  if (closed.length === 0 && videoRows.length === 0) return null;
+  const videoSource = videoLoaded ? (
+    <PageFileBoundary automaticReload={false} fallback={() => null}>
+      <Suspense fallback={null}><ShellVideoTransfers open={openPath} onRows={setVideoRows} /></Suspense>
+    </PageFileBoundary>
+  ) : null;
+  if (closed.length === 0 && videoRows.length === 0) return videoSource;
 
   const libraryRows: UploadTrayRow[] = closed.map((row) => ({
     id: `${row.owner}:${row.id}`,
@@ -123,7 +97,7 @@ export function ShellUploadTray() {
         ? `${failedRows.length} of ${total} not uploaded`
         : `Uploaded ${uploaded} of ${total}`;
 
-  return (
+  return <>{videoSource}{(
     <PageFileBoundary automaticReload={false} fallback={() => (
       <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Upload list unavailable">
         <div>
@@ -137,10 +111,9 @@ export function ShellUploadTray() {
         </div>
       </InlineMessage></div>
     )}>
-      {polls}
       <Suspense fallback={null}>
         <ShellUploadTrayView rows={trayRows} summary={summary} />
       </Suspense>
     </PageFileBoundary>
-  );
+  )}</>;
 }

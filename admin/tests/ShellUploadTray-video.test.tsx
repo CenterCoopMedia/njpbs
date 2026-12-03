@@ -4,7 +4,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import { ShellUploadTray } from "../src/components/media/ShellUploadTray";
 import { ExitGuardProvider, useExitGuard } from "../src/routes/ExitGuard";
 import { hasActiveUploads, hasUnsavedUploadWork, resetUploadBatches } from "../src/lib/upload-batch-store";
-import { videoTransferQueue, videoTransferQueues, type VideoTransferView } from "../src/lib/video-transfer-store";
+import { videoTransferQueue, videoTransferQueues, videoTransferReceipts, type VideoTransferView } from "../src/lib/video-transfer-store";
 import { cancelVideoUpload, startVideoUpload, transferVideo, UploadFileMismatchError } from "../src/lib/source-media-upload";
 import { listSourceMedia } from "../src/lib/source-media";
 import { HttpError } from "../src/lib/functions";
@@ -201,6 +201,17 @@ describe("video transfers in the shell upload tray", () => {
     expect(await screen.findByText("clip.mp4 is already in the video library. Refresh the library to see it.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pause clip.mp4" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Dismiss clip.mp4" })).toBeEnabled();
+  });
+
+  it("adds no receipt for the next account when a cancel pending at sign-out returns completed", async () => {
+    let answerCancel!: (error: unknown) => void;
+    vi.mocked(cancelVideoUpload).mockReturnValue(new Promise((_resolve, reject) => { answerCancel = reject; }));
+    const queue = await closedPanelQueue(true);
+    act(() => queue.startCancel(queue.getSnapshot().transfers[0]));
+    await waitFor(() => expect(cancelVideoUpload).toHaveBeenCalledOnce());
+    act(() => resetUploadBatches());
+    await act(async () => { answerCancel(new HttpError(409, "Upload completed", { code: "upload_completed" })); });
+    expect(videoTransferReceipts()).toEqual([]);
   });
 
   it("hands a paused transfer back to Videos when staff reopen it", async () => {

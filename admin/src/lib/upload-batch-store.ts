@@ -319,11 +319,20 @@ export function connectUploadRouter(router: typeof uploadRouter) {
 }
 
 // Video transfers run in video-transfer-store, which connects here when it loads, so the reload
-// and sign-out warnings and sign-out itself cover them too.
+// and sign-out warnings and sign-out itself cover them too. The shell imports nothing of that
+// store, because it shares chunks with Media and the editor; once it connects, the shell tray
+// loads its video rows.
 let videoTransfers = { hasUnsavedWork: () => false, hasRunning: () => false, stopAll: () => {} };
+let videoConnected = false;
 
 export function connectVideoTransfers(transfers: typeof videoTransfers) {
   videoTransfers = transfers;
+  videoConnected = true;
+  emit();
+}
+
+export function videoTransfersConnected(): boolean {
+  return videoConnected;
 }
 
 /** Video transfer work changed, so the warnings that read this store check again. */
