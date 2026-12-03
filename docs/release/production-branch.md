@@ -2,12 +2,15 @@
 
 Status: **active.** `Promote production a45b5368…` succeeded on Nov. 23, 2026.
 The jawn-ops release command dropped that step in jawn-ops #1316, so later
-production releases left `production` behind the live commit. After the live
-check passes, a production release again ends with a promote step: it reads
+production releases left `production` behind the live commit. With the jawn-ops
+change for #1079 merged and installed on the release host, a production release
+again ends with a promote step after the live check passes: it reads
 `production`, dispatches this workflow once when the branch is behind the
 released commit, then reads the branch again (#1079). A branch already at that
 commit is left alone, so a repeated run is safe. A failed move fails that step
-and undoes nothing; the site stays live. The
+and undoes nothing; the site stays live. Until that binary is installed, a
+production release leaves the branch behind; read `production` after the
+release and dispatch this workflow for the live commit. The
 `production` and `development` branches, both rulesets and both environments
 were read back on Nov. 23, 2026. Committing these files applies no GitHub
 configuration; settings changes need separate approval.
