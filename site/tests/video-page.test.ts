@@ -54,6 +54,16 @@ describe("video page analytics exclusion", () => {
   });
 
   it.each([
+    '<iframe title="Before > after" src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
+    "<iframe title='a > b' data-deferred-youtube-src=\"https://www.youtube.com/embed/abcdefghijk\"></iframe>",
+    '<section data-label="x > y" data-post-lead-player></section>',
+    '<iframe src="https://www.youtube.com/embed/abcdefghijk" title="Caption &quot; src=&quot;https://example.org/x"></iframe>',
+  ])("finds the real player source past quoted attribute text: %s", html => {
+    expect(hasVideoPlayer(html)).toBe(true);
+    expect(hasVideoPlayer(renderHtmlBlock({ html }))).toBe(true);
+  });
+
+  it.each([
     '<a href="https://youtube.com/embed/od8NMua_mEw">Watch</a>',
     '<iframe src="/local-frame/"></iframe>',
     '<script src="https://njpbs.org/local.js"></script>',

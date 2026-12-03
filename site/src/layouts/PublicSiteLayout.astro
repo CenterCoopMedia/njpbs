@@ -48,6 +48,7 @@ import {
   WISEPOPS_CONSENT_SNIPPET,
 } from "../lib/analytics-consent-head";
 import { isChildDirectedPage } from "../lib/analytics-page-policy";
+import { hasCustomHtmlFrame, withoutUnderwriting } from "../lib/underwriting-page";
 import { hasVideoPlayer } from "../../../packages/content-core/src/video-page";
 import AnalyticsConsent from "../components/AnalyticsConsent.astro";
 import {
@@ -137,9 +138,14 @@ const isKidsRoute = isChildDirectedPage({ path, canonicalPath, childDirected,
   pageId: resolvedEditTarget?.type === "page" ? resolvedEditTarget.id : undefined });
 // Set the shared policy before rendering child slots, including their picker.
 Astro.locals.readerTextSizeDisabled = isKidsRoute;
+const underwritingNonce = crypto.randomUUID();
+Astro.locals.underwritingNonce = underwritingNonce;
 const pageContent = await Astro.slots.render("default");
 const deferredPageContent = isKidsRoute ? pageContent : deferYoutubeEmbeds(pageContent);
 const isVideoRoute = pathSegments.at(-1) === "live" || hasVideoPlayer(pageContent);
+// Video, children's and Custom HTML pages carry no underwriting; see underwriting-page.ts.
+const publicPageContent = isKidsRoute || isVideoRoute || hasCustomHtmlFrame(pageContent)
+  ? withoutUnderwriting(deferredPageContent, underwritingNonce) : deferredPageContent;
 const isDevelopment = process.env.CMS_DEPLOYMENT_ENVIRONMENT === "development";
 const ga4MeasurementId = isDevelopment ? undefined : process.env.PUBLIC_GA4_MEASUREMENT_ID?.trim();
 const analyticsRequired =
@@ -477,7 +483,7 @@ const legalLinks: LayoutLink[] = [
   {!hasNjDecidesPageHeading && <PublicElectionBanner canonicalPath={canonicalPath ?? path} />}
 
   <main id="main" tabindex="-1" data-pagefind-body={searchable ? true : undefined}>
-    <Fragment set:html={deferredPageContent} />
+    <Fragment set:html={publicPageContent} />
   </main>
 
   {analyticsEnabled && <AnalyticsConsent measurementId={ga4MeasurementId} activeCampaign={!noindex && !metaRefreshTo} />}

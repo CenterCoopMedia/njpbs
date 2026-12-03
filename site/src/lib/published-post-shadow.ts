@@ -7,6 +7,8 @@ import { projectPublishedCmsSettings, type PublicSiteChromeSettingsValues } from
 import { NJ_DECIDES_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
 import { projectPublicHomepageBanner } from "./public-homepage-banner-data.ts";
 import { projectNjDecidesSettings } from "./nj-decides-settings";
+import { projectUnderwritingSettings } from "./underwriting-settings";
+import { PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings.ts";
 import { publicPagePath } from "../../../packages/content-core/src/public-pages";
 import type { SiteNavigationBuildData } from "./site-navigation";
 import type { PublicSettingBuildData } from "./public-artifact-bundle";
@@ -108,7 +110,7 @@ export function projectChrome(input: Record<string, unknown>) {
   const documents = input.settings ?? [];
   const pages = input.navigationPages ?? [];
   if (!Array.isArray(documents) || !Array.isArray(pages)) throw new Error("Invalid published chrome");
-  const knownIds = ["site-navigation", "public-site-chrome", NJ_DECIDES_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, STORY_CTAS_SETTINGS_ID];
+  const knownIds = ["site-navigation", "public-site-chrome", NJ_DECIDES_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, STORY_CTAS_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID];
   const settings: PublicSettingBuildData[] = documents.flatMap((document): PublicSettingBuildData[] => {
     if (!object(document) || typeof document.id !== "string" || !document.id) {
       throw new Error("Invalid published setting");
@@ -131,6 +133,12 @@ export function projectChrome(input: Record<string, unknown>) {
         new Map(Object.entries(object(document.assets) ? document.assets : {})));
       if (projected.status !== "published") throw new Error("Invalid published NJ Decides setting");
       return [projected.data];
+    }
+    if (document.id === PUBLIC_UNDERWRITING_SETTINGS_ID) {
+      // Underwriting never blocks a page: an unreadable document renders no slots.
+      const projected = projectUnderwritingSettings({ ...document, id: PUBLIC_UNDERWRITING_SETTINGS_ID },
+        new Map(Object.entries(object(document.assets) ? document.assets : {})));
+      return projected.status === "published" ? [projected.data] : [];
     }
     const snapshot = projectPublishedCmsSettings({ documentId: document.id, document });
     if (!snapshot) throw new Error("Missing published setting");

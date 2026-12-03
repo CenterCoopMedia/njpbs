@@ -1,17 +1,20 @@
 "use strict";
 const { isPostRouteSlug, postRoutePath } = require("./post-slug-contract");
 const { projectPublishedCmsSettings, SITE_NAVIGATION_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID,
-  NJ_DECIDES_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID } = require("./cms-settings-contract");
+  NJ_DECIDES_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID,
+  cmsSettingsSchemaFor, collectCmsSettingsAssetOccurrences } = require("./cms-settings-contract");
 const { PUBLIC_PAGE_DEFINITIONS } = require("./public-page-contract");
 const { selectedAssets, publicPageNavigationIdentity } = require("./public-content-projection");
 const { projectPairedAsset } = require("./joined-records");
 const { assertPublishedMediaReadiness } = require("./public-deployment-pointer");
 const PUBLIC_CHROME_SETTINGS_IDS = Object.freeze([SITE_NAVIGATION_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, require("./cms-settings-contract").COVERAGE_LABELS_SETTINGS_ID,
-  require("./cms-settings-contract").STORY_CTAS_SETTINGS_ID]);
+  require("./cms-settings-contract").STORY_CTAS_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID]);
+const MEDIA_FIELD_KINDS = new Set(["assetId", "assetIdList", "underwritingItems"]);
 /** Pure projection over raw public read records. Both the live reader and
  * frozen replay use this owner; it has no database, SDK or transport handle. */
 function publishedChromeSettings(records, { strictBanner = false } = {}) {
+  /** @type {{ id: string, version: any, published: NonNullable<ReturnType<typeof projectPublishedCmsSettings>>, assets?: Record<string, unknown> }[]} */
   const settings = [];
   for (const id of PUBLIC_CHROME_SETTINGS_IDS) {
     const document = records.get(`cmsSettings/${id}`);
@@ -23,9 +26,14 @@ function publishedChromeSettings(records, { strictBanner = false } = {}) {
   }
   return settings;
 }
-function publishedChromeBrandAssetIds(settings) {
-  const brand = settings.find(setting => setting.id === NJ_DECIDES_SETTINGS_ID);
-  return brand ? [...new Set([brand.published.values.logoAssetId, brand.published.values.backgroundAssetId].filter(Boolean))] : [];
+/** Asset ids of one published setting, or null when its schema has no media field. */
+function settingAssetIds(setting) {
+  const schema = cmsSettingsSchemaFor(setting.id, setting.published.schemaVersion);
+  if (!schema || !Object.values(schema.fields).some(field => MEDIA_FIELD_KINDS.has(field.kind))) return null;
+  return collectCmsSettingsAssetOccurrences(schema, setting.published.values);
+}
+function publishedChromeAssetIds(settings) {
+  return [...new Set(settings.flatMap(setting => settingAssetIds(setting) ?? []))];
 }
 function publishedChromePageIds(settings) {
   const navigation = settings.find(setting => setting.id === SITE_NAVIGATION_SETTINGS_ID)?.published.values;
@@ -54,28 +62,30 @@ function projectPublishedContentLinks(records, now) {
   });
 }
 function projectPublishedChromeRecords(records, now, options) {
-  const settings = publishedChromeSettings(records, options), brand = settings.find(setting => setting.id === NJ_DECIDES_SETTINGS_ID);
+  const settings = publishedChromeSettings(records, options);
   const snapshot = path => ({ exists: records.has(path), data: () => records.get(path) });
-  if (brand) {
-    const ids = publishedChromeBrandAssetIds(settings);
-    brand.assets = {};
-    let uploadedMediaReady = false;
-    if (ids.some(id => records.get(`media_assets/${id}`)?.source === "upload")) {
-      try {
-        const root = records.get("system/publicDeployment");
-        if (root?.schemaVersion === 2) require("./public-release-pair-media").parsePairMedia(
-          records.get("system/publicDeployment/pairMedia/current"), require("./public-release-pair").parseStoredPublicReleaseSelector(root));
-        else assertPublishedMediaReadiness(root);
-        uploadedMediaReady = true;
-      }
-      catch { /* Unavailable branding media uses the bundled identity. */ }
+  const ids = publishedChromeAssetIds(settings);
+  let uploadedMediaReady = false;
+  if (ids.some(id => records.get(`media_assets/${id}`)?.source === "upload")) {
+    try {
+      const root = records.get("system/publicDeployment");
+      if (root?.schemaVersion === 2) require("./public-release-pair-media").parsePairMedia(
+        records.get("system/publicDeployment/pairMedia/current"), require("./public-release-pair").parseStoredPublicReleaseSelector(root));
+      else assertPublishedMediaReadiness(root);
+      uploadedMediaReady = true;
     }
-    for (const id of ids) {
+    catch { /* Unavailable media leaves the setting without that image. */ }
+  }
+  for (const setting of settings) {
+    const settingIds = settingAssetIds(setting);
+    if (!settingIds) continue;
+    const assets = setting.assets = {};
+    for (const id of settingIds) {
       try {
         const image = projectPairedAsset({ assetId: id, privateSnapshot: snapshot(`media_assets/${id}`),
           publicSnapshot: snapshot(`media_assets_public/${id}`), uploadedMediaReady });
-        Object.assign(brand.assets, selectedAssets({ assetIds: [id] }, new Map([[id, image]])));
-      } catch { /* A branding image cannot remove a readable route. */ }
+        Object.assign(assets, selectedAssets({ assetIds: [id] }, new Map([[id, image]])));
+      } catch { /* A settings image cannot remove a readable route. */ }
     }
   }
   const pageIds = new Set(publishedChromePageIds(settings));
@@ -96,5 +106,5 @@ function projectPublishedChromeRecords(records, now, options) {
   return { ...(contentLinks.length ? { contentLinks } : {}), settings: settings.filter(setting => setting.id !== "coverage-labels"), navigationPages,
     ...(coverageLabels ? { coverageLabels } : {}) };
 }
-module.exports = { PUBLIC_CHROME_SETTINGS_IDS, publishedChromeSettings, publishedChromeBrandAssetIds,
+module.exports = { PUBLIC_CHROME_SETTINGS_IDS, publishedChromeSettings, publishedChromeAssetIds,
   publishedChromePageIds, projectPublishedChromeRecords, contentLinkDirectoryEntry };

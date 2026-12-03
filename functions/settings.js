@@ -36,6 +36,7 @@ const {
   NEWSROOM_HOME_SETTINGS_ID,
   NEWSROOM_MILESTONE_SETTINGS_ID,
   NJ_DECIDES_SETTINGS_ID,
+  PUBLIC_UNDERWRITING_SETTINGS_ID,
   PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID,
   cmsSettingsSchemaFor,
   createCmsSettingsPublishedSnapshot,
@@ -45,6 +46,7 @@ const {
   validateCmsSettingsValues,
   cloneSettingsValues,
 } = require("./lib/cms-settings-contract");
+const { UNDERWRITING_CREATIVE_SIZES, underwritingCreativeAssetIds, underwritingCreativeSizes } = require("./lib/public-underwriting");
 const {
   DEFAULT_MAX_UPLOAD_BYTES,
   mediaProjection,
@@ -197,17 +199,42 @@ function validateIncomingValues(schema, values) {
   return canonicalSettingsValues(schema, values);
 }
 
-async function validateNjDecidesMediaAssets({
+// Settings that place media on public pages. Each lists its assets and the
+// wording of its refusals; underwriting creatives must also match their slot size.
+const PUBLIC_SETTINGS_MEDIA = {
+  [NJ_DECIDES_SETTINGS_ID]: {
+    assetIds: values => [values.logoAssetId, values.backgroundAssetId],
+    purpose: "branding",
+    readiness: "This image is not ready for public election coverage. Choose another image.",
+  },
+  [PUBLIC_UNDERWRITING_SETTINGS_ID]: {
+    assetIds: values => underwritingCreativeAssetIds(values.items),
+    purpose: "underwriting",
+    readiness: "This underwriting image is not ready for the public site. Choose another image.",
+    check: (assetId, record, values) => {
+      // The underwriting guide takes one static creative per flight.
+      if (record.animated === true) return `Media asset ${assetId} is animated. Underwriting takes a still image.`;
+      for (const size of underwritingCreativeSizes(values.items).get(assetId)) {
+        const { width, height } = UNDERWRITING_CREATIVE_SIZES[size];
+        if (!(record.width === width && record.height === height) && !(record.width === width * 2 && record.height === height * 2)) {
+          return `Media asset ${assetId} must be ${width}x${height} or ${width * 2}x${height * 2} pixels.`;
+        }
+      }
+      return null;
+    },
+  },
+};
+
+async function validateSettingsMediaAssets({
   documentId,
   values,
   firestore,
   transaction,
 }) {
-  if (documentId !== NJ_DECIDES_SETTINGS_ID) return;
-  const assetIds = [...new Set([
-    values.logoAssetId,
-    values.backgroundAssetId,
-  ].filter((value) => typeof value === "string" && value !== ""))];
+  const media = PUBLIC_SETTINGS_MEDIA[documentId];
+  if (!media) return;
+  const assetIds = [...new Set(media.assetIds(values)
+    .filter((value) => typeof value === "string" && value !== ""))];
   for (const assetId of assetIds) {
     const snapshot = await transaction.get(
       firestore.collection("media_assets").doc(assetId),
@@ -232,7 +259,7 @@ async function validateNjDecidesMediaAssets({
     ) {
       throw new SettingsRejection(
         400,
-        `Media asset ${assetId} exceeds the branding image size limit.`,
+        `Media asset ${assetId} exceeds the ${media.purpose} image size limit.`,
       );
     }
     if (
@@ -244,14 +271,16 @@ async function validateNjDecidesMediaAssets({
     ) {
       throw new SettingsRejection(
         400,
-        `Media asset ${assetId} exceeds the branding image dimension limit.`,
+        `Media asset ${assetId} exceeds the ${media.purpose} image dimension limit.`,
       );
     }
+    const sizeError = media.check?.(assetId, record, values);
+    if (sizeError) throw new SettingsRejection(400, sizeError);
     try {
       const { selectedAssets } = require("./lib/public-content-projection");
       selectedAssets({ assetIds: [assetId] }, new Map([[assetId, mediaProjection(record)]]));
     } catch {
-      throw new SettingsRejection(400, "This image is not ready for public election coverage. Choose another image.");
+      throw new SettingsRejection(400, media.readiness);
     }
   }
 }
@@ -731,7 +760,7 @@ function createCmsSaveSettingsHandler(deps = {}) {
           document: next,
           settingsSchemas,
         });
-        await validateNjDecidesMediaAssets({
+        await validateSettingsMediaAssets({
           documentId: id,
           values: next.values,
           firestore,
@@ -846,7 +875,7 @@ function createCmsPublishSettingsHandler(deps = {}) {
         // current values even when the published snapshot already matches.
         validateIncomingValues(publicationSchema, before.values);
         const unchanged = samePublishedWorkingVersion(before);
-        if (!unchanged) await validateNjDecidesMediaAssets({ documentId: id, values: before.values, firestore, transaction });
+        if (!unchanged) await validateSettingsMediaAssets({ documentId: id, values: before.values, firestore, transaction });
         if (unchanged && !publicSetting) {
           return { changed: false, settings: before };
         }
@@ -990,7 +1019,7 @@ module.exports = {
   isPublicHomepageBannerUpgrade,
   samePublishedWorkingVersion,
   settingsSchemaForPublication,
-  validateNjDecidesMediaAssets,
+  validateSettingsMediaAssets,
   validateGetPublishedSettingsRequest,
   validateGetSettingsRequest,
   validateNewsroomBannerRequest,

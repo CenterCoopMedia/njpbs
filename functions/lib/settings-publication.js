@@ -15,7 +15,7 @@ const { PUBLIC_CONTEXT_PATH, readPublicContextRevisionInTransaction, publicConte
 const { CURRENT_PATH, OUTPUTS: AGGREGATE_CONSUMERS, TRANSPORT, missingPublicContextConsumers } = require("./public-context-publication");
 const { projectPublishedCmsSettings, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID, SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID } = require("./cms-settings-contract");
 
-const PUBLIC_SETTINGS_IDS = new Set([require("./cms-settings-contract").STORY_CTAS_SETTINGS_ID, require("./cms-settings-contract").COVERAGE_LABELS_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID, SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID]);
+const PUBLIC_SETTINGS_IDS = new Set([require("./cms-settings-contract").STORY_CTAS_SETTINGS_ID, require("./cms-settings-contract").COVERAGE_LABELS_SETTINGS_ID, require("./cms-settings-contract").PUBLIC_UNDERWRITING_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID, SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID]);
 const ROUTE_CONSUMERS = ["pages", "posts", "home"];
 const REQUIRED_CONSUMERS = [...ROUTE_CONSUMERS, ...AGGREGATE_CONSUMERS];
 const PUBLICATION_BUDGET_MS = 5 * 60_000;

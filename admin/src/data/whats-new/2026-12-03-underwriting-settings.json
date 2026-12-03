@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "new",
+  "title": "Book website display underwriting on stories and the home page",
+  "body": "Settings > Underwriting holds website display bookings for the premium banner and the standard right rail on NJ PBS and NJ Spotlight News. Each booking takes one image per spot for the whole flight, plus an optional phone image for the banner, a link, dates in Eastern Time and story tags that keep it off related stories. One booking can hold a spot on a site at a time, so Boardwalk refuses an overlapping booking when you save. Live blogs, video stories, Program pages, children's pages and stories with a Custom HTML block never show underwriting.",
+  "prs": []
+}

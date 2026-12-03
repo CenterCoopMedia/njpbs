@@ -1,0 +1,129 @@
+---
+import { underwritingMarkers } from "../lib/underwriting-page";
+import { underwritingSlot } from "../lib/underwriting-render";
+
+// The bookings for one spot, each scaled to the column. The live booking shows
+// now; later ones stay hidden until the schedule script reveals them at their
+// start. The box keeps the image's aspect ratio, so a late image never shifts
+// the page. A banner with a phone image renders both, each with its own alt
+// text, and shows one per screen width; a lazy image that is not displayed
+// does not load. The frontmatter stays plain JavaScript, which the root
+// ESLint config can parse; underwritingSlot carries the prop types.
+const { placements, variant } = underwritingSlot(Astro.props);
+const nonce = Astro.locals.underwritingNonce;
+const markers = nonce ? underwritingMarkers(nonce) : undefined;
+---
+
+{markers && placements.map(placement => {
+  return <><Fragment set:html={markers.start} /><aside
+    class:list={["underwriting", `underwriting--${variant}`]}
+    aria-label={placement.label}
+    hidden={!placement.live}
+    data-homepage-announcement-schedule
+    data-starts-at={placement.startsAt}
+    data-ends-at={placement.endsAt}
+    data-pagefind-ignore
+  >
+    {placement.labelHref
+      ? <a class="underwriting__label" href={placement.labelHref}>{placement.label}</a>
+      : <p class="underwriting__label" aria-hidden="true">{placement.label}</p>}
+    {placement.links.map(({ image: shown, className }) => <a class:list={["underwriting__link", className]} href={placement.href} rel="sponsored noopener">
+        <img
+          src={shown.url}
+          width={shown.width}
+          height={shown.height}
+          alt={shown.alt}
+          loading={variant === "banner" && placement.live && !placement.phone ? "eager" : "lazy"}
+          fetchpriority={variant === "banner" && placement.live && !placement.phone ? "low" : undefined}
+          decoding="async"
+        />
+      </a>)}
+  </aside><Fragment set:html={markers.end} /></>;
+})}
+<script>
+  import { mountHomepageBannerSchedule } from "../lib/homepage-banner-dom";
+  document.querySelectorAll<HTMLElement>(".underwriting[data-homepage-announcement-schedule]").forEach(mountHomepageBannerSchedule);
+</script>
+
+<style>
+  .underwriting {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    margin-inline: auto;
+    padding-block: var(--space-4);
+  }
+
+  .underwriting[hidden] {
+    display: none;
+  }
+
+  .underwriting__label {
+    margin: 0;
+    color: var(--text-dim);
+    font-size: 0.75rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .underwriting__link {
+    display: block;
+    line-height: 0;
+  }
+
+  .underwriting__label:focus-visible,
+  .underwriting__link:focus-visible {
+    outline: var(--focus-outline);
+    outline-offset: 2px;
+  }
+
+  .underwriting img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .underwriting--banner .underwriting__link {
+    width: min(100%, 970px);
+  }
+
+  .underwriting--banner img {
+    aspect-ratio: 970 / 250;
+  }
+
+  .underwriting--rail .underwriting__link,
+  .underwriting--inline .underwriting__link {
+    width: min(100%, 300px);
+  }
+
+  .underwriting--rail img,
+  .underwriting--inline img {
+    aspect-ratio: 300 / 250;
+  }
+
+  .underwriting__link--phone {
+    display: none;
+  }
+
+  @media (max-width: 39.99rem) {
+    .underwriting__link--wide {
+      display: none;
+    }
+
+    .underwriting--banner .underwriting__link--phone {
+      display: block;
+      width: min(100%, 320px);
+    }
+
+    .underwriting__link--phone img {
+      aspect-ratio: 320 / 100;
+    }
+  }
+
+
+  @media print {
+    .underwriting {
+      display: none;
+    }
+  }
+</style>

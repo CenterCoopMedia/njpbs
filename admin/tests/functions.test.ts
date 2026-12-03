@@ -1244,7 +1244,7 @@ describe("deactivateStaff", () => {
 });
 
 describe("CMS settings API", () => {
-  it.each(["public-homepage-banner", "public-site-chrome", "site-navigation", "nj-decides-brand", "coverage-labels"])(
+  it.each(["public-homepage-banner", "public-site-chrome", "site-navigation", "nj-decides-brand", "coverage-labels", "public-underwriting"])(
     "marks %s for atomic publication with one request", async (id) => {
       const fetchMock = vi.fn(async (): Promise<Response> => okResponse({ success: true }));
       vi.stubGlobal("fetch", fetchMock);

@@ -21,7 +21,7 @@ import type { LibrarySelection } from "./content-library";
 import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import type { NavigationPreferences } from "./navigation-preferences";
 import { PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID,
-  SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
+  SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID } from "../../../packages/content-core/src/cms-settings";
 
 import type {
   BugReportArea,
@@ -2267,7 +2267,7 @@ export function cmsPublishSettings<TValues = unknown>(
   return postFunction<MutateSettingsResponse<TValues>>(
     "cmsPublishSettings",
     idToken,
-    [STORY_CTAS_SETTINGS_ID, COVERAGE_LABELS_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID, SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID].some(id => id === body.id)
+    [STORY_CTAS_SETTINGS_ID, COVERAGE_LABELS_SETTINGS_ID, PUBLIC_HOMEPAGE_BANNER_SETTINGS_ID, PUBLIC_SITE_CHROME_SETTINGS_ID, SITE_NAVIGATION_SETTINGS_ID, NJ_DECIDES_SETTINGS_ID, PUBLIC_UNDERWRITING_SETTINGS_ID].some(id => id === body.id)
       ? { ...body, publicationTransport: "public-context-no-build-v1" }
       : body,
   );
