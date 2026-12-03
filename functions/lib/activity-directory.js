@@ -137,6 +137,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "media.purge.dry_run": "Media purge dry run completed",
   "media.purge": "Image version permanently removed",
   "media.purge.request": "Permanent image removal requested",
+  "media.purge.schedule": "Permanent image removal scheduled",
   "media.purge.run": "Image purge report recorded",
   "media.bin.backfill": "Deleted media file given a bin deadline",
   "media.source.preview.retry": "Video viewing copy retried",
