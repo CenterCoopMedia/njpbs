@@ -1,5 +1,7 @@
 # NJ PBS website and content tools
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/CenterCoopMedia/njpbs/badge)](https://scorecard.dev/viewer/?uri=github.com/CenterCoopMedia/njpbs)
+
 This repository contains the NJ PBS website, the Boardwalk content editor,
 publishing services, and related development tools.
 

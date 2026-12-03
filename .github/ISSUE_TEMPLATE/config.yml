@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Report a security problem
+    url: https://github.com/CenterCoopMedia/njpbs/security/policy
+    about: Do not open a public issue for a security problem. Follow the security policy to report it privately.
   - name: I need help using the site or CMS
     url: https://github.com/CenterCoopMedia/njpbs/discussions/new?category=q-a
     about: How-to questions, wrong public content, and hard-to-use screens. You do not need Git.

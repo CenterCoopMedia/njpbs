@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest a new feature or a change to the site or the content tools.
+title: "Feature: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Do not include passwords, access tokens, or private personal information.
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The problem you want to solve, or the task that is hard to do now.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: The page address (URL) or the name of the screen this is about, if any.
+    validations:
+      required: false
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How the site or tool could help. Describe the result you want, not the code.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Examples, links, or screenshots that can help.
+    validations:
+      required: false
