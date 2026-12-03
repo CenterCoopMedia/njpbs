@@ -85,6 +85,11 @@ async function readPublicPageProjection({ firestore, pageId, now = new Date() })
   return projectPublicPageDocument({ pageId, document, assets, now });
 }
 
+/** A request this reader cannot accept. It answers 400, not 503. */
+function invalidRequest(message) {
+  return Object.assign(new Error(message), { invalidRequest: true });
+}
+
 function createCmsGetPublicPageHandler(deps = {}) {
   const readProjectionFn = deps.readProjectionFn ?? readPublicPageProjection;
   const firestore = deps.firestore ?? db;
@@ -245,7 +250,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
         const { path, rendererSha, method = "GET", probe } = req.body;
         if (typeof path !== "string" || path.length > 512 || !path.startsWith("/") || /[%?#\\]/.test(path) ||
             new URL(path, "https://njpbs.org").pathname !== path || !["GET", "HEAD"].includes(method) ||
-            !/^[a-f0-9]{40}$/.test(rendererSha ?? "")) throw new Error("Invalid public Post request");
+            !/^[a-f0-9]{40}$/.test(rendererSha ?? "")) throw invalidRequest("Invalid public Post request");
         const { outputForPath, isBackgroundAssetPath } = require("./lib/post-background-outputs");
         // Only detail and receipt reads repeat expensive Post authority reads.
         // Background bytes keep their own post-serve authority check.
@@ -343,8 +348,10 @@ function createCmsGetPublicPageHandler(deps = {}) {
       const status =
         error instanceof PublicContentProjectionError && error.status === 404
           ? 404
-          : 503;
-      log.error("cmsGetPublicPage failed", {
+          : error?.invalidRequest === true ? 400 : 503;
+      // A malformed request (for example a crawler path with template text) is
+      // the caller's fault. It is logged as a warning, not as a reader failure.
+      log[status === 400 && log.warn ? "warn" : "error"]("cmsGetPublicPage failed", {
         pageId: typeof pageId === "string" ? pageId : null,
         // Every mode except the legacy pageId read names its request by mode and public path.
         mode: typeof req.body?.mode === "string" ? req.body.mode.slice(0, 64) : null,
@@ -359,7 +366,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
         error:
           status === 404
             ? "Public page not found"
-            : "Public content is unavailable",
+            : status === 400 ? "Invalid public content request" : "Public content is unavailable",
       });
     }
   };
