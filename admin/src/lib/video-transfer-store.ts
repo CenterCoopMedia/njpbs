@@ -789,8 +789,12 @@ let shellRows = importShellRows();
 shellRows.catch(() => undefined);
 
 connectVideoTransfers({
-  hasShellRows: () => receipts.length > 0
-    || [...queues.values()].some(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0),
+  // Receipts are left out: a finished video is in its library, and a failed row stays saved, so
+  // Videos shows it.
+  hiddenTransfers: () => [...queues.values()]
+    .filter(queue => !queue.panelOpen && queue.getSnapshot().transfers.length > 0)
+    .map(queue => [queue.sourceId, queue.getSnapshot().transfers[0].name, queue.hasRunningTransfer() ? "1" : "0"].join("\t"))
+    .join("\n"),
   loadShellRows: () => shellRows.catch(() => (shellRows = importShellRows())),
   hasUnsavedWork: () => [...queues.values()].some(queue => queue.hasUnsavedWork()),
   hasRunning: () => [...queues.values()].some(queue => queue.hasRunningTransfer()),

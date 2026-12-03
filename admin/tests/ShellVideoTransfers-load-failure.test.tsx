@@ -48,7 +48,14 @@ describe("shell video rows that cannot load", () => {
     expect(screen.getByText(/They are still uploading\. Open Videos to see and control them\./)).toBeInTheDocument();
     expect(screen.getByText("Editor with unsaved work")).toBeInTheDocument();
     expect(vi.mocked(transferVideo).mock.calls[0][0].signal.aborted).toBe(false);
+
+    // A paused video is not uploading, so the notice stops saying so.
+    act(() => queue.pause(queue.getSnapshot().transfers[0].id));
+    await waitFor(() => expect(screen.queryByText(/They are still uploading/)).not.toBeInTheDocument());
+    expect(screen.getByText(/this page cannot show your video uploads\. Open Videos to see and control them\./)).toBeInTheDocument();
+
+    // Open Videos opens the library that owns the transfer.
     fireEvent.click(screen.getByRole("button", { name: "Open Videos" }));
-    expect(router.state.location.pathname).toBe("/media/videos");
+    expect(router.state.location.pathname).toBe("/media/videos/video-library");
   });
 });

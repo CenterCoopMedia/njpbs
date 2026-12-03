@@ -39,9 +39,12 @@ vi.mock("../src/lib/use-media-processing-poll", async () => {
     },
   };
 });
+// One mock function, even if the store's early load of the shell rows and this file's import
+// each create the mocked module.
+const listStatus = vi.hoisted(() => vi.fn());
 vi.mock("../src/lib/source-media", async (original) => ({
   ...await original<typeof import("../src/lib/source-media")>(),
-  listSourceMedia: vi.fn(),
+  listSourceMedia: listStatus,
 }));
 
 const session = { sessionId: "session", assetId: "video-new", partSize: 4, totalParts: 1, expiresAt: "2026-12-03T00:00:00Z", version: 1 };

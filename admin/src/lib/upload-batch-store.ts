@@ -326,15 +326,18 @@ let videoTransfers: {
   hasUnsavedWork: () => boolean;
   hasRunning: () => boolean;
   stopAll: () => void;
-  /** Video rows or receipts the shell tray would show. */
-  hasShellRows: () => boolean;
+  /**
+   * Transfers whose panel has closed, one line per video source: source ID, first file name and
+   * 1 when one of them is uploading, separated by tabs. Text, so the shell can compare snapshots.
+   */
+  hiddenTransfers: () => string;
   /** The shell tray's video rows module, loaded with the store. */
   loadShellRows: () => Promise<typeof import("../components/media/ShellVideoTransfers")>;
 } = {
   hasUnsavedWork: () => false,
   hasRunning: () => false,
   stopAll: () => {},
-  hasShellRows: () => false,
+  hiddenTransfers: () => "",
   loadShellRows: () => Promise.reject(new Error("Video transfers are not loaded.")),
 };
 let videoConnected = false;
@@ -349,8 +352,8 @@ export function videoTransfersConnected(): boolean {
   return videoConnected;
 }
 
-export function hasVideoShellRows(): boolean {
-  return videoTransfers.hasShellRows();
+export function hiddenVideoTransfers(): string {
+  return videoTransfers.hiddenTransfers();
 }
 
 export function loadVideoShellRows() {

@@ -11,7 +11,7 @@ import {
   stopUploadOwner,
   subscribeUploadBatches,
   uploadBatchRows,
-  hasVideoShellRows,
+  hiddenVideoTransfers,
   loadVideoShellRows,
   uploadOwnerMounted,
   videoTransfersConnected,
@@ -31,15 +31,26 @@ const ShellUploadTrayView = lazy(() => loadPageFile(() => import("./ShellUploadT
 const ShellVideoTransfers = lazy(() => loadPageFile(loadVideoShellRows)
   .then((module) => ({ default: module.ShellVideoTransfers })));
 
-/** The video rows could not load twice. The uploads continue, and Videos still shows them. */
+/** The video rows could not load twice. The transfers continue, and their Videos page shows them. */
 function VideoRowsUnavailable({ open }: { open: (path: string) => void }) {
-  const shown = useSyncExternalStore(subscribeUploadBatches, hasVideoShellRows);
-  if (!shown) return null;
+  const summary = useSyncExternalStore(subscribeUploadBatches, hiddenVideoTransfers);
+  if (!summary) return null;
+  const sources = summary.split("\n").map((line) => {
+    const [sourceId, fileName, uploading] = line.split("\t");
+    return { sourceId, fileName, uploading: uploading === "1" };
+  });
   return (
     <div className="media-upload-tray-dock"><InlineMessage tone="warning" title="Video uploads not shown here">
       <div>
-        <p>Part of Boardwalk did not load, so this page cannot show your video uploads. They are still uploading. Open Videos to see and control them.</p>
-        <Button onClick={() => open(mediaVideosPath())}>Open Videos</Button>
+        <p>
+          Part of Boardwalk did not load, so this page cannot show your video uploads.
+          {sources.some((source) => source.uploading) ? " They are still uploading." : ""} Open Videos to see and control them.
+        </p>
+        {sources.map(({ sourceId, fileName }) => (
+          <Button key={sourceId} onClick={() => open(mediaVideosPath(sourceId))}>
+            {sources.length === 1 ? "Open Videos" : `Open Videos for ${fileName}`}
+          </Button>
+        ))}
       </div>
     </InlineMessage></div>
   );
@@ -74,7 +85,8 @@ export function ShellUploadTray() {
       <Suspense fallback={null}><ShellVideoTransfers open={openPath} onRows={setVideoRows} /></Suspense>
     </PageFileBoundary>
   ) : null;
-  if (closed.length === 0 && videoRows.length === 0) return videoSource;
+  // One tree shape whether or not the tray shows, so the video rows and their poll stay mounted.
+  if (closed.length === 0 && videoRows.length === 0) return <>{videoSource}{null}</>;
 
   const libraryRows: UploadTrayRow[] = closed.map((row) => ({
     id: `${row.owner}:${row.id}`,
