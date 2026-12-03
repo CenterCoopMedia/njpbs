@@ -50,6 +50,8 @@ export function underwritingPlacements(data: UnderwritingBuildData | undefined, 
 export interface UnderwritingSlotProps {
   readonly placements: readonly UnderwritingPlacement[];
   readonly variant: "banner" | "rail" | "inline";
+  /** Load every image lazily, for a slot that starts out of view or hidden. */
+  readonly lazy?: boolean;
 }
 /**
  * UnderwritingSlot's typed props, with the image links each booking shows: the
@@ -57,8 +59,8 @@ export interface UnderwritingSlotProps {
  * holds no TypeScript syntax, so the types live here.
  */
 export function underwritingSlot(props: Record<string, unknown>) {
-  const { placements, variant } = props as unknown as UnderwritingSlotProps;
-  return { variant, placements: placements.flatMap(placement => {
+  const { placements, variant, lazy = false } = props as unknown as UnderwritingSlotProps;
+  return { variant, lazy, placements: placements.flatMap(placement => {
     const image = variant === "banner" ? placement.images.billboard : placement.images.rectangle;
     const phone = variant === "banner" ? placement.images.mobile : undefined;
     if (!image) return [];

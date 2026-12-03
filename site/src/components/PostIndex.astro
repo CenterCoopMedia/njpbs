@@ -90,7 +90,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
         Show all Posts
       </a>
     </header>
-    <UnderwritingSlot placements={underwritingBanner} variant="banner" />
+    {underwritingBanner.length > 0 && <div data-post-index-underwriting hidden><UnderwritingSlot placements={underwritingBanner} variant="banner" lazy /></div>}
 
     {posts.length > 0 ? (
       <div data-post-index-sections>
@@ -200,7 +200,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
             No published Posts match this filter.
           </p>
         </div>
-        {underwritingRail.length > 0 && <div class="post-index__rail"><UnderwritingSlot placements={underwritingRail} variant="rail" /></div>}
+        {underwritingRail.length > 0 && <div class="post-index__rail" data-post-index-underwriting hidden><UnderwritingSlot placements={underwritingRail} variant="rail" lazy /></div>}
       </div>
       </div>
     ) : (
@@ -223,10 +223,15 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
           ? "by"
           : null;
     const rawValue = filter ? params.get(filter)?.trim() ?? "" : "";
+    // A booking's excluded tags stay out of public markup, so a view of one tag
+    // carries no underwriting rather than risk an advertiser's coverage. The
+    // slots start hidden with lazy images, so a page whose script never runs
+    // shows and loads none.
+    root.querySelectorAll<HTMLElement>("[data-post-index-underwriting]").forEach(node => {
+      if (filter === "tag" && rawValue) node.remove();
+      else node.hidden = false;
+    });
     if (filter && rawValue) {
-      // A booking's excluded tags stay out of public markup, so a view of one
-      // tag carries no underwriting rather than risk an advertiser's coverage.
-      if (filter === "tag") root.querySelectorAll(".underwriting").forEach(node => node.remove());
       const sections = root.querySelector<HTMLElement>("[data-post-index-sections]");
       if ((filter === "category" || filter === "tag") && sections && root.dataset.archiveLayout) {
         const archive = JSON.parse(root.dataset.archiveLayout) as PostArchiveLayout;
@@ -350,8 +355,13 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
 
   /* The rail column exists only while a booking shows; a later booking is hidden until its start. */
   @media (min-width: 64rem) {
-    .post-index__layout:has(> .post-index__rail > .underwriting:not([hidden])) {
+    .post-index__layout:has(> .post-index__rail:not([hidden]) > .underwriting:not([hidden])) {
       grid-template-columns: minmax(0, 1fr) 300px;
+    }
+
+    /* The wrapper spans the row, so the sticky slot follows the list. */
+    .post-index__rail {
+      align-self: stretch;
     }
 
     .post-index__rail > :global(.underwriting) {
