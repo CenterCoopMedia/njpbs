@@ -37,6 +37,7 @@ const API_HOST = "https://api.github.com";
 
 const matches = pattern => value => typeof value === "string" && pattern.test(value);
 // Each request field and the reply when its value is malformed.
+/** @type {Readonly<Record<string, [(value: unknown) => boolean, string]>>} */
 const FIELD_CHECKS = Object.freeze({
   pluginId: [validPluginId, "Choose an installed plugin."],
   datasetKey: [validKey, "Choose a plugin dataset."],

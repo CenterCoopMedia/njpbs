@@ -89,6 +89,9 @@ const CREDENTIAL = /\b(?:gh[pousr]_|github_pat_|AIza|AKIA|xox[baprs]-|sk-|sk_liv
 const DYNAMIC_CODE = /\beval\s*\(|\bnew\s+Function\s*\(/;
 
 interface HtmlNode { nodeName: string; tagName?: string; attrs?: { name: string; value: string }[]; childNodes?: HtmlNode[]; content?: HtmlNode; value?: string }
+// parse5 types each node kind apart; the walk reads every kind through HtmlNode. The untyped
+// parameter also keeps the compiled Functions copy from taking parse5's Document type.
+const htmlStack = (root: unknown): HtmlNode[] => [root as HtmlNode];
 const INLINE_CODE = "Move inline event handlers and javascript: addresses into script files.";
 const REMOTE_LOAD = "Load scripts, styles, images and frames only from the build.";
 const REMOTE_STYLE = "Load styles, fonts and images only from the build.";
@@ -119,7 +122,7 @@ function htmlProblems(text: string): Set<string> {
   const problems = new Set<string>();
   const add = (problem: string | null) => { if (problem) problems.add(problem); };
   // An explicit stack: plugin HTML can nest deeper than the call stack allows.
-  const stack: HtmlNode[] = [parse(text) as unknown as HtmlNode];
+  const stack = htmlStack(parse(text));
   for (let node = stack.pop(); node; node = stack.pop()) {
     for (const { name, value } of node.attrs ?? []) add(attributeProblem(node.tagName ?? "", name, value));
     add(elementProblem(node));
