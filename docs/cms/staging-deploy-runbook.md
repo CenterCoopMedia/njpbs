@@ -5,12 +5,6 @@ production --repo CenterCoopMedia/njpbs --source <sha>`. It deploys the
 CMS through `cms-deploy.yml`, and staff keep publishing while it runs. A routine
 release does not run `cms-staging-deploy.yml`.
 
-This is the source, command, state and recovery contract of
-`cms-staging-deploy.yml`, for a dispatch the coordinator authorizes outside a
-routine release. Running a deployment workflow changes live systems and requires
-separate authorization. This document supplies no credentials or authorization.
-Do not infer current live state from a dated source document.
-
 ## Component and authority map
 
 | Component | Source/contract | State that proves completion |

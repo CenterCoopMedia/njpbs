@@ -5,12 +5,24 @@ import { parsePoliticsResource } from "../src/lib/politics-resource";
 import { parseElectionDirectory } from "../src/lib/election-directory";
 import { parseBioCatalog } from "../src/lib/bio-catalog";
 
-/** Staff data is emitted only at the exact paths authorized by guide-content. */
-export function politicsResourceContentPlugin(resourceDirectory = path.resolve(import.meta.dirname, "../private-resources")): Plugin {
+/**
+ * Staff data is emitted only at the exact paths authorized by guide-content.
+ * The corpus is not in this public repository: production deploys fetch it from private
+ * storage (scripts/fetch-private-resources.mjs). A missing corpus stops the build, so no deploy
+ * path can ship a Boardwalk without these files. Builds that never reach production (CI, E2E,
+ * development) set BOARDWALK_PRIVATE_RESOURCES=optional and omit them with a warning.
+ */
+export function politicsResourceContentPlugin(
+  resourceDirectory = path.resolve(import.meta.dirname, "../private-resources"),
+  required = process.env.BOARDWALK_PRIVATE_RESOURCES !== "optional",
+): Plugin {
   return {
     name: "politics-resource-content",
     generateBundle() {
       if (!existsSync(resourceDirectory)) {
+        // cms-staging-deploy.yml and scripts/deploy-admin.sh do not fetch the corpus and stop
+        // here on purpose: the release runs only cms-deploy.yml, and #1126 deletes both paths.
+        if (required) throw new Error("Politics resource corpus is absent; run scripts/fetch-private-resources.mjs, or set BOARDWALK_PRIVATE_RESOURCES=optional for a build that never reaches production.");
         this.warn("Politics resource corpus is absent; no resource assets will be emitted.");
         return;
       }
