@@ -328,9 +328,11 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     ? [`Home will lose a card in: ${affectedHomeSections.map(section => section.title).join(", ")}. Review those sections.`,
       homeBuild ? require("./no-build-home-withdrawal").HOME_WITHDRAWAL_WARNING
         : require("./no-build-post-withdrawal").HOME_OUTPUT_WITHDRAWAL_WARNING] : [];
-  // Every listing output excludes noindex Posts. An owner without this field predates it and counts as listed.
+  // Every listing output excludes noindex Posts, but the feed and Content API write a custom link's
+  // destination into Posts that link to it. An owner without this field predates it and counts as listed.
   const everListed = (owner.state ? owner.state.everListed !== false : Boolean(previousDocument?.published)) ||
-    operation.visible && snapshot.metadata.seo?.noindex !== true || affectedHomeSections.length > 0;
+    operation.visible && (snapshot.metadata.seo?.noindex !== true || snapshot.metadata.contentLinkMode === "custom") ||
+    affectedHomeSections.length > 0;
   const nextOwner = { ...state, ...runtimeFields(runtime), ...operation, everListed };
   if (!operation.datasetFiguresDigest) delete nextOwner.datasetFiguresDigest;
   if (!operation.snapshotDigest) delete nextOwner.snapshotDigest;

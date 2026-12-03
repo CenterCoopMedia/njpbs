@@ -326,13 +326,15 @@ describe("cloud Post withdrawal reservation cutoff", () => {
     ["never-indexed Post", { versions: [true], fenced: false }],
     ["once-indexed Post", { versions: [false, true], fenced: true }],
     ["Post with an owner older than the field", { versions: [true], legacyOwner: true, fenced: true }],
+    ["never-indexed Post with a custom link", { versions: [true], custom: true, fenced: true }],
     ["never-indexed Post after an indexed removal", { versions: [true], earlier: true, fenced: true }],
     ["never-indexed Post before an indexed removal", { versions: [true], later: true, fenced: true }],
-  ])("fences the listing outputs only for a listed removal: %s", async (_name, { versions, legacyOwner, earlier, later, fenced }) => {
+  ])("fences the listing outputs only for a listed removal: %s", async (_name, { versions, legacyOwner, custom, earlier, later, fenced }) => {
     await db.doc(publication.STATE_PATH).update({ runtime: { owner: "cloudflare", release: sha }, ...(legacyOwner ? {} : { everListed: false }) });
     await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready",
       commitSha: "c".repeat(40), serializerId: "node-compute-primary", cloud });
-    await db.doc(`cmsPosts/${config.postId}`).update({ seo: { noindex: versions[0] } });
+    await db.doc(`cmsPosts/${config.postId}`).update({ seo: { noindex: versions[0] },
+      ...(custom ? { contentLinkMode: "custom", contentLinkUrl: "https://example.org/story" } : {}) });
     expect((await publish()).code).toBe(200);
     for (const noindex of versions.slice(1)) {
       await savePublishedRevision({ seo: { noindex } });
@@ -340,7 +342,7 @@ describe("cloud Post withdrawal reservation cutoff", () => {
       await db.doc(`cmsPosts/${config.postId}`).update({ status: "approved" });
       expect((await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId, baseVersion: version, publish: true, document: {} })).code).toBe(200);
     }
-    expect((await state()).everListed).toBe(versions.includes(false) || legacyOwner === true);
+    expect((await state()).everListed).toBe(versions.includes(false) || legacyOwner === true || custom === true);
     const bump = () => db.runTransaction(async transaction => context.bumpPublicContextRevision(transaction, db, { withdrawal: true }));
     const before = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data().withdrawalRevision ?? 0;
     if (earlier) await bump();
