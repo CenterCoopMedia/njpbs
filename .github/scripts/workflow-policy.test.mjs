@@ -97,7 +97,7 @@ describe("workflow policy", () => {
   it("restores one shared npm cache in the main consumers and saves it only from the npm cache workflow on main", () => {
     for (const name of ["ci", "admin-ci", "firebase-ci", "code-health"]) {
       const steps = readRepo(`.github/workflows/${name}.yml`).split(/\n      - /);
-      const setups = steps.flatMap((step, index) => step.startsWith("uses: actions/setup-node@v7") ? [index] : []);
+      const setups = steps.flatMap((step, index) => step.startsWith("uses: actions/setup-node@") ? [index] : []);
       assert.ok(setups.length > 0);
       for (const index of setups) {
         assert.match(steps[index], /^ {10}package-manager-cache: false$/m);
@@ -114,9 +114,9 @@ describe("workflow policy", () => {
     assert.ok(writer.includes(`npm exec --yes --ignore-scripts --package=${linter} -- node --version`));
     const action = readRepo(".github/actions/npm-cache/action.yml");
     const [save, restore] = action.split("    - name: Restore the npm cache\n");
-    assert.match(save, /if: inputs\.save == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n {6}uses: actions\/cache@v6\n/);
+    assert.match(save, /if: inputs\.save == 'true' && github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'\n {6}uses: actions\/cache@[0-9a-f]{40} # v6\n/);
     assert.doesNotMatch(save, /restore-keys:/);
-    assert.match(restore, /uses: actions\/cache\/restore@v6\n/);
+    assert.match(restore, /uses: actions\/cache\/restore@[0-9a-f]{40} # v6\n/);
     assert.match(restore, /restore-keys: npm-/);
   });
 

@@ -77,7 +77,7 @@ jobs:
           const hash = createHash('sha256').update(canonical).digest('hex');
           appendFileSync(process.env.GITHUB_OUTPUT, `hash=${hash}\n`);
           NODE
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The classifier refuses a shallow checkout and checks stacked-PR bases against origin/<base>.
           fetch-depth: 0
@@ -144,14 +144,14 @@ jobs:
           tests/scripts/ugc-r2-policy.test.mjs
           tests/scripts/write-ugc-consent-config.test.mjs
           tests/scripts/check-lock-delta.test.mjs
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         with:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         with:
           python-version: "3.12"
@@ -218,7 +218,7 @@ jobs:
           node ops/spotlight-newsletter-tracking/tests/browser-contract.mjs "$RUNNER_TEMP/spotlight-newsletter-evidence"
       - name: Upload Spotlight newsletter evidence
         if: always() && steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: spotlight-newsletter-evidence
           path: ${{ runner.temp }}/spotlight-newsletter-evidence
@@ -236,13 +236,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20 # Runaway guard: 3x max 6m33s (14d, 2026-10-26; #2657).
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
       # Keep this before npm installs because its glob must not read dependency
@@ -303,13 +303,13 @@ jobs:
       PUBLIC_GA4_REQUIRED: "1"
       PUBLIC_GA4_MEASUREMENT_ID: ${{ vars.PUBLIC_GA4_MEASUREMENT_ID }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.12"
           cache: pip
@@ -323,14 +323,14 @@ jobs:
         working-directory: tests/public-post-runtime
         run: npm ci --ignore-scripts
       - name: Cache pinned public fonts
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: site/public/brand/fonts
           key: public-fonts-${{ hashFiles('site/scripts/public-fonts.json') }}
       - name: Seed and verify public fonts before renderer and frozen builds
         run: node site/scripts/prepare-public-fonts.mjs
       - name: Cache pinned search model
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: site/node_modules/@huggingface/transformers/.cache
           # Contracts pin MODEL_ID and MODEL_REVISION; the lockfile pins the loader.
@@ -341,7 +341,7 @@ jobs:
           chrome_version="$(google-chrome --product-version)"
           dpkg --compare-versions "$chrome_version" ge 156.0.8078.73
       - name: Install accessibility scanner
-        run: python3 -m pip install -r qa/requirements.txt
+        run: python3 -m pip install -r qa/requirements.txt --require-hashes
       - name: Type and template check
         working-directory: site
         run: npm run check
@@ -444,7 +444,7 @@ jobs:
       # step is the only run with findings worth keeping.
       - name: Upload accessibility scan result
         if: failure() && steps.axe_scan.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: axe-findings-${{ github.sha }}
           path: qa/axe-findings.json
@@ -483,7 +483,7 @@ jobs:
             --video-catalog-screenshots "$RUNNER_TEMP/video-catalog-screenshots"
       - name: Upload video catalog browser evidence
         if: github.event_name == 'pull_request' && always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: video-catalog-screenshots-${{ github.sha }}
           path: ${{ runner.temp }}/video-catalog-screenshots
@@ -493,7 +493,7 @@ jobs:
       # internal-surfaces guardrail over the combined tree.
       - name: Upload PR preview artifact
         if: github.event_name == 'pull_request'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: site-preview-${{ github.sha }}
           path: site/dist
@@ -550,7 +550,7 @@ jobs:
     # Allow checkout/network overhead on busy runners; aggregation is Node-only.
     timeout-minutes: 5 # Runaway guard: 3x max 38s rounds to 2m; keep fleet#21's 5m floor.
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Read the aggregation code from the immutable event base.
           ref: ${{ (github.event_name == 'merge_group' && github.event.merge_group.base_sha) || github.event.pull_request.base.sha || (github.event_name == 'push' && github.sha) || github.event.repository.default_branch }}

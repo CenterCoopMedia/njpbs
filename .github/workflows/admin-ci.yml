@@ -34,8 +34,8 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -79,8 +79,8 @@ jobs:
       shard-3: ${{ steps.complete.outputs.shard-3 }}
       shard-4: ${{ steps.complete.outputs.shard-4 }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -90,7 +90,7 @@ jobs:
       # Keep the approved headless-shell revision without changing release packages.
       - name: Cache approved visual browser
         id: visual-browser-cache
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-${{ runner.arch }}-visual-playwright-1.65.0
@@ -141,7 +141,7 @@ jobs:
         run: npm run test:visual -w njpbs-admin -- --fully-parallel --shard=${{ matrix.shard }}/4
       - name: Upload visual diffs
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: admin-visual-diffs-${{ matrix.shard }}
           path: admin/test-results/
@@ -149,7 +149,7 @@ jobs:
           if-no-files-found: ignore
       - name: Upload report progress evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: report-progress-evidence-${{ matrix.shard }}
           path: admin/test-results/report-progress-evidence/

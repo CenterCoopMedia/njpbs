@@ -34,7 +34,7 @@ describe("identity-boundary required CI binding (#459, #1101)", () => {
       "name: Metered-API source scan (before any scanned code runs)",
       "name: Identity boundary guard",
     );
-    expectOrdered(ci, "name: Identity boundary guard", "uses: actions/setup-node@v7");
+    expectOrdered(ci, "name: Identity boundary guard", "uses: actions/setup-node@");
     for (const workflowPath of [".github/workflows/admin-ci.yml", ".github/workflows/firebase-ci.yml"]) {
       const source = readRepo(workflowPath);
       expect(source).toContain("workflow_call:");

@@ -1,0 +1,59 @@
+# Attaches a source archive of the release tag and its signed build provenance
+# to a GitHub Release. Anyone can check the archive with
+# `gh attestation verify <archive> --repo CenterCoopMedia/njpbs`. OpenSSF
+# Scorecard's Signed-Releases check reads the .intoto.jsonl release asset.
+# A release event runs the workflow from the tagged commit, so the signed
+# provenance names that commit, and a release tagged before this file existed
+# gets no attestation.
+name: Release provenance
+
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+concurrency:
+  group: release-provenance-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  attest:
+    name: Attest the release archive
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      # Upload the archive and provenance to the release.
+      contents: write
+      # Sign the provenance with a Sigstore certificate.
+      id-token: write
+      # Store the attestation for gh attestation verify.
+      attestations: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      ARCHIVE: njpbs-${{ github.event.release.tag_name }}.tar.gz
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Build the source archive
+        run: |
+          set -euo pipefail
+          git archive --format=tar.gz --prefix="njpbs-${TAG}/" --output="$ARCHIVE" HEAD
+
+      - name: Attest build provenance
+        id: attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: ${{ env.ARCHIVE }}
+
+      - name: Attach the archive and provenance to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" "$ARCHIVE.intoto.jsonl"
+          gh release upload "$TAG" "$ARCHIVE" "$ARCHIVE.intoto.jsonl" --clobber --repo "$GITHUB_REPOSITORY"

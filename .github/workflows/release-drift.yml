@@ -54,10 +54,10 @@ jobs:
     outputs:
       facts: ${{ steps.facts.outputs.facts }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -87,7 +87,7 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # The drift check reads the live revision and logs its commits up to origin/main.
           fetch-depth: 0
@@ -105,7 +105,7 @@ jobs:
           # Supported sources carry the Functions registry (main since Nov. 14, 2026); no release goes back before it.
           git cat-file -e "$source:config/release-surfaces.json"
           echo "sha=$source" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false

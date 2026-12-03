@@ -156,7 +156,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       "name: Metered-API source scan (before any scanned code runs)",
     );
     const identity = policy.indexOf("name: Identity boundary guard");
-    const setup = policy.indexOf("uses: actions/setup-node@v7");
+    const setup = policy.indexOf("uses: actions/setup-node@");
     expect(scan).toBeGreaterThanOrEqual(0);
     expect(identity).toBeGreaterThan(scan);
     expect(setup).toBeGreaterThan(identity);
@@ -287,7 +287,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expect(job).toContain('git merge-base --is-ancestor "$DEPLOY_SHA" "$GITHUB_SHA"');
     expect(job).toContain("environment: ${{ inputs.target == 'development' && 'development' || 'production' }}");
     const scan = "run: node .github/scripts/metered-api-scan.mjs";
-    expectOrdered(job, "- name: Require a full commit SHA", "uses: actions/checkout@v7");
+    expectOrdered(job, "- name: Require a full commit SHA", "uses: actions/checkout@");
     expectOrdered(job, "- name: Require a commit on main", "run: node .github/scripts/require-main-ci.mjs");
     expectOrdered(job, "CANONICAL_GITHUB_REPOSITORY_ID: ${{ vars.CANONICAL_GITHUB_REPOSITORY_ID }}", "run: node .github/scripts/require-main-ci.mjs");
     // The CI check runs main's copy, before the selected commit is checked out.
@@ -321,7 +321,7 @@ describe("metered-API source scan runs before any scanned code executes", () => 
     expectOrdered(
       adminBuild,
       "name: Require CMS deploy compatibility floor",
-      "uses: actions/setup-node@v7",
+      "uses: actions/setup-node@",
     );
     expectOrdered(
       adminBuild,
