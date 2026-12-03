@@ -114,7 +114,8 @@ function checkBuild(archive, pluginId, activeManifest) {
     return { manifest: null, problems: [{ check: "static", path: "plugin.tgz", message }], accessIncrease: [], schemas: {} };
   }
   const result = checkPluginArchive(files, pluginId, activeManifest, validateSample);
-  const schemaFiles = [...new Set(result.manifest?.datasets.map(dataset => dataset.schema) ?? [])];
+  // Counted per dataset: each dataset stores its own copy, even when two share one schema file.
+  const schemaFiles = result.manifest?.datasets.map(dataset => dataset.schema) ?? [];
   if (schemaFiles.reduce((sum, path) => sum + (files.get(path)?.length ?? 0), 0) > MAX_SCHEMA_BYTES) {
     result.problems.push({ check: "static", path: schemaFiles[0], message: "Keep the dataset schemas under 512 KiB together." });
   }
