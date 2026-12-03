@@ -115,22 +115,35 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
       : [{ fieldFilter: { field: { fieldPath: "visible" }, op: "EQUAL", value: { booleanValue: false } } },
         { fieldFilter: { field: { fieldPath: "mode" }, op: "EQUAL", value: { stringValue: "static" } } }];
     const owners: Data[] = [], names = new Set<string>();
+    const prefix = `${base.split("/v1/")[1]}/${ownerPath}/`;
     for (const where of filters) {
-      const rows = await jsonResponse(await post(`${base}/system/publicDeployment:runQuery`, { transaction, structuredQuery: {
-        from: [{ collectionId: ownerCollection }], select: { fields: ownerFields.map(fieldPath => ({ fieldPath })) },
-        where, limit: WITHDRAWAL_MANIFEST_POSTS + 1 } }), WITHDRAWAL_MANIFEST_BYTES);
-      if (!Array.isArray(rows)) refuse();
-      for (const raw of rows) {
-        const row = object(raw);
-        if (row.document === undefined) continue;
-        const document = object(row.document), prefix = `${base.split("/v1/")[1]}/${ownerPath}/`;
-        if (typeof document.name !== "string" || !document.name.startsWith(prefix)) refuse();
-        const owner = fields(document.fields ?? {}), id = document.name.slice(prefix.length);
-        if (owner[idField] !== id) refuse();
-        if (names.has(id)) continue; // A static withdrawn owner answers both queries.
-        names.add(id); owners.push(owner);
+      // Pages of 25 keep each answer far below its byte bound. An inequality
+      // filter orders by its own field first, so the cursor names it too.
+      const inequality = "unaryFilter" in where ? where.unaryFilter.field.fieldPath : undefined;
+      const orderBy = [...(inequality ? [{ field: { fieldPath: inequality } }] : []), { field: { fieldPath: "__name__" } }];
+      let cursor: unknown[] | null = null;
+      for (let page = 0; ; page++) {
+        if (page > WITHDRAWAL_MANIFEST_POSTS / 25) refuse();
+        const rows = await jsonResponse(await post(`${base}/system/publicDeployment:runQuery`, { transaction, structuredQuery: {
+          from: [{ collectionId: ownerCollection }], select: { fields: ownerFields.map(fieldPath => ({ fieldPath })) },
+          where, orderBy, limit: 25, ...(cursor ? { startAt: { values: cursor, before: false } } : {}) } }), WITHDRAWAL_MANIFEST_BYTES);
+        if (!Array.isArray(rows)) refuse();
+        const documents = rows.map(object).filter(row => row.document !== undefined).map(row => object(row.document));
+        if (documents.length > 25) refuse();
+        for (const document of documents) {
+          if (typeof document.name !== "string" || !document.name.startsWith(prefix)) refuse();
+          const owner = fields(document.fields ?? {}), id = document.name.slice(prefix.length);
+          if (owner[idField] !== id) refuse();
+          if (names.has(id)) continue; // A static withdrawn owner answers both queries.
+          names.add(id); owners.push(owner);
+        }
+        if (owners.length > WITHDRAWAL_MANIFEST_POSTS) refuse();
+        if (documents.length < 25) break;
+        const last = documents.at(-1)!;
+        const operation = inequality ? last.fields?.durableWithdrawal?.mapValue?.fields?.operationId : null;
+        if (inequality && !operation) refuse();
+        cursor = [...(operation ? [operation] : []), { referenceValue: last.name }];
       }
-      if (owners.length > WITHDRAWAL_MANIFEST_POSTS) refuse();
     }
     const legacy = controls.get(LEGACY_PATH) ?? {};
     if (legacy.operationId) {
