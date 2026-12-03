@@ -79,11 +79,15 @@ still reconciles, stop and tell the release coordinator. Development has no
 predecessor restore, and dev releases stay blocked until a reviewed step ends the
 lease (#1020).
 
-A lease left `reconciling` does not pause staff: Post publish, revise, unpublish
-and uploaded media publish exactly as during `deploying`. Only static-pilot
-Posts, media reactivation, the purge sweep and (below pointer schema 2) media
-retirement wait for idle. Re-run the same activation command promptly, because
-public reads stay uncached until the pointer is idle (#1072).
+A lease left `reconciling` does not pause staff more than `deploying` does. Post
+publish, revise and unpublish, including Posts with uploaded media, are accepted
+when the leased candidate can render the Post. In both states a candidate that
+cannot render it (for example a Post kind it does not support, or one it returns
+to static) answers 409 "The site update in progress cannot show this Post yet."
+Static-pilot Posts, media reactivation, the purge sweep and (below pointer schema
+2) media retirement wait for idle. Re-run the same activation command promptly:
+until the pointer is idle, later releases cannot start and public decisions other
+than Post and Page decisions bypass the decision cache (#1072).
 
 A release whose four attempts failed before a lease keeps its publisher journal
 job, so no other release can start. `stage-cms-publication-cloud-release.sh` ends
