@@ -1,7 +1,13 @@
 # Production branch promotion
 
-Status: **active.** Production releases promote through this workflow (for
-example `Promote production a45b5368…` succeeded on Nov. 23, 2026). The
+Status: **active.** `Promote production a45b5368…` succeeded on Nov. 23, 2026.
+The jawn-ops release command dropped that step in jawn-ops #1316, so later
+production releases left `production` behind the live commit. After the live
+check passes, a production release again ends with a promote step: it reads
+`production`, dispatches this workflow once when the branch is behind the
+released commit, then reads the branch again (#1079). A branch already at that
+commit is left alone, so a repeated run is safe. A failed move fails that step
+and undoes nothing; the site stays live. The
 `production` and `development` branches, both rulesets and both environments
 were read back on Nov. 23, 2026. Committing these files applies no GitHub
 configuration; settings changes need separate approval.
@@ -39,13 +45,11 @@ The optional `target` input selects `production` (the default) or
 `development`. The target names the branch the workflow fast-forwards, the
 GitHub environment of the job and the concurrency group. The run title is
 `Promote <target> <sha>`, so a production dispatch keeps its title and API
-readback binds both the target and the selected input. `jawn-ops njpbs release
-run --target development` dispatches this input, so the release command moves
-the `development` branch with the same workflow and rules as production
-(jawn-ops #1147). Moving the branch does not deploy the dev website. Building
-and activating dev from that branch is later work (jawn-ops #1148, #1156); until
-then the release command stops after promotion and reports the later steps as
-not rehearsed.
+readback binds both the target and the selected input. The release command
+does not dispatch the development target: a development release deploys dev
+from the commit it is given and leaves the `development` branch where it is.
+A manual dispatch with `target=development` still moves that branch with the
+same rules as production.
 
 A development promotion needs a `development` branch and the App client ID
 variable and private key secret in the `development` environment. Without them
