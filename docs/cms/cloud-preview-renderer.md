@@ -28,8 +28,23 @@ workflow builds an image from source; it has no retained-image-digest input.
 
 ## Release order
 
-Run the coordinated workflow from trusted `main` with the full pinned NEW
-`deploy_ref`, after publisher/public verification at that same source:
+A routine release deploys the renderer in the cms step of `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`.
+`scripts/deploy-cms.mjs` runs `scripts/deploy-cms-renderer.mjs`, which deploys
+the renderer Worker and container and waits until the container reports ready.
+It skips a renderer that is already ready at the commit that last changed it.
+When the renderer changes, `scripts/lib/preview-renderer-deploy.mjs` sets the
+preview runtime phase to `paused`, drains admitted work and reopens admission
+when the new container reports ready. Staff previews are refused in that time;
+publishing is not affected. When a deploy step fails and no new container is
+rolling out, the script tries to put the old Worker version and container image
+back and reopen previews; when a new container is rolling out, it waits for
+that container instead. Other failures, and a failed restore, can leave
+previews closed. After any failed cms step, read the preview runtime phase and
+the renderer's served Worker version and image before the next run, and tell
+the coordinator when previews are still closed.
+
+A `cms-staging-deploy.yml` dispatch, which the coordinator authorizes outside a
+routine release, runs these steps instead:
 
 1. Complete exact-SHA CI, source scans and prepared Worker dependency checks.
    Component preparation uses clean committed copies and only declared

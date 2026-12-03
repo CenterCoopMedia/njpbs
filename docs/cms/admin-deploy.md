@@ -1,7 +1,8 @@
 # Admin deployment contract
 
-Use the [coordinated CMS release](staging-deploy-runbook.md) for a normal release.
-Select the same full application SHA as the public publisher. This contract
+A normal release deploys Admin in the cms step of `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`;
+`scripts/deploy-cms.mjs` builds and deploys it from the same source as the rest
+of the release. This contract
 describes supported behavior; deployment requires separate authorization.
 
 ## Source, session and command
@@ -29,8 +30,8 @@ npm run admin:deploy
 The command remains [scripts/deploy-admin.sh](../../scripts/deploy-admin.sh).
 Do not replace it with a direct Wrangler upload that bypasses its gates.
 The standalone source check requires clean `HEAD == origin/main`; an older
-pinned release uses the coordinated workflow. Its unreviewed and rollback
-overrides are not the normal pinned release method.
+release of an older source uses the release command. Its unreviewed and rollback overrides are
+not the normal release method.
 
 ## Required order and refusals
 
