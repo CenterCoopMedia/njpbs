@@ -1,3 +1,4 @@
+import { capturedGroup } from "./build/chunk-groups";
 import { whatsNewIdPlugin } from "./build/whats-new-id";
 import { adminAssetHeadersPlugin } from "./build/asset-headers";
 import { adminAssetLimitsPlugin } from "./build/asset-limits";
@@ -171,80 +172,88 @@ export default defineConfig(({ mode }) => {
             groups: [
               // Keep the reviewed town snapshot cacheable beside the lazy Page preview.
               // Static imports preserve synchronous rendering without filling BlockEditor.
-              {
+              capturedGroup({
                 name: "town-lookup",
-                includeDependenciesRecursively: false,
                 test: /packages[\\/]content-core[\\/](?:src[\\/]town-(?:lookup-(?:render|controls)|election-trends)\.ts|data[\\/]nj-town-(?:elections|boundaries)-v1\.json)(?:\?.*)?$/,
                 priority: 30,
-              },
+              }),
               // The decade of counts has its own chunk so adding it does not exceed
               // the lookup chunk's size limit. Both remain beside the lazy preview.
-              {
+              // Outranks town-lookup, which would otherwise take this data as a private dependency.
+              capturedGroup({
                 name: "town-election-data",
-                includeDependenciesRecursively: false,
                 test: /packages[\\/]content-core[\\/]data[\\/]nj-town-election-trends\.json(?:\?.*)?$/,
-                priority: 30,
-              },
+                priority: 31,
+              }),
               // These groups hold lazy modules that are already shared.
               // Route entries that must stay one file are combined in
               // desk-chunk.tsx and profile-chunk.tsx instead, because a dynamic import
               // keeps its own chunk.
-              {
+              capturedGroup({
                 name: "route-shell",
-                includeDependenciesRecursively: false,
-                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:routes[\\/]RequireCapability\.tsx|components[\\/](?:ui[\\/](?:Skeleton|AssetImage)|ContentRowThumbnail|EditorSkeleton|PublishedVersionStatus)\.tsx|lib[\\/](?:admin-status|editor-back|content-status|content-nav|content-records|use-media-categories|use-content-sections)\.ts)|packages[\\/]content-core[\\/]src[\\/](?:cms-settings|author-profiles)\.ts)(?:\?.*)?$/,
+                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:routes[\\/]RequireCapability\.tsx|components[\\/](?:ui[\\/](?:Skeleton|AssetImage)|ContentRowThumbnail|EditorSkeleton|PublishedVersionStatus)\.tsx|lib[\\/](?:admin-status|editor-back|content-status|content-nav|browse-surface-copy|content-records|use-media-categories|use-content-sections)\.ts)|packages[\\/]content-core[\\/]src[\\/]author-profiles\.ts)(?:\?.*)?$/,
                 priority: 30,
-              },
-              {
+              }),
+              capturedGroup({
                 name: "editor-private",
-                includeDependenciesRecursively: false,
-                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:lib[\\/](?:public-page-block-ownership|editor-bento-events|editor-locks)\.ts|components[\\/](?:EditorLayoutMode|MediaPickerDialog|RecordList|PagesDirectory|ContentLibrary|MediaUploadForm|ComponentEditorDialog|NewPostChoice)\.tsx)|packages[\\/]content-core[\\/]src[\\/](?:home-composition|home-composition-contract|post-slugs|contact-page-fallback)\.ts)(?:\?.*)?$/,
+                test: /(?:^|[\\/])(?:admin[\\/]src[\\/](?:lib[\\/](?:public-page-block-ownership|editor-bento-events|editor-locks)\.ts|components[\\/](?:EditorLayoutMode|MediaPickerDialog|RecordList|PagesDirectory|ContentLibrary|MediaUploadForm|ComponentEditorDialog|NewPostChoice)\.tsx))(?:\?.*)?$/,
                 priority: 30,
-              },
-              // Page and Home previews grow with public sections. Keep their renderers in a
-              // sibling of the lazy editor so preview changes do not fill BlockEditor's
-              // 500 kB budget. Static imports preserve preview timing and behavior.
-              {
+              }),
+              // Page and Home previews grow with public sections. Keep their renderers, and the
+              // composition contract they share with the editor, in a sibling of the lazy editor
+              // so preview changes do not fill BlockEditor's 500 kB budget. Static imports
+              // preserve preview timing and behavior.
+              capturedGroup({
                 name: "home-preview",
-                includeDependenciesRecursively: false,
-                test: /(?:packages[\\/]content-core[\\/]src[\\/]home-(?:curated-render|editorial-render|rail-render|section-render|(?:donor|newsletter|newscast)-section)\.ts|admin[\\/]src[\\/]components[\\/](?:BlockPreview|ComponentPhonePreview)\.tsx)(?:\?.*)?$/,
+                test: /packages[\\/]content-core[\\/]src[\\/]home-(?:curated-render|editorial-render|rail-render|section-render|(?:donor|newscast)-section|composition)\.ts(?:\?.*)?$/,
                 priority: 30,
-              },
+              }),
+              // Page rules that the renderers, the editor and the home source catalogs share.
+              capturedGroup({
+                name: "editor-contract",
+                test: /packages[\\/]content-core[\\/]src[\\/](?:home-(?:composition-contract|newsletter-section|newsletter-source|source-catalog|newscast-published)|post-slugs|post-branding|contact-page-fallback)\.ts(?:\?.*)?$/,
+                priority: 30,
+              }),
               // Keep the shared dataset forms and renderer beside the editor.
               // Static imports preserve figure timing within the existing editor.
-              {
+              capturedGroup({
                 name: "dataset-editor",
-                includeDependenciesRecursively: false,
                 test: /admin[\\/]src[\\/](?:components[\\/](?:InlineDataFigure|Dataset(?:PickerDialog|LibraryDialog|ReleaseFields))\.tsx|lib[\\/]datasets\.ts)(?:\?.*)?$/,
                 priority: 30,
-              },
+              }),
               // The shell uses shared validation without loading dataset dialogs.
               {
                 name: "dataset-contract",
-                includeDependenciesRecursively: false,
                 test: /packages[\\/]content-core[\\/]src[\\/](?:datasets|data-figure(?:-render)?|dataset-figures)\.ts(?:\?.*)?$/,
                 priority: 30,
               },
               // Secondary tabs and infrequent actions share one lazy facade.
-              // Keep that graph out of the Images entry.
-              {
+              // Keep that graph out of the Images entry. The meaning-search math reaches this
+              // group only through the browser-search index re-export, so it is listed here.
+              capturedGroup({
                 name: "media-secondary",
-                includeDependenciesRecursively: false,
-                test: /admin[\\/]src[\\/](?:routes[\\/](?:MediaSecondaryRoutes|SourceMediaLibrary|UgcSubmissionsRoute|VoiceoverLibraryRoute)\.tsx|lib[\\/](?:video-production|transcription-credentials|transcription-options|transcript-workspace|video-editor-exports|video-search-results|ugc-submissions|voiceovers|waveform)\.ts|components[\\/](?:(?:MediaRecycleBin|VideoProcessingStatus|TranscriptionCredentials|VideoTranscriptVariants|TranscriptEditor|EditorVideoExports|VideoProductionTools|VideoMeaningSearch|VoiceoverPlayer)\.tsx|media[\\/](?:MediaReplaceButton|MediaFullViewer|VideoDetailsInspector|MediaCommentTimeline)\.tsx))$/,
+                test: /packages[\\/]browser-search[\\/]math\.ts$|admin[\\/]src[\\/](?:routes[\\/](?:MediaSecondaryRoutes|SourceMediaLibrary|UgcSubmissionsRoute|VoiceoverLibraryRoute)\.tsx|lib[\\/](?:video-production|transcription-credentials|transcription-options|transcript-workspace|video-editor-exports|video-search-results|ugc-submissions|voiceovers|waveform)\.ts|components[\\/](?:(?:MediaRecycleBin|VideoProcessingStatus|TranscriptionCredentials|VideoTranscriptVariants|TranscriptEditor|EditorVideoExports|VideoProductionTools|VideoMeaningSearch|VoiceoverPlayer)\.tsx|media[\\/](?:MediaReplaceButton|MediaFullViewer|VideoDetailsInspector|MediaCommentTimeline)\.tsx))$/,
                 priority: 30,
-              },
+              }),
+              // Media helpers that the Images route, the video transfer store, the editor's media
+              // picker and the media previews all import. Inside media-preview they made it import
+              // chunks that import it back (#1121). This group outranks media-preview's matches.
+              capturedGroup({
+                name: "media-lib",
+                test: /admin[\\/]src[\\/](?:lib[\\/](?:source-media(?:-bulk|-upload)?|media-(?:feedback|permalink|query|filters|origin|tags|browse-metadata))\.ts|components[\\/](?:ui[\\/](?:TokenInput|SegmentedControl|Checkbox|Popover)\.tsx|media[\\/](?:UploadTray|MediaPaging)\.tsx|media[\\/]VideoDetailsInspector\.css))$/,
+                priority: 25,
+              }),
               // Keep recent-media-tags and tokenInputModel outside this UI chunk: the session
               // cache imports them during startup, before route-shell registers its listener.
               // Menu and inspector-width also serve the initial editor shell; grouping them
               // here would pull lazy media and rich-text dependencies into first paint.
               // Image previews stay on the Images path. Secondary-surface styles
               // remain in this existing CSS group.
-              {
+              capturedGroup({
                 name: "media-preview",
-                includeDependenciesRecursively: false,
                 test: /admin[\\/]src[\\/](?:lib[\\/](?:media-(?:permalink|filters|format|origin|display|search|query|paging|selection|tile-actions|grid-keys|hover-facts|tags|tabs|step|quick-look|feedback|comment-time|comment-threads)|source-media(?:-bulk|-upload)?|saved-media-(?:views|view-store)|toolbar-overflow|use-media-(?:display|filter-draft|feedback)|use-(?:saved-media-views|clear-filter-undo))\.ts|routes[\\/](?:(?:SourceMediaLibrary|UgcSubmissionsRoute|VoiceoverLibraryRoute)\.css)|components[\\/](?:ui[\\/](?:(?:OverflowToolbar|Checkbox|Popover|SegmentedControl|Chip|HoverCard|Inspector|TokenInput)\.(?:tsx|css))|(?:VideoUploadPanel|SourceMediaBulkEditor)\.(?:tsx|css)|(?:MediaRecycleBin|TranscriptEditor|VoiceoverPlayer|TranscriptionCredentials|VideoProductionTools|VideoMeaningSearch|VideoProcessingStatus)\.css|media[\\/](?:(?:MediaReplaceButton|MediaFullViewer|VideoDetailsInspector|MediaCommentTimeline)\.css|(?:MediaDisplayPopover|MediaFilterChips|MediaFilterPopover|MediaSearchField|MediaShortcuts|MediaSortControl|MediaToolbar|MediaPaging|MediaContextMenu|MediaGrid|MediaHoverFacts|MediaTile|MediaRow|SelectionBar|DropOverlay|UploadSheet|UploadTray|CopyMediaLink|MediaBulkInspector|QuickLook|ImageViewer|MediaInspector|MediaPreviewHeaderActions|MediaFeedbackSections|MentionTextarea)\.(?:tsx|css))))$/,
                 priority: 20,
-              },
+              }),
               // App and most route surfaces share the small UI primitive module. Keep it out of
               // the entry so the initial authentication graph does not grow when a route gains
               // another primitive import; the browser can fetch this stable module in parallel.

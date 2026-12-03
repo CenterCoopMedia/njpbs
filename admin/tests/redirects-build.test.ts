@@ -7,7 +7,6 @@ import { ROUTE_PATHS } from "../src/lib/routes";
 import { onRequest } from "../functions/_middleware";
 import { WHATS_NEW_NOTES } from "../src/data/whats-new";
 import { LATEST_WHATS_NEW_ID } from "../src/lib/whats-new-seen";
-import { cycleLoadReads } from "./chunk-cycle-reads";
 
 // Proves the Cloudflare Pages routing files survive a real build: Vite copies the explicit route
 // allowlist and top-level 404 boundary from public/ to dist/. The string resolver below checks only
@@ -93,13 +92,35 @@ function entryStaticClosure(manifest: Record<string, ManifestChunk>): Set<string
   const pending = [...(manifest[entryKey].imports ?? [])];
   while (pending.length > 0) {
     const key = pending.shift() as string;
-    // Shared chunks import each other, and some import the entry back; without this the walk
-    // would not terminate.
+    // Chunks share imports, so the walk reaches some of them more than once.
     if (seen.has(key)) continue;
     seen.add(key);
     pending.push(...(manifest[key]?.imports ?? []));
   }
   return new Set([...seen].map((key) => manifest[key]?.file ?? key));
+}
+
+// Each group of chunks that reach each other through static imports, as sorted file names.
+function chunkCycles(manifest: Record<string, ManifestChunk>): string[][] {
+  const reaches = (from: string) => {
+    const seen = new Set<string>();
+    const pending = [...(manifest[from].imports ?? [])];
+    while (pending.length > 0) {
+      const key = pending.pop() as string;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      pending.push(...(manifest[key]?.imports ?? []));
+    }
+    return seen;
+  };
+  const reached = new Map(Object.keys(manifest).map((key) => [key, reaches(key)]));
+  const cycles = new Map<string, string[]>();
+  for (const [key, keys] of reached) {
+    if (!keys.has(key)) continue;
+    const members = [...keys].filter((other) => reached.get(other)?.has(key)).map((other) => manifest[other].file).sort();
+    cycles.set(members.join(" "), members);
+  }
+  return [...cycles.values()];
 }
 
 let rules: RedirectRule[] = [];
@@ -431,6 +452,19 @@ describe("built _redirects", () => {
     ).toBeLessThan(100_000);
   });
 
+  // Chunks that import each other run in an order set by the route that loads one first, so a
+  // value that one reads from the other while it loads can be undefined. The Videos page crashed
+  // this way on December 3 (#1119). Groups in vite.config.ts that leave dependencies behind use
+  // capturedGroup (build/chunk-groups.ts), which keeps a group's private dependencies with it.
+  it("emits no chunks that import each other", () => {
+    expect(chunkCycles({
+      a: { file: "a.js", imports: ["b"] },
+      b: { file: "b.js", imports: ["a", "c"] },
+      c: { file: "c.js" },
+    })).toEqual([["a.js", "b.js"]]);
+    expect(chunkCycles(buildManifest)).toEqual([]);
+  });
+
   // A ceiling with no headroom is a tripwire on the next contributor rather than on the
   // change that earned it: before #1122 the entry sat 3.5 kB below the 500 kB per-chunk cap,
   // most of it React and the router. With those grouped as vendor code the entry is what this
@@ -439,13 +473,6 @@ describe("built _redirects", () => {
   // application code the entry loads before any route has roughly doubled, which is worth a
   // deliberate decision (split a surface behind a route, or move the code) rather than a
   // silent slide back toward the cap.
-  it("reads no value from its own chunk import cycle while a chunk loads", () => {
-    // Which chunk of a cycle runs first depends on the route, so such a read can see undefined.
-    // Move the read into a function, or keep the value out of the cycle (chunk-cycle-reads.ts).
-    // Delete this test and its helper when #1121 removes the chunk cycles and asserts none remain.
-    expect(cycleLoadReads(path.join(distDir, "assets"))).toEqual([]);
-  });
-
   it("keeps the entry chunk within its application-code budget", () => {
     const entry = javascriptAssets.filter((name) => name.startsWith("index-"));
     expect(entry.length).toBe(1);
