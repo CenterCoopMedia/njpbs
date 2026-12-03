@@ -462,19 +462,21 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   async function resolvePostTombstone(request: Request, path: string, slug: string, withdrawal: Withdrawal,
-    branch: string): Promise<Response> {
+    branch: string, verifiedVisible = false): Promise<Response> {
     if (dependencies.rendererReady === false) return durableGone(withdrawal, "post-tombstone-renderer");
+    // After a verified republish, only a fresh absence or a newer marker can answer 410.
+    const olderMarker = (gone: string) => verifiedVisible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, gone);
     let visible = false;
     try {
       const authority = await withdrawalAuthority(path, withdrawal, slug);
       const reply = authority.reply, receipt = reply?.receipt;
       if (authority.retry) return unavailableWithoutCopy(request, "tombstone-authority-retry");
-      if (!reply || !receipt || authority.expiresAt <= now()) return durableGone(withdrawal, branch);
+      if (!reply || !receipt || authority.expiresAt <= now()) return olderMarker(branch);
       const currentAbsence = reply.kind === "gone" && receipt.visible === false &&
         Number.isSafeInteger(receipt.generation) && receipt.generation >= withdrawal.revision &&
         receipt.postId === withdrawal.postId && Array.isArray(receipt.ownedSlugs) && receipt.ownedSlugs.includes(slug);
       visible = visibleAfterWithdrawal(reply, withdrawal, slug);
-      if (!visible && !currentAbsence) return durableGone(withdrawal, "post-tombstone-conflict");
+      if (!visible && !currentAbsence) return olderMarker("post-tombstone-conflict");
       const worker = createNoBuildPostWorker({ ...dependencies, target, now: () => new Date(now()),
         getDecision: async () => {
           if (authority.expiresAt <= now()) throw new Error("Withdrawal authority expired");
@@ -486,7 +488,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           latest.revision === receipt.generation && visible)) return durableGone(latest, "post-tombstone-race");
       if (!latest || authority.expiresAt <= now() || authority.purgeFence &&
           await fencePresent(withdrawalKeyFor(path), authority.purgeFence) !== true) {
-        return visible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : durableGone(withdrawal, "post-tombstone-recheck");
+        // Any Post's publication purges the shared tag and ends this read's
+        // fence (#1017). One read started after that purge decides; a newer
+        // withdrawal still wins there, and a second lost fence still refuses.
+        if (visible && !verifiedVisible) return resolvePostTombstone(request, path, slug, latest ?? withdrawal, branch, true);
+        return visible ? unavailableWithoutCopy(request, "tombstone-recheck-failed") : olderMarker("post-tombstone-recheck");
       }
       if (response?.status === 410 && latest.operationId === receipt.operationId) {
         response = new Response(null, response);
@@ -495,7 +501,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       if (response && (visible ? [200, 302, 308].includes(response.status) : response.status === 410)) return response;
     } catch { /* An accepted visible revision never falls back to an older 410. */ }
-    return visible ? unavailableWithoutCopy(request, "tombstone-render-failed") : durableGone(withdrawal, branch);
+    return visible ? unavailableWithoutCopy(request, "tombstone-render-failed") : olderMarker(branch);
   }
 
   async function codeContext(request: Request): Promise<Response | null> {
