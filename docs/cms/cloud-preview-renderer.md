@@ -35,8 +35,13 @@ It skips a renderer that is already ready at the commit that last changed it.
 When the renderer changes, `scripts/lib/preview-renderer-deploy.mjs` sets the
 preview runtime phase to `paused`, drains admitted work and reopens admission
 when the new container reports ready. Staff previews are refused in that time;
-publishing is not affected. A failure after the new Worker is deployed puts the
-old Worker version and container image back.
+publishing is not affected. When a deploy step fails and no new container is
+rolling out, the script tries to put the old Worker version and container image
+back and reopen previews; when a new container is rolling out, it waits for
+that container instead. Other failures, and a failed restore, can leave
+previews closed. After any failed cms step, read the preview runtime phase and
+the renderer's served Worker version and image before the next run, and tell
+the coordinator when previews are still closed.
 
 A `cms-staging-deploy.yml` dispatch, which the coordinator authorizes outside a
 routine release, runs these steps instead:
