@@ -3,6 +3,7 @@
 // check it against the pinned schema and the host rules, then publish it through publishConnectedRelease.
 // The nudge, the retry after a dataset refresh and the recovery sweep all run checkPluginFeed.
 const { createPublicKey } = require("node:crypto");
+const { FieldPath } = require("firebase-admin/firestore");
 const { OAuth2Client } = require("google-auth-library");
 const Ajv2020 = require("ajv/dist/2020").default;
 const addFormats = require("ajv-formats").default;
@@ -18,6 +19,7 @@ const API_HOST = "https://api.github.com";
 const DATA_BRANCH = "boardwalk-data";
 const PLUGIN_NUDGE_AUDIENCE = "boardwalk-plugin-nudge";
 const NUDGES_PER_HOUR = 12;
+const SWEEP_CURSOR = "system/pluginFeedSweep";
 // `reply` carries the 409 reason the author guide names; contract errors carry their own `reason`.
 const fail = (message, status = 400, reason) => { throw Object.assign(new PluginError(message, status), reason ? { reply: { reason } } : {}); };
 // Read failures that a later attempt can clear; a missing commit or file is not one.
@@ -100,7 +102,7 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
     const version = (await firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`).get()).data();
     const dataset = version.manifest.datasets.find(item => item.key === datasetKey);
     const pinned = version.schemas[datasetKey];
-    if (!dataset || !pinned) return recordHold({ firestore, ref, now, reason: "The active plugin version has no dataset with this key." });
+    if (!dataset || !pinned) return recordHold({ firestore, ref, now, reason: "The active plugin version has no dataset with this key.", basis: connection });
     let feed;
     try {
       const { data } = await jsonGet(rawUrl(plugin.repository, commit, dataset.feed), { fetchImpl, limit: MAX_DATASET_BYTES });
@@ -116,10 +118,10 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
         binding: { versionId: plugin.activeVersionId, schemaDigest: pinned.digest, configRevision: connection.configRevision } };
     } catch (error) {
       if (error.name === "ElectionSourceError") {
-        const held = await recordHold({ firestore, ref, now, reason: "The feed could not be read at this commit." });
+        const held = await recordHold({ firestore, ref, now, reason: "The feed could not be read at this commit.", basis: connection });
         return TRANSIENT_CAUSES.has(error.fetchCause) ? { ...held, retry: true } : held;
       }
-      if (error instanceof ContractError || error instanceof PluginError) return recordHold({ firestore, ref, now, reason: error.message });
+      if (error instanceof ContractError || error instanceof PluginError) return recordHold({ firestore, ref, now, reason: error.message, basis: connection });
       throw error;
     }
     const result = await publishConnectedRelease({ firestore, pluginId, datasetKey, feed, now });
@@ -152,19 +154,33 @@ async function retryPendingFeeds({ firestore, fetchImpl = fetch, datasetId, now 
   if (failed) throw new Error(`${failed} pending plugin feeds need another attempt.`);
 }
 
-/** Recovery for a missed nudge: reads each connected plugin's data branch head. */
-async function sweepPluginFeeds({ firestore, fetchImpl = fetch, now = () => new Date().toISOString() }) {
+async function sweepConnection({ firestore, fetchImpl, now, heads, row }) {
+  const { pluginId, datasetKey } = row.data();
+  try {
+    const plugin = (await firestore.doc(`${PLUGINS}/${pluginId}`).get()).data();
+    if (!plugin?.enabled) return;
+    if (!heads.has(pluginId)) heads.set(pluginId, (await jsonGet(`${API_HOST}/repos/${plugin.repository}/branches/${DATA_BRANCH}`, { fetchImpl })).data?.commit?.sha);
+    const commit = heads.get(pluginId);
+    if (typeof commit !== "string" || !/^[a-f0-9]{40}$/.test(commit)) return;
+    await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit, now: now() });
+  } catch (error) { console.error("Plugin feed sweep failed", { pluginId, datasetKey, name: error.name }); }
+}
+
+/**
+ * Recovery for a missed nudge: reads each connected plugin's data branch head. Each run starts after the
+ * last connection the previous run checked, so the time limit never leaves the same rows unchecked.
+ */
+async function sweepPluginFeeds({ firestore, fetchImpl = fetch, now = () => new Date().toISOString(), deadline = Date.now() + 240_000 }) {
+  const cursor = firestore.doc(SWEEP_CURSOR);
+  const start = (await cursor.get()).data()?.after ?? null;
+  const base = firestore.collection(PLUGIN_CONNECTIONS).where("paused", "==", false).orderBy(FieldPath.documentId());
   const heads = new Map();
-  for await (const row of everyRow(firestore.collection(PLUGIN_CONNECTIONS).where("paused", "==", false))) {
-    const { pluginId, datasetKey } = row.data();
-    try {
-      const plugin = (await firestore.doc(`${PLUGINS}/${pluginId}`).get()).data();
-      if (!plugin?.enabled) continue;
-      if (!heads.has(pluginId)) heads.set(pluginId, (await jsonGet(`${API_HOST}/repos/${plugin.repository}/branches/${DATA_BRANCH}`, { fetchImpl })).data?.commit?.sha);
-      const commit = heads.get(pluginId);
-      if (typeof commit !== "string" || !/^[a-f0-9]{40}$/.test(commit)) continue;
-      await checkPluginFeed({ firestore, fetchImpl, pluginId, datasetKey, commit, now: now() });
-    } catch (error) { console.error("Plugin feed sweep failed", { pluginId, datasetKey, name: error.name }); }
+  for (const query of start ? [base.startAfter(start), base.endAt(start)] : [base]) {
+    for await (const row of everyRow(query)) {
+      if (Date.now() > deadline) return;
+      await sweepConnection({ firestore, fetchImpl, now, heads, row });
+      await cursor.set({ after: row.id });
+    }
   }
 }
 

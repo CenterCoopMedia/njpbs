@@ -197,7 +197,14 @@ describe("plugin host data path", () => {
     current = await connection();
     expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: rebound, baseVersion: current.version })).status).toBe(200);
     expect((await connection()).lastGoodDigest).toBeNull();
+    // A first feed that the dataset rules refuse at publication never becomes ready for approval.
+    const brokenUse = db.doc(`cmsDatasetUses/plugin-${randomUUID()}`);
+    await brokenUse.set({ datasetId: rebound, collection: "cmsMedia", documentId: "x", blockId: "y", releasePolicy: "pinned" });
+    expect(await publish(await feed(release(18.4)))).toEqual({ held: "A dataset use needs repair before approval." });
+    expect((await connection()).pendingData).toBeNull();
+    await brokenUse.delete();
     expect(await publish(await feed(release(18.4)))).toEqual({ pendingApproval: true });
+    expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBeNull();
     const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
     expect(moved.body.publication).toMatchObject({ published: true });
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
@@ -205,6 +212,9 @@ describe("plugin host data path", () => {
     expect(status.body.connections).toHaveLength(1);
     expect(status.body.activeVersion.schemaDigests.electricity).toMatch(/^[a-f0-9]{64}$/);
   });
+});
+
+describe("plugin feed ingress", () => {
   it("takes nudges with a verified GitHub token, retries a held feed after its refresh and recovers by sweep", async () => {
     const bound = (await connection()).config.datasetId;
     const dataset = async () => (await db.doc(`cmsDatasets/${bound}`).get()).data();
@@ -262,7 +272,12 @@ describe("plugin host data path", () => {
     await db.doc(`cmsDatasetRefreshJobs/${(await dataset()).refreshJobId}`).update({ status: "success" });
     await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
     expect((await dataset()).workingRelease.value).toBe(25);
+  });
 
+  it("retries a GitHub read failure, pages every connection, restarts feed order on reconnect and keeps newer state", async () => {
+    const bound = (await connection()).config.datasetId;
+    const dataset = async () => (await db.doc(`cmsDatasets/${bound}`).get()).data();
+    let current;
     // A GitHub failure during the refresh retry fails the event, so the trigger retries it. Paused
     // connections on the same dataset fill the first page, so the retry must read past it.
     const fillers = db.batch();
@@ -293,5 +308,14 @@ describe("plugin host data path", () => {
     expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: bound, baseVersion: current.version })).status).toBe(200);
     await pluginFeed.sweepPluginFeeds({ firestore: db, fetchImpl: fakeGitHub });
     expect((await connection()).pendingData.commit).toBe(later);
+    expect((await db.doc("system/pluginFeedSweep").get()).data().after).toBe(connectionRef(db, "data-hub", "electricity").id);
+
+    // A check that started before a newer feed was stored cannot leave its hold on that feed.
+    current = await connection();
+    const ref = connectionRef(db, "data-hub", "electricity");
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "older", basis: { ...current, pendingDigest: null } });
+    expect((await connection()).lastHoldReason).toBeNull();
+    await pluginConnections.recordHold({ firestore: db, ref, now: new Date().toISOString(), reason: "current", basis: current });
+    expect((await connection()).lastHoldReason).toBe("current");
   });
 });
