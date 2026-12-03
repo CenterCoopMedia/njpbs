@@ -42,7 +42,8 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
     }
     if (body.action === "list") return { plugins, nextCursor: null };
     if (body.action === "status") return detail;
-    if (body.action === "icon") return { icon: null };
+    if (body.action === "icon") return { icon: plugins[0]?.activeVersion.iconDigest
+      ? { contentType: "image/png", size: 128, digest: plugins[0].activeVersion.iconDigest, data: "iVBORw0KGgo=" } : null };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "enable") return { plugin: { ...status(true, []).plugin } };
     if (body.action === "pause" && mocks.failPause) throw new Error("Reload the plugin before changing it.");
@@ -170,6 +171,19 @@ describe("plugin library", () => {
     const card = screen.getByRole("link", { name: /Data Hub/ });
     await waitFor(() => expect(card).toHaveFocus());
     expect(within(card).getByText("Off")).toBeInTheDocument();
+  });
+
+  it("shows the monogram again when a newer version drops its icon", async () => {
+    const withIcon = status(true, []);
+    withIcon.activeVersion.iconDigest = "e".repeat(64);
+    serve([withIcon]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    await waitFor(() => expect(detail.querySelector("img.plugins-tile")).not.toBeNull());
+    serve([withIcon], status(true, []));
+    fireEvent.click(within(detail).getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(detail.querySelector("img.plugins-tile")).toBeNull());
+    expect(within(detail).getByText("DH")).toBeInTheDocument();
   });
 
   it("keeps a failed dataset list apart from an empty one and lets staff try again", async () => {

@@ -51,23 +51,23 @@ function PluginTile({ status, iconUrl, size }: { status: PluginStatus; iconUrl: 
   </span>;
 }
 
-/** Icons by plugin id, read once per pinned icon digest; a missing or unreadable icon stays a monogram. */
+/** The icon a plugin's active version pins, cached by its digest; a version with no icon, or an unreadable one, shows a monogram. */
 function usePluginIcons(api: PluginApi, plugins: PluginStatus[]) {
-  const [icons, setIcons] = useState<Record<string, string | null>>({});
+  const [byDigest, setByDigest] = useState<Record<string, string | null>>({});
   const requested = useRef(new Set<string>());
   useEffect(() => {
     for (const status of plugins) {
       const digest = status.activeVersion.iconDigest;
-      const key = `${status.plugin.id}:${digest ?? ""}`;
-      if (!digest || requested.current.has(key)) continue;
-      requested.current.add(key);
+      if (!digest || requested.current.has(digest)) continue;
+      requested.current.add(digest);
       api.icon(status.plugin.id).then(
-        (icon) => setIcons((current) => ({ ...current, [status.plugin.id]: icon ? `data:${icon.contentType};base64,${icon.data}` : null })),
-        () => setIcons((current) => ({ ...current, [status.plugin.id]: null })),
+        // The icon action returns the active version's icon; one that changed since the list was read is kept under its own digest.
+        (icon) => setByDigest((current) => ({ ...current, [icon?.digest ?? digest]: icon ? `data:${icon.contentType};base64,${icon.data}` : null })),
+        () => setByDigest((current) => ({ ...current, [digest]: null })),
       );
     }
   }, [api, plugins]);
-  return icons;
+  return (status: PluginStatus) => status.activeVersion.iconDigest ? byDigest[status.activeVersion.iconDigest] : null;
 }
 
 // ---- Confirmation and install dialogs ----
@@ -555,7 +555,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     return () => { active = false; };
   }, [api, selectedId, detailRevision]);
   const selected = detail?.plugin.id === selectedId ? detail : null;
-  const icons = usePluginIcons(api, useMemo(() => [...(plugins ?? []), ...(detail ? [detail] : [])], [plugins, detail]));
+  const iconFor = usePluginIcons(api, useMemo(() => [...(plugins ?? []), ...(detail ? [detail] : [])], [plugins, detail]));
   // Opening a plugin and going back change only the query, so the shell does not move focus: the
   // detail heading takes it on open, and the card of the plugin left takes it on return.
   const selectedReady = Boolean(selected);
@@ -583,7 +583,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     {notice ? <InlineMessage tone="success" title="Plugin installed">{notice}</InlineMessage> : null}
     {error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={() => { setError(""); refresh(); refreshDetail(); }}>Try again</Button></InlineMessage> : null}
     {selectedId ? selected
-      ? <PluginDetail api={api} status={selected} iconUrl={icons[selected.plugin.id]} admin={admin} canAct={canAct}
+      ? <PluginDetail api={api} status={selected} iconUrl={iconFor(selected)} admin={admin} canAct={canAct}
         datasets={datasets} ask={setConfirmation} refresh={refreshDetail}
         headingRef={headingRef} refreshing={refreshing} />
       : !error ? <LoadingIndicator label="Loading the plugin" /> : null
@@ -599,7 +599,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
         {plugins && plugins.length === 0 ? <EmptyState title="No plugins installed"
           description={admin ? "Install a plugin from its GitHub repository." : "An admin installs plugins. Ask an admin to install one."} /> : null}
         {plugins?.length ? <ul className="plugins-grid">
-          {plugins.map((status) => <PluginCard key={status.plugin.id} status={status} iconUrl={icons[status.plugin.id]} />)}
+          {plugins.map((status) => <PluginCard key={status.plugin.id} status={status} iconUrl={iconFor(status)} />)}
         </ul> : null}
         {/* With few plugins the page would be mostly empty; it explains the steps instead. */}
         {plugins && plugins.length < 4 && !nextCursor ? <HowPluginsWork admin={admin} /> : null}
