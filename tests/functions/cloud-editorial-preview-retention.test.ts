@@ -174,7 +174,7 @@ it("bounds receipt failures and exposes exhaustion through the existing health r
   }
   const reads = receiptReads; expect(await owner()()).toBe(false); expect(receiptReads).toBe(reads);
   const health = await readPublicationHealth({ runtime, now: clock + OVERDUE_MS,
-    read: async name => (await db.doc(name).get()).data() ?? null, listOwners: async () => [] });
+    read: async name => (await db.doc(name).get()).data() ?? null });
   expect(health.reasons).toContain("preview_context_exhausted");
   expect((await queueRef().get()).data()!.status).toBe("success"); expect(puts).toBe(0);
 });
@@ -262,7 +262,7 @@ it("retains a new real CODE generation without relabeling A or B", async () => {
 it.each(["failed", "cancelled"])("does not add preview exhaustion to a %s public aggregate queue", async status => {
   await queueRef().update({ status, previewContext: { status: "failed", attempts: 4, nextAttemptAt: null, startedAt: clock - OVERDUE_MS } });
   const health = await readPublicationHealth({ runtime, now: clock,
-    read: async name => (await db.doc(name).get()).data() ?? null, listOwners: async () => [] });
+    read: async name => (await db.doc(name).get()).data() ?? null });
   expect(health.reasons).not.toContain("preview_context_exhausted");
 });
 
@@ -302,7 +302,7 @@ it.each(["pending", "failed"])("retains the verified original preparation when g
   await db.doc("cmsBackgroundOutputs/search").update({ status: "failed", receipt: null });
   const before = await preparationRef().get();
   const due = await work.readNoBuildCloudWork({ runtime, now: clock,
-    read: async name => (await db.doc(name).get()).data() ?? null, listOwners: async () => [] });
+    read: async name => (await db.doc(name).get()).data() ?? null });
   expect(due.previewContext).toBe(true);
   expect(await owner()()).toBe(true);
   const marker = await preview();

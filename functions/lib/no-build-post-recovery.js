@@ -7,7 +7,7 @@ const { contentLink } = require("./content-link");
 const { setTimeout: delay } = require("node:timers/promises");
 const { FieldValue } = require("firebase-admin/firestore");
 const { TRANSPORT, readNoBuildPostDecisionInTransaction } = require("./no-build-post-publication");
-const { readNoBuildPostOwner, listNoBuildPostOwners, readNoBuildPostCapability, effectiveNoBuildPostState } = require("./no-build-post-ownership");
+const { isNoBuildPostId, readNoBuildPostOwner, listNoBuildPostOwners, withdrawnNoBuildPostStates, readNoBuildPostCapability, effectiveNoBuildPostState } = require("./no-build-post-ownership");
 const { settleBuildQueue, settleBuildQueueInTransaction } = require("./publish-build-state");
 const { publishedBlockResourceError } = require("./published-resource-check");
 const { postProofDue } = require("./no-build-post-proof-state");
@@ -303,13 +303,21 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     const startedAt = now();
     const deadline = startedAt + 45_000;
     const queues = firestore.collection("cmsPublishQueue");
-    const [details, proofs, owners] = await Promise.all([
+    const [details, proofs, withdrawn] = await Promise.all([
       queues.where("nextAttemptAt", "<=", startedAt).limit(DUE_QUEUE_LIMIT).get(),
       queues.where("postProof.nextAttemptAt", "<=", startedAt).limit(DUE_QUEUE_LIMIT).get(),
-      listNoBuildPostOwners({ firestore }),
+      withdrawnNoBuildPostStates(firestore),
     ]);
-    const activeOwners = owners.filter(owner => owner.state.operationId && owner.state.mode !== "static");
-    const activeIds = new Set(activeOwners.map(owner => owner.state.operationId));
+    // An idle minute reads only due rows and their own owners, never every
+    // owner (#1140). A full owner read remains for a filled due query.
+    const activeIds = new Set();
+    const isActive = state => Boolean(state?.operationId) && state.mode !== "static";
+    for (const row of [...details.docs, ...proofs.docs]) {
+      const postId = row.data()?.noBuildPost?.postId;
+      if (row.data()?.transport !== TRANSPORT || !isNoBuildPostId(postId)) continue;
+      const { state } = await readNoBuildPostOwner({ firestore, transaction: undefined, postId });
+      if (isActive(state) && state.operationId === row.id) activeIds.add(row.id);
+    }
     const due = new Map();
     const addDue = row => {
       if (!activeIds.has(row.id)) return;
@@ -323,6 +331,7 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
     } else {
       // If either query fills, read the current owners' queues so old rows
       // cannot hide due work.
+      (await listNoBuildPostOwners({ firestore })).forEach(({ state }) => { if (isActive(state)) activeIds.add(state.operationId); });
       const ids = [...activeIds];
       for (let offset = 0; offset < ids.length && now() < deadline; offset += 100) {
         const rows = await firestore.getAll(...ids.slice(offset, offset + 100).map(id => queues.doc(id)));
@@ -338,9 +347,9 @@ async function recoverNoBuildPostDetail({ firestore, fetchPublic = fetch, fetchP
       if (now() >= deadline) break;
       if (!activeIds.has(row.id)) await closeReplacedPostProof(firestore, row.ref, now);
     }
-    for (const { state } of activeOwners) {
+    for (const state of withdrawn) {
       if (now() >= deadline) break;
-      if (state.visible !== false) continue;
+      if (!isActive(state)) continue;
       try { await require("./no-build-post-withdrawal").settlePostWithdrawalOutputs({ firestore, operationId: state.operationId }); }
       catch { /* Unknown output proof keeps removal feedback pending. */ }
     }

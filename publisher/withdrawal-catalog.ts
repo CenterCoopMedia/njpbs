@@ -107,30 +107,50 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
     if (context.schemaVersion !== 1 || !Number.isSafeInteger(context.revision) || context.revision < 1 ||
         !["starting", "ready", "paused"].includes(cloud?.phase) || cloud.commitSha !== options.commitSha ||
         cloud.serializerId !== target.serializerId) refuse();
-    const owners: Data[] = [], names = new Set<string>(), tokens = new Set<string>();
-    let pageToken = "";
-    for (let page = 0; page <= WITHDRAWAL_MANIFEST_POSTS / 25; page++) {
-      const params = new URLSearchParams({ transaction, pageSize: "25" });
-      ownerFields.forEach(field => params.append("mask.fieldPaths", field));
-      if (pageToken) params.set("pageToken", pageToken);
-      const result = object(await jsonResponse(await request(`${base}/${ownerPath}?${params}`, {
-        headers, redirect: "manual", signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) }), WITHDRAWAL_MANIFEST_BYTES));
-      if (!Array.isArray(result.documents ?? []) || (result.documents ?? []).length > 25) refuse();
-      for (const row of result.documents ?? []) {
-        const prefix = `${base.split("/v1/")[1]}/${ownerPath}/`;
-        if (typeof row.name !== "string" || !row.name.startsWith(prefix)) refuse();
-        const owner = fields(row.fields ?? {}), id = row.name.slice(prefix.length);
-        if (owner[idField] !== id || names.has(id)) refuse();
-        names.add(id); owners.push(owner);
+    // Only withdrawal candidates are read, never every owner (#1140). Catalogs
+    // only append tombstones, so a visible native owner cannot add one.
+    const ownerCollection = ownerPath.split("/").at(-1)!;
+    const filters = pages || records
+      ? [{ unaryFilter: { field: { fieldPath: "durableWithdrawal.operationId" }, op: "IS_NOT_NULL" } }]
+      : [{ fieldFilter: { field: { fieldPath: "visible" }, op: "EQUAL", value: { booleanValue: false } } },
+        { fieldFilter: { field: { fieldPath: "mode" }, op: "EQUAL", value: { stringValue: "static" } } }];
+    const owners: Data[] = [], names = new Set<string>();
+    const prefix = `${base.split("/v1/")[1]}/${ownerPath}/`;
+    for (const where of filters) {
+      // Pages of 25 keep each answer far below its byte bound. An inequality
+      // filter orders by its own field first, so the cursor names it too.
+      const inequality = "unaryFilter" in where ? where.unaryFilter.field.fieldPath : undefined;
+      const orderBy = [...(inequality ? [{ field: { fieldPath: inequality } }] : []), { field: { fieldPath: "__name__" } }];
+      let cursor: unknown[] | null = null;
+      for (let page = 0; ; page++) {
+        if (page > WITHDRAWAL_MANIFEST_POSTS / 25) refuse();
+        const rows = await jsonResponse(await post(`${base}/system/publicDeployment:runQuery`, { transaction, structuredQuery: {
+          from: [{ collectionId: ownerCollection }], select: { fields: ownerFields.map(fieldPath => ({ fieldPath })) },
+          where, orderBy, limit: 25, ...(cursor ? { startAt: { values: cursor, before: false } } : {}) } }), WITHDRAWAL_MANIFEST_BYTES);
+        if (!Array.isArray(rows)) refuse();
+        const documents = rows.map(object).filter(row => row.document !== undefined).map(row => object(row.document));
+        if (documents.length > 25) refuse();
+        for (const document of documents) {
+          if (typeof document.name !== "string" || !document.name.startsWith(prefix)) refuse();
+          const owner = fields(document.fields ?? {}), id = document.name.slice(prefix.length);
+          if (owner[idField] !== id) refuse();
+          if (names.has(id)) continue; // A static withdrawn owner answers both queries.
+          names.add(id); owners.push(owner);
+        }
+        if (owners.length > WITHDRAWAL_MANIFEST_POSTS) refuse();
+        if (documents.length < 25) break;
+        const last = documents.at(-1)!;
+        const operation = inequality ? last.fields?.durableWithdrawal?.mapValue?.fields?.operationId : null;
+        if (inequality && !operation) refuse();
+        cursor = [...(operation ? [operation] : []), { referenceValue: last.name }];
       }
-      if (owners.length > WITHDRAWAL_MANIFEST_POSTS) refuse();
-      if (!result.nextPageToken) break;
-      if (typeof result.nextPageToken !== "string" || result.nextPageToken.length > 4096 || tokens.has(result.nextPageToken)) refuse();
-      tokens.add(result.nextPageToken); pageToken = result.nextPageToken;
-      if (page === WITHDRAWAL_MANIFEST_POSTS / 25) refuse();
     }
     const legacy = controls.get(LEGACY_PATH) ?? {};
-    if (legacy.operationId) { if (names.has(legacy.postId)) refuse(); owners.push(legacy); }
+    if (legacy.operationId) {
+      if (!/^[A-Za-z0-9_-]{1,128}$/.test(legacy.postId ?? "") || names.has(legacy.postId) ||
+          Object.keys((await read([`${OWNER_PATH}/${legacy.postId}`], ownerFields)).get(`${OWNER_PATH}/${legacy.postId}`)!).length) refuse();
+      owners.push(legacy);
+    }
     const queues = new Map<string, Data>(), posts = new Map<string, Data>();
     if (owners.some(owner => !/^[A-Za-z0-9_-]{1,128}$/.test(owner[idField] ?? "") ||
         !/^[A-Za-z0-9]{20}$/.test(owner.operationId ?? ""))) refuse();

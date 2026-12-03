@@ -19,7 +19,7 @@ import type { PublicationAccess } from "./activate-public-worker-candidate";
 
 const require = createRequire(import.meta.url);
 const { readNoBuildCloudWork, cloudBillingPaused } = require("../../functions/lib/no-build-cloud-work");
-const { OWNER_COLLECTION } = require("../../functions/lib/no-build-post-ownership");
+const { cloudDueQueries } = require("../../functions/lib/no-build-cloud-due-queries");
 
 function reportBackgroundFailure(stage: "work discovery" | "maintenance", error: unknown) {
   const identity = safeExternalErrorIdentity(error);
@@ -74,7 +74,7 @@ export function startNoBuildCloudRuntime({ firestore, firebaseApp, commitSha, se
     if (await paused() || stopped) return;
     const work = await readNoBuildCloudWork({ runtime,
       read: async (document: string) => (await firestore.doc(document).get()).data() ?? null,
-      listOwners: async () => (await firestore.collection(OWNER_COLLECTION).get()).docs.map(row => row.data()),
+      ...cloudDueQueries(firestore),
     }).catch((error: unknown) => {
       reportBackgroundFailure("work discovery", error);
       // Retention checks its own selector, source and checkpoint before it claims work.

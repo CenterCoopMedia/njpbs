@@ -9,6 +9,22 @@
       ]
     },
     {
+      "collectionGroup": "cmsPublishQueue",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "transport", "order": "ASCENDING" },
+        { "fieldPath": "nextAttemptAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "backgroundPreparation",
+      "queryScope": "COLLECTION_GROUP",
+      "fields": [
+        { "fieldPath": "contextDigest", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "admin_logs",
       "queryScope": "COLLECTION",
       "fields": [

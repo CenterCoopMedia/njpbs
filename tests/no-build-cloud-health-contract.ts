@@ -1,12 +1,12 @@
 import { readPublicationHealth, OVERDUE_MS } from "../publisher/publication-health";
-import { documents, runtime, preparationPath, taskPath, digest, operation } from "./no-build-cloud-contract";
+import { documents, dueQueries, runtime, preparationPath, taskPath, digest, operation } from "./no-build-cloud-contract";
 import cloudWork from "../functions/lib/no-build-cloud-work.js";
 
 export async function checkCloudHealthContract() {
   const docs = documents();
   const read = async (path: string) => docs[path] ?? null;
   const now = 1000;
-  const health = (time = now) => readPublicationHealth({ read, runtime, now: time });
+  const health = (time = now) => readPublicationHealth({ read, runtime, now: time, ...dueQueries(docs) });
   const check = async (healthy: boolean, reason?: string, time = now) => {
     const result = await health(time);
     if (result.healthy !== healthy || (reason && !result.reasons.includes(reason))) {
@@ -87,18 +87,20 @@ export async function checkMultipleCloudHealthContract() {
   const docs = documents();
   const next = "B".repeat(20);
   const historical = "C".repeat(20);
-  const states = [{ ...docs["system/publicDeployment/noBuildPosts/current"], postId: "second", operationId: next }];
-  docs[`cmsPublishQueue/${next}/backgroundPreparation/${digest}`] = { runtime, status: "failed", attempts: 4, nextAttemptAt: null };
+  // A second current owner, and an older operation of that Post with a preparation for the same context.
+  docs["system/publicDeployment/noBuildPostOwners/second"] = { ...docs["system/publicDeployment/noBuildPosts/current"], postId: "second", operationId: next };
+  docs[`cmsPublishQueue/${next}`] = { transport: "post-no-build-v1", backgroundRuntime: runtime, noBuildPost: { postId: "second", operationId: next, sourceVersion: 1 } };
+  docs[`cmsPublishQueue/${historical}`] = { transport: "post-no-build-v1", backgroundRuntime: runtime, noBuildPost: { postId: "second", operationId: historical, sourceVersion: 1 } };
   docs[`cmsPublishQueue/${historical}/backgroundPreparation/${digest}`] = { runtime, status: "failed", attempts: 4, nextAttemptAt: null };
-  const reads: string[] = [];
-  const health = await readPublicationHealth({ runtime, now: 1000, listOwners: async () => states, read: async path => {
-    reads.push(path); return docs[path] ?? null;
-  } });
-  if (health.healthy || !health.reasons.includes("preparation_exhausted") ||
-      !reads.includes(`cmsPublishQueue/${operation}/backgroundPreparation/${digest}`) ||
-      !reads.includes(`cmsPublishQueue/${next}/backgroundPreparation/${digest}`) ||
-      reads.includes(`cmsPublishQueue/${historical}/backgroundPreparation/${digest}`)) {
-    throw new Error("Health must observe every current owner and exclude historical preparation paths");
+  const health = () => readPublicationHealth({ runtime, now: 1000, read: async path => docs[path] ?? null, ...dueQueries(docs) });
+  if (!(await health()).healthy) throw new Error("Health must exclude a preparation of a replaced operation");
+  for (const owner of [operation, next]) {
+    docs[`cmsPublishQueue/${owner}/backgroundPreparation/${digest}`] = { runtime, status: "failed", attempts: 4, nextAttemptAt: null };
+    const result = await health();
+    delete docs[`cmsPublishQueue/${owner}/backgroundPreparation/${digest}`];
+    if (result.healthy || !result.reasons.includes("preparation_exhausted")) {
+      throw new Error("Health must observe every current owner and exclude historical preparation paths");
+    }
   }
 }
 

@@ -25,6 +25,29 @@ function wire(value: any): any {
   return { stringValue: value };
 }
 const document = (path: string, value: any) => ({ name: `${prefix}${path}`, fields: wire(value).mapValue.fields });
+type QueryValue = { stringValue?: string; referenceValue?: string };
+type FieldReference = { fieldPath: string };
+type CandidateQuery = { from: { collectionId: string }[]; limit: number; orderBy: { field: FieldReference }[];
+  startAt?: { values: QueryValue[] };
+  where: { unaryFilter?: { op: string; field: FieldReference }; fieldFilter?: { op: string; field: FieldReference; value: QueryValue } } };
+type Owner = Record<string, unknown>;
+/** Firestore's answer to a catalog candidate query over fixture owners. */
+function candidateRows(body: { structuredQuery: CandidateQuery }, owners: Owner[], collectionPath: string, documentPrefix = prefix) {
+  const query = body.structuredQuery;
+  expect(`system/publicDeployment/${query.from[0].collectionId}`).toBe(collectionPath);
+  const path = (value: Owner, fieldPath: string) => fieldPath.split(".")
+    .reduce<unknown>((item, key) => (item as Owner | undefined)?.[key], value);
+  const { unaryFilter, fieldFilter } = query.where;
+  const matches = (value: Owner) => unaryFilter
+    ? unaryFilter.op === "IS_NOT_NULL" && path(value, unaryFilter.field.fieldPath) != null
+    : fieldFilter!.op === "EQUAL" && path(value, fieldFilter!.field.fieldPath) === Object.values(fieldFilter!.value)[0];
+  const idField = collectionPath.endsWith("PageOwners") ? "pageId" : collectionPath.endsWith("RecordOwners") ? "documentId" : "postId";
+  const after = query.startAt?.values.at(-1)?.referenceValue;
+  const rows = owners.filter(matches).map(value => ({ document: { name: `${documentPrefix}${collectionPath}/${value[idField]}`,
+    fields: wire(value).mapValue.fields } })).sort((left, right) => left.document.name.localeCompare(right.document.name))
+    .filter(row => after === undefined || row.document.name > after).slice(0, query.limit);
+  return [...rows, { readTime: "2026-10-12T12:00:00Z" }];
+}
 
 it.each(["development", "production"])("pins the current Page and retained withdrawal queue in one masked %s observation", async environment => {
   const dev = publicationTarget(environment), devPrefix = `projects/${dev.projectId}/databases/(default)/documents/`;
@@ -54,10 +77,9 @@ it.each(["development", "production"])("pins the current Page and retained withd
       const value = data.get(name.slice(devPrefix.length));
       return value ? { found: { name, fields: wire(value).mapValue.fields } } : { missing: name };
     }));
-    if (url.pathname.endsWith("/system/publicDeployment/noBuildPageOwners")) return Response.json({
-      documents: [{ name: `${devPrefix}system/publicDeployment/noBuildPageOwners/contact`, fields: wire(page).mapValue.fields },
-        { name: `${devPrefix}system/publicDeployment/noBuildPageOwners/about`, fields: wire({ ...page,
-          pageId: "about", durableWithdrawal: null, operationId: "C".repeat(20) }).mapValue.fields }] });
+    if (url.pathname.endsWith("/system/publicDeployment:runQuery")) return Response.json(candidateRows(body,
+      [page, { ...page, pageId: "about", durableWithdrawal: null, operationId: "C".repeat(20) }],
+      "system/publicDeployment/noBuildPageOwners", devPrefix));
     throw new Error("Unexpected Page catalog request");
   });
   const devAccount = JSON.stringify({ ...JSON.parse(account), project_id: dev.projectId,
@@ -77,7 +99,7 @@ it.each(["development", "production"])("pins the current Page and retained withd
     call.body.documents.includes(`${devPrefix}cmsPublishQueue/${"C".repeat(20)}`))).toBe(false);
   expect(calls.at(-1)!.url.pathname.endsWith(":rollback")).toBe(true);
 });
-function fixture(failure = false, largeStatic = false, visibleCount = 0) {
+function fixture(failure = false, largeStatic = false, visibleCount = 0, withdrawnCount = 0) {
   const calls: { url: URL; body: any; method: string }[] = [];
   const data = new Map<string, any>([
     ["system/publicDeployment/contexts/public", { schemaVersion: 1, revision: 3 }],
@@ -113,18 +135,21 @@ function fixture(failure = false, largeStatic = false, visibleCount = 0) {
       return data.has(path) ? { found: document(path, data.get(path)), readTime: "2026-10-12T12:00:00Z" }
         : { missing: name, readTime: "2026-10-12T12:00:00Z" };
     })); }
-    if (url.pathname.endsWith(`/${ownerPath}`)) {
+    if (url.pathname.endsWith("/system/publicDeployment:runQuery")) {
       if (failure) return new Response(null, { status: 503 });
-      if (!url.searchParams.has("pageToken")) metrics.documentReads += 1 + staticOwners.length + visibleOwners.length;
-      return Response.json(url.searchParams.has("pageToken") ? {} : {
-        documents: [owner, ...staticOwners, ...visibleOwners].map(value => document(`${ownerPath}/${value.postId}`, value)), nextPageToken: "page-two" });
+      expect(body.transaction).toBe("dGVzdA==");
+      const withdrawn = Array.from({ length: withdrawnCount }, (_, i) => ({ ...owner, postId: `gone-${String(i).padStart(2, "0")}`,
+        operationId: `G${String(i).padStart(19, "0")}`, ownedSlugs: [`gone-${i}`] }));
+      const rows = candidateRows(body, [owner, ...staticOwners, ...visibleOwners, ...withdrawn], ownerPath);
+      metrics.documentReads += rows.length - 1;
+      return Response.json(rows);
     }
     throw new Error("Unexpected test request");
   });
   return { request, calls, metrics, data, visibleOwners };
 }
 
-it("reads a masked, paginated, paused catalog in one read-only transaction and rolls it back", async () => {
+it("reads masked withdrawal candidates of a paused catalog in one read-only transaction and rolls it back", async () => {
   const { request, calls } = fixture();
   const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha }, request);
   expect((await mergeWithdrawalCatalog(null, observed, target.workerName)).withdrawals).toMatchObject([
@@ -141,13 +166,14 @@ it("reads a masked, paginated, paused catalog in one read-only transaction and r
   }
   const postRead = reads.find(call => call.body.documents.some((name: string) => name.includes("/cmsPosts/")))!;
   expect(postRead.body.mask.fieldPaths).not.toContain("published");
-  const pages = calls.filter(call => call.method === "GET");
-  expect(pages).toHaveLength(2);
-  expect(pages[1].url.searchParams.get("pageToken")).toBe("page-two");
-  for (const { url } of pages) {
-    expect(url.searchParams.get("transaction")).toBe("dGVzdA==");
-    expect(url.searchParams.getAll("mask.fieldPaths")).not.toContain("staticProof.files");
+  // Withdrawn and static owners only, each in the same read-only transaction (#1140).
+  const queries = calls.filter(call => call.url.pathname.endsWith(":runQuery"));
+  expect(queries.map(call => call.body.structuredQuery.where.fieldFilter.field.fieldPath)).toEqual(["visible", "mode"]);
+  for (const { body } of queries) {
+    expect(body.transaction).toBe("dGVzdA==");
+    expect(body.structuredQuery.select.fields).not.toContainEqual({ fieldPath: "staticProof.files" });
   }
+  expect(calls.some(call => call.method === "GET")).toBe(false);
   expect(calls.at(-1)!.url.pathname.endsWith(":rollback")).toBe(true);
   expect(calls.at(-1)!.body).toEqual({ transaction: "dGVzdA==" });
   expect(calls.some(call => /:(commit|batchWrite)$/.test(call.url.pathname))).toBe(false);
@@ -189,10 +215,10 @@ it("still rejects a malformed visible owner identity before skipping its proof",
   const { request } = fixture(false, false, 1);
   const invalid: typeof fetch = async (url, init) => {
     const response = await request(url, init);
-    if (!new URL(String(url)).pathname.endsWith(`/${ownerPath}`) || new URL(String(url)).searchParams.has("pageToken")) return response;
-    const page = await response.json();
-    page.documents[1].fields.operationId = { stringValue: "invalid" };
-    return Response.json(page);
+    if (!new URL(String(url)).pathname.endsWith(":runQuery")) return response;
+    const rows = await response.json();
+    for (const row of rows) if (row.document?.fields.visible?.booleanValue === true) row.document.fields.operationId = { stringValue: "invalid" };
+    return Response.json(rows);
   };
   await expect(observeWithdrawalCatalog({ target, account, commitSha: sha }, invalid)).rejects.toThrow();
 });
@@ -246,10 +272,10 @@ it("pins the registered record namespace and its retained withdrawal operation i
       return Response.json(body.documents.map((name: string) => data.has(name.slice(prefix.length))
         ? { found: { name, fields: wire(data.get(name.slice(prefix.length))).mapValue.fields } } : { missing: name }));
     }
-    if (url.pathname.endsWith("/system/publicDeployment/noBuildRecordOwners")) {
-      expect(url.searchParams.get("transaction")).toBe("cmVjb3Jk");
-      expect(url.searchParams.getAll("mask.fieldPaths")).toContain("durableWithdrawal.family");
-      return Response.json({ documents: [document(`system/publicDeployment/noBuildRecordOwners/${recordId}`, owner)] });
+    if (url.pathname.endsWith("/system/publicDeployment:runQuery")) {
+      expect(body.transaction).toBe("cmVjb3Jk");
+      expect(body.structuredQuery.select.fields).toContainEqual({ fieldPath: "durableWithdrawal.family" });
+      return Response.json(candidateRows(body, [owner], "system/publicDeployment/noBuildRecordOwners"));
     }
     throw new Error("Unexpected record catalog request");
   };
@@ -260,4 +286,47 @@ it("pins the registered record namespace and its retained withdrawal operation i
   expect(reads.some(body => body.documents.includes(`${prefix}system/publicDeployment/noBuildRecordFamilies/current`))).toBe(true);
   expect(reads.some(body => body.documents.includes(`${prefix}cmsPublishQueue/${operationId}`) && body.documents.includes(`${prefix}cmsPublishQueue/${currentId}`))).toBe(true);
   for (const read of reads) { expect(read.transaction).toBe("cmVjb3Jk"); expect(read.mask.fieldPaths).not.toContain("draft"); }
+});
+
+it("reads every withdrawn owner across bounded query pages", async () => {
+  const { request, calls } = fixture(false, false, 0, 60);
+  const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha }, request);
+  expect(observed.owners).toHaveLength(61);
+  const queries = calls.filter(call => call.url.pathname.endsWith(":runQuery")).map(call => call.body.structuredQuery);
+  expect(queries.every(query => query.limit === 25)).toBe(true);
+  expect(queries.filter(query => query.where.fieldFilter.field.fieldPath === "visible")).toHaveLength(3);
+  expect(queries.filter(query => query.startAt)).toHaveLength(2);
+});
+it("pages Page withdrawal candidates with a cursor on the filtered field", async () => {
+  const pages = Array.from({ length: 30 }, (_, i) => ({ schemaVersion: 1, pageId: `page-${String(i).padStart(2, "0")}`,
+    operationId: `P${String(i).padStart(19, "0")}`, sourceVersion: 1, generation: 2, ownedPaths: [`/page-${i}/`], visible: false,
+    durableWithdrawal: { schemaVersion: 1, pageId: `page-${String(i).padStart(2, "0")}`, operationId: `W${String(i).padStart(19, "0")}`,
+      sourceVersion: 1, revision: 2, ownedPaths: [`/page-${i}/`], snapshotDigest: "c".repeat(64), contextRevision: 1 } }));
+  const queries: CandidateQuery[] = [];
+  const request = vi.fn<typeof fetch>(async (input, init) => {
+    const url = new URL(String(input));
+    if (url.hostname === "oauth2.googleapis.com") return Response.json({ access_token: "synthetic-page-token", token_type: "Bearer" });
+    const body = init?.body ? JSON.parse(String(init.body)) : null;
+    if (url.pathname.endsWith(":beginTransaction")) return Response.json({ transaction: "cGFnZQ==" });
+    if (url.pathname.endsWith(":rollback")) return Response.json({});
+    if (url.pathname.endsWith(":batchGet")) return Response.json(body.documents.map((name: string) => {
+      const path = name.slice(prefix.length);
+      const value = path === "system/publicDeployment/contexts/public" ? { schemaVersion: 1, revision: 3 }
+        : path === "system/publicDeployment" ? { state: "idle", activeCommitSha: sha }
+        : path === "system/cmsPublicationRuntime" ? { schemaVersion: 1, phase: "paused", commitSha: "c".repeat(40),
+          serializerId: "node-compute-publisher", cloud: { phase: "paused", commitSha: sha, serializerId: target.serializerId } } : null;
+      return value ? { found: { name, fields: wire(value).mapValue.fields } } : { missing: name };
+    }));
+    if (url.pathname.endsWith("/system/publicDeployment:runQuery")) {
+      queries.push(body.structuredQuery);
+      return Response.json(candidateRows(body, pages, "system/publicDeployment/noBuildPageOwners"));
+    }
+    throw new Error("Unexpected Page catalog request");
+  });
+  const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha, family: "page" }, request);
+  expect(observed.owners).toHaveLength(30);
+  expect(queries).toHaveLength(2);
+  expect(queries[1].orderBy.map(order => order.field.fieldPath)).toEqual(["durableWithdrawal.operationId", "__name__"]);
+  expect(queries[1].startAt?.values).toEqual([{ stringValue: `W${"24".padStart(19, "0")}` },
+    { referenceValue: `${prefix}system/publicDeployment/noBuildPageOwners/page-24` }]);
 });

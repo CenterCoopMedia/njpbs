@@ -7,6 +7,23 @@ export const operation = "A".repeat(20);
 export const digest = "6d0fea235ddd2bea4b171dc6ff77ba0f9e9abf2e23e687edb39d49a8847bfffc";
 export const preparationPath = `cmsPublishQueue/${operation}/backgroundPreparation/${digest}`;
 export const taskPath = `cmsPublishQueue/${operation}/backgroundOutputs/listings`;
+/** Firestore's due-work queries over a fixture map: the database boundary. A
+ * preparation's document id is its context digest, as every writer stores it. */
+export function dueQueries(docs: Record<string, ReturnType<typeof documents>[string] | null | undefined>) {
+  return {
+    listReservedHomeBuilds: async () => Object.entries(docs).flatMap(([path, value]) => {
+      const match = /^cmsPublishQueue\/([^/]+)$/.exec(path);
+      return match && value?.homeFullBuild?.status === "reserved" ? [match[1]] : [];
+    }),
+    listOwnersForOperations: async (operationIds: string[]) => Object.entries(docs).flatMap(([path, value]) =>
+      /^system\/publicDeployment\/noBuildPostOwners\/[^/]+$/.test(path) && operationIds.includes(value?.operationId) ? [value!] : []),
+    listDuePreparations: async (contextDigest: string) => Object.entries(docs).flatMap(([path, value]) => {
+      const match = /^cmsPublishQueue\/([^/]+)\/backgroundPreparation\/([^/]+)$/.exec(path);
+      return match && match[2] === contextDigest && ["pending", "building", "failed"].includes(value?.status)
+        ? [{ queueId: match[1], preparation: value! }] : [];
+    }),
+  };
+}
 export function documents(): Record<string, Record<string, any>> {
   return {
     "system/publicDeployment": { state: "idle", activeCommitSha: release, activeGeneration: 1 },
@@ -65,7 +82,7 @@ export async function checkCloudWorkContract() {
   const homeTask = `cmsPublishQueue/${operation}/backgroundOutputs/home`;
   homeOnly["cmsBackgroundOutputs/home"] = { runtime, postId: "pilot", contextDigest: digest, status: "pending", taskPath: homeTask };
   homeOnly[homeTask] = { runtime, postId: "pilot", status: "pending", attempts: 0, nextAttemptAt: 1000 };
-  const homeWork = () => cloudWork.readNoBuildCloudWork({ runtime, now: 1000, read: async path => homeOnly[path] ?? null });
+  const homeWork = () => cloudWork.readNoBuildCloudWork({ runtime, now: 1000, read: async path => homeOnly[path] ?? null, ...dueQueries(homeOnly) });
   if (!(await homeWork()).maintenance) throw new Error("Home-only pending output must wake its existing cloud owner");
   homeOnly["system/publicDeployment/noBuildPosts/current"].visible = false;
   homeOnly["cmsBackgroundOutputs/home"].status = "failed";

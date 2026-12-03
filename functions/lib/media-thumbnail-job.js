@@ -98,12 +98,17 @@ async function settleThumbnailJob(firestore, ref, record, { now, outOfBounds = f
 
 // Equality filters keep archived, purged and non-image records out of the pages,
 // and paging steps past records that are leased or waiting to retry.
-async function* retryableImages(firestore) {
+// Each page reads its jobs in one batch and yields only records whose retry
+// time has come, so a waiting image costs no claim transaction (#1140).
+async function* retryableImages(firestore, now) {
   let query = firestore.collection("media_assets").where("thumbnailStatus", "==", "retryable")
     .where("lifecycle", "==", "active").where("kind", "==", "image").limit(PAGE_SIZE);
   for (let page = 0; page < MAX_PAGES; page++) {
     const snapshot = await query.get();
-    yield* snapshot.docs;
+    if (!snapshot.docs.length) return;
+    const jobs = await firestore.getAll(...snapshot.docs.map(row => jobRef(firestore, row.id)));
+    const at = now();
+    yield* snapshot.docs.filter((row, index) => attemptState(dataOf(jobs[index]), row.data()).leaseUntil <= at);
     if (snapshot.docs.length < PAGE_SIZE) return;
     query = query.startAfter(snapshot.docs.at(-1));
   }
@@ -113,7 +118,7 @@ async function processThumbnailTick({ firestore, storageFactory, publicOrigin, l
   limit = ASSETS_PER_TICK, maxInputPixels = MAX_IMAGE_PIXELS }) {
   const results = [];
   let storage;
-  for await (const snapshot of retryableImages(firestore)) {
+  for await (const snapshot of retryableImages(firestore, now)) {
     if (results.length >= limit) break;
     const record = await claimThumbnailJob(firestore, snapshot.ref, now());
     if (!record) continue;

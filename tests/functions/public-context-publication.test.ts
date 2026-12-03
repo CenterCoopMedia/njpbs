@@ -8,6 +8,7 @@ import { db } from "../../functions/lib/firebase.js";
 import context from "../../functions/lib/public-context-revision.js";
 import publication from "../../functions/lib/public-context-publication.js";
 import background from "../../functions/lib/post-background-outputs.js";
+import dueQueries from "../../functions/lib/no-build-cloud-due-queries.js";
 import manifests from "../../functions/lib/post-background-record-manifest.js";
 import publicContent from "../../functions/public-content.js";
 import deployment from "../../functions/lib/public-deployment.js";
@@ -629,7 +630,7 @@ it("initializes independent cloud aggregates without modifying an inactive OFJ P
   await ref.set(retained);
   expect((await work.readNoBuildCloudWork({ runtime,
     read: async document => (await db.doc(document).get()).data() ?? null,
-    listOwners: async () => (await db.collection("system/publicDeployment/noBuildPostOwners").get()).docs.map(row => row.data()),
+    ...dueQueries.cloudDueQueries(db),
   })).maintenance).toBe(true);
   await noBuildPostMaintenance({ firestore: db, commitSha: runtime.release, runtime, stateDirectory: directory,
     distDirectory: path.join(directory, "dist"), buildEnvironment: {}, backgroundBucket: "fixture-bucket" })();

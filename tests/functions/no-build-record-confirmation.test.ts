@@ -642,7 +642,7 @@ it("repairs after the cloud owner catches up with a bare public-context revision
   // The existing cloud owner watches this revision and has a minute fallback.
   // It creates the missing aggregate before preparing its output.
   expect(await cloudWork.readNoBuildCloudWork({ runtime,
-    read: async (path: string) => (await db.doc(path).get()).data() ?? null, listOwners: async () => [],
+    read: async (path: string) => (await db.doc(path).get()).data() ?? null
   })).toMatchObject({ maintenance: true });
   const sweep = () => confirmation.recoverNoBuildRecordPublication({ firestore: db, target, headers, artifacts, fetchPublic });
   expect(await sweep()).toEqual({ confirmed: false });

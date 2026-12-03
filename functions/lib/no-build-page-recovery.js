@@ -30,6 +30,7 @@ const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPubli
 const { readRenderedRecordSourceReceipt, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
 
 const TRANSPORT = "page-no-build-v1";
+const DUE_PAGE_QUEUE_LIMIT = 32;
 const { publicationAttempt, publicationClaim, publicationFailure, publicationRetry, readReleaseLeased } = require("./background-output-attempt");
 // The real 38-day Schedule renders about 2.35 MiB. Match the public Page
 // Worker's bounded HTML allowance; Home catalog JSON keeps its 2 MiB bound.
@@ -259,26 +260,37 @@ async function recoverNoBuildPageDetail({ firestore, operationId, fetchPublic = 
   target = assertReadbackTarget(firestore, target);
   const readHeaders = publicReadbackHeaders(target, headers);
   if (!operationId) {
-    const maxOwners = 500 + Object.keys(PUBLIC_PAGE_DEFINITIONS).length;
-    const rows = await firestore.collection(PAGE_OWNER_COLLECTION).limit(maxOwners + 1).get();
-    if (rows.size > maxOwners) refuse("Page recovery exceeds its owner bound.");
-    const owners = [];
-    for (const row of rows.docs) {
+    // An idle minute reads only due Page queues and their own owners, never
+    // every owner (#1140). A full due query falls back to every owner.
+    const ownerState = row => {
       try {
         const state = validateNoBuildPageState(row.data());
-        if (state?.pageId === row.id) owners.push(state);
-      } catch { /* One corrupt owner must not stop another Page's recovery. */ }
-    }
-    const due = [];
-    for (let offset = 0; offset < owners.length && now() < deadline; offset += 100) {
-      const queues = await firestore.getAll(...owners.slice(offset, offset + 100).map(state => firestore.doc(`cmsPublishQueue/${state.operationId}`)));
-      for (const [index, row] of queues.entries()) {
-        const queue = row.data();
-        if (publicationAttempt(queue, "page", now())) {
-          due.push({ state: owners[offset + index], nextAttemptAt: queue.nextAttemptAt });
-        }
+        return state?.pageId === row.id ? state : null;
+      } catch { return null; /* One corrupt owner must not stop another Page's recovery. */ }
+    };
+    const dueRows = await firestore.collection("cmsPublishQueue").where("transport", "==", TRANSPORT)
+      .where("nextAttemptAt", "<=", now()).limit(DUE_PAGE_QUEUE_LIMIT).get();
+    const pairs = [];
+    if (dueRows.size < DUE_PAGE_QUEUE_LIMIT) {
+      for (const row of dueRows.docs) {
+        const pageId = row.data()?.noBuildPage?.pageId;
+        if (typeof pageId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(pageId)) continue;
+        const state = ownerState(await firestore.doc(`${PAGE_OWNER_COLLECTION}/${pageId}`).get());
+        if (state?.operationId === row.id) pairs.push({ state, queue: row.data() });
+      }
+    } else {
+      const maxOwners = 500 + Object.keys(PUBLIC_PAGE_DEFINITIONS).length;
+      const rows = await firestore.collection(PAGE_OWNER_COLLECTION).limit(maxOwners + 1).get();
+      if (rows.size > maxOwners) refuse("Page recovery exceeds its owner bound.");
+      const owners = rows.docs.map(ownerState).filter(Boolean);
+      for (let offset = 0; offset < owners.length && now() < deadline; offset += 100) {
+        const queues = await firestore.getAll(...owners.slice(offset, offset + 100).map(state => firestore.doc(`cmsPublishQueue/${state.operationId}`)));
+        pairs.push(...queues.map((row, index) => ({ state: owners[offset + index], queue: row.data() })));
       }
     }
+    const due = pairs.filter(({ queue }) => publicationAttempt(queue, "page", now()))
+      .map(({ state, queue }) => ({ state, nextAttemptAt: queue.nextAttemptAt }));
+    const home = ownerState(await firestore.doc(`${PAGE_OWNER_COLLECTION}/home`).get());
     due.sort((left, right) => left.nextAttemptAt - right.nextAttemptAt || left.state.operationId.localeCompare(right.state.operationId));
     for (const { state } of due) {
       if (now() >= deadline) break;
@@ -286,12 +298,11 @@ async function recoverNoBuildPageDetail({ firestore, operationId, fetchPublic = 
         headers: readHeaders, currentCodeRequest, deadline, fetchPurge, purgeConfig }); }
       catch { /* Retain the refusing queue while recovering other operations. */ }
     }
-    const home = owners.find(state => state.pageId === "home" && state.homeRefresh?.status === "pending");
-    if (home && now() < deadline) {
+    if (home?.homeRefresh?.status === "pending" && now() < deadline) {
       try { await recoverNoBuildHomeRefresh({ firestore, fetchPublic, now, target, headers: readHeaders, deadline, currentCodeRequest, fetchPurge, purgeConfig }); }
       catch { /* Home has its own durable retry and claim. */ }
     }
-    if (owners.some(state => state.pageId === "home") && now() < deadline) {
+    if (home && now() < deadline) {
       // Every public context writer can invalidate the selector row, including
       // legacy paths that produce neither a Page nor a context queue event.
       try { await recoverNoBuildHomeCatalog({ firestore, fetchPublic, target, headers: readHeaders, now, deadline }); }

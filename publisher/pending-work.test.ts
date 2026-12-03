@@ -219,8 +219,8 @@ describe("cloud publisher pending work", () => {
   });
 });
 
-import { readNoBuildPublicationWork, readPublicationOwners } from "./pending-work";
-import { documents, runtime as cloudRuntime, taskPath, preparationPath, digest } from "../tests/no-build-cloud-contract";
+import { readNoBuildPublicationWork, readDuePreparations, readReservedHomeBuilds } from "./pending-work";
+import { documents, dueQueries, runtime as cloudRuntime, taskPath, preparationPath, digest } from "../tests/no-build-cloud-contract";
 import { publicationTarget } from "../functions/lib/publication-target.js";
 import cloudWork from "../functions/lib/no-build-cloud-work.js";
 
@@ -234,6 +234,27 @@ function firestoreFields(input: Record<string, any>): Record<string, unknown> {
     return { mapValue: { fields: firestoreFields(value) } };
   };
   return Object.fromEntries(Object.entries(input).map(([key, value]) => [key, encode(value)]));
+}
+
+
+/** Firestore's answer to the two minute due-work queries, over a fixture map. */
+async function dueQuery(url: string, init: RequestInit | undefined, docs: ReturnType<typeof documents>) {
+  const parsed = new URL(url);
+  const queries = dueQueries(docs);
+  if (parsed.pathname.endsWith("/documents/system/publicDeployment:runQuery")) {
+    const prefix = `${parsed.pathname.split("/v1/")[1].replace(/system\/publicDeployment:runQuery$/, "")}`;
+    const ids = JSON.parse(String(init?.body)).structuredQuery.where.fieldFilter.value.arrayValue.values.map((value: { stringValue: string }) => value.stringValue);
+    return json((await queries.listOwnersForOperations(ids)).map(owner => ({ document: {
+      name: `${prefix}system/publicDeployment/noBuildPostOwners/${owner.postId}`, fields: firestoreFields(owner) } })));
+  }
+  if (!parsed.pathname.endsWith("/documents:runQuery")) return null;
+  const prefix = `${parsed.pathname.split("/v1/")[1].replace(/:runQuery$/, "")}/`;
+  const query = JSON.parse(String(init?.body)).structuredQuery;
+  const paths = query.from[0].collectionId === "backgroundPreparation"
+    ? (await queries.listDuePreparations(query.where.compositeFilter.filters[0].fieldFilter.value.stringValue))
+      .map(({ queueId }) => `cmsPublishQueue/${queueId}/backgroundPreparation/${query.where.compositeFilter.filters[0].fieldFilter.value.stringValue}`)
+    : (await queries.listReservedHomeBuilds()).map(queueId => `cmsPublishQueue/${queueId}`);
+  return json(paths.map(path => ({ document: { name: `${prefix}${path}`, fields: firestoreFields(docs[path]) } })));
 }
 
 describe("failed aggregate retry projection contract (#4616)", () => {
@@ -265,8 +286,9 @@ describe("failed aggregate retry projection contract (#4616)", () => {
       lastAttempt: { attempt: 4, startedAt: NOW - 630_000, durationMs: 30_000, budgetMs: 90_000,
         failureClass: "timeout", retryable: true }, error: "background_generation_failed", receipt: null };
     const taskMasks: string[][] = [];
-    const request = (async (url: string) => {
+    const request = (async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return token();
+      const due = await dueQuery(url, init, docs); if (due) return due;
       const parsed = new URL(url);
       if (parsed.pathname.endsWith(":runQuery")) return json([]);
       const name = parsed.pathname.split("/documents/")[1];
@@ -376,6 +398,7 @@ it("queries only due cloud releases and wakes an unmarked cloud namespace handof
   const reads: string[] = [];
   const request = (async (url: string, init?: RequestInit) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
+    const due = await dueQuery(url, init, docs); if (due) return due;
     const parsed = new URL(url);
     if (parsed.pathname.endsWith(":runQuery")) { queries.push(JSON.parse(String(init?.body))); return json([]); }
     const name = parsed.pathname.split("/documents/")[1];
@@ -394,8 +417,8 @@ it("queries only due cloud releases and wakes an unmarked cloud namespace handof
   // Hold the fresh handoff while the remaining assertions exercise already
   // accepted legacy Post work. Pause must not hide those original wake hints.
   docs["system/cmsPublicationRuntime"].phase = "paused";
-  // Work selection and health share one completed enumeration in this pass.
-  expect(reads.filter(path => path === "system/publicDeployment/noBuildPostOwners")).toHaveLength(1);
+  // Neither work selection nor health lists every owner (#1140).
+  expect(reads.filter(path => path === "system/publicDeployment/noBuildPostOwners")).toHaveLength(0);
   expect(queries).toEqual([expect.objectContaining({ structuredQuery: expect.objectContaining({
     from: [{ collectionId: "releases" }], limit: 1,
   }) })]);
@@ -439,59 +462,45 @@ it("queries only due cloud releases and wakes an unmarked cloud namespace handof
   expect(reads.some(path => path.startsWith("cmsPosts/"))).toBe(false);
 });
 
-describe("masked cloud Post owner enumeration", () => {
+describe("minute due-work queries (#1140)", () => {
   const documentsUrl = "https://firestore.googleapis.com/v1/projects/njpbs-site-dev/databases/(default)/documents";
-  const owner = (postId: string) => ({
-    name: `projects/njpbs-site-dev/databases/(default)/documents/system/publicDeployment/noBuildPostOwners/${postId}`,
-    fields: firestoreFields({ schemaVersion: 1, postId, runtime: cloudRuntime, servingEnabled: true,
-      generation: 2, ownedSlugs: [postId, `${postId}-old`], sourceVersion: 1, slug: postId,
-      rendererSha: COMMIT_SHA, operationId: "C".repeat(20), visible: true, mode: "dynamic" }),
+  const prefix = "projects/njpbs-site-dev/databases/(default)/documents/";
+  const preparation = (queueId: string, contextDigest = digest) => ({ document: {
+    name: `${prefix}cmsPublishQueue/${queueId}/backgroundPreparation/${contextDigest}`,
+    fields: firestoreFields({ runtime: cloudRuntime, status: "failed", attempts: 4, nextAttemptAt: null, contextDigest }) } });
+
+  it("asks only for unverified preparations of the current context and decodes their queue", async () => {
+    const request = responses(json([preparation("B".repeat(20)), { readTime: "2026-12-03T00:00:00Z" }]));
+    expect(await readDuePreparations(documentsUrl, {}, digest, request)).toEqual([{ queueId: "B".repeat(20),
+      preparation: { runtime: cloudRuntime, status: "failed", attempts: 4, nextAttemptAt: null, contextDigest: digest } }]);
+    const body = JSON.parse(String(request.mock.calls[0][1]?.body));
+    expect(String(request.mock.calls[0][0])).toBe(`${documentsUrl}:runQuery`);
+    expect(body.structuredQuery.from).toEqual([{ collectionId: "backgroundPreparation", allDescendants: true }]);
+    expect(JSON.stringify(body.structuredQuery.where)).toContain(digest);
+    expect(JSON.stringify(body.structuredQuery.where)).not.toContain("verified");
   });
 
-  it("follows later pages and returns decoded raw owner records in the same target", async () => {
-    const request = responses(json({ documents: [owner("first")], nextPageToken: "next+/=" }),
-      json({ documents: [owner("second")] }));
-    const result = await readPublicationOwners(documentsUrl, {}, request);
-    expect(result.map(record => record.postId)).toEqual(["first", "second"]);
-    expect(result[1]).toMatchObject({ ownedSlugs: ["second", "second-old"], runtime: cloudRuntime,
-      schemaVersion: 1, servingEnabled: true, generation: 2, sourceVersion: 1 });
-    const urls = request.mock.calls.map(([url]) => new URL(String(url)));
-    expect(urls[1].searchParams.get("pageToken")).toBe("next+/=");
-    expect(urls.every(url => url.pathname.includes("/projects/njpbs-site-dev/"))).toBe(true);
-    const expectedMask = ["schemaVersion", "servingEnabled", "generation", "ownedSlugs", "sourceVersion",
-      "slug", "rendererSha", "postId", "operationId", "visible", "mode", "runtime"];
-    for (const url of urls) expect(url.searchParams.getAll("mask.fieldPaths")).toEqual(expectedMask);
-    expect(String(request.mock.calls)).not.toMatch(/claimToken|snapshot|cmsPosts/);
-  });
-
-  it("accepts an empty collection without manufacturing an owner", async () => {
-    expect(await readPublicationOwners(documentsUrl, {}, responses(json({})))).toEqual([]);
+  it("returns reserved Home build queue ids", async () => {
+    const request = responses(json([{ document: { name: `${prefix}cmsPublishQueue/${"C".repeat(20)}` } }]));
+    expect(await readReservedHomeBuilds(documentsUrl, {}, request)).toEqual(["C".repeat(20)]);
   });
 
   it.each([
-    [{ documents: "not-an-array" }],
-    [{ documents: [owner("first")], nextPageToken: 123 }],
-    [{ documents: [owner("first")], nextPageToken: "repeat" }, { nextPageToken: "repeat" }],
-    [{ documents: [owner("first")], nextPageToken: "next" }, { documents: [owner("first")] }],
-    [{ documents: [{ ...owner("first"), name: owner("first").name.replace("njpbs-site-dev", "njpbs-site") }] }],
-    [{ documents: [{ ...owner("first"), fields: firestoreFields({ postId: "different" }) }] }],
-  ])("refuses malformed, repeated and mixed-target owner pages", async (...pages) => {
-    await expect(readPublicationOwners(documentsUrl, {}, responses(...pages.map(json)))).rejects.toThrow();
+    [[{ document: { name: preparation("B".repeat(20)).document.name.replace("njpbs-site-dev", "njpbs-site") } }]],
+    [[preparation("B".repeat(20), "f".repeat(64))]],
+    [[preparation("short")]],
+    [Array.from({ length: 501 }, () => preparation("B".repeat(20)))],
+    [{ not: "an array" }],
+  ])("refuses another target, context, identity or an over-full answer", async rows => {
+    await expect(readDuePreparations(documentsUrl, {}, digest, responses(json(rows)))).rejects.toThrow();
   });
 
-  it("refuses a later read failure instead of returning a partial owner list", async () => {
-    const request = responses(json({ documents: [owner("first")], nextPageToken: "next" }),
-      new Response(null, { status: 403 }));
-    await expect(readPublicationOwners(documentsUrl, {}, request)).rejects.toThrow("work check failed");
-  });
-
-  it("refuses an unfinished collection when its page bound is reached", async () => {
-    let page = 0;
-    const request = vi.fn<typeof fetch>(async () => json({ nextPageToken: `page-${++page}` }));
-    await expect(readPublicationOwners(documentsUrl, {}, request)).rejects.toThrow("page limit");
-    expect(request).toHaveBeenCalledTimes(100);
+  it("refuses a failed query instead of reporting no due work", async () => {
+    await expect(readDuePreparations(documentsUrl, {}, digest, responses(new Response(null, { status: 403 })))).rejects.toThrow("work check failed");
+    await expect(readReservedHomeBuilds(documentsUrl, {}, responses(new Response(null, { status: 403 })))).rejects.toThrow("work check failed");
   });
 });
+
 
 it("reports observer failure while still waking an already-due cloud release", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1000);
@@ -499,8 +508,9 @@ it("reports observer failure while still waking an already-due cloud release", a
     "system/cmsPublicationRuntime": { schemaVersion: 1, phase: "ready", commitSha: COMMIT_SHA, serializerId: SERIALIZER_ID },
     "system/publicDeployment": { state: "idle" },
   };
-  const request = (async (url: string) => {
+  const request = (async (url: string, init?: RequestInit) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
+    const due = await dueQuery(url, init, docs); if (due) return due;
     if (url.includes(":runQuery")) return json([{ document: { name: "due-cloud-release" } }]);
     const name = new URL(url).pathname.split("/documents/")[1];
     if (name === "system/publicDeployment/noBuildPostOwners") return json({});
@@ -510,16 +520,16 @@ it("reports observer failure while still waking an already-due cloud release", a
     diagnostics: { reasons: ["state_unreadable"], oldestDueAt: null } });
 });
 
-it("preserves an independently due release wake when owner pagination cannot complete", async () => {
+it("preserves an independently due release wake when a due-work query cannot complete", async () => {
   vi.spyOn(Date, "now").mockReturnValue(1000);
   const docs = documents();
   docs["system/cmsPublicationRuntime"] = { schemaVersion: 1, phase: "ready", commitSha: COMMIT_SHA, serializerId: SERIALIZER_ID };
   docs["system/noBuildPostAdmission"].backgroundBucket = "njpbs-public-artifacts";
   const request = (async (url: string) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
+    if (new URL(url).pathname.endsWith("/documents:runQuery")) return new Response(null, { status: 403 });
     if (url.includes(":runQuery")) return json([{ document: { name: "due-cloud-release" } }]);
     const name = new URL(url).pathname.split("/documents/")[1];
-    if (name === "system/publicDeployment/noBuildPostOwners") return new Response(null, { status: 403 });
     return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
   }) as typeof fetch;
   expect(await readNoBuildPublicationWork(options, request)).toEqual({ needsRuntime: true, healthy: false,
@@ -536,8 +546,9 @@ it.each(["pending", "failed"])("wakes the fourth retained %s release once after 
     [`system/publicDeployment/buildBatches/cms-${QUEUE_ID}`]: { status: "reserved" },
     [`cmsPublicationSerializerJournals/${SERIALIZER_ID}/releases/${QUEUE_ID}`]: { runtime: cloudRuntime, status, attempts: 4, nextAttemptAt: 1001 },
   };
-  const request = (async (url: string) => {
+  const request = (async (url: string, init?: RequestInit) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
+    const due = await dueQuery(url, init, docs); if (due) return due;
     const name = new URL(url).pathname.split("/documents/")[1];
     if (name === "system/publicDeployment/noBuildPostOwners") return json({});
     return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
@@ -653,8 +664,9 @@ it("refuses retired legacy history in a cloud journal instead of waking or settl
     [`cmsPublicationSerializerJournals/${SERIALIZER_ID}`]: { runtime: cloudRuntime, job: { queueId: QUEUE_ID, commitSha: COMMIT_SHA } },
     [`system/publicDeployment/buildBatches/cms-${QUEUE_ID}`]: { status: "retired" },
   };
-  const request = (async (url: string) => {
+  const request = (async (url: string, init?: RequestInit) => {
     if (url === "https://oauth2.googleapis.com/token") return token();
+    const due = await dueQuery(url, init, docs); if (due) return due;
     const name = new URL(url).pathname.split("/documents/")[1];
     return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
   }) as typeof fetch;
@@ -716,4 +728,40 @@ it.each(["pending", "failed"])("wakes private retention through masked reads whi
   docs[path].previewContext = { status: "verified", contextDigest: digest, publicationGeneration: 1,
     manifestId: "b".repeat(64), publicationArtifactReceiptDigest: "c".repeat(64) };
   expect((await readNoBuildPublicationWork(options, request)).needsRuntime).toBe(status === "pending");
+});
+
+// Stops the Dec. 3, 2026 cost fault (#1140): the minute check read every
+// owner, its queue and its preparation, about 2,250 development reads a minute.
+it("makes the same Firestore requests in an idle check whatever the number of owners", async () => {
+  vi.spyOn(Date, "now").mockReturnValue(1000);
+  const requests = async (extraOwners: number) => {
+    const docs = documents();
+    // Paused holds the unmarked namespace handoff, as in the due-release test above.
+    docs["system/cmsPublicationRuntime"] = { schemaVersion: 1, phase: "paused", commitSha: COMMIT_SHA, serializerId: SERIALIZER_ID };
+    docs["system/noBuildPostAdmission"].backgroundBucket = "njpbs-public-artifacts";
+    Object.assign(docs["cmsBackgroundOutputs/listings"], { status: "verified", receipt: { rendererSha: COMMIT_SHA } });
+    for (let index = 0; index < extraOwners; index++) {
+      const postId = `post-${index}`, operationId = `P${String(index).padStart(19, "0")}`;
+      docs[`system/publicDeployment/noBuildPostOwners/${postId}`] = { ...docs["system/publicDeployment/noBuildPosts/current"], postId, operationId,
+        slug: postId, ownedSlugs: [postId] };
+      docs[`cmsPublishQueue/${operationId}`] = { transport: "post-no-build-v1", backgroundRuntime: cloudRuntime,
+        noBuildPost: { postId, operationId, sourceVersion: 1 } };
+      docs[`cmsPublishQueue/${operationId}/backgroundPreparation/${digest}`] = { runtime: cloudRuntime, status: "verified", contextDigest: digest };
+    }
+    let count = 0;
+    const request = (async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") return token();
+      count++;
+      const due = await dueQuery(url, init, docs); if (due) return due;
+      if (new URL(url).pathname.endsWith(":runQuery")) return json([]);
+      const name = new URL(url).pathname.split("/documents/")[1];
+      // Answer a whole-collection listing as Firestore would, so a reader that lists owners is counted.
+      if (name === "system/publicDeployment/noBuildPostOwners") return json({ documents: Object.entries(docs)
+        .filter(([path]) => path.startsWith(`${name}/`)).map(([path, value]) => ({ name: `${new URL(url).pathname.split("/v1/")[1].split("/documents/")[0]}/documents/${path}`, fields: firestoreFields(value) })) });
+      return docs[name] ? json({ fields: firestoreFields(docs[name]) }) : absent();
+    }) as typeof fetch;
+    expect((await readNoBuildPublicationWork(options, request)).needsRuntime).toBe(false);
+    return count;
+  };
+  expect(await requests(40)).toBe(await requests(1));
 });

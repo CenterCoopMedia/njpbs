@@ -39,6 +39,7 @@ export function memoryMediaStore() {
   }
   return {
     collection: (name) => query(recordsOf(name)),
+    getAll: (...refs) => Promise.all(refs.map((ref) => ref.get())),
     async runTransaction(run) {
       const writes = [];
       const result = await run({
