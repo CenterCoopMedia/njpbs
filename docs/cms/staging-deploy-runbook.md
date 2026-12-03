@@ -1,7 +1,7 @@
 # Coordinated CMS release contract
 
 A routine release is one command, `jawn-ops njpbs release run --target
-production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`. It deploys the
+production --repo CenterCoopMedia/njpbs --source <sha>`. It deploys the
 CMS through `cms-deploy.yml`, and staff keep publishing while it runs. A routine
 release does not run `cms-staging-deploy.yml`.
 

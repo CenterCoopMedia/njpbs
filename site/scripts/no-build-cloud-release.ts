@@ -122,33 +122,6 @@ export async function checkpointNoBuildCloudRelease({ storage, identity, directo
   return { prepared: restored, artifactCheckpointDigest };
 }
 
-/** Trusted approved-release producer only. Persist the wakeable request last,
- * after the complete artifact (including the sealed server graph) is durable. */
-export async function stageNoBuildCloudRelease({ firestore, storage, serializerId, identity, directory }: {
-  firestore: Firestore; storage: Storage; serializerId: string; identity: CloudPublicationIdentity; directory: string;
-}) {
-  const runtime = { owner: "cloudflare" as const, release: identity.commitSha };
-  const { prepared, artifactCheckpointDigest } = await checkpointNoBuildCloudRelease({ storage, identity, directory });
-  const ref = firestore.collection(cloudReleaseCollection(serializerId)).doc(identity.queueId);
-  await firestore.runTransaction(async tx => {
-    const [batch, before] = await Promise.all([
-      tx.get(firestore.doc(`system/publicDeployment/buildBatches/${identity.buildBatchId}`)), tx.get(ref),
-    ]);
-    if (!batch.exists) throw new Error("Cloud release reservation is missing");
-    assertPublicationOwner(batch.data(), runtime);
-    if (batch.data()?.commitSha !== identity.commitSha || batch.data()?.generation !== prepared.generation) throw new Error("Cloud release reservation differs");
-    if (before.exists) {
-      const current = before.data()!;
-      assertPublicationOwner(current, runtime);
-      if (current.artifactCheckpointDigest !== artifactCheckpointDigest || current.inputSha256 !== identity.inputSha256) throw new Error("Cloud release request conflicts");
-      return;
-    }
-    if (batch.data()?.status !== "reserved") throw new Error("Cloud release reservation is not pending");
-    tx.create(ref, { schemaVersion: 1, runtime, ...identity, artifactCheckpointDigest,
-      status: "pending", attempts: 0, nextAttemptAt: Date.now() });
-  });
-}
-
 async function readPreparedReleaseRequest(firestore: Firestore, transaction: Transaction,
   preparationId: string, commitSha: string, target?: PublicationTarget) {
   const retained = await readPreparedReleaseProof(transaction, firestore, preparationId, commitSha, target);

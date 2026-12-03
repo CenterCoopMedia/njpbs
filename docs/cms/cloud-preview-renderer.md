@@ -28,7 +28,7 @@ workflow builds an image from source; it has no retained-image-digest input.
 
 ## Release order
 
-A routine release deploys the renderer in the cms step of `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`.
+A routine release deploys the renderer in the cms step of `jawn-ops njpbs release run --target production --repo CenterCoopMedia/njpbs --source <sha>`.
 `scripts/deploy-cms.mjs` runs `scripts/deploy-cms-renderer.mjs`, which deploys
 the renderer Worker and container and waits until the container reports ready.
 It skips a renderer that is already ready at the commit that last changed it.

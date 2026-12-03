@@ -2,7 +2,7 @@
 
 The public Worker serves one active code generation with independently owned
 content families. Source controls, deployment lease and actual predecessor
-checks prevent stale or mixed activation. Release it with `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`; the [publisher](cloud-publisher.md)
+checks prevent stale or mixed activation. Release it with `jawn-ops njpbs release run --target production --repo CenterCoopMedia/njpbs --source <sha>`; the [publisher](cloud-publisher.md)
 contract lists its steps.
 
 ## Artifact and candidate
@@ -99,16 +99,16 @@ command promptly: until the pointer is idle, later releases cannot start and
 public decisions other than Post and Page decisions bypass the decision cache
 (#1072).
 
-A release whose four attempts failed before a lease keeps its publisher journal
-job, so no other release can start. `stage-cms-publication-cloud-release.sh` ends
+A release request that an earlier release left, whose four attempts failed
+before a lease, keeps its publisher journal job, so no other release can start. `stage-cms-publication-cloud-release.sh` ends
 it; it only reads without `--apply`. With no candidate,
 `--supersede-upload-exhausted` retires the reserved batch and clears the job, for
 any failure reason. It needs both publication phases `paused` at this release, or
 both `ready` at this release while another source is active; it never changes
 them. With a candidate, `--end-exhausted` ends the ready batch as failed, clears
 the job and makes the active release the newest eligible one.
-The next release starts with `--apply`; `--prepare` refuses until that release
-is active, because the ended reservation keeps its generation.
+The next release stages under a new operation; `--prepare` refuses until that
+release is active, because the ended reservation keeps its generation.
 
 During reconciliation, the read-only CMS diagnostics observer
 (`scripts/cms-diagnostics.mjs --firebase`) checks the candidate bound to the

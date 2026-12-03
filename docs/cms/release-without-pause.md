@@ -4,7 +4,7 @@ Release pairs prepare and qualify a complete NEW code/content environment while
 OLD continues publishing, then make one guarded selection with a retained OLD
 return path. Source availability is not installation, adoption or live proof.
 Read actual selectors, provider receipts and installed readers before choosing
-any method. A routine release is `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`: staff keep
+any method. A routine release is `jawn-ops njpbs release run --target production --repo CenterCoopMedia/njpbs --source <sha>`: staff keep
 publishing, and the [publisher](cloud-publisher.md) contract lists its steps. A
 routine release cannot implicitly enroll or select a pair.
 
