@@ -1,8 +1,11 @@
+import { createRequire } from "node:module";
 import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
 
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
+ *
+ * `rules` names the rules parts to deploy; deploy-cms.mjs leaves out each one whose file equals the live release.
  *
  * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
  * Without it, Functions deploy as the whole codebase first. Firebase skips them only when no file of the
@@ -21,6 +24,31 @@ export function firebaseDeployArgs({ project, config, only }) {
   return ["firebase", "deploy", "--project", project, "--config", config, "--only", only, "--non-interactive"];
 }
 
+// Every rules part of a target; `rules` names the ones a deploy sends (deploy-cms.mjs leaves out the live ones).
+export function rulesTargets(dev) {
+  return dev ? ["firestore:rules", "firestore:indexes"] : ["firestore:rules", "firestore:indexes", "storage"];
+}
+
+// Whether the live indexes and field overrides already equal the indexes file by the rules `firebase deploy` applies
+// itself (firebase-tools FirestoreApi): nothing to create, update or delete. `indexes` and `fields` are what the
+// Firestore Admin API lists, read as the CLI reads them.
+export function indexesUnchanged({ file, indexes, fields, edition = "STANDARD" }) {
+  const require = createRequire(import.meta.url);
+  const { FirestoreApi } = require("firebase-tools/lib/firestore/api.js");
+  const { parseFieldName } = require("firebase-tools/lib/firestore/util.js");
+  const api = new FirestoreApi();
+  const spec = api.upgradeOldSpec({ indexes: file.indexes ?? [], fieldOverrides: file.fieldOverrides ?? [] });
+  api.validateSpec(spec);
+  const named = (field, row) => {
+    const name = parseFieldName(field.name);
+    return name.collectionGroupId === row.collectionGroup && name.fieldPath === row.fieldPath;
+  };
+  return spec.indexes.every(row => indexes.some(index => api.indexMatchesSpec(index, row, edition)))
+    && indexes.every(index => spec.indexes.some(row => api.indexMatchesSpec(index, row, edition)))
+    && spec.fieldOverrides.every(row => fields.some(field => api.fieldMatchesSpec(field, row)))
+    && fields.every(field => spec.fieldOverrides.some(row => named(field, row)));
+}
+
 export function functionTargets(names, codebase) {
   if (!names.length) throw new Error("The source exports no Function");
   return names.map(name => codebase === "default" ? `functions:${name}` : `functions:${codebase}:${name}`).join(",");
@@ -28,8 +56,9 @@ export function functionTargets(names, codebase) {
 
 const askedToDelete = /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
 
-export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, deploy, wait, say = console.log }) {
-  await repeating(dev ? "firestore:rules,firestore:indexes" : "firestore:rules,firestore:indexes,storage");
+export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), deploy, wait,
+  say = console.log }) {
+  if (rules.length) await repeating(rules.join(","));
   // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
   if (selected) {
     if (selected.length) await repeating(functionTargets(selected, codebase));

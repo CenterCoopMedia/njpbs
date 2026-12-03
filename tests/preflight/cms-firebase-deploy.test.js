@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deployFirebase } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { deployFirebase, indexesUnchanged } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
@@ -7,14 +7,34 @@ const asked = "\u001b[1m\u001b[31mError:\u001b[39m\u001b[22m The following funct
   "\tcmsGetBroadcastSchedule(us-central1)\n\tcmsGetPublishedSettings(us-central1)\n\nAborting because deletion cannot proceed in non-interactive mode.";
 const targets = { development: ["njpbs-site-dev", "firebase.dev.json", "dev"], production: ["njpbs-site", "firebase.json", "default"] };
 
-async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null) {
+async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined) {
   const [project, config, codebase] = targets[target], calls = [], waits = [], said = [];
-  await deployFirebase({ project, config, codebase, exported, selected, dev: target === "development", say: text => said.push(text),
+  await deployFirebase({ project, config, codebase, exported, selected, rules, dev: target === "development", say: text => said.push(text),
     wait: async ms => { waits.push(ms); }, deploy: async args => { calls.push(args); return attempts.shift() ?? { ok: true }; } });
   return { calls, waits, said, only: calls.map(args => args[7]) };
 }
 
 describe("CMS Firebase deploy", () => {
+  it("deploys only the rules parts that differ from the live release, and none when all are live", async () => {
+    expect((await release("production", [], undefined, null, ["storage"])).only).toEqual(["storage", "functions"]);
+    expect((await release("production", [], undefined, null, [])).only).toEqual(["functions"]);
+  });
+
+  it("finds the indexes unchanged by the rules firebase deploy applies, and changed when one differs", () => {
+    const group = "projects/p/databases/(default)/collectionGroups";
+    const file = { indexes: [{ collectionGroup: "jobs", queryScope: "COLLECTION",
+      fields: [{ fieldPath: "state", order: "ASCENDING" }, { fieldPath: "expiresAt", order: "ASCENDING" }] }],
+    fieldOverrides: [{ collectionGroup: "events", fieldPath: "purgeAt", ttl: true, indexes: [] }] };
+    // As the Admin API lists them: an implicit __name__ field and a TTL config.
+    const indexes = [{ name: `${group}/jobs/indexes/a`, queryScope: "COLLECTION", state: "READY",
+      fields: [{ fieldPath: "state", order: "ASCENDING" }, { fieldPath: "expiresAt", order: "ASCENDING" }, { fieldPath: "__name__", order: "ASCENDING" }] }];
+    const fields = [{ name: `${group}/events/fields/purgeAt`, indexConfig: { indexes: [] }, ttlConfig: { state: "ACTIVE" } }];
+    expect(indexesUnchanged({ file, indexes, fields })).toBe(true);
+    expect(indexesUnchanged({ file, indexes: [], fields })).toBe(false);
+    expect(indexesUnchanged({ file: { ...file, fieldOverrides: [] }, indexes, fields })).toBe(false);
+    expect(indexesUnchanged({ file: { ...file, indexes: [] }, indexes, fields })).toBe(false);
+  });
+
   it.each([
     ["development", "firestore:rules,firestore:indexes"],
     ["production", "firestore:rules,firestore:indexes,storage"],
