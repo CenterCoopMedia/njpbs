@@ -218,8 +218,8 @@ export async function openAuthenticatedCmsBrowser({
     const context = await browser.newContext();
     if (accessHeaders) {
       // One hop per request, so the Access headers never follow a redirect to another host.
-      const { routePreviewSmokeAccess } = await import("./smoke-signed-in-preview.mjs");
-      await routePreviewSmokeAccess(context, adminOrigin, accessHeaders);
+      const { routeOriginAccess } = await import("./lib/origin-access-route.mjs");
+      await routeOriginAccess(context, adminOrigin, accessHeaders);
     }
     if (appCheckDebugToken) {
       // The Firebase SDK reads the token when Boardwalk starts App Check. Other origins never get it.

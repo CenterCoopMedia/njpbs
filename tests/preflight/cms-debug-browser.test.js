@@ -582,6 +582,58 @@ describe("CMS debug browser target", () => {
   });
 });
 
+describe("CMS debug browser entry point", () => {
+  // The development target loads its Access route while the entry module's top-level
+  // await is still pending, so a module that imports the entry back would never settle.
+  it("installs the development Access route when started as the entry module", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "cms-browser-entry-"));
+    const fds = [];
+    try {
+      const preload = join(directory, "playwright-stub.cjs");
+      await writeFile(preload, `const Module = require("node:module");
+const load = Module._load;
+Module._load = function (request, ...rest) {
+  if (request !== "@playwright/test") return load.call(this, request, ...rest);
+  const { EventEmitter } = require("node:events");
+  const browser = Object.assign(new EventEmitter(), {
+    version: () => "156.0.8078.73",
+    newBrowserCDPSession: async () => ({ send: async () => ({ arguments: ["chrome"] }), detach: async () => {} }),
+    close: async () => {},
+    newContext: async () => ({
+      route: async (match) => { process.stderr.write("routed:" + match(new URL(process.env.CMS_DEV_ADMIN_ORIGIN + "/x")) + "\\n"); },
+      addInitScript: async () => {},
+      newPage: async () => ({ setDefaultTimeout() {}, goto: async () => { throw new Error("stop after route"); } }),
+    }),
+  });
+  return { chromium: { launch: async () => browser } };
+};
+`);
+      const write = async (name, text) => {
+        const file = join(directory, name);
+        await writeFile(file, text);
+        const fd = fs.openSync(file, "r");
+        fds.push(fd);
+        return fd;
+      };
+      const credentialFd = await write("credential", '{"email":"editor@example.org","password":"synthetic-test-password"}');
+      const accessFd = await write("access", '{"CF-Access-Client-Id":"fixture.access","CF-Access-Client-Secret":"synthetic"}');
+      const result = spawnSync(process.execPath, ["--require", preload, "scripts/cms-debug-browser.mjs"], {
+        cwd: fileURLToPath(new URL("../../", import.meta.url)), encoding: "utf8", timeout: 20_000,
+        stdio: ["pipe", "pipe", "pipe", credentialFd, "ignore", accessFd],
+        env: { PATH: process.env.PATH, CMS_DEBUG_BROWSER_TARGET: "development",
+          CMS_DEV_ADMIN_ORIGIN: "https://dev-admin.njpbs-fixture.test" },
+      });
+      expect(result.status, result.stderr).toBe(1);
+      expect(result.stderr).toContain("routed:true");
+      expect(result.stderr.trim().split("\n").at(-1)).toBe('{"ready":false,"error":"browser_sign_in_failed"}');
+      expect(result.stderr).not.toContain("synthetic");
+    } finally {
+      for (const fd of fds) fs.closeSync(fd);
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("browser launcher target", () => {
   it("opens the Access pipe for development only and refuses a mismatched or unknown target", async () => {
     const directory = await mkdtemp(join(tmpdir(), "cms-browser-target-"));
