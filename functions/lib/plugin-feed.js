@@ -102,9 +102,10 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
     const dataset = version.manifest.datasets.find(item => item.key === datasetKey);
     const pinned = version.schemas[datasetKey];
     if (!dataset || !pinned) return recordHold({ firestore, ref, now, reason: "The active plugin version has no dataset with this key.", basis: connection });
-    let feed;
+    let feed, fetched;
     try {
       const { data } = await jsonGet(rawUrl(plugin.repository, commit, dataset.feed), { fetchImpl, limit: MAX_DATASET_BYTES });
+      fetched = data;
       // The size limit applies to the fetched bytes; the contract reads the same JSON again.
       const value = readPluginFeed(JSON.stringify(data), version.manifest);
       if (value.dataset !== datasetKey) fail("The feed names another dataset.");
@@ -120,7 +121,8 @@ async function checkPluginFeed({ firestore, fetchImpl = fetch, pluginId, dataset
         const held = await recordHold({ firestore, ref, now, reason: "The feed could not be read at this commit.", basis: connection });
         return TRANSIENT_CAUSES.has(error.fetchCause) ? { ...held, retry: true } : held;
       }
-      if (error instanceof ContractError || error instanceof PluginError) return recordHold({ firestore, ref, now, reason: error.message, basis: connection });
+      if (error instanceof ContractError || error instanceof PluginError) return recordHold({ firestore, ref, now, reason: error.message,
+        basis: connection, generatedAt: typeof fetched?.generatedAt === "string" ? fetched.generatedAt : null });
       throw error;
     }
     const result = await publishConnectedRelease({ firestore, pluginId, datasetKey, feed, now });

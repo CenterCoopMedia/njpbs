@@ -202,7 +202,13 @@ describe("plugin host data path", () => {
     await db.doc("cmsPluginVersions/data-hub-newer").set({ ...pinned, manifest: { ...pinned.manifest, version: "1.1.0", permissions: [] } });
     await db.doc("cmsPlugins/data-hub").update({ activeVersionId: "data-hub-newer" });
     expect(await publish(await feed(release(20)))).toEqual({ held: "The active plugin version does not ask for automatic data updates." });
+    // A version that removes the dataset key still lets staff pause its connection, which frees its slot.
+    await db.doc("cmsPluginVersions/data-hub-newer").update({ "manifest.datasets": [] });
+    const orphan = await call({ action: "pause", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    expect(orphan.status, orphan.body.error).toBe(200);
+    expect((await connection()).paused).toBe(true);
     await db.doc("cmsPlugins/data-hub").update({ activeVersionId: active });
+    expect((await call({ action: "resume", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version })).status).toBe(200);
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBe(before);
     const rebound = `plugin-${randomUUID()}`;
     await db.doc(`cmsDatasets/${rebound}`).set({ title: "Second dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1,
@@ -250,12 +256,14 @@ describe("plugin feed ingress", () => {
     const newer = serveFeed(release(22));
     expect((await nudge(newer)).status).toBe(202);
     expect((await connection()).pendingData.commit).toBe(newer);
+    // A still newer feed fails validation: the older pending feed publishes, and the failure stays visible.
+    expect((await nudge(serveFeed(release(61)))).status).toBe(202);
     expect(await publications()).toBe(published);
     await db.doc(`cmsDatasetRefreshJobs/${running}`).update({ status: "success" });
     await refreshEvent(running, { status: "pending", datasetId: bound }, { status: "success", datasetId: bound });
     expect(await publications()).toBe(published + 1);
     expect((await dataset()).workingRelease.value).toBe(22);
-    expect((await connection()).pendingData).toBeNull();
+    expect(await connection()).toMatchObject({ pendingData: null, lastHoldReason: expect.stringMatching(/^data\/value: must be <= 50/) });
 
     // A failed refresh keeps the pending feed; the staff retry that succeeds publishes it.
     const failing = (await dataset()).refreshJobId;
