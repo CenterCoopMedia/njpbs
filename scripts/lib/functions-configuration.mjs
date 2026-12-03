@@ -7,6 +7,7 @@ const require = createRequire(import.meta.url);
 
 export class FunctionsConfigurationError extends Error { name = "FunctionsConfigurationError"; }
 export const configurationFailure = (message, options) => { throw new FunctionsConfigurationError(message, options); };
+const DEVELOPMENT_SOURCES = Object.freeze(["off", "target", "production"]);
 const freezeRows = rows => Object.freeze(Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, Object.freeze(row)])));
 const table = validateConfigurationTable(JSON.parse(readFileSync(new URL("../../config/functions-configuration.json", import.meta.url), "utf8")));
 function knownKeys(record, allowed) {
@@ -17,7 +18,7 @@ function knownKeys(record, allowed) {
 export function validateConfigurationTable(table) {
   knownKeys(table, ["inputs", "parameters", "secrets", "provider"]);
   for (const [section, allowed] of Object.entries({
-    inputs: ["variable", "environment", "default", "type", "pattern", "required", "requiredWhen"],
+    inputs: ["variable", "development", "environment", "default", "type", "pattern", "required", "requiredWhen"],
     parameters: ["input", "value", "format", "group", "binding", "encoding"],
     secrets: ["compare", "minLength", "deployAdmin", "mediaPin", "pattern", "environment", "discoveryFlag"],
   })) {
@@ -29,6 +30,11 @@ export function validateConfigurationTable(table) {
       // requiredWhen names the boolean feature flags that cannot work without this input.
       if (section === "inputs" && row.requiredWhen !== undefined && (!Array.isArray(row.requiredWhen) || !row.requiredWhen.length ||
           row.requiredWhen.some(flag => table.inputs[flag]?.type !== "boolean") || row.default !== "")) configurationFailure("Invalid requiredWhen flag in Functions table");
+      // Every variable-backed input names its development source (see developmentInputs).
+      if (section === "inputs" && (row.variable === undefined ? row.development !== undefined :
+          !DEVELOPMENT_SOURCES.includes(row.development) && !/^CMS_DEV_[A-Z0-9_]+$/.test(row.development ?? ""))) {
+        configurationFailure(`Invalid development source in Functions table: ${name}`);
+      }
       if (section === "parameters" && (!["parameter", "environment"].includes(row.binding) ||
           (row.format && !["r2", "studio", "admin-map", "discovery"].includes(row.format)) ||
           (row.encoding !== undefined && (row.encoding !== "firebase-list" || row.binding !== "parameter")) ||
@@ -64,19 +70,21 @@ export const FUNCTION_RUNTIME_VARIABLES = Object.freeze([...new Set(Object.value
 
 // toJSON(vars) merges production repository variables into the development
 // environment, and step settings copy some of them. A dev run therefore takes
-// no variable-backed input from either: it uses this table or the code default.
-// The two zone ids pass through because dev-media.njpbs.org is in the
-// njpbs.org zone; purges name only dev hostnames and dev cache tags. Dev
-// publishes through GitHub with writeback (docs/cms/cloud-publisher.md).
-const DEVELOPMENT_PASS_THROUGH = Object.freeze(["CMS_MEDIA_CLOUDFLARE_ZONE_ID", "CMS_ANALYTICS_CF_ZONE_ID",
-  "CMS_PUBLISH_GITHUB_APP_ID", "CMS_PUBLISH_GITHUB_INSTALLATION_ID", "CMS_PUBLISH_GITHUB_TRUSTED_ACTORS"]);
+// each variable-backed input from the source its table row names:
+// - a CMS_DEV_* variable: a dev-only value; unset leaves the table default.
+// - "off": the table default (the feature stays off or empty in dev).
+// - "target": the code value below.
+// - "production": the production variable. Only the two zone ids (dev-media.njpbs.org
+//   is in the njpbs.org zone; purges name only dev hostnames and dev cache tags)
+//   and the GitHub publish app, because dev publishes through GitHub with
+//   writeback (docs/cms/cloud-publisher.md).
 function developmentInputs(env, variables) {
   const target = cmsTarget(env);
   const bucket = env.CMS_DEV_MEDIA_BUCKET?.trim();
   if (!isDevelopmentName(bucket)) configurationFailure("CMS_DEV_MEDIA_BUCKET must name a development bucket");
   return {
-    // config-input: CMS_MEDIA_CLOUDFLARE_ZONE_ID, CMS_ANALYTICS_CF_ZONE_ID, CMS_PUBLISH_GITHUB_APP_ID, CMS_PUBLISH_GITHUB_INSTALLATION_ID, CMS_PUBLISH_GITHUB_TRUSTED_ACTORS
-    ...Object.fromEntries(DEVELOPMENT_PASS_THROUGH.map(key => [key, variables[CONFIGURATION_INPUTS[key].variable]])),
+    ...Object.fromEntries(Object.entries(CONFIGURATION_INPUTS).filter(([, row]) => row.development && !["off", "target"].includes(row.development))
+      .map(([key, row]) => [key, variables[row.development === "production" ? row.variable : row.development]])),
     CMS_DEPLOYMENT_ENVIRONMENT: "development",
     CMS_PUBLISH_TRANSPORT: "github",
     CMS_WRITEBACK_CONFIGURED: "true",

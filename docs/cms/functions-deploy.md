@@ -97,7 +97,13 @@ runtime adoption before old credentials are retired.
 each input's native binding, default/type/required checks, runtime parameter and
 secret role. An input with `requiredWhen` lists the boolean feature flags that
 cannot work without it; the deploy refuses any of those flags set to `true`
-while the input is empty. SDK declarations and actual export bindings supply the export and
+while the input is empty. Each input with a repository `variable` also names its
+`development` source, because a development deploy (`CMS_TARGET=development`)
+never reads the production variable unless the row says `production`. A
+`CMS_DEV_*` name reads that dev-only repository variable, and an unset one leaves
+the default. `off` keeps the default, and `target` takes the value that
+`developmentInputs()` computes from the dev target. The table refuses a
+variable-backed input without a source. SDK declarations and actual export bindings supply the export and
 runtime-account inventory; do not maintain a second export list. The common
 runner exposes these operations from the repository root in Bash:
 
