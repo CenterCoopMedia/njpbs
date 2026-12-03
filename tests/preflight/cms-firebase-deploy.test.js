@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalIndexes, deployFirebase } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { deployFirebase, indexesUnchanged } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
@@ -20,13 +20,19 @@ describe("CMS Firebase deploy", () => {
     expect((await release("production", [], undefined, null, [])).only).toEqual(["functions"]);
   });
 
-  it("compares index documents without regard to order", () => {
-    const one = { indexes: [{ collectionGroup: "a", queryScope: "COLLECTION", fields: [{ fieldPath: "x", order: "ASCENDING" }] },
-      { collectionGroup: "b", fields: [] }], fieldOverrides: [] };
-    const other = { fieldOverrides: [], indexes: [{ fields: [], collectionGroup: "b" },
-      { fields: [{ order: "ASCENDING", fieldPath: "x" }], queryScope: "COLLECTION", collectionGroup: "a" }] };
-    expect(canonicalIndexes(one)).toBe(canonicalIndexes(other));
-    expect(canonicalIndexes(one)).not.toBe(canonicalIndexes({ ...one, indexes: one.indexes.slice(1) }));
+  it("finds the indexes unchanged by the rules firebase deploy applies, and changed when one differs", () => {
+    const group = "projects/p/databases/(default)/collectionGroups";
+    const file = { indexes: [{ collectionGroup: "jobs", queryScope: "COLLECTION",
+      fields: [{ fieldPath: "state", order: "ASCENDING" }, { fieldPath: "expiresAt", order: "ASCENDING" }] }],
+    fieldOverrides: [{ collectionGroup: "events", fieldPath: "purgeAt", ttl: true, indexes: [] }] };
+    // As the Admin API lists them: an implicit __name__ field and a TTL config.
+    const indexes = [{ name: `${group}/jobs/indexes/a`, queryScope: "COLLECTION", state: "READY",
+      fields: [{ fieldPath: "state", order: "ASCENDING" }, { fieldPath: "expiresAt", order: "ASCENDING" }, { fieldPath: "__name__", order: "ASCENDING" }] }];
+    const fields = [{ name: `${group}/events/fields/purgeAt`, indexConfig: { indexes: [] }, ttlConfig: { state: "ACTIVE" } }];
+    expect(indexesUnchanged({ file, indexes, fields })).toBe(true);
+    expect(indexesUnchanged({ file, indexes: [], fields })).toBe(false);
+    expect(indexesUnchanged({ file: { ...file, fieldOverrides: [] }, indexes, fields })).toBe(false);
+    expect(indexesUnchanged({ file: { ...file, indexes: [] }, indexes, fields })).toBe(false);
   });
 
   it.each([

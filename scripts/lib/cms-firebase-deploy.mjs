@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
 
@@ -28,12 +29,24 @@ export function rulesTargets(dev) {
   return dev ? ["firestore:rules", "firestore:indexes"] : ["firestore:rules", "firestore:indexes", "storage"];
 }
 
-// A comparable form of a firestore.indexes.json document, or of what `firebase firestore:indexes` prints.
-export function canonicalIndexes(document) {
-  const sorted = value => Array.isArray(value) ? value.map(sorted)
-    : value && typeof value === "object" ? Object.fromEntries(Object.keys(value).sort().map(key => [key, sorted(value[key])])) : value;
-  const rows = list => (list ?? []).map(row => JSON.stringify(sorted(row))).sort();
-  return JSON.stringify({ indexes: rows(document?.indexes), fieldOverrides: rows(document?.fieldOverrides) });
+// Whether the live indexes and field overrides already equal the indexes file by the rules `firebase deploy` applies
+// itself (firebase-tools FirestoreApi): nothing to create, update or delete. `indexes` and `fields` are what the
+// Firestore Admin API lists, read as the CLI reads them.
+export function indexesUnchanged({ file, indexes, fields, edition = "STANDARD" }) {
+  const require = createRequire(import.meta.url);
+  const { FirestoreApi } = require("firebase-tools/lib/firestore/api.js");
+  const { parseFieldName } = require("firebase-tools/lib/firestore/util.js");
+  const api = new FirestoreApi();
+  const spec = api.upgradeOldSpec({ indexes: file.indexes ?? [], fieldOverrides: file.fieldOverrides ?? [] });
+  api.validateSpec(spec);
+  const named = (field, row) => {
+    const name = parseFieldName(field.name);
+    return name.collectionGroupId === row.collectionGroup && name.fieldPath === row.fieldPath;
+  };
+  return spec.indexes.every(row => indexes.some(index => api.indexMatchesSpec(index, row, edition)))
+    && indexes.every(index => spec.indexes.some(row => api.indexMatchesSpec(index, row, edition)))
+    && spec.fieldOverrides.every(row => fields.some(field => api.fieldMatchesSpec(field, row)))
+    && fields.every(field => spec.fieldOverrides.some(row => named(field, row)));
 }
 
 export function functionTargets(names, codebase) {
