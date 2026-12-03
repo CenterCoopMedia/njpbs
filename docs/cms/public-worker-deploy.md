@@ -2,8 +2,8 @@
 
 The public Worker serves one active code generation with independently owned
 content families. Source controls, deployment lease and actual predecessor
-checks prevent stale or mixed activation. Use the [publisher](cloud-publisher.md)
-and [coordinated CMS release](staging-deploy-runbook.md) at the same pinned SHA.
+checks prevent stale or mixed activation. Release it with `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`; the [publisher](cloud-publisher.md)
+contract lists its steps.
 
 ## Artifact and candidate
 
@@ -54,7 +54,7 @@ asset rules. Approved auxiliary outputs keep exact-path/source coverage.
 
 ## Recovery
 
-Fix forward with a compatible reviewed source and the full pinned release.
+Fix forward with a compatible reviewed source and the release command.
 Do not choose a known historical source if it drops current lease/rule/reader
 or content capabilities. Exact live-blog/election/Page/Data Hub contracts and
 retained old Admin/Preview requests must continue to work. Unsupported rollback

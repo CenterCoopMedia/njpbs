@@ -20,7 +20,7 @@ same snapshot. The seal producer compares the restored compiler file with the
 requested production settings before provider upload. Native seal acceptance
 compares that snapshot with the durable checkpoint.
 Native fresh check compares the sealed settings with the approved operator inputs
-before pause. The four values are under `publicBuildSettings.values`;
+before activation. The four values are under `publicBuildSettings.values`;
 `overridesAbsent` must be true, and `commitSha` must equal the original NEW source.
 
 CMS contract capture validates the active renderer's checkpoint with the native

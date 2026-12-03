@@ -43,8 +43,9 @@ logs, source, image layers or the offline renderer.
 
 ## Prepare while publication stays open
 
-Start an authorized release with `jawn-ops njpbs release run --inputs <approved-release.json> --json`.
-Use the same command for content and code releases. Before the runner starts
+Start a release with `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha> --json`.
+Use the same command for content and code releases, at any hour: staff keep
+publishing while it runs. Before the runner starts
 content preparation, it obtains and verifies the exact NEW source's
 [immutable publisher image receipt](../release/publisher-image.md#receipt).
 
@@ -77,28 +78,11 @@ exact uploaded provider version without taking the live lease, making it
 eligible, registering media or changing traffic. Both receipts, Assets and
 restored renderer must belong to that retained directory/source.
 
-The [prepared operator](../../scripts/prepared-cms-publication-cloud-release.sh)
-keeps these actions in order, each with the same operation and full NEW SHA:
-
-| Action | Session/state | Required effect |
-| --- | --- | --- |
-| `--seal` | OLD ready; private credential session | Restore checkpoint; verify uploaded version/renderer, retained private preview context, candidate contract and current owners; seal receipts and media manifest. No pause on failure. |
-| `--check` | Immediately before pause | Compare current predecessor/published content/authority with the seal. Draft-only saves and unrelated uploads do not change this public identity. |
-| `--handover` | After pause and strict drain; before publisher replacement | Recheck freshness and bind the exact runtime update time. Drift resumes OLD and requires a fresh operation outside the pause. A later resume/re-pause invalidates handover. |
-| `--promote` | Exact new publisher installed; both pins still paused at OLD | First read-only preview; separately authorized `--apply` atomically changes pins, reserves generation and creates the original request, then bounded readback. No separate manual pin edits. |
-
-An exact promotion retry returns its stored receipt without reserving again.
-The publisher activates the sealed candidate without rebuilding/restoring/
-uploading/retaining preview context in the paused window. Owner, capability,
-withdrawal and settlement checks remain. A 750,000-byte detached proof bound
-can refuse sealing while publication stays open; use the ordinary method
-instead of enlarging the bound without review.
-
 Candidate live-blog contract must match exact NEW and version 3 before sealing.
 Never seed a missing marker by hand. Once newer live-blog appearance/follow-up
 data is published, a lower-contract rollback is unsupported: fix forward.
 After a stale final-ready check, the runner retains the receipts and prepares
-a fresh operation outside the pause within its retry limit. A fresh operation
+a fresh operation within its retry limit. A fresh operation
 uses the original verified image for the same NEW source and release inputs.
 The candidate must take a fresh content cutoff and pass the same checks.
 
@@ -109,7 +93,7 @@ change makes an output stale, its serving cutoff is 24 hours after that
 output's `verifiedAt`. An old receipt can expire as soon as the release changes
 the renderer. Check that each renderer's retained Assets graph is compatible
 and each receipt has enough time left for the replacement to verify. If a
-receipt is missing or too old, keep publication open until the publisher has
+receipt is missing or too old, start the release only after the publisher has
 verified a fresh output. Use the [context recovery procedure](#external-inputs-output-recovery-and-health)
 for a failed preparation, then read the resulting receipts again.
 
@@ -121,49 +105,19 @@ a custom content link, and Home does not place it (`everListed: false` on the Po
 preparation read-time and the final-ready check qualify the release itself.
 Each output keeps its original serving timestamps through both checks.
 
-Record the prepare-to-seal duration from the release journal. Subtract the
-`candidate-prepare` intent timestamp from the successful `candidate-seal`
-timestamp for the same candidate attempt. For a stale restart, record the
-duration for each sealed attempt and whether both used the original image
-digest. Image build time and waits before candidate preparation fall outside
-this interval.
-
 ## Release order
 
-1. Verify both release/activation access checks using the publisher's own scoped
-   identity, READY indexes and retained OLD. Do not pause while they fail.
-2. Obtain and verify the immutable publisher image receipt. Then prepare,
-   seal, replay the retained candidate and run the final READY check while
-   OLD stays open.
-3. Run the private operator pause block: pause both runtime phases at OLD and
-   strict-drain accepted queues, claims, journals and release work. In the
-   prepared method, complete guarded handover now.
-4. Deploy the publisher Worker/container. Wait for complete rollout and verify
-   exact image, Worker source, public bindings and named secret bindings.
-   An ambiguous response requires readback of the same attempt first.
-5. Promote through the prepared operator, or use the ordinary packet's guarded
-   pin order then producer. Keep admission paused. The pointer may still name
-   OLD between publisher replacement and activation; do not process new work.
-6. Observe original request/batch deployed, idle pointer at NEW, matching
-   generation, provider version, publication receipt, capabilities and exact
-   Page/Post last-good proofs. Keep original lease/journal on uncertainty.
-7. Resume both runtime phases only after all required receipts agree. Record
-   actual pause/resume, run passive health and an approved ordinary publication.
-8. Deploy CMS at that same full NEW through the coordinated workflow and run
-   strict source-owned smoke plus post-CMS settlement. No later main-tip
-   substitution between publisher and CMS.
-
-Run each reviewed block in the session it names. The private packet's state
-mirror runs after every block, including refusals. A failed mirror stops
-progression and retains the held session. Workers without pause authority stop
-before step 3. After promotion there is no rewind; recover the original attempt.
-
-Wait for a successful quiet hourly provider check before preparation. The
-regular refresh uses America/New_York, 06:00 through 22:00, including DST.
-Confirm no scheduled publication or build retry is due in the window. Planning
-targets READY `:40`, pause start `:48`, durable pause by `:55` never authorize a
-failed guard. Missed preparation targets keep publishing open for another quiet
-window. Do not insert a site-wide crawl into the short pause.
+The command runs drift, checkout, image, cms, site, upload, activate,
+publisher, wake, check, drift-after and, on production, promote. `cms` deploys
+Functions, the preview renderer, the CMS API and Admin through
+`scripts/deploy-cms.mjs`. `site` stages on the active control
+(`stage-cms-publication-cloud-release.sh --apply-runner`), and `upload` and
+`activate` switch the public Worker to NEW from the runner. The settlement moves
+the pointer and the publisher control together. OLD's publisher serves staff
+publications until the switch; from the switch until NEW's publisher is deployed
+and woken, staff work is queued. After the switch there is no rewind: a failed
+step ends the run with the command that finishes it. jawn-ops `docs/release.md`
+lists each step and each stop.
 
 ## Ordinary producer and retained attempts
 

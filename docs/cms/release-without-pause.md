@@ -4,9 +4,9 @@ Release pairs prepare and qualify a complete NEW code/content environment while
 OLD continues publishing, then make one guarded selection with a retained OLD
 return path. Source availability is not installation, adoption or live proof.
 Read actual selectors, provider receipts and installed readers before choosing
-any method. The [existing coordinated release](staging-deploy-runbook.md) and
-[publisher pause/recovery](cloud-publisher.md) remain authoritative for schema
-one. A routine component release cannot implicitly enroll or select a pair.
+any method. A routine release is `jawn-ops njpbs release run --target production --no-pin --repo CenterCoopMedia/njpbs --source <sha>`: staff keep
+publishing, and the [publisher](cloud-publisher.md) contract lists its steps. A
+routine release cannot implicitly enroll or select a pair.
 
 This contract consolidates pair design, byte ownership, installation, readers,
 rehearsal, qualification and recovery. It changes no pair implementation,
