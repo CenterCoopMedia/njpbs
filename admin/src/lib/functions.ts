@@ -1524,8 +1524,8 @@ function legacyPositionalMintedIds(
   return Object.fromEntries(entries);
 }
 
-// Persist a page or record through the server-owned save half of the publishing model
-// (ADR 0023). Save is decoupled from publish: it writes the content doc and its version and
+// Persist a page or record through the server-owned save half of the publishing model.
+// Save is decoupled from publish: it writes the content doc and its version and
 // audit rows, it never triggers a build.
 //
 // Rejects with an HttpError on a 409, which means this edit was composed against a document

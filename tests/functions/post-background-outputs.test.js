@@ -681,7 +681,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
   });
 
   // #3096 option 1: October 10's release gap must serve last-good output.
-  // ADR 0023 and #3057 comment 6102461430 retain the first 60s removal deadline.
+  // #3057 comment 6102461430 retains the first 60s removal deadline.
   it("serves a prior release silently and alerts only when its safety contract blocks output", async () => {
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1 });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });

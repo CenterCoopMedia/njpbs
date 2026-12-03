@@ -3,12 +3,20 @@
 - Read the package README and the code you will change.
 - Keep changes within the requested scope. Preserve unrelated work.
 - Use a branch and a pull request. Describe the resulting behavior and checks.
+- Put the reason for a design in a note at the top of the module it governs, or
+  in this file when it spans modules. History is in git and pull requests.
 - Keep credentials, unpublished private data, and private cloud account or
   namespace identifiers out of source, fixtures, commits, and pull request text.
   Use environment settings and deterministic `example.org` identities.
 - Repository identity comes from explicit configuration. Name and numeric ID
   literals belong only in test fixtures; never add a default authorization target.
 - Keep validation, authorization, and data-retention controls in place.
+- Keep staff identity separate from any public member identity. Staff and
+  readers have different audiences and authorization rules, so a reader
+  credential must never reach an editorial operation and private membership data
+  must never enter published content. Staff identity code does not import member
+  identity modules; `.github/scripts/identity-boundary-guard.mjs` checks the
+  staff identity files.
 - Dev rehearsal refresh (coordinator decision, Nov. 23, 2026, for Joe's goal
   that the release command passes twice on the dev CMS and dev site with real
   data): on njpbs-site-dev only, the rehearsal refresh may restore seed-written

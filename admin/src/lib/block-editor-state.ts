@@ -485,7 +485,7 @@ export type BlockEditorAction =
   // the undo stack.
   | { kind: "setData"; id: string; data: Record<string, unknown>; discrete?: boolean }
   | { kind: "setHomeText"; id: string; field: HomeTextField; value: string }
-  // Toggle one block's visibility (ADR 0013 envelope field). Like setData this changes no
+  // Toggle one block's visibility (a block envelope field). Like setData this changes no
   // structure, so it cannot affect section validity, does not run through `applyEditorOp`,
   // and does not enter the undo stack. The renderer never consults `visible`; the page
   // assembler filters on it, and the editor shows every block with its visibility control.

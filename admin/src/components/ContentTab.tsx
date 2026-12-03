@@ -173,9 +173,7 @@ function metadataDocumentWithSeed(
   return merged;
 }
 
-// The Content tab is the editor workspace. It was a placeholder while the content model was
-// gated on the block-catalog research brief; ADR 0013 fixed the catalog, so the editor now
-// lands here on the decision core (issue #201).
+// The Content tab is the editor workspace, built on the decision core (issue #201).
 //
 // This layer owns the auth token and the authenticated function boundary, keeping
 // EditorWorkspace free of

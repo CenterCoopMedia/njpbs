@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Source-tree guardrail for ADR 0016 / issue #496: transcript bodies must never
+// Source-tree guardrail for issue #496: transcript bodies must never
 // reach the search index.
 //
 // The exclusion holds today for a structural reason rather than a policy one.
@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 //
 // Same reasoning as scripts/coverage-wiring-guardrail-source.test.ts: invert the
 // dependency so the unsafe change cannot land, rather than hoping a later
-// reviewer remembers the ADR.
+// reviewer remembers the rule.
 
 const siteRoot = fileURLToPath(new URL("..", import.meta.url));
 const CATALOG = join(siteRoot, "src/lib/media-manager-catalog.ts");
@@ -44,7 +44,7 @@ const readTranscriptRefBody = (source: string): string => {
     start,
     "TranscriptRef is gone from media-manager-catalog.ts. If it was renamed, " +
       "point this guard at the new name — an exclusion scan that silently " +
-      "matches nothing is the failure mode ADR 0016 cannot afford.",
+      "matches nothing is the failure mode this guard cannot afford.",
   ).toBeGreaterThan(-1);
   const open = source.indexOf("{", start);
   const close = source.indexOf("}", open);
@@ -66,15 +66,14 @@ const sourceFiles = (dir: string, acc: string[] = []): string[] => {
   return acc;
 };
 
-describe("transcript exclusion (ADR 0016)", () => {
+describe("transcript exclusion", () => {
   it("keeps TranscriptRef reference-only", () => {
     const fields = readTranscriptRefBody(readFileSync(CATALOG, "utf8"));
     expect(
       BODY_FIELD.test(fields),
-      "TranscriptRef gained a body-shaped field. ADR 0016 excludes transcript " +
-        "text from the search index at launch, and the exclusion rests on this " +
-        "type staying a URL reference. If the decision changed, change the ADR " +
-        "first.",
+      "TranscriptRef gained a body-shaped field. Public search excludes transcript " +
+        "text, and the exclusion rests on this type staying a URL reference. If " +
+        "the rule changed, change the TranscriptRef note first.",
     ).toBe(false);
   });
 
@@ -92,7 +91,7 @@ describe("transcript exclusion (ADR 0016)", () => {
     // pins the step before rendering: the code that can see a transcript url at
     // all. Today that is the module that builds the refs and the report that
     // counts them. A new reader is where a fetch would start, so it has to be
-    // added here, next to ADR 0016, before it can land.
+    // added here before it can land.
     const allowed: Record<string, string> = {
       "src/lib/media-manager-catalog.ts": "builds TranscriptRef from the Media Manager asset",
       "src/lib/media-manager-coverage.ts": "counts transcripts for the coverage report, never reads a url",
@@ -106,7 +105,7 @@ describe("transcript exclusion (ADR 0016)", () => {
     const unexpected = readerFiles.filter((file) => !(file in allowed));
     expect(
       unexpected,
-      `${unexpected.join(", ")} now reads transcript references. ADR 0016 keeps ` +
+      `${unexpected.join(", ")} now reads transcript references. Public search keeps ` +
         "transcript bodies out of the public site, so a transcript url may be " +
         "linked but never fetched into a page. If this file only links or counts, " +
         "add it to the allowlist in this test with the reason.",
@@ -121,7 +120,7 @@ describe("transcript exclusion (ADR 0016)", () => {
     expect(
       fetching,
       `${fetching.join(", ")} reads transcript references and calls fetch. ` +
-        "ADR 0016: link a transcript, do not fetch it into the build.",
+        "Link a transcript; do not fetch it into the build.",
     ).toEqual([]);
   });
 
@@ -140,7 +139,7 @@ describe("transcript exclusion (ADR 0016)", () => {
     expect(
       offenders,
       `transcript text is rendered into markup in: ${offenders.join(", ")}. ` +
-        "ADR 0016 keeps transcript bodies out of the indexable page.",
+        "Transcript bodies stay out of the indexable page.",
     ).toEqual([]);
   });
 });

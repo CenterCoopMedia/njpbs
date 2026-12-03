@@ -205,6 +205,8 @@ function normalizeUploadMetadata(fields, originalName) {
     category,
     categories: normalizeMediaCategoryAssignments(source.categories, category),
     description: optionalString(source.description, "Description", 2_000),
+    // Only a suggestion: each placement carries its own alt text, because the
+    // same image needs different text in different contexts.
     altText: optionalString(source.altText, "Alt text suggestion", 500),
     license: optionalString(source.license, "License", 120),
     credit: optionalString(source.credit, "Credit", 300),

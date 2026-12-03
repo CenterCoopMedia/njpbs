@@ -1,10 +1,9 @@
 # Boardwalk plugin host contract
 
 Status: design, Dec. 3, 2026. No host code exists yet. The build order is at the
-end of this file. The reasons for this design are in
-[decision 0024](../decisions/0024-boardwalk-plugins.md). Plugin authors read the
-[author guide](../plugins/author-guide.md); this file is the host side. Code
-references are `file:line` on main. Statements marked "inferred" were not read
+end of this file, and the options not taken are before the open decisions.
+Plugin authors read the [author guide](../plugins/author-guide.md); this file is
+the host side. Code references are `file:line` on main. Statements marked "inferred" were not read
 in code.
 
 ## What the system does
@@ -598,6 +597,33 @@ live site.
 PRs 1 to 5 are the smallest slice that moves one figure through the plugin path
 in production. Intake, screens and embeds are not needed for it. In that slice
 the plugin supplies data only, so no plugin code runs anywhere.
+
+## Options not taken
+
+- Plugin code bundled into Boardwalk or loaded into its page (WordPress,
+  Payload and Sanity bundles, module federation). Every plugin change would
+  need a Boardwalk release, and plugin code could read the staff session.
+  Grafana deprecated its in-page plugin sandbox in 2026.
+- The plugin repository builds and reviews its own versions. The builder
+  controls those checks, so they do not count for the host.
+- Admin approval for every version. The builders are known people, so it adds
+  a hurdle with little gain. Only an access increase waits for an admin, as in
+  [Chrome's rule for extension updates](https://developer.chrome.com/docs/extensions/develop/concepts/permission-warnings).
+  Most plugin damage elsewhere came from a taken-over publisher account that
+  shipped an automatic update
+  ([Wiz on VS Code extensions](https://www.wiz.io/blog/supply-chain-risk-in-vscode-extension-marketplaces),
+  [the Cyberhaven Chrome extension](https://www.bleepingcomputer.com/news/security/cybersecurity-firms-chrome-extension-hijacked-to-steal-users-data/)),
+  which the host-built archive and the host-issued review job address.
+  Per-version approval remains a switch on each install record, off by default.
+- Plugin scripts on njpbs.org. Readers and the public content security policy
+  would trust every plugin.
+- Per-staff installs. Public-site data cannot differ per person, and
+  per-person Boardwalks make help and training harder.
+- Staff-only datasets through the data branch. A public repository makes that
+  branch readable.
+- Remote rendering of plugin interface trees (Shopify UI extensions, Figma).
+  Boardwalk would have to build and maintain the bridge and a full component
+  set.
 
 ## Open decisions, with a recommended answer
 

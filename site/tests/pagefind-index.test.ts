@@ -161,7 +161,7 @@ describe("findRedactedUrls", () => {
 
 describe("findBannedContent", () => {
   it("names the fragment and the match when banned text enters the index", () => {
-    // ADR 0016: transcript bodies must never be indexed (#496).
+    // Transcript bodies must never be indexed (#496).
     const frags = [
       PUBLIC,
       fragment("/watch/show/ep-1/", "Full transcript follows: welcome back to the program."),

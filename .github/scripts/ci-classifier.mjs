@@ -188,7 +188,6 @@ function isDocsGatePath(path) {
     DOC_EXTENSIONS.test(path) ||
     path === ".lychee.toml" ||
     path === "lychee.toml" ||
-    path === "qa/adr_guard.py" ||
     /(^|\/)\.markdownlint(?:-cli2)?(?:\.|$)/.test(path)
   );
 }

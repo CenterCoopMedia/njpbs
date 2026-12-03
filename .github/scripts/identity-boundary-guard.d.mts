@@ -11,7 +11,7 @@ export type IdentityBoundaryViolation = {
   message: string;
 };
 
-export const ADR: string;
+export const RULE: string;
 export const STAFF_IDENTITY: readonly string[];
 export const EXECUTABLE_SOURCE_EXTENSION: RegExp;
 export const SCAN_ROOTS: readonly string[];

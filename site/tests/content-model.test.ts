@@ -236,7 +236,7 @@ describe("isRichTextDoc", () => {
 });
 
 describe("parseBlocks", () => {
-  it("accepts an ADR 0013-shaped block set and preserves order", () => {
+  it("accepts a catalog-shaped block set and preserves order", () => {
     const prose: PageBlock = {
       id: "b2",
       type: "prose",

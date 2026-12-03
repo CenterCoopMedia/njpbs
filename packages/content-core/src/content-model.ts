@@ -10,7 +10,7 @@ import { isDataHubSectionData, dataHubCompositionError, type DataHubSectionData 
 // reusable by both the Astro Content Layer loader (the remaining, Firebase-backed
 // half of #200) and the page components that render a record's blocks.
 //
-// Two invariants from the issue are load-bearing and are enforced here rather than
+// Three invariants from the issue are load-bearing and are enforced here rather than
 // left to convention:
 //   1. Rich text is stored as structured TipTap JSON, never as an HTML string, and
 //      the only HTML the site emits for it comes from `renderRichText` with
@@ -18,11 +18,12 @@ import { isDataHubSectionData, dataHubCompositionError, type DataHubSectionData 
 //      markup or a `javascript:` link into a page.
 //   2. Every record is keyed on an immutable `id`, never its slug, so renaming a
 //      slug for SEO never breaks a reference; `keyOf` centralizes that key.
-//   3. A page or post body is an ordered array of typed blocks (ADR 0013). Each
+//   3. A page or post body is an ordered array of typed blocks. Each
 //      block is a `{ id, type, section?, order, visible, data }` envelope with a
 //      server-generated immutable `id`, so version history and media-usage
 //      tracking key on the block id, never on the array position or a mutable
-//      field.
+//      field. Free-form HTML or Markdown bodies cannot be validated per block or
+//      tracked by stable ids.
 
 import { contentLayoutError, visibleLayoutBlocks, isRowData, type BlockLayout, type RowData } from "./content-layout.ts";
 import { isHomeSelectedIds, isHomeSelectionReceipt } from "./home-source-selection.ts";
@@ -844,10 +845,10 @@ export function restoreRevision<T>(revision: ContentRevision<T>): T {
 }
 
 // ---------------------------------------------------------------------------
-// Page-builder blocks (ADR 0013)
+// Page-builder blocks
 // ---------------------------------------------------------------------------
 
-// ADR 0013 fixes the block model: a page or post is one document holding an
+// The block model: a page or post is one document holding an
 // ordered array of self-contained blocks, each a `{ id, type, section?, order,
 // visible, data }` envelope. `id` is server-generated and immutable, so version
 // history and media-usage tracking key on it and never on the array position or a
@@ -858,7 +859,7 @@ export function restoreRevision<T>(revision: ContentRevision<T>): T {
 // policy checks such as asset existence stay at the server write boundary.
 // The renderer validates embed hosts and IDs before rebuilding player URLs.
 
-/** The launch block catalog (ADR 0013). It grows one type at a time. */
+/** The launch block catalog. It grows one type at a time. */
 export { type DataTableData } from "./data-table.ts";
 import { isDataTableData, type DataTableData } from "./data-table.ts";
 import { isDocumentListData, type DocumentListData } from "./document-list.ts";
@@ -921,8 +922,7 @@ export interface BlockEnvelope<T extends BlockType, D> {
   data: D;
 }
 
-// Per-type `data` payloads. The fields are the ones ADR 0013 names and their
-// runtime shapes are enforced by `parseBlocks` below.
+// Per-type `data` payloads. `parseBlocks` below enforces their runtime shapes.
 export interface HeadlineData {
   text: string;
   level?: number;
@@ -1736,7 +1736,7 @@ export type ParseBlocksResult =
   | { ok: false; error: string };
 
 /**
- * Validate a stored `blocks` value against the ADR 0013 envelope: an ordered array
+ * Validate a stored `blocks` value against the block envelope: an ordered array
  * whose every entry is an object carrying an immutable string `id`, a known catalog
  * `type`, a numeric `order`, a boolean `visible`, an optional string `section`, and
  * a `data` object. Ids must be unique across the array -- version history and

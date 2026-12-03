@@ -573,7 +573,7 @@ function hasValidBlockData(type, data, publishable, homeNewsletter = false) {
   }
 }
 
-// Validate a stored `blocks` value against the ADR 0013 envelope. Returns
+// Validate a stored `blocks` value against the block envelope. Returns
 // { ok: true, blocks } or { ok: false, error }; never throws. Mirrors the
 // canonical parseBlocks in content-model.ts, including its error strings, so the
 // server's rejection reason matches the one the editor and loader would give.

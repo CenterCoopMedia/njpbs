@@ -9,7 +9,7 @@ modules, such as schedule, player, media and publication contracts.
 
 | Module | What it owns |
 |--------|--------------|
-| `src/content-model.ts` | Typed editorial records, the ADR 0013 block envelope, `parseBlocks`, `renderRichText` and the href scheme allowlist |
+| `src/content-model.ts` | Typed editorial records, the typed block envelope, `parseBlocks`, `renderRichText` and the href scheme allowlist |
 | `src/content-render.ts` | A validated block to canonical static markup for the public build; the admin reuses direct renders and helpers where its interactive React surfaces allow |
 | `src/editor-admin.ts` | The per-template block palette, the pure `applyEditorOp` reducer, and the plain-language field descriptors |
 | `src/rbac.ts` | The capability core: roles, capabilities, deny-by-default `can()`, section scopes, grants as data |

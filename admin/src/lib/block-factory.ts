@@ -7,7 +7,7 @@ import { SUPPORT_APPEAL_DEFAULTS, type BlockLayout, type BlockType } from "../..
 import { HOME_NEWSCAST_DEFAULTS, createHomeNewscastBlock } from "../../../packages/content-core/src/home-newscast-section";
 
 // An admin working block: an `EditorBlock` (the id / type / order the reducer addresses and
-// renumbers) plus the ADR 0013 envelope fields the shell edits (`visible`, `data`). The
+// renumbers) plus the envelope fields the shell edits (`visible`, `data`). The
 // reducer is generic over any block that carries at least `{ id, type, order }` and
 // preserves the rest, so ops reorder these blocks and leave their data and visibility
 // untouched. `data` is a loose bag here because the shell edits it field by field through

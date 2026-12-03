@@ -1,6 +1,6 @@
 import { DATA_HUB_SECTIONS } from "./data-hub-composition.ts";
 import { containsBio } from "./bio-profiles.ts";
-// Editor-facing admin core for the NJ PBS CMS (issue #201), on the ADR 0013 block
+// Editor-facing admin core for the NJ PBS CMS (issue #201), on the typed block
 // catalog.
 //
 // This is the pure logic the React editorial admin is a thin shell over: the
@@ -16,11 +16,9 @@ import { containsBio } from "./bio-profiles.ts";
 // `parseBlocks` owns each block's data shape, and the server write boundary owns
 // storage policy (asset existence). The renderer checks embed hosts and video IDs.
 //
-// The block catalog here is ADR 0013's (`headline`, `prose`, `image`,
-// `image_gallery`, `cta_row`, `card_grid`, `faq_item`, `embed`, `content_shelf`,
-// `divider`). The #201 held-as-spec was written against the earlier flat
-// catalog before ADR 0013 fixed the launch set; this landing reconciles to
-// ADR 0013 and folds in the six contract gaps from issue #392.
+// The block catalog here is the content model's launch set (`headline`, `prose`,
+// `image`, `image_gallery`, `cta_row`, `card_grid`, `faq_item`, `embed`,
+// `content_shelf`, `divider`), with the six contract gaps from issue #392.
 
 import {
   BLOCK_TYPES,
@@ -83,17 +81,17 @@ import { publicPage } from "./public-pages.ts";
 // issue #201 forbids, and would let an editor build one out of blocks the record loader
 // could never render. So `SectionId` covers only block pages.
 //
-// A post (ADR 0013's v1 `/updates/` type) is the one surface that spans both: a block
+// A post (the `/updates/` type) is the one surface that spans both: a block
 // body AND record metadata (`date`, `tags`, `author`, ...). Issue #501 fixes its
 // deliberately smaller block palette below, while its grouped metadata descriptors
 // live with the structured record forms later in this module.
 //
 // "Section" names the #201 spec's page-template surface; it is distinct from the
-// ADR 0013 per-block `section?` grouping (a within-page label), which this core
+// per-block `section?` grouping (a within-page label), which this core
 // does not gate on.
 export type SectionId = "home" | "programLanding" | "genericPage" | "post";
 
-// The fixed catalog: each page template maps to the ADR 0013 blocks an editor may
+// The fixed catalog: each page template maps to the blocks an editor may
 // place there, in palette order. Adding a block to a template is a one-line data
 // change -- the only thing a developer is ever needed for (acceptance criterion 3).
 // Editors never see or touch this; they see the palette it produces.
@@ -333,10 +331,10 @@ export const BLOCK_LABELS: Readonly<Record<BlockType, string>> = Object.freeze({
 // A placed block. `id` is stable for the block's lifetime, so reorder and remove
 // address it by identity -- never by array position, which shifts, or by content,
 // which changes as the editor types. `order` is the block's persisted position in
-// the page (ADR 0013): the live editing order is the array, so the reducer renumbers
+// the page: the live editing order is the array, so the reducer renumbers
 // `order` to the array index on every op, and a saved list never disagrees with
 // itself when a renderer sorts by `order`. The reducer is generic over any block
-// that carries at least `{ id, type, order }`, so the shell passes a full ADR 0013
+// that carries at least `{ id, type, order }`, so the shell passes a full
 // `PageBlock` (with `visible`, `data`) and gets it back with positions renumbered and
 // everything else preserved.
 export interface EditorBlock {
@@ -350,7 +348,7 @@ export interface EditorBlock {
   section?: string;
 }
 
-// Reconcile each block's persisted `order` with its array index. `order` is ADR 0013's
+// Reconcile each block's persisted `order` with its array index. `order` is the envelope's
 // positional field and the array is the live order during editing, so after any op that
 // can shift positions the two must agree or a saved page contradicts itself. A block
 // already at its index keeps its identity, so the shell's keyed render and memoization
@@ -496,7 +494,7 @@ export function applyEditorOp<B extends EditorBlock>(
       }
       // The page-wide ceiling. A type with no per-type cap (prose, divider) is bounded
       // only here, so this is what stops an editor building a page the server's 1 MB
-      // limit would later reject (ADR 0013).
+      // limit would later reject.
       if (blocks.length >= totalMaxOf(section)) {
         return {
           error: {
@@ -1116,7 +1114,7 @@ const VIDEO_PLAYLIST_FIELDS: readonly RecordFieldFor<VideoPlaylistData>[] = [
   },
 ];
 
-// Plain-language fields per ADR 0013 block, expressed for a non-technical editor. A
+// Plain-language fields per block type, expressed for a non-technical editor. A
 // prose body is ONE richText field, so a paragraph is never fragmented into separate
 // components (which is what makes continuous typing possible). A `divider` carries no
 // content and so has no fields.

@@ -182,7 +182,7 @@ describe("CI path classifier", () => {
   });
   it("keeps documentation on policy and docs only", () => {
     assert.deepEqual(
-      classifyPath("docs/decisions/README.md"),
+      classifyPath("docs/cms/plugins.md"),
       gates(true, false, false, false),
     );
     assert.deepEqual(
@@ -286,7 +286,7 @@ describe("CI path classifier", () => {
 
   it("routes documentation and a code-change list to their required checks", () => {
     const docsPaths = [
-      "docs/decisions/README.md",
+      "docs/cms/plugins.md",
       "docs/collaboration/README.md",
     ];
     for (const path of docsPaths) {
@@ -449,7 +449,7 @@ describe("CI path classifier", () => {
 
   it("unions mixed changes and sends an unknown path to every consumer", () => {
     assert.deepEqual(
-      classifyChangedPaths(["docs/decisions/README.md", "admin/src/App.tsx"]),
+      classifyChangedPaths(["docs/cms/plugins.md", "admin/src/App.tsx"]),
       {
         gates: gates(true, false, true, false),
         classification: "exact",
@@ -1169,7 +1169,7 @@ describe("Admin reads of Site files", () => {
   it("selects Firebase for the Admin components its contract tests render in this checkout", () => {
     // #854 changed only Admin; tests/functions/cms-public-contract.test.ts renders it.
     assert.equal(classifyChangedPaths(["admin/src/components/ui/Primitives.tsx"], { root: repositoryDirectory }).gates.firebase, true);
-    assert.deepEqual(classifyChangedPaths(["docs/decisions/README.md", "README.md"], { root: repositoryDirectory }).gates, gates(true, false, false, false));
+    assert.deepEqual(classifyChangedPaths(["docs/cms/plugins.md", "README.md"], { root: repositoryDirectory }).gates, gates(true, false, false, false));
   });
 
   it("selects Admin for the Site files Admin reads in this checkout", () => {

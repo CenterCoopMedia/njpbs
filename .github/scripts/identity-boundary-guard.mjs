@@ -2,8 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-export const ADR =
-  "ADR 0008 (docs/decisions/0008-staff-identity.md)";
+export const RULE = "the staff identity rule in AGENTS.md";
 
 export const STAFF_IDENTITY = Object.freeze([
   "packages/content-core/src/rbac.ts",
@@ -401,7 +400,7 @@ export function identityBoundaryViolations(root = REPO_ROOT) {
         target,
         message:
           `${owner} imports member identity (${target}); staff identity reaches ` +
-          `members only through the sanctioned one-way members.view lookup (${ADR})`,
+          `members only through the sanctioned one-way members.view lookup (${RULE})`,
       });
     }
   }
@@ -427,7 +426,7 @@ export function identityBoundaryViolations(root = REPO_ROOT) {
         target: null,
         message:
           `${owner} is a listed identity owner but the completeness scan did ` +
-          `not reach it; SCAN_ROOTS or the walker changed (${ADR})`,
+          `not reach it; SCAN_ROOTS or the walker changed (${RULE})`,
       });
     }
   }
@@ -440,7 +439,7 @@ export function identityBoundaryViolations(root = REPO_ROOT) {
         target: null,
         message:
           `${relativePath} is identity-named but is neither a listed owner nor ` +
-          `an explicit non-owner; classify it in the canonical guard (${ADR})`,
+          `an explicit non-owner; classify it in the canonical guard (${RULE})`,
       });
     }
   }

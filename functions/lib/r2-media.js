@@ -1,5 +1,8 @@
 "use strict";
 
+// Final media objects are written only if absent and cached as immutable, so a
+// published page's media never changes under it. Never overwrite an object key.
+
 const {
   DeleteObjectCommand,
   GetObjectCommand,

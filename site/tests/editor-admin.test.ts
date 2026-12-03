@@ -28,7 +28,7 @@ import {
   type SectionId,
 } from "../../packages/content-core/src/editor-admin";
 
-// A placed block carrying the full ADR 0013 envelope shape the shell threads
+// A placed block carrying the full block envelope shape the shell threads
 // through, so the tests prove the reducer preserves data, order, and visibility --
 // not just id and type.
 type PageBlock = EditorBlock & { order: number; visible: boolean; data: Record<string, unknown> };
@@ -81,7 +81,7 @@ function countingReads<T>(items: T[]): { proxy: T[]; reads: () => number } {
 }
 
 describe("SECTION_BLOCK_CATALOG", () => {
-  it("offers only real ADR 0013 block types in every template palette", () => {
+  it("offers only real catalog block types in every template palette", () => {
     for (const section of SECTIONS) {
       for (const type of allowedBlocksForSection(section)) {
         expect(BLOCK_TYPES).toContain(type);
@@ -1012,7 +1012,7 @@ describe("record field descriptors", () => {
   });
 });
 
-describe("order stays consistent with position (ADR 0013)", () => {
+describe("order stays consistent with position", () => {
   // `order` is the persisted position; the array is the live order. After any op the
   // reducer reconciles the two, so a saved page never disagrees with itself when a
   // renderer sorts by `order`.
@@ -1057,7 +1057,7 @@ describe("order stays consistent with position (ADR 0013)", () => {
   });
 });
 
-describe("the page-wide block cap (ADR 0013's per-page maxBlocks)", () => {
+describe("the page-wide block cap (the per-page maxBlocks)", () => {
   // Fill a section to its total cap with uncapped blocks (prose), then probe the edge.
   const fill = (section: SectionId) =>
     Array.from({ length: SECTION_BLOCK_TOTAL_MAX[section] }, (_, i) => block(`b${i}`, "prose"));
