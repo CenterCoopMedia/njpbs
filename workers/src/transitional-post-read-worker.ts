@@ -381,11 +381,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
 
   /** Unknown withdrawal state refuses every copy. A missing address has no
    * copy to refuse, so it stays 404. Callers prove first that only Assets can
-   * own the address, and a publication during the Assets read ends that proof. */
+   * own the address, and a publication during the Assets read ends that proof.
+   * A proof without a purge fence cannot show that, so it refuses too. */
   async function missingOrUnavailable(request: Request, reason: UnavailableReason, proof?: { key: Request; entry: Entry }): Promise<Response> {
     try {
       const asset = await dependencies.fetchAsset(request);
-      if (asset.status === 404 && (!proof || await current(proof.key, proof.entry) === true)) {
+      if (asset.status === 404 && (!proof || proof.entry.purgeFence && await current(proof.key, proof.entry) === true)) {
         const headers = new Headers(asset.headers);
         headers.set("cache-control", "no-store");
         return new Response(request.method === "HEAD" ? null : asset.body, { status: 404, headers });
