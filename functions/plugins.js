@@ -82,6 +82,12 @@ async function readPinned({ repository, commit, fetchImpl }) {
   return { repository: repo.full_name, repositoryId: repo.id, defaultBranch: repo.default_branch, manifest, schemas };
 }
 
+/** A reinstall at another commit moves the pointer, so the replaced version becomes the rollback target. */
+function rollbackTarget(before, versionId) {
+  if (!before) return null;
+  return before.activeVersionId !== versionId ? before.activeVersionId : before.previousVersionId ?? null;
+}
+
 async function install({ firestore, actor, request, now, fetchImpl }) {
   await firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
   const pinned = await readPinned({ repository: request.repository, commit: request.commit, fetchImpl });
@@ -95,8 +101,7 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
     if (before && before.repositoryId !== pinned.repositoryId) fail("This plugin id belongs to another repository.", 409);
     const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: pinned.repository,
       repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: before?.enabled ?? true,
-      // A reinstall at another commit moves the pointer, so the replaced version becomes the rollback target.
-      previousVersionId: before && before.activeVersionId !== versionRef.id ? before.activeVersionId : before?.previousVersionId ?? null,
+      previousVersionId: rollbackTarget(before, versionRef.id),
       requireVersionApproval: before?.requireVersionApproval ?? false,
       version: (before?.version ?? 0) + 1, installedAt: before?.installedAt ?? now, installedBy: before?.installedBy ?? actor.uid,
       updatedAt: now, updatedBy: actor.uid };
