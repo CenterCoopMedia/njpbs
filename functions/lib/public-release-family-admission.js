@@ -161,7 +161,7 @@ async function preparePairContentPublication({ firestore, transaction, collectio
   }
   else if (kind === "page") {
     operation.pageId = documentId;
-    state = { ...owner.state, ...operation, servingEnabled: capability?.servingEnabled ?? owner.state.servingEnabled, runtime };
+    state = { ...owner.state, ...operation, everListed: true, servingEnabled: capability?.servingEnabled ?? owner.state.servingEnabled, runtime };
     if (!operation.datasetFiguresDigest) delete state.datasetFiguresDigest;
     if (!visible) state.durableWithdrawal = { schemaVersion: 1, pageId: documentId, operationId: queueRef.id,
       sourceVersion: source.sourceVersion, revision: generation, ownedPaths: plan.ownedPaths, snapshotDigest: source.snapshotDigest, contextRevision };
