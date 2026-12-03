@@ -175,7 +175,8 @@ describe("development Functions inputs", () => {
       "PLUGIN_INTAKE_REPOSITORY", "PLUGIN_INTAKE_REPOSITORY_ID", "PLUGIN_REVIEW_UID", "CMS_BUG_REPORT_GITHUB_REPOSITORY", "CMS_STAFF_EMAIL_FROM"]));
 
     // A new variable-backed input cannot fall to its default in dev unnoticed.
-    const { development: _omitted, ...row } = table.inputs.CMS_STAFF_EMAIL_FROM;
+    const row = { ...table.inputs.CMS_STAFF_EMAIL_FROM };
+    delete row.development;
     expect(() => validateConfigurationTable({ ...table, inputs: { ...table.inputs, CMS_STAFF_EMAIL_FROM: row } }))
       .toThrow("Invalid development source in Functions table: CMS_STAFF_EMAIL_FROM");
     expect(() => validateConfigurationTable({ ...table, inputs: { ...table.inputs, CMS_STAFF_EMAIL_FROM: { ...row, development: "CMS_STAFF_EMAIL_FROM" } } }))
