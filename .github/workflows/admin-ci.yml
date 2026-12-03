@@ -52,6 +52,7 @@ jobs:
           VITE_FIREBASE_PROJECT_ID: demo-njpbs
           VITE_FIREBASE_APP_ID: demo-app-id
           VITE_USE_EMULATORS: "false"
+          BOARDWALK_PRIVATE_RESOURCES: optional
         run: npm run admin:build
       - name: Ensure supported sandboxed Chrome for the built boot check
         if: matrix.shard == 1

@@ -11,7 +11,7 @@ const EXPECTED_BINDING = {
   service: "njpbs-cms-api",
   entrypoint: "StaffSiteEntrypoint",
 };
-const EXPECTED_GUIDE_VIDEOS = {
+export const EXPECTED_GUIDE_VIDEOS = {
   name: "GUIDE_VIDEOS",
   bucket: "njpbs-admin-guide",
 };

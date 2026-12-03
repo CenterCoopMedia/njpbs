@@ -740,7 +740,7 @@ async function insideEmulators() {
     await runInherited(
       "npm",
       ["run", "admin:build"],
-      { cwd: repoRoot, env: buildEnv },
+      { cwd: repoRoot, env: { ...buildEnv, BOARDWALK_PRIVATE_RESOURCES: "optional" } },
       "Admin E2E build",
     );
     assertProductionEndpointsAbsent(adminDist);

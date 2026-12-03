@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // Fetch the staff-only Boardwalk resource corpus from the private guide bucket before a
-// production Admin build. Each object is stored at <prefix>/<sha256>/<name> and must match the
+// production Admin build. The bucket is the GUIDE_VIDEOS binding whose privacy the deploy's
+// guide boundary check proves. Each object is stored at <prefix>/<sha256>/<name> and must match the
 // hash in admin/private-resources.lock.json. To change the corpus, upload the new file under
 // its new hash and update the lock in the same PR.
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { EXPECTED_GUIDE_VIDEOS } from "./check-admin-pages-security.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const lock = JSON.parse(readFileSync(join(root, "admin/private-resources.lock.json"), "utf8"));
@@ -18,7 +20,7 @@ const output = join(root, "admin/private-resources");
 mkdirSync(output, { recursive: true });
 for (const [name, sha256] of Object.entries(lock.files)) {
   const key = `${lock.prefix}/${sha256}/${name}`;
-  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/r2/buckets/${lock.bucket}/objects/${key}`;
+  const url = `https://api.cloudflare.com/client/v4/accounts/${accountId}/r2/buckets/${EXPECTED_GUIDE_VIDEOS.bucket}/objects/${key}`;
   const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
   if (!response.ok) throw new Error(`Private resource ${name}: HTTP ${response.status}`);
   const body = Buffer.from(await response.arrayBuffer());

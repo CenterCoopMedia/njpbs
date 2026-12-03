@@ -281,6 +281,7 @@ jobs:
           VITE_USE_EMULATORS: 'false'
           VITE_CMS_PREVIEW_ENABLED: 'true'
           VITE_CMS_DEPLOYMENT_ENVIRONMENT: development
+          BOARDWALK_PRIVATE_RESOURCES: optional
         run: |
           node scripts/assert-dev-cms-targets.mjs
           test -n "$VITE_FIREBASE_API_KEY" && test -n "$VITE_FIREBASE_AUTH_DOMAIN" && test -n "$VITE_FIREBASE_APPCHECK_SITE_KEY"

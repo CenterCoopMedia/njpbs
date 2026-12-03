@@ -242,7 +242,7 @@ const steps = {
       "--milestones", milestones, "--repository", repository, "--revision", sha], { capture: true });
     // Development has no copy of the staff-only corpus; its build warns and omits those pages.
     if (!dev) await node(["scripts/fetch-private-resources.mjs"]);
-    await run("npm", ["run", "admin:build"], { env: { ADMIN_STATUS_MANIFEST_BASE64: manifest, BOARDWALK_PRIVATE_RESOURCES: dev ? "" : "required", CMS_STUDIO_API_ORIGIN: dev ? target.apiOrigin : env.CMS_STUDIO_API_ORIGIN ?? "",
+    await run("npm", ["run", "admin:build"], { env: { ADMIN_STATUS_MANIFEST_BASE64: manifest, BOARDWALK_PRIVATE_RESOURCES: dev ? "optional" : "", CMS_STUDIO_API_ORIGIN: dev ? target.apiOrigin : env.CMS_STUDIO_API_ORIGIN ?? "",
       VITE_USE_EMULATORS: "false", VITE_FUNCTIONS_BASE_URL: target.apiOrigin, VITE_CMS_PREVIEW_ENABLED: "true",
       VITE_CMS_STUDIO_CONFIGURATION: dev ? "" : env.VITE_CMS_STUDIO_CONFIGURATION ?? "", VITE_LIVE_PRODUCTION_ENABLED: dev ? "false" : env.LIVE_PRODUCTION_ENABLED ?? "false",
       VITE_AUTHOR_PAGES_LIVE: env.AUTHOR_PAGES_LIVE ?? "false", VITE_VIDEO_REPLACEMENT_ENABLED: env.VITE_VIDEO_REPLACEMENT_ENABLED ?? "false",
