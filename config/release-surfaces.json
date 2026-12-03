@@ -1221,7 +1221,7 @@
     {"id":"data-dataset-refresh","kind":"app","sources":["functions/lib/dataset-refresh.js"],"states":["preparing","pending","partial","success"]},
     {"id":"data-dataset-refresh-owner","kind":"app","sources":["functions/lib/dataset-refresh.js"],"states":["unreserved_pending","publication_pending","verified","superseded","failed"]},
     {"id":"data-dataset-use","kind":"app","sources":["functions/lib/dataset-refresh.js","functions/lib/dataset-usage.js"],"states":["absent","published","withdrawal_pending"]},
-    {"id":"data-election-connection","kind":"app","sources":["functions/lib/election-source-connections.js","functions/lib/election-source-poller.js"],"states":["awaiting_config_approval","enabled","pending_statuses","paused"]},
+    {"id":"data-election-connection","kind":"app","sources":["functions/lib/election-source-connections.js","functions/lib/source-connection-core.js","functions/lib/election-source-poller.js"],"states":["awaiting_config_approval","enabled","pending_statuses","paused"]},
     {"id":"data-election-poll","kind":"app","sources":["functions/lib/election-source-connections.js","functions/lib/election-source-poller.js"],"states":["due","leased","staging","pending_approval","unchanged","published","held","paused"]},
     {"id":"data-ap-budget","kind":"app","sources":["functions/lib/election-source-poller.js"],"states":["disabled","available","exhausted_or_spaced"]},
     {"id":"data-election-race-approval","kind":"app","sources":["functions/lib/election-results-approval.js","functions/lib/election-source-poller.js","packages/content-core/src/election-results.ts"],"states":["awaiting","counting","called","official","certified"]},

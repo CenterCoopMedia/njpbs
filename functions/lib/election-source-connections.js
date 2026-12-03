@@ -3,14 +3,15 @@ const { can } = require("./rbac");
 const { contentResource, authorizeContentRead } = require("./content-authorization");
 const { registeredPrincipalFromUserDoc } = require("./principal");
 const { sessionPredatesWatermark } = require("./auth");
-const { adminLogEntry, AUDIT_COLLECTIONS } = require("./audit");
+const { adminLogEntry } = require("./audit");
+const { CONNECTION_ACTIONS, mutateSourceConnection } = require("./source-connection-core");
 const { DEFAULT_ELECTION, ElectionSourceError, ELECTION_SOURCE_MODES, ELECTION_SHEET_COLUMNS, parseElectionApMapping,
   electionStatusKey, parseElectionApRehearsal, parseElectionSelection } = require("./election-result-sources");
 const { connectionId, publicBlock, digest } = require("./election-source-refresh");
 const { publiclyVisible } = require("./public-video-references");
 const { assertRehearsalTarget } = require("./election-source-rehearsal");
 const COLLECTION = "cmsElectionResultConnections";
-const MUTATION_ACTIONS = Object.freeze(["connect", "approve", "status", "pause", "resume"]);
+const MUTATION_ACTIONS = CONNECTION_ACTIONS;
 const validId = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const hasControl = value => /\p{Cc}/u.test(value);
 function fail(message, status = 400) { throw Object.assign(new ElectionSourceError("connection", message), { status }); }
@@ -101,19 +102,20 @@ function view(record) {
     "pendingDigest", "pendingStatuses", "pendingData", "lastGoodData", "publicationRevision", "operationId"];
   return Object.fromEntries(keys.map(key => [key, record[key] ?? null]));
 }
-const authorizationActor = actor => ({ uid: actor.uid, emailVerified: actor.emailVerified === true, authTime: actor.authTime ?? null });
+const blockDigest = (document, blockId) => digest((document.blocks ?? []).find(block => block.id === blockId)?.data ?? null);
 async function mutateConnection({ firestore, actor, request, roster, now }) {
-  if (!MUTATION_ACTIONS.includes(request.action)) fail("Choose a connection action.");
   const ref = firestore.doc(`${COLLECTION}/${connectionId(request.collection, request.documentId, request.blockId)}`);
-  return firestore.runTransaction(async transaction => {
-    const document = (await transaction.get(firestore.doc(`${request.collection}/${request.documentId}`))).data();
-    if (!document || document.deleted) fail("This Page/Post is unavailable.", 404);
-    await contentPrincipal({ firestore, transaction, actor, collection: request.collection, documentId: request.documentId, document });
-    const before = (await transaction.get(ref)).data();
-    if ((before?.version ?? 0) !== request.baseVersion) fail("This connection changed. Reload it before continuing.", 409);
-    if (request.action !== "pause" && (!publiclyVisible(document) || !publicBlock(document, request.blockId))) fail("Publish this results section before connecting or changing its source.", 409);
-    let after;
-    if (request.action === "connect") {
+  const after = await mutateSourceConnection({ firestore, actor, request, now, ref, scope: firestore.collection(COLLECTION), fail, source: {
+    async load(transaction) {
+      const document = (await transaction.get(firestore.doc(`${request.collection}/${request.documentId}`))).data();
+      if (!document || document.deleted) fail("This Page/Post is unavailable.", 404);
+      await contentPrincipal({ firestore, transaction, actor, collection: request.collection, documentId: request.documentId, document });
+      return document;
+    },
+    admit({ context: document }) {
+      if (request.action !== "pause" && (!publiclyVisible(document) || !publicBlock(document, request.blockId))) fail("Publish this results section before connecting or changing its source.", 409);
+    },
+    async configure({ transaction, before, context: document }) {
       if (document.version !== request.contentVersion) fail("This Page/Post changed. Reload it before connecting.", 409);
       const config = parseConfig(request.config, roster, now);
       if (before?.config.apRehearsal && !config.apRehearsal) fail("An AP rehearsal connection cannot become a live source. Pause and retire this test Page instead.");
@@ -125,63 +127,35 @@ async function mutateConnection({ firestore, actor, request, roster, now }) {
             before.config.election && !config.election) fail("Use a separate results section for a different election.");
       }
       await assertRehearsalTarget({ firestore, transaction, connection: { ...request, config }, document });
-      if (!before || before.paused) {
-        const enabled = await transaction.get(firestore.collection(COLLECTION).where("paused", "==", false).limit(21));
-        if (enabled.size >= 20) fail("Pause an existing connection before enabling more than 20.", 409);
-      }
-      const revision = (before?.configRevision ?? 0) + 1;
-      after = { schemaVersion: 1, collection: request.collection, documentId: request.documentId, blockId: request.blockId,
-        draftDigest: digest((document.blocks ?? []).find(block => block.id === request.blockId)?.data ?? null),
-        config, configRevision: revision, version: (before?.version ?? 0) + 1, paused: false,
-        authorizedConfigRevision: config.mode === "approve-once" ? null : revision,
-        authorizedBy: authorizationActor(actor), statusAuthorizations: {}, boundDigest: digest(publicBlock(document, request.blockId).data),
-        lastGoodData: null, lastGoodDigest: null,
-        lastGoodAt: null, publicationRevision: before?.publicationRevision ?? 0,
-        lastCheckAt: null, lastSourceSuccessAt: null, lastHoldReason: null, lastSchedulingReason: null,
-        pendingStatuses: [], pendingDigest: null, pendingData: null, apCursor: null, sourceCache: null, apStaging: null, apVirtualAsOf: null,
-        sourceEtag: null, sourceGeneratedAt: null, lastApFullCheckAt: null,
-        lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid };
-    } else {
-      if (!before) fail("Connect a source first.", 409);
-      if (request.action !== "pause") {
-        await assertRehearsalTarget({ firestore, transaction, connection: before, document });
-        if (before.config.apRehearsal) parseElectionApRehearsal(before.config.apRehearsal, now);
-      }
-      after = { ...before, version: before.version + 1, lease: null, updatedAt: now, updatedBy: actor.uid };
-      if (request.action === "pause") { after.paused = true; after.nextPollAt = null; }
-      if (request.action === "resume") {
-        if (digest((document.blocks ?? []).find(block => block.id === request.blockId)?.data ?? null) !== before.draftDigest) fail("The manual results draft changed while paused. Review and publish it or discard it before reconnecting the source.", 409);
-        if (digest(publicBlock(document, request.blockId).data) !== before.boundDigest) fail("Results changed while paused. Review the current results and reconnect the source before resuming.", 409);
-        if (before.paused) {
-          const enabled = await transaction.get(firestore.collection(COLLECTION).where("paused", "==", false).limit(21));
-          if (enabled.size >= 20) fail("Pause an existing connection before enabling more than 20.", 409);
-        }
-        after.paused = false; after.nextPollAt = 0; after.authorizedBy = authorizationActor(actor);
-      }
-      if (["approve", "status"].includes(request.action)) {
-        if (before.paused || !before.pendingData || before.lastHoldReason) fail("Wait for a valid source check before approving.", 409);
-        if (Date.parse(now) - Date.parse(before.lastSourceSuccessAt) > before.config.maxAgeSeconds * 1000) fail("Check fresh source values before approving.", 409);
-        if (request.action === "approve") {
-          if (before.config.mode !== "approve-once") fail("This connection does not use link approval.");
-          after.authorizedConfigRevision = before.configRevision;
-        } else {
-          if (before.config.mode !== "counts-auto" || request.pendingDigest !== before.pendingDigest || !before.pendingStatuses.length) fail("The pending status changes changed. Review them again.", 409);
-          after.statusAuthorizations = { ...before.statusAuthorizations,
-            ...Object.fromEntries(before.pendingData.races.filter(race => before.pendingStatuses.includes(race.id)).map(race => [race.id, electionStatusKey(race)])) };
-        }
-        after.authorizedBy = authorizationActor(actor); after.nextPollAt = 0;
-      }
-    }
-    if (request.action === "connect") transaction.create(ref.collection("configurations").doc(String(after.configRevision)), {
-      schemaVersion: 1, configRevision: after.configRevision, config: after.config, rosterDigest: digest(roster),
-      authorizedBy: actor.uid, configuredAt: now,
-    });
-    transaction.set(ref, after);
-    transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
+      return config;
+    },
+    connected: ({ before, config, context: document, configRevision, version, authorizedConfigRevision, authorizedBy }) => ({
+      schemaVersion: 1, collection: request.collection, documentId: request.documentId, blockId: request.blockId,
+      draftDigest: blockDigest(document, request.blockId),
+      config, configRevision, version, paused: false,
+      authorizedConfigRevision,
+      authorizedBy, statusAuthorizations: {}, boundDigest: digest(publicBlock(document, request.blockId).data),
+      lastGoodData: null, lastGoodDigest: null,
+      lastGoodAt: null, publicationRevision: before?.publicationRevision ?? 0,
+      lastCheckAt: null, lastSourceSuccessAt: null, lastHoldReason: null, lastSchedulingReason: null,
+      pendingStatuses: [], pendingDigest: null, pendingData: null, apCursor: null, sourceCache: null, apStaging: null, apVirtualAsOf: null,
+      sourceEtag: null, sourceGeneratedAt: null, lastApFullCheckAt: null,
+      lease: null, nextPollAt: 0, updatedAt: now, updatedBy: actor.uid }),
+    async admitExisting({ transaction, before, context: document }) {
+      await assertRehearsalTarget({ firestore, transaction, connection: before, document });
+      if (before.config.apRehearsal) parseElectionApRehearsal(before.config.apRehearsal, now);
+    },
+    resume({ before, context: document }) {
+      if (blockDigest(document, request.blockId) !== before.draftDigest) fail("The manual results draft changed while paused. Review and publish it or discard it before reconnecting the source.", 409);
+      if (digest(publicBlock(document, request.blockId).data) !== before.boundDigest) fail("Results changed while paused. Review the current results and reconnect the source before resuming.", 409);
+    },
+    statusKeys: before => before.pendingData.races.filter(race => before.pendingStatuses.includes(race.id)).map(race => [race.id, electionStatusKey(race)]),
+    configuration: () => ({ rosterDigest: digest(roster) }),
+    audit: ({ before, after }) => adminLogEntry({ actorUid: actor.uid,
       action: `election_source.${request.action}`, target: ref.path,
       before: before ? { version: before.version, configRevision: before.configRevision, paused: before.paused } : null,
-      after: { version: after.version, configRevision: after.configRevision, paused: after.paused, mode: after.config.mode } }));
-    return { connection: view(after), canManage: true };
-  });
+      after: { version: after.version, configRevision: after.configRevision, paused: after.paused, mode: after.config.mode } }),
+  } });
+  return { connection: view(after), canManage: true };
 }
 module.exports = { COLLECTION, MUTATION_ACTIONS, validId, parseConfig, parseRequest, configuredElection, assertRosterReview, contentPrincipal, mutateConnection, view };
