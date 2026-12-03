@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, describe, it } from "node:test";
 import { runInNewContext } from "node:vm";
@@ -217,6 +217,27 @@ describe("CI path classifier", () => {
       classifyPath("site/public/release-notes.md"),
       gates(true, true, false, false),
     );
+  });
+
+  it("gives only unread, non-procedure documents the docs-only lane", () => {
+    const root = mkdtempSync(join(tmpdir(), "njpbs-ci-docs-lane-"));
+    for (const path of ["docs/guide.md", "docs/cms/editor.md", "docs/cms/staff-access-runbook.md",
+      "docs/cms/admin-deploy.md", "docs/release/production-branch.md", "AGENTS.md", "docs/read-by-test.md"]) {
+      mkdirSync(join(root, dirname(path)), { recursive: true });
+      writeFileSync(join(root, path), "# Doc\n");
+    }
+    mkdirSync(join(root, "tests"), { recursive: true });
+    writeFileSync(join(root, "tests/doc.test.mjs"), 'readFileSync("docs/read-by-test.md");\n');
+    const lane = (paths) => classifyChangedPaths(paths, { root }).docsOnly === true;
+    assert.equal(lane(["docs/guide.md", "docs/cms/editor.md"]), true);
+    assert.deepEqual(classifyChangedPaths(["docs/guide.md"], { root }).gates, gates(true, false, false, false));
+    for (const procedure of ["docs/cms/staff-access-runbook.md", "docs/cms/admin-deploy.md",
+      "docs/release/production-branch.md", "AGENTS.md"]) {
+      assert.equal(lane(["docs/guide.md", procedure]), false, procedure);
+    }
+    assert.equal(lane(["docs/read-by-test.md"]), false);
+    assert.equal(lane(["docs/guide.md", "admin/src/main.ts"]), false);
+    assert.equal(classifyChangedPaths(["docs/guide.md"]).docsOnly, undefined);
   });
 
   it("routes own-site crawl source to Firebase and its documentation to Docs", () => {
@@ -568,7 +589,8 @@ describe("CI path classifier", () => {
       assert.equal(result.status, 0, result.stderr);
       return JSON.parse(result.stdout);
     };
-    const expected = { gates: gates(true, false, false, false), classification: "exact", reason: null };
+    // A README that no file reads takes the docs-only lane.
+    const expected = { gates: gates(true, false, false, false), classification: "exact", reason: null, docsOnly: true };
     for (const action of ["opened", "reopened", "synchronize"]) {
       // Exercise the workflow's PR head binding for each event type.
       const workflow = readFileSync(new URL("workflows/ci.yml", githubDirectory), "utf8");
@@ -844,7 +866,7 @@ describe("Final CI aggregation", () => {
       step.includes("node --test") && step.includes(".github/scripts/require-main-ci.test.mjs"));
     assert.ok(releaseTests, "CMS workflow changes must run release-gate contracts in Policy");
     assert.match(releaseTests, /if: steps\.reuse\.outputs\.reused != 'true'/);
-    assert.doesNotMatch(releaseTests, /outputs\.(?:site|firebase|admin|docs)/);
+    assert.doesNotMatch(releaseTests, /outputs\.(?:site|firebase|admin|docs)\b/);
     assert.ok(policy.indexOf("npm ci --ignore-scripts") < policy.indexOf(releaseTests),
       "The site install must supply yaml before release-gate contracts run");
   });
@@ -865,10 +887,11 @@ describe("Final CI aggregation", () => {
     assert.match(ci, /on:\n  pull_request:\n    types:/);
     assert.match(ci, /\n  push:\n    branches: \[main\]/);
     assert.ok(ci.includes("BASE_SHA: ${{ (github.event_name == 'merge_group' && github.event.merge_group.base_sha) || github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha }}"));
+    // Merge groups classify their own exact diff from the queue base.
     for (const gate of ["docs", "site", "admin", "firebase"]) {
       assert.ok(ci.includes(
-        `${gate}: \${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'true' || steps.changes.outputs.${gate} || steps.defaults.outputs.${gate} }}`,
-      ), `Main pushes and merge groups must require ${gate}`);
+        `${gate}: \${{ github.event_name == 'push' && 'true' || steps.changes.outputs.${gate} || steps.defaults.outputs.${gate} }}`,
+      ), `Main pushes must require ${gate}`);
     }
     assert.doesNotMatch(
       ci.split("permissions:", 1)[0],

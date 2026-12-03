@@ -13,7 +13,7 @@ export const fullJobs = [
   ...[1, 2, 3, 4].map((shard) => `Admin / admin-visual (${shard})`),
   "Admin / admin-visual-complete",
   "Firebase / firebase",
-  ...[1, 2, 3, 4].map((shard) => `Firebase / functions (${shard})`),
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((shard) => `Firebase / functions (${shard})`),
   "Firebase / functions (unit)",
   "Firebase / functions-sealed",
 ];

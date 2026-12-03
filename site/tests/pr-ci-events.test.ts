@@ -150,7 +150,7 @@ describe("Merge queue events at the Actions workflow boundary", () => {
     const aggregate = ci.jobs.ci;
     const step = aggregate.steps.find((item: { env?: object }) =>
       Object.hasOwn(item.env ?? {}, "CODE_HEALTH_RESULT"));
-    const policy = { result: "success" };
+    const policy = { result: "success", outputs: { docs_only: "false" } };
     expect(health.uses).toBe("./.github/workflows/code-health.yml");
     expect(aggregate.needs).toContain("code-health");
 
@@ -158,11 +158,23 @@ describe("Merge queue events at the Actions workflow boundary", () => {
       expect(expression(health.if, github, { needs: { policy } })).toBe(true);
       expect(expression(step.if, github)).toBe(true);
       for (const status of ["success", "failure", "skipped", "cancelled", ""]) {
-        const needs = { "code-health": { result: status } };
+        const needs = { policy, "code-health": { result: status } };
         const result = spawnSync("bash", ["-e", "-c", step.run], {
-          env: { ...process.env, CODE_HEALTH_RESULT: expression(step.env.CODE_HEALTH_RESULT, github, { needs }) },
+          env: { ...process.env, CODE_HEALTH_RESULT: expression(step.env.CODE_HEALTH_RESULT, github, { needs }),
+            DOCS_ONLY: expression(step.env.DOCS_ONLY, github, { needs }) },
         });
         expect(result.status).toBe(status === "success" ? 0 : 1);
+      }
+      // The docs-only lane skips Code health and accepts only that skip.
+      const docsOnly = { result: "success", outputs: { docs_only: "true" } };
+      expect(expression(health.if, github, { needs: { policy: docsOnly } })).toBe(false);
+      for (const status of ["success", "failure", "skipped", "cancelled", ""]) {
+        const needs = { policy: docsOnly, "code-health": { result: status } };
+        const result = spawnSync("bash", ["-e", "-c", step.run], {
+          env: { ...process.env, CODE_HEALTH_RESULT: expression(step.env.CODE_HEALTH_RESULT, github, { needs }),
+            DOCS_ONLY: expression(step.env.DOCS_ONLY, github, { needs }) },
+        });
+        expect(result.status).toBe(["success", "skipped"].includes(status) ? 0 : 1);
       }
     }
 
@@ -171,11 +183,19 @@ describe("Merge queue events at the Actions workflow boundary", () => {
     expect(expression(step.if, main)).toBe(false);
   });
 
-  it("selects every consumer even when the classifier would skip it", () => {
+  it("selects the consumers of the queue's own exact diff and every consumer without a classification", () => {
+    for (const consumer of ["docs", "site", "admin", "firebase"]) {
+      expect(expression(ci.jobs.policy.outputs[consumer], queue(), {
+        steps: { changes: { outputs: { [consumer]: "false" } }, defaults: { outputs: { [consumer]: "true" } } },
+      })).toBe("false");
+      expect(expression(ci.jobs.policy.outputs[consumer], queue(), {
+        steps: { changes: { outputs: {} }, defaults: { outputs: { [consumer]: "true" } } },
+      })).toBe("true");
+    }
     const outputs = Object.fromEntries(
       ["docs", "site", "admin", "firebase"].map((consumer) => {
         const selected = expression(ci.jobs.policy.outputs[consumer], queue(), {
-          steps: { changes: { outputs: { [consumer]: "false" } } },
+          steps: { changes: { outputs: { [consumer]: "true" } } },
         });
         expect(selected).toBe("true");
         return [consumer, selected];
@@ -308,6 +328,7 @@ describe("CI on main, manual runs and updated PR bases", () => {
         site: "false",
         admin: "false",
         firebase: "false",
+        docs_only: "true",
         classification: "exact",
       });
     } finally {
@@ -356,9 +377,14 @@ describe("Main cancellation and identical-tree admission", () => {
     const reuseIndex = steps.findIndex((step: { id?: string }) => step.id === "reuse");
     expect(reuseIndex).toBeGreaterThan(steps.findIndex((step: { name?: string }) => step.name?.startsWith("Metered-API source scan")));
     expect(ci.jobs.policy.permissions).toEqual({ contents: "read", actions: "read", "pull-requests": "read" });
+    const context = (reused: string, docsOnly?: string) => ({ steps: {
+      reuse: { outputs: { reused } }, changes: { outputs: docsOnly === undefined ? {} : { docs_only: docsOnly } },
+    } });
     for (const step of steps.slice(reuseIndex + 1)) {
-      expect(Boolean(expression(step.if, main, { steps: { reuse: { outputs: { reused: "true" } } } }))).toBe(false);
-      expect(Boolean(expression(step.if, main, { steps: { reuse: { outputs: { reused: "false" } } } }))).toBe(true);
+      expect(Boolean(expression(step.if, main, context("true")))).toBe(false);
+      expect(Boolean(expression(step.if, main, context("false")))).toBe(true);
+      // The docs-only lane skips the Policy contract tests.
+      expect(Boolean(expression(step.if, main, context("false", "true")))).toBe(false);
     }
   });
 
@@ -495,7 +521,7 @@ describe("Firebase preflight admission", () => {
       return result.stdout.trim();
     });
     expect(commands.sort()).toEqual([
-      ...[1, 2, 3, 4].map(shard => `--shard=${shard}/4 run test:functions:emulator`),
+      ...[1, 2, 3, 4, 5, 6, 7, 8].map(shard => `--shard=${shard}/8 run test:functions:emulator`),
       "run test:functions:unit",
     ]);
   });

@@ -183,6 +183,18 @@ function isDocsOnlyPath(path) {
   return false;
 }
 
+// Agents execute runbooks, release and deploy procedures and AGENTS.md, so a
+// change to one keeps the normal CI path instead of the docs-only lane.
+function isAgentProcedure(path) {
+  return /(?:^|\/)(?:AGENTS|CLAUDE)\.md$/i.test(path) || /runbook|release|deploy/i.test(path);
+}
+
+function hasReader(graph, path) {
+  if (graph.imports.has(path) || graph.named.has(path)) return true;
+  for (const prefix of graph.prefixes.keys()) if (path.startsWith(prefix)) return true;
+  return false;
+}
+
 function isDocsGatePath(path) {
   return (
     DOC_EXTENSIONS.test(path) ||
@@ -553,8 +565,11 @@ export function classifyChangedPaths(changedPaths, { root } = {}) {
   for (const gate of CONSUMER_GATES) {
     if (!required[gate]) gates[gate] = false;
   }
+  // Only a checkout scan can prove that no test or build reads a document.
+  const docsOnly = graph !== null && changedPaths.every((path) =>
+    isDocsOnlyPath(path) && !isAgentProcedure(path) && !hasReader(graph, path));
 
-  return { gates, classification: "exact", reason: null };
+  return { gates, classification: "exact", reason: null, ...(docsOnly && { docsOnly }) };
 }
 
 function git(args, cwd) {
@@ -703,6 +718,7 @@ function writeClassification(result, outputPath) {
   const lines = [
     ...CONSUMER_GATES.map((gate) => `${gate}=${String(result.gates[gate])}`),
     `classification=${result.classification}`,
+    ...(result.docsOnly === true ? ["docs_only=true"] : []),
   ];
   if (outputPath) appendFileSync(outputPath, `${lines.join("\n")}\n`);
   else process.stdout.write(`${JSON.stringify(result)}\n`);
