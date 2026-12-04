@@ -64,7 +64,6 @@ interface PublicDeploymentDocumentReference {
 type ReconciliationResult =
   | { outcome: "idle"; idempotent: true }
   | {
-      // The owner rejects "failed"; only the restore operator reports it.
       outcome: "deployed" | "reconciling" | "failed";
       idempotent: boolean;
       receipt?: Record<string, unknown>;
@@ -123,8 +122,8 @@ function assertReconciliationResult(
   if (
     !plainObject(value) ||
     typeof value.idempotent !== "boolean" ||
-    !["idle", "deployed", "reconciling"].includes(String(value.outcome)) ||
-    (value.outcome === "idle" && value.idempotent !== true)
+    !["idle", "deployed", "reconciling", "failed"].includes(String(value.outcome)) ||
+    ((value.outcome === "idle" || value.outcome === "failed") && value.idempotent !== true)
   ) {
     ownerError("The public deployment reconciliation result is invalid");
   }

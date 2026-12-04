@@ -36,6 +36,7 @@ const {
 const {
   projectPublicDeploymentCloudflareEvidence,
   publicDeploymentCloudflareEvidenceDigest,
+  publicDeploymentRefusalEvidence,
 } = require("./public-deployment-cloudflare");
 const {
   publicBuildBatchRef,
@@ -613,11 +614,14 @@ async function settlePublicDeploymentOutcome({
       // A reconciler can finish its inconclusive probe after the activation
       // owner commits. Read the same lease's verified receipt; never replace
       // it with stale reconciliation evidence or write to a newer pointer.
-      const terminalEvidence = storedBatch.status === "deployed" && requestedEvidence.action === "reconcile"
-        ? { action: "activate", buildBatchId: storedBatch.buildBatchId,
-          deploymentId: storedBatch.deploymentId, versionId: storedBatch.deploymentVersionId,
-          commitSha: storedBatch.commitSha }
-        : projectedEvidence;
+      let terminalEvidence = projectedEvidence;
+      if (requestedEvidence.action === "reconcile") {
+        terminalEvidence = storedBatch.status === "deployed"
+          ? { action: "activate", buildBatchId: storedBatch.buildBatchId,
+            deploymentId: storedBatch.deploymentId, versionId: storedBatch.deploymentVersionId,
+            commitSha: storedBatch.commitSha }
+          : publicDeploymentRefusalEvidence(projectedLease.buildBatchId);
+      }
       const receipt = assertTerminalBatch({
         batch: storedBatch,
         lease: projectedLease,

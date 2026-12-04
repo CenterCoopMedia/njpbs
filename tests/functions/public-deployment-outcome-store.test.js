@@ -538,7 +538,10 @@ describe("public deployment outcome store", () => {
     expect(await stored()).toEqual(before);
   });
 
-  it("completes reconciliation when activation settles during its provider probe", async () => {
+  it.each([
+    ["activates", activateEvidence()],
+    ["records a provider refusal", failureEvidence("fail", { deploymentRefused: true })],
+  ])("completes a provider probe when a concurrent writer %s", async (_decision, evidence) => {
     await seed();
     let enteredProbe;
     const probing = new Promise(resolve => { enteredProbe = resolve; });
@@ -553,7 +556,7 @@ describe("public deployment outcome store", () => {
       },
     });
     await probing;
-    const activation = await settle(activateEvidence());
+    const activation = await settle(evidence);
     const before = await stored();
     finishProbe();
     expect(await reconciliation).toEqual({ ...activation, idempotent: true });

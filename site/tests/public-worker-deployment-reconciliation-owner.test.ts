@@ -283,7 +283,7 @@ describe("public Worker deployment reconciliation owner", () => {
     await fixture.owner.closed;
   });
 
-  it("runs only one reconciliation and queues a new lease behind it", async () => {
+  it.each(["idle", "failed"] as const)("runs the queued lease after a probe returns %s", async outcome => {
     let releaseFirst: ((value: ReconciliationResult) => void) | undefined;
     const reconcile = vi.fn<ReconcileFunction>()
       .mockImplementationOnce(() => new Promise((resolve) => {
@@ -299,7 +299,7 @@ describe("public Worker deployment reconciliation owner", () => {
     await Promise.resolve();
     expect(reconcile).toHaveBeenCalledTimes(1);
 
-    releaseFirst?.({ outcome: "idle", idempotent: true });
+    releaseFirst?.({ outcome, idempotent: true });
     await vi.waitFor(() => expect(reconcile).toHaveBeenCalledTimes(2));
     expect(fixture.timers.scheduleRetry).not.toHaveBeenCalled();
 
