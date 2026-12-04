@@ -1151,7 +1151,20 @@ it("ends the scan of a replaced library card and surfaces a fault of the scan it
   } finally { proofDown.mockRestore(); }
   expect(warn).toHaveBeenCalledWith("Settings consumer confirmation failed", expect.objectContaining({ operationId: card.id }));
   const down = { collection: () => ({ orderBy: () => ({ limit: () => ({ get: async () => { throw new Error("query down"); } }) }) }) };
-  await expect(settingsConfirmation.confirmPendingContextConsumers({ firestore: down, target, headers })).rejects.toThrow("query down");
+  await expect(settingsConfirmation.confirmPendingContextConsumers({ firestore: down, target, headers, deadline: Date.now() + 30_000 }))
+    .rejects.toThrow("query down");
+});
+
+it("leaves a proof that its wake's budget ended pending, with no attempt spent", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const proofRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`).collection("confirmation").doc("page-consumers");
+  const start = Date.now(), deadline = start + 45_000;
+  let time = start;
+  const publicFetch = settingsPublicFetch(home);
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, now: () => time, deadline, log: { warn: vi.fn(), error: vi.fn() },
+    fetchPublic: (url, options) => { time = deadline; return publicFetch(url, options); } })).toEqual({ confirmed: false });
+  expect((await proofRef.get()).data()).toMatchObject({ status: "waiting", attempts: 0, nextAttemptAt: null });
 });
 
 it("does not spend the Page proof budget on wakes with too little shared deadline left", async () => {

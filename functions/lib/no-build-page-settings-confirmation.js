@@ -253,7 +253,9 @@ async function confirmNoBuildPageSettings({ firestore, operationId, target, head
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
   } finally {
-    await proof.finish(result?.confirmed === true, { waitingForInputs, continuingPosts, failureReason });
+    // A proof that the wake's budget ended stays pending for the next wake; it is not a counted failure.
+    const budgetEnded = result?.confirmed !== true && now() >= deadline;
+    await proof.finish(result?.confirmed === true, { waitingForInputs: waitingForInputs || budgetEnded, continuingPosts, failureReason });
   }
 }
 
@@ -419,7 +421,8 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
 // has its receipts; the scan ends that row. Each pass moves an unfinished row to the end of the scan, and the queue
 // trigger ignores that move. A row whose proof fails is logged and the scan continues; a fault of the scan throws.
 async function confirmPendingContextConsumers({ firestore, target, headers = {}, fetchPublic = fetch, currentCodeRequest = undefined,
-  fetchPurge = undefined, purgeConfig = undefined, now = Date.now, deadline = now() + 45_000, log = logger }) {
+  fetchPurge = undefined, purgeConfig = undefined, now = Date.now, deadline, log = logger }) {
+  if (!Number.isFinite(deadline)) throw new TypeError("The scan runs within its wake's deadline");
   const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
   const errors = [];
   for (const row of rows) {
