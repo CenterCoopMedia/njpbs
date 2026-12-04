@@ -75,7 +75,7 @@ export const PRODUCTION_BUILD_MARKERS = Object.freeze([
 ]);
 
 const APPROVED_FUNCTIONS_ENV_LOCAL_SHA256 =
-  "29615ab970597947c6c223c11795e880ecb03da967a4830622c00a3a72dd5952";
+  "4b5a8e72835d05d9a53511600e49fc21ec31dc49941ce79be5f965ab68d905b6";
 const APPROVED_FUNCTIONS_DOTENV_FILES = Object.freeze([
   ".env.example",
   ".env.local",
