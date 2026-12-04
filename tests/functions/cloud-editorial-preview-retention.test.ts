@@ -214,8 +214,13 @@ it("retains during a release lease and gives back attempts the leased candidate 
   await db.doc("system/publicDeployment").update({ state: "deploying" });
   publication = { ...publication, generation: 2 };
   for (let attempt = 1; attempt <= 6; attempt++) {
+    expect(await owner()()).toBe(true); expect(await preview()).toBeUndefined();
+  }
+  await queueRef().update({ previewContext: { status: "failed", publicationGeneration: 1, contextDigest: digest,
+    manifestId: null, publicationArtifactReceiptDigest: null, attempts: 3, startedAt: clock, nextAttemptAt: clock } });
+  for (let attempt = 1; attempt <= 6; attempt++) {
     expect(await owner()()).toBe(true);
-    expect(await preview()).toMatchObject({ status: "failed", attempts: 1, nextAttemptAt: clock + 60_000, diagnostic: "selector" });
+    expect(await preview()).toMatchObject({ status: "failed", attempts: 3, nextAttemptAt: clock + 60_000, diagnostic: "selector" });
     clock += 60_000;
   }
   publication = { ...publication, generation: 1 };

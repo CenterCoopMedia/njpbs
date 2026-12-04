@@ -14,6 +14,7 @@ import { createNoBuildPreparationStorage } from "./no-build-preparation-storage"
 import { assertCmsPublicationSourceCheckout } from "./cms-publication-runtime-guard";
 import type { PreviewStorageCredential } from "./cms-preview-storage-credential";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
+import { firebaseAdminRuntime } from "./firebase-admin-runtime";
 
 const require = createRequire(import.meta.url);
 const { cloudCmsPublicationRuntimeControl } = require("../../functions/lib/cms-publication-runtime-control");
@@ -28,9 +29,12 @@ const ready = (value: unknown, release: string, serializerId: string) => {
 // Before settle the public receipt can name the leased candidate while the
 // pointer still names its predecessor. That miss retries each minute and gives
 // back its attempt, as publicationFailure does for Page, Home and Post proofs.
-// A retry record keeps at least one attempt (previewContextDue reads 1 to 4).
-function leaseRefund(pointer: Record<string, any> | undefined, attempts: number, now: number) {
-  return pointer?.state === "idle" ? {} : { attempts: Math.max(attempts - 1, 1), nextAttemptAt: now + 60_000 };
+// A retry record holds 1 to 4 attempts (previewContextDue), so a refund to none
+// removes the record and the next pass starts again.
+function leasedFailure(pointer: Record<string, any> | undefined, failure: Record<string, any>, now: number) {
+  if (pointer?.state === "idle") return failure;
+  if (failure.attempts <= 1) return firebaseAdminRuntime.FieldValue.delete();
+  return { ...failure, attempts: failure.attempts - 1, nextAttemptAt: now + 60_000 };
 }
 
 /** Private retention is separate from public aggregate completion. */
@@ -73,9 +77,8 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
             currentRow.data()?.operationId !== selected.operationId || currentRow.data()?.contextDigest !== selected.contextDigest ||
             value?.claim !== queueBefore.previewContext.claim || value?.status !== "building" ||
             !retryExhausted(value, clock())) return false;
-        transaction.update(firestore.doc(`cmsPublishQueue/${selected.operationId}`), { previewContext: { ...value,
-          status: "failed", claim: null, nextAttemptAt: null, error: "preview_context_retention_failed", diagnostic: "lease",
-          ...leaseRefund(pointer.data(), value.attempts, clock()) } });
+        transaction.update(firestore.doc(`cmsPublishQueue/${selected.operationId}`), { previewContext: leasedFailure(pointer.data(), { ...value,
+          status: "failed", claim: null, nextAttemptAt: null, error: "preview_context_retention_failed", diagnostic: "lease" }, clock()) });
         return true;
       });
     }
@@ -150,10 +153,9 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
             publicationGeneration: pointerBefore.activeGeneration, contextDigest: selected.contextDigest,
             attempts, startedAt: same ? current.startedAt : clock() };
         }
-        transaction.update(queueRef, { previewContext: { ...failed, status: "failed", claim: null,
+        transaction.update(queueRef, { previewContext: leasedFailure(pointer.data(), { ...failed, status: "failed", claim: null,
           error: "preview_context_retention_failed", diagnostic: stage,
-          nextAttemptAt: failed.attempts >= 4 ? null : clock() + 60_000 * 2 ** (failed.attempts - 1),
-          ...leaseRefund(pointer.data(), failed.attempts, clock()) } });
+          nextAttemptAt: failed.attempts >= 4 ? null : clock() + 60_000 * 2 ** (failed.attempts - 1) }, clock()) });
       });
       return true;
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
