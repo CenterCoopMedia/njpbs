@@ -16,7 +16,7 @@ const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/p
 
 function list(copy: BodyInit, options: {
   slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<WithdrawnSlugs>;
-  target?: typeof production; reply?: NoBuildPostReply; purge?: boolean;
+  target?: typeof production; reply?: NoBuildPostReply; purge?: boolean; assetStatus?: number;
 } = {}) {
   const target = options.target ?? production;
   const asked: string[] = [];
@@ -39,14 +39,15 @@ function list(copy: BodyInit, options: {
     },
     fetchAsset: async () => {
       assetReads++;
-      return new Response(copy, { headers: { etag: '"release"' } });
+      return new Response(copy, { status: options.assetStatus, headers: { etag: '"release"' } });
     } } as never);
   return { asked, requests, assetReads: () => assetReads,
     read: async (path: string, init?: RequestInit) => (await worker.fetch(new Request(`${target.origin}${path}`, init)))! };
 }
 
 describe("withdrawal coverage for the last verified background list", () => {
-  const body = saved("posts.html") + '<li><article><a href="/posts/newer-story/">New story</a></article></li>';
+  const body = saved("posts.html") + '<li><article><a href="/posts/newer-story/">New story</a></article></li>' +
+    '<section class="posts-browse" data-posts-browse><a href="#posts-topic-news"><img src="/withdrawn-cover.jpg"></a></section>';
   const reply: NoBuildPostReply = { kind: "background", status: 200, bytes: Buffer.from(body).toString("base64"), headers: {
     "x-njpbs-background-withdrawal-revision": "2", "x-njpbs-background-renderer-sha": rendererSha,
     "x-njpbs-admission-revision": "1",
@@ -72,10 +73,37 @@ describe("withdrawal coverage for the last verified background list", () => {
       const served = await get.text();
       expect(served).toContain("/posts/newer-story/");
       expect(served).not.toContain(aclu);
+      expect(served).not.toContain("withdrawn-cover.jpg");
       expect(await head.text()).toBe("");
     }
     expect(worker.requests).toContainEqual({ withdrawalCatalog: true });
     expect(worker.assetReads()).toBe(0);
+  });
+
+  const program = { type: "program", url: "https://njpbs.org/programs/kept/" };
+  const story = { type: "post", url: "https://njpbs.org/posts/newer-story/", image: { url: "https://example.org/image.jpg" },
+    authors: [{ url: "https://njpbs.org/authors/reporter/" }] };
+  it.each([
+    ["/api/v1/content.json", JSON.stringify({ pages: [{ url: "/api/v1/content/1.json" }] })],
+    ["/api/v1/content/1.json", JSON.stringify({ items: [program, story] })],
+    ["/feeds/_catalog.json", JSON.stringify({ entries: [{ item: program }, { item: story }] })],
+    ["/feeds/news.xml", '<item><link>https://njpbs.org/programs/kept/</link><guid isPermaLink="false">urn:njpbs:content:program:kept</guid></item>'],
+  ])("does not mistake the other URLs on %s for a Post's custom link", async (path, copy) => {
+    const bytes = Buffer.from(copy).toString("base64");
+    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => ({
+      withdrawalRevision: 2, slugs: new Set([aclu]),
+    }) });
+    expect(await (await worker.read(path)).text()).toBe(copy);
+    expect(worker.assetReads()).toBe(0);
+  });
+
+  it.each(["/_astro/previous.js", "/pagefind/pagefind.js", "/sitemap-index.xml"])("serves retained %s with the same catalog proof", async path => {
+    const bytes = Buffer.from("retained dependency").toString("base64");
+    const worker = list("release copy", { reply: { ...reply, bytes }, assetStatus: 404, catalog: async () => ({
+      withdrawalRevision: 2, slugs: new Set([aclu]),
+    }) });
+    expect(await (await worker.read(path)).text()).toBe("retained dependency");
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true });
   });
 
   it("refuses an observed withdrawal fence without falling back to release Assets", async () => {

@@ -99,7 +99,7 @@ it.each(["development", "production"])("pins the current Page and retained withd
     call.body.documents.includes(`${devPrefix}cmsPublishQueue/${"C".repeat(20)}`))).toBe(false);
   expect(calls.at(-1)!.url.pathname.endsWith(":rollback")).toBe(true);
 });
-function fixture(failure = false, largeStatic = false, visibleCount = 0, withdrawnCount = 0) {
+function fixture(failure = false, largeStatic = false, visibleCount = 0, withdrawnCount = 0, ownerState: Owner = owner) {
   const calls: { url: URL; body: any; method: string }[] = [];
   const data = new Map<string, any>([
     ["system/publicDeployment/contexts/public", { schemaVersion: 1, revision: 3 }],
@@ -140,7 +140,7 @@ function fixture(failure = false, largeStatic = false, visibleCount = 0, withdra
       expect(body.transaction).toBe("dGVzdA==");
       const withdrawn = Array.from({ length: withdrawnCount }, (_, i) => ({ ...owner, postId: `gone-${String(i).padStart(2, "0")}`,
         operationId: `G${String(i).padStart(19, "0")}`, ownedSlugs: [`gone-${i}`] }));
-      const rows = candidateRows(body, [owner, ...staticOwners, ...visibleOwners, ...withdrawn], ownerPath);
+      const rows = candidateRows(body, [ownerState, ...staticOwners, ...visibleOwners, ...withdrawn], ownerPath);
       metrics.documentReads += rows.length - 1;
       return Response.json(rows);
     }
@@ -166,9 +166,12 @@ it("reads masked withdrawal candidates of a paused catalog in one read-only tran
   }
   const postRead = reads.find(call => call.body.documents.some((name: string) => name.includes("/cmsPosts/")))!;
   expect(postRead.body.mask.fieldPaths).not.toContain("published");
-  // Withdrawn and static owners only, each in the same read-only transaction (#1140).
+  // The three queries share the same read-only transaction (#1140).
   const queries = calls.filter(call => call.url.pathname.endsWith(":runQuery"));
-  expect(queries.map(call => call.body.structuredQuery.where.fieldFilter.field.fieldPath)).toEqual(["visible", "mode"]);
+  expect(queries.map(call => {
+    const where = call.body.structuredQuery.where;
+    return (where.fieldFilter ?? where.unaryFilter).field.fieldPath;
+  })).toEqual(["durableWithdrawal.operationId", "visible", "mode"]);
   for (const { body } of queries) {
     expect(body.transaction).toBe("dGVzdA==");
     expect(body.structuredQuery.select.fields).not.toContainEqual({ fieldPath: "staticProof.files" });
@@ -199,6 +202,17 @@ it("qualifies the active Worker release before observing a new Post catalog", as
   await expect(observe()).resolves.toMatchObject({ withdrawalRevision: 0 });
 });
 
+it("observes a withdrawal marker on a visible native owner", async () => {
+  const republished = { ...owner, visible: true, operationId: "B".repeat(20), generation: 4, sourceVersion: 8,
+    durableWithdrawal: { schemaVersion: 1, postId: owner.postId, operationId, sourceVersion: 7, revision: 3, ownedSlugs: owner.ownedSlugs } };
+  const { request, data } = fixture(false, false, 0, 0, republished);
+  data.get("system/publicDeployment/contexts/public").withdrawalRevision = 1;
+  const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha }, request);
+  expect(observed.owners).toEqual([republished]);
+  expect(await mergeWithdrawalCatalog(null, observed, target.workerName)).toMatchObject({ withdrawalRevision: 1,
+    withdrawals: [{ postId: owner.postId, operationId, sourceVersion: 7 }] });
+});
+
 it("reads large static snapshots individually without blocking an unrelated native withdrawal", async () => {
   const { request, calls } = fixture(false, true);
   const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha }, request);
@@ -220,7 +234,7 @@ it("polls fresh owner metadata without hydrating 20 visible static Posts", async
   const visibleReads = calls.filter(call => call.body?.documents?.some((name: string) => /visible-|cmsPublishQueue\/V/.test(name)));
   expect(visibleReads).toHaveLength(0);
   expect(metrics.documentReads).toBe(27); // Four controls, 21 owners, one withdrawal queue and one Post.
-  expect(calls).toHaveLength(7); // Transaction, controls, two owner pages, queue, Post, rollback.
+  expect(calls).toHaveLength(8); // Transaction, controls, three owner queries, queue, Post, rollback.
 });
 
 
@@ -307,7 +321,7 @@ it("reads every withdrawn owner across bounded query pages", async () => {
   expect(observed.owners).toHaveLength(61);
   const queries = calls.filter(call => call.url.pathname.endsWith(":runQuery")).map(call => call.body.structuredQuery);
   expect(queries.every(query => query.limit === 25)).toBe(true);
-  expect(queries.filter(query => query.where.fieldFilter.field.fieldPath === "visible")).toHaveLength(3);
+  expect(queries.filter(query => query.where.fieldFilter?.field.fieldPath === "visible")).toHaveLength(3);
   expect(queries.filter(query => query.startAt)).toHaveLength(2);
 });
 it("pages Page withdrawal candidates with a cursor on the filtered field", async () => {

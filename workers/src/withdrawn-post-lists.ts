@@ -1,5 +1,6 @@
 import { postPublicPath, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import { PUBLIC_SITE_ORIGIN } from "../../packages/content-core/src/public-pages";
+import type { PublicFeedItem } from "../../packages/content-core/src/rss-feed-packet";
 import type { ReadAbsence } from "./public-absence";
 import type { WithdrawnSlugs } from "./durable-post-withdrawals";
 
@@ -16,6 +17,9 @@ const SITEMAP: Format = { address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g")
 /** The content API, the meaning index and Pagefind fragments. */
 const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [] };
 
+const POST_BROWSE = /<section\b[^>]*\bdata-posts-browse(?:="[^"]*")?(?:\s[^>]*)?>[\s\S]*?<\/section>|<details\b[^>]*\bdata-post-index-section="bylines"[^>]*>[\s\S]*?<\/details>/g;
+const NON_POST_GUID = /<guid(?: [^>]*)?>urn:njpbs:(?:content:program|video):[^<]+<\/guid>/;
+
 function formatFor(path: string): Format {
   if (/^\/(?:posts|authors)(?:\/|$)/.test(path)) return HTML;
   if (path === "/feeds/news.xml") return FEED;
@@ -27,6 +31,22 @@ function localPostSlug(address: string): string | undefined {
 /** A build writes the public address in each environment, so development copies have it too. */
 function namedSlugs(text: string, { address }: Format): string[] {
   return [...text.matchAll(address)].flatMap(match => localPostSlug(match[1]) ?? []);
+}
+
+function contentFeedPostSlugs(path: string, text: string): string[] | null {
+  type Entry = Pick<PublicFeedItem, "type" | "url">;
+  const feed = JSON.parse(text) as { items?: Entry[]; entries?: { item: Entry }[]; pages?: unknown[] };
+  if (path === "/api/v1/content.json") return Array.isArray(feed.pages) ? [] : null;
+  const items = path === "/feeds/_catalog.json" ? feed.entries?.map(entry => entry.item) : feed.items;
+  if (!Array.isArray(items)) return null;
+  const slugs = [];
+  for (const item of items) {
+    if (item.type === "program" || item.type === "video") continue;
+    const slug = item.type === "post" && typeof item.url === "string" ? localPostSlug(item.url) : undefined;
+    if (!slug) return null;
+    slugs.push(slug);
+  }
+  return slugs;
 }
 
 async function textOf(bytes: ArrayBuffer): Promise<string> {
@@ -48,20 +68,24 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   if (catalog.withdrawalRevision < requiredRevision) return null;
   const text = await textOf(bytes);
   const format = formatFor(path);
+  // Browse tiles and facets use Post data without linking back to the Post.
+  const identifiedText = requiredRevision && format === HTML ? text.replace(POST_BROWSE, "") : text;
   // Some generated entries use a custom destination instead of their Post
   // address. A slug catalog cannot prove that such an entry survived a withdrawal.
-  if (requiredRevision && (
-    (format === HTML || format === FEED) && format.entries.some(pattern =>
-      [...text.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length)) ||
-    format === JSON_LIST && [...text.matchAll(/"url"\s*:\s*"([^"]+)"/g)].some(([, address]) => !localPostSlug(address))
-  )) return null;
-  const named = [...new Set(namedSlugs(text, format))].filter(slug => catalog.slugs.has(slug));
+  if (requiredRevision && (format === HTML || format === FEED) && format.entries.some(pattern =>
+    [...identifiedText.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length &&
+      !(format === FEED && NON_POST_GUID.test(entry))))) return null;
+  const identities = requiredRevision && (path.startsWith("/api/v1/content") || path === "/feeds/_catalog.json")
+    ? contentFeedPostSlugs(path, identifiedText) : namedSlugs(identifiedText, format);
+  if (!identities) return null;
+  const named = [...new Set(identities)].filter(slug => catalog.slugs.has(slug));
   const absent = await Promise.all(named.map(slug => readAbsence
     ? Promise.resolve().then(() => readAbsence(postPublicPath(slug))).catch(() => true) : true));
   const withdrawn = new Set(named.filter((_, index) => absent[index]));
-  if (!withdrawn.size) return new Response(bytes, response);
+  if (!withdrawn.size && identifiedText === text) return new Response(bytes, response);
   const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug));
-  const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), text);
+  if (withdrawn.size && format === JSON_LIST) return null;
+  const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), identifiedText);
   if (names(rest)) return null;
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);

@@ -166,8 +166,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       (postSlugForPath(url.pathname) || /^\/(programs|shows|events)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)) ? url.pathname : null;
   };
   /** Pagefind's own scripts and indexes, and the sitemap index, hold no Post address. */
+  const catalogOnlyDependency = (path: string) => /^\/(?:_astro\/|pagefind\/(?!fragment\/)|sitemap-index\.xml$)/.test(path);
   const filterableList = (path: string) => isIndependentPostBackgroundPath(path) &&
-    !/^\/(?:_astro\/|watch\/|pagefind\/(?!fragment\/)|sitemap-index\.xml$)/.test(path) && !publicRecordFamily(path);
+    !catalogOnlyDependency(path) && !path.startsWith("/watch/") && !publicRecordFamily(path);
+  const usesWithdrawalCatalog = (path: string) => filterableList(path) || catalogOnlyDependency(path);
   const listPath = (request: Request) => {
     const path = publicPath(new URL(request.url).pathname);
     return path && ["GET", "HEAD"].includes(request.method) && filterableList(path) ? path : null;
@@ -324,7 +326,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let fresh = false;
       try {
         running.readOrder = ++authority.order;
-        const options: NoBuildPostReadOptions | undefined = filterableList(path) && dependencies.readWithdrawnSlugs
+        const options: NoBuildPostReadOptions | undefined = usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs
           ? { withdrawalCatalog: true } : undefined;
         const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method, options)));
         if (!validReply(reply) || useAssetsForUnavailablePost(reply.status ?? 200) && !blocksWithdrawalFallback(reply)) {
@@ -787,7 +789,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         ? route.reply.headers?.["x-njpbs-background-withdrawal-revision"] : undefined;
       const requiredRevision = withdrawalHeader === undefined ? null : Number(withdrawalHeader);
       if (requiredRevision !== null && (!Number.isSafeInteger(requiredRevision) || requiredRevision <= 0 ||
-          !filterableList(path) || !dependencies.readWithdrawnSlugs)) {
+          !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs)) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
@@ -818,10 +820,11 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           // revalidation cannot mix new receipt fields with older render input.
           return structuredClone(route.reply);
         } });
-      // Read GET bytes for a qualified HEAD so both methods make the same decision.
-      let response = await worker.fetch(requiredRevision !== null && request.method === "HEAD"
+      // Read GET list bytes for a qualified HEAD so both methods make the same decision.
+      const filterWithdrawal = requiredRevision !== null && filterableList(path);
+      let response = await worker.fetch(filterWithdrawal && request.method === "HEAD"
         ? new Request(workerRequest, { method: "GET" }) : workerRequest);
-      if (requiredRevision !== null) {
+      if (filterWithdrawal) {
         if (response?.status !== 200 || !response.body) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         try {
           response = await withoutWithdrawnPosts(path, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence, requiredRevision);
@@ -831,6 +834,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           void response.body?.cancel().catch(() => {});
           response = new Response(null, response);
         }
+      } else if (requiredRevision !== null) {
+        try {
+          if ((await dependencies.readWithdrawnSlugs!()).withdrawalRevision < requiredRevision) {
+            return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+          }
+        } catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
       }
       if (response?.status === 200 && response.headers.get("x-njpbs-content-source") === "cms-static-return") {
         const context = await codeContext(workerRequest);

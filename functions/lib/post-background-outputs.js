@@ -595,13 +595,13 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     if (asset) {
       // Only manifests still eligible for readers can expose their old graph.
       // No release history or arbitrary storage path is addressable.
-      let failed = false;
+      let failed = null;
       for (const family of SUPPORTED_OUTPUTS) {
         const response = await serveOutput(request, path, family, withdrawalCatalog);
         if (response?.status === 200) return response;
-        failed ||= response?.status === 503;
+        if (response?.status === 503 && (!failed || response.headers.has("x-njpbs-unavailable-reason"))) failed = response;
       }
-      return failed ? unavailable() : new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+      return failed ?? new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
     return serveOutput(request, path, output, withdrawalCatalog);
   }

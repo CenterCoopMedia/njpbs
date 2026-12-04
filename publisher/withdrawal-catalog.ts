@@ -114,13 +114,14 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
         cloud.serializerId !== target.serializerId) refuse();
     // The Post schema changes only after public Worker activation settles.
     if (!pages && !records && pointer.activeCommitSha !== options.commitSha) refuse();
-    // Only withdrawal candidates are read, never every owner (#1140). Catalogs
-    // only append tombstones, so a visible native owner cannot add one.
+    // A visible owner can retain a withdrawal made before its current operation.
+    // Read that marker along with older invisible and static owners (#1140).
     const ownerCollection = ownerPath.split("/").at(-1)!;
-    const filters = pages || records
-      ? [{ unaryFilter: { field: { fieldPath: "durableWithdrawal.operationId" }, op: "IS_NOT_NULL" } }]
-      : [{ fieldFilter: { field: { fieldPath: "visible" }, op: "EQUAL", value: { booleanValue: false } } },
-        { fieldFilter: { field: { fieldPath: "mode" }, op: "EQUAL", value: { stringValue: "static" } } }];
+    const markerFilter = { unaryFilter: { field: { fieldPath: "durableWithdrawal.operationId" }, op: "IS_NOT_NULL" } };
+    const filters = [markerFilter, ...(pages || records ? [] : [
+      { fieldFilter: { field: { fieldPath: "visible" }, op: "EQUAL", value: { booleanValue: false } } },
+      { fieldFilter: { field: { fieldPath: "mode" }, op: "EQUAL", value: { stringValue: "static" } } },
+    ])];
     const owners: Data[] = [], names = new Set<string>();
     const prefix = `${base.split("/v1/")[1]}/${ownerPath}/`;
     for (const where of filters) {
@@ -141,7 +142,7 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
           if (typeof document.name !== "string" || !document.name.startsWith(prefix)) refuse();
           const owner = fields(document.fields ?? {}), id = document.name.slice(prefix.length);
           if (owner[idField] !== id) refuse();
-          if (names.has(id)) continue; // A static withdrawn owner answers both queries.
+          if (names.has(id)) continue; // One owner can answer more than one query.
           names.add(id); owners.push(owner);
         }
         if (owners.length > WITHDRAWAL_MANIFEST_POSTS) refuse();
