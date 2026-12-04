@@ -13,6 +13,6 @@ export const scenarios = [
   { path: section, booking: true, steps: [["[data-post-index-clear]", "/posts/"]], baseline: [0, 0] },
   { path: "/data-hub/", steps: [["#featured-finding [data-focus-metric]", null, "#v7-focus-dialog[open]"]], baseline: [0, 0] },
   { path: "/watch/", steps: [["main a[href='/live/']", "/live/"]], baseline: [0, 0.0001] },
-  { path: "/watch/programs/river-stories/river-crossing/",
+  { path: "/watch/programs/river-stories/river-crossing/", preserveClickBox: true,
     steps: [["[data-video-poster]", null, "iframe.video-page__player"]], baseline: [0, 0] },
 ];

@@ -46,8 +46,9 @@ npm ci
   route and width's baseline in `qa/public-cls-scenarios.mjs` before rounding
   values for display.
   The run summary reports each phase and the trace artifact records the source
-  rectangles and recent-input flag. The player check covers its page footprint
-  with external requests blocked.
+  rectangles and recent-input flag. The episode check also compares the poster
+  and player boxes because CLS excludes input-adjacent shifts. External
+  requests stay blocked during the check.
 
 `axe_scan.py` writes `qa/axe-findings.json`, which is ignored by Git. Its exit
 code is nonzero for accessibility findings, navigation or scan errors, or a

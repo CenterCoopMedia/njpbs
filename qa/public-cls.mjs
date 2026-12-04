@@ -51,6 +51,10 @@ function cls(entries) {
 const base = process.env.PUBLIC_CLS_URL ?? "http://127.0.0.1:4618";
 const origin = new URL(base).origin;
 const settle = (page, milliseconds) => page.waitForTimeout(milliseconds);
+const documentBox = element => element.evaluate(node => {
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return [x + window.scrollX, y + window.scrollY, width, height];
+});
 
 async function measure(browser, viewport, scenario) {
   const isMobile = viewport.width === 390;
@@ -81,8 +85,10 @@ async function measure(browser, viewport, scenario) {
     let previous = await read();
     const scroll = previous.slice(load.length);
     const click = [];
+    let clickBoxes;
     for (const [selector, destination, ready] of scenario.steps) {
       const target = page.locator(selector).first();
+      const before = scenario.preserveClickBox ? await documentBox(target) : undefined;
       if (destination) {
         const [navigation] = await Promise.all([
           page.waitForNavigation({ waitUntil: "load", timeout: 35_000 }), target.click({ timeout: 10_000 }),
@@ -93,11 +99,19 @@ async function measure(browser, viewport, scenario) {
       }
       if (ready) await page.locator(ready).waitFor({ state: "visible", timeout: 10_000 });
       await settle(page, 2000);
+      if (before) {
+        // CLS excludes the synchronous poster swap because it follows input.
+        const after = await documentBox(page.locator(ready));
+        clickBoxes = { before, after };
+        if (before.some((value, index) => value !== after[index])) {
+          throw new Error(`Click changed the player box from [${before}] to [${after}]`);
+        }
+      }
       const entries = await read();
       click.push(entries.slice(destination ? 0 : previous.length));
       previous = entries;
     }
-    return { path: scenario.path, width: viewport.width, load, scroll, click,
+    return { path: scenario.path, width: viewport.width, load, scroll, click, clickBoxes,
       scores: { load: cls(load), scroll: cls(scroll), click: Math.max(...click.map(cls)) } };
   } finally {
     await context.close();
