@@ -499,41 +499,7 @@ Later valid feeds publish while the connection remains on.
   `site/public/_headers:51`. The public policy is report-only today
   ([security headers policy](../security-headers-policy.md)), so this must land
   before enforcement.
-- **Data downloads (#1179).** Each approved release whose export rights are
-  `allowed` and whose `reuse.license` is set has public files on njpbs.org:
-  - `/api/v1/datasets/<datasetId>/<releaseId>.json` and `.csv`: the release's
-    current approved revision. A correction changes them.
-  - The same addresses with `?revision=<n>`: that approved revision only. A
-    data figure and the Data Hub electricity record link to the revision they
-    display.
-  - `/api/v1/datasets/<datasetId>/latest.json` and `.csv`: the dataset's
-    latest approved release.
-
-  The JSON is the public projection (no permission evidence, no review date)
-  with the source, dates and license at the top. The CSV has a row for the
-  headline value with the start and end of its coverage, then one row per
-  observation, and each row repeats the release, source, dates and license, so
-  a CSV shared alone keeps them. Text cells that start like a formula begin
-  with `'`. Comparison values follow the release's observations, one row each.
-  An earlier approved revision stays available after a correction, because a
-  published figure links it until its refresh republishes the figure. A file
-  answers 410 when the dataset is archived or the release's current revision
-  (or the named one) lacks export rights or a license, and 404 for an unknown
-  dataset, release or revision. A release cannot use the ID `latest`.
-
-  The public Worker and paired release ingress share the Cloudflare edge reader
-  (`workers/src/public-dataset-download.ts`). A file named by revision is
-  cached as `public, max-age=3600, immutable`; the others, 404 and 410
-  answers included, as `public, max-age=60`. A cache miss makes one call to the
-  CMS API Worker, which makes one call to the `cmsGetPublicPage` Function
-  (mode `dataset-download-v1`), and that Function reads three Firestore
-  documents: the dataset, the release head and its approved revision, plus the
-  named revision when it is an earlier one
-  (`functions/lib/dataset-download-reader.js`). Each edge location caches its
-  responses. Withdrawal (an archived dataset, or a correction that removes export
-  rights or the license) reaches `latest` and the current-revision address
-  within 60 seconds and every file named by revision within one hour, in the
-  edge cache and in browsers. Nothing purges the cache on approval.
+- [Download API for approved dataset releases](dataset-downloads.md).
 - No plugin script on njpbs.org, ever.
 
 ## Secrets
