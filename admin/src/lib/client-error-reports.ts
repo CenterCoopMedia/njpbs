@@ -132,8 +132,10 @@ function alreadyHandled(key: string, now: number): boolean {
     recentAttempts(now).length >= MAX_REPORTS_PER_WINDOW;
 }
 
-function recordHandled(key: string): void {
-  const now = Date.now();
+// The record carries the time the report was sent, not when the reply arrived. The server stamps a
+// report when it arrives, so a slow reply must not move the client's repeat window later than the
+// server's spread window (CLIENT_REPEAT_WINDOW_MS in functions/client-error-report.js).
+function recordHandled(key: string, now: number): void {
   pageRecord.push({ key, at: now });
   try {
     window.sessionStorage.setItem(SENT_KEY, JSON.stringify([...sentReports(now), { key, at: now }]));
@@ -208,7 +210,7 @@ export async function sendClientErrorReport(input: ClientErrorInput): Promise<vo
         timedOut,
       ]);
     }
-    recordHandled(key);
+    recordHandled(key, now);
   } catch {
     // Not recorded, so the next occurrence tries again.
   } finally {

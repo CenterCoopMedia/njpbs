@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Network boundary: the report endpoint answers 503 at once.
-const postFunction = vi.fn(async () => {
+const postFunction = vi.fn(async (): Promise<unknown> => {
   throw new Error("503 Service Unavailable");
 });
 vi.mock("./functions", () => ({ postFunction }));
@@ -20,5 +20,20 @@ describe("client error report limit", () => {
     }
     await sendClientErrorReport({ kind: "window_error", message: "Error a" });
     expect(postFunction).toHaveBeenCalledTimes(20);
+  });
+
+  it("starts the repeat window when the report is sent, not when a slow reply arrives", async () => {
+    let clock = Date.now() + 10 * 60_000;
+    const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
+    const start = clock;
+    postFunction.mockReset().mockImplementation(async () => {
+      clock += 14_000;
+      return {};
+    });
+    await sendClientErrorReport({ kind: "route_crash", message: "TypeError: x is undefined" });
+    clock = start + 61_000;
+    await sendClientErrorReport({ kind: "route_crash", message: "TypeError: x is undefined" });
+    now.mockRestore();
+    expect(postFunction).toHaveBeenCalledTimes(2);
   });
 });
