@@ -78,6 +78,10 @@ export interface PluginRequest {
   requestedAt: string;
 }
 
+/** The last request of a page, which the next page starts after. */
+export interface PluginRequestCursor { at: string; id: string }
+export interface PluginRequestPage { requests: PluginRequest[]; next: PluginRequestCursor | null }
+
 export interface PluginConnection {
   pluginId: string;
   datasetKey: string;
@@ -113,7 +117,7 @@ export interface PluginApi {
   preview(input: { repository: string; commit: string }): Promise<PluginPreview>;
   install(input: { repository: string; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
   ask(input: { subject: string | null; note: string }): Promise<PluginRequest>;
-  requests(): Promise<{ requests: PluginRequest[]; more: boolean }>;
+  requests(after: PluginRequestCursor | null): Promise<PluginRequestPage>;
   dismissRequest(requestId: string): Promise<void>;
   setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
   connect(input: { pluginId: string; datasetKey: string; datasetId: string; baseVersion: number }): Promise<PluginConnection>;
@@ -131,7 +135,7 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     preview: input => request<{ preview: PluginPreview }>({ action: "preview", ...input }).then(result => result.preview),
     install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
     ask: input => request<{ request: PluginRequest }>({ action: "request", ...input }, true).then(result => result.request),
-    requests: () => request<{ requests: PluginRequest[]; more: boolean }>({ action: "requests" }),
+    requests: after => request<PluginRequestPage>({ action: "requests", after }),
     dismissRequest: requestId => request<{ dismissed: string }>({ action: "dismissRequest", requestId }, true).then(() => undefined),
     setEnabled: ({ pluginId, enabled, baseVersion }) => request<{ plugin: PluginRecord }>(
       { action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(result => result.plugin),

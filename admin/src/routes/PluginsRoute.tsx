@@ -5,7 +5,7 @@ import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
   awaitsApproval, connectionState, HOLD_KIND_HELP, PERMISSION_WORDS, pluginApi, pluginState,
-  type PluginApi, type PluginConnection, type PluginPreview, type PluginRequest, type PluginStatus,
+  type PluginApi, type PluginConnection, type PluginPreview, type PluginRequest, type PluginRequestCursor, type PluginStatus,
 } from "../lib/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
@@ -23,8 +23,9 @@ import "./PluginsRoute.css";
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Plugins are unavailable. Try again.";
 const dateLabel = (value: string | null) => value ? new Date(value).toLocaleString() : "Not yet";
 const shortCommit = (commit: string) => commit.slice(0, 7);
-/** Who sees a plugin's screens, from the install record's lowest access level. */
-const audienceLabel = (tier: AccessTier) => tier === "owner" ? "Owners only" : `${ACCESS_TIER_TEXT[tier].name}s and above`;
+/** Who sees a plugin's screens, from the install record's lowest access level; a record without a known level says so. */
+const audienceLabel = (tier: AccessTier | undefined) => !tier || !Object.hasOwn(ACCESS_TIER_TEXT, tier) ? "Not chosen"
+  : tier === "owner" ? "Owners only" : `${ACCESS_TIER_TEXT[tier].name}s and above`;
 const iconData = (icon: { contentType: string; data: string }) => `data:${icon.contentType};base64,${icon.data}`;
 
 const PLUGIN_TONES: Record<ReturnType<typeof pluginState>, StatusTone> = {
@@ -320,11 +321,46 @@ function AskDialog({ subject, onClose, ask }: {
   </dialog>;
 }
 
-/** Requests from staff, for admins, at the end of the library so nothing above them moves when they load. */
-function PluginRequests({ api, page }: { api: PluginApi; page: { requests: PluginRequest[]; more: boolean } | null }) {
+/**
+ * Requests from staff, for admins, at the end of the library so nothing above them moves when they
+ * load. Older pages append below; a failed read shows here with a retry.
+ */
+function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boolean; revision: number }) {
+  const [requests, setRequests] = useState<PluginRequest[] | null>(null);
+  const [next, setNext] = useState<PluginRequestCursor | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [cleared, setCleared] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  useEffect(() => {
+    // Only admins read the requests.
+    if (!admin) return undefined;
+    let active = true;
+    setLoadError(false);
+    api.requests(null).then((page) => {
+      if (!active) return;
+      setRequests(page.requests);
+      setNext(page.next);
+      setCleared({});
+    }, () => { if (active) setLoadError(true); });
+    return () => { active = false; };
+  }, [api, admin, revision, attempt]);
+  async function loadMore() {
+    if (!next) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const page = await api.requests(next);
+      setRequests((current) => [...(current ?? []), ...page.requests]);
+      setNext(page.next);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
   async function dismiss(id: string) {
     setBusy(id);
     setError("");
@@ -337,11 +373,12 @@ function PluginRequests({ api, page }: { api: PluginApi; page: { requests: Plugi
       setBusy("");
     }
   }
-  if (!page?.requests.length) return null;
-  const { requests, more } = page;
+  if (loadError && !requests) return <InlineMessage tone="error" title="Requests unavailable">
+    Boardwalk could not read the requests from staff. <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+  </InlineMessage>;
+  if (!admin || !requests?.length) return null;
   return <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
     <h3 id="plugins-requests-title">Requests from staff</h3>
-    {error ? <InlineMessage tone="error" title="Not cleared">{error}</InlineMessage> : null}
     <ul>
       {requests.map((request) => <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
         <div>
@@ -354,7 +391,8 @@ function PluginRequests({ api, page }: { api: PluginApi; page: { requests: Plugi
           : <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request.id)}>Clear</Button>}
       </li>)}
     </ul>
-    {more ? <p className="plugins-muted">Showing the 50 newest requests. Clear handled ones to see older requests.</p> : null}
+    {error ? <InlineMessage tone="error" title="Requests not updated">{error}</InlineMessage> : null}
+    {next ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading older requests" : "Show older requests"}</Button> : null}
   </Panel>;
 }
 
@@ -694,7 +732,6 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   const [installing, setInstalling] = useState(false);
   const [asking, setAsking] = useState<{ id: string | null; name: string } | null>(null);
   const [notice, setNotice] = useState<{ title: string; text: string } | null>(null);
-  const [requests, setRequests] = useState<{ requests: PluginRequest[]; more: boolean } | null>(null);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
@@ -707,13 +744,6 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     }, (cause) => { if (active) setError(errorText(cause)); });
     return () => { active = false; };
   }, [api, revision]);
-  useEffect(() => {
-    if (!admin) return undefined;
-    let active = true;
-    // The list stays usable without the requests; a failed read leaves them out.
-    api.requests().then((page) => { if (active) setRequests(page); }, () => undefined);
-    return () => { active = false; };
-  }, [api, admin, revision]);
   async function loadMore() {
     if (!nextCursor) return;
     setLoadingMore(true);
@@ -793,7 +823,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
         {/* With few plugins the page would be mostly empty; it explains the steps instead. */}
         {plugins && plugins.length < 4 && !nextCursor ? <HowPluginsWork admin={admin} /> : null}
         {nextCursor ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading more plugins" : "Show more plugins"}</Button> : null}
-        {plugins ? <PluginRequests api={api} page={requests} /> : null}
+        {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
       </section>}
     <InstallDialog open={installing} onClose={() => setInstalling(false)} preview={api.preview} install={install} />
     <AskDialog subject={asking} onClose={() => setAsking(null)} ask={askAdmin} />

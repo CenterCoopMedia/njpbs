@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginsRoute } from "../src/routes/PluginsRoute";
 import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
 
-const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false }));
+const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0 }));
 
 vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "staff-token" }) }));
@@ -34,7 +34,7 @@ const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus
 
 /** Answers each cmsPlugins and cmsDatasets call; datasets come in two pages. */
 function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugins[0]) {
-  mocks.postFunction.mockImplementation(async (endpoint: string, _token: string, body: { action: string; cursor?: string }) => {
+  mocks.postFunction.mockImplementation(async (endpoint: string, _token: string, body: { action: string; cursor?: string; after?: unknown }) => {
     if (endpoint === "cmsDatasets") {
       if (mocks.datasetFailures > 0) { mocks.datasetFailures -= 1; throw new Error("offline"); }
       return body.cursor ? { datasets: [{ id: "outages", title: "Outage minutes" }], nextCursor: null }
@@ -50,8 +50,14 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
         manifest: { ...manifest, permissions: ["datasets:connect", "screens"] }, manifestDigest, schemaDigests, icon: null } };
     }
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
-    if (body.action === "requests") return { more: false, requests: [{ id: "data-hub:staff-1", subject: "data-hub", pluginName: "Data Hub",
-      note: "Please turn it on for the rates story.", requestedByName: "Pat Publisher", requestedAt: "2026-12-03T09:00:00Z" }] };
+    if (body.action === "requests") {
+      if (mocks.requestFailures > 0) { mocks.requestFailures -= 1; throw new Error("offline"); }
+      return body.after
+        ? { next: null, requests: [{ id: "+new:staff-2", subject: null, pluginName: null, note: "A tide gauge plugin.", requestedByName: null,
+          requestedAt: "2026-12-02T09:00:00Z" }] }
+        : { next: { at: "2026-12-03T09:00:00Z", id: "data-hub:staff-1" }, requests: [{ id: "data-hub:staff-1", subject: "data-hub",
+          pluginName: "Data Hub", note: "Please turn it on for the rates story.", requestedByName: "Pat Publisher", requestedAt: "2026-12-03T09:00:00Z" }] };
+    }
     if (body.action === "dismissRequest") return { dismissed: "data-hub:staff-1" };
     if (body.action === "request") return { request: { id: "+new:staff", subject: null, pluginName: null, note: "x", requestedByName: null,
       requestedAt: "2026-12-03T09:00:00Z" } };
@@ -69,6 +75,7 @@ beforeEach(() => {
   mocks.failPause = false;
   mocks.datasetFailures = 0;
   mocks.installed = false;
+  mocks.requestFailures = 0;
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
@@ -277,5 +284,29 @@ describe("install preview and staff requests", () => {
     expect(await within(requests).findByText("Cleared")).toBeInTheDocument();
     expect(calls("dismissRequest")[0][2]).toEqual({ action: "dismissRequest", requestId: "data-hub:staff-1" });
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
+    // Older requests load below, after the last one shown.
+    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
+    expect(await within(requests).findByText("A tide gauge plugin.")).toBeInTheDocument();
+    expect(calls("requests")[1][2]).toEqual({ action: "requests", after: { at: "2026-12-03T09:00:00Z", id: "data-hub:staff-1" } });
+    expect(within(requests).queryByRole("button", { name: "Show older requests" })).toBeNull();
+  });
+
+  it("says when the staff requests could not be read and reads them again on request", async () => {
+    mocks.requestFailures = 1;
+    serve([status(false, [])]);
+    renderAt();
+    const failure = await screen.findByText("Boardwalk could not read the requests from staff.", { exact: false });
+    expect(screen.getByRole("link", { name: /Data Hub/ })).toBeInTheDocument();
+    fireEvent.click(within(failure.closest(".inline-message, [role=alert]") as HTMLElement).getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("region", { name: "Requests from staff" })).toBeInTheDocument();
+  });
+
+  it("shows a plain value for a plugin record with no screen audience", async () => {
+    const record = status(false, []);
+    delete (record.plugin as Partial<typeof record.plugin>).screenAudience;
+    serve([record]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).getByText("Not chosen")).toBeInTheDocument();
   });
 });

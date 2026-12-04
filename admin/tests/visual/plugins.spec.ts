@@ -56,7 +56,7 @@ async function answer(page: Page, delay = 0) {
         description: "New Jersey figures with sources, and embeds that show them in stories.",
         permissions: ["datasets:read", "datasets:connect", "screens", "embeds"],
         datasets: [{ key: "figures", title: "Figures with sources", kind: "dataset-release", schema: "schemas/figures.json" }] } } } });
-    if (body.action === "requests") return route.fulfill({ json: { success: true, more: false, requests: [
+    if (body.action === "requests") return route.fulfill({ json: { success: true, next: null, requests: [
       { id: "data-hub:staff-1", subject: "data-hub", pluginName: "Data Hub", note: "Please turn it on so we can connect the county figures for the election pages.",
         requestedByName: "Pat Publisher", requestedAt: "2026-12-03T13:00:00Z" },
       { id: "+new:staff-2", subject: null, pluginName: null, note: "A plugin for the shore tide gauges, from the state's open data repository.",
