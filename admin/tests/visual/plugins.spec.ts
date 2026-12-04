@@ -311,8 +311,9 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await expect(placement).toBeVisible();
     const offer = await measureShift(page);
 
-    // The click changes the whole route. Record that movement and check that no
-    // later layout shift occurs when the page list and the figure hint settle.
+    // The page picker uses the same header height as Plugins, even during navigation.
+    const main = page.getByRole("main");
+    const mainTop = await main.evaluate(node => node.getBoundingClientRect().top);
     await page.evaluate(() => { (window as unknown as { __unexpectedCls: number }).__unexpectedCls = 0; });
     await placement.click();
     const hint = page.getByRole("region", { name: "Place a data figure" });
@@ -324,8 +325,10 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     const navigation = await measureShift(page);
     const pages = await page.evaluate(() => Math.round((window as unknown as { __unexpectedCls: number }).__unexpectedCls * 1000) / 1000);
     await page.screenshot({ path: testInfo.outputPath(`plugin-figure-page-choice-${width}.png`) });
-    console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ offer, navigation, pages })}`);
-    expect({ offer, pages }).toEqual({ offer: 0, pages: 0 });
+    const pickerMainTop = await main.evaluate(node => node.getBoundingClientRect().top);
+    console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ offer, navigation, pages, mainTop, pickerMainTop })}`);
+    expect(pickerMainTop).toBe(mainTop);
+    expect({ offer, navigation, pages }).toEqual({ offer: 0, navigation: 0, pages: 0 });
   });
 
   test(`no layout shift when a publisher asks an admin at ${width}x${height}`, async ({ page }) => {
