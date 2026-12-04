@@ -689,6 +689,11 @@ function HowPluginsWork({ admin }: { admin: boolean }) {
   </Panel>;
 }
 
+/** A failed plugin read and its retry, or nothing. */
+function readFailure(error: string, retry: () => void) {
+  return error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={retry}>Try again</Button></InlineMessage> : null;
+}
+
 /** Admins install; other staff ask an admin. */
 function LibraryAction({ admin, install, ask }: { admin: boolean; install: () => void; ask: () => void }) {
   return admin ? <Button variant="primary" onClick={install}><Icon name="plus" />Install a plugin</Button>
@@ -809,14 +814,17 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     await api.ask(input);
   }
 
+  // A failed read shows where the loading indicator was, or after what is already on screen, so
+  // nothing on the page moves down when it appears.
+  const failure = readFailure(error, () => { setError(""); refresh(); refreshDetail(); });
+
   return <div className="plugins-page">
     {notice ? <InlineMessage tone="success" title={notice.title}>{notice.text}</InlineMessage> : null}
-    {error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={() => { setError(""); refresh(); refreshDetail(); }}>Try again</Button></InlineMessage> : null}
     {selectedId ? selected
-      ? <PluginDetail api={api} askAdmin={setAsking} status={selected} iconUrl={iconFor(selected)} admin={admin} canAct={canAct}
+      ? <><PluginDetail api={api} askAdmin={setAsking} status={selected} iconUrl={iconFor(selected)} admin={admin} canAct={canAct}
         datasets={datasets} ask={setConfirmation} refresh={refreshDetail}
-        headingRef={headingRef} refreshing={refreshing} />
-      : !error ? <LoadingIndicator label="Loading the plugin" /> : null
+        headingRef={headingRef} refreshing={refreshing} />{failure}</>
+      : failure ?? <LoadingIndicator label="Loading the plugin" />
       : <section className="plugins-library" aria-labelledby="plugins-library-title" ref={libraryRef}>
         <div className="plugins-library-head">
           <div>
@@ -825,7 +833,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
           </div>
           <LibraryAction admin={admin} install={() => setInstalling(true)} ask={() => setAsking({ id: null, name: "" })} />
         </div>
-        {!plugins && !error ? <LoadingIndicator label="Loading plugins" /> : null}
+        {plugins ? null : failure ?? <LoadingIndicator label="Loading plugins" />}
         {plugins && plugins.length === 0 ? <EmptyState title="No plugins installed"
           description={admin ? "Install a plugin from its GitHub repository." : "An admin installs plugins. Use Ask an admin for a plugin to request one."} /> : null}
         {plugins?.length ? <ul className="plugins-grid">
@@ -834,6 +842,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
         {/* With few plugins the page would be mostly empty; it explains the steps instead. */}
         {plugins && plugins.length < 4 && !nextCursor ? <HowPluginsWork admin={admin} /> : null}
         {nextCursor ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading more plugins" : "Show more plugins"}</Button> : null}
+        {plugins ? failure : null}
         {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
       </section>}
     <InstallDialog open={installing} onClose={() => setInstalling(false)} preview={api.preview} install={install} />
