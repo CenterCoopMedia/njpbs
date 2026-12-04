@@ -859,6 +859,19 @@ it("uses a newer server asset after a collection reload", () => {
 });
 
 
+it("accepts a refreshed video rendition at the same metadata version", () => {
+  const ref = { backend: "s3" as const, sourceId: "video-library", id: "video-a" };
+  const current = { id: ref.id, sourceId: ref.sourceId, version: 3,
+    viewingCopy: { state: "processing" } } as SourceMediaAssetSummary;
+  const ready = { ...current, viewingCopy: { state: "ready" as const, durationSeconds: 15 } };
+  const items = [{ ref, available: true as const, asset: current, addedAt: "2026-09-29T00:00:00Z" }];
+  const overrides = new Map([[`s3:${ref.sourceId}:${ref.id}`, ready]]);
+
+  expect(resolveCollectionAssetOverrides(items, overrides)[0]).toMatchObject({ asset: ready });
+  const newer = { ...current, version: 4 };
+  expect(resolveCollectionAssetOverrides([{ ...items[0], asset: newer }], overrides)[0]).toMatchObject({ asset: newer });
+});
+
 describe("collection permalinks", () => {
   it("rejects malformed collection IDs before requesting details", async () => {
     renderLibrary("/media/collections/not-a-collection-id");

@@ -115,12 +115,18 @@ async function transactionSnapshots(transaction, references) {
   return Promise.all(references.map((reference) => transaction.get(reference)));
 }
 
+function canUseCollections(principal) {
+  return ["media.upload", "media.manage", "media.audio.read"].some(
+    (capability) => hasCapability(principal, capability),
+  );
+}
+
 async function requireCollectionActor(firestore, req, requirePrincipalFn, isActiveFn) {
   const actor = await requirePrincipalFn(req, { includeAccountStatus: true });
   const approvedActive = typeof actor.approvedActive === "boolean"
     ? actor.approvedActive
     : await isActiveFn(firestore, actor.uid);
-  if (!approvedActive) {
+  if (!approvedActive || !canUseCollections(actor.principal)) {
     throw new MediaCollectionRejection(403, ACCESS_DENIED_MESSAGE);
   }
   return { ...actor, approvedActive };
@@ -132,9 +138,7 @@ async function assertActiveCollectionActor(transaction, firestore, actor) {
   const principal = await registeredPrincipalFromUserDoc(
     firestore, actor.uid, snapshot.data(), transaction,
   );
-  if (!snapshot.exists || !["media.upload", "media.manage", "media.audio.read"].some(
-    (capability) => hasCapability(principal, capability),
-  )) {
+  if (!snapshot.exists || !canUseCollections(principal)) {
     throw new MediaCollectionRejection(403, ACCESS_DENIED_MESSAGE);
   }
   return principal;

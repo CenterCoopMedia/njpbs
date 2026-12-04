@@ -888,7 +888,7 @@ describe("media collection service", () => {
     const shared = await create("all_staff");
     const personal = await create();
     const other = actor("staff-2");
-    const noVideo = actor("staff-2", true, []);
+    const noVideo = { registryFn: () => new Map() };
     const sourceRef = { backend: "s3", sourceId: source.id, id: assetId };
     const rootsBefore = (await db.listCollections()).map(collection => collection.id).sort();
     const change = (collection, version, fields) => ({
@@ -915,10 +915,11 @@ describe("media collection service", () => {
       expect.objectContaining({ ref: sourceRef, asset: expect.objectContaining({ id: assetId }) }),
     ]);
     expect((await listItems({ ...open, collectionId: personal.id }, other, deps)).statusCode).toBe(404);
-    const hidden = await listItems(query, noVideo, deps);
+    const hidden = await listItems(query, other, noVideo);
+    expect(hidden.statusCode).toBe(200);
     expect(hidden.body.items).toEqual([]);
     expect(hidden.body.subclips).toBeUndefined();
-    expect((await listItems(open, noVideo, deps)).statusCode).toBe(404);
+    expect((await listItems(open, other, noVideo)).statusCode).toBe(404);
     expect((await listItems(open, other, deps)).body).toMatchObject({ subclip: { ...range, state: "current" } });
     expect((await assetRef.get()).data()).toEqual(asset);
     expect((await db.listCollections()).map(collection => collection.id).sort()).toEqual(rootsBefore);
@@ -1328,7 +1329,7 @@ describe("media collection service", () => {
     ]);
     expect(before.body.collections).toEqual([]);
 
-    const restricted = actor(reader.uid, true, []);
+    const restricted = actor(reader.uid, true, [{ role: "staff" }]);
     const after = await list(query, restricted);
     expect(after.statusCode).toBe(200);
     expect(after.body.pinnedCollections).toEqual([expect.objectContaining({ id: collection.id, cover: null })]);

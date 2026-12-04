@@ -89,7 +89,9 @@ export function resolveCollectionAssetOverrides(
   return items.map(item => {
     if (!item.available) return item;
     const replacement = overrides.get(mediaFullViewerKey(item.ref));
-    return replacement && replacement.version > item.asset.version
+    if (!replacement || replacement.version < item.asset.version) return item;
+    // The viewing copy can finish without a metadata version change.
+    return replacement.version > item.asset.version || item.ref.backend === "s3"
       ? { ...item, asset: replacement } as MediaCollectionItem
       : item;
   });
