@@ -5,7 +5,6 @@ import { escapeHtml } from "../../packages/content-core/src/safe-href";
 type ReadPublic = (request: Request) => Promise<Response>;
 const contentType = `${RSS_CONTENT_TYPE}; charset=utf-8`;
 const derivedFeedPath = /^\/feeds\/(?:programs\/|topics\/)?[a-z0-9-]+\.xml$/;
-const programPagePath = /^\/(?:watch\/)?programs\/[a-z0-9-]+\/$/;
 const termKey = (value: string) => value.trim().toLocaleLowerCase("en-US");
 
 function catalogUnavailable(status = 503): Response {
@@ -58,7 +57,7 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
   const category = url.searchParams.get("category");
   const topic = url.searchParams.get("tag");
   const filteredPosts = path === "/posts/" && Boolean(category || topic);
-  if (request.method !== "GET" || (!filteredPosts && !programPagePath.test(path))) return read(request);
+  if (request.method !== "GET" || !filteredPosts) return read(request);
   const pageHeaders = new Headers(request.headers);
   pageHeaders.delete("if-none-match");
   pageHeaders.delete("if-modified-since");
@@ -66,10 +65,9 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
   if (response.status !== 200 || !response.headers.get("content-type")?.startsWith("text/html")) return response;
   try {
     const catalog = await readCatalog(url, read);
-    const feed = catalog?.feeds.find(value => filteredPosts
-      ? (category && value.kind === "section" && termKey(value.label) === termKey(category)) ||
-        (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic))
-      : value.kind === "program" && value.path === `/feeds/programs/${path.split("/").at(-2)}.xml`);
+    const feed = catalog?.feeds.find(value =>
+      (category && value.kind === "section" && termKey(value.label) === termKey(category)) ||
+      (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic)));
     if (!feed) return response;
     const alternate = `<link rel="alternate" type="${RSS_CONTENT_TYPE}" title="${escapeHtml(feed.title)}" href="${escapeHtml(feed.path)}">`;
     const rewriter = new HTMLRewriter().on("head", { element: element => element.append(alternate, { html: true }) });

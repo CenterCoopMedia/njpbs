@@ -46,4 +46,16 @@ describe("public RSS delivery", () => {
     const removed = await servePublicRssRoutes(new Request("https://njpbs.org/feeds/weather.xml"), publish);
     expect(removed.status).toBe(404);
   });
+
+  it("serves the Program renderer bytes and receipt headers intact", async () => {
+    const request = new Request("https://njpbs.org/programs/garden-state-weekly/");
+    const html = '<head><link rel="alternate" type="application/rss+xml" href="/feeds/programs/garden-state-weekly.xml"></head>';
+    const read = vi.fn(async () => new Response(html, {
+      headers: { "content-type": "text/html", "cache-control": "no-store", etag: '"program-source"' },
+    }));
+    const response = await servePublicRssRoutes(request, read);
+    expect(read).toHaveBeenCalledExactlyOnceWith(request);
+    expect(response.headers.get("etag")).toBe('"program-source"');
+    expect(await response.text()).toBe(html);
+  });
 });
