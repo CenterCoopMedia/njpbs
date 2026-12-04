@@ -152,6 +152,8 @@ function createScheduledPublishRunner(deps = {}) {
     documentSizeErrorFn = documentSizeError,
     withFrozenCreditsFn = withFrozenCredits,
     withPublicVideosFn = withPublicVideos,
+    candidateLimit = MAX_SCHEDULED_CANDIDATE_READS_PER_RUN,
+    changeLimit = MAX_SCHEDULED_CHANGES_PER_RUN,
     now = () => new Date().toISOString(),
     log = logger,
     sourceBinding,
@@ -191,7 +193,7 @@ function createScheduledPublishRunner(deps = {}) {
         .where("status", "==", "scheduled")
         .where("publishAt", "<=", dueQueryBound)
         .orderBy("publishAt", "asc")
-        .limit(MAX_SCHEDULED_CANDIDATE_READS_PER_RUN),
+        .limit(candidateLimit),
     }));
     const primarySnapshots = await Promise.all(
       primaryQueries.map(({ query }) => query.get()),
@@ -199,7 +201,7 @@ function createScheduledPublishRunner(deps = {}) {
     const supplementalQueries = [];
     for (const [queryIndex, snapshot] of primarySnapshots.entries()) {
       const primaryQuery = primaryQueries[queryIndex];
-      const remaining = MAX_SCHEDULED_CANDIDATE_READS_PER_RUN - snapshot.size;
+      const remaining = candidateLimit - snapshot.size;
       if (remaining <= 0) continue;
       supplementalQueries.push({
         collection: primaryQuery.collection,
@@ -263,8 +265,8 @@ function createScheduledPublishRunner(deps = {}) {
     let candidateReads = 0;
     for (const candidate of candidates) {
       if (
-        preparedBatch.allChanges.length >= MAX_SCHEDULED_CHANGES_PER_RUN ||
-        candidateReads >= MAX_SCHEDULED_CANDIDATE_READS_PER_RUN
+        preparedBatch.allChanges.length >= changeLimit ||
+        candidateReads >= candidateLimit
       ) {
         break;
       }
