@@ -66,6 +66,15 @@ then prove idle pointer, exact public root receipt, body bytes, family/withdrawa
 and media readiness. Failed proof retains the original attempt for diagnosis.
 No second uncoordinated public writer is permitted.
 
+Every read in one activation or reconcile pass shares one deadline: the
+runner's 10-minute bound, or 10 minutes from the start of a single activation.
+A Cloudflare read, a publication receipt read or a public route readback still
+unanswered at the deadline is inconclusive and is not asked again; the lease
+stays `reconciling`. The runner then ends with its last lease state, or the last
+attempt's error, and prints the command to run again. Only a deployment write
+that Cloudflare refuses with HTTP 429 is asked again past the deadline, because
+a refused write took no effect.
+
 The runner's activation write is recorded at `system/publicDeployment/deploymentWrites/<batch>`:
 `{sent: false}` when the lease is taken, and `{sent: true}`, committed, before the
 write is sent; a predecessor restore's write is not recorded. A held lease whose
