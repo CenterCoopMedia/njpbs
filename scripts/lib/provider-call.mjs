@@ -272,9 +272,8 @@ export async function readBackWrite(label, read, { deadlineMs = READBACK_DEADLIN
  * @returns {Promise<T>}
  */
 export async function providerWrite(label, write, read, { landed = read, ...options } = {}) {
-  const { deadlineMs, ...callOptions } = options;
-  await providerCall(label, write, { ...callOptions,
-    readBack: async () => await providerCall(`${label} readback`, landed, callOptions) === undefined ? undefined : true });
+  await providerCall(label, write, { ...options,
+    readBack: async () => await providerCall(`${label} readback`, landed, options) === undefined ? undefined : true });
   return readBackWrite(label, read, options);
 }
 
