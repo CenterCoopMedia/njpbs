@@ -32,6 +32,8 @@ import {
   type ConsumeResult,
 } from "./rate-limiter";
 import { PUBLIC_CONTENT_FUNCTION, PublicContentRpcError, boundedJson, fetchPublicPageProjection, type PublicPageProjection } from "./public-page-projection";
+import { datasetReleaseDownloadable, isDatasetDownloadRequest, type DatasetDownloadReply, type DatasetDownloadRequest } from "../../packages/content-core/src/dataset-downloads";
+import { isDatasetPublicProjection } from "../../packages/content-core/src/data-figure-render";
 
 export { CmsRateLimiter, LiveProductionRelay };
 
@@ -281,6 +283,26 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         (value.kind === "code-post" || value.kind === "code-post-alias") &&
           (value.receipt?.rendererSha !== rendererSha || value.receipt.path !== path)) throw new PublicContentRpcError("Invalid code Post context");
     return value;
+  }
+
+  /** The approved projection a public dataset download serves, or why there is none (#1179). */
+  async getDatasetDownload(request: DatasetDownloadRequest): Promise<DatasetDownloadReply> {
+    if (!pageReaderEnvironment(this.env) || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !isDatasetDownloadRequest(request)) {
+      throw new PublicContentRpcError("Dataset download request was refused");
+    }
+    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
+      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
+      body: JSON.stringify({ mode: "dataset-download-v1", request }), redirect: "manual", signal: AbortSignal.timeout(5_000),
+    });
+    if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");
+    const value = await boundedJson(response, 1024 * 1024) as { kind?: unknown; projection?: unknown };
+    if (value?.kind === "missing" || value?.kind === "gone") return { kind: value.kind };
+    const projection = value?.projection;
+    if (value?.kind !== "download" || !isDatasetPublicProjection(projection) || projection.datasetId !== request.datasetId ||
+        (request.releaseId !== null && projection.releaseId !== request.releaseId) ||
+        (request.revision !== null && projection.revision !== request.revision) ||
+        !datasetReleaseDownloadable(projection.release.reuse)) throw new PublicContentRpcError("Invalid dataset download reply");
+    return { kind: "download", projection };
   }
 
   /** True when the owned content at this path is withdrawn now. A failure is unknown, never "visible". */

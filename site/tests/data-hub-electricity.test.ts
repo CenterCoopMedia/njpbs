@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
+import { datasetDownloadHref } from "../../packages/content-core/src/dataset-downloads";
 import { describe, expect, it } from "vitest";
 import { applyHubElectricity, hubElectricityEmbed, hubElectricityProblem, readHubElectricity } from "../../packages/content-core/src/data-hub-electricity";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
@@ -125,6 +126,10 @@ describe("Data Hub electricity price from an approved dataset release", () => {
       reuse: { ...figure.release.reuse, license: "=Public domain" } } }), "electricity");
     expect(licensed).toContain(',"credit","license"\r\n');
     expect(licensed).toContain(',"Average price <per> kWh.","Example <credit>","\'=Public domain"\r\n');
+    const withLicense = { ...figure, release: { ...figure.release, reuse: { ...figure.release.reuse, license: "Public domain" } } };
+    expect(applyHubElectricity(reader, withLicense)).toContain(` · Download the data: <a href="${datasetDownloadHref(figure, "csv")}" download>CSV</a> ` +
+      `<a href="${datasetDownloadHref(figure, "json")}" download>JSON</a></td></tr>`);
+    expect(applyHubElectricity(reader, figure)).not.toContain("/api/v1/datasets/");
     expect(await csv(reader, "industryjobs")).toMatch(/,"-\d/);
   });
 
@@ -186,6 +191,15 @@ describe("Data Hub electricity price from an approved dataset release", () => {
 });
 
 describe("Data Hub electricity credit, layout and refusals", () => {
+  it("links the release's files in the figure's focus view when it has export rights and a license", () => {
+    const figure = projection();
+    const window = mount(applyHubElectricity(reader, { ...figure, release: { ...figure.release, reuse: { ...figure.release.reuse, license: "Public domain" } } }));
+    try {
+      (window.document.querySelector('[data-focus-metric="electricity"]') as unknown as { click(): void }).click();
+      const links = [...window.document.querySelectorAll(".v7-focus-downloads a")].map(link => [link.textContent, link.getAttribute("href")]);
+      expect(links).toEqual([["CSV", datasetDownloadHref(figure, "csv")], ["JSON", datasetDownloadHref(figure, "json")]]);
+    } finally { void window.happyDOM.close(); }
+  });
   it("shows the release's credit on the card, without JavaScript and in every download", async () => {
     const figure = projection();
     const note = `Example <credit> ${"W".repeat(700)}`;

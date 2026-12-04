@@ -14,6 +14,7 @@ import { createContentBaselineAssetReader } from "./public-content-baseline";
 import { pendingAuthorResponse } from "./public-author-pending";
 import { rollbackCacheControl, rollbackProbe, rollbackRead, versionedProof } from "./rollback-proof";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
+import { createDatasetDownloadReader } from "./public-dataset-download";
 import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
 
 type PublicEnv = Omit<Env, "CMS_API"> & IsolateStartEnvironment & {
@@ -58,6 +59,9 @@ export default {
 } satisfies ExportedHandler<PublicEnv>;
 
 async function serve(request: Request, env: PublicEnv, ctx: ExecutionContext, target: Target, scheduleProof: boolean): Promise<Response> {
+  const download = await createDatasetDownloadReader({ origin: target.origin, cache: caches.default,
+    read: wanted => env.CMS_API.getDatasetDownload(wanted), waitUntil: task => ctx.waitUntil(task) })(request);
+  if (download) return download;
   const assets = (assetRequest: Request) => env.ASSETS.fetch(assetRequest);
   const fetchAsset = env.DURABLE_POST_WITHDRAWALS ? createContentBaselineAssetReader({
     target, rendererSha, store: env.DURABLE_POST_WITHDRAWALS, fetchAsset: assets }) : assets;

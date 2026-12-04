@@ -26,6 +26,7 @@ functions/cloud-publication-wake.generated.json
 /functions/lib/data-hub-reporting-sources.js
 /functions/lib/data-hub-reporting.js
 /functions/lib/data-table.js
+/functions/lib/dataset-downloads.js
 /functions/lib/dataset-figures.js
 /functions/lib/datasets.js
 /functions/lib/election-result-sources.js

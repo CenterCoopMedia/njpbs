@@ -1,5 +1,6 @@
 import type { DatasetPublicProjection } from "./data-figure.ts";
 import type { DatasetRelease } from "./datasets.ts";
+import { datasetDownloadHref, datasetReleaseDownloadable } from "./dataset-downloads.ts";
 
 /** The electricity figure reads four matched prices from one approved dataset release. */
 type ElectricityRelease = Pick<DatasetRelease, "unit" | "value" | "period" | "geography" | "adjustment" | "points" | "comparators" | "source"> &
@@ -11,7 +12,7 @@ export const HUB_ELECTRICITY_SOURCE = "https://www.eia.gov/electricity/monthly/e
 /** Each U.S. comparison names the national series for the same sector. */
 export const HUB_ELECTRICITY_US_SERIES = "EIA-EPM-5.6.A-US-RES";
 export interface HubElectricityRow { year: number; nj: number; us: number }
-interface Published { releaseId: string; revision: number; approvedOn: string; credit: string; license?: string }
+interface Published { releaseId: string; revision: number; approvedOn: string; credit: string; license?: string; downloads?: { csv: string; json: string } }
 export interface HubElectricityMetric {
   id: string; title: string; value: number; display: string; period: string; insight: string; checked: string;
   source: string; sourceUrl: string; methodNote: string; electricityComparison: HubElectricityRow[]; datasetRelease: Published;
@@ -77,7 +78,7 @@ export function applyHubElectricity(html: string, projection: DatasetPublicProje
   const released = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" }).format(new Date(`${release.releasedOn}T00:00:00Z`));
   const gap = side(pair[1].nj, pair[1].us);
   const finding = `<li data-latest-metric="electricity"><time datetime="${release.releasedOn}">Source released ${released}</time><h3><a href="#metric-electricity" data-go-figure="electricity">NJ electricity prices were ${gap} the U.S. average</a></h3><p>${escape(metric.insight)} This is not an average bill.</p><p class="latest-findings__period">Data: ${metric.period}</p></li>`;
-  const row = `<tr><th scope="row">${escape(metric.title)}</th><td>${metric.display}</td><td>${metric.period}</td><td><a href="${escape(metric.sourceUrl)}">${escape(metric.source)}</a>${credit(metric)}</td></tr>`;
+  const row = `<tr><th scope="row">${escape(metric.title)}</th><td>${metric.display}</td><td>${metric.period}</td><td><a href="${escape(metric.sourceUrl)}">${escape(metric.source)}</a>${credit(metric)}${downloads(metric)}</td></tr>`;
   return swap(swap(swap(html, SOURCE_DATA, (_all, open, _json, close) => open + payload + close),
     /<li data-latest-metric="electricity">[\s\S]*?<\/li>/, () => finding),
     /<tr><th scope="row">Residential electricity price<\/th>[\s\S]*?<\/tr>/, () => row);
@@ -114,7 +115,9 @@ function hubElectricityMetric(base: Record<string, unknown>, projection: Dataset
     electricityComparison: pair,
     datasetRelease: { releaseId: projection.releaseId, revision: projection.revision, credit: release.reuse.note.normalize("NFC"),
       approvedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(projection.approvedAt)),
-      ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}) },
+      ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}),
+      ...(datasetReleaseDownloadable(release.reuse)
+        ? { downloads: { csv: datasetDownloadHref(projection, "csv"), json: datasetDownloadHref(projection, "json") } } : {}) },
   };
 }
 
@@ -129,6 +132,8 @@ function escape(value: unknown): string {
   return String(value ?? "").replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 const credit = (metric: HubElectricityMetric) => metric.datasetRelease.credit ? ` · ${escape(metric.datasetRelease.credit)}` : "";
+const downloads = (metric: HubElectricityMetric) => metric.datasetRelease.downloads
+  ? ` · Download the data: <a href="${escape(metric.datasetRelease.downloads.csv)}" download>CSV</a> <a href="${escape(metric.datasetRelease.downloads.json)}" download>JSON</a>` : "";
 const dateLabel = (value: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T12:00:00Z`));
 const f = (value: number) => value.toFixed(1);
 

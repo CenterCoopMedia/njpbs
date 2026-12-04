@@ -175,6 +175,18 @@ describe("data figure renderer", () => {
     expect(renderDataFigure("figure-a", data, licensed)).toContain("unavailable");
   });
 
+  it("links the files of the shown revision only when the release has export rights and a license", () => {
+    expect(renderDataFigure("figure-a", data, projection())).not.toContain("Download the data");
+    const licensed = projection();
+    licensed.release.reuse = { ...licensed.release.reuse, exports: "allowed", license: "CC <BY> 4.0" };
+    const html = renderDataFigure("figure-a", data, licensed);
+    expect(html).toContain('<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ' +
+      '<span class="cms-data-figure__download-links"><a href="/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2" download>CSV</a> ' +
+      '<a href="/api/v1/datasets/synthetic-rate/september-2026.json?revision=2" download>JSON</a></span> <span>License: CC &lt;BY&gt; 4.0</span></p></figcaption>');
+    licensed.release.reuse.exports = "denied";
+    expect(renderDataFigure("figure-a", data, licensed)).not.toContain("Download the data");
+  });
+
   it("splits a line at missing data and does not invent a one-point trend", () => {
     const withGap = renderDataFigure("figure-gap", data, projection());
     expect(withGap.match(/class="cms-data-figure__series"/g)).toHaveLength(2);
