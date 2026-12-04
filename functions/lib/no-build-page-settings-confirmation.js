@@ -414,16 +414,23 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
 
 // A settings or library card publication can settle before its consumers confirm, and it leaves the aggregate
 // alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
-// written, or until no proof can write them: the row is cancelled, a release replaced its renderer, or its proof
-// is stale, exhausted or verified (#790). Each pass moves an unfinished row to the end of the scan.
-async function confirmPendingContextConsumers({ firestore, now = Date.now, deadline, ...options }) {
+// written, or until no proof can write them: the row is cancelled or replaced, a release replaced its renderer,
+// or its proof is stale, exhausted or verified (#790). A staff retry sets the marker again. Each pass moves an
+// unfinished row to the end of the scan. A proof logs and keeps its own failure; a fault of the scan throws.
+async function confirmPendingContextConsumers({ firestore, now = Date.now, deadline = now() + 45_000, ...options }) {
   const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
   const errors = [];
   for (const row of rows) {
     if (now() >= deadline) break;
     try { await confirmNoBuildPageSettings({ firestore, operationId: row.id, now, deadline, ...options }); }
-    catch (error) { errors.push(error); }
+    catch { /* The proof records and logs its own failure. */ }
     try {
+      const card = row.data().libraryCardPublication;
+      const replaced = card ? await require("./no-build-library-card-publication").readLibraryCardPublication({ firestore,
+        operationId: card.originalOperationId }).then(accepted => !accepted || accepted.ref.id !== row.id, error => {
+        if (error.code === "library_card_publication_replaced") return true;
+        throw error;
+      }) : false;
       await firestore.runTransaction(async transaction => {
         const [current, proof, deployment] = await transaction.getAll(row.ref, row.ref.collection("confirmation").doc("page-consumers"),
           firestore.doc("system/publicDeployment"));
@@ -431,13 +438,13 @@ async function confirmPendingContextConsumers({ firestore, now = Date.now, deadl
         if (!queue?.consumerConfirmationPendingAt) return;
         const ended = proof.data()?.key === proofKey(queue) && (["stale", "verified"].includes(proof.data().status) ||
           proof.data().status === "failed" && proof.data().nextAttemptAt === null);
-        const done = queue.status === "cancelled" || ended ||
+        const done = queue.status === "cancelled" || ended || replaced ||
           publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha;
         transaction.update(row.ref, { consumerConfirmationPendingAt: done ? FieldValue.delete() : FieldValue.serverTimestamp() });
       });
     } catch (error) { errors.push(error); }
   }
-  if (errors.length) throw new AggregateError(errors, "Settings consumer confirmation is unavailable");
+  if (errors.length) throw new AggregateError(errors, "Settings consumer confirmation scan is unavailable");
 }
 
 module.exports = { pageCoverage, confirmNoBuildPageSettings, confirmPendingContextConsumers, readContextReceipt };

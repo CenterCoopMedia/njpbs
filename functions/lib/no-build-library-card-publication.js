@@ -126,7 +126,8 @@ async function prepareLibraryCardRetry({ firestore, transaction, accepted }) {
   }) : () => {};
   return { publication: { status: "queued", queueId: accepted.ref.id, transport: TRANSPORT, cardPublication: true }, write() {
     write();
-    if (needsRetry) transaction.update(accepted.ref, { cardRetryAt: FieldValue.serverTimestamp() });
+    if (needsRetry) transaction.update(accepted.ref, { cardRetryAt: FieldValue.serverTimestamp(),
+      consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
   } };
 }
 

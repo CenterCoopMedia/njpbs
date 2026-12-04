@@ -4,7 +4,7 @@ import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { Timestamp } from "firebase-admin/firestore";
+import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import "../../functions/lib/firebase.js";
 import settings from "../../functions/settings.js";
 import legacyPublish from "../../functions/publish.js";
@@ -264,13 +264,16 @@ describe("atomic public settings acceptance", () => {
     expect(accepted.code).toBe(200);
     const ref = db.doc(`cmsPublishQueue/${accepted.body.publication.queueId}`);
     const preparation = ref.collection("backgroundPreparation").doc(accepted.body.publication.contextDigest);
-    await ref.update({ status: "failed" });
+    expect((await ref.get()).data().consumerConfirmationPendingAt).toBeInstanceOf(Timestamp);
+    // A scan that ended the row leaves no marker; the staff retry sets it again (#790).
+    await ref.update({ status: "failed", consumerConfirmationPendingAt: FieldValue.delete() });
     await preparation.set({ runtime: { owner: "cloudflare", release: sha }, status: "failed", attempts: 4,
       nextAttemptAt: null, claim: null, inputDigest: "c".repeat(64), preparedDigest: "d".repeat(64) });
     await ref.collection("backgroundOutputs").doc("feed").update({ status: "failed", attempts: 4, nextAttemptAt: null });
     const retry = await publish("public-site-chrome", 1);
     expect(retry.code).toBe(200);
     expect(retry.body.publication).toMatchObject({ queueId: ref.id, status: "pending", contextRevision: 2 });
+    expect((await ref.get()).data().consumerConfirmationPendingAt).toBeInstanceOf(Timestamp);
     expect(retry.body.publication).not.toHaveProperty("warning");
     expect((await preparation.get()).data()).toMatchObject({ attempts: 0, inputDigest: "c".repeat(64), preparedDigest: "d".repeat(64) });
     expect((await ref.collection("backgroundOutputs").doc("feed").get()).data()).toMatchObject({ status: "pending", attempts: 0 });

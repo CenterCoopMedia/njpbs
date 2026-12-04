@@ -114,10 +114,11 @@ async function recoverNoBuildPublications({ firestore = db, config = purgeConfig
     recoverNoBuildPageDetail({ firestore, ...readback(), ...network, now, deadline }),
     require("./lib/no-build-record-confirmation").recoverNoBuildRecordPublication({ firestore, ...readback(), ...network, now, deadline }),
     require("./lib/dataset-refresh").recoverDatasetRefreshJobs({ firestore }),
+    require("./lib/no-build-page-settings-confirmation").confirmPendingContextConsumers({ firestore, ...readback(), ...network, now, deadline }),
   ]);
   const errors = outcomes.filter(outcome => outcome.status === "rejected").map(outcome => outcome.reason);
   if (errors.length) {
-    const owners = ["posts", "pages", "records", "datasets"];
+    const owners = ["posts", "pages", "records", "datasets", "settings"];
     log.error("Public confirmation recovery failed", { failures: outcomes.flatMap((outcome, index) => outcome.status === "rejected"
       ? [{ owner: owners[index], causes: confirmationErrorCauses(outcome.reason) }] : []) });
     throw new AggregateError(errors, "Public confirmation recovery is unavailable");

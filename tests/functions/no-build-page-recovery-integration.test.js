@@ -1107,6 +1107,22 @@ it("confirms a settled settings row that left the aggregate aliases, and ends th
   expect(ended.consumerConfirmationPendingAt).toBeUndefined();
 }, 45_000);
 
+it("ends the scan of a replaced library card and surfaces a fault of the scan itself", async () => {
+  const cards = require("../../functions/lib/no-build-library-card-publication.js");
+  const card = firestore.doc("cmsPublishQueue/replacedLibraryCard0");
+  await card.set({ transport: "public-context-no-build-v1", status: "success", consumerConfirmationPendingAt: Timestamp.fromMillis(1),
+    libraryCardPublication: { operationId: card.id, originalOperationId: card.id, rendererSha: sha, contextRevision: 3,
+      contextDigest: context.publicContextDigest(3) } });
+  const replaced = vi.spyOn(cards, "readLibraryCardPublication")
+    .mockRejectedValue(Object.assign(new Error("replaced"), { code: "library_card_publication_replaced" }));
+  try {
+    await settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, deadline: Date.now() + 30_000 });
+  } finally { replaced.mockRestore(); }
+  expect((await card.get()).data().consumerConfirmationPendingAt).toBeUndefined();
+  const down = { collection: () => ({ orderBy: () => ({ limit: () => ({ get: async () => { throw new Error("query down"); } }) }) }) };
+  await expect(settingsConfirmation.confirmPendingContextConsumers({ firestore: down, target, headers })).rejects.toThrow("query down");
+});
+
 it("does not spend the Page proof budget on wakes with too little shared deadline left", async () => {
   const { settingsOperationId } = await seedFullPageCoverage();
   const ref = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
