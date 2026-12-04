@@ -298,7 +298,20 @@ describe("install preview and staff requests", () => {
     const failure = await screen.findByText("Boardwalk could not read the requests from staff.", { exact: false });
     expect(screen.getByRole("link", { name: /Data Hub/ })).toBeInTheDocument();
     fireEvent.click(within(failure.closest(".inline-message, [role=alert]") as HTMLElement).getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("region", { name: "Requests from staff" })).toBeInTheDocument();
+    const requests = await screen.findByRole("region", { name: "Requests from staff" });
+
+    // A later read that fails keeps the rows it had and still says so, with a retry.
+    mocks.requestFailures = 1;
+    fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
+    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
+    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
+    expect(await within(requests).findByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeInTheDocument();
+    expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
+    fireEvent.click(within(requests).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(within(requests).queryByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeNull());
   });
 
   it("shows a plain value for a plugin record with no screen audience", async () => {

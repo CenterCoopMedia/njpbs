@@ -373,10 +373,12 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
       setBusy("");
     }
   }
-  if (loadError && !requests) return <InlineMessage tone="error" title="Requests unavailable">
+  // A failed read shows even when an earlier read's rows stay on screen, so a missed request is never silent.
+  const failure = loadError ? <InlineMessage tone="error" title="Requests unavailable">
     Boardwalk could not read the requests from staff. <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
-  </InlineMessage>;
-  if (!admin || !requests?.length) return null;
+  </InlineMessage> : null;
+  if (!admin) return null;
+  if (!requests?.length) return failure;
   return <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
     <h3 id="plugins-requests-title">Requests from staff</h3>
     <ul>
@@ -392,6 +394,7 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
       </li>)}
     </ul>
     {error ? <InlineMessage tone="error" title="Requests not updated">{error}</InlineMessage> : null}
+    {failure}
     {next ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading older requests" : "Show older requests"}</Button> : null}
   </Panel>;
 }
