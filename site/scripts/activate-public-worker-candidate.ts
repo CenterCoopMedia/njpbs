@@ -898,7 +898,7 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   log?: (line: string) => void;
 }): Promise<ActivationResult> {
   const deadline = now() + boundMs;
-  // A later attempt finds its own lease; the first names what it superseded.
+  // A later attempt finds its own lease; the attempt that took over names what it superseded.
   let supersededReconciling: unknown;
   const attempt = async () => {
     const answer = await activate();
@@ -919,7 +919,7 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
     }
     await sleep(intervalMs);
     try {
-      result = await activate();
+      result = await attempt();
       failed = undefined;
     } catch (error) {
       // A failed attempt may have changed the lease; only the bound ends the wait.
