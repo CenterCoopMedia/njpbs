@@ -811,6 +811,49 @@ async function seedPublicationOwner() {
 }
 
 describe("replacement through the real publication admission owner", () => {
+  it.each(["post", "page"])("queues a %s binary refresh without publishing its saved draft", async kind => {
+    const dbTarget = await seedPublicationOwner();
+    const media = { url: `https://media.njpbs.org/cms-media/video/${assetId}/${"c".repeat(64)}.mp4`,
+      posterUrl: `https://media.njpbs.org/cms-media/video/${assetId}/${"c".repeat(64)}.jpg`,
+      width: 640, height: 360, mimeType: "video/mp4" };
+    const newMedia = { ...media, url: media.url.replace("c".repeat(64), "d".repeat(64)),
+      posterUrl: media.posterUrl.replace("c".repeat(64), "d".repeat(64)) };
+    let document, documentId, collection;
+    if (kind === "post") {
+      const post = JSON.parse(readFileSync(new URL("../../site/tests/fixtures/shadow-posts/post.json", import.meta.url), "utf8")).document;
+      document = { ...post, type: "post", version: post.published.sourceVersion + 1, title: "Unpublished staff draft", blocks: [] };
+      documentId = post.id; collection = "cmsPosts";
+    } else {
+      documentId = "contact"; collection = "cmsPages";
+      const published = snapshots.createPublishedSnapshot({ collection,
+        document: { id: documentId, version: 1, title: "Contact", blocks: [] },
+        publishedAt: new Date(clock).toISOString(), publishedBy: actor.uid });
+      document = { id: documentId, version: 2, title: "Unpublished staff draft", blocks: [], status: "published",
+        publiclyVisible: true, publishAt: published.publishedAt, published };
+    }
+    document.published.blocks = [{ id: "video-block", order: 0, visible: true, type: "video",
+      data: { sourceId: source.id, assetId, title: "Meeting", public: media } }];
+    const owner = db.doc(`${collection}/${documentId}`);
+    await owner.set(document);
+    await db.doc(`cmsPublicVideos/${assetId}`).set({ media: newMedia });
+
+    let result;
+    vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
+    try {
+      result = await publication.migrateVideoReferences({ firestore: dbTarget, assetId, media: newMedia });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+
+    expect(result).toEqual({ changed: 1, pending: true, failedOwners: [] });
+    const updated = (await owner.get()).data();
+    expect(updated).toMatchObject({ version: document.version, title: "Unpublished staff draft", blocks: [], publishBuildPending: true,
+      published: { sourceVersion: document.published.sourceVersion, blocks: [{ data: { assetId, public: newMedia } }] } });
+    expect(updated.published.previousVideoCopies).toContainEqual({ assetId, url: media.url });
+    const queue = (await db.doc(`cmsPublishQueue/${updated.publishBuildQueueId}`).get()).data();
+    expect(queue).toMatchObject({ status: "pending", transport: `${kind}-no-build-v1` });
+  });
+
   it("does not reuse a failed rollback's public generation on its next attempt", async () => {
     const providers = publicCopyProviders();
     try {
