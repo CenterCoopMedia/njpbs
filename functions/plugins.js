@@ -17,7 +17,6 @@ const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipa
   mutatePluginConnection } = require("./lib/plugin-connections");
 const { MAX_PLUGIN_ICON_BYTES, PluginIconError, pluginIconPath, readPluginIcon } = require("./lib/plugin-icon");
 const { isAccessTier } = require("./lib/rbac");
-const { FieldPath } = require("firebase-admin/firestore");
 
 const fail = (message, status = 400) => { throw new PluginError(message, status); };
 const object = value => value && typeof value === "object" && !Array.isArray(value);
@@ -29,11 +28,12 @@ const validBase = value => Number.isSafeInteger(value) && value >= 0;
 const PLUGIN_REQUESTS = "cmsPluginRequests";
 const NEW_PLUGIN = "+new";
 const MAX_REQUEST_NOTE = 500;
-const PLUGIN_REQUEST_PAGE = 50;
+// Requests are few: one read returns them all up to this cap, and the page says when it is reached.
+const PLUGIN_REQUEST_LIMIT = 200;
 const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
   preview: ["repository", "commit"], install: ["repository", "commit", "screenAudience", "baseVersion"],
-  request: ["subject", "note"], requests: ["after"], dismissRequest: ["requestId"],
+  request: ["subject", "note"], requests: [], dismissRequest: ["requestId"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
   approve: ["pluginId", "datasetKey", "baseVersion"], pause: ["pluginId", "datasetKey", "baseVersion"], resume: ["pluginId", "datasetKey", "baseVersion"],
@@ -46,7 +46,6 @@ const RAW_HOST = "https://raw.githubusercontent.com";
 const API_HOST = "https://api.github.com";
 
 const matches = pattern => value => typeof value === "string" && pattern.test(value);
-const validRequestId = matches(/^(?:\+new|[a-z0-9-]{1,64}):[^/]{1,128}$/);
 // Each request field and the reply when its value is malformed.
 /** @type {Readonly<Record<string, [(value: unknown) => boolean, string]>>} */
 const FIELD_CHECKS = Object.freeze({
@@ -63,10 +62,7 @@ const FIELD_CHECKS = Object.freeze({
   subject: [value => value === null || validPluginId(value), "Choose a plugin, or ask for a new one."],
   note: [value => typeof value === "string" && value.trim().length > 0 && value.length <= MAX_REQUEST_NOTE,
     `Say what you need in ${MAX_REQUEST_NOTE} characters or fewer.`],
-  requestId: [validRequestId, "Choose a request."],
-  // The last request of the page before: its time and id.
-  after: [value => value === null || (object(value) && Object.keys(value).length === 2 && typeof value.at === "string"
-    && !Number.isNaN(Date.parse(value.at)) && validRequestId(value.id)), "Reload the requests."],
+  requestId: [matches(/^(?:\+new|[a-z0-9-]{1,64}):[^/]{1,128}$/), "Choose a request."],
 });
 
 function parseRequest(body) {
@@ -336,15 +332,12 @@ async function askAdmin({ firestore, actor, request, now }) {
   });
 }
 
-/** Open requests, newest first, a page at a time, for the admins' list on the plugin page. */
-async function requests({ firestore, actor, request }) {
+/** Open requests, newest first, in one read for the admins' list on the plugin page. */
+async function requests({ firestore, actor }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
-    let query = firestore.collection(PLUGIN_REQUESTS).orderBy("requestedAt", "desc").orderBy(FieldPath.documentId(), "desc");
-    if (request.after) query = query.startAfter(request.after.at, request.after.id);
-    const rows = await transaction.get(query.limit(PLUGIN_REQUEST_PAGE + 1));
-    const page = rows.docs.slice(0, PLUGIN_REQUEST_PAGE).map(row => requestView(row.data()));
-    return { requests: page, next: rows.size > PLUGIN_REQUEST_PAGE ? { at: page.at(-1).requestedAt, id: page.at(-1).id } : null };
+    const rows = await transaction.get(firestore.collection(PLUGIN_REQUESTS).orderBy("requestedAt", "desc").limit(PLUGIN_REQUEST_LIMIT + 1));
+    return { requests: rows.docs.slice(0, PLUGIN_REQUEST_LIMIT).map(row => requestView(row.data())), more: rows.size > PLUGIN_REQUEST_LIMIT };
   });
 }
 

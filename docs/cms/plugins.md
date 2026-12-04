@@ -319,8 +319,8 @@ staff member who can open the page (`datasets.approve`) sends the `request`
 action with a plugin id, or `null` for a plugin that is not installed, and a
 note of at most 500 characters. The row lives in `cmsPluginRequests` under
 `<plugin id or +new>:<uid>`, so a second request from the same person about
-the same plugin replaces the first. Admins read them newest first, 50 at a time, with
-`requests` at the end of the library and clear a handled one with
+the same plugin replaces the first. Admins read them newest first in one read of up to
+200 rows (the page says when more exist) with `requests` at the end of the library and clear a handled one with
 `dismissRequest`, which deletes the row; the audit log keeps both actions.
 
 ## Data path

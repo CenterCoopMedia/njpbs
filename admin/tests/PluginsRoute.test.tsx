@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginsRoute } from "../src/routes/PluginsRoute";
 import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
 
-const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0 }));
+const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0, moreRequests: false }));
 
 vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "staff-token" }) }));
@@ -34,7 +34,7 @@ const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus
 
 /** Answers each cmsPlugins and cmsDatasets call; datasets come in two pages. */
 function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugins[0]) {
-  mocks.postFunction.mockImplementation(async (endpoint: string, _token: string, body: { action: string; cursor?: string; after?: unknown }) => {
+  mocks.postFunction.mockImplementation(async (endpoint: string, _token: string, body: { action: string; cursor?: string }) => {
     if (endpoint === "cmsDatasets") {
       if (mocks.datasetFailures > 0) { mocks.datasetFailures -= 1; throw new Error("offline"); }
       return body.cursor ? { datasets: [{ id: "outages", title: "Outage minutes" }], nextCursor: null }
@@ -52,11 +52,8 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "requests") {
       if (mocks.requestFailures > 0) { mocks.requestFailures -= 1; throw new Error("offline"); }
-      return body.after
-        ? { next: null, requests: [{ id: "+new:staff-2", subject: null, pluginName: null, note: "A tide gauge plugin.", requestedByName: null,
-          requestedAt: "2026-12-02T09:00:00Z" }] }
-        : { next: { at: "2026-12-03T09:00:00Z", id: "data-hub:staff-1" }, requests: [{ id: "data-hub:staff-1", subject: "data-hub",
-          pluginName: "Data Hub", note: "Please turn it on for the rates story.", requestedByName: "Pat Publisher", requestedAt: "2026-12-03T09:00:00Z" }] };
+      return { more: mocks.moreRequests, requests: [{ id: "data-hub:staff-1", subject: "data-hub", pluginName: "Data Hub",
+        note: "Please turn it on for the rates story.", requestedByName: "Pat Publisher", requestedAt: "2026-12-03T09:00:00Z" }] };
     }
     if (body.action === "dismissRequest") return { dismissed: "data-hub:staff-1" };
     if (body.action === "request") return { request: { id: "+new:staff", subject: null, pluginName: null, note: "x", requestedByName: null,
@@ -76,6 +73,7 @@ beforeEach(() => {
   mocks.datasetFailures = 0;
   mocks.installed = false;
   mocks.requestFailures = 0;
+  mocks.moreRequests = false;
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
@@ -284,64 +282,15 @@ describe("install preview and staff requests", () => {
     expect(await within(requests).findByText("Cleared")).toBeInTheDocument();
     expect(calls("dismissRequest")[0][2]).toEqual({ action: "dismissRequest", requestId: "data-hub:staff-1" });
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
-    // Older requests load below, after the last one shown.
-    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
-    expect(await within(requests).findByText("A tide gauge plugin.")).toBeInTheDocument();
-    expect(calls("requests")[1][2]).toEqual({ action: "requests", after: { at: "2026-12-03T09:00:00Z", id: "data-hub:staff-1" } });
-    expect(within(requests).queryByRole("button", { name: "Show older requests" })).toBeNull();
+    expect(within(requests).queryByText(/The oldest are hidden/)).toBeNull();
   });
 
-  it("drops an older page that answers after the request list was read again", async () => {
+  it("says when the server's cap hides the oldest requests", async () => {
+    mocks.moreRequests = true;
     serve([status(false, [])]);
-    let answerOlder: (value: unknown) => void = () => undefined;
-    const base = mocks.postFunction.getMockImplementation()!;
-    mocks.postFunction.mockImplementation((endpoint: string, token: string, body: { action: string; after?: unknown }, ...rest: unknown[]) =>
-      endpoint === "cmsPlugins" && body.action === "requests" && body.after
-        ? new Promise((resolve) => { answerOlder = resolve; }) : base(endpoint, token, body, ...rest));
     renderAt();
     const requests = await screen.findByRole("region", { name: "Requests from staff" });
-    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
-    // An install reads the list again while the older page is still on its way.
-    fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
-    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
-    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
-    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
-    await waitFor(() => expect(calls("requests").filter(([, , body]) => !body.after)).toHaveLength(2));
-    answerOlder({ next: null, requests: [{ id: "+new:stale", subject: null, pluginName: null, note: "Stale older page.", requestedByName: null,
-      requestedAt: "2026-12-01T09:00:00Z" }] });
-    await waitFor(() => expect(within(requests).getByRole("button", { name: "Show older requests" })).toBeEnabled());
-    expect(within(requests).queryByText("Stale older page.")).toBeNull();
-  });
-
-  it("waits for a request list read in progress before it reads an older page", async () => {
-    serve([status(false, [])]);
-    let answerFirst: (value: unknown) => void = () => undefined;
-    let hold = false;
-    const base = mocks.postFunction.getMockImplementation()!;
-    mocks.postFunction.mockImplementation((endpoint: string, token: string, body: { action: string; after?: unknown }, ...rest: unknown[]) =>
-      endpoint === "cmsPlugins" && body.action === "requests" && !body.after && hold
-        ? new Promise((resolve) => { answerFirst = resolve; }) : base(endpoint, token, body, ...rest));
-    renderAt();
-    const requests = await screen.findByRole("region", { name: "Requests from staff" });
-    hold = true;
-    fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
-    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
-    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
-    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
-    // While the new first page is on its way, the old cursor cannot be used.
-    await waitFor(() => expect(within(requests).getByRole("button", { name: "Show older requests" })).toBeDisabled());
-    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
-    expect(calls("requests").filter(([, , body]) => body.after)).toHaveLength(0);
-    answerFirst({ next: { at: "2026-12-03T10:00:00Z", id: "data-hub:staff-9" }, requests: [{ id: "data-hub:staff-9", subject: "data-hub",
-      pluginName: "Data Hub", note: "A newer request.", requestedByName: null, requestedAt: "2026-12-03T10:00:00Z" }] });
-    expect(await within(requests).findByText("A newer request.")).toBeInTheDocument();
-    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
-    await waitFor(() => expect(calls("requests").filter(([, , body]) => body.after)).toHaveLength(1));
-    expect(calls("requests").filter(([, , body]) => body.after)[0][2].after).toEqual({ at: "2026-12-03T10:00:00Z", id: "data-hub:staff-9" });
+    expect(within(requests).getByText("There are more than 1 requests. The oldest are hidden until you clear some.")).toBeInTheDocument();
   });
 
   it("says when the staff requests could not be read and reads them again on request", async () => {
@@ -363,10 +312,8 @@ describe("install preview and staff requests", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
     expect(await within(requests).findByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeInTheDocument();
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
-    expect(within(requests).queryByRole("button", { name: "Show older requests" })).toBeNull();
     fireEvent.click(within(requests).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(within(requests).queryByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeNull());
-    expect(within(requests).getByRole("button", { name: "Show older requests" })).toBeEnabled();
   });
 
   it("shows a plain value for a plugin record with no screen audience", async () => {

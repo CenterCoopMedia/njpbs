@@ -499,36 +499,31 @@ describe("plugin requests", () => {
     // A second request about the same plugin replaces the first.
     expect((await call({ action: "request", subject: "data-hub", note: "  We need the rates feed.  " }, publisher)).status).toBe(200);
     expect((await call({ action: "request", subject: null, note: "A tide gauge plugin." }, publisher)).status).toBe(200);
-    expect((await call({ action: "requests", after: null }, publisher)).status).toBe(403);
-    const listed = await call({ action: "requests", after: null });
+    expect((await call({ action: "requests" }, publisher)).status).toBe(403);
+    const listed = await call({ action: "requests" });
     const mine = listed.body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`));
     expect(mine.map(row => [row.subject, row.note])).toEqual([[null, "A tide gauge plugin."], ["data-hub", "We need the rates feed."]]);
     expect(listed.body.requests[0]).not.toHaveProperty("requestedBy");
     expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` }, publisher)).status).toBe(403);
     expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` })).status).toBe(200);
     expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` })).status).toBe(404);
-    expect((await call({ action: "requests", after: null })).body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`))).toHaveLength(1);
+    expect((await call({ action: "requests" })).body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`))).toHaveLength(1);
     const audit = await db.collection("admin_logs").where("target", "==", `cmsPluginRequests/data-hub:${publisher.uid}`).get();
     expect(audit.docs.map(row => row.data().action).sort()).toEqual(["plugin.request", "plugin.request", "plugin.request.dismiss"]);
   });
 
-  it("pages requests newest first, so every request is reachable", async () => {
-    // Older than the rows above, so these 55 fill the end of the list in a known order.
-    await Promise.all(Array.from({ length: 55 }, (_, i) => db.doc(`cmsPluginRequests/+new:paged-${String(i).padStart(2, "0")}`).set({
-      schemaVersion: 1, id: `+new:paged-${String(i).padStart(2, "0")}`, subject: null, pluginName: null, note: `Request ${i}`,
-      requestedBy: `paged-${i}`, requestedByName: null, requestedAt: new Date(Date.UTC(2020, 0, 1, 0, i % 5)).toISOString() })));
-    const seen = [];
-    let after = null;
-    do {
-      const page = await call({ action: "requests", after });
-      expect(page.status, page.body.error).toBe(200);
-      seen.push(...page.body.requests);
-      after = page.body.next;
-    } while (after);
-    const paged = seen.filter(row => row.id.startsWith("+new:paged-"));
-    expect(paged).toHaveLength(55);
-    expect(new Set(seen.map(row => row.id)).size).toBe(seen.length);
-    expect(seen.map(row => row.requestedAt)).toEqual([...seen.map(row => row.requestedAt)].sort().reverse());
-    expect((await call({ action: "requests", after: { at: "yesterday", id: "+new:x" } })).status).toBe(400);
+  it("returns open requests newest first in one read and says when the cap hides older ones", async () => {
+    // Older than the rows above, so these fill the end of the list.
+    await Promise.all(Array.from({ length: 200 }, (_, i) => db.doc(`cmsPluginRequests/+new:capped-${String(i).padStart(3, "0")}`).set({
+      schemaVersion: 1, id: `+new:capped-${String(i).padStart(3, "0")}`, subject: null, pluginName: null, note: `Request ${i}`,
+      requestedBy: `capped-${i}`, requestedByName: null, requestedAt: new Date(Date.UTC(2020, 0, 1, 0, 0, i)).toISOString() })));
+    const listed = await call({ action: "requests" });
+    expect(listed.status, listed.body.error).toBe(200);
+    expect(listed.body.requests).toHaveLength(200);
+    expect(listed.body.more).toBe(true);
+    expect(listed.body.requests.map(row => row.requestedAt)).toEqual([...listed.body.requests.map(row => row.requestedAt)].sort().reverse());
+    // The newest rows come first; the oldest seeded row is the one left out.
+    expect(listed.body.requests.some(row => row.id === "+new:capped-000")).toBe(false);
+    expect((await call({ action: "requests", after: null })).status).toBe(400);
   });
 });

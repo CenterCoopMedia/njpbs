@@ -5,7 +5,7 @@ import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
   awaitsApproval, connectionState, HOLD_KIND_HELP, PERMISSION_WORDS, pluginApi, pluginState,
-  type PluginApi, type PluginConnection, type PluginPreview, type PluginRequest, type PluginRequestCursor, type PluginStatus,
+  type PluginApi, type PluginConnection, type PluginPreview, type PluginRequest, type PluginStatus,
 } from "../lib/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
@@ -323,58 +323,27 @@ function AskDialog({ subject, onClose, ask }: {
 
 /**
  * Requests from staff, for admins, at the end of the library so nothing above them moves when they
- * load. Older pages append below; a failed read shows here with a retry.
+ * load. One read returns them all; a refresh replaces the list, and a failed read shows here with a retry.
  */
 function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boolean; revision: number }) {
-  const [requests, setRequests] = useState<PluginRequest[] | null>(null);
-  // The cursor keeps the read it came from, so it is used only with the list that read produced.
-  const [next, setNext] = useState<{ cursor: PluginRequestCursor; generation: number } | null>(null);
-  const [reading, setReading] = useState(false);
+  const [list, setList] = useState<{ requests: PluginRequest[]; more: boolean } | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [cleared, setCleared] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  // Each first-page read starts a new list. Older pages wait while it runs, and one asked for under
-  // an earlier list is dropped.
-  const generation = useRef(0);
   useEffect(() => {
     // Only admins read the requests.
     if (!admin) return undefined;
-    const mine = ++generation.current;
     let active = true;
     setLoadError(false);
-    setReading(true);
-    api.requests(null).then((page) => {
+    api.requests().then((result) => {
       if (!active) return;
-      setRequests(page.requests);
-      setNext(page.next ? { cursor: page.next, generation: mine } : null);
+      setList(result);
       setCleared({});
-    }, () => {
-      if (!active) return;
-      // The old cursor belongs to a list this read replaced; older pages come back with Try again.
-      setLoadError(true);
-      setNext(null);
-    }).finally(() => { if (active) setReading(false); });
+    }, () => { if (active) setLoadError(true); });
     return () => { active = false; };
   }, [api, admin, revision, attempt]);
-  async function loadMore() {
-    if (!next || next.generation !== generation.current) return;
-    const asked = next.generation;
-    setLoadingMore(true);
-    setError("");
-    try {
-      const page = await api.requests(next.cursor);
-      if (asked !== generation.current) return;
-      setRequests((current) => [...(current ?? []), ...page.requests]);
-      setNext(page.next ? { cursor: page.next, generation: asked } : null);
-    } catch (cause) {
-      if (asked === generation.current) setError(errorText(cause));
-    } finally {
-      setLoadingMore(false);
-    }
-  }
   async function dismiss(id: string) {
     setBusy(id);
     setError("");
@@ -392,11 +361,12 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
     Boardwalk could not read the requests from staff. <Button onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
   </InlineMessage> : null;
   if (!admin) return null;
-  if (!requests?.length) return failure;
+  if (!list?.requests.length) return failure;
   return <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
     <h3 id="plugins-requests-title">Requests from staff</h3>
+    {list.more ? <p className="plugins-muted">There are more than {list.requests.length} requests. The oldest are hidden until you clear some.</p> : null}
     <ul>
-      {requests.map((request) => <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
+      {list.requests.map((request) => <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
         <div>
           <strong>{request.pluginName ?? "A new plugin"}</strong>
           <span className="plugins-muted">{request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}</span>
@@ -407,9 +377,8 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
           : <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request.id)}>Clear</Button>}
       </li>)}
     </ul>
-    {error ? <InlineMessage tone="error" title="Requests not updated">{error}</InlineMessage> : null}
+    {error ? <InlineMessage tone="error" title="Not cleared">{error}</InlineMessage> : null}
     {failure}
-    {next ? <Button disabled={loadingMore || reading} onClick={() => void loadMore()}>{loadingMore ? "Loading older requests" : "Show older requests"}</Button> : null}
   </Panel>;
 }
 
