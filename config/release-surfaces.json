@@ -1106,7 +1106,7 @@
     {"id":"pkg-shelf-scroll-projection","kind":"ui","sources":["packages/content-core/src/custom-shelf-controls.ts"],"states":["fits","start","middle","end"]},
     {"id":"pkg-town-selection-projection","kind":"ui","sources":["packages/content-core/src/town-lookup-controls.ts"],"states":["unselected","selected","no_exact_match"]},
     {"id":"pkg-data-table-filter","kind":"ui","sources":["packages/content-core/src/data-table-controls.ts"],"states":["all_rows","filtered_rows"]},
-    {"id":"wfr-dev-cms-dag","kind":"deploy","sources":[".github/workflows/cms-dev-deploy.yml"],"states":["source-admitted","firestore-updated","gateways-updated","admin-uploaded","boundary-verified","partial-stop"]},
+    {"id":"wfr-dev-cms-dag","kind":"deploy","sources":[".github/workflows/cms-dev-deploy.yml"],"states":["source-admitted","gateways-updated","partial-stop"]},
     {"id":"wfr-staff-gateway","kind":"deploy","sources":["scripts/deploy-dev-staff-gateway.mjs"],"states":["old-route-owned","new-route-owned","preflight-verified","deployment-unverified","version-verified","gateway-verified","reconcile"]},
     {"id":"wfr-preview-gateways","kind":"deploy","sources":["scripts/deploy-dev-preview-gateways.mjs"],"states":["inventory-verified","private-worker-staged","staff-worker-staged","domain-attached","provisioning","verified","partial-stop"]},
     {"id":"wfr-preview-runtime","kind":"deploy","sources":["site/scripts/cms-preview-cloud-control.ts"],"states":["absent","paused","starting","ready"]},

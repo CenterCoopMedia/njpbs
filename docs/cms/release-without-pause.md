@@ -456,16 +456,15 @@ public conversion at OLD, then Stage B schema-two replay remain ordered. Actual
 deployed old/new readers must replay supported Post/Page/chrome/settings/record
 and saved-preview contracts, not only fixture DTOs.
 
-The development reader manifest and production rollback-family manifest remain
-separate. Whole/partial-family checks refuse incomplete exports. Installation
+Whole/partial-family checks refuse incomplete exports. Installation
 requires fresh reader receipt/probe and exact bytes. Already started/uncertain
 bridge attempts must settle or receive their explicit original issuance fence
 before session-retirement proof; an old success-shaped catalog is insufficient.
 
-Enabled-reader workflow inputs are `install_reader_bridge=true`, the original
+Enabled-reader inputs of `cms-staging-deploy.yml`, which installs readers on
+production only, are `install_reader_bridge=true`, the original
 `reader_operation_id` and the exact `reader_install_authorization` supplied by
 the private operator step; no historical approval phrase is published here.
-Development additionally keeps `CMS_DEV_PUBLISH_ENABLED=false` throughout.
 Production requires `force_firebase=true`, first workflow attempt and exact equality of
 current trusted workflow, checkout and `deploy_ref` SHAs; ordinary ancestor-NEW
 admission does not apply to this opt-in installation. Default dispatch leaves
