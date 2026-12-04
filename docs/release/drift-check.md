@@ -36,7 +36,10 @@ Each check names the failure it stops.
 3. Publication idle: the runtime must be `ready`. The public pointer must be
    idle with matching active, eligible and reserved generations. Before a
    release, a reconciling pointer may pass if its held write is proven unsent.
-   A sent or unknown write stops the release (njpbs #676).
+   An idle pointer may also pass if its latest reservation and eligibility
+   refer to the same batch and its terminal receipt proves a provider rejection
+   with the predecessor still active. A sent or unknown write stops the release
+   (njpbs #676).
 5. Release credentials: the deploy account, the Cloudflare deploy token and the
    Admin Access token can each make the read their step needs. The release tool's
    publisher token (`NJPBS_PUBLISHER_CLOUDFLARE_TOKEN`) and publication bucket key

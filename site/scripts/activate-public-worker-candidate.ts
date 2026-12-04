@@ -59,10 +59,13 @@ const activationEvidenceModule = requireModule(
     target?: PublicationTarget;
   }): ActivationEvidence;
 };
-const { publicDeploymentCloudflareEvidenceDigest } = requireModule(
+const { publicDeploymentCloudflareEvidenceDigest, checkPublicDeploymentRefusal, publicDeploymentRefusalEvidence, PublicDeploymentRefusal } = requireModule(
   "../../functions/lib/public-deployment-cloudflare.js",
 ) as {
   publicDeploymentCloudflareEvidenceDigest(evidence: ActivationEvidence, buildBatchId: string): string;
+  checkPublicDeploymentRefusal(input: { url: string; method: string; status: number; body: unknown }): void;
+  publicDeploymentRefusalEvidence(buildBatchId: string): ActivationEvidence;
+  PublicDeploymentRefusal: new (message: string) => Error;
 };
 const outcomeStoreModule = requireModule(
   "../../functions/lib/public-deployment-outcome-store.js",
@@ -136,6 +139,7 @@ type LeaseAcquisition =
 
 type ActivationEvidence =
   | { action: "reconcile" }
+  | { action: "terminal-failure"; buildBatchId: string; outcome: "fail"; deploymentRefused: true }
   | {
       action: "activate";
       buildBatchId: string;
@@ -362,7 +366,8 @@ async function answered<T>(label: string, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof PublicWorkerActivationOperatorError || error instanceof UnansweredRequestError) throw error;
+    if (error instanceof PublicWorkerActivationOperatorError || error instanceof UnansweredRequestError ||
+        error instanceof PublicDeploymentRefusal) throw error;
     const reason = unansweredReason(error);
     if (reason) throw new UnansweredRequestError(`${label} did not complete: ${reason}`);
     operatorError(`${label} did not complete`);
@@ -419,6 +424,10 @@ async function sendCloudflareRequest(request: CloudflareRequest, signal?: AbortS
       throw new Unanswered(`${label} did not complete: HTTP ${response.status}`);
     }
     if (!response.ok) {
+      if (request.method === "POST" && [400, 401, 403].includes(response.status)) {
+        const body: unknown = await response.json().catch(() => null);
+        checkPublicDeploymentRefusal({ url: request.url, method: request.method, status: response.status, body });
+      }
       operatorError(`The Cloudflare API returned HTTP ${response.status}`);
     }
     return response.text();
@@ -724,6 +733,10 @@ async function activateOnce({
         // with nothing sent. A failed lease read after a refusal leaves that
         // same record.
         reportActivationFault("deployment write", error);
+        if (error instanceof PublicDeploymentRefusal) {
+          const evidence = publicDeploymentRefusalEvidence(lease.buildBatchId);
+          return settleWithFallback({ firestore, lease, evidence, settleOutcomeFn: settleOwned });
+        }
         refused = error instanceof RefusedRequestError;
         if (refused) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
       }
@@ -958,10 +971,12 @@ const rerunArguments = (args: string[]): string =>
 
 function reportActivation(result: {
   outcome: string; receipt?: Record<string, unknown>; journal?: unknown; reconcilingWrite?: unknown;
+  reconcilingBuildBatchId?: unknown;
 }, runner: boolean, args: string[], environment: string): void {
   process.stdout.write(`${JSON.stringify(projectActivationOperatorResult(result))}\n`);
   if (result.outcome === "busy" && (result.reconcilingWrite === "sent" || result.reconcilingWrite === "unknown")) {
-    process.stderr.write(`The public deployment lease is reconciling with a deployment write in state ${result.reconcilingWrite}. ` +
+    const held = typeof result.reconcilingBuildBatchId === "string" ? result.reconcilingBuildBatchId : "unknown batch";
+    process.stderr.write(`The public deployment lease is reconciling ${held} with a deployment write in state ${result.reconcilingWrite}. ` +
       `Recheck with node scripts/check-release-drift.mjs ${environment}\n`);
   } else if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
     const job = plainObject(result.journal) ? result.journal as JournalJob : null;

@@ -623,12 +623,18 @@ describe("public deployment outcome store", () => {
     }
   });
 
-  it.each(["fail", "cancelled", "terminated"])(
+  it.each([
+    ["fail", "fail", {}],
+    ["cancelled", "cancelled", {}],
+    ["terminated", "terminated", {}],
+    ["provider refusal", "fail", { deploymentRefused: true }],
+  ])(
     "records exact terminal %s evidence while retaining the predecessor",
-    async (outcome) => {
+    async (_case, outcome, detail) => {
       await seed();
 
-      const result = await settle(failureEvidence(outcome));
+      const evidence = failureEvidence(outcome, detail);
+      const result = await settle(evidence);
       const state = await stored();
 
       expect(result).toMatchObject({
@@ -655,8 +661,9 @@ describe("public deployment outcome store", () => {
       expect(state.batch).toMatchObject({
         status: "failed",
         terminalOutcome: outcome,
-        cloudflareEvidenceDigest: result.receipt.cloudflareEvidenceDigest,
+        cloudflareEvidenceDigest: createHash("sha256").update(JSON.stringify(evidence)).digest("hex"),
       });
+      expect(result.receipt.cloudflareEvidenceDigest).toBe(state.batch.cloudflareEvidenceDigest);
       expect(state.logs).toHaveLength(1);
       expect(state.logs[0]).toMatchObject({
         action: "public-deployment.fail",

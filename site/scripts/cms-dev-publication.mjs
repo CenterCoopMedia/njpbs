@@ -32,6 +32,8 @@ const publicationTarget = targetContract.publicationTarget("development");
 const { publicWorkerCandidateTag, publicWorkerCandidateMessage, workerVersionIdFromWranglerOutput, projectCloudflareWorkerVersion } =
   require("../../functions/lib/public-worker-candidate.js");
 const { planPublicWorkerActivationEvidence } = require("../../functions/lib/public-worker-activation.js");
+const { checkPublicDeploymentRefusal, publicDeploymentRefusalEvidence, PublicDeploymentRefusal } =
+  require("../../functions/lib/public-deployment-cloudflare.js");
 const { verifyNoBuildPostPublicRoute } = require("../../functions/lib/no-build-post-recovery.js");
 const { listNoBuildPostOwners } = require("../../functions/lib/no-build-post-ownership.js");
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -243,14 +245,16 @@ const workerPath = `/workers/scripts/${state.TARGET.workerName}`;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 async function cloudflareApi(pathname, method = "GET", data) {
+  const url = `https://api.cloudflare.com/client/v4${pathname}`;
   let response, body;
   try {
-    response = await fetch(`https://api.cloudflare.com/client/v4${pathname}`, {
+    response = await fetch(url, {
       method, headers: { Authorization: `Bearer ${process.env.CLOUDFLARE_API_TOKEN}`, "Content-Type": "application/json" },
       ...(data ? { body: JSON.stringify(data) } : {}), redirect: "error", signal: AbortSignal.timeout(30_000),
     });
     body = await response.json();
   } catch { throw new Error("Development Worker request failed; reconcile before retrying"); }
+  checkPublicDeploymentRefusal({ url, method, status: response.status, body });
   if (!response.ok || body.success !== true) throw new Error("Development Worker request refused; reconcile before retrying");
   return body.result;
 }
@@ -559,7 +563,13 @@ async function prepareDevCandidateAndLease({ db, id, current, inventory, publica
     try {
       await cloudflare("/deployments", "POST", { strategy: "percentage",
         versions: [{ version_id: candidate.workerVersionId, percentage: 100 }] });
-    } catch { /* Exact active evidence decides the outcome of an uncertain response. */ }
+    } catch (error) {
+      if (error instanceof PublicDeploymentRefusal) {
+        await state.settleDevDeploymentOutcome(db, id, acquisition.lease, publicDeploymentRefusalEvidence(acquisition.lease.buildBatchId));
+        throw error;
+      }
+      // Exact active evidence decides the outcome of an uncertain response.
+    }
   }
   return { candidate, lease: acquisition.lease };
 }

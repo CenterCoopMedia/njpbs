@@ -598,7 +598,7 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deployme
     if (pointer.state === "reconciling") {
       const reconcilingWrite = reconcilingDeploymentWriteState(pointer, deploymentWriteValue);
       if (reconcilingWrite !== "unsent") {
-        return Object.freeze({ action: "busy", reconcilingWrite });
+        return Object.freeze({ action: "busy", reconcilingWrite, reconcilingBuildBatchId: pointer.candidateBuildBatchId });
       }
       return Object.freeze({
         action: "supersede_reconciling",

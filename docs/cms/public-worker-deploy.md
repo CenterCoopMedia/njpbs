@@ -80,8 +80,9 @@ preflight checks that proof, and the lease transaction checks it again.
 
 When a write is sent or its marker is unknown, the reconciliation owner
 keeps the lease. It can settle its own attempt when the provider version and
-public receipt match. A read of the predecessor gives only the current live
-version. Recheck the release state with
+public receipt match. An explicit rejection from the deployment management
+API ends the same lease as failed. An unresolved response keeps the lease.
+Recheck the release state with
 `node scripts/check-release-drift.mjs <production|development>` from the
 authorized release checkout. If the write stays unresolved, give the release
 coordinator the batch and the diagnostic. Use the original activation

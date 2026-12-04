@@ -258,7 +258,8 @@ async function acquirePublicDeploymentLease({
       const plan = planPublicDeploymentLeaseAcquisition(pointer, batch, reconcilingWrite);
 
       if (plan.action === "busy") {
-        return { action: plan.action, idempotent: false, candidate, reconcilingWrite: plan.reconcilingWrite };
+        return { action: plan.action, idempotent: false, candidate,
+          reconcilingWrite: plan.reconcilingWrite, reconcilingBuildBatchId: plan.reconcilingBuildBatchId };
       }
       if (plan.action === "retry") {
         return { action: plan.action, idempotent: true, candidate };
@@ -361,7 +362,10 @@ async function acquirePublicDeploymentLease({
   if (transactionResult.action === "busy") {
     return { outcome: "busy", idempotent: false,
       ...(transactionResult.journal ? { journal: transactionResult.journal } : {}),
-      ...(transactionResult.reconcilingWrite ? { reconcilingWrite: transactionResult.reconcilingWrite } : {}) };
+      ...(transactionResult.reconcilingWrite ? {
+        reconcilingWrite: transactionResult.reconcilingWrite,
+        reconcilingBuildBatchId: transactionResult.reconcilingBuildBatchId,
+      } : {}) };
   }
 
   const batchSnapshot = await batchRef.get();

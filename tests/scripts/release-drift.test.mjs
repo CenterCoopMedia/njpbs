@@ -34,7 +34,7 @@ const source = (snippetSha256 = recorded.snippetSourceSha256, staleFunctions = c
 
 // One fake provider: answers the reads the check makes, from the recorded states.
 function provider({ functions = recorded.functions, fixture = recorded.fixtureArchived, workerVariables = recorded.workerVariables,
-  pointer = recorded.pointer, writeMarker } = {}) {
+  pointer = recorded.pointer, writeMarker, deploymentBatch } = {}) {
   const calls = [];
   const json = body => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   const cf = result => json({ success: true, result });
@@ -47,6 +47,7 @@ function provider({ functions = recorded.functions, fixture = recorded.fixtureAr
       if (path.endsWith("/cmsPosts/6afdc0cf0abb8dba4e23441deab3f47a")) return json(fixture);
       if (path.endsWith("/system/publicDeployment")) return json(pointer);
       if (path.endsWith("/system/publicDeployment/deploymentWrites/cms-held") && writeMarker) return json(writeMarker);
+      if (path.endsWith("/system/publicDeployment/buildBatches/cms-held") && deploymentBatch) return json(deploymentBatch);
       if (path.endsWith("/system/cmsPublicationRuntime")) return json(recorded.runtime);
       if (path.endsWith("/system/cmsPreviewRuntime")) return json(recorded.previewRuntime);
     }
@@ -215,11 +216,40 @@ test("a reconciling lease stops a release unless its write is proven unsent", as
   for (const [writeState, marker] of [["sent", writeMarker(true)], ["unknown", undefined]]) {
     const refused = await run(provider({ pointer, writeMarker: marker }));
     assert.equal(line(refused.lines, "check 3"),
-      `FAIL check 3 publication idle: the public pointer is reconciling with a deployment write in state ${writeState}. Recheck with node scripts/check-release-drift.mjs production`);
+      `FAIL check 3 publication idle: the public pointer is reconciling cms-held with a deployment write in state ${writeState}. Recheck with node scripts/check-release-drift.mjs production`);
   }
   const deploying = await run(provider({ pointer: { fields: { ...pointer.fields, state: { stringValue: "deploying" } } } }));
   assert.match(line(deploying.lines, "check 3"), /^FAIL check 3 publication idle: the public pointer is deploying/);
   const after = await run(provider({ pointer }), { after: true });
   assert.match(line(after.lines, "check 3"), /^FAIL check 3 publication idle: the public pointer is reconciling/);
   assert.equal(after.failed, true);
+});
+
+test("an idle release can advance past its exact terminal provider rejection", async () => {
+  const batchId = "cms-held";
+  const predecessor = "00000000-0000-4000-8000-000000000001";
+  const pointer = { fields: { ...recorded.pointer.fields, activeGeneration: { integerValue: "345" },
+    activeDeploymentId: { stringValue: predecessor }, lastReservedGeneration: { integerValue: "346" },
+    newestEligibleGeneration: { integerValue: "346" }, newestEligibleBuildBatchId: { stringValue: batchId } } };
+  const digest = createHash("sha256")
+    .update('{"action":"terminal-failure","buildBatchId":"cms-held","outcome":"fail","deploymentRefused":true}')
+    .digest("hex");
+  const batch = { fields: { status: { stringValue: "failed" }, buildBatchId: { stringValue: batchId },
+    generation: { integerValue: "346" }, terminalOutcome: { stringValue: "fail" }, cloudflareEvidenceDigest: { stringValue: digest },
+    predecessorGeneration: { integerValue: "345" }, predecessorDeploymentId: { stringValue: predecessor },
+    predecessorCommitSha: pointer.fields.activeCommitSha } };
+  const confirmed = await run(provider({ pointer, deploymentBatch: batch }));
+  assert.equal(line(confirmed.lines, "check 3"), "ok   check 3 publication idle");
+  assert.equal(line(confirmed.lines, "rejected_deployment"), "info rejected_deployment: the latest batch cms-held ended on a provider rejection");
+
+  const withoutProof = await run(provider({ pointer, deploymentBatch: { fields: {
+    ...batch.fields, cloudflareEvidenceDigest: { stringValue: "a".repeat(64) },
+  } } }));
+  assert.match(line(withoutProof.lines, "check 3"), /^FAIL check 3 publication idle/);
+  const newerReservation = await run(provider({ deploymentBatch: batch, pointer: { fields: {
+    ...pointer.fields, lastReservedGeneration: { integerValue: "347" },
+  } } }));
+  assert.match(line(newerReservation.lines, "check 3"), /^FAIL check 3 publication idle/);
+  const after = await run(provider({ pointer, deploymentBatch: batch }), { after: true });
+  assert.match(line(after.lines, "check 3"), /^FAIL check 3 publication idle/);
 });

@@ -537,7 +537,9 @@ describe("public deployment lease contract", () => {
       [{ schemaVersion: 1, leaseToken: "22222222-2222-4222-8222-222222222222", sent: false }, "unknown"],
       [{ schemaVersion: 2, leaseToken: pointer.leaseToken, sent: false }, "unknown"],
     ]) {
-      expect(planPublicDeploymentLeaseAcquisition(pointer, batch, write)).toEqual({ action: "busy", reconcilingWrite });
+      expect(planPublicDeploymentLeaseAcquisition(pointer, batch, write)).toEqual({
+        action: "busy", reconcilingWrite, reconcilingBuildBatchId: "build-eight",
+      });
     }
     expect(planPublicDeploymentLeaseAcquisition(pointer, batch, {
       schemaVersion: 1,
