@@ -33,7 +33,7 @@ const PLUGIN_REQUEST_LIMIT = 200;
 const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
   preview: ["repository", "commit"], install: ["repository", "commit", "screenAudience", "baseVersion"],
-  request: ["subject", "note"], requests: [], dismissRequest: ["requestId"],
+  request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
   approve: ["pluginId", "datasetKey", "baseVersion"], pause: ["pluginId", "datasetKey", "baseVersion"], resume: ["pluginId", "datasetKey", "baseVersion"],
@@ -63,6 +63,7 @@ const FIELD_CHECKS = Object.freeze({
   note: [value => typeof value === "string" && value.trim().length > 0 && value.length <= MAX_REQUEST_NOTE,
     `Say what you need in ${MAX_REQUEST_NOTE} characters or fewer.`],
   requestId: [matches(/^(?:\+new|[a-z0-9-]{1,64}):[^/]{1,128}$/), "Choose a request."],
+  requestedAt: [value => typeof value === "string" && !Number.isNaN(Date.parse(value)), "Reload the requests."],
 });
 
 function parseRequest(body) {
@@ -348,6 +349,8 @@ async function dismissRequest({ firestore, actor, request }) {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
     const before = (await transaction.get(ref)).data();
     if (!before) fail("This request was already cleared.", 404);
+    // A newer request from the same person replaces the row; clearing the one the admin read must not remove it.
+    if (before.requestedAt !== request.requestedAt) fail("This request changed. Reload the requests before clearing it.", 409);
     transaction.delete(ref);
     transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
       action: "plugin.request.dismiss", target: ref.path, before: { subject: before.subject, requestedBy: before.requestedBy } }));

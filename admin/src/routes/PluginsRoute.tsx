@@ -351,11 +351,11 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
     }, () => { if (active) setLoadError(true); });
     return () => { active = false; };
   }, [api, admin, revision, attempt]);
-  async function dismiss(id: string) {
+  async function dismiss({ id, requestedAt }: PluginRequest) {
     setBusy(id);
     setError("");
     try {
-      await api.dismissRequest(id);
+      await api.dismissRequest({ requestId: id, requestedAt });
       setCleared((current) => ({ ...current, [id]: true }));
       // At the cap, the list is read again so the oldest hidden requests come in as rows are cleared.
       if (list?.more) setAttempt((value) => value + 1);
@@ -383,7 +383,7 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
         </div>
         {/* A cleared row stays in place with a badge, so the rows below it never move. */}
         {cleared[request.id] ? <StatusBadge tone="neutral">Cleared</StatusBadge>
-          : <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request.id)}>Clear</Button>}
+          : <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request)}>Clear</Button>}
       </li>)}
     </ul>
     {error ? <InlineMessage tone="error" title="Not cleared">{error}</InlineMessage> : null}

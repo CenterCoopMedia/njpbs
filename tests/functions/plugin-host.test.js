@@ -504,9 +504,13 @@ describe("plugin requests", () => {
     const mine = listed.body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`));
     expect(mine.map(row => [row.subject, row.note])).toEqual([[null, "A tide gauge plugin."], ["data-hub", "We need the rates feed."]]);
     expect(listed.body.requests[0]).not.toHaveProperty("requestedBy");
-    expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` }, publisher)).status).toBe(403);
-    expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` })).status).toBe(200);
-    expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` })).status).toBe(404);
+    const shown = mine.find(row => row.subject === "data-hub");
+    const clear = (requestedAt, actor) => call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}`, requestedAt }, actor);
+    expect((await clear(shown.requestedAt, publisher)).status).toBe(403);
+    // A request replaced after the admin read the list is not removed by clearing the one they saw.
+    expect((await clear(first.body.request.requestedAt)).status).toBe(409);
+    expect((await clear(shown.requestedAt)).status).toBe(200);
+    expect((await clear(shown.requestedAt)).status).toBe(404);
     expect((await call({ action: "requests" })).body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`))).toHaveLength(1);
     const audit = await db.collection("admin_logs").where("target", "==", `cmsPluginRequests/data-hub:${publisher.uid}`).get();
     expect(audit.docs.map(row => row.data().action).sort()).toEqual(["plugin.request", "plugin.request", "plugin.request.dismiss"]);

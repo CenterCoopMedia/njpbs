@@ -280,7 +280,7 @@ describe("install preview and staff requests", () => {
     expect(within(requests).getByText(/Pat Publisher/)).toBeInTheDocument();
     fireEvent.click(within(requests).getByRole("button", { name: "Clear" }));
     expect(await within(requests).findByText("Cleared")).toBeInTheDocument();
-    expect(calls("dismissRequest")[0][2]).toEqual({ action: "dismissRequest", requestId: "data-hub:staff-1" });
+    expect(calls("dismissRequest")[0][2]).toEqual({ action: "dismissRequest", requestId: "data-hub:staff-1", requestedAt: "2026-12-03T09:00:00Z" });
     // Under the cap the cleared row keeps its place, and the list is not read again.
     expect(calls("requests")).toHaveLength(1);
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();

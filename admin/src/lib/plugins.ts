@@ -117,7 +117,7 @@ export interface PluginApi {
   install(input: { repository: string; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
   ask(input: { subject: string | null; note: string }): Promise<PluginRequest>;
   requests(): Promise<PluginRequestList>;
-  dismissRequest(requestId: string): Promise<void>;
+  dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;
   setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
   connect(input: { pluginId: string; datasetKey: string; datasetId: string; baseVersion: number }): Promise<PluginConnection>;
   connection(input: { action: ConnectionAction; pluginId: string; datasetKey: string; baseVersion: number }): Promise<PluginConnection>;
@@ -135,7 +135,7 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
     ask: input => request<{ request: PluginRequest }>({ action: "request", ...input }, true).then(result => result.request),
     requests: () => request<PluginRequestList>({ action: "requests" }),
-    dismissRequest: requestId => request<{ dismissed: string }>({ action: "dismissRequest", requestId }, true).then(() => undefined),
+    dismissRequest: input => request<{ dismissed: string }>({ action: "dismissRequest", ...input }, true).then(() => undefined),
     setEnabled: ({ pluginId, enabled, baseVersion }) => request<{ plugin: PluginRecord }>(
       { action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(result => result.plugin),
     connect: input => request<{ connection: PluginConnection }>({ action: "connect", ...input }, true).then(result => result.connection),
