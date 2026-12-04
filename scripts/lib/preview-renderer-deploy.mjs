@@ -1,6 +1,7 @@
 // Puts one preview renderer version live: image first, then the pause, the Worker and the container.
 import { isDeepStrictEqual } from "node:util";
 import { PREVIEW_RUNTIME_DOCUMENT, parsePreviewRuntimeControl, previewRuntimeDrained } from "../../site/scripts/cms-preview-cloud-control.ts";
+import { repeatNetworkFault } from "./network-fault.mjs";
 
 /**
  * `api(path, init)` answers a Cloudflare result, or null for an absent resource.
@@ -10,16 +11,21 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
   const ref = firestore.doc(PREVIEW_RUNTIME_DOCUMENT);
   const deployments = `/workers/scripts/${name}/deployments`;
   const starting = { schemaVersion: 1, phase: "starting", rendererSha: sha, serializerId: "cloudflare-preview" };
-  const serving = async () => {
-    const app = (await api("/containers/applications")).find(row => row.name === name);
-    const list = app && await api(`/containers/applications/${app.id}/rollouts?limit=10`);
+  const retry = (label, work, untilAnswered) => repeatNetworkFault(label, work, { log, wait: () => sleep(10), untilAnswered });
+  const request = (path, init) => retry(`Cloudflare ${path}`, () => api(path, init), false);
+  // After admission closes, provider recovery must reach an answer before it can restore or reopen previews.
+  const recoveryRequest = (path, init) => retry(`Cloudflare ${path}`, () => api(path, init), true);
+  const readControl = () => retry("Read preview control", async () => (await ref.get()).data(), true);
+  const serving = async (send) => {
+    const app = (await send("/containers/applications")).find(row => row.name === name);
+    const list = app && await send(`/containers/applications/${app.id}/rollouts?limit=10`);
     const [rollout] = (Array.isArray(list) ? list : list?.rollouts ?? []).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
-    return { app, rollout, worker: (await api(deployments))?.deployments?.[0] };
+    return { app, rollout, worker: (await send(deployments))?.deployments?.[0] };
   };
 
   // A refused token or a failed build ends here, while previews still work.
   await pushImage();
-  const before = await serving();
+  const before = await serving(request);
   const versions = state => state.worker?.versions.map(({ version_id }) => version_id);
   const newRollout = now => now.rollout && now.rollout.id !== before.rollout?.id ? now.rollout : null;
 
@@ -29,25 +35,25 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
   // the old Worker version and container image are put back. Answers false while a new container rolls out.
   const restore = () => openPrevious().catch(error => { log(`Previews were not restored: ${error.message}`); return true; });
   async function openPrevious() {
-    if (previous?.phase !== "ready" || !own((await ref.get()).data())) return true;
-    const now = await serving(), rollout = newRollout(now);
+    if (previous?.phase !== "ready" || !own(await readControl())) return true;
+    const now = await serving(recoveryRequest), rollout = newRollout(now);
     if (rollout && rollout.status !== "reverted") return false;
     if (before.worker && now.worker?.id !== before.worker.id) {
       log("Putting the previous Worker version back");
-      await api(deployments, { method: "POST", body: JSON.stringify({ strategy: "percentage",
+      await recoveryRequest(deployments, { method: "POST", body: JSON.stringify({ strategy: "percentage",
         versions: before.worker.versions.map(({ version_id, percentage }) => ({ version_id, percentage })) }) });
     }
     const image = before.app?.configuration?.image;
     // Wrangler names the new image in the application before it asks for the rollout.
     if (image && now.app?.configuration?.image !== image) {
       log("Putting the previous container image back");
-      await api(`/containers/applications/${before.app.id}`, { method: "PATCH", body: JSON.stringify({ configuration: before.app.configuration }) });
+      await recoveryRequest(`/containers/applications/${before.app.id}`, { method: "PATCH", body: JSON.stringify({ configuration: before.app.configuration }) });
     }
-    const served = await serving();
+    const served = await serving(recoveryRequest);
     if (image !== served.app?.configuration?.image || !isDeepStrictEqual(versions(before), versions(served))) throw new Error("Cloudflare does not serve the previous renderer");
-    await firestore.runTransaction(async transaction => {
+    await retry("Restore preview control", () => firestore.runTransaction(async transaction => {
       if (own((await transaction.get(ref)).data())) transaction.set(ref, previous);
-    });
+    }), true);
     log("Previews are open on the previous renderer");
     return true;
   }
@@ -62,7 +68,11 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
       if (!previous || !isDeepStrictEqual(current, { ...previous, phase: "paused" })) previous = current;
       transaction.set(ref, { ...current, phase: "paused" });
     });
-    while (!await previewRuntimeDrained(firestore)) { log("Waiting for admitted previews"); await sleep(10); }
+    // The release operator can stop a run if admitted previews never finish (#1211).
+    while (!await retry("Read admitted previews", () => previewRuntimeDrained(firestore), true)) {
+      log("Waiting for admitted previews");
+      await sleep(10);
+    }
     await ref.set(starting);
     await deploy();
   } catch (error) {
@@ -71,11 +81,13 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
     log(`${error.message}\nThe new container rolls out; previews return when it reports ready`);
   }
 
+  // The rollout or runtime state ends the wait. The release operator can stop
+  // a rollout that Cloudflare leaves in progress (#1211).
   for (let last = ""; ;) {
-    const control = (await ref.get()).data();
+    const control = await readControl();
     if (control?.rendererSha !== sha) throw new Error("Another renderer took over the release");
     if (control.phase === "ready") break;
-    const now = await serving(), rollout = newRollout(now);
+    const now = await serving(recoveryRequest), rollout = newRollout(now);
     const errors = now.rollout?.health?.errors?.map(row => row.event?.message).filter(Boolean).slice(-2).join("; ");
     const line = `control ${control.phase}, rollout ${now.rollout?.status ?? "none"}, instances ${JSON.stringify(now.app?.health?.instances ?? {})}${errors ? `, ${errors}` : ""}`;
     if (line !== last) log(last = line);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { faultText, networkFault, repeatNetworkFault } from "./lib/network-fault.mjs";
+import { PROVIDER_ATTEMPTS } from "./lib/provider-call.mjs";
 
 // The end of the renderer deploy of Nov. 25, 2026, account and worker names replaced.
 const push = `Image does not exist remotely, pushing: registry.cloudflare.com/example/example-dev-renderer:b03eaed5
@@ -22,11 +23,18 @@ test("a lost connection is repeated and each repeat is printed", async () => {
     // A Google client (Firestore, gRPC) names a dropped or slow service by its status.
     new Error("Media discovery backfill failed: 14 UNAVAILABLE: No connection established"),
     new Error("4 DEADLINE_EXCEEDED: Deadline exceeded after 60.001s")];
-  const count = failures.length, lines = [];
-  assert.equal(await repeatNetworkFault("push", () => { if (failures.length) throw failures.shift(); return "done"; },
-    { wait: () => {}, log: line => lines.push(line) }), "done");
-  assert.equal(lines.length, count);
+  const lines = [];
+  for (const error of failures) {
+    let calls = 0;
+    assert.equal(await repeatNetworkFault("push", () => {
+      if (calls++ === 0) throw error;
+      return "done";
+    }, { wait: () => {}, log: line => lines.push(line) }), "done");
+    assert.equal(calls, 2);
+  }
+  assert.equal(lines.length, failures.length);
   assert.match(lines[0], /^push: write tcp .*connection reset by peer\nRepeat 1/);
+  assert.ok(lines.every(line => line.endsWith("Repeat 1 in 10 s")));
 });
 
 test("a refused credential, a build error and a wrong request end at once", async () => {
@@ -41,4 +49,34 @@ test("a refused credential, a build error and a wrong request end at once", asyn
 test("only the end of the output decides", () => {
   assert.equal(networkFault(`npm warn ECONNRESET\n${"compiled\n".repeat(12)}Error: build failed`), null);
   assert.match(networkFault(faultText(Object.assign(new Error("exited 1"), { output: push }))), /connection reset by peer/);
+});
+
+test("repeated 503 answers end after the provider attempts are exhausted", async () => {
+  let calls = 0;
+  const waits = [];
+  await assert.rejects(repeatNetworkFault("Cloudflare /containers", () => {
+    calls++;
+    throw new Error("Cloudflare HTTP 503: null");
+  }, { wait: () => { waits.push(calls); }, log: () => {} }), {
+    name: "NetworkRetriesExhausted",
+    message: `Cloudflare /containers after ${PROVIDER_ATTEMPTS} failed attempts (HTTP 503)\nLast provider line: Cloudflare HTTP 503: null`,
+  });
+  assert.equal(calls, PROVIDER_ATTEMPTS);
+  assert.deepEqual(waits, [1, 2, 3, 4]);
+});
+
+test("a provider read needed for recovery can wait through repeated 503 answers", async () => {
+  let calls = 0;
+  assert.equal(await repeatNetworkFault("Cloudflare /containers", () => {
+    if (++calls <= PROVIDER_ATTEMPTS) throw new Error("HTTP 503");
+    return "reverted";
+  }, { untilAnswered: true, wait: () => {}, log: () => {} }), "reverted");
+  assert.equal(calls, PROVIDER_ATTEMPTS + 1);
+});
+
+test("a child that exhausted its network retries does not restart the parent step", async () => {
+  const output = "Cloudflare HTTP 503: null\nNetworkRetriesExhausted: Cloudflare /containers after 5 failed attempts (HTTP 503)\n    at repeatNetworkFault (network-fault.mjs:40:7)";
+  const error = Object.assign(new Error("deploy-cms-renderer.mjs exited 1"), { output });
+  await assert.rejects(repeatNetworkFault("renderer", () => { throw error; },
+    { wait: () => assert.fail("repeated"), log: () => {} }), error);
 });

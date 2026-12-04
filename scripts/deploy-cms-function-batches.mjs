@@ -208,6 +208,7 @@ function runFunctionDeploy(names, launch, project) {
 // named function to this exact source and configuration, so repeating it after a
 // partial attempt reaches the same state, and the inventory check before every
 // attempt still refuses any deletion.
+// The release operator can stop a run that the provider cannot complete (#1211).
 export async function deployFunctionTargets(names, launch = spawn, project = PROJECT, { manifest, request, wait = pause } = {}) {
   if (!Array.isArray(names) || !names.length || !Array.isArray(manifest) ||
       names.some(name => !manifest.some(fn => fn.name === name))) throw new ComponentReceiptError("Function targets differ from the exact manifest");

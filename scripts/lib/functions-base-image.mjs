@@ -79,6 +79,8 @@ export async function pinOnDeployBaseImage({ names, parent, request, wait = paus
         await setPolicy(fn);
       }
       if (pending.length) console.log(`Setting on-deploy base image updates: ${pending.map(shortName).join(", ")}`);
+      // The inventory reports when the rebuild ends. The release operator
+      // can stop the run if the provider leaves it in DEPLOYING (#1211).
       while (pending.length || rebuilding(functions)) {
         await wait(15_000);
         functions = await list();

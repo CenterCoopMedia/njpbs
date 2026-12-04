@@ -145,6 +145,8 @@ export async function deployFirebase({ project, config, dev, codebase, exported,
   }
 
   async function repeating(first, whole = false) {
+    // The provider's next answer decides progress. The release operator can
+    // stop the run if the limit persists (#1211).
     for (let only = first; ;) {
       const { ok, log = "", error } = await deploy(firebaseDeployArgs({ project, config, only }));
       if (ok) return [];

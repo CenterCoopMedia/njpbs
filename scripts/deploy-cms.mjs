@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { changedRules, cleanupPolicySet, CLEANUP_POLICY_DAYS, deployFirebase, rulesTargets } from "./lib/cms-firebase-deploy.mjs";
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
-import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
+import { faultText, networkRetriesExhausted, repeatNetworkFault } from "./lib/network-fault.mjs";
 import { httpFault, providerWrite, readBackWrite } from "./lib/provider-call.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -244,12 +244,18 @@ const steps = {
   async "media-discovery"() {
     if (!account) throw new Error("The media discovery repair reads FIREBASE_SERVICE_ACCOUNT");
     const args = ["scripts/backfill-media-discovery.mjs", "--apply", "--project", project, "--source-sha", functionsSha, "--owner", mediaDiscoveryOwner];
+    // Firestore reports when the index is available. The release operator can
+    // stop the run if Firestore reports no progress (#1211).
+    const indexBuilding = () => /index is currently building/i.test(log);
     for (;;) {
-      try { return await node(args, { input: account }); }
-      catch (error) {
-        if (!/index is currently building/i.test(log)) throw error;
+      try {
+        return await repeatNetworkFault("Media discovery", () => {
+          tail = log = "";
+          return node(args, { input: account });
+        }, { text: error => indexBuilding() ? "" : `${tail}\n${faultText(error)}` });
+      } catch (error) {
+        if (!indexBuilding()) throw error;
         console.log("A media discovery index is still building; repeat in 60 s");
-        log = "";
         await new Promise(done => setTimeout(done, 60_000));
       }
     }
@@ -448,7 +454,12 @@ for (const name of Object.keys(steps).filter(step => !only.length || only.includ
     // Each step ends in the same state when it runs again, so a lost connection repeats it. The smoke reports what it meets.
     if (name === "smoke") await steps[name]();
     else await repeatNetworkFault(name, () => { tail = log = ""; return steps[name](); }, { text: error => `${tail}\n${faultText(error)}` });
-  } catch (caught) { error = `${caught.message}\n${tail.trim().split("\n").slice(-12).join("\n")}`.trim(); }
+  } catch (caught) {
+    error = `${caught.message}\n${tail.trim().split("\n").slice(-12).join("\n")}`.trim();
+    if (networkRetriesExhausted(caught, tail)) {
+      error += `\nRerun the full deploy when the provider recovers: node scripts/deploy-cms.mjs ${environment}`;
+    }
+  }
   const seconds = Math.round((Date.now() - started) / 1000);
   report.push({ name, seconds, error });
   console.log(`<<< ${error ? "FAILED" : "DONE"} ${name} ${seconds} s${error ? `\n${error}` : ""}`);
