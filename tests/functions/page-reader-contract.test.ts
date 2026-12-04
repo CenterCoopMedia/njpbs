@@ -126,7 +126,11 @@ it("uses one published census for both candidates and excludes private drafts fr
     const transaction = new Proxy(original, { get(target, key) {
       const value = Reflect.get(target, key, target);
       if (key !== "get" && key !== "getAll") return typeof value === "function" ? value.bind(target) : value;
-      return async (...args: unknown[]) => { const result = await value.apply(target, args); reads += Array.isArray(result) ? result.length : 1; return result; };
+      return async (...args: unknown[]) => {
+        const result = await value.apply(target, args);
+        reads += Array.isArray(result) ? result.length : typeof result?.size === "number" ? Math.max(1, result.size) : 1;
+        return result;
+      };
     } });
     await compatibility.assertCandidatePageReaders({ firestore: db, transaction, candidates: [{ commitSha: sha }, { commitSha: old }] });
     expect(reads).toBe(3); // One census and two immutable reader markers.
