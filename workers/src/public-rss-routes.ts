@@ -74,7 +74,11 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
       (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic)));
     if (!feed) return response;
     const alternate = `<link rel="alternate" type="${RSS_CONTENT_TYPE}" title="${escapeHtml(feed.title)}" href="${escapeHtml(feed.path)}">`;
-    const rewriter = new HTMLRewriter().on("head", { element: element => element.append(alternate, { html: true }) });
+    const rewriter = new HTMLRewriter().on("head", {
+      element: element => {
+        element.append(alternate, { html: true });
+      },
+    });
     const headers = new Headers(response.headers);
     for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);
     if (!/\b(?:no-store|private)\b/.test(headers.get("cache-control") ?? "")) headers.set("cache-control", "no-cache");
