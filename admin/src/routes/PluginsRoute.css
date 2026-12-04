@@ -513,9 +513,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* On a phone the badge, two lines of text and the button stack. */
-  .plugins-update {
-    min-height: 8.5rem;
+  /* On a phone the badge, status and button stack. Reserve the status height as its text wraps. */
+  .plugins-update p {
+    min-block-size: 3lh;
   }
 
   /* A phone stacks each label over its value. */
