@@ -164,6 +164,7 @@
   const groupCount = (group,metrics) => metrics.filter(metric => metricGroup(metric).id === group.id).length;
   const $ = id => document.getElementById(id);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+  const DOWNLOAD_ROOT = '/api/v1/datasets/';
   const safeUrl = value => {
     try { const url = new URL(String(value)); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; }
     catch { return null; }
@@ -1605,7 +1606,9 @@
         if(m.datasetRelease?.credit)$('v7-focus-content').querySelector('.v7-focus-provenance').append(' '+m.datasetRelease.credit);
         const files=m.datasetRelease?.downloads;
         if(files){const line=document.createElement('p');line.className='v7-focus-downloads';line.append('Download the data: ');
-          for(const [label,href] of [['CSV',files.csv],['JSON',files.json]]){const link=document.createElement('a');link.href=href;link.download='';link.textContent=label;line.append(link,' ');}
+          // Only the public dataset download route; the path is rebuilt on its fixed root.
+          for(const [label,href] of [['CSV',files.csv],['JSON',files.json]]){const path=String(href??'');if(!path.startsWith(DOWNLOAD_ROOT))continue;
+            const link=document.createElement('a');link.href=DOWNLOAD_ROOT+path.slice(DOWNLOAD_ROOT.length);link.download='';link.textContent=label;line.append(link,' ');}
           $('v7-focus-content').querySelector('.v7-focus-provenance').after(line);}
         $('v7-focus-dialog').showModal();return;
       }

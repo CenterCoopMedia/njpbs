@@ -129,7 +129,10 @@ describe("Data Hub electricity price from an approved dataset release", () => {
     const withLicense = { ...figure, release: { ...figure.release, reuse: { ...figure.release.reuse, license: "Public domain" } } };
     expect(applyHubElectricity(reader, withLicense)).toContain(` · Download the data: <a href="${datasetDownloadHref(figure, "csv")}" download>CSV</a> ` +
       `<a href="${datasetDownloadHref(figure, "json")}" download>JSON</a></td></tr>`);
-    expect(applyHubElectricity(reader, figure)).not.toContain("/api/v1/datasets/");
+    // Without a license, neither a link nor the embedded data names this release's files.
+    const unlicensed = applyHubElectricity(reader, figure);
+    expect(unlicensed).not.toContain(datasetDownloadHref(figure, "csv"));
+    expect(unlicensed).not.toContain(datasetDownloadHref(figure, "json"));
     expect(await csv(reader, "industryjobs")).toMatch(/,"-\d/);
   });
 
