@@ -263,17 +263,18 @@ export async function readBackWrite(label, read, { deadlineMs = READBACK_DEADLIN
 
 /**
  * A write whose success is a read of its result (readBackWrite). A lost answer is recovered
- * through the same read, so a write that is not idempotent is not sent twice.
+ * through `landed` (default: the same read), so a write that is not idempotent is not sent twice;
+ * a write whose result shows in stages passes a `landed` read that finds the first stage.
  * @template T
  * @param {string} label
  * @param {() => unknown} write
  * @param {() => Promise<T | undefined> | T | undefined} read
  * @returns {Promise<T>}
  */
-export async function providerWrite(label, write, read, options = {}) {
+export async function providerWrite(label, write, read, { landed = read, ...options } = {}) {
   const { deadlineMs, ...callOptions } = options;
   await providerCall(label, write, { ...callOptions,
-    readBack: async () => await providerCall(`${label} readback`, read, callOptions) === undefined ? undefined : true });
+    readBack: async () => await providerCall(`${label} readback`, landed, callOptions) === undefined ? undefined : true });
   return readBackWrite(label, read, options);
 }
 

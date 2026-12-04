@@ -51,6 +51,10 @@ describe("CMS Firebase deploy", () => {
     expect(indexesUnchanged({ file, indexes: [], fields })).toBe(false);
     expect(indexesUnchanged({ file: { ...file, fieldOverrides: [] }, indexes, fields })).toBe(false);
     expect(indexesUnchanged({ file: { ...file, indexes: [] }, indexes, fields })).toBe(false);
+    // After a deploy without --force, entries the file no longer names stay live; every file entry must be live.
+    expect(indexesUnchanged({ file: { indexes: [], fieldOverrides: [] }, indexes, fields, retained: true })).toBe(true);
+    expect(indexesUnchanged({ file, indexes: [], fields, retained: true })).toBe(false);
+    expect(indexesUnchanged({ file, indexes, fields: [], retained: true })).toBe(false);
   });
 
   it.each([

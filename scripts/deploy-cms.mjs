@@ -135,8 +135,9 @@ async function cloudBuildMinutes(client, since) {
   }
 }
 
-// The rules parts whose file differs from the live release. A read that fails counts as a difference.
-async function changedRules(client, parts) {
+// The rules parts whose file differs from the live release. A read that fails counts as a difference. After a deploy
+// (`retained`), live indexes the file no longer names may stay: the deploy does not delete them without --force.
+async function changedRules(client, parts, { retained = false } = {}) {
   const { indexesUnchanged, rulesTargets } = await import("./lib/cms-firebase-deploy.mjs");
   const { liveRulesSource } = await import("./lib/release-drift.mjs");
   const config = JSON.parse(readFileSync(target.firebaseConfig, "utf8"));
@@ -151,7 +152,7 @@ async function changedRules(client, parts) {
       return indexesUnchanged({ file: JSON.parse(readFileSync(config.firestore.indexes, "utf8")),
         indexes: (await read("/collectionGroups/-/indexes")).indexes ?? [],
         fields: ((await read(`/collectionGroups/-/fields?filter=${overrides}`)).fields ?? []).filter(field => !field.name.includes("__default__")),
-        edition: (await read("")).databaseEdition ?? "STANDARD" });
+        edition: (await read("")).databaseEdition ?? "STANDARD", retained });
     },
   };
   const changed = [];
@@ -222,7 +223,7 @@ const steps = {
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
     const rules = await changedRules(client);
     console.log(`Rules to deploy: ${rules.join(", ") || "none (each equals the live release)"}`);
-    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => changedRules(client, parts),
+    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => changedRules(client, parts, { retained: true }),
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
     // Every export: a repeat after a lost connection finds nothing left to deploy and still repairs the policy.

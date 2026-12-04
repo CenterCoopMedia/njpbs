@@ -98,7 +98,7 @@ export async function configureAdminPublicShell({
     require: [],
   };
   const method = existing?.id ? "PUT" : "POST";
-  // The lost-answer read also stops a repeated POST from adding a second policy.
+  // A lost answer is recovered by the policy name, before its fields show: a repeated POST would add a second policy.
   const written = await providerWrite(
     `Cloudflare Access ${method} ${POLICY_NAME}`,
     () => cloudflareTransport(fetchFn, apiToken, existing?.id ? `${policiesUrl}/${existing.id}` : policiesUrl,
@@ -109,7 +109,7 @@ export async function configureAdminPublicShell({
         isDeepStrictEqual(policy.include, payload.include) && !policy.exclude?.length && !policy.require?.length
         ? policy : undefined;
     },
-    { wait },
+    { wait, landed: namedPolicy },
   );
 
   return {

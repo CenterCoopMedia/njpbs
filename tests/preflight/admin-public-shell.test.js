@@ -120,6 +120,17 @@ describe("Admin public authentication shell", () => {
     expect(lost.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(2);
   });
 
+  it("does not POST again when a lost creation shows by name before its fields", async () => {
+    const app = response([{ id: "admin-app", domain: "admin.njpbs.org", type: "self_hosted" }]);
+    const partial = { id: "public-policy", name: "Public Admin authentication shell" };
+    const fetchFn = vi.fn().mockResolvedValueOnce(app.clone()).mockResolvedValueOnce(response([]))
+      .mockResolvedValueOnce(response(null, 502)).mockResolvedValueOnce(response([partial]))
+      .mockResolvedValueOnce(response([partial])).mockResolvedValueOnce(response([shown]));
+    await expect(configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn, wait: async () => {} }))
+      .resolves.toMatchObject({ policyId: "public-policy", operation: "created" });
+    expect(fetchFn.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
+  });
+
   it("fails a policy write that Access does not show at its deadline", async () => {
     const app = response([{ id: "admin-app", domain: "admin.njpbs.org", type: "self_hosted" }]);
     const stale = { ...shown, decision: "allow" };

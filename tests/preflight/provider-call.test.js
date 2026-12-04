@@ -101,6 +101,16 @@ describe("provider call rule", () => {
     expect(write).toHaveBeenCalledTimes(1);
   });
 
+  it("recovers a lost answer through its landed read and still waits for the full result", async () => {
+    const write = vi.fn().mockRejectedValueOnce(http(502)).mockResolvedValue({});
+    const landed = vi.fn().mockResolvedValue({ id: "p" });
+    const read = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue("complete");
+    expect(await providerWrite("policy", write, read, { ...options(), landed })).toBe("complete");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(landed).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it("retries a transient read fault and stops on a permanent one", async () => {
     const read = vi.fn().mockRejectedValueOnce(http(503)).mockResolvedValue("shown");
     expect(await readBackWrite("rules", read, options())).toBe("shown");
