@@ -11,19 +11,21 @@ html[data-reader-text-size="largest"] { --reader-text-scale: 1.5; }
   color: var(--color-text-on-surface);
 }
 .reader-text-size[hidden] { display: none; }
-/* The head bootstrap opts in before paint. Reserve the real control's height
-   while its module loads, only on surfaces with reading copy. No-JS and pages
-   without copy keep the hidden control out of the layout. Keep these reading
-   selectors aligned with installReaderTextSize. */
-html[data-reader-text-size]:has(
-  .cms-block--prose :is(p, ul, ol, blockquote):not(:empty),
-  .public-article__body > :is(p, ul, ol, blockquote):not(:empty),
-  .public-page__copy :is(p, ul, ol, blockquote):not(:empty, .public-page__summary, .public-page__section-links),
-  .public-page__cms-note :is(p, ul, ol, blockquote):not(:empty),
-  .live-blog__body:not(:empty), .live-blog__correction:not(:empty)
-) .reader-text-size[hidden]:not(.reader-text-size--inset) {
-  display: block;
-  visibility: hidden;
+/* A Post with reading copy reserves the control before its body arrives.
+   Other surfaces use the reading selectors shared with installReaderTextSize.
+   The head bootstrap opts in before paint when JavaScript is available. */
+@media screen {
+  html[data-reader-text-size] .reader-text-size[data-reader-reserve-space][hidden],
+  html[data-reader-text-size]:has(
+    .cms-block--prose :is(p, ul, ol, blockquote):not(:empty),
+    .public-article__body > :is(p, ul, ol, blockquote):not(:empty),
+    .public-page__copy :is(p, ul, ol, blockquote):not(:empty, .public-page__summary, .public-page__section-links),
+    .public-page__cms-note :is(p, ul, ol, blockquote):not(:empty),
+    .live-blog__body:not(:empty), .live-blog__correction:not(:empty)
+  ) .reader-text-size[hidden]:not(.reader-text-size--inset) {
+    display: block;
+    visibility: hidden;
+  }
 }
 /* Data Hub moves its picker into the compiled introduction. Reserve that
    destination, rather than the picker's temporary position above the hub. */

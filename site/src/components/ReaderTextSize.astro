@@ -2,13 +2,13 @@
 import { READER_TEXT_SIZES } from "../lib/reader-text-size.js";
 import { readerTextSizeEnabled } from "../lib/reader-text-size-policy";
 import "../styles/reader-text-size.css";
-interface Props { within?: "data-hub" }
-const { within } = Astro.props;
+interface Props { within?: "data-hub"; reserveSpace?: boolean }
+const { within, reserveSpace } = Astro.props;
 const names = { standard: "Standard text size", large: "Large text size", largest: "Largest text size" };
 ---
 
 {readerTextSizeEnabled(Astro.url.pathname, Astro.locals.readerTextSizeDisabled) && <>
-<div class:list={["reader-text-size", { "reader-text-size--inset": within }]} data-reader-text-size-picker data-reader-within={within} hidden>
+<div class:list={["reader-text-size", { "reader-text-size--inset": within }]} data-reader-text-size-picker data-reader-within={within} data-reader-reserve-space={reserveSpace ? "" : undefined} hidden>
   <fieldset class="reader-text-size__group">
     <legend>Text size</legend>
     <div class="reader-text-size__choices">
