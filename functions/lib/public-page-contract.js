@@ -110,7 +110,7 @@ function publicPageDefinition(pageId) {
 const RESERVED_PAGE_SLUGS = new Set([
   "index", "posts", "authors", "shows", "coverage", "search", "wiki", "admin", "data-hub",
   "architecture", "design-system", "admin-docs", "api", "assets", "sitemap",
-  "robots", "favicon", "404", "new", "edit", "preview", "prototype", "feed", "rss",
+  "robots", "favicon", "404", "new", "edit", "preview", "prototype", "feed", "feeds", "rss",
   // The legacy edge map intercepts these roots before the public renderer.
   // site/tests/public-pages.test.ts checks this list against the edge classifier.
   "about-teaching-channel-presents", "addiction", "all-programs", "anywhere", "app-support",
