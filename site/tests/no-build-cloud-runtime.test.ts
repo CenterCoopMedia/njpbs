@@ -101,12 +101,36 @@ it.each(["discovery", "maintenance"])("keeps preview and staged release availabl
     expect(log).toHaveBeenCalledWith(`Cloud background ${failure === "discovery" ? "work discovery" : "maintenance"} failed (code ETIMEDOUT)`);
     expect(log).toHaveBeenCalledTimes(1);
     expect(boundary.release).toHaveBeenCalledOnce();
+    // A failed release still ends the runtime.
     const releaseRefusal = new Error("Required release proof refused");
     boundary.release.mockRejectedValueOnce(releaseRefusal);
-    await expect(boundary.pass!()).rejects.toBe(releaseRefusal);
+    await expect(boundary.pass!()).resolves.toBeUndefined();
+    await expect(owner.closed).rejects.toBe(releaseRefusal);
+    expect(log).toHaveBeenCalledWith("Cloud background release failed");
     expect(boundary.maintain).toHaveBeenCalledTimes(failure === "discovery" ? 1 : 2);
     expect(boundary.release).toHaveBeenCalledTimes(2);
-  } finally { owner.stop(); await owner.closed; log.mockRestore(); }
+  } finally { owner.stop(); await owner.closed.catch(() => {}); log.mockRestore(); }
+});
+
+it("keeps maintenance passes running while a release waits for Cloudflare (#1030)", async () => {
+  const documents = postWorkDocuments();
+  delete documents[`cmsPublishQueue/${"D".repeat(20)}`].previewContext;
+  const firestore = { doc: (name: string) => ({ get: async () => ({ data: () => documents[name] }) }), ...queries(documents) };
+  let answer!: () => void;
+  boundary.release.mockImplementationOnce(() => new Promise<void>(resolve => { answer = resolve; }));
+  const owner = startNoBuildCloudRuntime({ firestore, firebaseApp: {}, commitSha: sha, serializerId: "cloud-fixture",
+    stateDirectory: "/fixture", buildEnvironment: {}, cloudflareApiToken: "", storage: { target: { backgroundBucket: "fixture-bucket" } },
+    previewStorageCredential: {}, mediaManagerCredential: {} } as unknown as Parameters<typeof startNoBuildCloudRuntime>[0]);
+  try {
+    await expect(boundary.pass!()).resolves.toBeUndefined();
+    await expect(boundary.pass!()).resolves.toBeUndefined();
+    expect(boundary.maintain).toHaveBeenCalledTimes(2);
+    // One release at a time: the second pass does not start another.
+    expect(boundary.release).toHaveBeenCalledOnce();
+    expect(owner.isRunning()).toBe(true);
+    answer();
+    await vi.waitFor(() => expect(owner.isRunning()).toBe(false));
+  } finally { owner.stop(); answer?.(); await owner.closed; }
 });
 
 it.each(["missing", "invalid", "excluded", "wrong-owner", "wrong-release"])(
