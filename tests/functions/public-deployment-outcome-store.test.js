@@ -990,10 +990,11 @@ describe("the release runner reconciles its own lease (#1013)", () => {
       return next;
     }, sleep: async () => {} })).toMatchObject({ outcome: "deployed" });
     clock = 0;
+    // A read that fails up to the bound leaves the lease held: the run returns it with the rerun command (#1030).
     await expect(runRunnerActivation({ activate: async () => {
       if (clock === 0) return { outcome: "reconciling", idempotent: false };
       throw new Error("Cloudflare unavailable");
-    }, sleep: async ms => { clock += ms; }, now: () => clock })).rejects.toThrow("Cloudflare unavailable");
+    }, sleep: async ms => { clock += ms; }, now: () => clock })).resolves.toMatchObject({ outcome: "reconciling" });
   });
 });
 

@@ -781,6 +781,12 @@ describe("independent public routes, catalog and confirmation", () => {
     await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: stalled, rollout }))
       .rejects.toThrow("did not preserve its instant Post routes");
     await vi.waitFor(() => expect(signals.every(signal => signal.aborted)).toBe(true));
+    // A route that never stops waiting for its Post authority ends at the caller's deadline (#1030).
+    const pending = async () => new Response("", { status: 200, headers: { "x-njpbs-publication-refresh": "pending" } });
+    const started = Date.now();
+    await expect(recovery.verifyNoBuildPostPublicRoute({ firestore: db, candidate, target, fetchPublic: pending,
+      deadline: AbortSignal.timeout(1_500) })).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(4_000);
   });
   it("judges the first answer against the current owner when staff unpublish a Post while its route is read", async () => {
     expect((await publish("first")).code).toBe(200);
