@@ -223,8 +223,10 @@ export function contentLibraryPath(query?: ContentQuery): string {
   return encoded ? `${path}?${encoded}` : path;
 }
 
-export function datasetLibraryPath(): string {
-  return `${contentLibraryPath()}?panel=datasets`;
+export function datasetLibraryPath(datasetId?: string): string {
+  const query = new URLSearchParams({ panel: "datasets" });
+  if (datasetId) query.set("dataset", datasetId);
+  return `${contentLibraryPath()}?${query}`;
 }
 
 // Browse one structured record collection. This is the intentionally small list surface that

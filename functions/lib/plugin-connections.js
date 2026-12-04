@@ -10,6 +10,8 @@ const { adminLogEntry, AUDIT_COLLECTIONS } = require("./audit");
 const { mutateSourceConnection } = require("./source-connection-core");
 const { fingerprint, writeApprovedRelease } = require("./dataset-release-approval");
 const { DATASET_COLLECTION, DatasetError } = require("./datasets");
+const { readApprovedDatasetRelease } = require("./dataset-dependencies");
+const { schemaValidator } = require("./plugin-schema");
 
 const PLUGINS = "cmsPlugins";
 const PLUGIN_VERSIONS = "cmsPluginVersions";
@@ -74,8 +76,25 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
         if (dataset.kind !== "dataset-release") fail("Only dataset-release feeds can connect to a Boardwalk dataset.");
         const target = (await transaction.get(firestore.doc(`${DATASET_COLLECTION}/${request.datasetId}`))).data();
         if (!target || target.archived) fail("Choose an active Boardwalk dataset.", 409);
+        const schema = version.schemas[dataset.key];
+        let release = target.workingRelease;
+        if (target.approvedReleaseId) {
+          ({ release } = await readApprovedDatasetRelease({ firestore, transaction, datasetId: request.datasetId,
+            version: { mode: "latestApproved" }, record: target }));
+        }
+        // An empty dataset can receive its first release through the usual approval flow.
+        if (release) {
+          const validate = schemaValidator(schema);
+          if (!validate(release)) {
+            const [error] = validate.errors;
+            const property = error.params.missingProperty ?? error.params.additionalProperty;
+            const path = [error.instancePath.slice(1).replaceAll("/", "."), property].filter(Boolean).join(".") || "release";
+            const reason = error.keyword === "required" ? "is missing" : "does not match the plugin schema";
+            fail(`The Boardwalk dataset field ${path.slice(0, 140)} ${reason}. Choose a different dataset.`, 409);
+          }
+        }
         return { mode: "approve-once", maxAgeSeconds: FEED_MAX_AGE_SECONDS, datasetId: request.datasetId,
-          versionId: plugin.activeVersionId, schemaDigest: version.schemas[dataset.key].digest };
+          versionId: plugin.activeVersionId, schemaDigest: schema.digest };
       },
       connected: ({ before, config, configRevision, version, authorizedConfigRevision, authorizedBy }) => ({
         schemaVersion: 1, pluginId: request.pluginId, datasetKey: request.datasetKey,

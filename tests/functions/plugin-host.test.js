@@ -8,6 +8,7 @@ import pluginConnections from "../../functions/lib/plugin-connections.js";
 import pluginFeeds from "../../functions/plugin-feeds.js";
 import pluginFeed from "../../functions/lib/plugin-feed.js";
 import datasetRefresh from "../../functions/dataset-refresh.js";
+import datasetDependencies from "../../functions/lib/dataset-dependencies.js";
 import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 
@@ -182,6 +183,21 @@ describe("plugin host data path", () => {
     const unconnected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 1 });
     expect(unconnected.status).toBe(409);
     expect(unconnected.body.error).toBe("This dataset has no connection yet, so its version is 0, not 1. Reload it before continuing.");
+    const mismatched = `plugin-${randomUUID()}`;
+    const approvedReleaseId = randomUUID();
+    const datasetRef = db.doc(`cmsDatasets/${mismatched}`);
+    const releaseRef = datasetRef.collection("releases").doc(approvedReleaseId);
+    const approvedRelease = release(65);
+    const approvedDigest = datasetDependencies.digest(approvedRelease);
+    await datasetRef.set({ archived: false, approvedReleaseId, state: "draft", workingRelease: release(15) });
+    await releaseRef.set({ approvedRevision: 1, approvedDigest });
+    await releaseRef.collection("revisions").doc("1").set({
+      datasetId: mismatched, releaseId: approvedReleaseId, revision: 1, digest: approvedDigest, release: approvedRelease,
+    });
+    const incompatible = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: mismatched, baseVersion: 0 });
+    expect(incompatible).toMatchObject({ status: 409, body: { error: "The Boardwalk dataset field value does not match the plugin schema. Choose a different dataset." } });
+    expect(await connection()).toBeUndefined();
+
     const connected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
     expect(connected.status, connected.body.error).toBe(200);
     expect(connected.body.connection).toMatchObject({ configRevision: 1, authorizedConfigRevision: null, paused: false });
@@ -296,6 +312,11 @@ describe("plugin host data path", () => {
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
     const status = await call({ action: "status", pluginId: "data-hub" });
     expect(status.body.connections).toHaveLength(1);
+    expect(status.body.activity).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Feed published", at: expect.any(String) }),
+      expect.objectContaining({ label: "First feed approved", at: expect.any(String) }),
+    ]));
+    expect(status.body.activity.every(event => Object.keys(event).sort().join(",") === "at,id,label")).toBe(true);
     expect(status.body.activeVersion.schemaDigests.electricity).toMatch(/^[a-f0-9]{64}$/);
     // The plugin page lists every install with what status returns for it, holdKind included.
     expect((await call({ action: "list", cursor: null }, contributor)).status).toBe(403);
@@ -305,7 +326,9 @@ describe("plugin host data path", () => {
     expect(listed.body.nextCursor).toBeNull();
     expect(listed.body.plugins[0].activeVersion.iconDigest).toMatch(/^[a-f0-9]{64}$/);
     expect((await call({ action: "list", cursor: "data-hub" })).body).toMatchObject({ plugins: [], nextCursor: null });
-    expect({ success: true, ...listed.body.plugins[0] }).toEqual(status.body);
+    const { activity, ...summary } = status.body;
+    expect({ success: true, ...listed.body.plugins[0] }).toEqual(summary);
+    expect(activity).toHaveLength(6);
     expect(listed.body.plugins[0].connections[0]).toHaveProperty("holdKind");
   });
 });

@@ -175,6 +175,7 @@ export interface PluginStatus {
   plugin: PluginRecord;
   activeVersion: PluginActiveVersion;
   connections: PluginConnection[];
+  activity?: Array<{ id: string; label: string; at: string }>;
 }
 
 export type ConnectionAction = "approve" | "pause" | "resume";

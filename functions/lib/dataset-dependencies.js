@@ -41,10 +41,10 @@ function validateFrozenDatasetFigures(snapshot, { complete = true } = {}) {
     if (htmlBytes > 256 * 1024) fail("The rendered data figures exceed 256 KiB. Use fewer figures or shorter source notes.");
   }
 }
-async function readApprovedDatasetProjection({ firestore, transaction, datasetId, version }) {
+async function readApprovedDatasetRelease({ firestore, transaction, datasetId, version, record: existing }) {
   if (!validDatasetId(datasetId) || !isDataFigureData({ datasetId, version, display: "expanded" }, true)) fail("Select an approved dataset release.");
   const ref = firestore.doc(`cmsDatasets/${datasetId}`);
-  const record = (await transaction.get(ref)).data();
+  const record = existing ?? (await transaction.get(ref)).data();
   if (!record || record.archived) fail("This dataset is unavailable or archived.");
   const releaseId = version.mode === "pinned" ? version.releaseId : record.approvedReleaseId;
   if (!validDatasetId(releaseId)) fail("This dataset has no approved release.");
@@ -53,19 +53,30 @@ async function readApprovedDatasetProjection({ firestore, transaction, datasetId
   if (!Number.isSafeInteger(head?.approvedRevision) || head.approvedRevision < 1) fail("This dataset release is not approved.");
   const approved = (await transaction.get(releaseRef.collection("revisions").doc(String(head.approvedRevision)))).data();
   if (approved?.digest !== head.approvedDigest) fail("This approved dataset release needs repair.");
-  return approvedRevisionProjection(approved, { datasetId, releaseId, revision: head.approvedRevision });
+  return approvedRevision(approved, { datasetId, releaseId, revision: head.approvedRevision });
 }
-/** The public projection of one stored approved revision: no permission evidence and no review date. */
-function approvedRevisionProjection(approved, { datasetId, releaseId, revision }) {
+/** One stored approved revision, checked against its ids and digest. */
+function approvedRevision(approved, { datasetId, releaseId, revision }) {
   if (!approved || approved.datasetId !== datasetId || approved.releaseId !== releaseId ||
       approved.revision !== revision || digest(approved.release) !== approved.digest) fail("This approved dataset release needs repair.");
   validateDatasetRelease(approved.release, { complete: true });
+  return { datasetId, releaseId, revision: approved.revision, digest: approved.digest, approvedAt: approved.approvedAt,
+    release: approved.release };
+}
+/** The public projection of an approved revision: no permission evidence and no review date. */
+function publicProjection(approved) {
   const release = { ...approved.release };
   delete release.nextReviewOn;
   const reuse = approved.release.reuse;
-  return { datasetId, releaseId, revision: approved.revision, digest: approved.digest, approvedAt: approved.approvedAt,
+  return { ...approved,
     release: { ...release, reuse: { display: reuse.display, exports: reuse.exports, note: reuse.note,
       ...(reuse.license === undefined ? {} : { license: reuse.license }) } } };
+}
+function approvedRevisionProjection(approved, ids) {
+  return publicProjection(approvedRevision(approved, ids));
+}
+async function readApprovedDatasetProjection(input) {
+  return publicProjection(await readApprovedDatasetRelease(input));
 }
 async function resolveDatasetFiguresInTransaction({ firestore, transaction, snapshot, complete = true }) {
   const blocks = figureBlocks(snapshot).filter(block => complete || isDataFigureData(block.data, true));
@@ -89,4 +100,4 @@ async function resolveDatasetFiguresInTransaction({ firestore, transaction, snap
   return next;
 }
 module.exports = { digest, figureBlocks, validateFrozenDatasetFigures,
-  readApprovedDatasetProjection, approvedRevisionProjection, resolveDatasetFiguresInTransaction };
+  readApprovedDatasetProjection, approvedRevisionProjection, readApprovedDatasetRelease, resolveDatasetFiguresInTransaction };

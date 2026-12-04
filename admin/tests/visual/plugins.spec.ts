@@ -20,7 +20,7 @@ async function measureShift(page: Page) {
   return takeShift(page);
 }
 
-for (const [width, height] of [[1280, 900], [390, 844]]) {
+for (const [width, height] of [[1440, 1000], [390, 844]]) {
   test(`the plugin library and a plugin's detail view at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     await answerPlugins(page);
@@ -30,7 +30,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(page.getByRole("link", { name: /Data Hub/ }).getByText("DH")).toBeVisible();
     await expect(card.getByText("Held")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    await expect(page.getByRole("region", { name: "How plugins work" })).toBeVisible();
+    await expect(page.getByText("How plugins work", { exact: true })).toBeVisible();
     // The rail scrolls: its last destination can always be reached.
     if (width >= 992) {
       const last = page.getByRole("navigation", { name: "Primary" }).getByRole("link").last();
@@ -42,7 +42,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
 
     await card.click();
     const detail = page.getByRole("article", { name: "NJ electricity" });
-    await expect(detail.getByText("Outage minutes by county")).toBeVisible();
+    await expect(detail.getByRole("link", { name: "New Jersey electricity" }).first()).toBeVisible();
     await expect(detail.getByText(/staff draft open\. It clears when the Boardwalk dataset/)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`plugins-detail-${width}.png`), fullPage: true });
@@ -84,12 +84,12 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.getByRole("link", { name: /NJ electricity/ }).click();
     const detail = page.getByRole("article", { name: "NJ electricity" });
     await expect(detail.getByRole("button", { name: "Approve" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Turn (on|off)/ })).toHaveCount(0);
+    await expect(page.getByRole("switch")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath(`plugins-publisher-${width}.png`), fullPage: true });
   });
 }
 
-for (const [width, height] of [[1280, 900], [390, 844]]) {
+for (const [width, height] of [[1440, 1000], [390, 844]]) {
   test(`no layout shift on the plugin library, a plugin, its dialogs and the way back at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     const cdp = await page.context().newCDPSession(page);
@@ -107,12 +107,24 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await wait(600);
     shifts.load = await takeShift(page);
 
+    const guide = page.getByText("How plugins work", { exact: true });
+    await guide.click();
+    await expect(page.getByRole("link", { name: /Boardwalk data plugin template on GitHub/ })).toBeVisible();
+    shifts.guide = await measureShift(page);
+    await guide.click();
+    shifts.closeGuide = await measureShift(page);
+
     await card.click();
     const detail = page.getByRole("article", { name: "NJ electricity" });
-    await expect(detail.getByText("Outage minutes by county")).toBeVisible();
-    await page.waitForResponse((response) => response.url().includes("cmsDatasets"));
+    await expect(detail.getByRole("link", { name: "New Jersey electricity" }).first()).toBeVisible();
     await expect(detail.getByText("Update available", { exact: true })).toBeVisible();
     shifts.openPlugin = await measureShift(page);
+    const technical = detail.getByText("Technical details", { exact: true });
+    await technical.click();
+    await expect(detail.getByRole("link", { name: new RegExp(COMMIT.slice(0, 8)) })).toBeVisible();
+    shifts.technicalDetails = await measureShift(page);
+    await technical.click();
+    shifts.closeTechnicalDetails = await measureShift(page);
 
     const reviewUpdate = detail.getByRole("button", { name: "Review update" });
     const update = page.getByRole("dialog", { name: /^Update NJ electricity/ });
@@ -155,8 +167,8 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.screenshot({ path: testInfo.outputPath(`plugins-update-${width}.png`) });
     await update.getByRole("button", { name: "Install update" }).click();
     await expect(update).toBeHidden();
-    await expect(detail.getByText("1.5.0", { exact: true })).toBeVisible();
-    await expect(detail.getByText("The installed version is current.", { exact: true })).toBeVisible();
+    await expect(detail.getByText("Version 1.5.0", { exact: true })).toBeVisible();
+    await expect(detail.getByText("Up to date.", { exact: true })).toBeVisible();
     shifts.applyUpdate = await measureShift(page);
 
     response.updateUnavailable = true;
@@ -248,7 +260,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(installed).toBeVisible();
     shifts.install = await measureShift(page);
     await expect(installed.getByText("Off", { exact: true })).toBeVisible();
-    await installed.getByRole("button", { name: "Turn on" }).click();
+    await installed.getByRole("switch", { name: "Plugin enabled" }).click();
     const turnOn = page.getByRole("dialog", { name: "Turn on Coastal figures?" });
     await turnOn.getByRole("button", { name: "Turn on" }).click();
     await expect(installed.getByText("On", { exact: true })).toBeVisible();
@@ -260,7 +272,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
   });
 }
 
-for (const [width, height] of [[1280, 900], [390, 844]]) {
+for (const [width, height] of [[1440, 1000], [390, 844]]) {
   test(`no layout shift in the plugin dataset setup at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(RECORD_SHIFTS);
@@ -269,7 +281,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.goto("/gallery.html?embed=shell-plugins-publisher");
     await page.getByRole("link", { name: /NJ electricity/ }).click();
     const connected = page.getByRole("article", { name: "NJ electricity" });
-    await expect(connected.getByText(/Select Approve to confirm the first feed/)).toBeVisible();
+    await expect(connected.getByText(/Check the connection below for the reason/)).toBeVisible();
     const approval = await measureShift(page);
     await connected.getByRole("link", { name: "All plugins" }).click();
     await page.getByRole("link", { name: /Tide gauges/ }).click();
