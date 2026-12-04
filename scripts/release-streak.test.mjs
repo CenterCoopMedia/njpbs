@@ -37,8 +37,8 @@ const deployments = (env) => `repos/CenterCoopMedia/njpbs/deployments?environmen
 const run = (id) => `repos/CenterCoopMedia/njpbs/actions/runs/${id}`;
 const queued = "repos/CenterCoopMedia/njpbs/actions/workflows/cms-deploy.yml/runs?status=queued&per_page=100&page=1";
 // One production write: its run, its environment deployment and that deployment's statuses.
-function write(a, { runId, deployment, workflow = "cms-deploy.yml", sha, started, start, end, state = "success", attempt = 1 }) {
-  a[run(runId)] = { id: runId, path: `.github/workflows/${workflow}`, run_attempt: attempt, conclusion: state, run_started_at: started ?? start };
+function write(a, { runId, deployment, workflow = "cms-deploy.yml", title, sha, started, start, end, state = "success", attempt = 1 }) {
+  a[run(runId)] = { id: runId, path: `.github/workflows/${workflow}`, display_title: title, run_attempt: attempt, conclusion: state, run_started_at: started ?? start };
   a[deployments("production")].unshift({ id: deployment, sha, created_at: start });
   a[`repos/CenterCoopMedia/njpbs/deployments/${deployment}/statuses?per_page=100`] = [{ state, created_at: end, target_url: `https://github.com/CenterCoopMedia/njpbs/actions/runs/${runId}/job/1` }];
 }
@@ -205,4 +205,31 @@ test("a queued development promotion is not pending", async () => {
   a["repos/CenterCoopMedia/njpbs/actions/workflows/promote.yml/runs?status=queued&per_page=100&page=1"] = { workflow_runs: [{ id: 50060, display_title: "Promote development 0123456789abcdef0123456789abcdef01234567" }] };
   const result = await releaseStreak(fake(a), { need: 1, since, repo: "CenterCoopMedia/njpbs", toolRepo: "jamditis/jawn-ops" });
   assert.equal(result.met, true);
+});
+
+// Since jawn-ops #1469 (Dec. 3, 2026) the release command moves the production
+// branch at its end with promote.yml, titled "Promote production <source>".
+test("the release's own promote run after its CMS run counts; another promote does not", async () => {
+  const opts = { need: 1, since, repo: "CenterCoopMedia/njpbs", toolRepo: "jamditis/jawn-ops" };
+  const own = (change = {}) => {
+    const a = counted();
+    write(a, { runId: 50070, deployment: 9070, workflow: "promote.yml", title: `Promote production ${change.sha ?? SOURCE}`, sha: SOURCE, start: change.start ?? "2026-12-01T03:24:00Z", end: change.end ?? "2026-12-01T03:24:30Z", state: change.state ?? "success", attempt: change.attempt ?? 1 });
+    return a;
+  };
+  const ok = await releaseStreak(fake(own()), opts);
+  assert.equal(ok.met, true, ok.releases[0].why.join("; "));
+  // The Dec. 4 release: drift, then CMS, then its own promote, all inside the record.
+  const cases = [
+    [{ sha: "5".repeat(40) }, /^2 production deploy runs inside the record, not 1/],
+    [{ start: "2026-12-01T03:10:00Z" }, /promote run 50070 started before CMS run 50001 ended/],
+    [{ attempt: 2 }, /^2 production deploy runs inside the record, not 1/],
+    [{ state: "failure" }, /^2 production deploy runs inside the record, not 1/],
+    // A promote of the same source that ends after the record is not the command's own.
+    [{ start: "2026-12-01T03:29:00Z", end: "2026-12-01T03:40:00Z" }, /^2 production deploy runs inside the record, not 1/],
+  ];
+  for (const [change, why] of cases) {
+    const result = await releaseStreak(fake(own(change)), opts);
+    assert.equal(result.count, 0, JSON.stringify(change));
+    assert.match(result.releases[0].why.join("; "), why);
+  }
 });

@@ -29,6 +29,10 @@
 //  1. One release-production record for the commit; it ended success, failed=0.
 //  2. A drift run with its ID ended green before the production CMS run started.
 //  3. One production cms-deploy.yml run inside the record: attempt 1, success.
+//     The release's own promote.yml run ("Promote production <source>",
+//     attempt 1, success, started after that CMS run ended and ended before
+//     the record ended) is part of the
+//     command since jawn-ops #1469 and is not a second deploy.
 //  4. A later drift run with its ID ended green after the CMS run.
 //  5. The live site named the commit: read by that drift run (4).
 //  6. The tool commit is on jawn-ops master.
@@ -72,8 +76,9 @@ async function records(get, repo, environment, since) {
 }
 
 // The workflows that write production. A run of any of them that used the
-// production environment is a production deploy; a release makes exactly one,
-// of cms-deploy.yml. The other production-environment workflows only read.
+// production environment is a production deploy; a release makes one of
+// cms-deploy.yml and may end with its own promote.yml run. The other
+// production-environment workflows only read.
 const PRODUCTION_WRITERS = ["cms-deploy.yml", "cms-staging-deploy.yml", "promote.yml"];
 
 // Production deploys: each production environment deployment of a writer
@@ -93,7 +98,7 @@ async function productionDeploys(get, repo, since) {
     const end = statuses.find(ended);
     // started: when the run (this attempt) began, before GitHub made its
     // environment deployment.
-    writes.push({ id, workflow, started: run.run_started_at ?? d.created_at, created: d.created_at, updated: end?.created_at ?? null, conclusion: end?.state ?? null, attempt: run.run_attempt, sha: d.sha });
+    writes.push({ id, workflow, title: run.display_title ?? "", started: run.run_started_at ?? d.created_at, created: d.created_at, updated: end?.created_at ?? null, conclusion: end?.state ?? null, attempt: run.run_attempt, sha: d.sha });
   }
   // Writes not finished yet: a production deployment with no end, a run
   // waiting for the production environment's approval, or a queued run whose
@@ -154,10 +159,15 @@ async function judge(get, release, ctx) {
   // 3. A record whose end names its CMS run ("cms=<id>") needs that run.
   // Records without it use the window rule alone (coordinator ruling, Nov. 26,
   // 2026, ~9:37 AM ET): delete this fallback once every counted record carries cms=.
-  if (cms.length !== 1) why.push(`${cms.length} production deploy runs inside the record, not 1`);
-  else if (cms[0].workflow !== "cms-deploy.yml") why.push(`the production deploy inside the record is ${cms[0].workflow} run ${cms[0].id}`);
-  else if (record.end?.cms && cms[0].id !== record.end.cms) why.push(`the record names CMS run ${record.end.cms}, not ${cms[0].id}`);
-  const run = cms[0];
+  // The release's own promote run moves the production branch after the CMS.
+  const ownPromote = (w) => w.workflow === "promote.yml" && w.title === `Promote production ${record.sha}` && w.attempt === 1 && w.conclusion === "success" && Boolean(record.end) && w.updated <= record.end.at;
+  const promotes = cms.filter(ownPromote);
+  const deploys = promotes.length === 1 ? cms.filter((w) => !ownPromote(w)) : cms;
+  if (deploys.length !== 1) why.push(`${deploys.length} production deploy runs inside the record, not 1`);
+  else if (deploys[0].workflow !== "cms-deploy.yml") why.push(`the production deploy inside the record is ${deploys[0].workflow} run ${deploys[0].id}`);
+  else if (record.end?.cms && deploys[0].id !== record.end.cms) why.push(`the record names CMS run ${record.end.cms}, not ${deploys[0].id}`);
+  const run = deploys[0];
+  if (run && promotes.length === 1 && deploys.length === 1 && promotes[0].started < run.updated) why.push(`promote run ${promotes[0].id} started before CMS run ${run.id} ended`);
   if (run && (run.conclusion !== "success" || run.attempt !== 1)) why.push(`CMS run ${run.id} ${run.conclusion}, attempt ${run.attempt}`);
   // 2 and 4
   const id = record.payload.release_id;
