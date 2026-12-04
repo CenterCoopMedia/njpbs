@@ -105,8 +105,9 @@ The builder does not control the build or the review that Boardwalk trusts.
 - The builder tags a commit in the plugin repository. The fleet watch or an
   admin starts the host intake workflow,
   [`.github/workflows/plugin-intake.yml`](../../.github/workflows/plugin-intake.yml),
-  with the plugin id, repository and full commit SHA. No scheduled tag scan
-  exists.
+  with the plugin id, repository and full commit SHA. Production uses the
+  `PLUGIN_INTAKE_URL` repository variable. Choose development to send the build
+  to `CMS_DEV_PLUGIN_INTAKE_URL`. No scheduled tag scan exists.
 - The workflow's `build` job checks out that exact commit and runs
   `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
   pinned by digest, so plugin code cannot reach the runner's cache token. It then packs
