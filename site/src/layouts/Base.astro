@@ -6,6 +6,7 @@ import { DEFAULT_LOCALE, hreflangAlternates } from "../lib/hreflang";
 import "../styles/design-tokens.css";
 import { readerTextSizeEnabled } from "../lib/reader-text-size-policy";
 import { CSP_VIOLATION_SCRIPT } from "../../../packages/content-core/src/csp-violation-script";
+import { NEWS_RSS_PATH, NEWS_RSS_TITLE, RSS_CONTENT_TYPE } from "../../../packages/content-core/src/rss-feed-paths";
 
 interface Props {
   title: string;
@@ -148,6 +149,7 @@ const alternates = editionPaths ? [
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    <link rel="alternate" type={RSS_CONTENT_TYPE} title={NEWS_RSS_TITLE} href={new URL(NEWS_RSS_PATH, canonical)} />
     {alternates.map((alt) => (
       <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
     ))}

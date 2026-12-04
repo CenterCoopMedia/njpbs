@@ -3,6 +3,7 @@ import { escapeHtml } from "../../packages/content-core/src/content-model";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
 import { serveSpotlightArchiveRedirect } from "./spotlight-archive-redirect";
+import { NEWS_RSS_PATH, RSS_CONTENT_TYPE, newsRssAlias } from "../../packages/content-core/src/rss-feed-paths";
 import { SPOTLIGHT_ARCHIVE_REDIRECT_ASSETS } from "../../packages/content-core/src/spotlight-archive-paths";
 export { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { hasVideoPlayer } from "../../packages/content-core/src/video-page";
@@ -478,6 +479,9 @@ export async function servePublicRequest(
   deps: PublicWorkerDependencies,
 ): Promise<Response> {
   const url = new URL(request.url);
+  if ((request.method === "GET" || request.method === "HEAD") && newsRssAlias(url.pathname)) {
+    return Response.redirect(new URL(NEWS_RSS_PATH, url), 301);
+  }
   const figure = serveDataHubEmbed(request, deps.fetchAsset, deps.hubPage);
   if (figure) return figure;
   // Compiled pair modules and archive redirect data are internal assets.
@@ -491,7 +495,7 @@ export async function servePublicRequest(
     return withSecurityHeaderBaseline(new Response(null, { status: 404 }));
   }
   const post = await deps.noBuildPosts?.fetch(request);
-  if (post) return post;
+  if (post) return withRssContentType(url, post);
   if (isContactAstroAsset(url.pathname)) {
     return withSecurityHeaderBaseline(
       await deps.fetchAsset(contactAstroAssetRequest(request)),
@@ -521,7 +525,7 @@ export async function servePublicRequest(
     !asset.headers.get("content-type")?.startsWith("text/html")
   ) {
     const response = isContactPath ? withSecurityHeaderBaseline(asset) : asset;
-    return isContact ? withContactReceiptCors(response) : response;
+    return isContact ? withContactReceiptCors(response) : withRssContentType(url, response);
   }
   try {
     const projection = await getContactProjection(deps);
@@ -543,6 +547,15 @@ export async function servePublicRequest(
       ),
     );
   }
+}
+
+function withRssContentType(url: URL, response: Response): Response {
+  if (url.pathname !== NEWS_RSS_PATH || response.status !== 200) return response;
+  const contentType = `${RSS_CONTENT_TYPE}; charset=utf-8`;
+  if (response.headers.get("content-type") === contentType) return response;
+  const headers = new Headers(response.headers);
+  headers.set("content-type", contentType);
+  return new Response(response.body, { status: response.status, headers });
 }
 
 export default {

@@ -13,6 +13,11 @@ import {
   renderBlock,
 } from "../../../packages/content-core/src/content-render";
 import { authorPublicPath } from "../../../packages/content-core/src/author-profiles";
+import { cmsImageThumbnails } from "../../../packages/content-core/src/cms-image-variants.ts";
+import { embedPlayer } from "../../../packages/content-core/src/embed-player.ts";
+import { publicPostCategories, publicPostTopics } from "../../../packages/content-core/src/post-formats.ts";
+import { NEWS_RSS_PATH, NEWS_RSS_TITLE } from "../../../packages/content-core/src/rss-feed-paths.ts";
+import type { PageBlock } from "../../../packages/content-core/src/content-model";
 import type { CmsPostBuildData } from "./cms-posts-loader";
 import type { CmsProgramBuildData } from "./cms-programs-loader";
 import { resolveRecordCard, type RecordCardPayload } from "./record-card-resolution";
@@ -25,8 +30,10 @@ import {
 export const EXTERNAL_CONTENT_API_VERSION = 1;
 export const EXTERNAL_CONTENT_PATH = "/api/v1/content.json";
 export const EXTERNAL_CONTENT_PAGE_SIZE = 20;
-export const EXTERNAL_NEWS_FEED_PATH = "/feeds/news.xml";
-export const EXTERNAL_NEWS_FEED_ITEM_LIMIT = 20;
+export const EXTERNAL_NEWS_FEED_ITEM_LIMIT = 50;
+/** The widest recorded image rendition a feed advertises; readers and RSS-to-email
+ * tools display about 600 to 1200 px, and a 6000 px original wastes their bandwidth. */
+const FEED_IMAGE_MAX_WIDTH = 1600;
 
 export interface ExternalContentAuthor {
   name: string;
@@ -40,6 +47,19 @@ export interface ExternalContentImage {
   height: number;
   alt: string;
   decorative: boolean;
+  /** Recorded smaller renditions of the same original, narrowest first. */
+  renditions?: { url: string; width: number; height: number }[];
+}
+
+/** The item's first public video: a published MP4 file or a provider player page. */
+export interface ExternalContentVideo {
+  url: string;
+  kind: "file" | "player";
+  title: string;
+  mimeType?: "video/mp4";
+  width?: number;
+  height?: number;
+  thumbnailUrl?: string;
 }
 
 export interface ExternalContentItem {
@@ -58,6 +78,7 @@ export interface ExternalContentItem {
   categories: string[];
   tags: string[];
   image?: ExternalContentImage;
+  video?: ExternalContentVideo;
   memberOnly?: boolean;
 }
 
@@ -154,31 +175,115 @@ function decodedHtmlAttribute(value: string): string {
   );
 }
 
+/** Feed readers resolve relative URLs against nothing useful, so every link and
+ * image source in exported HTML is absolute. */
 function portableContentHtml(html: string, pageUrl: string): string {
-  return html.replace(/\bhref="([^"]+)"/g, (attribute, encodedHref: string) => {
-    const href = safeHref(decodedHtmlAttribute(encodedHref));
-    if (href === null || /^(?:https?|mailto|tel):/i.test(href)) {
-      return attribute;
-    }
-    return `href="${escapeHtml(new URL(href, pageUrl).toString())}"`;
+  return html.replace(/(\s(?:href|src|poster))="([^"]+)"/g, (attribute, name: string, encodedUrl: string) => {
+    const url = safeHref(decodedHtmlAttribute(encodedUrl));
+    if (url === null || /^(?:https?|mailto|tel):/i.test(url)) return attribute;
+    return `${name}="${escapeHtml(new URL(url, pageUrl).href)}"`;
   });
+}
+
+/**
+ * Block types whose rendered HTML reads correctly outside the site. The feed
+ * carries the article, not the page: sign-up forms, appeals, shelves, lookups,
+ * custom HTML and any block type added later stay on the site until they are
+ * reviewed for feed readers and added here.
+ */
+const FEED_BLOCK_TYPES: ReadonlySet<PageBlock["type"]> = new Set<PageBlock["type"]>([
+  "prose", "headline", "divider", "record_card", "image", "image_gallery", "video",
+  "embed", "link_card", "faq_item", "data_table", "data_figure", "scroll_story", "row",
+]);
+
+function youtubeVideoId(playerSrc: string): string | null {
+  const match = /^https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})(?:\?|$)/.exec(playerSrc);
+  return match ? match[1] : null;
+}
+
+/** A page a reader can open: YouTube's watch page, else the provider player. */
+function embedVideo(url: string, title: string): ExternalContentVideo | null {
+  const player = embedPlayer(url, false);
+  if (!player) return null;
+  const youtubeId = youtubeVideoId(player.src);
+  const start = youtubeId ? new URL(player.src).searchParams.get("start") : null;
+  return {
+    url: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}${start ? `&t=${start}s` : ""}` : player.src,
+    kind: "player",
+    title: title.trim() || player.title,
+  };
+}
+
+type PostVideoSource = Pick<CmsPostBuildData, "leadMedia" | "blocks">;
+
+/** The lead video, else the first visible video block or video player embed. */
+function postVideo(post: PostVideoSource): ExternalContentVideo | undefined {
+  const lead = post.leadMedia;
+  if (lead?.kind === "library-video" && lead.data.public) {
+    const media = lead.data.public;
+    return { url: media.url, kind: "file", title: lead.data.title, mimeType: media.mimeType,
+      width: media.width, height: media.height, thumbnailUrl: media.posterUrl };
+  }
+  if (lead && (lead.kind === "embed" || lead.kind === "linked-video")) {
+    const video = embedVideo(lead.data.url, lead.data.title);
+    if (video) return video;
+  }
+  for (const block of post.blocks) {
+    if (block.visible === false) continue;
+    if (block.type === "video" && block.data.public) {
+      const media = block.data.public;
+      return { url: media.url, kind: "file", title: block.data.title, mimeType: media.mimeType,
+        width: media.width, height: media.height, thumbnailUrl: media.posterUrl };
+    }
+    if (block.type === "embed") {
+      const video = embedVideo(block.data.url, block.data.caption ?? "");
+      if (video) return video;
+    }
+  }
+  return undefined;
+}
+
+/** The lead image or lead video as a body block, so the feed opens like the page. */
+function leadBlock(post: CmsPostBuildData): PageBlock | null {
+  const lead = post.leadMedia;
+  const base = { id: "feed-lead", order: -1, visible: true };
+  if (lead?.kind === "image") return { ...base, type: "image", data: lead.data };
+  if (lead?.kind === "library-video") return { ...base, type: "video", data: lead.data };
+  if (lead?.kind === "embed" || lead?.kind === "linked-video") {
+    return { ...base, type: "embed", data: { url: lead.data.url, caption: lead.data.caption ?? lead.data.title } };
+  }
+  if (!lead && post.heroImage) {
+    return { ...base, type: "image", data: { assetId: post.heroImage.assetId, alt: post.heroImageAlt,
+      altDecorative: post.heroImageDecorative, caption: post.heroImageCaption } };
+  }
+  return null;
 }
 
 function postContentHtml(post: CmsPostBuildData, pageUrl: string, cards: readonly RecordCardPayload[]): string {
   const resolveDataFigure = renderDatasetFigures(post.datasetFigures);
-  const html = post.blocks
-    .map((block, index) =>
-      block.type === "record_card" ? (() => {
+  const lead = leadBlock(post);
+  const blocks = lead ? [lead, ...post.blocks] : post.blocks;
+  let omitted = false;
+  const html = blocks
+    .map((block, index) => {
+      if (block.visible === false) return "";
+      if (!FEED_BLOCK_TYPES.has(block.type)) {
+        omitted = true;
+        return "";
+      }
+      if (block.type === "record_card") {
         const card = resolveRecordCard(block, cards);
         if (!card) return "";
         const label = escapeHtml(card.title);
         const href = card.href && safeHref(card.href);
         return href ? `<p><a href="${escapeHtml(href)}">${label}</a></p>` : `<p>${label}</p>`;
-      })() : renderBlock(block, {
-        generatedHeadingLevel: generatedHeadingLevelAt(post.blocks, index),
+      }
+      const rendered = renderBlock(block, {
+        generatedHeadingLevel: generatedHeadingLevelAt(blocks, index),
+        disableVideoAutoplay: true,
         resolveDataFigure,
         resolveAsset: (assetId) => {
-          const asset = post.assets[assetId];
+          const asset = post.assets[assetId] ?? (post.heroImage?.assetId === assetId ? post.heroImage : undefined);
           return asset
             ? {
                 url: asset.url,
@@ -188,11 +293,50 @@ function postContentHtml(post: CmsPostBuildData, pageUrl: string, cards: readonl
               }
             : null;
         },
-      }),
-    )
+      });
+      // Readers can open the player even when they omit embedded media.
+      const video = rendered && block.type === "embed" ? embedVideo(block.data.url, block.data.caption ?? "") : null;
+      return video ? `<p><a href="${escapeHtml(video.url)}">Watch ${escapeHtml(video.title)}</a></p>` : rendered;
+    })
     .filter((html) => html !== "")
     .join("");
-  return portableContentHtml(html, pageUrl);
+  const more = omitted
+    ? `<p><a href="${escapeHtml(pageUrl)}">See the full story with interactive content on NJ PBS</a></p>`
+    : "";
+  return portableContentHtml(html + more, pageUrl);
+}
+
+function collapsedText(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+/** Plain text of the first paragraph in the first visible prose block. */
+function firstParagraphText(blocks: readonly PageBlock[]): string {
+  for (const block of blocks) {
+    if (block.visible === false || block.type !== "prose") continue;
+    for (const node of block.data.content.content) {
+      if (node.type !== "paragraph") continue;
+      const text = richTextPlainText({ type: "doc", content: [node] });
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
+/**
+ * A summary that is only a label (show name and date split by a vertical bar,
+ * or the title again) does not describe the item. Readers then get the body's
+ * opening paragraph, which for a newscast is the episode summary.
+ */
+function postSummary(post: CmsPostBuildData, title: string): string {
+  const describes = (value: string) => value !== "" && value !== title && !/^NJ PBS News with Rob Nelson\s*\|/i.test(value);
+  const summary = [post.summary, post.excerpt].map(collapsedText).find(describes);
+  return summary ?? (firstParagraphText(post.blocks) || collapsedText(post.summary) || title);
+}
+
+function imageRenditions(image: Parameters<typeof cmsImageThumbnails>[0]): ExternalContentImage["renditions"] {
+  const renditions = cmsImageThumbnails(image);
+  return renditions.length ? renditions : undefined;
 }
 
 function postItem(
@@ -208,6 +352,9 @@ function postItem(
     : publishedInstant(post.firstPublishedAt, `Post ${post.postId}`);
   const url = new URL(contentLink(post, post.path).href, site).toString();
   const selectedImage = postCardImage(post);
+  const title = collapsedText(post.title);
+  const video = postVideo(post);
+  const renditions = selectedImage ? imageRenditions(selectedImage.image) : undefined;
   return {
     id: `urn:njpbs:content:post:${post.postId}`,
     type: "post",
@@ -215,9 +362,12 @@ function postItem(
     sourceVersion: post.sourceVersion,
     url,
     locale: post.locale,
-    title: post.title,
-    summary: post.summary || post.excerpt || post.title,
-    contentHtml: renderContentLinks(postContentHtml(post, new URL(post.path, site).toString(), cards), contentLinks),
+    title,
+    summary: postSummary(post, title),
+    contentHtml: portableContentHtml(
+      renderContentLinks(postContentHtml(post, new URL(post.path, site).toString(), cards), contentLinks),
+      new URL(post.path, site).toString(),
+    ),
     publishedAt,
     modifiedAt,
     authors: resolvePublicCreditLinks(post.credits, authors).map((credit) => ({
@@ -226,8 +376,8 @@ function postItem(
         ? { url: new URL(authorPublicPath(credit.slug), site).toString() }
         : {}),
     })),
-    categories: [...post.categories],
-    tags: [...post.tags],
+    categories: publicPostCategories(post.categories),
+    tags: publicPostTopics(post.tags),
     ...(selectedImage
       ? {
           image: {
@@ -237,9 +387,11 @@ function postItem(
             height: selectedImage.image.height,
             alt: selectedImage.alt,
             decorative: selectedImage.decorative,
+            ...(renditions ? { renditions } : {}),
           },
         }
       : {}),
+    ...(video ? { video } : {}),
   };
 }
 
@@ -259,14 +411,14 @@ function programItem(
     sourceVersion: program.sourceVersion,
     url,
     locale: program.locale,
-    title: program.title,
-    summary: richTextPlainText(program.description) || program.title,
+    title: collapsedText(program.title),
+    summary: richTextPlainText(program.description) || collapsedText(program.title),
     contentHtml: portableContentHtml(renderRichText(program.description), url),
     publishedAt,
     modifiedAt: publishedAt,
     authors: [],
     categories: [],
-    tags: program.genre ? [program.genre] : [],
+    tags: program.genre?.trim() ? [program.genre.trim()] : [],
     memberOnly: program.memberOnly,
   };
 }
@@ -290,7 +442,7 @@ export function createExternalContentManifest(
     title: "NJ PBS released content",
     homeUrl: site.toString(),
     feedUrl: new URL(EXTERNAL_CONTENT_PATH, site).toString(),
-    rssUrl: new URL(EXTERNAL_NEWS_FEED_PATH, site).toString(),
+    rssUrl: new URL(NEWS_RSS_PATH, site).toString(),
     items,
   };
 }
@@ -302,8 +454,17 @@ function externalContentPageUrl(feedUrl: string, page: number): string {
 export function createExternalContentStaticFeed(
   manifest: ExternalContentManifest,
 ): ExternalContentStaticFeed {
+  const items = manifest.items.map(item => {
+    const publicItem = { ...item };
+    delete publicItem.video;
+    if (item.image?.renditions) {
+      publicItem.image = { ...item.image };
+      delete publicItem.image.renditions;
+    }
+    return publicItem;
+  });
   const totalPages = Math.ceil(
-    manifest.items.length / EXTERNAL_CONTENT_PAGE_SIZE,
+    items.length / EXTERNAL_CONTENT_PAGE_SIZE,
   );
   const pages = Array.from({ length: totalPages }, (_, index) => {
     const page = index + 1;
@@ -323,9 +484,9 @@ export function createExternalContentStaticFeed(
           : externalContentPageUrl(manifest.feedUrl, page + 1),
       page,
       pageSize: EXTERNAL_CONTENT_PAGE_SIZE,
-      totalItems: manifest.items.length,
+      totalItems: items.length,
       totalPages,
-      items: manifest.items.slice(
+      items: items.slice(
         index * EXTERNAL_CONTENT_PAGE_SIZE,
         page * EXTERNAL_CONTENT_PAGE_SIZE,
       ),
@@ -339,7 +500,7 @@ export function createExternalContentStaticFeed(
       feedUrl: manifest.feedUrl,
       rssUrl: manifest.rssUrl,
       pageSize: EXTERNAL_CONTENT_PAGE_SIZE,
-      totalItems: manifest.items.length,
+      totalItems: items.length,
       pages: pages.map((page) => ({
         page: page.page,
         url: page.selfUrl,
@@ -377,6 +538,49 @@ function cdata(value: string): string {
   return `<![CDATA[${xmlSafeText(value).replaceAll("]]>", "]]]]><![CDATA[>")}]]>`;
 }
 
+/** The rendition closest under the feed width, else the original. */
+function feedImage(image: ExternalContentImage): { url: string; mimeType: string; width: number; height: number } {
+  const fitting = (image.renditions ?? []).filter((item) => item.width <= FEED_IMAGE_MAX_WIDTH);
+  const rendition = fitting[fitting.length - 1];
+  if (!rendition || image.width <= FEED_IMAGE_MAX_WIDTH) return image;
+  return { ...rendition, mimeType: "image/webp" };
+}
+
+/** Public categories then topics, one entry per case-folded label. */
+function feedCategories(item: ExternalContentItem): string {
+  const seen = new Set<string>();
+  return [...item.categories, ...item.tags]
+    .map(collapsedText)
+    .filter((label) => {
+      const key = label.toLocaleLowerCase("en-US");
+      if (!label || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map((label) => `<category>${xmlText(label)}</category>`)
+    .join("");
+}
+
+function feedMedia(item: ExternalContentItem): string {
+  const image = item.image ? feedImage(item.image) : null;
+  const imageDescription = item.image && !item.image.decorative && item.image.alt.trim()
+    ? `<media:description type="plain">${xmlText(collapsedText(item.image.alt))}</media:description>`
+    : "";
+  const imageElement = image
+    ? `<media:content url="${xmlText(image.url)}" type="${xmlText(image.mimeType)}" medium="image" width="${image.width}" height="${image.height}">${imageDescription}</media:content>`
+    : "";
+  const video = item.video;
+  if (!video) return imageElement;
+  const thumbnailUrl = video.thumbnailUrl ?? image?.url;
+  const thumbnail = thumbnailUrl ? `<media:thumbnail url="${xmlText(thumbnailUrl)}"/>` : "";
+  const title = `<media:title type="plain">${xmlText(video.title)}</media:title>`;
+  if (video.kind === "file") {
+    const size = video.width && video.height ? ` width="${video.width}" height="${video.height}"` : "";
+    return `${imageElement}<media:content url="${xmlText(video.url)}" type="${video.mimeType}" medium="video"${size}>${title}${thumbnail}</media:content>`;
+  }
+  return `${imageElement}<media:player url="${xmlText(video.url)}"/>${title}${thumbnail}`;
+}
+
 export function renderExternalContentRss(
   manifest: ExternalContentManifest,
 ): string {
@@ -392,20 +596,11 @@ export function renderExternalContentRss(
       const authors = item.authors
         .map((author) => `<dc:creator>${xmlText(author.name)}</dc:creator>`)
         .join("");
-      const categories = [
-        `<category domain="https://njpbs.org/ns/content/1/type">${xmlText(item.type)}</category>`,
-        ...item.categories.map(
-          (category) => `<category domain="https://njpbs.org/ns/content/1/category">${xmlText(category)}</category>`,
-        ),
-        ...item.tags.map(
-          (tag) => `<category domain="https://njpbs.org/ns/content/1/tag">${xmlText(tag)}</category>`,
-        ),
-      ].join("");
-      const media = item.image
-        ? `<media:content url="${xmlText(item.image.url)}" type="${xmlText(item.image.mimeType)}" width="${item.image.width}" height="${item.image.height}"><media:description>${xmlText(item.image.alt)}</media:description></media:content>`
-        : "";
-      return `<item><guid isPermaLink="false">${xmlText(item.id)}</guid><title>${xmlText(item.title)}</title><link>${xmlText(item.url)}</link><description>${xmlText(item.summary)}</description><content:encoded>${cdata(item.contentHtml)}</content:encoded><pubDate>${new Date(item.publishedAt).toUTCString()}</pubDate>${authors}${categories}${media}<njpbs:type>${item.type}</njpbs:type><njpbs:sourceVersion>${item.sourceVersion}</njpbs:sourceVersion></item>`;
+      return `<item><title>${xmlText(item.title)}</title><link>${xmlText(item.url)}</link><guid isPermaLink="false">${xmlText(item.id)}</guid><description>${xmlText(item.summary)}</description><content:encoded>${cdata(item.contentHtml)}</content:encoded><pubDate>${new Date(item.publishedAt).toUTCString()}</pubDate>${authors}${feedCategories(item)}${feedMedia(item)}</item>`;
     })
     .join("");
-  return `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/" xmlns:njpbs="https://njpbs.org/ns/content/1"><channel><title>${xmlText(manifest.title)}</title><link>${xmlText(manifest.homeUrl)}</link><description>Released NJ PBS posts and programs.</description><language>en-us</language><atom:link href="${xmlText(manifest.rssUrl)}" rel="self" type="application/rss+xml"/>${lastBuildDate ? `<lastBuildDate>${new Date(lastBuildDate).toUTCString()}</lastBuildDate>` : ""}${items}</channel></rss>\n`;
+  const title = xmlText(NEWS_RSS_TITLE);
+  const home = xmlText(manifest.homeUrl);
+  const logo = xmlText(new URL("/brand/rss-logo.png", manifest.homeUrl).toString());
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>${title}</title><link>${home}</link><description>News, stories and programs from NJ PBS, New Jersey's public television network.</description><language>en-us</language><copyright>NJ PBS</copyright><image><url>${logo}</url><title>${title}</title><link>${home}</link><width>96</width><height>96</height></image><atom:link href="${xmlText(manifest.rssUrl)}" rel="self" type="application/rss+xml"/>${lastBuildDate ? `<lastBuildDate>${new Date(lastBuildDate).toUTCString()}</lastBuildDate>` : ""}${items}</channel></rss>\n`;
 }
