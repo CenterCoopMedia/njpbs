@@ -14,8 +14,7 @@ const { readPageAuthorityInTransaction } = require("./no-build-page-serving");
 const { PUBLIC_PAGE_HTML_MAX_BYTES, readPublicPageReceipt, recoverNoBuildHomeCatalog } = require("./no-build-page-recovery");
 const { readNoBuildPageContextDecision } = require("./no-build-page-context-decision");
 const { projectPublishedCmsSettings } = require("./cms-settings-contract");
-const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh,
-  PUBLIC_READ_TIMEOUT } = require("./no-build-post-recovery");
+const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
 const { postSettingsCoverage, readPostSettingsProof, readSettingsProofs } = require("./no-build-post-settings-confirmation");
 
 const { readRenderedRecordSourceReceipt, assertRecordSourceBinding, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
@@ -236,7 +235,7 @@ async function confirmNoBuildPageSettings({ firestore, operationId, target, head
   if (now() >= deadline) return { confirmed: false };
   const proof = await claimPageConsumerProof({ firestore, operationId, identity, now, deadline, log });
   if (!proof) return { confirmed: false };
-  let result, failureReason, waitingForInputs = false, continuingPosts = false, deadlineOnly = false;
+  let result, failureReason, waitingForInputs = false, continuingPosts = false;
   try {
     const outcome = await provePageConsumers({ firestore, operationId, queue, identity, target, headers, fetchPublic,
       now, deadline, currentCodeRequest, log, proof, fetchPurge, purgeConfig });
@@ -250,14 +249,13 @@ async function confirmNoBuildPageSettings({ firestore, operationId, target, head
     }
     return result;
   } catch (error) {
-    deadlineOnly = error?.code === PUBLIC_READ_TIMEOUT && !error.observedPageFailures && now() >= deadline;
     log.warn("Page consumer confirmation refused", { operationId, causes: confirmationErrorCauses(error) });
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
   } finally {
-    // Work that the wake's deadline alone ended stays pending for the next wake. An observed failure (a
-    // missing Page or Post, or a refusal) still counts against the proof's attempts.
-    deadlineOnly ||= result !== undefined && result.confirmed !== true && !failureReason && now() >= deadline;
+    // A proof that stopped at a deadline check, before any read failed, stays pending for the next wake. A read
+    // that ran and failed or timed out counts as one attempt: a timeout can hide another read's refusal.
+    const deadlineOnly = result !== undefined && result.confirmed !== true && !failureReason && now() >= deadline;
     await proof.finish(result?.confirmed === true, { waitingForInputs: waitingForInputs || deadlineOnly, continuingPosts, failureReason });
   }
 }
@@ -338,11 +336,7 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
   } catch (error) {
-    if (failures.length) {
-      unavailablePageConsumers(failures, log);
-      // A later timeout does not hide a Page failure already seen; the proof counts it.
-      if (error && typeof error === "object") error.observedPageFailures = failures.length;
-    }
+    if (failures.length) unavailablePageConsumers(failures, log);
     throw error;
   }
   if (failures.length) return unavailablePageConsumers(failures, log);

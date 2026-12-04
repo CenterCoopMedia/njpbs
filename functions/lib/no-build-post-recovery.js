@@ -716,4 +716,4 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
 }
 module.exports = { purgePublicHome, recoverNoBuildPostDetail, existingNoBuildPostPublication, verifyNoBuildPostPublicRoute,
   assertCurrentPostReceipt, assertReadbackTarget, publicReadbackHeaders, readPublicPostAfterRefresh, readPublicPostReceipt,
-  postProofError, withinDeadline, verifyPublicHtml, verifyOwnedPostRoutes, CANDIDATE_ROLLOUT, PUBLIC_READ_TIMEOUT };
+  postProofError, withinDeadline, verifyPublicHtml, verifyOwnedPostRoutes, CANDIDATE_ROLLOUT };
