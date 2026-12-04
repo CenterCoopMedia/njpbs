@@ -4,7 +4,6 @@
 // full-build safety work is owned by one Post fallback seam; see #2793.
 const fallback = require("./transitional-post-withdrawal");
 module.exports = {
-  prepareHomeWithdrawalBuild: fields => fallback.preparePostWithdrawalBuild({ ...fields, homeAffected: true }),
   enqueueHomeWithdrawalBuild: fallback.enqueuePostWithdrawalBuild,
   retryHomeWithdrawalBuild: fallback.retryPostWithdrawalBuild,
   readHomeWithdrawalPublication: fallback.readPostWithdrawalPublication,

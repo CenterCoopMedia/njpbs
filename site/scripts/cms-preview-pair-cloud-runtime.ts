@@ -9,7 +9,6 @@ import { createPreviewPairEditorialContextReader } from "./cms-preview-pair-edit
 import { servePreviewPairStandby } from "./cms-preview-pair-standby.ts";
 import { createCmsPreviewCloudStorage } from "./cms-preview-cloud-storage.ts";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service.ts";
-import { openCmsPreviewCloudTokenJournal } from "./cms-preview-cloud-token-journal.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
 import { previewDiagnostics, type PreviewStartup } from "./preview-diagnostics.ts";
 
@@ -52,7 +51,6 @@ export async function serveCmsPreviewPairCloud({ rawAccount, rawStorage, rendere
       startListener: () => measure("listener-start", () => startCmsPreviewSerializerService({ firestore, serializerId, rendererSha, stateDirectory,
         deploymentEnvironment, projectId: target.projectId, ...credentials,
         dependencies: {
-          openJournal: () => openCmsPreviewCloudTokenJournal({ firestore, serializerId }),
           process: options => processCmsPreview({ ...options, inputStorage: storage, startup,
             dependencies: { readPublicContext: onRefreshing => storage.readEditorialPublicContext(firestore, onRefreshing) } }),
           cleanup: async (directory, queueId) => { await storage.remove(queueId); await removePrivatePreviewJob(directory, queueId); },

@@ -4,7 +4,6 @@ import { parseCmsPublicationFirebaseServiceAccount } from "./cms-publication-cre
 import { parsePreviewStorageCredential } from "./cms-preview-storage-credential.ts";
 import { firebaseAdminRuntime } from "./firebase-admin-runtime.ts";
 import { startCmsPreviewSerializerService } from "./cms-preview-serializer-service.ts";
-import { openCmsPreviewCloudTokenJournal } from "./cms-preview-cloud-token-journal.ts";
 import { createCmsPreviewCloudStorage } from "./cms-preview-cloud-storage.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
 import { assertPreviewRuntimeIdentity, confirmPreviewRuntimeReady } from "./cms-preview-cloud-control.ts";
@@ -80,7 +79,6 @@ export async function serveCmsPreviewCloud({ rawAccount, rawStorage, rendererSha
     runtime = await measure("listener-start", () => startCmsPreviewSerializerService({ firestore, serializerId, rendererSha,
       stateDirectory, deploymentEnvironment, projectId, ...credentials,
       dependencies: {
-        openJournal: () => openCmsPreviewCloudTokenJournal({ firestore, serializerId }),
         process: options => processCmsPreview({ ...options, inputStorage: storage, startup,
           dependencies: { readPublicContext: onRefreshing => storage.readEditorialPublicContext(firestore, onRefreshing) } }),
         cleanup: async (stateDirectory, queueId) => {

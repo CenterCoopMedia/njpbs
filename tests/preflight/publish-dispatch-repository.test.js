@@ -20,21 +20,6 @@ it.each([undefined, "", "../repository", "owner/..", "owner/.", "REPLACE_ME/repo
   } })).rejects.toThrow("repository is not approved");
 });
 
-it.each(["", "owner/.."])("refuses GitHub publication before queue, audit or App-token mutation: %s", async repository => {
-  vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
-  vi.stubEnv("CMS_PUBLISH_GITHUB_REPOSITORY", repository);
-  const collection = vi.fn();
-  const audit = vi.fn();
-  const token = vi.fn();
-  const request = vi.fn();
-  await expect(publish.enqueuePublishBuild({ actor: { uid: "fixture-user" }, changes: [],
-    readiness: { transport: "github" } }, {
-    firestore: { collection }, logAdminActionFn: audit, getDevAppTokenFn: token,
-    fetchImpl: request, assertPublishedMediaSafeFn: async () => {},
-  })).rejects.toThrow("repository is not approved");
-  for (const sideEffect of [collection, audit, token, request]) expect(sideEffect).not.toHaveBeenCalled();
-});
-
 it("refuses missing GitHub identity before readiness reconciliation or credential reads", async () => {
   vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
   vi.stubEnv("CMS_PUBLISH_GITHUB_REPOSITORY", "");

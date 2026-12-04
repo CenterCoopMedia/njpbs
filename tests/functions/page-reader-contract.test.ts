@@ -14,6 +14,7 @@ import { completeReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
 import { execFileSync } from "node:child_process";
 import queueOwner from "../../functions/lib/publish-build-state.js";
 import scheduler from "../../functions/scheduled-publish.js";
+import { buildFreeRefusalMessage } from "../../functions/lib/build-free-refusal.js";
 import { trackQualificationTransactionReads } from "../../site/scripts/public-release-pair-qualification-source";
 
 if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) throw new Error("Isolated emulator required");
@@ -100,19 +101,17 @@ it("checks legacy serializer queue admission and retains its original pending so
   expect(await mark()).toBe(1);
   expect((await db.doc("cmsPages/contact").get()).data()?.publishBuildQueueId).toBe("reader-window-queue");
 });
-it("defers a legacy scheduled Page through its native owner when the installed reader window is unavailable", async () => {
+it("fails a legacy scheduled Page with the build-free refusal instead of a full build", async () => {
   const before = { id: "contact", title: "Contact", template: "genericPage", section: "station", version: 1,
     status: "scheduled", publishAt: "2026-11-04T11:00:00.000Z", blocks: [ap], createdBy: actor.uid };
   await db.doc("cmsPages/contact").set(before);
   await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha, serializerId: "fixture" });
-  await db.doc("system/publicDeployment/controls/serializer").set({ schemaVersion: 1, enabled: true });
-  let deferred = false;
-  await scheduler.createScheduledPublishRunner({ firestore: db, now: () => instant, log: {
-    info(message: string) { if (message === "scheduled publish deferred while publication is unavailable") deferred = true; }, warn() {}, error() {} },
-    assertPublishReadyFn: async () => ({ transport: "github" }), assertPublishedMediaSafeFn: async () => {},
-    enqueuePublishFn: async () => { throw new Error("Unsupported scheduled publication reached dispatch"); }, reconcileStaleFn: async () => {} })();
-  expect((await db.doc("cmsPages/contact").get()).data()).toEqual(before);
-  expect(deferred).toBe(true);
+  await scheduler.createScheduledPublishRunner({ firestore: db, now: () => instant, log: { info() {}, warn() {}, error() {} },
+    reconcileStaleFn: async () => {} })();
+  const stored = (await db.doc("cmsPages/contact").get()).data();
+  expect(stored).toMatchObject({ status: "draft", version: 2, scheduledPublishFailure: {
+    failedBy: "system:scheduler", reason: buildFreeRefusalMessage({ collection: "cmsPages" }) } });
+  expect(stored?.published).toBeUndefined();
   expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
 });
 it("uses one published census for both candidates and excludes private drafts from the shared read budget", async () => {
@@ -179,11 +178,21 @@ const prepare = (validationOnly: boolean) => db.runTransaction(transaction => pu
   nextDocument: { version: 2, status: "published", publiclyVisible: true, published: snapshots.createPublishedSnapshot({ collection: "cmsPages",
     document: { version: 2, title: "Contact", blocks: [ap] }, publishedAt: instant, publishedBy: actor.uid }) } }))
   .then(() => ({ code: 200, body: null }), error => ({ code: error.status, body: error }));
+// The build-free Page owner that accepts schedules today.
+async function buildFreePage() {
+  await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
+    families: { pages: { mode: "ids", ids: ["contact"] } }, backgroundBucket: "njpbs-dev-public-artifacts" });
+  await db.doc(ownership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: sha, servingEnabled: true, generation: 1,
+    terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: sha } });
+  await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
+  await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
+    serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-dev-publisher" } });
+}
 // Only publication itself waits for a leased candidate's reader. Draft saves and
 // schedules pass; the scheduler checks the Page again when it is due.
 it.each([
   ["draft save", () => invoke([ap], { title: "Draft" }), 200],
-  ["schedule save", async () => { await invoke([ap]); return invoke([], {}, { baseVersion: 2, document: {}, scheduleAt: "2026-11-05T12:00:00.000Z" }); }, 200],
+  ["schedule save", async () => { await buildFreePage(); await invoke([ap]); return invoke([], {}, { baseVersion: 2, document: {}, scheduleAt: "2026-11-05T12:00:00.000Z" }); }, 200],
   ["schedule validation", () => prepare(true), 200],
   ["run-time publication", () => prepare(false), 409],
 ] as const)("checks the leased candidate's reader only for %s", async (_path, run, code) => {

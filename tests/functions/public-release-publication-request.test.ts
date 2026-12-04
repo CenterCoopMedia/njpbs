@@ -11,6 +11,7 @@ import media from "../../functions/lib/media-contract.js";
 import legacyRecords from "../../functions/lib/no-build-record-publication.js";
 import pointer from "../../functions/lib/public-deployment-pointer.js";
 import bulk from "../../functions/bulk-archive.js";
+import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
 import { recordDocument, asset } from "../../site/tests/fixtures/published-records/fixtures";
 const db = isolatedFirestore("public-release-publication-request.test.ts");
 const firestore = new Proxy(db, { get(target, key) { if (key === "projectId") return "njpbs-site-dev";
@@ -114,17 +115,17 @@ it("saves a pair schedule, fires once at its time and makes a retried fire a no-
   expect(await state(a.ADMISSIONS)).toEqual(head);
   expect((await db.collection("cmsVersionHistory").get()).size).toBe(count);
 });
-it("creates a canonical Page from a published legacy source through the pair owner", async () => {
+it("refuses a canonical Page created from a published legacy source", async () => {
   const legacy = { id: "programLanding", template: "programLanding", title: "Legacy landing", status: "published",
     blocks: [{ id: "legacy-divider", type: "divider", order: 0, visible: true, data: {} }], createdBy: actor.uid, version: 7 };
   await db.doc("cmsPages/programLanding").set(legacy);
   const body = { collection: "cmsPages", id: "watch", createOnly: true,
     seedFromLegacyPage: { id: "programLanding", version: 7 }, document: { template: "programLanding", blocks: legacy.blocks } };
   const result = await invoke(saveHandler(), body);
-  expect(result.code, JSON.stringify(result.body)).toBe(200);
-  expect(result.body.publication.transport).toBe(a.TRANSPORT);
-  expect((await db.collection(`${a.ADMISSIONS}/operations`).get()).size).toBe(1);
-  expect((await invoke(saveHandler(), body)).code).toBe(200);
+  expect(result.code, JSON.stringify(result.body)).toBe(409);
+  expect(result.body).toEqual({ error: DISABLED_MESSAGE });
+  expect((await db.doc("cmsPages/watch").get()).exists).toBe(false);
+  expect((await db.collection(`${a.ADMISSIONS}/operations`).get()).empty).toBe(true);
 });
 async function seedRecord(kind: "program" | "event") {
   const id = `${kind}-one`, original = recordDocument(kind, id);

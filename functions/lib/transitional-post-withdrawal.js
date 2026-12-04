@@ -2,11 +2,9 @@
 const { operatorRefusal } = require("./operator-refusal");
 
 const { FieldValue } = require("firebase-admin/firestore");
-const { createPublicationReservation, reservePublicationRetry } = require("./publication-recovery");
-const { enqueueSerializerBuild } = require("./cms-publish-serializer-queue");
+const { reservePublicationRetry } = require("./publication-recovery");
 const { samePublicationOwner } = require("./publication-runtime-owner");
-const { assertSerializerPublicationAdmissionInTransaction } = require("./cms-publication-runtime-control");
-const { readSerializerPublicationControlInTransaction } = require("./serializer-publication-control");
+const { fullBuildRetiredRefusal } = require("./build-free-refusal");
 
 const WITHDRAWAL_REPAIR_MESSAGE = "This Post's public removal needs a background repair that the retired full-site build used to do. Ask an administrator.";
 const HOME_FALLBACK_WARNING = "Removal is taking the slower path; the story stays on Home until the full build finishes";
@@ -22,31 +20,6 @@ async function assertPostWithdrawalBuildReady({ firestore }, deps = {}) {
     throw operatorRefusal(Object.assign(new Error("The Post removal requires the configured serializer transport."), { status: 409 }));
   }
   return readiness;
-}
-
-// The normal build is reserved with the withdrawal, so an API response loss or
-// a paused publisher cannot lose the convergence work. The legacy homeFullBuild
-// field is retained for accepted Home jobs; this seam now covers every Post.
-async function preparePostWithdrawalBuild({ firestore, actor, change, operationId, runtime, transaction, homeAffected = false }) {
-  if (!(await readSerializerPublicationControlInTransaction({ firestore, transaction })).enabled) {
-    // Only reached when the build-free removal could not prepare its background
-    // work; the retired full build was the repair. Name that, not a generic wait.
-    throw operatorRefusal(Object.assign(new Error(WITHDRAWAL_REPAIR_MESSAGE), { status: 409, code: "serializer_publication_unavailable" }));
-  }
-  await assertSerializerPublicationAdmissionInTransaction({ firestore, transaction });
-  const readiness = await assertPostWithdrawalBuildReady({ firestore });
-  const reservation = createPublicationReservation(firestore, { actor, changes: [change],
-    source: "no-build-home-withdrawal", transport: readiness.transport });
-  if (readiness.transport === "github") {
-    const control = await require("./cms-publication-runtime-control").readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
-    Object.assign(reservation.queue, await require("./dev-publication-queue").newDevGithubQueueFields({
-      firestore, transaction, control, transport: readiness.transport }));
-  }
-  const receipt = { schemaVersion: 1, queueId: reservation.queueRef.id, sourceOperationId: operationId,
-    transport: readiness.transport,
-    runtime, status: "reserved", reason: homeAffected ? "placed_home_withdrawal" : "post_withdrawal_safety", reservedAt: FieldValue.serverTimestamp() };
-  Object.assign(reservation.queue, { homeFullBuild: receipt });
-  return { ...reservation, receipt };
 }
 
 async function checkedWithdrawalReceipt(firestore, receipt) {
@@ -71,10 +44,10 @@ async function enqueuePostWithdrawalBuild({ firestore, operationId, authorizeInT
   const reservedQueue = (await firestore.doc(`cmsPublishQueue/${receipt.queueId}`).get()).data();
   try {
     const readiness = await assertPostWithdrawalBuildReady({ firestore }, deps);
-    const enqueue = reservedQueue?.transport === "github" ? require("../publish").enqueuePublishBuild : enqueueSerializerBuild;
-    const result = await enqueue({ firestore, actor: { uid: reservedQueue?.triggeredBy, email: reservedQueue?.triggeredByEmail },
+    if (reservedQueue?.transport !== "github") throw fullBuildRetiredRefusal(WITHDRAWAL_REPAIR_MESSAGE);
+    const result = await require("../publish").enqueuePublishBuild({ firestore, actor: { uid: reservedQueue?.triggeredBy, email: reservedQueue?.triggeredByEmail },
       changes: original.changes, source: "no-build-home-withdrawal", queueId: receipt.queueId, queueReserved: true,
-      ...(reservedQueue?.transport === "github" ? { readiness: { ...readiness, transport: "github" } } : {}),
+      readiness: { ...readiness, transport: "github" },
       authorizeInTransactionFn,
       assertInTransactionFn: async ({ transaction, queue }) => {
         const { state } = await require("./no-build-post-ownership").readNoBuildPostOwner({
@@ -195,5 +168,5 @@ async function warnFirstHomeFailure({ firestore, operationId, preparationFailed 
   });
 }
 
-module.exports = { preparePostWithdrawalBuild, enqueuePostWithdrawalBuild, retryPostWithdrawalBuild, readPostWithdrawalPublication, warnFirstHomeFailure,
+module.exports = { enqueuePostWithdrawalBuild, retryPostWithdrawalBuild, readPostWithdrawalPublication, warnFirstHomeFailure,
   HOME_FALLBACK_WARNING, HOME_WITHDRAWAL_WARNING, WITHDRAWAL_REPAIR_MESSAGE };

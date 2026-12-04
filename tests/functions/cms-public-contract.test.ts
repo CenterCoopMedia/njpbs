@@ -166,6 +166,8 @@ async function seed() {
   await db.doc("sections/news").set({ label: "News" });
   await db.doc("system/publicDeployment/noBuildPostOwners/shadow-fixture").set({ schemaVersion: 1, postId: "shadow-fixture", rendererSha,
     servingEnabled: true, generation: 1, operationId: "P".repeat(20), sourceVersion: 7, slug: "shadow-fixture", visible: true, ownedSlugs: ["shadow-fixture"],
+    // The cloud Post owner production uses; a node-compute owner needed the retired serializer.
+    runtime: { owner: "cloudflare", release: rendererSha },
     snapshotDigest: native("./functions/lib/no-build-page-ownership.js").digest(document.published) });
   await db.doc("system/publicDeployment/noBuildPosts/capability").set({ schemaVersion: 2, rendererSha, servingEnabled: true, generation: 1 });
   await db.doc(`cmsPublishQueue/${"P".repeat(20)}`).set({ transport: "post-no-build-v1", status: "success" });

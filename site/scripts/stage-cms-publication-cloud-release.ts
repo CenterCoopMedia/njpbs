@@ -22,7 +22,7 @@ import {
   parseCmsPublicationFirebaseServiceAccount,
   parseCmsPublicationMediaManagerCredential,
   parseCmsPublicationPublicBuildEnvironment,
-} from "./run-cms-publication-serializer";
+} from "./cms-publication-inputs";
 import { projectPublicArtifactContent, readPublicArtifactContentFromDatabase } from "../src/lib/cms-loader";
 import { writePublicArtifactBundle } from "../src/lib/public-artifact-bundle";
 import { MAX_PUBLIC_ARTIFACT_CUTOFF_AGE_MILLIS } from "../src/lib/public-artifact-inventory";

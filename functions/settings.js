@@ -1,6 +1,5 @@
 "use strict";
 
-const { preparePublicReleaseProducerInTransaction, publicReleaseProducerOperation } = require("./lib/public-release-producer");
 
 // Transaction and read boundaries for versioned global CMS settings. Working
 // reads and draft saves require settings.manage. The newsroom banner endpoint
@@ -11,9 +10,7 @@ const { preparePublicReleaseProducerInTransaction, publicReleaseProducerOperatio
 
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
-const {
-  assertSerializerPublicationAdmissionInTransaction,
-} = require("./lib/cms-publication-runtime-control");
+const { fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
 const { bumpPublicContextRevision } = require("./lib/public-context-revision");
 const { PUBLIC_SETTINGS_IDS, readSettingsPublication, prepareSettingsPublication, prepareSettingsRetry } = require("./lib/settings-publication");
 const logger = require("firebase-functions/logger");
@@ -880,9 +877,7 @@ function createCmsPublishSettingsHandler(deps = {}) {
           return { changed: false, settings: before };
         }
 
-        if (!publicSetting) {
-          await assertSerializerPublicationAdmissionInTransaction({ firestore, transaction });
-        }
+        if (!publicSetting) throw fullBuildRetiredRefusal();
 
         const published = unchanged ? before.published : createCmsSettingsPublishedSnapshot({
           schema: publicationSchema,
@@ -896,8 +891,8 @@ function createCmsPublishSettingsHandler(deps = {}) {
           version: nextVersion(before.version),
           published,
         };
-        const prepared = publicSetting ? await prepareSettingsPublication({ firestore, transaction,
-          id, published, actor: user }) : null;
+        const prepared = await prepareSettingsPublication({ firestore, transaction,
+          id, published, actor: user });
         ensureDocumentFits(next, id, firestoreDocumentBytesFn);
         const historyRef = firestore
           .collection(AUDIT_COLLECTIONS.versionHistory)
@@ -934,14 +929,7 @@ function createCmsPublishSettingsHandler(deps = {}) {
           usage,
           ...(prepared && "releaseSelector" in prepared && prepared.releaseSelector ? { releaseSelector: prepared.releaseSelector } : {}),
         });
-        const writeReleaseChange = !publicSetting && !unchanged
-          ? await preparePublicReleaseProducerInTransaction({ firestore, transaction, revisionDelta: 0,
-              operationId: publicReleaseProducerOperation("settings", id, published.sourceVersion, published),
-              changes: [{ kind: "settings", id, action: "publish", sourceVersion: published.sourceVersion, snapshot: published }] }) : () => {};
-        writeReleaseChange();
-        if (publicSetting) {
-          bumpPublicContextRevision(transaction, firestore);
-        }
+        bumpPublicContextRevision(transaction, firestore);
         transaction.set(settingsRef, next);
         transaction.set(usageWrite.ref, usageWrite.document);
         transaction.set(historyRef, historyEntry);

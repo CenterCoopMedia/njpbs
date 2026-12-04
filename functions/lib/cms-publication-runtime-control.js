@@ -1,5 +1,4 @@
 "use strict";
-const { assertSerializerPublicationEnabledInTransaction } = require("./serializer-publication-control");
 
 const RUNTIME_DOCUMENT_ID = "cmsPublicationRuntime";
 const RUNTIME_DOCUMENT_PATH = `system/${RUNTIME_DOCUMENT_ID}`;
@@ -112,11 +111,6 @@ async function assertCmsPublicationAdmissionInTransaction(input) {
   );
 }
 
-async function assertSerializerPublicationAdmissionInTransaction(input) {
-  await assertSerializerPublicationEnabledInTransaction(input);
-  return assertCmsPublicationAdmissionInTransaction(input);
-}
-
 function assertCmsPublicationAdmission(control) {
   if (control !== null && control.phase !== "ready") {
     refuse("CMS publication is paused for a serializer handoff");
@@ -143,7 +137,6 @@ module.exports = {
   RUNTIME_DOCUMENT_PATH,
   assertCmsPublicationAdmission,
   assertCmsPublicationAdmissionInTransaction,
-  assertSerializerPublicationAdmissionInTransaction,
   assertCmsPublicationClaim,
   cmsPublicationRuntimeRef,
   parseCmsPublicationRuntimeControl,

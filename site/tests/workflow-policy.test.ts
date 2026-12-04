@@ -54,17 +54,8 @@ const deploymentOutcomeStore = read(
 const cmsPublicDeploymentWriteback = read(
   "../../functions/lib/cms-public-deployment-writeback.js",
 );
-const cmsPublicationSerializer = read(
-  "../../functions/lib/cms-publication-serializer.js",
-);
 const cmsPreviewSerializer = read(
   "../../functions/lib/cms-preview-serializer.js",
-);
-const cmsPublicationTokenJournal = read(
-  "../scripts/cms-publication-token-journal.ts",
-);
-const claimedBaselineCancellation = read(
-  "../../functions/lib/cms-publication-baseline-claimed-cancellation.js",
 );
 const firestoreIndexes = read("../../firestore.indexes.json");
 const devPublishWorkflow = new URL(
@@ -291,33 +282,12 @@ describe("public deployment reservation", () => {
       '"fieldPath": "serializerClaim.serializerId"',
     );
     expect(firestoreIndexes).toContain('"fieldPath": "transport"');
-    expect(functionManifest).not.toContain(
-      "cms-publication-serializer",
-    );
-    expect(cmsPublicationSerializer).not.toMatch(
-      /fetch\s*\(|process\.env|defineSecret|onCall|onRequest/,
-    );
   });
 
   it("records the durable preview serializer claim and listener", () => {
     expect(functionManifest).not.toContain("cms-preview-serializer");
     expect(cmsPreviewSerializer).not.toMatch(
       /fetch\s*\(|process\.env|defineSecret|onCall|onRequest/,
-    );
-  });
-
-  it("records the durable serializer token journal", () => {
-    expect(cmsPublicationTokenJournal).toContain(
-      "openCmsPublicationTokenJournal",
-    );
-    expect(cmsPublicationTokenJournal).not.toMatch(
-      /process\.argv|function main|startCmsPublishSerializerListener/,
-    );
-  });
-
-  it("records the claimed included or pre-inclusion cancellation boundary", () => {
-    expect(claimedBaselineCancellation).toContain(
-      "transaction.update(batchRef",
     );
   });
 

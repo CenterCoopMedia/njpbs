@@ -72,6 +72,12 @@ describe("live blogs through the existing Post publication and preview paths", (
       lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true });
     await db.doc("system/publicDeployment/noBuildPosts/capability").set({ schemaVersion: 2, rendererSha: sha,
       servingEnabled: true, generation: 1, liveBlogVersion: 1 });
+    // Publication runs on the build-free Post owner production uses.
+    await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
+      families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });
+    await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
+      serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-publisher" } });
   });
   afterAll(async () => { await Promise.all(admin.apps.map(app => app.delete())); });
   afterEach(() => vi.unstubAllEnvs());
@@ -376,7 +382,7 @@ describe("live blogs through the existing Post publication and preview paths", (
       .toEqual({ kind: "not-found" });
   });
 
-  it.each(["valid", "future-feed", "invalid-tags", "unsupported-renderer"])("checks the frozen live-blog build retry without using working drafts (%s)", async mode => {
+  it.each(["future-feed", "invalid-tags", "unsupported-renderer"])("checks the frozen live-blog build retry without using working drafts (%s)", async mode => {
     const document = await current();
     const frozen = await directory.freezeLiveBlogForPublish({ firestore: db, document, at: first });
     const metadata = { type: "post", title: document.title, slug: document.slug, previousSlugs: [], locale: "en",
@@ -395,14 +401,8 @@ describe("live blogs through the existing Post publication and preview paths", (
     expect(after.status).toBe("published"); expect(after.version).toBe(before.version);
     expect(after.published).toEqual(before.published); expect(after.liveBlog).toEqual(before.liveBlog);
     expect((await db.collection("cmsVersionHistory").get()).size).toBe(0);
-    if (mode === "valid") {
-      expect(result.changes).toEqual([{ collection: "cmsPosts", id: "post-one", sourceVersion: 3 }]);
-      expect(after.publishBuildQueueId).toBeTruthy();
-      expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
-    } else {
-      expect(result.changes).toEqual([]); expect(after.publishBuildQueueId).toBeNull();
-      expect((await db.collection("cmsPublishQueue").get()).size).toBe(0);
-    }
+    expect(result.changes).toEqual([]); expect(after.publishBuildQueueId).toBeNull();
+    expect((await db.collection("cmsPublishQueue").get()).size).toBe(0);
   });
 
   it("recovers publication after an atomic Firestore write failure without losing the draft", async () => {

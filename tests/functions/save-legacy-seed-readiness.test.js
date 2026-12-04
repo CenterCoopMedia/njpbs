@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import admin from "../helpers/firebase-admin.js";
 import save from "../../functions/save.js";
 import publish from "../../functions/publish.js";
+import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
 
 const PROJECT = "demo-njpbs";
 const NOW = "2026-10-08T16:00:00.000Z";
@@ -144,25 +145,12 @@ describe("legacy seed publication readiness", () => {
     },
   );
 
-  it("still materializes the published snapshot when publication is ready", async () => {
+  it("refuses to materialize a published legacy seed without a build-free path", async () => {
     const res = await savePage();
 
-    expect(res.statusCode).toBe(200);
-    expect((await db.collection("cmsPages").doc("watch").get()).data()).toMatchObject({
-      status: "published",
-      version: 1,
-      published: {
-        metadata: { title: legacyPage.title },
-        blocks: [{ ...legacyPage.blocks[0], id: expect.any(String) }],
-        publishedAt: NOW,
-        publishedBy: "staff-1",
-        sourceVersion: 1,
-      },
-    });
-    expect((await db.collection("cmsVersionHistory").get()).docs.map(doc => doc.data().action))
-      .toEqual(["publish"]);
-    expect((await db.collection("admin_logs").get()).docs.map(doc => doc.data().action))
-      .toEqual(["cms.publish-snapshot"]);
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toEqual({ error: DISABLED_MESSAGE });
+    await expectNoSave();
   });
 
   it("refuses a seed that changed while publication readiness was checked", async () => {

@@ -13,8 +13,7 @@ const { bumpPublicContextRevision, gainsLegacyVisibility } = require("./lib/publ
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
 const { isLibraryCard, operationIdFor, readLibraryCardPublication, prepareLibraryCardPublication,
   prepareLibraryCardRetry } = require("./lib/no-build-library-card-publication");
-const { readSerializerPublicationControlInTransaction } = require("./lib/serializer-publication-control");
-const { buildFreeRefusalInTransaction } = require("./lib/build-free-refusal");
+const { buildFreeRefusalMessage } = require("./lib/build-free-refusal");
 
 const { contentVersion } = require("./lib/content-version");
 const { isSpanishEdition } = require("./lib/spanish-edition");
@@ -61,13 +60,9 @@ const { editorTemplateForPage } = require("./lib/public-page-contract");
 const { collectWorkingMediaUsage, mediaUsageDocument } = require("./lib/media-usage");
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { postPresentationError } = require("./lib/post-formats");
-const { enqueuePublishBuild } = require("./publish");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const { routePurgeSecretNames } = require("./lib/post-route-purge");
 const { addressedPublishChanges } = require("./lib/publish-build-state");
-const {
-  assertSerializerPublicationAdmissionInTransaction,
-} = require("./lib/cms-publication-runtime-control");
 
 const TRANSITION_COLLECTIONS = new Set(["cmsPages", "cmsPosts"]);
 const MAX_DOCUMENT_ID_BYTES = 1_500;
@@ -338,7 +333,6 @@ function createCmsTransitionContentHandler(deps = {}) {
     now = () => new Date().toISOString(),
     parseBlocksFn = parseBlocks,
     validateSectionFn = validateSection,
-    enqueuePublishBuildFn = enqueuePublishBuild,
     log = logger,
     readAutomationAccountFn = (uid) => readAutomationAccount(firestore, uid),
   } = deps;
@@ -596,9 +590,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         if (withdrawal && collection === "cmsPosts" && !(pairRequest && ["program", "event"].includes(current.type))) {
           // Once the full build is disabled, a frozen kind has no removal path.
           const frozenMessage = await readFrozenLibraryPublicationMessage({ firestore, transaction: tx, collection, documentId: id, document: current, withdrawal: true });
-          if (frozenMessage && !(await readSerializerPublicationControlInTransaction({ firestore, transaction: tx })).enabled) {
-            throw new LifecycleTransitionRejection(409, frozenMessage);
-          }
+          if (frozenMessage) throw new LifecycleTransitionRejection(409, frozenMessage);
         }
         const noBuildFallback = {};
         const pageWithdrawal = withdrawal && collection === "cmsPages" && !pairRequest ? await require("./lib/no-build-page-publication").prepareNoBuildPagePublication({
@@ -615,10 +607,8 @@ function createCmsTransitionContentHandler(deps = {}) {
           config: deps.noBuildConfig, fallback: noBuildFallback,
         }) : null);
         if (withdrawal && !pageWithdrawal && noBuildPublication?.requiresPrimaryAdmission !== false) {
-          const refusal = await buildFreeRefusalInTransaction({ firestore, transaction: tx, collection,
-            document: changed, fallbackReason: noBuildFallback.reason, withdrawal: true });
-          if (refusal) throw new LifecycleTransitionRejection(409, refusal);
-          await assertSerializerPublicationAdmissionInTransaction({ firestore, transaction: tx });
+          throw new LifecycleTransitionRejection(409, buildFreeRefusalMessage({ collection,
+            document: changed, fallbackReason: noBuildFallback.reason, withdrawal: true }));
         }
         if (noBuildPublication) {
           changed.publishBuildQueueId = noBuildPublication.contentQueueId;
@@ -691,34 +681,10 @@ function createCmsTransitionContentHandler(deps = {}) {
           if (!pairRequest || noBuildPublication.queueId !== pairRequest.operationId) throw new LifecycleTransitionRejection(409, "Publication request identity changed.");
           pairRequest.write({ historyRef, version: changed.version, metadata: { publication } });
         }
-        return { before: current, after: changed, withdrawal: withdrawal && !noBuildPublication, publication };
+        return { before: current, after: changed, publication };
       });
 
-      let publication = result.publication;
-      if (publication?.homeFullBuildQueueId) {
-        try { await require("./lib/transitional-post-withdrawal").enqueuePostWithdrawalBuild({ firestore, operationId: publication.queueId }); }
-        catch {
-          log.error("Post withdrawal full build could not start");
-          publication = { ...publication, status: "failed", queueId: publication.homeFullBuildQueueId };
-        }
-      }
-      if (result.withdrawal) {
-        try {
-          const queued = await enqueuePublishBuildFn({
-            actor: user,
-            changes: [{ collection, id, sourceVersion: result.before.published.sourceVersion, operation: "withdraw" }],
-            source,
-          }, { ...deps, firestore });
-          publication = { status: "queued", queueId: queued.queueId };
-          result.after.publishBuildQueueId = queued.queueId;
-        } catch (error) {
-          // Withdrawal is already stored. Keep it pending and report that fact;
-          // retrying publication must not need to undo and repeat Unpublish.
-          const errorId = randomUUID();
-          log.error("Public withdrawal was not queued", { errorId, ...lifecycleErrorDiagnostic(error) });
-          publication = { status: "failed", queueId: null, errorId };
-        }
-      }
+      const publication = result.publication;
       res.status(200).json({
         success: true,
         collection,

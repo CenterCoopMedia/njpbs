@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import adminPkg from "../helpers/firebase-admin.js";
 import settingsPkg from "../../functions/settings.js";
+import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings";
 
 const admin = adminPkg;
@@ -497,7 +498,7 @@ describe("cmsGetSettings", () => {
 });
 
 describe("cmsGetPublishedSettings", () => {
-  it("serves the admitted newsroom banner through draft, publish, and published-only reads", async () => {
+  it("saves the newsroom banner draft but refuses its publication and published-only read", async () => {
     const productionDeps = {
       firestore: db,
       requirePrincipalFn: async () => actor(),
@@ -520,17 +521,13 @@ describe("cmsGetPublishedSettings", () => {
       settings: { schemaVersion: 1, values, version: 1 },
     });
 
+    // A non-public setting has no build-free publication path.
     const published = await call(
       createCmsPublishSettingsHandler(productionDeps),
       { id: "newsroom-home", baseVersion: 1 },
     );
-    expect(published.statusCode).toBe(200);
-    expect(published.body.settings.published).toEqual({
-      schemaVersion: 1,
-      values,
-      sourceVersion: 1,
-      publishedAt: "2026-08-14T15:00:00.000Z",
-    });
+    expect(published.statusCode).toBe(409);
+    expect(published.body.error).toBe(DISABLED_MESSAGE);
 
     const read = await call(
       createCmsGetPublishedSettingsHandler({
@@ -540,13 +537,7 @@ describe("cmsGetPublishedSettings", () => {
       { id: "newsroom-home" },
     );
     expect(read.statusCode).toBe(200);
-    expect(read.body).toEqual({
-      success: true,
-      found: true,
-      id: "newsroom-home",
-      published: published.body.settings.published,
-    });
-    expect(read.body).not.toHaveProperty("settings");
+    expect(read.body).toEqual({ success: true, found: false, id: "newsroom-home" });
   });
 
   it("returns found false for a missing or unpublished document without exposing working values", async () => {
@@ -887,113 +878,32 @@ describe("cmsPublishSettings", () => {
     expect(harness.transaction.set).not.toHaveBeenCalled();
   });
 
-  it("preserves working values and atomically creates a detached snapshot, published usage, and audit", async () => {
+  it("refuses a non-public setting without a snapshot, published usage, or audit", async () => {
     const asset = activeSeedAsset();
-    await Promise.all([
-      db.collection("media_assets").doc("asset-one").set(asset),
-      db.collection("media_assets_public").doc("asset-one").set(mediaProjection(asset)),
-      db.collection("cmsSettings").doc("site-brand").set({
-        schemaVersion: 2,
-        values: {
-          headline: "NJ PBS",
-          hero: "asset-one",
-          gallery: ["asset-one"],
-        },
-        version: 1,
-      }),
-    ]);
-    const handler = createCmsPublishSettingsHandler(handlerDeps());
-
-    const res = await call(handler, { id: "site-brand", baseVersion: 1 });
-
-    expect(res.statusCode).toBe(200);
-    expect(res.headers.get("x-njpbs-cms-settings-contract"))
-      .toBe("newsroom-milestone-v1");
-    expect(res.body.settings).toEqual({
+    const before = {
       schemaVersion: 2,
       values: {
         headline: "NJ PBS",
         hero: "asset-one",
         gallery: ["asset-one"],
       },
-      version: 2,
-      published: {
-        schemaVersion: 2,
-        values: {
-          headline: "NJ PBS",
-          hero: "asset-one",
-          gallery: ["asset-one"],
-        },
-        sourceVersion: 1,
-        publishedAt: "2026-08-14T15:00:00.000Z",
-      },
-    });
-    expect((await db.doc("cmsSettings/site-brand/mediaUsage/published").get()).data())
-      .toEqual({
-        state: "published",
-        sourceVersion: 1,
-        assetIds: ["asset-one"],
-        occurrenceCount: 2,
-      });
-    const audits = await docsIn("admin_logs");
-    expect(audits).toHaveLength(1);
-    expect(audits[0]).toMatchObject({
-      action: "cms.settings.publish",
-      before: {
-        schemaVersion: 2,
-        version: 1,
-        publishedSourceVersion: null,
-      },
-      after: {
-        schemaVersion: 2,
-        version: 2,
-        publishedSourceVersion: 1,
-      },
-    });
-    const revisions = await docsIn("cmsVersionHistory");
-    expect(revisions).toHaveLength(1);
-    expect(revisions[0]).toMatchObject({
-      collection: "cmsSettings",
-      documentId: "site-brand",
-      action: "publish",
-      before: {
-        schemaVersion: 2,
-        values: {
-          headline: "NJ PBS",
-          hero: "asset-one",
-          gallery: ["asset-one"],
-        },
-        version: 1,
-      },
-      after: res.body.settings,
-    });
-  });
-
-  it("does not change the detached snapshot while admission is paused", async () => {
-    const before = {
-      schemaVersion: 2,
-      values: { headline: "NJ PBS", gallery: [] },
       version: 1,
     };
     await Promise.all([
+      db.collection("media_assets").doc("asset-one").set(asset),
+      db.collection("media_assets_public").doc("asset-one").set(mediaProjection(asset)),
       db.collection("cmsSettings").doc("site-brand").set(before),
-      db.collection("system").doc("cmsPublicationRuntime").set({
-        schemaVersion: 1,
-        phase: "paused",
-        commitSha: "a".repeat(40),
-        serializerId: "cloud-publication-primary",
-      }),
     ]);
     const handler = createCmsPublishSettingsHandler(handlerDeps());
 
     const res = await call(handler, { id: "site-brand", baseVersion: 1 });
 
-    expect(res.statusCode).toBe(503);
-    expect(res.body.error).toMatch(/failed to manage CMS settings/i);
-    expect((await db.collection("cmsSettings").doc("site-brand").get()).data())
-      .toEqual(before);
-    expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe(DISABLED_MESSAGE);
+    expect((await db.collection("cmsSettings").doc("site-brand").get()).data()).toEqual(before);
+    expect((await db.doc("cmsSettings/site-brand/mediaUsage/published").get()).exists).toBe(false);
     expect(await docsIn("admin_logs")).toHaveLength(0);
+    expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
   });
 
   it("returns changed false with zero writes for the current detached snapshot", async () => {
@@ -1029,7 +939,7 @@ describe("cmsPublishSettings", () => {
     expect(harness.transaction.set).not.toHaveBeenCalled();
   });
 
-  it("rejects an older working schema and a non-seed media reference", async () => {
+  it("rejects an older working schema and refuses a non-public publication", async () => {
     const handler = createCmsPublishSettingsHandler(handlerDeps());
     await db.collection("cmsSettings").doc("site-brand").set({
       schemaVersion: 1,
@@ -1054,7 +964,7 @@ describe("cmsPublishSettings", () => {
 
     const blocked = await call(handler, { id: "site-brand", baseVersion: 4 });
     expect(blocked.statusCode).toBe(409);
-    expect(blocked.body.error).toMatch(/public deployment coordination/i);
+    expect(blocked.body.error).toBe(DISABLED_MESSAGE);
     expect((await db.collection("cmsSettings").doc("site-brand").get()).data())
       .not.toHaveProperty("published");
   });

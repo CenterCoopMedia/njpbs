@@ -1,7 +1,8 @@
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import type { Firestore } from "firebase-admin/firestore";
-import { openCmsPublicationTokenJournal, type CmsPublicationJournalJob } from "./cms-publication-token-journal.ts";
+import type { CmsPublicationJournalJob } from "./cms-publication-token-journal.ts";
+import { openCmsPreviewCloudTokenJournal } from "./cms-preview-cloud-token-journal.ts";
 import { assertCmsPublicationDirectoriesSeparated, assertCmsPreviewSourceCheckout } from "./cms-publication-runtime-guard.ts";
 import { processCmsPreview, removePrivatePreviewJob } from "./process-cms-preview.ts";
 import { uploadPrivatePreview, retainPrivatePreview, removeRetainedPreview } from "./upload-private-preview.mjs";
@@ -11,9 +12,8 @@ const require = createRequire(import.meta.url);
 const { startCmsPreviewSerializerListener } = require("../../functions/lib/cms-preview-serializer.js");
 const TERMINAL = new Set(["ready", "failed", "expired"]);
 
-/** The operator must hold one process lock for this private state directory.
- * Reuse the existing durable token journal in a separate preview directory;
- * its buildBatchId field holds a local preview job identity, not a publication.
+/** The preview journal is the cloud token journal for this serializer. Its
+ * buildBatchId field holds a local preview job identity, not a publication.
  */
 export async function startCmsPreviewSerializerService({ firestore, serializerId, rendererSha,
   stateDirectory, publisherStateDirectory, accessKeyId, secretAccessKey,
@@ -29,7 +29,7 @@ export async function startCmsPreviewSerializerService({ firestore, serializerId
   projectId?: string;
   dependencies?: Partial<{
     assertSource: typeof assertCmsPreviewSourceCheckout;
-    openJournal: typeof openCmsPublicationTokenJournal;
+    openJournal: typeof openCmsPreviewCloudTokenJournal;
     startListener: typeof startCmsPreviewSerializerListener;
     process: typeof processCmsPreview;
     upload: typeof uploadPrivatePreview;
@@ -41,14 +41,14 @@ export async function startCmsPreviewSerializerService({ firestore, serializerId
   const target = previewOutputTarget(deploymentEnvironment, projectId);
   if (!accessKeyId || !secretAccessKey) throw new Error("Private preview storage credentials are required");
   const operations = { assertSource: assertCmsPreviewSourceCheckout,
-    openJournal: openCmsPublicationTokenJournal, startListener: startCmsPreviewSerializerListener,
+    openJournal: openCmsPreviewCloudTokenJournal, startListener: startCmsPreviewSerializerListener,
     process: processCmsPreview, upload: uploadPrivatePreview, retain: retainPrivatePreview,
     removeRetained: removeRetainedPreview,
     cleanup: removePrivatePreviewJob, ...dependencies };
   await operations.assertSource(rendererSha);
   if (publisherStateDirectory) await assertCmsPublicationDirectoriesSeparated(stateDirectory, publisherStateDirectory);
   await assertCmsPublicationDirectoriesSeparated(stateDirectory, fileURLToPath(new URL("..", import.meta.url)));
-  const journal = await operations.openJournal({ stateDirectory, serializerId });
+  const journal = await operations.openJournal({ firestore, serializerId });
 
   async function runJob(job: CmsPublicationJournalJob) {
     if (job.commitSha !== rendererSha || job.buildBatchId !== `preview-${job.queueId}`) {

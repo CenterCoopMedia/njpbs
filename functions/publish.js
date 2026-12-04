@@ -2,7 +2,7 @@
 
 const { existingNoBuildPostPublication } = require("./lib/no-build-post-recovery");
 const { assertRequestedLibraryPublicationAvailable } = require("./lib/frozen-library-publication");
-const { assertSerializerPublicationEnabledInTransaction } = require("./lib/serializer-publication-control");
+const { fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
 const { existingNoBuildPagePublication } = require("./lib/no-build-page-recovery");
 
 const { cmsOnRequest } = require("./lib/cms-edge");
@@ -31,9 +31,6 @@ const {
   settleBuildQueue,
 } = require("./lib/publish-build-state");
 const {
-  enqueueSerializerBuild,
-} = require("./lib/cms-publish-serializer-queue");
-const {
   reconcileStalePublishRows,
 } = require("./lib/publish-reconcile");
 const {
@@ -45,7 +42,6 @@ const {
 } = require("./lib/public-runtime-publication");
 const { reservePublicationRetry } = require("./lib/publication-recovery");
 const {
-  assertCmsPublicationAdmission,
   readCmsPublicationRuntimeControlInTransaction,
 } = require("./lib/cms-publication-runtime-control");
 
@@ -54,7 +50,6 @@ const { publishSecretBindings, readDevAppCredentials } =
   require("./lib/cms-publish-credentials");
 const { AppTokenError, createInstallationTokenProvider } = require("./lib/cms-dev-publish-app");
 const { publishGithubRepository } = require("./lib/cms-publish-repository");
-const { newDevGithubQueueFields } = require("./lib/dev-publication-queue");
 const getInstallationToken = createInstallationTokenProvider();
 const PUBLISH_TRANSPORT = defineString("CMS_PUBLISH_TRANSPORT", {
   default: "serializer",
@@ -217,7 +212,6 @@ async function enqueuePublishBuild(fields, deps = {}) {
     readiness: providedReadiness,
     queueId = null,
     queueReserved = false,
-    requireExactPendingChanges = false,
     assertInTransactionFn = null,
     authorizeInTransactionFn = null,
   } = fields;
@@ -243,21 +237,14 @@ async function enqueuePublishBuild(fields, deps = {}) {
   const transport = resolvePublishTransport(
     readiness.transport ?? defaultPublishTransport,
   );
-  if (transport === SERIALIZER_TRANSPORT) {
-    return enqueueSerializerBuild({
-      firestore,
-      actor,
-      changes,
-      source,
-      queueId,
-      queueReserved,
-      adminLogEntryFn: deps.adminLogEntryFn,
-      markBuildEnqueuedInTransactionFn:
-        deps.markBuildEnqueuedInTransactionFn,
-      requireExactPendingChanges,
-      assertInTransactionFn,
-      authorizeInTransactionFn,
+  // Only an exact retained development reservation can still finish. Every
+  // other request keeps its authorization and admission fences before refusal.
+  if (transport === SERIALIZER_TRANSPORT || !queueReserved) {
+    await firestore.runTransaction(async (transaction) => {
+      if (authorizeInTransactionFn) await authorizeInTransactionFn({ firestore, transaction });
+      await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
     });
+    throw fullBuildRetiredRefusal();
   }
   const githubDispatchUrl = dispatchUrl ?? defaultDispatchUrl();
   let queueRef;
@@ -265,9 +252,7 @@ async function enqueuePublishBuild(fields, deps = {}) {
   let terminalFailureWritten = false;
 
   try {
-    queueRef = queueId
-      ? firestore.collection(QUEUE_COLLECTION).doc(queueId)
-      : firestore.collection(QUEUE_COLLECTION).doc();
+    queueRef = firestore.collection(QUEUE_COLLECTION).doc(queueId);
     const payload = buildDispatchPayload({
       queueId: queueRef.id,
       triggeredBy: actor.email ?? actor.uid,
@@ -282,63 +267,36 @@ async function enqueuePublishBuild(fields, deps = {}) {
       error: null,
       changes: Array.isArray(changes) ? changes : [],
     };
-    if (queueReserved) {
-      queueOwned = await firestore.runTransaction(async (transaction) => {
-        if (authorizeInTransactionFn) {
-          await authorizeInTransactionFn({ firestore, transaction });
-        }
-        await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
-        // Exact prior reservations can finish across a runtime-pin pause.
-        // The initial-install fence above is separate and requires a complete
-        // queue drain before it can close.
-        await readCmsPublicationRuntimeControlInTransaction({
-          firestore,
-          transaction,
-        });
-        const snapshot = await transaction.get(queueRef);
-        const existing = snapshot.exists ? snapshot.data() : null;
-        if (!existing || existing.transport !== queue.transport ||
-            !isDeepStrictEqual(existing.changes, queue.changes)) {
-          throw new PublishDispatchError("The reserved publication does not match this request.", { status: 409 });
-        }
-        if (existing.status !== "reserved") return false;
-        await assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes });
-        const writeReserved = assertInTransactionFn ? await assertInTransactionFn({ transaction, queue }) : null;
-        await markBuildEnqueuedInTransaction(firestore, transaction, { queueId: queueRef.id, changes });
-        if (writeReserved) writeReserved();
-        transaction.update(queueRef, queue);
-        return true;
+    queueOwned = await firestore.runTransaction(async (transaction) => {
+      if (authorizeInTransactionFn) {
+        await authorizeInTransactionFn({ firestore, transaction });
+      }
+      await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
+      // Exact prior reservations can finish across a runtime-pin pause.
+      // The initial-install fence above is separate and requires a complete
+      // queue drain before it can close.
+      await readCmsPublicationRuntimeControlInTransaction({
+        firestore,
+        transaction,
       });
-      if (!queueOwned) return {
-        success: true, queueId: queueRef.id, dispatched: false, status: "pending",
-        transport, existingBuild: true, message: "This publication is already queued.",
-      };
-    } else {
-      await firestore.runTransaction(async (transaction) => {
-        if (authorizeInTransactionFn) {
-          await authorizeInTransactionFn({ firestore, transaction });
-        }
-        await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
-        const runtimeControl =
-          await readCmsPublicationRuntimeControlInTransaction({
-            firestore,
-            transaction,
-          });
-        await assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes });
-        await assertSerializerPublicationEnabledInTransaction({ firestore, transaction });
-        assertCmsPublicationAdmission(runtimeControl);
-        Object.assign(queue, await newDevGithubQueueFields({ firestore, transaction,
-          control: runtimeControl, transport }));
-        const marked = await markBuildEnqueuedInTransaction(firestore, transaction, { queueId: queueRef.id, changes });
-        const contentCount = addressedPublishChanges(changes)
-          .filter((change) => change.collection !== "cmsSettings").length;
-        if (requireExactPendingChanges && marked !== contentCount) {
-          throw new PublishDispatchError("The requested publication is no longer pending.", { status: 409 });
-        }
-        transaction.create(queueRef, queue);
-      });
-      queueOwned = true;
-    }
+      const snapshot = await transaction.get(queueRef);
+      const existing = snapshot.exists ? snapshot.data() : null;
+      if (!existing || existing.transport !== queue.transport ||
+          !isDeepStrictEqual(existing.changes, queue.changes)) {
+        throw new PublishDispatchError("The reserved publication does not match this request.", { status: 409 });
+      }
+      if (existing.status !== "reserved") return false;
+      await assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes });
+      const writeReserved = assertInTransactionFn ? await assertInTransactionFn({ transaction, queue }) : null;
+      await markBuildEnqueuedInTransaction(firestore, transaction, { queueId: queueRef.id, changes });
+      if (writeReserved) writeReserved();
+      transaction.update(queueRef, queue);
+      return true;
+    });
+    if (!queueOwned) return {
+      success: true, queueId: queueRef.id, dispatched: false, status: "pending",
+      transport, existingBuild: true, message: "This publication is already queued.",
+    };
     await logAdminActionFn({
       actorUid: actor.uid,
       actorEmail: actor.email ?? null,
@@ -787,7 +745,6 @@ module.exports = {
   defaultWritebackConfigured,
   defaultPublishTransport,
   resolvePublishTransport,
-  enqueueSerializerBuild,
   tryRuntimePublication,
   WRITEBACK_NOT_CONFIRMED_ERROR,
   PUBLISH_TOKEN_NOT_CONFIGURED_ERROR,

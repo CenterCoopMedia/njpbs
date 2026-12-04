@@ -21,6 +21,11 @@ import save from "../../functions/save.js";
 import documentSizePkg from "../../functions/lib/document-size.js";
 import postSlugContract from "../../functions/lib/post-slug-contract.js";
 import pageContract from "../../functions/lib/public-page-contract.js";
+import deploymentPkg from "../../functions/lib/public-deployment.js";
+import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
+import pageOwnershipPkg from "../../functions/lib/no-build-page-ownership.js";
+import postOwnershipPkg from "../../functions/lib/no-build-post-ownership.js";
+import recordCapabilityPkg from "../../functions/lib/no-build-record-capability.js";
 import publishedMediaSafetyPkg from "../../functions/lib/published-media-safety.js";
 import { homeCompositionDefaults } from "../../packages/content-core/src/home-composition";
 import { PUBLIC_PAGES } from "../../packages/content-core/src/public-pages";
@@ -294,6 +299,55 @@ const postDraft = (title = "A post", over = {}) => ({
   ...over,
 });
 
+// Publication runs on the build-free owners production uses. Posts publish to the
+// production target; Pages resolve their target from the database project, so
+// their cases use a development-target view of the same local emulator.
+const BUILD_FREE_SHA = "a".repeat(40);
+async function admitBuildFreePublication(firestore, { pages = null } = {}) {
+  const development = pages !== null;
+  await Promise.all([
+    firestore.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
+      families: development ? { pages: { mode: "ids", ids: pages } } : { posts: { mode: "all" } },
+      backgroundBucket: development ? "njpbs-dev-public-artifacts" : "fixture-bucket" }),
+    firestore.doc("system/publicDeployment").set({ ...deploymentPkg.initialPublicDeploymentPointer(), activeGeneration: 1,
+      activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: BUILD_FREE_SHA,
+      lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true }),
+    firestore.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 }),
+    firestore.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: BUILD_FREE_SHA,
+      serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: BUILD_FREE_SHA,
+        serializerId: development ? "cloudflare-dev-publisher" : "cloudflare-publisher" } }),
+    development
+      ? firestore.doc(pageOwnershipPkg.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA,
+        servingEnabled: true, generation: 1, terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: BUILD_FREE_SHA } })
+      : firestore.doc(postOwnershipPkg.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: BUILD_FREE_SHA,
+        servingEnabled: true, generation: 1 }),
+  ]);
+}
+// Programs publish through the development record owner, as in record-publication-lifecycle.
+async function admitBuildFreePrograms(firestore) {
+  vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
+  await Promise.all([
+    firestore.doc("system/publicDeployment").set({ ...deploymentPkg.initialPublicDeploymentPointer(), activeCommitSha: BUILD_FREE_SHA,
+      activeGeneration: 3, lastReservedGeneration: 3, activeDeploymentId: "fixture-release", newestEligibleGeneration: 3,
+      newestEligibleBuildBatchId: "fixture-release" }),
+    firestore.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 4 }),
+    firestore.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: BUILD_FREE_SHA,
+      serializerId: "cloudflare-dev-publisher" }),
+    firestore.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 7, enabled: true,
+      backgroundBucket: "njpbs-dev-public-artifacts", families: { programs: { mode: "all" } } }),
+    firestore.doc(recordCapabilityPkg.CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA, servingEnabled: true,
+      generation: 3, families: ["programs"], terminalOwner: { schemaVersion: 1, rendererSha: BUILD_FREE_SHA,
+        transport: "public-context-no-build-v1" } }),
+  ]);
+}
+function developmentTarget(firestore) {
+  return new Proxy(firestore, { get(target, key) {
+    if (key === "projectId") return "njpbs-site-dev";
+    const value = Reflect.get(target, key);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+}
+
 describe("cmsSaveContent function", () => {
   it("binds only the edge secret on the production save boundary", () => {
     expect(cmsSaveContent.__endpoint.secretEnvironmentVariables).toEqual([
@@ -384,6 +438,7 @@ describe("cmsSaveContent function", () => {
   });
 
   beforeEach(async () => {
+    vi.unstubAllEnvs();
     await clearEmulatorFirestore(
       `http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
       { method: "DELETE" },
@@ -1756,12 +1811,13 @@ describe("cmsSaveContent function", () => {
   });
 
   it("names the publish snapshot when publishing is what exceeds the limit", async () => {
+    await admitBuildFreePublication(db, { pages: ["watch"] });
     // The document that fits as a draft and does not fit once the publish
     // snapshot is composed into it. This is the case the guard exists for: the
     // editor changed nothing, so a message about shortening what they typed
     // would send them looking for a mistake they did not make.
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       enablePublishSnapshot: true,
     });
@@ -1971,13 +2027,14 @@ describe("cmsSaveContent function", () => {
   });
 
   it("refuses when the version-history row, not the page, is what overflows", async () => {
+    await admitBuildFreePublication(db, { pages: ["watch"] });
     // The case a content-document-only check misses. Re-publishing composes a
     // doubled document, and the history row carries the full before AND after, so
     // it reaches the ceiling while the page itself is still well inside it. Before
     // the history row was measured this returned Firestore's raw INVALID_ARGUMENT
     // as a 500.
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       enablePublishSnapshot: true,
     });
@@ -2420,10 +2477,11 @@ describe("cmsSaveContent function", () => {
   });
 
   it("keeps approval explicit but publishes a saved version directly", async () => {
+    await admitBuildFreePublication(db, { pages: ["contact"] });
     const approved = {
-      id: "home",
-      title: "Reviewed home",
-      template: "home",
+      id: "contact",
+      title: "Reviewed contact",
+      template: "genericPage",
       status: "approved",
       blocks: [],
       createdBy: "u1",
@@ -2434,9 +2492,9 @@ describe("cmsSaveContent function", () => {
       },
       version: 4,
     };
-    await db.collection("cmsPages").doc("home").set(approved);
+    await db.collection("cmsPages").doc("contact").set(approved);
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       enablePublishSnapshot: true,
     });
@@ -2445,7 +2503,7 @@ describe("cmsSaveContent function", () => {
     await handler(makeReq({
       body: {
         collection: "cmsPages",
-        id: "home",
+        id: "contact",
         baseVersion: 4,
         document: { title: "Changed after review" },
       },
@@ -2453,7 +2511,7 @@ describe("cmsSaveContent function", () => {
     expect(editRes.statusCode).toBe(400);
     expect(editRes.body.error).toBe("Select Edit before changing approved content.");
 
-    await db.collection("cmsPages").doc("home").set({
+    await db.collection("cmsPages").doc("contact").set({
       ...approved,
       status: "draft",
     });
@@ -2461,7 +2519,7 @@ describe("cmsSaveContent function", () => {
     await handler(makeReq({
       body: {
         collection: "cmsPages",
-        id: "home",
+        id: "contact",
         baseVersion: 4,
         document: { status: "approved" },
       },
@@ -2473,7 +2531,7 @@ describe("cmsSaveContent function", () => {
     await handler(makeReq({
       body: {
         collection: "cmsPages",
-        id: "home",
+        id: "contact",
         baseVersion: 4,
         publish: true,
         document: {},
@@ -2481,13 +2539,15 @@ describe("cmsSaveContent function", () => {
     }), publishRes);
     expect(publishRes.statusCode).toBe(200);
 
-    expect((await db.collection("cmsPages").doc("home").get()).data())
-      .toMatchObject({ status: "published", title: "Reviewed home", version: 5 });
+    expect((await db.collection("cmsPages").doc("contact").get()).data())
+      .toMatchObject({ status: "published", title: "Reviewed contact", version: 5 });
     expect(await docsIn("cmsVersionHistory")).toHaveLength(1);
-    expect(await docsIn("admin_logs")).toHaveLength(1);
+    // The snapshot audit plus the build-free publication's queue audit.
+    expect((await docsIn("admin_logs")).map((log) => log.action).sort()).toEqual(["cms.publish", "cms.publish-snapshot"]);
   });
 
   it.each(["draft", "approved"])("schedules the exact saved %s version through a future publish action", async status => {
+    await admitBuildFreePublication(db, { pages: ["contact"] });
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       template: "genericPage",
@@ -2499,7 +2559,7 @@ describe("cmsSaveContent function", () => {
     });
     const assertPublishReadyFn = vi.fn(async () => {});
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       now: () => "2026-08-13T12:00:00.000Z",
       assertPublishReadyFn,
@@ -2523,7 +2583,7 @@ describe("cmsSaveContent function", () => {
       version: 5,
     });
     expect(res.body.document.scheduledPublishFailure).toBeUndefined();
-    expect(assertPublishReadyFn).toHaveBeenCalledWith({ firestore: db });
+    expect(assertPublishReadyFn).not.toHaveBeenCalled();
     expect(await docsIn("cmsVersionHistory")).toEqual([
       expect.objectContaining({ action: "schedule" }),
     ]);
@@ -2533,6 +2593,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it.each(["draft", "approved"])("lets a publisher schedule a %s Post without approval", async status => {
+    await admitBuildFreePublication(db);
     await db.collection("cmsPosts").doc("scheduled-post").set({
       id: "scheduled-post", type: "post", title: "Scheduled post", slug: "scheduled-post",
       status, section: "station", tags: [], blocks: [], createdBy: "u1", version: 4,
@@ -2588,6 +2649,7 @@ describe("cmsSaveContent function", () => {
     ["2026-02-28T15:30:00.000Z", 200],
     ["2026-02-28T15:30:00.001Z", 400],
   ])("enforces the New York one-month ceiling on post scheduling: %s", async (scheduleAt, expectedStatus) => {
+    await admitBuildFreePublication(db);
     const before = {
       id: "scheduled-post", type: "post", title: "Scheduled post", slug: "scheduled-post",
       status: "approved", section: "station", tags: [], blocks: [], createdBy: "u1", version: 4,
@@ -2659,6 +2721,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("normalizes a retained legacy post date before scheduling", async () => {
+    await admitBuildFreePublication(db);
     await db.collection("cmsPosts").doc("station-update").set({
       id: "station-update",
       type: "post",
@@ -2698,6 +2761,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("publishes an approved program into an immutable /programs/ snapshot", async () => {
+    await admitBuildFreePrograms(db);
     // The first non-post record kind with a public route (#923). The snapshot
     // freezes the program form's own fields, carries an empty block list because
     // a program has no block layout, and keeps key art opaque -- that value is a
@@ -2726,7 +2790,7 @@ describe("cmsSaveContent function", () => {
       version: 4,
     });
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       enablePublishSnapshot: true,
       now: () => "2026-08-22T15:00:00.000Z",
@@ -2801,8 +2865,8 @@ describe("cmsSaveContent function", () => {
       document: {},
     } }), res);
 
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/no public route/i);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe("Use Approve to publish this Newsletter card. It has no detail page and cannot be scheduled.");
     expect((await db.collection("cmsPosts").doc("newsletter-1").get()).data())
       .toEqual(stored);
     expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
@@ -2837,8 +2901,8 @@ describe("cmsSaveContent function", () => {
       document: {},
     } }), res);
 
-    expect(res.statusCode).toBe(400);
-    expect(res.body.error).toMatch(/only content with a public route can be scheduled/i);
+    expect(res.statusCode).toBe(409);
+    expect(res.body.error).toBe("Use Approve to publish this Sponsor card. It has no detail page and cannot be scheduled.");
     expect((await db.collection("cmsPosts").doc("sponsor-1").get()).data())
       .toEqual(stored);
     expect(await docsIn("cmsVersionHistory")).toHaveLength(0);
@@ -2846,6 +2910,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("schedules an approved program, which now has a public route", async () => {
+    await admitBuildFreePrograms(db);
     await db.collection("cmsPosts").doc("program-1").set({
       id: "program-1",
       type: "program",
@@ -2868,7 +2933,7 @@ describe("cmsSaveContent function", () => {
       version: 4,
     });
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       now: () => "2026-08-13T12:00:00.000Z",
       assertPublishReadyFn: vi.fn(async () => {}),
@@ -3218,6 +3283,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("normalizes a stored legacy post instant during a metadata-only publish", async () => {
+    await admitBuildFreePublication(db);
     await db.collection("cmsPosts").doc("legacy-station-update").set({
       id: "legacy-station-update",
       type: "post",
@@ -3468,6 +3534,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("mints the first publish time from server time when publication completes", async () => {
+    await admitBuildFreePublication(db);
     await storePost("first-publish", {
       status: "approved",
       categories: ["Station news", "Press releases"],
@@ -3498,6 +3565,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("does not move the first publish time when a revision is published", async () => {
+    await admitBuildFreePublication(db);
     const first = "2026-08-14T03:30:00.000Z";
     await storePost("republished", {
       status: "approved",
@@ -3508,7 +3576,7 @@ describe("cmsSaveContent function", () => {
       firstPublishedBy: "u-first",
       published: {
         blocks: [],
-        metadata: { type: "post", title: "Station update", date: "2026-08-13", tags: [] },
+        metadata: { type: "post", title: "Station update", slug: "republished", date: "2026-08-13", tags: [] },
         publishedAt: first,
         publishedBy: "u-first",
         sourceVersion: 2,
@@ -3533,13 +3601,14 @@ describe("cmsSaveContent function", () => {
   });
 
   it("never invents a first publish time for a post that was already public", async () => {
+    await admitBuildFreePublication(db);
     await storePost("legacy-public", {
       status: "approved",
       publiclyVisible: true,
       date: "2019-04-02",
       published: {
         blocks: [],
-        metadata: { type: "post", title: "Station update", date: "2019-04-02", tags: [] },
+        metadata: { type: "post", title: "Station update", slug: "legacy-public", date: "2019-04-02", tags: [] },
         publishedAt: "2026-01-05T12:00:00.000Z",
         publishedBy: "u-old",
         sourceVersion: 1,
@@ -3623,6 +3692,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("keeps a backdated date through a later publish", async () => {
+    await admitBuildFreePublication(db);
     await storePost("backdated-publish", {
       status: "approved",
       date: "2026-07-04",
@@ -3769,12 +3839,13 @@ describe("cmsSaveContent function", () => {
   });
 
   it("atomically publishes the exact approved page through the explicit publish action", async () => {
+    await admitBuildFreePublication(db, { pages: ["contact"] });
     await db
       .collection("cmsPages")
-      .doc("home")
+      .doc("contact")
       .set({
-        id: "home",
-        template: "home",
+        id: "contact",
+        template: "genericPage",
         title: "Published title",
         description: "Published description",
         seo: { title: "Search title", noindex: false },
@@ -3797,7 +3868,7 @@ describe("cmsSaveContent function", () => {
       });
 
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       now: () => "2026-07-15T12:00:00.000Z",
       enablePublishSnapshot: true,
@@ -3808,7 +3879,7 @@ describe("cmsSaveContent function", () => {
       makeReq({
         body: {
           collection: "cmsPages",
-          id: "home",
+          id: "contact",
           baseVersion: 3,
           publish: true,
           document: {},
@@ -3818,7 +3889,7 @@ describe("cmsSaveContent function", () => {
     );
 
     expect(res.statusCode).toBe(200);
-    const stored = (await db.collection("cmsPages").doc("home").get()).data();
+    const stored = (await db.collection("cmsPages").doc("contact").get()).data();
     expect(stored).toMatchObject({
       status: "published",
       publiclyVisible: true,
@@ -3847,11 +3918,14 @@ describe("cmsSaveContent function", () => {
     expect(versions).toHaveLength(1);
     expect(versions[0].action).toBe("publish");
     expect(versions[0].after.published).toEqual(stored.published);
-    const logs = await docsIn("admin_logs");
+    // The snapshot audit plus the build-free publication's queue audit.
+    const allLogs = await docsIn("admin_logs");
+    expect(allLogs.map((log) => log.action).sort()).toEqual(["cms.publish", "cms.publish-snapshot"]);
+    const logs = allLogs.filter((log) => log.action === "cms.publish-snapshot");
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({
       action: "cms.publish-snapshot",
-      target: "cmsPages/home",
+      target: "cmsPages/contact",
     });
     // Pins the summarized before side (#538): status and block count, no second
     // copy of the page in the compliance row.
@@ -3862,102 +3936,6 @@ describe("cmsSaveContent function", () => {
       { id: "stored-1", type: "divider", order: 0, visible: false, data: {} },
       { id: "stored-2", type: "headline", order: 1, visible: true, data: { text: "Hello" } },
     ]);
-  });
-
-  it("commits a serializer queue with the published snapshot", async () => {
-    await db.collection("cmsPages").doc("home").set({
-      id: "home",
-      template: "home",
-      title: "Home",
-      status: "draft",
-      blocks: [],
-      createdBy: "u1",
-      version: 3,
-    });
-    const handler = createCmsSaveHandler({
-      firestore: db,
-      requirePrincipalFn: adminOk,
-      now: () => "2026-07-15T12:00:00.000Z",
-      enablePublishSnapshot: true,
-      assertPublishReadyFn: vi.fn(async () => ({ transport: "serializer" })),
-      assertPublishedMediaSafeFn: vi.fn(async () => {}),
-    });
-    const res = makeRes();
-
-    await handler(makeReq({
-      body: {
-        collection: "cmsPages",
-        id: "home",
-        baseVersion: 3,
-        publish: true,
-        document: {},
-      },
-    }), res);
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body.publication).toMatchObject({
-      queueId: expect.any(String),
-      status: "pending",
-      transport: "serializer",
-    });
-    const stored = (await db.collection("cmsPages").doc("home").get()).data();
-    expect(stored.publishBuildQueueId).toBe(res.body.publication.queueId);
-    const queues = await docsIn("cmsPublishQueue");
-    expect(queues).toEqual([
-      expect.objectContaining({
-        id: res.body.publication.queueId,
-        status: "pending",
-        transport: "serializer",
-        changes: [{ collection: "cmsPages", id: "home", sourceVersion: 4 }],
-      }),
-    ]);
-  });
-
-  it("does not change a published snapshot while admission is paused", async () => {
-    const contentRef = db.collection("cmsPages").doc("home");
-    const before = {
-      id: "home",
-      template: "home",
-      title: "Home",
-      status: "draft",
-      blocks: [],
-      createdBy: "u1",
-      version: 3,
-    };
-    await Promise.all([
-      contentRef.set(before),
-      db.collection("system").doc("cmsPublicationRuntime").set({
-        schemaVersion: 1,
-        phase: "paused",
-        commitSha: "a".repeat(40),
-        serializerId: "cloud-publication-primary",
-      }),
-    ]);
-    const handler = createCmsSaveHandler({
-      firestore: db,
-      requirePrincipalFn: adminOk,
-      now: () => "2026-07-15T12:00:00.000Z",
-      enablePublishSnapshot: true,
-      assertPublishReadyFn: vi.fn(async () => ({ transport: "serializer" })),
-      assertPublishedMediaSafeFn: vi.fn(async () => {}),
-    });
-    const res = makeRes();
-
-    await handler(makeReq({
-      body: {
-        collection: "cmsPages",
-        id: "home",
-        baseVersion: 3,
-        publish: true,
-        document: {},
-      },
-    }), res);
-
-    expect(res.statusCode).toBe(503);
-    expect(res.body.error).toMatch(/paused for a serializer handoff/i);
-    expect((await contentRef.get()).data()).toEqual(before);
-    expect(await docsIn("cmsPublishQueue")).toHaveLength(0);
-    expect(await docsIn("admin_logs")).toHaveLength(0);
   });
 
   it("records a null admin-log before for a create, which replaced nothing", async () => {
@@ -4078,8 +4056,9 @@ describe("cmsSaveContent function", () => {
   });
 
   it("normalizes a scheduled page publish date to the UTC form the scheduler accepts", async () => {
+    await admitBuildFreePublication(db, { pages: ["contact"] });
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       now: () => "2026-07-15T12:00:00.000Z",
     });
@@ -5273,6 +5252,7 @@ describe("cmsSaveContent function", () => {
   });
 
   it("replaces working and published media usage in the content transaction", async () => {
+    await admitBuildFreePublication(db, { pages: ["about"] });
     await Promise.all([
       seedMediaAsset("visible-image"),
       seedMediaAsset("hidden-image"),
@@ -5292,7 +5272,7 @@ describe("cmsSaveContent function", () => {
       version: 1,
     });
     const handler = createCmsSaveHandler({
-      firestore: db,
+      firestore: developmentTarget(db),
       requirePrincipalFn: adminOk,
       enablePublishSnapshot: true,
     });
@@ -5325,7 +5305,7 @@ describe("cmsSaveContent function", () => {
     });
   });
 
-  it("rejects uploaded media before any manual publish write", async () => {
+  it("refuses a manual publish with no build-free path before any write", async () => {
     await seedMediaAsset("uploaded-image", { source: "upload" });
     const before = {
       id: "about",
@@ -5367,8 +5347,7 @@ describe("cmsSaveContent function", () => {
     }), res);
 
     expect(res.statusCode).toBe(409);
-    expect(res.body.error).toMatch(/public deployment coordination/i);
-    expect(res.body.code).toBe("media_publication_unavailable");
+    expect(res.body.error).toBe(DISABLED_MESSAGE);
     expect((await db.collection("cmsPages").doc("about").get()).data())
       .toEqual(before);
     expect(
@@ -7256,10 +7235,10 @@ describe("cmsSaveContent function", () => {
         });
     });
 
-    it("lets an editor seed a live legacy page, and records the caller as owner", async () => {
+    it("lets an editor seed a legacy page, and records the caller as owner", async () => {
       // The same save an editor is allowed to make, so the refusal above is about
       // the missing capability and not about seeded creates being blocked.
-      await db.collection("cmsPages").doc("programLanding").set({
+      const legacy = {
         id: "programLanding",
         template: "programLanding",
         title: "Legacy landing page",
@@ -7269,7 +7248,8 @@ describe("cmsSaveContent function", () => {
         updatedAt: "2026-01-03T00:00:00.000Z",
         updatedBy: "legacy-editor",
         version: 7,
-      });
+      };
+      await db.collection("cmsPages").doc("programLanding").set(legacy);
       const handler = createCmsSaveHandler({
         firestore: db,
         requirePrincipalFn: withGrants([{ role: "editor" }], "editor-1"),
@@ -7278,9 +7258,7 @@ describe("cmsSaveContent function", () => {
         enablePublishSnapshot: true,
         log: silentLog,
       });
-      const res = makeRes();
-
-      await handler(
+      const seed = () => handler(
         makeReq({
           body: {
             collection: "cmsPages",
@@ -7295,34 +7273,24 @@ describe("cmsSaveContent function", () => {
         }),
         res,
       );
+      let res = makeRes();
 
+      // A live legacy page would publish its seed, which has no build-free path.
+      await seed();
+      expect(res.statusCode).toBe(409);
+      expect(res.body.error).toBe(DISABLED_MESSAGE);
+      expect((await db.collection("cmsPages").doc("watch").get()).exists).toBe(false);
+
+      await db.collection("cmsPages").doc("programLanding").set({ ...legacy, status: "draft" });
+      res = makeRes();
+      await seed();
       expect(res.statusCode).toBe(200);
       const stored = (await db.collection("cmsPages").doc("watch").get()).data();
-      expect(stored).toMatchObject({
-        status: "published",
-        publishAt: "2026-08-12T22:00:00.000Z",
-        publishBuildPending: true,
-        publishBuildQueueId: null,
-        published: {
-          metadata: { title: "Legacy landing page" },
-          publishedAt: "2026-08-12T22:00:00.000Z",
-          publishedBy: "editor-1",
-          sourceVersion: 1,
-        },
-      });
-      expect(stored.published.blocks).toEqual(stored.blocks);
+      expect(stored).toMatchObject({ status: "draft", title: "Legacy landing page" });
+      expect(stored.published).toBeUndefined();
       // Ownership is the caller's, not the legacy page's: a seeded create is
       // still a create.
       expect(stored.createdBy).toBe("editor-1");
-      const versions = await docsIn("cmsVersionHistory");
-      expect(versions).toHaveLength(1);
-      expect(versions[0]).toMatchObject({ action: "publish", before: null });
-      const logs = await docsIn("admin_logs");
-      expect(logs).toHaveLength(1);
-      expect(logs[0]).toMatchObject({
-        action: "cms.publish-snapshot",
-        target: "cmsPages/watch",
-      });
     });
 
     it("refuses a live legacy seed when snapshot publishing is disabled", async () => {
