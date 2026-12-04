@@ -281,6 +281,8 @@ describe("install preview and staff requests", () => {
     fireEvent.click(within(requests).getByRole("button", { name: "Clear" }));
     expect(await within(requests).findByText("Cleared")).toBeInTheDocument();
     expect(calls("dismissRequest")[0][2]).toEqual({ action: "dismissRequest", requestId: "data-hub:staff-1" });
+    // Under the cap the cleared row keeps its place, and the list is not read again.
+    expect(calls("requests")).toHaveLength(1);
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
     expect(within(requests).queryByText(/The oldest are hidden/)).toBeNull();
   });
@@ -290,7 +292,10 @@ describe("install preview and staff requests", () => {
     serve([status(false, [])]);
     renderAt();
     const requests = await screen.findByRole("region", { name: "Requests from staff" });
-    expect(within(requests).getByText("There are more than 1 requests. The oldest are hidden until you clear some.")).toBeInTheDocument();
+    expect(within(requests).getByText("There are more than 1 requests. The oldest show as you clear handled ones.")).toBeInTheDocument();
+    // At the cap, each clear reads the list again so hidden requests come in.
+    fireEvent.click(within(requests).getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(calls("requests")).toHaveLength(2));
   });
 
   it("says when the staff requests could not be read and reads them again on request", async () => {

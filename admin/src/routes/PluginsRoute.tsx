@@ -339,6 +339,8 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
     setLoadError(false);
     api.requests().then((result) => {
       if (!active) return;
+      // A read that began before a clear can show that row again; its Clear then answers that it was
+      // already cleared, and the next read drops it (coordinator ruling on #1213: accepted).
       setList(result);
       setCleared({});
     }, () => { if (active) setLoadError(true); });
@@ -350,6 +352,8 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
     try {
       await api.dismissRequest(id);
       setCleared((current) => ({ ...current, [id]: true }));
+      // At the cap, the list is read again so the oldest hidden requests come in as rows are cleared.
+      if (list?.more) setAttempt((value) => value + 1);
     } catch (cause) {
       setError(errorText(cause));
     } finally {
@@ -364,7 +368,7 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
   if (!list?.requests.length) return failure;
   return <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
     <h3 id="plugins-requests-title">Requests from staff</h3>
-    {list.more ? <p className="plugins-muted">There are more than {list.requests.length} requests. The oldest are hidden until you clear some.</p> : null}
+    {list.more ? <p className="plugins-muted">There are more than {list.requests.length} requests. The oldest show as you clear handled ones.</p> : null}
     <ul>
       {list.requests.map((request) => <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
         <div>
