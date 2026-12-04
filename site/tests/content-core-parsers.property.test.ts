@@ -66,7 +66,10 @@ function mutate(seed: Json, edits: Mutation[]): Json {
     const parent = at.slice(0, -1).reduce((node, part) => node[part], doc);
     const last = at[at.length - 1];
     if (op === "replace") parent[last] = value;
-    else if (op === "delete") Array.isArray(parent) ? parent.splice(Number(last), 1) : delete parent[last];
+    else if (op === "delete") {
+      if (Array.isArray(parent)) parent.splice(Number(last), 1);
+      else delete parent[last];
+    }
     else if (op === "duplicate" && Array.isArray(parent)) parent.push(structuredClone(parent[Number(last)]));
     else if (op === "add" && parent[last] && typeof parent[last] === "object" && !Array.isArray(parent[last])) {
       Object.defineProperty(parent[last], key, { value, enumerable: true, configurable: true, writable: true });
