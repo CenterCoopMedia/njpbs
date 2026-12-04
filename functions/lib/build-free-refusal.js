@@ -24,7 +24,10 @@ function unsupportedBlockTypes(document) {
   return [...new Set(types)];
 }
 
-/** The reason a publication has no build-free path, in words staff can act on. */
+/**
+ * The reason a publication has no build-free path, in words staff can act on.
+ * @param {{ collection: string, document: any, fallbackReason?: string, withdrawal?: boolean }} input
+ */
 function buildFreeRefusalMessage({ collection, document, fallbackReason, withdrawal = false }) {
   if (fallbackReason) return fallbackReason;
   if (collection === "cmsPages") {
