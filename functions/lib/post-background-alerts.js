@@ -178,8 +178,11 @@ async function checkFamilyAlerts({ firestore, send, now = Date.now, log = logger
       !(suppressDelayed && health.reason === "rebuild_delayed" && !health.terminalFailure))
       .map(family => {
         const notifyReason = actionableReason(family.health);
+        // Consecutive verified generations can share the same stored bytes.
+        const receipt = family.health.good?.receipt;
+        const generation = receipt ? [receipt.revision, receipt.contextDigest, receipt.verifiedAt, receipt.digest] : family.health.pendingSince;
         const identity = createHash("sha256").update(JSON.stringify([family.output, family.health.reason, notifyReason,
-          capacity ? outputLimits("search") : family.health.good?.receipt.digest ?? family.health.pendingSince])).digest("hex");
+          capacity ? outputLimits("search") : generation])).digest("hex");
         return { ...family, notifyReason, identity };
       })
       .filter(family => !prior.sentIdentities?.includes(family.identity));

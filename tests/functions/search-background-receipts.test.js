@@ -133,6 +133,41 @@ it("logs once at 80% of the active search cap and clears capacity silently", asy
   expect(f.rows.get("system/cmsSearchCapacityAlerts").sentIdentities).toEqual([]);
 });
 
+it("alerts a new feed outage after identical output verifies while search remains failed", async () => {
+  const f = await fixture({ inline: true, count: 3 });
+  const messages = [];
+  const check = () => f.check(async message => { messages.push(message); });
+  const feed = { ...f.state, output: "feed" };
+  const feedPath = "cmsBackgroundOutputs/feed";
+
+  function fail(state) {
+    const taskPath = `cmsPublishQueue/fixture/backgroundOutputs/${state.output}`;
+    f.rows.set(taskPath, { owner: state.owner, schemaVersion: 1, revision: state.revision, output: state.output,
+      contextDigest: state.contextDigest, status: "failed", nextAttemptAt: null });
+    f.rows.set(`cmsBackgroundOutputs/${state.output}`, { ...state, taskPath, status: "failed", receipt: null,
+      lastGood: { receipt: state.receipt, after: state.after } });
+  }
+
+  fail(feed);
+  fail(f.state);
+  await check();
+  expect(messages).toHaveLength(1);
+  expect(messages[0]).toContain("feed, search:");
+
+  f.setTime(start + 1);
+  const recovered = { ...feed, revision: 2, receipt: { ...feed.receipt, revision: 2, verifiedAt: start + 1 } };
+  f.rows.set(feedPath, recovered);
+  await check();
+  expect(messages).toHaveLength(1);
+
+  fail(recovered);
+  await check();
+  await check();
+  expect(messages).toHaveLength(2);
+  expect(messages[1]).toContain("feed:");
+  expect(messages[1]).not.toContain("search");
+});
+
 it.each([false, true])("monitors search bytes before the file warning and clears only below both bounds (inline=%s)", async inline => {
   const f = await fixture({ inline, count: 3 });
   const limits = namespace.outputLimits("search");
