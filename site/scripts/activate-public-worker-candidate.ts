@@ -48,6 +48,7 @@ const coordinatorModule = requireModule(
   }): Promise<LeaseAcquisition>;
   recordPublicDeploymentLease(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"recorded" | "not-held">;
   claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"claimed" | "sent" | "unrecorded" | "not-held">;
+  releasePublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"released" | "not-held">;
   readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"unsent" | "sent" | "absent">;
 };
 const activationEvidenceModule = requireModule(
@@ -81,7 +82,8 @@ const outcomeStoreModule = requireModule(
 };
 
 const { parseCloudflareToken } = bootstrapOperatorModule;
-const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite, recordPublicDeploymentLease } = coordinatorModule;
+const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite, recordPublicDeploymentLease,
+  releasePublicDeploymentWrite } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
 
@@ -549,6 +551,7 @@ async function activateOnce({
   recordLeaseFn = recordPublicDeploymentLease,
   claimWriteFn = claimPublicDeploymentWrite,
   writeRecordedFn = readPublicDeploymentWrite,
+  releaseWriteFn = releasePublicDeploymentWrite,
   target,
   publicationAccess,
   switchPublisher = false,
@@ -568,6 +571,7 @@ async function activateOnce({
   recordLeaseFn?: typeof recordPublicDeploymentLease;
   claimWriteFn?: typeof claimPublicDeploymentWrite;
   writeRecordedFn?: typeof readPublicDeploymentWrite;
+  releaseWriteFn?: typeof releasePublicDeploymentWrite;
 }): Promise<ActivationResult> {
   if (
     !firestore ||
@@ -699,6 +703,7 @@ async function activateOnce({
         settleOutcomeFn: settleOwned,
       });
     }
+    let sentOnce = false;
     for (let refused = true; refused;) {
       refused = false;
       if (!await claimWrite()) {
@@ -724,11 +729,18 @@ async function activateOnce({
       } catch (error) {
         // The response is ambiguous. The authoritative active-deployment read
         // below decides whether the exact version is live or must reconcile.
-        // Only a refused write is sent again: a lost one can still take effect,
-        // also after a later release.
+        // Only a refused write is sent again, until the deadline: a lost one
+        // can still take effect, also after a later release. When every
+        // attempt was refused or never sent, nothing can land later, so the
+        // record returns to unsent for the next run (#1030).
         reportActivationFault("deployment write", error);
-        refused = error instanceof RefusedRequestError;
+        const unsent = error instanceof RefusedRequestError || error instanceof DeadlineReachedError;
+        sentOnce ||= !unsent;
+        refused = error instanceof RefusedRequestError && Date.now() < readDeadline();
         if (refused) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
+        else if (unsent && !sentOnce) {
+          try { await releaseWriteFn({ firestore, lease }); } catch (released) { reportActivationFault("deployment write release", released); }
+        }
       }
     }
     deploymentResponse = await readDeployments();
@@ -887,7 +899,8 @@ export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
  * retries this batch's own held lease and never writes the deployment
  * twice. A busy lease belongs to another batch; the runner never settles it.
  * The bound covers the whole run: every read in it shares one deadline, so
- * the run returns its last lease state with the rerun command (#1030). */
+ * the run ends by the bound with its last lease state, or the last attempt's
+ * error when that attempt failed, and the rerun command (#1030). */
 export async function runRunnerActivation({ activate, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = Date.now, intervalMs = RUNNER_RECONCILE_INTERVAL_MS, boundMs = RUNNER_RECONCILE_BOUND_MS,
   log = line => process.stderr.write(`${line}\n`) }: {
@@ -898,6 +911,7 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   const deadline = now() + boundMs;
   const attempt = () => withReadDeadline(deadline, activate);
   let result = await attempt();
+  let failed: unknown;
   // A lease refused while the publisher's journal holds a release job is
   // asked again; that job ends on its own (#1047).
   const waiting = () => result.outcome === "reconciling" || result.outcome === "busy" && journalJob(result) !== null;
@@ -911,11 +925,14 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
     await sleep(intervalMs);
     try {
       result = await attempt();
+      failed = undefined;
     } catch (error) {
-      // A failed read leaves the lease as it was; only the bound ends the wait.
+      // A failed attempt may have changed the lease; only the bound ends the wait.
       reportActivationFault("runner re-run", error);
+      failed = error;
     }
   }
+  if (failed !== undefined) throw failed;
   return result;
 }
 
@@ -985,6 +1002,9 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     reportActivation(result, runtime !== undefined, args);
   } catch (error) {
     process.stderr.write(`Activation refused: ${controlledErrorMessage(error)}\n`);
+    if (args.includes("--cloudflare")) {
+      process.stderr.write(`Run the same command again: activate-public-worker-candidate.sh ${args.join(" ")}\n`);
+    }
     process.exitCode = 1;
   } finally {
     if (app) {

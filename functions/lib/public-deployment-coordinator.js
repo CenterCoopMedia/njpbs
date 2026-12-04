@@ -367,6 +367,18 @@ async function claimPublicDeploymentWrite({ firestore, lease }) {
   });
 }
 
+// A write the provider refused every time took no effect. When the deadline
+// ends its retries, its record goes back to unsent, so the next attempt of
+// the same lease sends it (#1030).
+async function releasePublicDeploymentWrite({ firestore, lease }) {
+  return firestore.runTransaction(async (transaction) => {
+    const { held, markerRef, marker } = await heldDeploymentWrite(firestore, lease, transaction);
+    if (!held || marker?.sent !== true) return "not-held";
+    transaction.update(markerRef, { sent: false });
+    return "released";
+  });
+}
+
 /** "unsent", "sent", or "absent" (no record of this lease). */
 async function readPublicDeploymentWrite({ firestore, lease }) {
   const marker = (await publicDeploymentWriteRef(firestore, lease.buildBatchId).get()).data();
@@ -379,6 +391,7 @@ module.exports = {
   claimPublicDeploymentWrite,
   readPublicDeploymentWrite,
   recordPublicDeploymentLease,
+  releasePublicDeploymentWrite,
   publicBuildBatchRef,
   publicDeploymentRef,
   publicWorkerCandidateRef,

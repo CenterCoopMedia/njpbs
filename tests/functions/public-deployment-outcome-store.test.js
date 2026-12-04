@@ -4,7 +4,7 @@ import settingsPublication from "../../functions/lib/settings-publication.js";
 import contextRevision from "../../functions/lib/public-context-revision.js";
 import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import adminPkg from "../helpers/firebase-admin.js";
@@ -13,7 +13,7 @@ import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import outcomeStore from "../../functions/lib/public-deployment-outcome-store.js";
 import coordinator from "../../functions/lib/public-deployment-coordinator.js";
 import { reconcilePublicWorkerDeployment } from "../../site/scripts/reconcile-public-worker-deployment.ts";
-import { runPublicWorkerActivationOperator, runRunnerActivation } from "../../site/scripts/activate-public-worker-candidate.ts";
+import { RefusedRequestError, runPublicWorkerActivationOperator, runRunnerActivation, withReadDeadline } from "../../site/scripts/activate-public-worker-candidate.ts";
 
 const admin = adminPkg;
 const PROJECT = process.env.GCLOUD_PROJECT ?? "demo-njpbs";
@@ -990,11 +990,10 @@ describe("the release runner reconciles its own lease (#1013)", () => {
       return next;
     }, sleep: async () => {} })).toMatchObject({ outcome: "deployed" });
     clock = 0;
-    // A read that fails up to the bound leaves the lease held: the run returns it with the rerun command (#1030).
     await expect(runRunnerActivation({ activate: async () => {
       if (clock === 0) return { outcome: "reconciling", idempotent: false };
       throw new Error("Cloudflare unavailable");
-    }, sleep: async ms => { clock += ms; }, now: () => clock })).resolves.toMatchObject({ outcome: "reconciling" });
+    }, sleep: async ms => { clock += ms; }, now: () => clock })).rejects.toThrow("Cloudflare unavailable");
   });
 });
 
@@ -1063,6 +1062,31 @@ describe("a lease's deployment write is recorded before it is sent (#1020)", () 
     expect((await marker().get()).data()).toMatchObject({ sent: true });
     expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease })).toBe("sent");
     expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease: { ...lease, leaseToken: LATER_LEASE_TOKEN } })).toBe("not-held");
+  });
+
+  it("returns a write refused until its deadline to unsent, so the next run sends it (#1030)", async () => {
+    const { input } = await activationOperatorInput();
+    await marker().set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
+    const { writes } = await cloudflare(input);
+    const answer = input.requestJson;
+    let refusals = 0;
+    input.requestJson = async request => {
+      if (request.method !== "POST") return answer(request);
+      refusals += 1;
+      throw new RefusedRequestError("HTTP 429");
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await withReadDeadline(Date.now() + 1_500, () => runPublicWorkerActivationOperator(input)))
+        .toMatchObject({ outcome: "reconciling" });
+    } finally {
+      log.mockRestore();
+    }
+    expect(refusals).toBeGreaterThan(0);
+    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
+    input.requestJson = answer;
+    expect(await runPublicWorkerActivationOperator(input)).toMatchObject({ outcome: "deployed" });
+    expect(writes).toHaveLength(1);
   });
 
   it("only reads a sent write that landed", async () => {

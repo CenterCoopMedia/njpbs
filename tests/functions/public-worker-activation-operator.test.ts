@@ -562,17 +562,17 @@ describe("public Worker activation operator", () => {
         .rejects.toBeInstanceOf(DeadlineReachedError);
       expect(fetchMock).not.toHaveBeenCalled();
 
-      // The runner's bound reaches every read in its run and returns the held lease state.
+      // The runner's bound reaches every read in its run.
       let runs = 0;
       const runStarted = Date.now();
-      const result = await runRunnerActivation({ intervalMs: 200, boundMs: 1_000, log: () => {},
+      await expect(runRunnerActivation({ intervalMs: 200, boundMs: 1_000, log: () => {},
         activate: async () => {
           runs += 1;
           if (runs === 1) return { outcome: "reconciling", idempotent: false };
           await requestCloudflareJson({ url, method: "GET", token: TOKEN });
           return { outcome: "deployed", idempotent: false };
-        } });
-      expect(result).toMatchObject({ outcome: "reconciling" });
+        } })).rejects.toBeInstanceOf(DeadlineReachedError);
+      expect(runs).toBeGreaterThan(1);
       expect(Date.now() - runStarted).toBeLessThan(2_000);
     } finally {
       vi.unstubAllGlobals();
