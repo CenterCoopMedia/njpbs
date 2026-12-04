@@ -469,15 +469,12 @@ function sameTimestamp(left, right) {
   return leftMillis !== null && leftMillis === timestampMillis(right);
 }
 
-function reconcilingWriteProvenUnsent(pointer, value) {
-  return Boolean(
-    plainObject(value) &&
-      Object.keys(value).length === PUBLIC_DEPLOYMENT_WRITE_FIELDS.size &&
-      hasOnlyFields(value, PUBLIC_DEPLOYMENT_WRITE_FIELDS) &&
-      value.schemaVersion === 1 &&
-      value.leaseToken === pointer.leaseToken &&
-      value.sent === false,
-  );
+function reconcilingDeploymentWriteState(pointer, value) {
+  if (!plainObject(value) || Object.keys(value).length !== PUBLIC_DEPLOYMENT_WRITE_FIELDS.size ||
+      !hasOnlyFields(value, PUBLIC_DEPLOYMENT_WRITE_FIELDS) || value.schemaVersion !== 1 ||
+      !isPublicDeploymentIdentifier(pointer.leaseToken) || value.leaseToken !== pointer.leaseToken) return "unknown";
+  if (value.sent === true) return "sent";
+  return value.sent === false ? "unsent" : "unknown";
 }
 
 function supersedePlan(pointer) {
@@ -598,10 +595,11 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deployme
     // Taking over is safe only while the held lease's exact marker still proves
     // that no provider write was sent. A missing, foreign, malformed, or sent
     // marker means the old write may still land after the next release (#1072).
-    if (
-      pointer.state === "reconciling" &&
-      reconcilingWriteProvenUnsent(pointer, deploymentWriteValue)
-    ) {
+    if (pointer.state === "reconciling") {
+      const reconcilingWrite = reconcilingDeploymentWriteState(pointer, deploymentWriteValue);
+      if (reconcilingWrite !== "unsent") {
+        return Object.freeze({ action: "busy", reconcilingWrite });
+      }
       return Object.freeze({
         action: "supersede_reconciling",
         reconcilingGeneration: pointer.candidateGeneration,
@@ -726,6 +724,7 @@ module.exports = {
   isCommitSha,
   isPublicDeploymentIdentifier,
   planPublicDeploymentLeaseAcquisition,
+  reconcilingDeploymentWriteState,
   RECONCILING_LEASE,
   projectPublicBuildSupersession,
   projectPublicBuildReservation,

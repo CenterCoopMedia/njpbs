@@ -467,7 +467,7 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   if (cloud.serializerId !== target.serializerId || cloud.commitSha !== expectedPublisher) {
     operatorError("The cloud publisher is not pinned to this release");
   }
-  // A reconciling lease does not hold the next release; its lease step supersedes it (#1072).
+  // Lease acquisition checks the held write marker before taking over a reconciling lease.
   if (pointer.data()?.state === "deploying") {
     operatorError("A public deployment is in progress");
   }

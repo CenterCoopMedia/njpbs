@@ -148,6 +148,7 @@ interface ActivationResult {
   outcome: "deployed" | "reconciling" | "busy" | "superseded" | "failed";
   idempotent: boolean;
   receipt?: Record<string, unknown>;
+  reconcilingWrite?: "sent" | "unknown";
   [field: string]: unknown;
 }
 
@@ -955,9 +956,14 @@ export function parsePublicationAccess(raw: string): PublicationAccess {
 const rerunArguments = (args: string[]): string =>
   args.map(arg => /^[\w./:=@-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
 
-function reportActivation(result: { outcome: string; receipt?: Record<string, unknown>; journal?: unknown }, runner: boolean, args: string[]): void {
+function reportActivation(result: {
+  outcome: string; receipt?: Record<string, unknown>; journal?: unknown; reconcilingWrite?: unknown;
+}, runner: boolean, args: string[], environment: string): void {
   process.stdout.write(`${JSON.stringify(projectActivationOperatorResult(result))}\n`);
-  if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
+  if (result.outcome === "busy" && (result.reconcilingWrite === "sent" || result.reconcilingWrite === "unknown")) {
+    process.stderr.write(`The public deployment lease is reconciling with a deployment write in state ${result.reconcilingWrite}. ` +
+      `Recheck with node scripts/check-release-drift.mjs ${environment}\n`);
+  } else if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
     const job = plainObject(result.journal) ? result.journal as JournalJob : null;
     process.stderr.write((job ? `Nothing was leased: the publisher's journal still holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}. `
       : `The public deployment lease is still ${result.outcome}. `) +
@@ -998,7 +1004,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const result = !("preparedArtifactPath" in input) ? await (await import("./reconcile-public-worker-deployment")).restorePublicWorkerPredecessor({
       firestore, cloudflareApiToken, ...input,
     }) : runtime ? await runRunnerActivation({ activate }) : await activate();
-    reportActivation(result, runtime !== undefined, args);
+    reportActivation(result, runtime !== undefined, args, target.environment);
   } catch (error) {
     process.stderr.write(`Activation refused: ${controlledErrorMessage(error)}\n`);
     if (args.includes("--cloudflare")) {

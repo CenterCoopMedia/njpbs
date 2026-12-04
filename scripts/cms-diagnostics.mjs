@@ -178,7 +178,7 @@ export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, 
     await check("publicDeployment", async () => {
       pointer = await reads.deployment();
       const state = required(choice(pointer.state, ["idle", "deploying", "reconciling"]));
-      // The next release supersedes a reconciling lease (#1072); how long it has reconciled is information only.
+      // The lease's age is diagnostic. Lease acquisition checks the held write marker.
       const reconcilingAt = state === "reconciling" ? timestamp(pointer.reconcilingAt) : null;
       const reconciling = reconcilingAt ? { reconcilingAt } : {};
       return { state,

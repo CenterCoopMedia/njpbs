@@ -73,24 +73,21 @@ the log, so a stalled run shows what it waits for. The lease keeps its state
 (#1072 owns its next step). The runner's bound is checked only between
 attempts.
 
-The runner's activation write is recorded at `system/publicDeployment/deploymentWrites/<batch>`:
-`{sent: false}` when the lease is taken, and `{sent: true}`, committed, before the
-write is sent; a predecessor restore's write is not recorded. A held lease whose
-record says `sent: false` was never written: run the same activation command again
-and it sends the write. A record that says `sent: true`, no record (older code, the
-development publication path, or a stop between the lease and its first record),
-or a record of another lease is only read, because the write may still land. If
-Cloudflare still shows the predecessor active, nothing automatic acts. On
-development, run the same activation command again (it only reads). If the lease
-still reconciles, stop and tell the release coordinator. Development has no
-predecessor restore. The next dev release supersedes the lease (below, #1020).
+The lease transaction records the activation write as `sent: false`. The
+original owner commits `sent: true` before it sends the provider write. An
+exact unsent marker for the held lease permits takeover. The release drift
+preflight checks that proof, and the lease transaction checks it again.
 
-The next release supersedes a lease left `reconciling` at once, whatever its
-age (#1072). No clock decides it. The pointer stays `reconciling` until then,
-because Cloudflare may serve either version, and its reconciliation owner keeps
-asking at its usual pace. Nothing rolls back. The release drift preflight
-(check 3) and staging accept the lease, and the drift output names the batch
-and when it began reconciling. The lease step marks the held batch `superseded`
+When a write is sent or its marker is unknown, the reconciliation owner
+keeps the lease. It can settle its own attempt when the provider version and
+public receipt match. A read of the predecessor gives only the current live
+version. Recheck the release state with
+`node scripts/check-release-drift.mjs <production|development>` from the
+authorized release checkout. If the write stays unresolved, give the release
+coordinator the batch and the diagnostic. Use the original activation
+command to retry the original reconciliation.
+
+With proof of an unsent write, the lease step marks the held batch `superseded`
 with reason `reconciling_lease` (its lease receipt kept), drops its publisher
 switch intent, ends the publisher's journal job and release request for that
 batch (status `superseded`), and leases the new batch against the pointer's
@@ -102,7 +99,7 @@ superseded this reconciling lease; nothing was recorded", logged as a
 `public_activation_fault`. The preflight diagnostics show `reconcilingAt`. The
 activation result names the superseded batch in `supersededReconciling`, and
 logs `public_deployment_reconciling_superseded`. The publisher's own release
-requests still wait for idle; a release run clears the lease.
+requests wait for idle.
 
 A lease left `reconciling` does not pause staff more than `deploying` does.
 Unpublish keeps its normal withdrawal checks and skips the candidate check

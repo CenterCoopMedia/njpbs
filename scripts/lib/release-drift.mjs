@@ -5,10 +5,12 @@
 import { createHash, createHmac, createSign } from "node:crypto";
 import contentLibrary from "../../functions/lib/content-library.js";
 import fixtureConfig from "../../functions/lib/preview-smoke-fixture.js";
+import publicDeployment from "../../functions/lib/public-deployment.js";
 import { liveRulesSource } from "./cms-firebase-deploy.mjs";
 import { CLOUD_WAKE_FUNCTIONS } from "./cms-release-plan.mjs";
 
 const CF = "https://api.cloudflare.com/client/v4";
+const { isPublicDeploymentIdentifier, reconcilingDeploymentWriteState } = publicDeployment;
 
 class Unread extends Error {}
 const unread = why => { throw new Unread(why); };
@@ -89,6 +91,17 @@ async function liveFunctions(g, project) {
 async function documentOf(g, project, path) {
   const reply = await g.get(path, `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${path}`);
   return plain({ mapValue: { fields: reply.fields ?? {} } });
+}
+
+async function readReconcilingWriteState(pointer, readMarker) {
+  if (!isPublicDeploymentIdentifier(pointer.candidateBuildBatchId)) return "unknown";
+  try {
+    const marker = await readMarker(`system/publicDeployment/deploymentWrites/${pointer.candidateBuildBatchId}`);
+    return reconcilingDeploymentWriteState(pointer, marker);
+  } catch (error) {
+    if (error instanceof Unread && / HTTP 404$/.test(error.message)) return "unknown";
+    throw error;
+  }
 }
 
 // The most frequent revision among live Functions that the source exports: the commit of the live Functions.
@@ -189,14 +202,19 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     [pointer, runtime] = await withGoogle(go => Promise.all(["system/publicDeployment", "system/cmsPublicationRuntime"].map(path => documentOf(go, target.projectId, path))));
     facts.schemaVersion = pointer.schemaVersion ?? null;
     const problems = [];
-    // Before a release, a reconciling lease does not stop it: this release supersedes it (#1072).
-    // Its generations are ahead of the active one; the lease step checks them. After a release it
-    // is still unsettled.
+    // The lease transaction checks takeover again. This read stops the release
+    // before it prepares a batch that cannot acquire the lease.
     if (!after && pointer.state === "reconciling") {
-      facts.supersedesReconciling = { buildBatchId: pointer.candidateBuildBatchId, generation: pointer.candidateGeneration,
-        commitSha: pointer.candidateCommitSha, reconcilingAt: pointer.reconcilingAt };
-      report("reconciling_lease", `this release supersedes ${pointer.candidateBuildBatchId} (generation ${pointer.candidateGeneration}, ` +
-        `${short(pointer.candidateCommitSha)}), reconciling since ${pointer.reconcilingAt}`);
+      const batchId = pointer.candidateBuildBatchId;
+      const writeState = await readReconcilingWriteState(pointer, path => withGoogle(go => documentOf(go, target.projectId, path)));
+      if (writeState === "unsent") {
+        facts.supersedesReconciling = { buildBatchId: batchId, generation: pointer.candidateGeneration,
+          commitSha: pointer.candidateCommitSha, reconcilingAt: pointer.reconcilingAt };
+        report("reconciling_lease", `the write for ${batchId} (generation ${pointer.candidateGeneration}, ` +
+          `${short(pointer.candidateCommitSha)}) is proven unsent. Lease acquisition checks it again`);
+      } else {
+        problems.push(`the public pointer is reconciling with a deployment write in state ${writeState}. Recheck with node scripts/check-release-drift.mjs ${target.environment}`);
+      }
     } else {
       if (pointer.state !== "idle") problems.push(`the public pointer is ${pointer.state}`);
       const generations = [pointer.activeGeneration, pointer.newestEligibleGeneration, pointer.lastReservedGeneration];

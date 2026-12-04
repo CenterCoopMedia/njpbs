@@ -732,7 +732,7 @@ describe("acquirePublicDeploymentLease", () => {
     const pointerBefore = await storedPointer();
     const batchBefore = await storedBatch("build-one");
 
-    expect(await acquire("build-two", "b".repeat(40))).toEqual({ outcome: "busy", idempotent: false });
+    expect(await acquire("build-two", "b".repeat(40))).toEqual({ outcome: "busy", idempotent: false, reconcilingWrite: "sent" });
     expect(await storedPointer()).toEqual(pointerBefore);
     expect(await storedBatch("build-one")).toEqual(batchBefore);
     expect(await acquire("build-one", "a".repeat(40))).toMatchObject({
