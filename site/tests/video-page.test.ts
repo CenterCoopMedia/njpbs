@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { parseFragment, serializeOuter } from "parse5";
 import { hasVideoPlayer } from "../../packages/content-core/src/video-page";
 import { renderHtmlBlock } from "../../packages/content-core/src/content-render";
 import { renderVideoBlock } from "../../packages/content-core/src/video-block";
@@ -63,12 +64,33 @@ describe("video page analytics exclusion", () => {
     expect(hasVideoPlayer(renderHtmlBlock({ html }))).toBe(true);
   });
 
+  it("reads the first source attribute, as the browser does", () => {
+    expect(hasVideoPlayer('<iframe src="https://www.youtube.com/embed/abcdefghijk" src="/local"></iframe>')).toBe(true);
+    expect(hasVideoPlayer('<iframe src="/local" src="https://www.youtube.com/embed/abcdefghijk"></iframe>')).toBe(false);
+  });
+
+  it.each([
+    '<script src="https://njpbs.org/local.js"></script>',
+    '<script>console.log("local script")</script>',
+    "<script>const f = document.createElement('iframe'); f.src = 'https://www.youtube.com/embed/' + id; document.body.append(f);</script>",
+    '<img src="/x.png" onerror="build()">',
+    '<a href="javascript:build()">Play</a>',
+  ])("counts Custom HTML that can run code as a player, but not the same page content: %s", html => {
+    expect(hasVideoPlayer(html)).toBe(false);
+    expect(hasVideoPlayer(renderHtmlBlock({ html }))).toBe(true);
+  });
+
+  it("ignores the frame's own resize script however the frame is serialized", () => {
+    const frame = renderHtmlBlock({ html: "<table><tr><td>1</td></tr></table>" });
+    expect(hasVideoPlayer(frame)).toBe(false);
+    expect(hasVideoPlayer(serializeOuter(parseFragment(frame).childNodes[0]))).toBe(false);
+  });
+
   it.each([
     '<a href="https://youtube.com/embed/od8NMua_mEw">Watch</a>',
+    '<p>Set one = two, then read about javascript in the guide.</p>',
     '<iframe src="/local-frame/"></iframe>',
-    '<script src="https://njpbs.org/local.js"></script>',
     '<iframe src="//njpbs.org/local-frame/"></iframe>',
-    '<script>console.log("local script")</script>',
     '<iframe src="http://["></iframe>',
   ])("keeps non-player content eligible for analytics: %s", html => {
     expect(hasVideoPlayer(html)).toBe(false);

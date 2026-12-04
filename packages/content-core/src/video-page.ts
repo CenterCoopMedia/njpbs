@@ -1,3 +1,5 @@
+import { HTML_FRAME_RESIZE_SCRIPT } from "./content-render";
+
 const SITE_ORIGIN = "https://njpbs.org";
 const PLAYER_HOSTS = new Set([
   "player.pbs.org", "youtube.com", "www.youtube.com", "m.youtube.com",
@@ -13,11 +15,19 @@ const PLAYER_HOSTS = new Set([
 // A tag's attributes up to its closing ">", skipping any ">" inside a quoted
 // value, as in title="Before > after".
 const ATTRIBUTES = String.raw`(?:[^>"']|"[^"]*"|'[^']*')*`;
-const tag = (name: string, rest: string) => new RegExp(String.raw`<${name}\b${ATTRIBUTES}${rest}`, "gi");
+// Lazy, so a tag's first matching attribute wins, as in the browser.
+const tag = (name: string, rest: string) => new RegExp(String.raw`<${name}\b${ATTRIBUTES}?${rest}`, "gi");
 const SRCDOC = tag("iframe", String.raw`(?<=[\s"'/])srcdoc\s*=\s*(?:"([^"]*)"|'([^']*)')`);
 const LEAD_PLAYER = tag("section", String.raw`(?<=[\s"'])data-post-lead-player(?:\s|=|>)`);
 const NEWSCAST_PLAYER = tag("section", String.raw`(?<=[\s"'])data-home-newscast-player(?:\s|=|>)`);
 const DEFERRED_YOUTUBE = tag("iframe", String.raw`(?<=[\s"'])data-deferred-youtube-src\s*=`);
+// Custom HTML runs staff code in its sandbox, and that code can build a player
+// no markup scan can see. Any way to run code there counts as a player.
+const CUSTOM_CODE = [tag("script", ""), tag(String.raw`[a-z][\w-]*`, String.raw`(?<=[\s"'/])on[a-z]+\s*=`), /javascript:/i];
+// A srcdoc value decoded once is the document the frame loads, however the
+// attribute was serialized.
+const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
+const decodeAttribute = (value: string) => value.replace(/&(lt|gt|quot|#39|amp);/g, (_, name: string) => ENTITIES[name]);
 const SOURCE = tag("(?:iframe|script)", String.raw`(?<=[\s"'/])src\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>\x60]+))`);
 
 /** Video pages must omit analytics, including players nested inside content rows. */
@@ -26,7 +36,8 @@ export function hasVideoPlayer(html: string): boolean {
   // non-video template integrations remain eligible for analytics.
   const documents = [{ html, customHtml: false }];
   for (const match of html.matchAll(SRCDOC)) {
-    documents.push({ html: match[1] ?? match[2], customHtml: true });
+    // The frame's own resize script is not staff code.
+    documents.push({ html: decodeAttribute(match[1] ?? match[2]).replace(HTML_FRAME_RESIZE_SCRIPT, ""), customHtml: true });
   }
   // Scan each document as written and decoded. Decoding finds encoded players,
   // but it also turns an escaped quote in a caption into attribute text that
@@ -40,6 +51,7 @@ function hasPlayerMarkup(html: string, customHtml: boolean): boolean {
   // a visitor could load analytics, then reveal the player on that same page.
   if ([LEAD_PLAYER, NEWSCAST_PLAYER, DEFERRED_YOUTUBE].some(pattern => html.search(pattern) >= 0)) return true;
   if (/<video\b/i.test(html)) return true;
+  if (customHtml && CUSTOM_CODE.some(pattern => html.search(pattern) >= 0)) return true;
   for (const match of html.matchAll(SOURCE)) {
     try {
       const url = new URL(match[1] ?? match[2] ?? match[3], SITE_ORIGIN);
