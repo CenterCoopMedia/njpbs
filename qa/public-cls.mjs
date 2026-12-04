@@ -1,3 +1,5 @@
+/* global Element: readonly, Node: readonly, window: readonly */
+// Playwright runs the observer and page callbacks in Chrome's browser context.
 import { writeFile } from "node:fs/promises";
 import { chromium } from "../site/node_modules/playwright/index.mjs";
 import { scenarios, viewports } from "./public-cls-scenarios.mjs";
