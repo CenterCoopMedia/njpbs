@@ -12,7 +12,7 @@ import { deployFirebase } from "./lib/cms-firebase-deploy.mjs";
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
-import { providerWrite, readBackWrite } from "./lib/provider-call.mjs";
+import { httpFault, providerWrite, readBackWrite } from "./lib/provider-call.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 process.chdir(root);
@@ -295,8 +295,13 @@ const steps = {
     const { readBackWorkerVersion, wranglerVersion } = await import("./lib/cloudflare-worker-readback.mjs");
     const token = dev && env.CLOUDFLARE_DEV_WORKER_TOKEN || env.CLOUDFLARE_API_TOKEN;
     await readBackWorkerVersion({ script: target.cmsApiWorker, version: wranglerVersion(log),
-      readDeployment: async () => (await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${target.cmsApiWorker}/deployments`,
-        { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })).json() });
+      // A refused read keeps its HTTP status, so a provider fault is retried as one and recognized by the step's repeat.
+      readDeployment: async () => {
+        const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${target.cmsApiWorker}/deployments`,
+          { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) { await response.body?.cancel(); throw httpFault(response); }
+        return response.json();
+      } });
     console.log(`Read back the live ${target.cmsApiWorker} version`);
   },
   // cms-dev-deploy.yml confirms the live development renderer against its component receipt, so a development deploy
