@@ -158,6 +158,7 @@ async function preparePairContentPublication({ firestore, transaction, collectio
   if (kind === "post") {
     // This path does not track listing, so a later removal fences every output.
     state = { ...owner.state, ...operation, everListed: true, postId: documentId, servingEnabled: capability?.servingEnabled ?? owner.state.servingEnabled, runtime };
+    if (!visible) state.durableWithdrawal = require("./no-build-post-ownership").postWithdrawalMarker(documentId, operation);
     if (!operation.datasetFiguresDigest) delete state.datasetFiguresDigest;
     require("./no-build-post-ownership").validateState(state);
   }
@@ -203,7 +204,11 @@ async function preparePairContentPublication({ firestore, transaction, collectio
     transaction.set(owner.ref, state); writeRoutes(); homePlan?.write(); namespace?.write();
     transaction.update(queueRef, { familyPublication: { kind, id: documentId, operation }, backgroundRuntime: runtime,
       triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null });
-    bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, homePublication: kind === "page" && documentId === "home" });
+    bumpPublicContextRevision(transaction, firestore, {
+      withdrawal: !visible,
+      postWithdrawal: kind === "post",
+      homePublication: kind === "page" && documentId === "home",
+    });
   }, selector);
 }
 async function preparePairSettingsPublication({ firestore, transaction, id, published, actor }) {

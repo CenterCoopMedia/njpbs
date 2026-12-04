@@ -159,8 +159,9 @@ const CONTROL_FIELDS = ["disabled", "schemaVersion", "phase", "commitSha", "seri
   "previewContext.attempts", "previewContext.startedAt", "previewContext.nextAttemptAt", "mode", "postId", "operationId", "rendererSha", "visible", "revision", "enabled",
   "backgroundBucket", "backgroundRuntime", "job.queueId", "job.commitSha", "status", "attempts", "nextAttemptAt", "contextDigest", "taskPath", "receipt.rendererSha",
   "preparedDigest", "claim", "slowRetryAt", "lastAttempt.retryable", "lastAttempt.failureClass",
-  "periodStartedAt", "nextCheckAt", "checkedAt", "hold", "pendingSince", "changedAt", "withdrawalDeadline", "withdrawalDeadlineRevision", "withdrawalRevision", "unlistedWithdrawal.revision", "unlistedWithdrawal.listedRevision", "leaseAcquiredAt",
-  "receipt.withdrawalRevision", "receipt.verifiedAt", "receipt.sourceReadAt", "after.visible", "lastGood.receipt.withdrawalRevision", "lastGood.receipt.verifiedAt", "lastGood.receipt.sourceReadAt", "lastGood.after.visible", "homeFullBuild.status"];
+  "periodStartedAt", "nextCheckAt", "checkedAt", "hold", "pendingSince", "changedAt", "withdrawalRevision", "postWithdrawalRevision", "unlistedWithdrawal.revision", "unlistedWithdrawal.listedRevision", "leaseAcquiredAt",
+  "receipt.withdrawalRevision", "receipt.postWithdrawalRevision", "receipt.verifiedAt", "receipt.sourceReadAt", "after.visible", "lastGood.receipt.withdrawalRevision",
+  "lastGood.receipt.postWithdrawalRevision", "lastGood.receipt.verifiedAt", "lastGood.receipt.sourceReadAt", "lastGood.after.visible", "homeFullBuild.status"];
 
 // Minute checks read only due work; neither query grows with the number of
 // publication owners (#1140). A full page is refused, never silently cut.

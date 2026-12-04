@@ -186,6 +186,19 @@ it("refuses a failed owner page without a partial catalog and still releases the
   expect(calls.filter(call => call.url.pathname.endsWith(":batchGet"))).toHaveLength(1);
 });
 
+it("qualifies the active Worker release before observing a new Post catalog", async () => {
+  const { request, calls, data } = fixture();
+  const pointer = data.get("system/publicDeployment");
+  pointer.activeCommitSha = "b".repeat(40);
+  const observe = () => observeWithdrawalCatalog({ target, account, commitSha: sha }, request);
+  await expect(observe()).rejects.toThrow("Durable withdrawal publication");
+  expect(calls.some(call => call.url.pathname.endsWith(":runQuery"))).toBe(false);
+  expect(calls.at(-1)?.url.pathname.endsWith(":rollback")).toBe(true);
+
+  pointer.activeCommitSha = sha;
+  await expect(observe()).resolves.toMatchObject({ withdrawalRevision: 0 });
+});
+
 it("reads large static snapshots individually without blocking an unrelated native withdrawal", async () => {
   const { request, calls } = fixture(false, true);
   const observed = await observeWithdrawalCatalog({ target, account, commitSha: sha }, request);

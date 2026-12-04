@@ -247,7 +247,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
             !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId), true);
       }
       if (req.body?.mode === "no-build-post-v1") {
-        const { path, rendererSha, method = "GET", probe } = req.body;
+        const { path, rendererSha, method = "GET", probe, withdrawalCatalog = false } = req.body;
         if (typeof path !== "string" || path.length > 512 || !path.startsWith("/") || /[%?#\\]/.test(path) ||
             new URL(path, "https://njpbs.org").pathname !== path || !["GET", "HEAD"].includes(method) ||
             !/^[a-f0-9]{40}$/.test(rendererSha ?? "")) throw invalidRequest("Invalid public Post request");
@@ -276,7 +276,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
           const response = result.record?.visible === false ? new Response(null, { status: 410, headers: { "cache-control": "no-store",
             "x-njpbs-background-renderer-sha": result.context.rendererSha,
             "x-njpbs-background-context-sha256": result.context.contextDigest } })
-            : await owner.serve(new Request(`https://njpbs.org${path}`, { method }));
+            : await owner.serve(new Request(`https://njpbs.org${path}`, { method }), { withdrawalCatalog: withdrawalCatalog === true });
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
           let live = null;

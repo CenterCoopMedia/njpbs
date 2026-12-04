@@ -44,21 +44,15 @@ export async function checkCloudHealthContract() {
   docs[taskPath] = { runtime, status: "pending", attempts: 1, nextAttemptAt: 2000 };
   await check(true); // A future retry does not start compute or count as exhausted.
   docs["system/publicDeployment/contexts/public"].withdrawalRevision = 1;
-  docs["cmsBackgroundOutputs/listings"].lastGood = { receipt: { verifiedAt: now - 60_000, withdrawalRevision: 0 } };
-  await check(false, "withdrawal_overdue"); // A non-pilot withdrawal has no explicit deadline.
-  docs["cmsBackgroundOutputs/listings"].lastGood.receipt.verifiedAt = now;
-  await check(true);
-  docs["cmsBackgroundOutputs/listings"].withdrawalDeadlineRevision = 1;
-  docs["cmsBackgroundOutputs/listings"].withdrawalDeadline = now;
-  await check(false, "withdrawal_overdue");
-  docs["cmsBackgroundOutputs/listings"].withdrawalDeadline = now + 60_000;
+  docs["cmsBackgroundOutputs/listings"].lastGood = { receipt: { verifiedAt: now, withdrawalRevision: 0 } };
+  await check(false, "withdrawal_unverified");
+  docs["system/publicDeployment/contexts/public"].postWithdrawalRevision = 1;
+  await check(true); // The Worker can cover a Post-only delta.
   docs["system/publicDeployment/contexts/public"].withdrawalRevision = 2;
-  docs["cmsBackgroundOutputs/listings"].lastGood.receipt.verifiedAt = now - 60_000;
-  await check(false, "withdrawal_overdue"); // A later removal cannot reuse another revision's grace.
+  await check(false, "withdrawal_unverified"); // A non-Post withdrawal in the interval blocks it.
   delete docs["system/publicDeployment/contexts/public"].withdrawalRevision;
+  delete docs["system/publicDeployment/contexts/public"].postWithdrawalRevision;
   delete docs["cmsBackgroundOutputs/listings"].lastGood;
-  delete docs["cmsBackgroundOutputs/listings"].withdrawalDeadlineRevision;
-  delete docs["cmsBackgroundOutputs/listings"].withdrawalDeadline;
   docs["cmsBackgroundOutputs/listings"].pendingSince = now + 1;
   await check(false, "state_unreadable");
   docs["cmsBackgroundOutputs/listings"].pendingSince = 900;

@@ -7,7 +7,7 @@ const adoption = require("./public-release-bootstrap-adoption");
 const admission = require("./public-release-bootstrap-admission");
 const writer = require("./public-release-writer-fence");
 const { exhaustedPostProof } = require("./no-build-post-proof-state");
-const { readPublicContextInTransaction } = require("./public-context-revision");
+const { PUBLIC_CONTEXT_PATH, readPublicContextInTransaction } = require("./public-context-revision");
 const { verifiedPreparation } = require("./public-context-publication");
 const { retryExhausted } = require("./no-build-cloud-work");
 const { contextOutputs } = require("./no-build-record-namespace");
@@ -233,12 +233,15 @@ function withdrawalQueue(queue) {
 
 async function backgroundWarnings(firestore, transaction, queues, outputs, oldOwner, dependencies) {
   const warnings = new Map(), aliases = new Set();
+  const context = (await transaction.get(firestore.doc(PUBLIC_CONTEXT_PATH))).data();
+  const withdrawalRevision = context?.withdrawalRevision ?? 0;
   for (const row of outputs) {
     const output = row.data(), path = output.taskPath, match = typeof path === "string" && backgroundTaskPath.exec(path);
     if (row.id === "home" || !/^[A-Za-z0-9_-]{1,128}$/.test(row.id) || !match || path.length > 350 ||
         !deployment.isPublicDeploymentIdentifier(match[1]) || output.schemaVersion !== 1 || output.owner !== "post-background-v1" ||
         output.output !== row.id || !p.positive(output.revision) || output.status !== "failed" || output.claim != null ||
-        output.nextAttemptAt != null || output.withdrawalDeadlineRevision != null || !output.runtime || !same(output.runtime, oldOwner)) continue;
+        output.nextAttemptAt != null || withdrawalRevision > (output.lastGood?.receipt?.withdrawalRevision ?? 0) ||
+        !output.runtime || !same(output.runtime, oldOwner)) continue;
     const operationId = match[1], queue = queues.get(operationId);
     if (!queue || !originalBuildFreeQueue(queue, oldOwner) || !queueTerminal.includes(queue.status) ||
         queue.claim != null || queue.nextAttemptAt != null || withdrawalQueue(queue)) continue;

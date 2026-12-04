@@ -191,7 +191,9 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
       const publicContext = contextOnly ? (await transaction.get(firestore.doc("system/publicDeployment/contexts/public"))).data() : null;
       transaction.set(preparation, { ...before, ...runtimeFields(runtime), schemaVersion: 1, contextDigest, claim, status: "building",
         ...(publicContext ? { frozenContext: before?.frozenContext ?? { revision: publicContext.revision,
-          withdrawalRevision: publicContext.withdrawalRevision ?? 0, homeRevision: publicContext.homeRevision ?? 0 } } : {}),
+          withdrawalRevision: publicContext.withdrawalRevision ?? 0,
+          postWithdrawalRevision: publicContext.postWithdrawalRevision ?? 0,
+          homeRevision: publicContext.homeRevision ?? 0 } } : {}),
         ...(contextOnly && admitted.publicContext?.recordFamilies?.length ? { recordFamilies: admitted.publicContext.recordFamilies } : {}),
         ...(contextOnly && admitted.publicContext?.videoCatalog === true ? { videoCatalog: true } : {}),
         admissionRevision: before?.admissionRevision ?? admission.admissionRevision, backgroundBucket: before?.backgroundBucket ?? admission.backgroundBucket,

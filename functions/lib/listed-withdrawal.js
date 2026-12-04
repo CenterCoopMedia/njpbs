@@ -7,4 +7,12 @@ function listedWithdrawalRevision(state) {
   return unlisted?.revision === revision && Number.isSafeInteger(unlisted.listedRevision) &&
     unlisted.listedRevision >= 0 && unlisted.listedRevision < revision ? unlisted.listedRevision : revision;
 }
-module.exports = { listedWithdrawalRevision };
+
+function postWithdrawalsCover(context, receipt) {
+  const current = context.withdrawalRevision ?? 0, before = receipt.withdrawalRevision ?? 0;
+  const currentPosts = context.postWithdrawalRevision ?? 0, beforePosts = receipt.postWithdrawalRevision ?? 0;
+  return [current, before, currentPosts, beforePosts].every(value => Number.isSafeInteger(value) && value >= 0) &&
+    currentPosts <= current && beforePosts <= before && current > before && current - before === currentPosts - beforePosts;
+}
+
+module.exports = { listedWithdrawalRevision, postWithdrawalsCover };

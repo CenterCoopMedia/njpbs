@@ -344,6 +344,7 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     operation.visible && (snapshot.metadata.seo?.noindex !== true || snapshot.metadata.contentLinkMode === "custom") ||
     affectedHomeSections.length > 0;
   const nextOwner = { ...state, ...runtimeFields(runtime), ...operation, everListed };
+  if (!operation.visible) nextOwner.durableWithdrawal = require("./no-build-post-ownership").postWithdrawalMarker(documentId, operation);
   if (!operation.datasetFiguresDigest) delete nextOwner.datasetFiguresDigest;
   if (!operation.snapshotDigest) delete nextOwner.snapshotDigest;
   const writeReleaseChange = validationOnly ? () => {} : await preparePublicReleaseProducerInTransaction({ firestore, transaction,
@@ -368,7 +369,7 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     }
     transaction.create(queueRef, queue);
     transaction.set(owner.ref, nextOwner);
-    bumpPublicContextRevision(transaction, firestore, { withdrawal: !operation.visible,
+    bumpPublicContextRevision(transaction, firestore, { withdrawal: !operation.visible, postWithdrawal: true,
       ...(removalContext && !everListed ? { unlistedWithdrawal: { revision: withdrawalRevision,
         listedRevision: removalContext.listedWithdrawalRevision } } : {}) });
     writeBackground();

@@ -97,10 +97,12 @@ receipt is missing or too old, start the release only after the publisher has
 verified a fresh output. Use the [context recovery procedure](#external-inputs-output-recovery-and-health)
 for a failed preparation, then read the resulting receipts again.
 
-An existing withdrawal can impose a shorter cutoff. The reader uses the
-active withdrawal deadline when present, or 60 seconds from the earlier of
-`verifiedAt` and `sourceReadAt` when the latter is recorded. Removal of a Post
-that was never listed sets no cutoff: every publication was `noindex` without
+After a withdrawal, the Worker can serve a retained list when the intervening
+withdrawals cover only Posts and the durable catalog covers their revision.
+The Worker removes the withdrawn entries. A catalog behind that revision, an
+output that the Worker cannot filter, or a non-Post withdrawal returns 503
+until the relevant proof or replacement arrives. Removal of a Post that was
+never listed does not fence the list. Every publication was `noindex` without
 a custom content link, and Home does not place it (`everListed: false` on the Post owner).
 The same applies to a custom Page that was always `noindex` without a custom
 content link and that the header and footer do not link to. A navigation
@@ -191,7 +193,7 @@ receipts. Newer context supersedes only waiting work. Waiting queues have no
 family tasks. A withdrawal can preempt a pure aggregate cohort, but unfinished
 settings/library/record consumer proof retains its original frozen operation.
 Late writers are fenced by selected preparation/task, revision and renderer.
-An old cutoff never grants fresh withdrawal grace.
+An old receipt cannot authorize a withdrawal that it did not observe.
 
 `finalNamespaceOwner` and `namespaceOperationId` bind all six selected tasks.
 They may differ from the explicitly retained original preparation. First

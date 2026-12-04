@@ -468,7 +468,7 @@ it("finishing frozen bytes never renews withdrawal grace for a change accepted d
   const state = (await db.doc("cmsBackgroundOutputs/listings").get()).data()!;
   expect(state.receipt).toMatchObject({ verifiedAt: Date.now(), sourceReadAt: epoch, withdrawalRevision: 0 });
   expect(background.backgroundHealth(state, background.dependency(null), { digest: context.publicContextDigest(2),
-    rendererSha: runtime.release, withdrawalRevision: 1 }, Date.now()).reason).toBe("withdrawal_expired");
+    rendererSha: runtime.release, withdrawalRevision: 1 }, Date.now()).reason).toBe("withdrawal_unverified");
 });
 
 it.each(["enqueue", "maintenance", "unqueued"])("bypasses withdrawn frozen backoff through %s and fences its live older family writer", async producer => {
@@ -579,7 +579,7 @@ it.each([false, true])("drains accepted work when withdrawal precedes admission 
   if (!queued) {
     const state = (await db.doc("cmsBackgroundOutputs/listings").get()).data()!;
     expect(background.backgroundHealth(state, background.dependency(null), { digest: context.publicContextDigest(2),
-      rendererSha: runtime.release, withdrawalRevision: 1 }, Date.now()).reason).toBe("withdrawal_expired");
+      rendererSha: runtime.release, withdrawalRevision: 1 }, Date.now()).reason).toBe("withdrawal_unverified");
   }
 });
 

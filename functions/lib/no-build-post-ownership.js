@@ -9,6 +9,11 @@ const OWNER_COLLECTION = "system/publicDeployment/noBuildPostOwners";
 const CAPABILITY_PATH = "system/publicDeployment/noBuildPosts/capability";
 const isNoBuildPostId = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 
+function postWithdrawalMarker(postId, operation) {
+  return { schemaVersion: 1, postId, operationId: operation.operationId, sourceVersion: operation.sourceVersion,
+    revision: operation.generation, ownedSlugs: operation.ownedSlugs };
+}
+
 function refuse(message = "Instant Post ownership is unavailable.") {
   throw operatorRefusal(Object.assign(new Error(message), { status: 409 }));
 }
@@ -125,4 +130,4 @@ async function listNoBuildPostStatesInTransaction(input) {
 module.exports = { LEGACY_STATE_PATH, OWNER_COLLECTION, CAPABILITY_PATH, isNoBuildPostId, validateState, validateCapability,
   readNoBuildPostOwner, listNoBuildPostOwners, withdrawnNoBuildPostStates, readNoBuildPostCapability,
   readNoBuildPostStateInTransaction, listNoBuildPostStatesInTransaction, effectiveNoBuildPostState,
-  candidateNoBuildContract, candidateSupportsPost, findNoBuildPostOwnersForSlug };
+  candidateNoBuildContract, candidateSupportsPost, findNoBuildPostOwnersForSlug, postWithdrawalMarker };

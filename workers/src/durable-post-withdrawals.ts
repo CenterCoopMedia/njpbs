@@ -18,8 +18,10 @@ export type WithdrawalManifest = {
   schemaVersion: 1;
   workerName: string;
   contextRevision: number;
+  withdrawalRevision: number;
   withdrawals: Withdrawal[];
 };
+export type WithdrawnSlugs = { slugs: ReadonlySet<string>; withdrawalRevision: number };
 export type WithdrawalObject = {
   etag: string;
   size: number;
@@ -45,8 +47,14 @@ export function withdrawalManifestKey(workerName: string): string {
 
 export function validateWithdrawalManifest(value: unknown, workerName: string): WithdrawalManifest {
   withdrawalManifestKey(workerName);
-  if (!record(value) || !exactKeys(value, ["schemaVersion", "workerName", "contextRevision", "withdrawals"]) ||
+  if (!record(value)) refuse();
+  const keys = ["schemaVersion", "workerName", "contextRevision", "withdrawals"];
+  if ("withdrawalRevision" in value) keys.push("withdrawalRevision");
+  const { withdrawalRevision = 0 } = value;
+  if (!exactKeys(value, keys) || typeof withdrawalRevision !== "number" ||
+      !Number.isSafeInteger(withdrawalRevision) || withdrawalRevision < 0 ||
       value.schemaVersion !== 1 || value.workerName !== workerName || !positive(value.contextRevision) ||
+      withdrawalRevision > value.contextRevision ||
       !Array.isArray(value.withdrawals) || value.withdrawals.length > WITHDRAWAL_MANIFEST_POSTS) refuse();
   const posts = new Set<string>(), slugs = new Set<string>();
   const withdrawals = (value.withdrawals as unknown[]).map(raw => {
@@ -65,7 +73,7 @@ export function validateWithdrawalManifest(value: unknown, workerName: string): 
     return { postId: raw.postId, operationId: raw.operationId, sourceVersion: raw.sourceVersion, revision: raw.revision,
       ownedSlugs, verifiedAt: raw.verifiedAt } as Withdrawal;
   }).sort((left, right) => left.postId.localeCompare(right.postId));
-  return { schemaVersion: 1, workerName, contextRevision: value.contextRevision as number, withdrawals };
+  return { schemaVersion: 1, workerName, contextRevision: value.contextRevision as number, withdrawalRevision, withdrawals };
 }
 
 export function encodeWithdrawalManifest(value: unknown, workerName: string): string {
@@ -122,11 +130,13 @@ export async function readDurablePostWithdrawal(store: WithdrawalReader | undefi
 }
 
 /** Every slug of a withdrawn Post. Unreadable storage rejects, as above. */
-export async function readDurableWithdrawnSlugs(store: WithdrawalReader | undefined, workerName: string): Promise<ReadonlySet<string>> {
+export async function readDurableWithdrawnSlugs(store: WithdrawalReader | undefined, workerName: string): Promise<WithdrawnSlugs> {
   return await readKnownDurableWithdrawal(store, async (reader, signal) => {
     const object = await reader.get(withdrawalManifestKey(workerName));
-    return object && new Set((await readWithdrawalObject(object, workerName, signal)).withdrawals.flatMap(entry => entry.ownedSlugs));
-  }) ?? new Set();
+    if (!object) return null;
+    const { withdrawalRevision, withdrawals } = await readWithdrawalObject(object, workerName, signal);
+    return { withdrawalRevision, slugs: new Set(withdrawals.flatMap(entry => entry.ownedSlugs)) };
+  }) ?? { withdrawalRevision: 0, slugs: new Set() };
 }
 
 /** Every public withdrawal reader shares this 500 ms bound. Unreadable storage

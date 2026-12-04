@@ -42,7 +42,8 @@ function frozenContextMatches(preparation, selected, runtime) {
   const frozen = preparation?.frozenContext;
   return Boolean(frozen && selected && ownsPublication(preparation, runtime) && preparation.contextDigest === selected.contextDigest &&
     frozen?.revision === selected?.contextRevision && Number.isSafeInteger(frozen.revision) && frozen.revision > 0 &&
-    [frozen.withdrawalRevision, frozen.homeRevision].every(value => Number.isSafeInteger(value) && value >= 0));
+    [frozen.withdrawalRevision, frozen.postWithdrawalRevision ?? 0, frozen.homeRevision]
+      .every(value => Number.isSafeInteger(value) && value >= 0));
 }
 
 // The selected preparation may finish its frozen context while newer changes
@@ -59,7 +60,9 @@ async function readSelectedPublicContextInTransaction({ transaction, firestore, 
   if (context.digest === selected.contextDigest) return { ...context, ...sourceTime, contextRevision: selected.contextRevision };
   requireValue(frozenContextMatches(preparation, selected, runtime));
   return { ...context, ...sourceTime, digest: selected.contextDigest, contextRevision: preparation.frozenContext.revision,
-    withdrawalRevision: preparation.frozenContext.withdrawalRevision, homeRevision: preparation.frozenContext.homeRevision };
+    withdrawalRevision: preparation.frozenContext.withdrawalRevision,
+    postWithdrawalRevision: preparation.frozenContext.postWithdrawalRevision ?? 0,
+    homeRevision: preparation.frozenContext.homeRevision };
 }
 function verifiedPreparation(value, runtime, contextDigest) {
   return value?.schemaVersion === 1 && value.status === "verified" && ownsPublication(value, runtime) &&
@@ -260,8 +263,7 @@ async function enqueuePublicContextInTransaction({ transaction, firestore, opera
       if (!preparationRecoveryOfQueueId) transaction.set(states[index].ref, { schemaVersion: 1, owner: "post-background-v1", runtime, output, revision,
         contextOnly: true, postId: null, taskPath: taskRef.path, after, contextDigest, status: "pending", receipt: null,
         lastGood: lastGood(before), previousAssets: before?.previousAssets ?? null,
-        pendingSince: Number.isFinite(before?.pendingSince) ? Math.min(before.pendingSince, pendingSince) : pendingSince,
-        withdrawalDeadline: before?.withdrawalDeadline ?? null, withdrawalDeadlineRevision: before?.withdrawalDeadlineRevision ?? null });
+        pendingSince: Number.isFinite(before?.pendingSince) ? Math.min(before.pendingSince, pendingSince) : pendingSince });
     });
   } };
 }

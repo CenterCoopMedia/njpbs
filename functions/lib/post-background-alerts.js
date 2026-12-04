@@ -19,7 +19,7 @@ const ALERT_MESSAGES = {
   release_mismatch: "Listing output has no verified release asset manifest; old output is blocked until replacement verifies.",
   release_pending: "Listing regeneration is pending for another code release; last verified output remains available within its safety limits.",
   state_unreadable: "Listing state is unreadable; inspect the family and published input.",
-  withdrawal_expired: "Withdrawal stale limit reached; old listing output is blocked.",
+  withdrawal_unverified: "The current listing output does not cover a withdrawal.",
   stale_expired: "24-hour stale limit reached; old listing output is blocked.",
   output_blocked: "Public listing output is blocked; the publishing operator must restore a verified replacement.",
   render_timeout: "The listing render reached its time limit; older listings stay public until a render finishes. The publishing operator must check the render time.",
@@ -40,7 +40,7 @@ function actionableReason(health) {
   if (health.reason === "search_capacity") return null;
   if (["release_mismatch", "state_unreadable"].includes(health.reason)) return health.reason;
   if (health.renderTimedOut && !health.servingBlocked && !health.terminalFailure) return "render_timeout";
-  if (["withdrawal_expired", "stale_expired"].includes(health.reason)) return health.replacementNeedsAttention ? health.reason : null;
+  if (["withdrawal_unverified", "stale_expired"].includes(health.reason)) return health.replacementNeedsAttention ? health.reason : null;
   if (health.terminalFailure) return "recovery_exhausted";
   if (health.reason === "rebuild_delayed" && health.servingBlocked) return "output_blocked";
   return null;

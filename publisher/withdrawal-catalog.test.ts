@@ -35,6 +35,37 @@ beforeAll(async () => {
 afterAll(async () => { await runtime?.dispose(); });
 beforeEach(async () => { await asyncR2Bucket(runtime, "CATALOG").delete(key); });
 
+it.each(["native", "pair"])("proves a %s withdrawal even when the Post was republished before observation", async transport => {
+  const withdrawn = observation();
+  const owner = withdrawn.owners[0];
+  const republished = { ...observation(true, 4), withdrawalRevision: 1 };
+  republished.owners[0] = { ...republished.owners[0], operationId: "B".repeat(20), sourceVersion: 8,
+    durableWithdrawal: { schemaVersion: 1, postId, operationId, sourceVersion: 7, revision: 3, ownedSlugs: owner.ownedSlugs } };
+  const queue = transport === "pair" ? { transport: "release-pair-publication-v2",
+    familyPublication: { kind: "post", id: postId, operation: owner } } : withdrawn.queues.get(operationId)!;
+  republished.queues.set(operationId, queue);
+  const verified = await mergeWithdrawalCatalog(null, republished, target.workerName, 1);
+  expect(verified).toMatchObject({ withdrawalRevision: 1, withdrawals: [{ postId, operationId, sourceVersion: 7 }] });
+  republished.queues.delete(operationId);
+  const unverified = await mergeWithdrawalCatalog(null, republished, target.workerName, 1);
+  expect(unverified).toMatchObject({ withdrawalRevision: 0, withdrawals: [] });
+});
+
+it("advances withdrawal coverage only after every invisible candidate is verified", async () => {
+  await publishWithdrawalCatalog(options(), async () => ({ ...observation(), withdrawalRevision: 1 }));
+  expect((await current()).withdrawalRevision).toBe(1);
+
+  const next = { ...observation(false, 4), withdrawalRevision: 2 };
+  const post = next.posts.get(postId)!;
+  post.published.sourceVersion += 1;
+  await publishWithdrawalCatalog(options(), async () => next);
+  expect((await current()).withdrawalRevision).toBe(1);
+
+  post.published.sourceVersion -= 1;
+  await publishWithdrawalCatalog(options(), async () => next);
+  expect(await current()).toMatchObject({ withdrawalRevision: 2, withdrawals: [{ revision: 4 }] });
+});
+
 it("stores verified absence permanently through unconfirmed and verified republishing", async () => {
   await publishWithdrawalCatalog(options(), async () => observation());
   const removed = await current();
