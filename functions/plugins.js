@@ -59,7 +59,7 @@ const FIELD_CHECKS = Object.freeze({
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
   screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
-  repositoryId: [value => Number.isSafeInteger(value) && value > 0, "Review the plugin again before installing it."],
+  repositoryId: [value => typeof value === "number" && Number.isSafeInteger(value) && value > 0, "Review the plugin again before installing it."],
   subject: [value => value === null || validPluginId(value), "Choose a plugin, or ask for a new one."],
   note: [value => typeof value === "string" && value.trim().length > 0 && value.length <= MAX_REQUEST_NOTE,
     `Say what you need in ${MAX_REQUEST_NOTE} characters or fewer.`],
