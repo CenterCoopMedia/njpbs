@@ -8,7 +8,7 @@ import { readBackWrite } from "./provider-call.mjs";
  * The Firebase part of a CMS release: rules and indexes, then Functions.
  *
  * `rules` names the rules parts to deploy; deploy-cms.mjs leaves out each one whose file equals the live release.
- * `changed(parts)` answers the parts whose live release differs from the file, live indexes the file no longer names allowed; the deploy completes the rules
+ * `changed(parts)` answers the parts whose live release differs from the file; the deploy completes the rules
  * only when it reads each one back equal (readBackWrite).
  *
  * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
@@ -46,9 +46,10 @@ export async function liveRulesSource(get, projectId, kind) {
 
 // The rules parts whose file (named in the Firebase `config` file) differs from the live release. A failed read
 // throws, so a readback reaches the provider-call retry and its permanent faults; before a deploy, `unreadIsChanged`
-// counts it as a difference instead. After a deploy (`retained`), live indexes the file no longer names may stay:
-// the deploy does not delete them without --force. `client` is a google-auth-library client.
-export async function changedRules({ client, project, config, parts, retained = false, unreadIsChanged = false, log = console.log }) {
+// counts it as a difference instead. Live indexes and field overrides the file no longer names do not count, before
+// or after a deploy: a deploy without --force keeps them, so counting them would deploy the indexes at every release
+// (#1240). `client` is a google-auth-library client.
+export async function changedRules({ client, project, config, parts, unreadIsChanged = false, log = console.log }) {
   const { firestore, storage } = JSON.parse(readFileSync(config, "utf8"));
   const get = async (label, url) => (await client.request({ url })).data;
   const unchanged = {
@@ -58,7 +59,7 @@ export async function changedRules({ client, project, config, parts, retained = 
       const database = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)`;
       const read = async path => (await client.request({ url: `${database}${path}` })).data;
       return indexesUnchanged({ file: JSON.parse(readFileSync(firestore.indexes, "utf8")), ...await readIndexInventory(read),
-        edition: (await read("")).databaseEdition ?? "STANDARD", retained });
+        edition: (await read("")).databaseEdition ?? "STANDARD", retained: true });
     },
   };
   const changed = [];

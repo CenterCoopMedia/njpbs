@@ -196,7 +196,7 @@ const steps = {
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
     const rules = await rulesChanged(client, undefined, { unreadIsChanged: true });
     console.log(`Rules to deploy: ${rules.join(", ") || "none (each equals the live release)"}`);
-    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => rulesChanged(client, parts, { retained: true }),
+    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => rulesChanged(client, parts),
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
     // The first Functions deploy of a target creates the artifact repository, so the policy is read back after it.
