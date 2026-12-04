@@ -236,27 +236,24 @@ export async function providerCall(label, call, { wait = pause, readBack, ...opt
   }
 }
 
-// Google IAM and Cloudflare answer a read with the new state within a minute of the write.
-export const READBACK_DEADLINE_MS = 120_000;
+// A pause between readbacks, so a provider is not read in a tight loop. It decides nothing.
 const READBACK_INTERVAL_MS = 5_000;
-
-export class WriteNotReadBack extends Error { name = "WriteNotReadBack"; }
 
 /**
  * Reads a written result until the provider shows it. `read` answers the written state, or
  * undefined while the provider does not show it; a read fault is retried as any provider call.
- * A result not shown within `deadlineMs` throws WriteNotReadBack.
+ * No clock ends the wait: the read that shows the result completes the write. The first read
+ * that does not show it is logged, so a stalled run names what it waits for.
  * @template T
  * @param {string} label
  * @param {() => Promise<T | undefined> | T | undefined} read
  * @returns {Promise<T>}
  */
-export async function readBackWrite(label, read, { deadlineMs = READBACK_DEADLINE_MS, wait = pause, ...options } = {}) {
-  // The deadline counts the waits between reads, so it holds with any `wait`.
-  for (let waited = 0; ; waited += READBACK_INTERVAL_MS) {
+export async function readBackWrite(label, read, { wait = pause, ...options } = {}) {
+  for (let reads = 1; ; reads++) {
     const state = await providerCall(`${label} readback`, read, { ...options, wait });
     if (state !== undefined) return state;
-    if (waited >= deadlineMs) throw new WriteNotReadBack(`${label}: the write was sent but the provider did not show it within ${Math.round(deadlineMs / 1_000)} s`);
+    if (reads === 1) (options.log ?? console.error)(`${label}: the write was sent and the provider does not show it yet; reading again every ${READBACK_INTERVAL_MS / 1_000} s`);
     await wait(READBACK_INTERVAL_MS);
   }
 }

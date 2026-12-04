@@ -142,16 +142,6 @@ describe("Admin public authentication shell", () => {
     expect(fetchFn.mock.calls.filter(([, init]) => init.method === "PUT")).toHaveLength(2);
   });
 
-  it("fails a policy write that Access does not show at its deadline", async () => {
-    const app = response([{ id: "admin-app", domain: "admin.njpbs.org", type: "self_hosted" }]);
-    const stale = { ...shown, decision: "allow" };
-    const fetchFn = vi.fn(async (url, init) => init.method === "PUT" ? response({ id: "public-policy" })
-      : /access\/apps\?/.test(url) ? app.clone() : response([stale]));
-    await expect(configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn, wait: async () => {} }))
-      .rejects.toThrow("Cloudflare Access PUT Public Admin authentication shell: the write was sent but the provider did not show it");
-    expect(fetchFn.mock.calls.filter(([, init]) => init.method === "PUT")).toHaveLength(1);
-  });
-
   it("stops if the exact Access application is not unique", async () => {
     const fetchFn = vi.fn(async () => response([]));
 
