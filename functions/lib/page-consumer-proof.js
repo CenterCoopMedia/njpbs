@@ -68,7 +68,7 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
       if (prior?.claim !== claim || prior.key !== acquired.key || proofKey(queue) !== acquired.key || now() >= prior.leaseUntil) {
         throw operatorRefusal(Object.assign(new Error("Page consumer confirmation lease expired"), { status: 409 }));
       }
-  }, async finish(confirmed, { waitingForInputs = false, continuingPosts = false,
+  }, async finish(confirmed, { waitingForInputs = false, continuingPosts = false, wakeEnded = false,
     failureReason = { code: "confirmation_incomplete" } } = {}) {
     const exhausted = await firestore.runTransaction(async transaction => {
       const prior = (await transaction.get(ref)).data();
@@ -81,7 +81,8 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
           checkpointUpdate = { postCheckpoint };
         }
       }
-      if (waitingForInputs || (continuingPosts && checkpointUpdate.postCheckpoint)) {
+      // The wake's deadline ending a read leaves the proof pending without spending an attempt (#1208).
+      if (waitingForInputs || wakeEnded || (continuingPosts && checkpointUpdate.postCheckpoint)) {
         transaction.update(ref, { status: "waiting", attempts: acquired.attempts - 1,
           claim: null, leaseUntil: null, nextAttemptAt: null, ...checkpointUpdate });
         return false;

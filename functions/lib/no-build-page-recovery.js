@@ -35,10 +35,6 @@ const { publicationAttempt, publicationClaim, publicationFailure, publicationRet
 // The real 38-day Schedule renders about 2.35 MiB. Match the public Page
 // Worker's bounded HTML allowance; Home catalog JSON keeps its 2 MiB bound.
 const PUBLIC_PAGE_HTML_MAX_BYTES = 4 * 1024 * 1024;
-// A Page read right after a purge or a release renders cold, and its first read can take more than
-// 10 seconds: Home after the settings proof purges the background tag (#1097), and the schedule
-// Pages (live, schedule) after a release. Each such read gets this much of the proof deadline.
-const COLD_PAGE_READ_MS = 25_000;
 function assertPageQueue(queue, state) {
   const operation = queue?.noBuildPage;
   const change = queue?.changes?.[0];
@@ -177,7 +173,7 @@ async function recoverNoBuildHomeCatalog({ firestore, target, headers, fetchPubl
   if (now() >= deadline) return;
   headers = publicReadbackHeaders(target, headers);
   headers.set("cache-control", "no-cache");
-  const receipt = await withinDeadline(Math.min(COLD_PAGE_READ_MS, deadline - now()),
+  const receipt = await withinDeadline(deadline - now(),
     signal => readPublicPageReceipt({ state, target, headers, fetchPublic, signal }));
   if (now() >= deadline) return;
   await registerVerifiedHomeCatalog({ firestore, receipt });
@@ -490,5 +486,5 @@ async function existingNoBuildPagePublication({ firestore, changes, retry = fals
   });
 }
 
-module.exports = { preparePageConfirmation, TRANSPORT, PUBLIC_PAGE_HTML_MAX_BYTES, COLD_PAGE_READ_MS, assertPageQueue, readPublicPageReceipt, recoverNoBuildPageDetail, recoverNoBuildHomeRefresh,
+module.exports = { preparePageConfirmation, TRANSPORT, PUBLIC_PAGE_HTML_MAX_BYTES, assertPageQueue, readPublicPageReceipt, recoverNoBuildPageDetail, recoverNoBuildHomeRefresh,
   recoverNoBuildHomeCatalog, existingNoBuildPagePublication };

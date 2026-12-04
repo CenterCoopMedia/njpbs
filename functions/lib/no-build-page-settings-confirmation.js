@@ -10,11 +10,11 @@ const { capturePageSchedule, assertPageScheduleCapture } = require("./no-build-p
 const { createHomeProviderCapture } = require("./no-build-home-provider-capture");
 const { capturePageHomeCodeSourcesIfNeeded, readCapturedPageHomeCodeSourcesInTransaction } = require("./no-build-page-home-code-capture");
 const { readPageAuthorityInTransaction } = require("./no-build-page-serving");
-const { COLD_PAGE_READ_MS, PUBLIC_PAGE_HTML_MAX_BYTES, readPublicPageReceipt, recoverNoBuildHomeCatalog } = require("./no-build-page-recovery");
+const { PUBLIC_PAGE_HTML_MAX_BYTES, readPublicPageReceipt, recoverNoBuildHomeCatalog } = require("./no-build-page-recovery");
 const { readNoBuildPageContextDecision } = require("./no-build-page-context-decision");
 const { projectPublishedCmsSettings } = require("./cms-settings-contract");
 const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
-const { postSettingsCoverage, readPostSettingsProof, readSettingsProofs } = require("./no-build-post-settings-confirmation");
+const { postSettingsCoverage, readPostSettingsProof, readSettingsProofs, endedByWake } = require("./no-build-post-settings-confirmation");
 
 const { readRenderedRecordSourceReceipt, assertRecordSourceBinding, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
 const { claimPageConsumerProof } = require("./page-consumer-proof");
@@ -233,12 +233,12 @@ async function confirmNoBuildPageSettings({ firestore, operationId, target, head
   if (now() >= deadline) return { confirmed: false };
   const proof = await claimPageConsumerProof({ firestore, operationId, identity, now, deadline, log });
   if (!proof) return { confirmed: false };
-  let result, failureReason, waitingForInputs = false, continuingPosts = false;
+  let result, failureReason, waitingForInputs = false, continuingPosts = false, wakeEnded = false;
   try {
     const outcome = await provePageConsumers({ firestore, operationId, queue, identity, target, headers, fetchPublic,
       now, deadline, currentCodeRequest, log, proof, fetchPurge, purgeConfig });
-    ({ waitingForInputs = false, continuingPosts = false, failureReason, ...result } = outcome);
-    if (!result.confirmed && !continuingPosts) {
+    ({ waitingForInputs = false, continuingPosts = false, wakeEnded = false, failureReason, ...result } = outcome);
+    if (!result.confirmed && !continuingPosts && !wakeEnded) {
       const missingPageCount = result.missingPages?.length ?? 0;
       const missingPostCount = result.missingPosts?.length ?? 0;
       if (!failureReason && missingPageCount) failureReason = { code: "page_coverage_incomplete" };
@@ -251,7 +251,7 @@ async function confirmNoBuildPageSettings({ firestore, operationId, target, head
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
   } finally {
-    await proof.finish(result?.confirmed === true, { waitingForInputs, continuingPosts, failureReason });
+    await proof.finish(result?.confirmed === true, { waitingForInputs, continuingPosts, wakeEnded, failureReason });
   }
 }
 
@@ -270,8 +270,11 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     // The owned picker can still progress while another Page input is missing.
     // Catalog repair never acknowledges the settings family by itself.
     try { await recoverNoBuildHomeCatalog({ firestore, target, headers, fetchPublic, now, deadline }); }
-    catch (error) { return { ...unavailablePageConsumers([{ pageId: "home", error }], log),
-      waitingForInputs: prerequisites.missingPages.length > 0 }; }
+    catch (error) {
+      if (endedByWake(error, now, deadline)) return { confirmed: false, wakeEnded: true };
+      return { ...unavailablePageConsumers([{ pageId: "home", error }], log),
+        waitingForInputs: prerequisites.missingPages.length > 0 };
+    }
   }
   if (prerequisites.missingPages.length) return { confirmed: false, missingPages: prerequisites.missingPages, waitingForInputs: true };
   if (now() >= deadline) return { confirmed: false };
@@ -321,9 +324,9 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
   const failures = [];
   let results, posts;
   try {
-    // Each owned or context Page may render cold after a release (#1097), so its read is not cut at 10 s.
+    // A Page may render cold after a release (#1097); its read ends on its answer or on the wake deadline (#1208).
     results = await readSettingsProofs(proofs, (proof, signal) => proof.read(signal), {
-      deadline, now, readMs: COLD_PAGE_READ_MS, onFailure(proof, error) {
+      deadline, now, onFailure(proof, error) {
         failures.push({ pageId: proof.pageId, error });
         return { kind: "missing" };
       },
@@ -332,11 +335,14 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
   } catch (error) {
+    if (endedByWake(error, now, deadline)) return { confirmed: false, wakeEnded: true };
     if (failures.length) unavailablePageConsumers(failures, log);
     throw error;
   }
+  // A read the wake's deadline cut is pending, not failed: the next wake reads the family again.
+  if (failures.length && failures.every(({ error }) => endedByWake(error, now, deadline))) return { confirmed: false, wakeEnded: true };
   if (failures.length) return unavailablePageConsumers(failures, log);
-  if (!posts.ready) return { confirmed: false, continuingPosts: posts.advanced };
+  if (!posts.ready) return { confirmed: false, continuingPosts: posts.advanced, wakeEnded: true };
   const receipts = results.filter(result => result.kind === "page");
   const contextReceipts = results.filter(result => result.kind === "context").map(result => result.receipt);
   const { readSettingsPublication } = require("./settings-publication");
