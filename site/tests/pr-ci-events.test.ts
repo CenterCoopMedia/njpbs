@@ -482,6 +482,7 @@ describe("Firebase preflight admission", () => {
   const shards: (number | string)[] = job.strategy.matrix.shard;
   const emulator = job.steps.find((step: { name?: string }) => step.name === "Functions tests");
   const unit = job.steps.find((step: { name?: string }) => step.name === "Functions unit tests");
+  const served = job.steps.find((step: { name?: string }) => step.name === "Functions emulator tests");
 
   it("runs hosted preflight once on the first emulator shard and keeps the local preflight", () => {
     const preflight = job.steps.find((step: { run?: string }) => step.run === "npm run test:preflight");
@@ -496,32 +497,34 @@ describe("Firebase preflight admission", () => {
     expect(workspace.scripts).not.toHaveProperty("pretest:functions:unit");
   });
 
-  it("runs each emulator shard and the unit group once and propagates a failed command", () => {
-    const commands = shards.map(shard => {
+  it("runs each emulator shard, the unit group and the Functions emulator group once and propagates a failed command", () => {
+    const commands = shards.flatMap(shard => {
       const context = { matrix: { shard } };
-      const admitted = [emulator, unit].filter(step => !step.if || expression(step.if, {}, context));
-      expect(admitted).toHaveLength(1);
-      const [step] = admitted;
-      const shardArg = step.env?.VITEST_SHARD_ARGS?.replace(/\$\{\{(.*?)\}\}/g,
-        (_: string, source: string) => String(expression(source, {}, context))) ?? "";
-      const command = `npm() {
-        printf '%s %s\\n' "$VITEST_SHARD_ARGS" "$*"
-        return "$PROBE_EXIT"
-      }
-      ${step.run}`;
-      const run = (status: number) => spawnSync("bash", ["-e", "-c", command], {
-        env: { ...process.env, PROBE_EXIT: String(status), VITEST_SHARD_ARGS: shardArg },
-        encoding: "utf8",
+      const admitted = [emulator, unit, served].filter(step => !step.if || expression(step.if, {}, context));
+      expect(admitted).toHaveLength(shard === "unit" ? 2 : 1);
+      return admitted.map(step => {
+        const shardArg = step.env?.VITEST_SHARD_ARGS?.replace(/\$\{\{(.*?)\}\}/g,
+          (_: string, source: string) => String(expression(source, {}, context))) ?? "";
+        const command = `npm() {
+          printf '%s %s\\n' "$VITEST_SHARD_ARGS" "$*"
+          return "$PROBE_EXIT"
+        }
+        ${step.run}`;
+        const run = (status: number) => spawnSync("bash", ["-e", "-c", command], {
+          env: { ...process.env, PROBE_EXIT: String(status), VITEST_SHARD_ARGS: shardArg },
+          encoding: "utf8",
+        });
+        const result = run(0);
+        expect(result.status, result.stderr).toBe(0);
+        const failed = run(23);
+        expect(failed.status).toBe(23);
+        expect(failed.stdout).toBe(result.stdout);
+        return result.stdout.trim();
       });
-      const result = run(0);
-      expect(result.status, result.stderr).toBe(0);
-      const failed = run(23);
-      expect(failed.status).toBe(23);
-      expect(failed.stdout).toBe(result.stdout);
-      return result.stdout.trim();
     });
     expect(commands.sort()).toEqual([
       ...[1, 2, 3, 4, 5, 6, 7, 8].map(shard => `--shard=${shard}/8 run test:functions:emulator`),
+      "run test:functions:served",
       "run test:functions:unit",
     ]);
   });
