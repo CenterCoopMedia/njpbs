@@ -968,9 +968,9 @@ it.each(["context", "provider-refresh"])("confirms every settings alias behind a
   expect((await firestore.doc(publicContext.CURRENT_PATH).get()).data().operationIds).toEqual([anonymousId]);
 });
 
-it("refuses repeated stale-context Page sweeps before CODE or public reads", async () => {
+it("refuses repeated stale Page sweeps after a release before CODE or public reads", async () => {
   const { settingsOperationId } = await seedFullPageCoverage();
-  await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 4 });
+  await firestore.doc("system/publicDeployment").update({ activeCommitSha: "f".repeat(40) });
   const before = scheduleFixture.codeRequests();
   const fetchPublic = vi.fn(() => { throw new Error("A stale proof must not fetch a public route"); });
   for (let wake = 0; wake < 12; wake++) {
@@ -1115,11 +1115,132 @@ it("retains the delay after a crashed Page proof and fences its late receipt", a
   expect((await proofRef.get()).data()).toMatchObject({ attempts: 4, status: "failed", nextAttemptAt: null,
     failureReason: { code: "lease_expired" } });
 
+  // A later shared context still serves this publication; a new renderer does not.
   await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 1 });
+  expect(await claim()).toBeNull();
+  expect((await proofRef.get()).data()).toMatchObject({ attempts: 4, status: "failed" });
+  await firestore.doc("system/publicDeployment").update({ activeCommitSha: "f".repeat(40) });
   expect(await claim()).toBeNull();
   const stale = (await proofRef.get()).data();
   expect(stale).toMatchObject({ attempts: 4, status: "stale" });
   expect(stale.failureReason).toBeUndefined();
+});
+
+it("confirms settings after unrelated context jobs advanced the shared revision", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const ref = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const identity = (await ref.get()).data().settingsPublication;
+  await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 2 });
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
+    target, headers, currentCodeRequest: scheduleFixture.request, fetchPublic: settingsPublicFetch(home) })).toEqual({ confirmed: true });
+  const { consumerReceipts } = (await ref.get()).data();
+  expect(consumerReceipts.pages).toMatchObject({ rendererSha: identity.rendererSha, contextRevision: identity.contextRevision,
+    contextDigest: identity.contextDigest });
+});
+
+it("confirms a settled settings row that left the aggregate aliases, and ends the scan of one no proof can confirm", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const ref = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const identity = (await ref.get()).data().settingsPublication;
+  const stranded = firestore.doc("cmsPublishQueue/strandedSettings0000");
+  await ref.update({ status: "success", consumerConfirmationPendingAt: Timestamp.fromMillis(1) });
+  await stranded.set({ transport: "public-context-no-build-v1", status: "success", consumerConfirmationPendingAt: Timestamp.fromMillis(2),
+    settingsPublication: { ...identity, operationId: stranded.id, originalOperationId: stranded.id, rendererSha: "e".repeat(40) } });
+  // The shared context moved on, so the aggregate alias list no longer names the settled row.
+  await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 1 });
+  await settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, currentCodeRequest: scheduleFixture.request,
+    fetchPublic: settingsPublicFetch(home), deadline: Date.now() + 90_000 });
+  const settled = (await ref.get()).data();
+  expect(Object.keys(settled.consumerReceipts).sort()).toEqual(["home", "pages", "posts"]);
+  expect(settled.consumerConfirmationPendingAt).toBeUndefined();
+  const ended = (await stranded.get()).data();
+  expect(ended.consumerReceipts).toBeUndefined();
+  expect(ended.consumerConfirmationPendingAt).toBeUndefined();
+}, 45_000);
+
+it("ends the scan of a row whose receipts exist, and its rotation dispatches no trigger work", async () => {
+  const { settingsOperationId } = await seedFullPageCoverage();
+  const ref = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const identity = (await ref.get()).data().settingsPublication;
+  const receipt = { rendererSha: identity.rendererSha, contextRevision: identity.contextRevision, contextDigest: identity.contextDigest,
+    verifiedAt: Date.now() };
+  // A staff retry set the marker again after the receipts were written.
+  await ref.update({ status: "success", consumerReceipts: { pages: receipt, home: receipt, posts: receipt },
+    settingsRetryAt: Timestamp.now(), consumerConfirmationPendingAt: Timestamp.fromMillis(1) });
+  await settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, deadline: Date.now() + 30_000,
+    fetchPublic: () => { throw new Error("A receipted row needs no public read"); } });
+  expect((await ref.get()).data().consumerConfirmationPendingAt).toBeUndefined();
+
+  const before = (await ref.get()).data();
+  const fetchPublic = vi.fn(() => { throw new Error("A marker move must not dispatch a public read"); });
+  const handler = confirmation.createNoBuildPostConfirmationHandler({ firestore, readback: () => ({ target, headers }), fetchPublic });
+  await handler({ params: { queueId: settingsOperationId }, data: {
+    before: { data: () => ({ ...before, consumerConfirmationPendingAt: Timestamp.fromMillis(1) }) },
+    after: { data: () => ({ ...before, consumerConfirmationPendingAt: Timestamp.fromMillis(2) }) } } });
+  expect(fetchPublic).not.toHaveBeenCalled();
+});
+
+it("ends the scan of a replaced library card and surfaces a fault of the scan itself", async () => {
+  const cards = require("../../functions/lib/no-build-library-card-publication.js");
+  const card = firestore.doc("cmsPublishQueue/replacedLibraryCard0");
+  await card.set({ transport: "public-context-no-build-v1", status: "success", consumerConfirmationPendingAt: Timestamp.fromMillis(1),
+    libraryCardPublication: { operationId: card.id, originalOperationId: card.id, rendererSha: sha, contextRevision: 3,
+      contextDigest: context.publicContextDigest(3) } });
+  const replaced = vi.spyOn(cards, "readLibraryCardPublication")
+    .mockRejectedValue(Object.assign(new Error("replaced"), { code: "library_card_publication_replaced" }));
+  try {
+    await settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, deadline: Date.now() + 30_000 });
+  } finally { replaced.mockRestore(); }
+  expect((await card.get()).data().consumerConfirmationPendingAt).toBeUndefined();
+  // A proof that fails before its claim is logged by the scan, which continues.
+  await card.update({ consumerConfirmationPendingAt: Timestamp.fromMillis(1) });
+  const warn = vi.fn();
+  const proofDown = vi.spyOn(cards, "readLibraryCardPublication").mockRejectedValue(new Error("card read down"));
+  try {
+    await expect(settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, log: { warn, error: vi.fn() },
+      deadline: Date.now() + 30_000 })).rejects.toThrow("Settings consumer confirmation scan is unavailable");
+  } finally { proofDown.mockRestore(); }
+  expect(warn).toHaveBeenCalledWith("Settings consumer confirmation failed", expect.objectContaining({ operationId: card.id }));
+  const down = { collection: () => ({ orderBy: () => ({ limit: () => ({ get: async () => { throw new Error("query down"); } }) }) }) };
+  await expect(settingsConfirmation.confirmPendingContextConsumers({ firestore: down, target, headers, deadline: Date.now() + 30_000 }))
+    .rejects.toThrow("query down");
+});
+
+it("leaves a proof that its wake's budget ended pending, with no attempt spent", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const proofRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`).collection("confirmation").doc("page-consumers");
+  const start = Date.now(), deadline = start + 45_000;
+  let time = start;
+  const publicFetch = settingsPublicFetch(home);
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, now: () => time, deadline, log: { warn: vi.fn(), error: vi.fn() },
+    fetchPublic: (url, options) => { time = deadline; return publicFetch(url, options); } })).toEqual({ confirmed: false });
+  expect((await proofRef.get()).data()).toMatchObject({ status: "waiting", attempts: 0, nextAttemptAt: null });
+
+  // A public read that failed counts, also when the deadline passed after it.
+  expect((await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, now: () => time, deadline: (time = Date.now()) + 45_000, log: { warn: vi.fn(), error: vi.fn() },
+    fetchPublic: async () => { time += 46_000; return new Response("Unavailable", { status: 503 }); } })).confirmed).toBe(false);
+  expect((await proofRef.get()).data()).toMatchObject({ status: "failed", attempts: 1 });
+
+  // A Page failure followed by a Post read cut short at the deadline also counts.
+  await seedSettingsPosts(1);
+  await proofRef.update({ nextAttemptAt: 0 });
+  time = Date.now();
+  const mixedFetch = vi.fn(async (url, options) => {
+    const path = new URL(url).pathname;
+    if (path === "/watch/") return new Response("Unavailable", { status: 503 });
+    if (path.startsWith("/posts/")) {
+      time += 46_000;
+      throw Object.assign(new Error("Public Post confirmation timed out"), { code: "public-read-timeout" });
+    }
+    return publicFetch(url, options);
+  });
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, now: () => time, deadline: time + 45_000, log: { warn: vi.fn(), error: vi.fn() },
+    fetchPublic: mixedFetch })).toMatchObject({ confirmed: false, missingPages: ["watch"] });
+  expect(mixedFetch.mock.calls.some(([url]) => new URL(url).pathname.startsWith("/posts/"))).toBe(true);
+  expect((await proofRef.get()).data()).toMatchObject({ status: "failed", attempts: 2, failureReason: { code: "page_readback_failed" } });
 });
 
 it("does not spend the Page proof budget on wakes with too little shared deadline left", async () => {

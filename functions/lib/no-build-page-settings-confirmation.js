@@ -1,6 +1,7 @@
 "use strict";
 
 const logger = require("firebase-functions/logger");
+const { FieldValue } = require("firebase-admin/firestore");
 const { confirmationErrorCauses } = require("./confirmation-error-causes");
 const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition, publicPagePath } = require("./public-page-contract");
 const { listNoBuildPageOwners, readNoBuildPageCapability, digest, refuse } = require("./no-build-page-ownership");
@@ -17,9 +18,10 @@ const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPubli
 const { postSettingsCoverage, readPostSettingsProof, readSettingsProofs, endedByWake } = require("./no-build-post-settings-confirmation");
 
 const { readRenderedRecordSourceReceipt, assertRecordSourceBinding, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
-const { claimPageConsumerProof } = require("./page-consumer-proof");
+const { claimPageConsumerProof, proofKey, publicationIdentity } = require("./page-consumer-proof");
 
 const { settingsProofTransaction, readSettingsInputs } = require("./settings-proof-transaction");
+const { publicContextDigest, publicContextDigestInRange, readPublicContextRevisionInTransaction } = require("./public-context-revision");
 
 const MAX_PAGES = 500 + Object.keys(PUBLIC_PAGE_DEFINITIONS).length;
 function unavailablePageConsumers(failures, log) {
@@ -277,7 +279,7 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     }
   }
   if (prerequisites.missingPages.length) return { confirmed: false, missingPages: prerequisites.missingPages, waitingForInputs: true };
-  if (now() >= deadline) return { confirmed: false };
+  if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let codeCapture;
   const readPostCoverage = () => withinDeadline(deadline - now(), () => firestore.runTransaction(transaction =>
     postSettingsCoverage({ firestore, transaction: settingsProofTransaction(transaction), identity, target, codeCapture }), { readOnly: true }));
@@ -296,7 +298,7 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     scheduleCapture = await capturePageSchedule({ firestore, target, rendererSha: identity.rendererSha,
       request: currentCodeRequest, now, deadline });
   } catch { return { confirmed: false, missingPages: ["schedule", "live"] }; }
-  if (now() >= deadline) return { confirmed: false };
+  if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   let homeCodeCapture;
   try {
     homeCodeCapture = await capturePageHomeCodeSourcesIfNeeded({ firestore, target, rendererSha: identity.rendererSha,
@@ -308,7 +310,7 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     readHomeSource: homeCapture.readHomeSource, homeCodeCapture }), { readOnly: true });
   // Capture provider bytes, then repeat all native Page dependencies in a
   // fresh snapshot after IO with no live source fallback.
-  if (now() >= deadline) return { confirmed: false };
+  if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   await withinDeadline(deadline - now(), () => readCoverage());
   homeCapture.seal();
   const coverage = await withinDeadline(deadline - now(), () => readCoverage());
@@ -349,7 +351,7 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
   const receipts = results.filter(result => result.kind === "page");
   const contextReceipts = results.filter(result => result.kind === "context").map(result => result.receipt);
   const { readSettingsPublication } = require("./settings-publication");
-  if (now() >= deadline) return { confirmed: false };
+  if (now() >= deadline) return { confirmed: false, wakeEnded: true };
   return withinDeadline(deadline - now(), () => firestore.runTransaction(async nativeTransaction => {
     const transaction = settingsProofTransaction(nativeTransaction);
     let accepted;
@@ -368,7 +370,7 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     if (!accepted || accepted.ref.id !== operationId || accepted.queue.status === "cancelled") return { confirmed: false };
     await proof.assertCurrent(transaction, accepted.queue);
     const identity = accepted.queue.settingsPublication ?? accepted.queue.libraryCardPublication ?? accepted.queue.recordPublication;
-    if (now() >= deadline) return { confirmed: false };
+    if (now() >= deadline) return { confirmed: false, wakeEnded: true };
     const currentPosts = await postSettingsCoverage({ firestore, transaction, identity, target, codeCapture });
     if (currentPosts.missingPosts.length || digest(currentPosts) !== digest(postCoverage)) {
       refuse("The published Post roster or its public dependencies changed during the settings proof.");
@@ -378,17 +380,20 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     if (current.missing.length || current.rosterDigest !== coverage.rosterDigest || current.owners.length !== receipts.length ||
         digest(current.contexts) !== digest(coverage.contexts) ||
         digest(current.ownedContexts) !== digest(coverage.ownedContexts)) refuse();
+    // The public Pages may serve this publication's context or any later one (#778, #790).
+    const revision = await readPublicContextRevisionInTransaction(transaction, firestore);
+    const inRange = contextDigest => publicContextDigestInRange(contextDigest, revision, { floorRevision: identity.contextRevision });
     for (const receipt of contextReceipts) {
-      if (receipt.identity.rendererSha !== identity.rendererSha || receipt.identity.contextDigest !== identity.contextDigest ||
-          receipt.identity.contextRevision !== identity.contextRevision) refuse();
+      if (receipt.identity.rendererSha !== identity.rendererSha || !inRange(receipt.identity.contextDigest) ||
+          receipt.identity.contextDigest !== publicContextDigest(receipt.identity.contextRevision)) refuse();
     }
     const catalogWrites = [];
     for (const { state, receipt } of receipts) {
       const owner = current.owners.find(owner => owner.state.pageId === state.pageId)?.state;
       if (!owner || digest(owner) !== digest(state)) refuse();
       const authority = await readPageAuthorityInTransaction({ firestore, transaction, state: owner, rendererSha: identity.rendererSha, target });
-      if (receipt.rendererSha !== identity.rendererSha || receipt.contextDigest !== identity.contextDigest ||
-          authority.contextDigest !== identity.contextDigest || authority.admission.admissionRevision !== receipt.admissionRevision) refuse();
+      if (receipt.rendererSha !== identity.rendererSha || !inRange(receipt.contextDigest) ||
+          authority.contextDigest !== receipt.contextDigest || authority.admission.admissionRevision !== receipt.admissionRevision) refuse();
       if (owner.visible) {
         const rendered = current.ownedContexts.find(context => context.pageId === owner.pageId)?.rendered;
         if (!rendered) refuse();
@@ -407,14 +412,63 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     }
     const consumer = { rendererSha: identity.rendererSha, contextRevision: identity.contextRevision,
       contextDigest: identity.contextDigest, verifiedAt: now() };
-    if (now() >= deadline) return { confirmed: false };
+    if (now() >= deadline) return { confirmed: false, wakeEnded: true };
     assertPageScheduleCapture({ firestore, target, rendererSha: identity.rendererSha, capture: scheduleCapture });
     homeCapture.assertCurrent();
     for (const write of catalogWrites) write();
     transaction.update(accepted.ref, { "consumerReceipts.pages": consumer, "consumerReceipts.home": consumer,
-      "consumerReceipts.posts": consumer });
+      "consumerReceipts.posts": consumer, consumerConfirmationPendingAt: FieldValue.delete() });
     return { confirmed: true };
   }));
 }
 
-module.exports = { pageCoverage, confirmNoBuildPageSettings, readContextReceipt };
+// A settings or library card publication can settle before its consumers confirm, and it leaves the aggregate
+// alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
+// written, or until no proof can write them: the row is cancelled or replaced, a release replaced its renderer, or
+// its proof is stale, exhausted or verified (#790). A staff retry sets the marker again, also on a row that already
+// has its receipts; the scan ends that row. Each pass moves an unfinished row to the end of the scan, and the queue
+// trigger ignores that move. A row whose proof fails is logged and the scan continues; a fault of the scan throws.
+async function confirmPendingContextConsumers({ firestore, target, headers = {}, fetchPublic = fetch, currentCodeRequest = undefined,
+  fetchPurge = undefined, purgeConfig = undefined, now = Date.now, deadline, log = logger }) {
+  if (!Number.isFinite(deadline)) throw new TypeError("The scan runs within its wake's deadline");
+  const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
+  const errors = [];
+  for (const row of rows) {
+    if (now() >= deadline) break;
+    try {
+      await confirmNoBuildPageSettings({ firestore, operationId: row.id, target, headers, fetchPublic, currentCodeRequest,
+        fetchPurge, purgeConfig, now, deadline, log });
+    }
+    catch (error) {
+      log.warn("Settings consumer confirmation failed", { operationId: row.id, causes: confirmationErrorCauses(error) });
+    }
+    try {
+      const card = row.data().libraryCardPublication;
+      const replaced = card ? await require("./no-build-library-card-publication").readLibraryCardPublication({ firestore,
+        transaction: null, document: null, operationId: card.originalOperationId }).then(accepted => !accepted || accepted.ref.id !== row.id, error => {
+        if (error.code === "library_card_publication_replaced") return true;
+        throw error;
+      }) : false;
+      await firestore.runTransaction(async transaction => {
+        const [current, proof, deployment] = await transaction.getAll(row.ref, row.ref.collection("confirmation").doc("page-consumers"),
+          firestore.doc("system/publicDeployment"));
+        const queue = current.data();
+        if (!queue?.consumerConfirmationPendingAt) return;
+        const ended = proof.data()?.key === proofKey(queue) && (["stale", "verified"].includes(proof.data().status) ||
+          proof.data().status === "failed" && proof.data().nextAttemptAt === null);
+        const identity = publicationIdentity(queue);
+        const receipted = ["pages", "home", "posts"].every(name => {
+          const receipt = queue.consumerReceipts?.[name];
+          return receipt?.rendererSha === identity?.rendererSha && receipt.contextRevision === identity.contextRevision &&
+            receipt.contextDigest === identity.contextDigest;
+        });
+        const done = queue.status === "cancelled" || ended || replaced || receipted ||
+          publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha;
+        transaction.update(row.ref, { consumerConfirmationPendingAt: done ? FieldValue.delete() : FieldValue.serverTimestamp() });
+      });
+    } catch (error) { errors.push(error); }
+  }
+  if (errors.length) throw new AggregateError(errors, "Settings consumer confirmation scan is unavailable");
+}
+
+module.exports = { pageCoverage, confirmNoBuildPageSettings, confirmPendingContextConsumers, readContextReceipt };

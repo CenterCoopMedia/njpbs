@@ -163,7 +163,7 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
       writeReleaseChange();
       prepared.write();
       transaction.set(firestore.doc(`cmsPublishQueue/${operationId}`), { settingsPublication: identity,
-        triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null }, { merge: true });
+        consumerConfirmationPendingAt: FieldValue.serverTimestamp(), triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null }, { merge: true });
     } };
 }
 
@@ -177,7 +177,7 @@ async function prepareSettingsSuccessor({ firestore, transaction, original, revi
     publicContext: identity, settingsPublication: identity }), write() {
     prepared.write();
     transaction.set(firestore.doc(`cmsPublishQueue/${identity.operationId}`), { settingsPublication: identity,
-      settingsRetryAt: FieldValue.serverTimestamp() }, { merge: true });
+      settingsRetryAt: FieldValue.serverTimestamp(), consumerConfirmationPendingAt: FieldValue.serverTimestamp() }, { merge: true });
     transaction.update(firestore.doc(`cmsPublishQueue/${original.originalOperationId}`), { successorOperationId: identity.operationId });
   } };
 }
@@ -265,7 +265,7 @@ async function prepareSettingsRetry({ firestore, transaction, accepted }) {
   delete publication.warning;
   return { publication, write() {
     writeRetry();
-    transaction.update(accepted.ref, { settingsRetryAt: FieldValue.serverTimestamp() });
+    transaction.update(accepted.ref, { settingsRetryAt: FieldValue.serverTimestamp(), consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
   } };
 }
 

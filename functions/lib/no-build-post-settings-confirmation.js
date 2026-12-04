@@ -8,7 +8,7 @@ const { readNoBuildPostOwner } = require("./no-build-post-ownership");
 const { readNoBuildPostDecisionInTransaction } = require("./no-build-post-publication");
 const { joinedRecordIds } = require("./joined-records");
 const { contentLink } = require("./content-link");
-const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
+const { readPublicContextRevisionInTransaction, publicContextDigest, publicContextDigestInRange } = require("./public-context-revision");
 const { withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh, PUBLIC_READ_TIMEOUT } = require("./no-build-post-recovery");
 
 const { readSettingsInputs } = require("./settings-proof-transaction");
@@ -30,10 +30,12 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
   ]);
   if (rows.size > MAX_POSTS) refuse("the published roster", "exceeds its bound");
   const deployment = pointer.data();
+  // Unrelated context jobs advance the shared revision; a Post may serve this publication's context or any later one (#790).
   if (deployment?.activeCommitSha !== identity.rendererSha ||
-      revision !== identity.contextRevision || publicContextDigest(revision) !== identity.contextDigest) {
+      !(revision >= identity.contextRevision) || publicContextDigest(identity.contextRevision) !== identity.contextDigest) {
     refuse("the published roster", "has a changed renderer or public context");
   }
+  const inRange = contextDigest => publicContextDigestInRange(contextDigest, revision, { floorRevision: identity.contextRevision });
   const recordId = identity.recordId ?? identity.documentId;
   const ctaSettings = recordId ? await transaction.get(firestore.doc("cmsSettings/story-ctas")) : null;
   const ctaIds = require("./story-cta-dependencies").storyCtaNewsletterIds(ctaSettings?.data());
@@ -58,7 +60,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
       const decision = await require("./no-build-code-post-consumer").readCodePostConsumerInTransaction({
         firestore, transaction, path, rendererSha: identity.rendererSha, target, capture: codeCapture });
       if (decision.kind !== "code-post" || decision.receipt.postId !== row.id ||
-          decision.receipt.contextRevision !== identity.contextRevision || decision.receipt.contextDigest !== identity.contextDigest) {
+          !(decision.receipt.contextRevision >= identity.contextRevision) || !inRange(decision.receipt.contextDigest)) {
         return { missingPost: row.id };
       }
       return { entry: { kind: "code-post", postId: row.id, receipt: decision.receipt, sourceDigest: digest(decision.published), ...destination } };
@@ -68,7 +70,7 @@ async function postSettingsCoverage({ firestore, transaction, identity, target, 
     }
     const decision = await readNoBuildPostDecisionInTransaction({ firestore, transaction, path, rendererSha: identity.rendererSha });
     if (decision.kind !== "post" || decision.receipt.postId !== row.id ||
-        decision.receipt.rendererSha !== identity.rendererSha || decision.receipt.contextDigest !== identity.contextDigest) {
+        decision.receipt.rendererSha !== identity.rendererSha || !inRange(decision.receipt.contextDigest)) {
       refuse(row.id, "has no current request-time detail");
     }
     return { entry: { postId: row.id, receipt: decision.receipt, sourceDigest: digest(decision.published), ...destination } };

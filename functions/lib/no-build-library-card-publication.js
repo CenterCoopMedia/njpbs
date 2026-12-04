@@ -95,7 +95,7 @@ async function prepareLibraryCardPublication(input) {
     writeReleaseChange();
     context.write();
     transaction.set(firestore.doc(`cmsPublishQueue/${operationId}`), { libraryCardPublication: identity,
-      triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null }, { merge: true });
+      consumerConfirmationPendingAt: FieldValue.serverTimestamp(), triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null }, { merge: true });
     bumpPublicContextRevision(transaction, firestore, { withdrawal: operation.withdrawal });
   } };
 }
@@ -113,7 +113,7 @@ async function prepareLibraryCardRetry({ firestore, transaction, accepted }) {
     return { publication: { status: "queued", queueId: identity.operationId, transport: TRANSPORT, cardPublication: true }, write() {
       context.write();
       transaction.set(firestore.doc(`cmsPublishQueue/${identity.operationId}`), { libraryCardPublication: identity,
-        cardRetryAt: FieldValue.serverTimestamp() }, { merge: true });
+        cardRetryAt: FieldValue.serverTimestamp(), consumerConfirmationPendingAt: FieldValue.serverTimestamp() }, { merge: true });
       transaction.update(firestore.doc(`cmsPublishQueue/${original.originalOperationId}`), { successorOperationId: identity.operationId });
     } };
   }
@@ -126,7 +126,8 @@ async function prepareLibraryCardRetry({ firestore, transaction, accepted }) {
   }) : () => {};
   return { publication: { status: "queued", queueId: accepted.ref.id, transport: TRANSPORT, cardPublication: true }, write() {
     write();
-    if (needsRetry) transaction.update(accepted.ref, { cardRetryAt: FieldValue.serverTimestamp() });
+    if (needsRetry) transaction.update(accepted.ref, { cardRetryAt: FieldValue.serverTimestamp(),
+      consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
   } };
 }
 
