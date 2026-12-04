@@ -333,7 +333,10 @@ sh -c "$SEED_WRITER_COMMAND" | $SEED import $PAIR --manifest "$MANIFEST" --plan 
 
 After a first import, run the dev CMS deploy with `migrations` set to
 `page-seed-media` and confirm its log reports 12 page seed media records
-created or verified. Then verify:
+created or verified. Then run the dry run and apply again: import skips page
+seed records the backfill has not made, so only this second pass carries a
+production page seed image credit onto them (`credited` in its output lists
+each one with the credit it replaced). Then verify:
 
 ```bash
 sh -c "$SEED_WRITER_COMMAND" | $SEED verify $PAIR --manifest "$MANIFEST" | tee "$STATE/verify.json"

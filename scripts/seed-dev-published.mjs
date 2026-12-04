@@ -717,8 +717,9 @@ export async function importPublished({ firestore, manifest, copy, plan, source 
       const stored = seedSnapshots[index].exists ? seedSnapshots[index].data() : null;
       const credit = record.projection.credit ?? null;
       if (!stored || (stored.credit ?? null) === credit) return;
-      credits.push({ id: record.id, data: mediaDiscovery.withMediaDiscovery(record.id,
-        { ...stored, credit, version: stored.version + 1, updatedAt: manifest.exportedAt, updatedBy: ACTOR }) });
+      // The run record keeps the credit it replaces, so a dev edit stays recoverable.
+      credits.push({ id: record.id, before: stored.credit ?? null, after: credit, data: mediaDiscovery.withMediaDiscovery(record.id,
+        { ...stored, credit, version: stored.version + 1, updatedAt: new Date().toISOString(), updatedBy: ACTOR }) });
     });
     // The preflight checks the whole plan, so a refused refresh writes nothing.
     const touched = [...changes.map(({ record }) => record.path), ...removed.map(({ seen }) => seen.path),
@@ -755,7 +756,7 @@ export async function importPublished({ firestore, manifest, copy, plan, source 
         transaction.create(markerRef, { schemaVersion: 1, firstManifestHash: manifest.hash, actor: ACTOR });
       }
     }
-    return { applied: write, changed: changes.length, unchanged, deleted: removed.length, credited: credits.map(({ id }) => id), restored,
+    return { applied: write, changed: changes.length, unchanged, deleted: removed.length, credited: credits.map(({ id, before, after }) => ({ id, before, after })), restored,
       removed: removed.map(({ seen }) => seen), retained, manifestHash: manifest.hash };
   }, write ? {} : { readOnly: true });
   const { removals, unresolved } = await firestore.runTransaction(transaction => trackedRemovals(transaction, firestore, manifest, records), { readOnly: true });

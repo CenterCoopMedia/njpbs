@@ -351,7 +351,8 @@ describe('isolated published-content seed', () => {
     await expect(backfillPageSeedMedia({ firestore: dev, nowIso: when })).resolves.toEqual({ created: PAGE_SEED_MEDIA.length, verified: 0 });
     const backfilled = await Promise.all(PAGE_SEED_MEDIA.map(seed => dev.doc(`media_assets/${seed.id}`).get().then(doc => doc.data())));
     await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('Dev lacks or differs on 1 page seed media record(s) (first: media_assets_public/launch-watch)');
-    expect(await importPublished({ firestore: dev, manifest, copy, apply: true })).toMatchObject({ changed: 0, credited: ['launch-watch'] });
+    expect(await importPublished({ firestore: dev, manifest, copy, apply: true })).toMatchObject({ changed: 0,
+      credited: [{ id: 'launch-watch', before: null, after: 'NJ PBS / Staff' }] });
     expect(await importPublished({ firestore: dev, manifest, copy, apply: true })).toMatchObject({ changed: 0, credited: [] });
     await expect(backfillPageSeedMedia({ firestore: dev, nowIso: when })).resolves.toEqual({ created: 0, verified: PAGE_SEED_MEDIA.length });
     for (const [index, seed] of PAGE_SEED_MEDIA.entries()) {
