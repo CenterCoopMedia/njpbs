@@ -334,9 +334,12 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
   const [cleared, setCleared] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  // Each first-page read starts a new list; an older page asked for under an earlier list is dropped.
+  const generation = useRef(0);
   useEffect(() => {
     // Only admins read the requests.
     if (!admin) return undefined;
+    generation.current += 1;
     let active = true;
     setLoadError(false);
     api.requests(null).then((page) => {
@@ -349,14 +352,16 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
   }, [api, admin, revision, attempt]);
   async function loadMore() {
     if (!next) return;
+    const asked = generation.current;
     setLoadingMore(true);
     setError("");
     try {
       const page = await api.requests(next);
+      if (asked !== generation.current) return;
       setRequests((current) => [...(current ?? []), ...page.requests]);
       setNext(page.next);
     } catch (cause) {
-      setError(errorText(cause));
+      if (asked === generation.current) setError(errorText(cause));
     } finally {
       setLoadingMore(false);
     }

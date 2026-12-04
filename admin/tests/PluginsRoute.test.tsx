@@ -291,6 +291,30 @@ describe("install preview and staff requests", () => {
     expect(within(requests).queryByRole("button", { name: "Show older requests" })).toBeNull();
   });
 
+  it("drops an older page that answers after the request list was read again", async () => {
+    serve([status(false, [])]);
+    let answerOlder: (value: unknown) => void = () => undefined;
+    const base = mocks.postFunction.getMockImplementation()!;
+    mocks.postFunction.mockImplementation((endpoint: string, token: string, body: { action: string; after?: unknown }, ...rest: unknown[]) =>
+      endpoint === "cmsPlugins" && body.action === "requests" && body.after
+        ? new Promise((resolve) => { answerOlder = resolve; }) : base(endpoint, token, body, ...rest));
+    renderAt();
+    const requests = await screen.findByRole("region", { name: "Requests from staff" });
+    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
+    // An install reads the list again while the older page is still on its way.
+    fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
+    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
+    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
+    await waitFor(() => expect(calls("requests").filter(([, , body]) => !body.after)).toHaveLength(2));
+    answerOlder({ next: null, requests: [{ id: "+new:stale", subject: null, pluginName: null, note: "Stale older page.", requestedByName: null,
+      requestedAt: "2026-12-01T09:00:00Z" }] });
+    await waitFor(() => expect(within(requests).getByRole("button", { name: "Show older requests" })).toBeEnabled());
+    expect(within(requests).queryByText("Stale older page.")).toBeNull();
+  });
+
   it("says when the staff requests could not be read and reads them again on request", async () => {
     mocks.requestFailures = 1;
     serve([status(false, [])]);
