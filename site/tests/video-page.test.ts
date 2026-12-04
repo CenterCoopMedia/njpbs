@@ -48,9 +48,16 @@ describe("video page analytics exclusion", () => {
     '<iframe src="https://other-player.example/embed"></iframe>',
     '<script src="https://other-player.example/embed.js"></script>',
     '<script src="https://jaws-prod.cdn.pbs.org/js/gc.js" data-schedule-loader></script>',
-  ])("applies the broad external-source rule only inside Custom HTML: %s", html => {
+    '<script>console.log("local script")</script>',
+    '<table><tr><td>No code</td></tr></table>',
+  ])("counts every Custom HTML block, whose code can build a player, but not the same page content: %s", html => {
     expect(hasVideoPlayer(html)).toBe(false);
     expect(hasVideoPlayer(renderHtmlBlock({ html }))).toBe(true);
+  });
+
+  it("reads the first source attribute, as the browser does", () => {
+    expect(hasVideoPlayer('<iframe src="https://www.youtube.com/embed/abcdefghijk" src="/local"></iframe>')).toBe(true);
+    expect(hasVideoPlayer('<iframe src="/local" src="https://www.youtube.com/embed/abcdefghijk"></iframe>')).toBe(false);
   });
 
   it.each([
@@ -70,8 +77,8 @@ describe("video page analytics exclusion", () => {
     '<iframe src="//njpbs.org/local-frame/"></iframe>',
     '<script>console.log("local script")</script>',
     '<iframe src="http://["></iframe>',
-  ])("keeps non-player content eligible for analytics: %s", html => {
+    "<p>Set the srcdoc= attribute on an iframe.</p>",
+  ])("keeps non-player page content eligible for analytics: %s", html => {
     expect(hasVideoPlayer(html)).toBe(false);
-    expect(hasVideoPlayer(renderHtmlBlock({ html }))).toBe(false);
   });
 });
