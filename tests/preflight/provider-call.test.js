@@ -3,7 +3,7 @@ import { request as httpRequest } from "node:http";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
-import { ABSENT_EXIT, CALLER_REFUSED, failureText, faultCause, faultKind, faultLine, kindCause, httpFault, main, permanentFailure, providerCall, providerCallSync, providerGcloud, providerJson, providerWrite, readBackWrite, WriteNotReadBack } from "../../scripts/lib/provider-call.mjs";
+import { ABSENT_EXIT, CALLER_REFUSED, failureText, faultCause, faultKind, faultLine, kindCause, httpFault, main, permanentFailure, providerCall, providerCallSync, providerGcloud, providerJson, providerWrite, readBackWrite } from "../../scripts/lib/provider-call.mjs";
 
 const options = () => ({ wait: vi.fn().mockResolvedValue(), log: vi.fn() });
 const http = (status, headers = {}) => httpFault(new Response(null, { status, headers }));
@@ -86,13 +86,14 @@ describe("provider call rule", () => {
     expect(o.wait.mock.calls).toEqual([[5_000], [5_000]]);
   });
 
-  it("fails an accepted write that never reads back, by name, at its deadline", async () => {
+  it("reads an accepted write until the provider shows it, naming the wait once", async () => {
     const o = options();
-    const read = vi.fn().mockResolvedValue(undefined);
-    const failure = providerWrite("run.invoker on svc", vi.fn().mockResolvedValue({}), read, { ...o, deadlineMs: 20_000 });
-    await expect(failure).rejects.toThrow(WriteNotReadBack);
-    await expect(failure).rejects.toThrow("run.invoker on svc: the write was sent but the provider did not show it within 20 s");
-    expect(read).toHaveBeenCalledTimes(5);
+    const read = vi.fn();
+    for (let miss = 0; miss < 40; miss++) read.mockResolvedValueOnce(undefined);
+    read.mockResolvedValue("shown");
+    expect(await providerWrite("run.invoker on svc", vi.fn().mockResolvedValue({}), read, o)).toBe("shown");
+    expect(read).toHaveBeenCalledTimes(41);
+    expect(o.log.mock.calls).toEqual([["run.invoker on svc: the write was sent and the provider does not show it yet; reading again every 5 s"]]);
   });
 
   it("does not send a write again when its lost answer reads back", async () => {

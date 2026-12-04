@@ -298,7 +298,7 @@ const steps = {
       // A refused read keeps its HTTP status, so a provider fault is retried as one and recognized by the step's repeat.
       readDeployment: async () => {
         const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${target.cmsApiWorker}/deployments`,
-          { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+          { headers: { authorization: `Bearer ${token}` } });
         if (!response.ok) { await response.body?.cancel(); throw httpFault(response); }
         return response.json();
       } });

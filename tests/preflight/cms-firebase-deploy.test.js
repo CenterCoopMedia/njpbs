@@ -30,14 +30,6 @@ describe("CMS Firebase deploy", () => {
     expect((await release("production", [], undefined, null, [], async () => { throw new Error("no read"); })).only).toEqual(["functions"]);
   });
 
-  it("stops before Functions when a deployed rules part never reads back", async () => {
-    const calls = [];
-    await expect(deployFirebase({ project: "njpbs-site", config: "firebase.json", codebase: "default", exported: ["health"], rules: ["storage"],
-      changed: async () => ["storage"], wait: async () => {}, say: () => {}, deploy: async args => { calls.push(args[7]); return { ok: true }; } }))
-      .rejects.toThrow("Firebase storage: the write was sent but the provider did not show it within 120 s");
-    expect(calls).toEqual(["storage"]);
-  });
-
   it("reads every page of the live indexes and field overrides", async () => {
     const group = "projects/p/databases/(default)/collectionGroups";
     const pages = {

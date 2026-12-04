@@ -46,13 +46,15 @@ async function readRevision() {
 let lastError = "Admin status was not read";
 try {
   await readBackWrite("Admin Pages revision", async () => {
-    // A failed read is one more poll in the window, as an answer with another revision is.
+    // A failed read is read again, as an answer with another revision is; each new reason is logged.
     const { revision, error } = await readRevision().catch(failure => ({
       error: failure instanceof Error ? failure.message : "Admin status could not be read" }));
     if (revision === expected) return revision;
-    lastError = error ?? `live Admin revision ${revision || "missing"} != ${expected}`;
+    const reason = error ?? `live Admin revision ${revision || "missing"} != ${expected}`;
+    if (reason !== lastError) process.stderr.write(`Admin Pages revision: ${reason}\n`);
+    lastError = reason;
     return undefined;
-  }, { deadlineMs: 60_000 });
+  });
   process.stdout.write(`live Admin revision ${expected}\n`);
 } catch (error) {
   throw new Error(`${error.message}; last read: ${lastError}`);
