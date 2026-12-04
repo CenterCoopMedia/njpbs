@@ -26,7 +26,7 @@ interface UploadReceipt {
 // listed until staff dismiss it or open its video; either action removes it.
 function needsFollowUp(asset: VideoUploadResult): boolean {
   const state = asset.viewingCopy?.state;
-  return state !== "ready" && state !== "processing";
+  return asset.collectionPlacement === "unavailable" || (state !== "ready" && state !== "processing");
 }
 
 const RecordUpload = createContext<((fileName: string, asset: VideoUploadResult) => void) | null>(null);
@@ -60,8 +60,9 @@ export function VideoUploadResults({ userId, getIdToken, children }: {
       const next = [{ fileName, asset }, ...previous.filter(receipt => receipt.asset.id !== asset.id)];
       // Only ready receipts are trimmed. Processing receipts wait for their outcome, and
       // results that need follow-up wait for staff.
-      const ready = next.filter(receipt => receipt.asset.viewingCopy?.state === "ready").slice(0, MAX_RECENT_UPLOADS);
-      return next.filter(receipt => receipt.asset.viewingCopy?.state !== "ready" || ready.includes(receipt));
+      const canTrim = ({ asset }: UploadReceipt) => asset.viewingCopy?.state === "ready" && !needsFollowUp(asset);
+      const ready = next.filter(canTrim).slice(0, MAX_RECENT_UPLOADS);
+      return next.filter(receipt => !canTrim(receipt) || ready.includes(receipt));
     });
   }, []);
   const remove = (assetId: string) => setReceipts(previous => previous.filter(receipt => receipt.asset.id !== assetId));
@@ -102,11 +103,13 @@ export function VideoUploadResults({ userId, getIdToken, children }: {
           const state = asset.viewingCopy?.state;
           const viewing = state ? VIEWING_COPY_MESSAGES[state] : "Viewing copy status unavailable.";
           const followUp = needsFollowUp(asset);
+          const placement = asset.collectionPlacement === "added" ? " Added to the selected collection."
+            : asset.collectionPlacement === "unavailable" ? " The selected collection became unavailable." : "";
           return {
             id: asset.id,
             name: fileName,
             status: "succeeded",
-            message: viewing,
+            message: viewing + placement,
             announceMessage: true,
             onClear: followUp ? () => remove(asset.id) : undefined,
             clearLabel: `Dismiss ${fileName}`,

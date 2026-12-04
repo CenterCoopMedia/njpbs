@@ -1,10 +1,10 @@
-import { parseMediaWorkspacePath, type MediaWorkspaceRoute } from "./routes";
+import { mediaCollectionsPath, parseMediaWorkspacePath, type MediaWorkspaceRoute } from "./routes";
 
 // The media tab each account last opened in this browser, so /media reopens it.
 // Blocked or cleared storage reads as no tab, and nothing here is sent anywhere.
 
 const LAST_TAB_PREFIX = "njpbs-admin:media-last-tab:";
-const TAB_KINDS = new Set<MediaWorkspaceRoute["kind"]>(["images", "videos", "voiceovers", "submissions"]);
+const TAB_KINDS = new Set<MediaWorkspaceRoute["kind"]>(["images", "videos", "voiceovers", "submissions", "favorites", "collections"]);
 
 export function lastMediaTabKey(userId: string): string {
   return `${LAST_TAB_PREFIX}${userId}`;
@@ -29,16 +29,18 @@ export function readLastMediaTab(
     const path = store.getItem(lastMediaTabKey(userId));
     if (!path) return null;
     const route = parseMediaWorkspacePath(path);
-    return TAB_KINDS.has(route.kind) && canOpen(route) ? path : null;
+    if (!TAB_KINDS.has(route.kind) || !canOpen(route)) return null;
+    return route.kind === "collections" ? mediaCollectionsPath() : path;
   } catch {
     return null;
   }
 }
 
 export function writeLastMediaTab(userId: string, pathname: string, store: Storage | null = browserStore()): void {
-  if (!store || !userId || !TAB_KINDS.has(parseMediaWorkspacePath(pathname).kind)) return;
+  const route = parseMediaWorkspacePath(pathname);
+  if (!store || !userId || !TAB_KINDS.has(route.kind)) return;
   try {
-    store.setItem(lastMediaTabKey(userId), pathname);
+    store.setItem(lastMediaTabKey(userId), route.kind === "collections" ? mediaCollectionsPath() : pathname);
   } catch {
     // Storage is full or blocked; /media then opens the default tab.
   }

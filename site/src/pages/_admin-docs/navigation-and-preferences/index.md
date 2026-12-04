@@ -140,8 +140,8 @@ The default rail can include:
 - Resources, Staff profiles, and Staff access, grouped as Team
 - Analytics, Reports, and Admin settings, grouped as Administration
 
-Inside **Media library**, choose a tab: **Images**, **Videos**, **Public submissions**
-or **Audio**. **Images** also holds PDF
+Inside **Media library**, choose a tab: **Images**, **Videos**, **Public submissions**,
+**Audio**, **Favorites** or **Collections**. **Images** also holds PDF
 documents. **Public submissions** holds files from the public and appears only for site-wide
 media managers. Tabs are links, so Enter opens the focused tab. **Media library**
 opens the tab you used last in this browser, or **Videos** the first time. A search

@@ -70,7 +70,8 @@ export function MediaUploadTrayGallery() {
           <SelectionBar
             actions={[]}
             count={3}
-            label="Image selection"
+            error="Add to collection accepts no more than 30 items at a time. Clear part of the selection and try again."
+            label="Collection selection"
             offPage={0}
             onAction={() => undefined}
             onClear={() => undefined}

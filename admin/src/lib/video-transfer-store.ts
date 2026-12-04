@@ -21,6 +21,7 @@ export interface TransferDraft {
   credit: string;
   license: string;
   tags: UploadMediaTagDraft;
+  collection?: { id: string; name: string };
   metadataUpdateRequested: boolean;
   metadataRequestOverridden?: boolean;
   nameOverridden?: boolean;
@@ -72,6 +73,15 @@ function restoredTagText(value: unknown): string {
   return typeof value === "string" && value.length <= 2_429 ? value : "";
 }
 
+function restoredCollection(value: unknown): TransferDraft["collection"] {
+  if (!value || typeof value !== "object") return undefined;
+  const { id, name } = value as { id?: unknown; name?: unknown };
+  if (typeof id === "string" && /^[0-9a-f]{64}$/.test(id) && typeof name === "string" && name.length <= 120) {
+    return { id, name };
+  }
+  return undefined;
+}
+
 function restoredDraft(value: unknown, fileName: string): TransferDraft {
   const fallback = defaultDraft(fileName);
   if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
@@ -95,6 +105,7 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
       ? candidate.tagsOverridden
       : Boolean(uploadMediaTagsText({ committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) }).trim()),
     rightsStatus: candidate.rightsStatus === "complete" ? "complete" : "pending",
+    collection: restoredCollection(candidate.collection),
   };
 }
 export function draftFor(transfer: Transfer): TransferDraft {
@@ -413,6 +424,7 @@ export class VideoTransferQueue {
     let phase: TransferPhase = "checking";
     let transferred = 0;
     let session = row.session;
+    const collectionId = row.draft?.collection?.id;
     const firstStart = row.startRequested === false;
     this.update(row.id, phase);
     try {
@@ -424,7 +436,7 @@ export class VideoTransferQueue {
         }
         session = (await startVideoUpload(this.getIdToken, this.sourceId, row,
           metadataFor(row),
-          { requestId: row.id, signal: controller.signal })).upload;
+          { requestId: row.id, signal: controller.signal, ...(collectionId ? { collectionId } : {}) })).upload;
         this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
       }
       const asset = await transferVideo({ file, sourceId: this.sourceId, session, getIdToken: this.getIdToken, signal: controller.signal,
@@ -577,9 +589,10 @@ export class VideoTransferQueue {
         return true;
       }
       if (!session && row.startRequested) {
+        const collectionId = row.draft?.collection?.id;
         session = (await findVideoUploadSession(this.getIdToken, this.sourceId, row,
           metadataFor(row),
-          { requestId: row.id })).upload;
+          { requestId: row.id, ...(collectionId ? { collectionId } : {}) })).upload;
         this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
       }
       if (session) {

@@ -19,7 +19,7 @@ const NETWORK = { offline: false, latency: 150, downloadThroughput: (1638.4 * 10
 const QUIET_MS = 1500;
 const SETTLE_LIMIT_MS = 10_000;
 
-type ClickTarget = { role: "button" | "tab" | "link"; name: string | RegExp };
+type ClickTarget = { role: "button" | "tab" | "link" | "combobox"; name: string | RegExp };
 
 /**
  * The main click on a screen, by accessible role and name. A specimen without an entry
@@ -29,6 +29,13 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "analytics": { role: "tab", name: "Content performance" },
   "cost-ledger-wide": { role: "tab", name: "History" },
   "guide-unsaved-changes": { role: "button", name: "Save and leave" },
+  "media-collections": { role: "button", name: "New collection" },
+  "media-collections-list": { role: "button", name: "Filter, 2 applied" },
+  "media-collections-filter": { role: "button", name: "Filter" },
+  "media-collections-detail": { role: "button", name: "Pin Statehouse reporting package" },
+  "media-collection-picker": { role: "button", name: "Cancel" },
+  "media-collection-upload": { role: "combobox", name: "Collection" },
+  "media-collection-shared-link": { role: "button", name: "Open range for Opening interview" },
   "newsroom-home": { role: "button", name: "Customize Home shortcuts" },
 };
 

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { Button, InlineMessage, Textarea, TextInput } from "./ui/Primitives";
+import { Button, InlineMessage, Select, Textarea, TextInput } from "./ui/Primitives";
 import { Icon } from "./ui/Icon";
 import { SUCCESS_NOTICE_TIMEOUT_MS } from "./ui/SuccessNoticeRegion";
 import { VideoRightsFields } from "./media/VideoRightsFields";
@@ -11,6 +11,7 @@ import { useRecordVideoUpload } from "./media/VideoUploadResults";
 import type { VideoUploadResult } from "../lib/source-media-upload";
 import { clearRejectedUploads, registerVideoUpload, routeChosenFiles, uploadRouterSnapshot } from "../lib/upload-router";
 import { UNSUPPORTED_UPLOAD_MESSAGE, universalUploadAccept } from "../lib/upload-destination";
+import { useVideoUploadCollections } from "../lib/use-video-upload-collections";
 import { formatVideoBytes } from "../lib/media-format";
 import { draftFor, MAX_ACTIVE_TRANSFERS, MAX_TRANSFERS, metadataFor, videoTransferQueue, type Transfer, type VideoTransferView } from "../lib/video-transfer-store";
 import "./VideoUploadPanel.css";
@@ -86,6 +87,9 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
   useEffect(() => queue.attach(view), [queue]);
   const hasPreparedFile = transfers.some(row =>
     !row.session && row.startRequested === false && queue.hasFile(row.id));
+  const canChooseCollection = ownsQueue && sourceId === "video-library" &&
+    transfers.some(row => !row.session && row.startRequested === false && !row.queued);
+  const collectionPicker = useVideoUploadCollections(canChooseCollection, userId, getIdToken);
   const hasBatchDefaults = assignment.name !== "" || assignment.description !== "" || uploadMediaTagsText(assignment.tags) !== ""
     || assignment.metadataUpdateRequested;
   const hasTransfers = active.length > 0 || hasPreparedFile;
@@ -261,6 +265,10 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
         onUpdate={patch => { const current = queue.currentAssignment(); queue.updateAssignment({ ...current, tags: { ...current.tags, ...patch } }); }} />
       <label><input type="checkbox" checked={assignment.metadataUpdateRequested} onChange={event => queue.updateAssignment({ ...assignment, metadataUpdateRequested: event.target.checked })} /> Request metadata update for the batch</label>
     </fieldset>
+    {canChooseCollection && collectionPicker.loading ? <p className="sr-only" role="status">Loading collections</p> : null}
+    {canChooseCollection && collectionPicker.error ? <InlineMessage tone="warning" title="Some collections could not be loaded">
+      <Button disabled={collectionPicker.loading} onClick={collectionPicker.loadMore}>Retry loading collections</Button>
+    </InlineMessage> : null}
     {notice ? <p role="status" onMouseEnter={() => setNoticeHeld(true)} onMouseLeave={() => setNoticeHeld(false)}>{notice}</p> : null}
     <ul>{transfers.map(row => {
       const state = states[row.id];
@@ -281,6 +289,22 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
             onChange={event => queue.updateDraft(row.id, { name: event.target.value, nameOverridden: Boolean(event.target.value.trim()) })} /></label>
           <label>Description<Textarea maxLength={2_000} rows={2} placeholder={assignment.description || undefined} value={draft.description}
             onChange={event => queue.updateDraft(row.id, { description: event.target.value, descriptionOverridden: Boolean(event.target.value.trim()) })} /></label>
+          {sourceId === "video-library" ? <label>Collection
+            <Select value={draft.collection?.id ?? ""} onChange={event => {
+              const selected = collectionPicker.collections.find(collection => collection.id === event.target.value);
+              queue.updateDraft(row.id, { collection: selected ? { id: selected.id, name: selected.name } : undefined });
+            }}>
+              <option value="">{collectionPicker.loading ? "Loading collections" : "No collection"}</option>
+              {draft.collection && !collectionPicker.collections.some(collection => collection.id === draft.collection?.id)
+                ? <option value={draft.collection.id}>{draft.collection.name}</option> : null}
+              {(["private", "all_staff"] as const).map(scope => {
+                const options = collectionPicker.collections.filter(collection => collection.scope === scope);
+                return options.length ? <optgroup key={scope} label={scope === "private" ? "Private collections" : "Shared with all staff"}>
+                  {options.map(collection => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
+                </optgroup> : null;
+              })}
+            </Select>
+          </label> : null}
           <label><input type="checkbox" checked={draft.metadataUpdateRequested} onChange={event => queue.updateDraft(row.id, { metadataUpdateRequested: event.target.checked, metadataRequestOverridden: true })} /> Request metadata update</label>
           <VideoRightsFields values={draft} disabled={metadataDisabled} onChange={values => queue.updateDraft(row.id, values)} />
           <MediaUploadTagInput surface="video" value={draft.tags} disabled={metadataDisabled}
@@ -292,6 +316,7 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
             : queued ? <p>These details are approved. The upload will start when a transfer slot is available.</p>
               : <p>These details were set when the upload started. Edit them from the video library after processing.</p>}
         </fieldset> : null}
+        {row.session && draft.collection ? <p>Collection destination · {draft.collection.name}</p> : null}
         <progress value={state?.bytes ?? 0} max={row.size} aria-label={`Upload progress for ${row.name}`} />
         <span role="status">{cancelingRow ? "Canceling upload" : phase === "checking" ? "Checking file" : phase === "finishing" ? "Bytes uploaded. Verifying the upload" : phase === "paused" ? "Paused" : phase === "ready" ? queued ? "Queued to upload" : prepared ? "Ready to start" : "Ready to resume" : phase === "error" ? "Transfer interrupted" : `${percent}%`} · {formatVideoBytes(state?.bytes ?? 0)} of {formatVideoBytes(row.size)}</span>
         {legacyRow ? <p className="video-upload-legacy-note">Saved by an older version without a recoverable session. Check the library, then remove this browser record and add the file again if needed. Server cancellation cannot be confirmed.</p> : null}
@@ -307,6 +332,9 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
         </div>
       </li>;
     })}</ul>
+    {canChooseCollection && collectionPicker.hasMore && !collectionPicker.error ? <div className="video-upload-actions">
+      <Button disabled={collectionPicker.loading} onClick={collectionPicker.loadMore}>Load more collections</Button>
+    </div> : null}
     {preparedRows.length > 1 ? <div className="video-upload-actions">
       <Button variant="primary" disabled={!ownsQueue || isClearing || startAllDisabled} onClick={() => queue.startPreparedBatch()}>Start all uploads</Button>
     </div> : null}
