@@ -11,6 +11,8 @@ function response(result, status = 200) {
   });
 }
 
+const shown = { id: "public-policy", name: "Public Admin authentication shell", decision: "bypass", precedence: 1, include: [{ everyone: {} }], exclude: [], require: [] };
+
 describe("Admin public authentication shell", () => {
   it("creates a bypass-everyone policy on the exact Admin application", async () => {
     const fetchFn = vi
@@ -22,7 +24,8 @@ describe("Admin public authentication shell", () => {
         ]),
       )
       .mockResolvedValueOnce(response([]))
-      .mockResolvedValueOnce(response({ id: "public-policy" }));
+      .mockResolvedValueOnce(response({ id: "public-policy" }))
+      .mockResolvedValueOnce(response([shown]));
 
     await expect(
       configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn }),
@@ -56,7 +59,8 @@ describe("Admin public authentication shell", () => {
       .mockResolvedValueOnce(
         response([{ id: "existing-policy", name: "Public Admin authentication shell" }]),
       )
-      .mockResolvedValueOnce(response({ id: "existing-policy" }));
+      .mockResolvedValueOnce(response({ id: "existing-policy" }))
+      .mockResolvedValueOnce(response([{ ...shown, id: "existing-policy" }]));
 
     const result = await configureAdminPublicShell({
       accountId: ACCOUNT_ID,
@@ -87,7 +91,8 @@ describe("Admin public authentication shell", () => {
         ]),
       )
       .mockResolvedValueOnce(response([]))
-      .mockResolvedValueOnce(response({ id: "public-policy" }));
+      .mockResolvedValueOnce(response({ id: "public-policy" }))
+      .mockResolvedValueOnce(response([shown]));
 
     await expect(
       configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn }),
@@ -100,18 +105,29 @@ describe("Admin public authentication shell", () => {
 
   it("reads the policies back before it repeats a lost policy creation", async () => {
     const app = response([{ id: "admin-app", domain: "admin.njpbs.org", type: "self_hosted" }]);
-    const policy = { id: "public-policy", name: "Public Admin authentication shell" };
+    const policy = shown;
     const landed = vi.fn().mockResolvedValueOnce(app.clone()).mockResolvedValueOnce(response(null, 503))
-      .mockResolvedValueOnce(response([])).mockResolvedValueOnce(response(null, 502)).mockResolvedValueOnce(response([policy]));
+      .mockResolvedValueOnce(response([])).mockResolvedValueOnce(response(null, 502)).mockResolvedValueOnce(response([policy])).mockResolvedValueOnce(response([policy]));
     await expect(configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn: landed, wait: async () => {} }))
       .resolves.toMatchObject({ policyId: "public-policy", operation: "created" });
     expect(landed.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
 
     const lost = vi.fn().mockResolvedValueOnce(app.clone()).mockResolvedValueOnce(response([]))
-      .mockResolvedValueOnce(response(null, 502)).mockResolvedValueOnce(response([])).mockResolvedValueOnce(response(policy));
+      .mockResolvedValueOnce(response(null, 502)).mockResolvedValueOnce(response([])).mockResolvedValueOnce(response(policy))
+      .mockResolvedValueOnce(response([policy]));
     await expect(configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn: lost, wait: async () => {} }))
       .resolves.toMatchObject({ policyId: "public-policy", operation: "created" });
     expect(lost.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(2);
+  });
+
+  it("fails a policy write that Access does not show at its deadline", async () => {
+    const app = response([{ id: "admin-app", domain: "admin.njpbs.org", type: "self_hosted" }]);
+    const stale = { ...shown, decision: "allow" };
+    const fetchFn = vi.fn(async (url, init) => init.method === "PUT" ? response({ id: "public-policy" })
+      : /access\/apps\?/.test(url) ? app.clone() : response([stale]));
+    await expect(configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn, wait: async () => {} }))
+      .rejects.toThrow("Cloudflare Access PUT Public Admin authentication shell: the write was sent but the provider did not show it");
+    expect(fetchFn.mock.calls.filter(([, init]) => init.method === "PUT")).toHaveLength(1);
   });
 
   it("stops if the exact Access application is not unique", async () => {

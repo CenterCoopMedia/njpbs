@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { readBackWrite } from './provider-call.mjs';
 
 // Cloudflare documents that deployment propagation takes up to a few seconds.
 // https://developers.cloudflare.com/workers/versions-and-deployments/version-skew/
@@ -59,4 +60,11 @@ export async function readCmsApiDeployment(script, readDeployment, expected, clo
     return { script, deploymentId: id, versionId: active.version_id };
   };
   return expected ? waitForWorkerReadback(collect, clock) : collect();
+}
+
+// A Worker deploy completes when the provider serves the version wrangler printed to all traffic.
+export async function readBackWorkerVersion({ script, version, readDeployment, wait }) {
+  if (!versionId.test(version ?? '')) throw new WorkerReadbackMismatch(`${script} versionId`, 'the version wrangler printed', null);
+  return readBackWrite(`Worker ${script} version ${version}`,
+    async () => (await readCmsApiDeployment(script, readDeployment)).versionId === version || undefined, { wait });
 }

@@ -6,6 +6,8 @@
 // Wrap only the idempotent transport. Checks of the answer stay outside, so a
 // refusal of ours is never repeated. A write whose repeat is not idempotent
 // passes `readBack`, which answers undefined when the write did not land.
+// A write to a provider that shows its result later (IAM, Access, rules, Workers, Pages) completes
+// only when a read shows the result: providerWrite, or readBackWrite after a CLI write.
 import { execFileSync, spawnSync } from "node:child_process";
 import { setTimeout as pause } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
@@ -232,6 +234,47 @@ export async function providerCall(label, call, { wait = pause, readBack, ...opt
       if (failure) throw failure;
     }
   }
+}
+
+// Google IAM and Cloudflare answer a read with the new state within a minute of the write.
+export const READBACK_DEADLINE_MS = 120_000;
+const READBACK_INTERVAL_MS = 5_000;
+
+export class WriteNotReadBack extends Error { name = "WriteNotReadBack"; }
+
+/**
+ * Reads a written result until the provider shows it. `read` answers the written state, or
+ * undefined while the provider does not show it; a read fault is retried as any provider call.
+ * A result not shown within `deadlineMs` throws WriteNotReadBack.
+ * @template T
+ * @param {string} label
+ * @param {() => Promise<T | undefined> | T | undefined} read
+ * @returns {Promise<T>}
+ */
+export async function readBackWrite(label, read, { deadlineMs = READBACK_DEADLINE_MS, wait = pause, ...options } = {}) {
+  // The deadline counts the waits between reads, so it holds with any `wait`.
+  for (let waited = 0; ; waited += READBACK_INTERVAL_MS) {
+    const state = await providerCall(`${label} readback`, read, { ...options, wait });
+    if (state !== undefined) return state;
+    if (waited >= deadlineMs) throw new WriteNotReadBack(`${label}: the write was sent but the provider did not show it within ${Math.round(deadlineMs / 1_000)} s`);
+    await wait(READBACK_INTERVAL_MS);
+  }
+}
+
+/**
+ * A write whose success is a read of its result (readBackWrite). A lost answer is recovered
+ * through the same read, so a write that is not idempotent is not sent twice.
+ * @template T
+ * @param {string} label
+ * @param {() => unknown} write
+ * @param {() => Promise<T | undefined> | T | undefined} read
+ * @returns {Promise<T>}
+ */
+export async function providerWrite(label, write, read, options = {}) {
+  const { deadlineMs, ...callOptions } = options;
+  await providerCall(label, write, { ...callOptions,
+    readBack: async () => await providerCall(`${label} readback`, read, callOptions) === undefined ? undefined : true });
+  return readBackWrite(label, read, options);
 }
 
 const pauseSync = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };

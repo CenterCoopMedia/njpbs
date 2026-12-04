@@ -12,6 +12,7 @@ import { deployFirebase } from "./lib/cms-firebase-deploy.mjs";
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
+import { providerWrite, readBackWrite } from "./lib/provider-call.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 process.chdir(root);
@@ -134,8 +135,8 @@ async function cloudBuildMinutes(client, since) {
   }
 }
 
-// The rules parts whose file differs from the live release. A read that fails deploys that part.
-async function changedRules(client) {
+// The rules parts whose file differs from the live release. A read that fails counts as a difference.
+async function changedRules(client, parts) {
   const { indexesUnchanged, rulesTargets } = await import("./lib/cms-firebase-deploy.mjs");
   const { liveRulesSource } = await import("./lib/release-drift.mjs");
   const config = JSON.parse(readFileSync(target.firebaseConfig, "utf8"));
@@ -153,11 +154,11 @@ async function changedRules(client) {
         edition: (await read("")).databaseEdition ?? "STANDARD" });
     },
   };
-  const parts = [];
-  for (const part of rulesTargets(dev)) {
-    if (!await unchanged[part]().catch(error => { console.log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; })) parts.push(part);
+  const changed = [];
+  for (const part of parts ?? rulesTargets(dev)) {
+    if (!await unchanged[part]().catch(error => { console.log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; })) changed.push(part);
   }
-  return parts;
+  return changed;
 }
 
 const r2 = async () => ({
@@ -206,6 +207,9 @@ const steps = {
     const exported = Object.keys(await functionSource());
     const { GoogleAuth } = require("google-auth-library");
     const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
+    const { GCF_REPO_ID, hasSameCleanupPolicy } = require("firebase-tools/lib/functions/artifacts");
+    await readBackWrite("Functions artifact cleanup policy", async () => hasSameCleanupPolicy((await client.request({
+      url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}` })).data, 7) || undefined);
     const { describeSelection, mergeSelections, selectionRecord } = await import("./lib/functions-deploy-selection.mjs");
     const selection = await selectFunctions(client, codebase, exported).catch(error => {
       console.log(`The Functions selection was not read, so every Function deploys: ${error.message.slice(0, 300)}`);
@@ -218,7 +222,7 @@ const steps = {
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
     const rules = await changedRules(client);
     console.log(`Rules to deploy: ${rules.join(", ") || "none (each equals the live release)"}`);
-    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules,
+    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => changedRules(client, parts),
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
     // Every export: a repeat after a lost connection finds nothing left to deploy and still repairs the policy.
@@ -244,8 +248,10 @@ const steps = {
         if (has(projectPolicy, member)) continue;
         const policy = await call(`${url}:getIamPolicy`);
         if (has(policy, member)) continue;
-        await call(`${url}:setIamPolicy`, "POST", { policy: { ...policy, bindings: [...policy.bindings ?? [], { role: "roles/run.invoker", members: [member] }] } });
-        console.log(`Granted run.invoker on ${service.split("/").at(-1)}`);
+        await providerWrite(`run.invoker on ${service.split("/").at(-1)}`,
+          () => call(`${url}:setIamPolicy`, "POST", { policy: { ...policy, bindings: [...policy.bindings ?? [], { role: "roles/run.invoker", members: [member] }] } }),
+          async () => has(await call(`${url}:getIamPolicy`), member) || undefined);
+        console.log(`Granted run.invoker on ${service.split("/").at(-1)} and read it back`);
       }
       page = list.nextPageToken || undefined;
     }
@@ -281,6 +287,12 @@ const steps = {
     // The drift check reads this variable to compare the live CMS API with the source.
     await npx(["wrangler", "deploy", ...(dev ? config : ["--cwd", "cms-api"]), "--secrets-file", secrets, "--var", `CMS_API_SOURCE_SHA:${sha}`],
       { env: { CLOUDFLARE_API_TOKEN: dev && env.CLOUDFLARE_DEV_WORKER_TOKEN || env.CLOUDFLARE_API_TOKEN } });
+    const { readBackWorkerVersion, wranglerVersion } = await import("./lib/cloudflare-worker-readback.mjs");
+    const token = dev && env.CLOUDFLARE_DEV_WORKER_TOKEN || env.CLOUDFLARE_API_TOKEN;
+    await readBackWorkerVersion({ script: target.cmsApiWorker, version: wranglerVersion(log),
+      readDeployment: async () => (await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${target.cmsApiWorker}/deployments`,
+        { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) })).json() });
+    console.log(`Read back the live ${target.cmsApiWorker} version`);
   },
   // cms-dev-deploy.yml confirms the live development renderer against its component receipt, so a development deploy
   // records one around the renderer. A receipt for another commit cannot vouch for the live rollout: the renderer then
@@ -349,9 +361,12 @@ const steps = {
         env: { CLOUDFLARE_API_TOKEN: dev && env.CLOUDFLARE_DEV_PAGES_TOKEN || env.CLOUDFLARE_API_TOKEN } });
     } finally { if (dev) await run("git", ["checkout", "--", "admin/wrangler.jsonc"]); }
   },
+  // Production reads the live Admin revision through the public shell; development reads its Pages deployment.
   async "admin-shell"() {
-    if (dev) return console.log("The dev Admin stays behind Access");
-    await node(["scripts/configure-admin-public-shell.mjs"], { env: { CLOUDFLARE_API_TOKEN: env.CMS_ADMIN_ACCESS_API_TOKEN } });
+    if (dev) console.log("The dev Admin stays behind Access");
+    else await node(["scripts/configure-admin-public-shell.mjs"], { env: { CLOUDFLARE_API_TOKEN: env.CMS_ADMIN_ACCESS_API_TOKEN } });
+    await node(["scripts/confirm-admin-revision.mjs"], { env: { DEPLOY_SHA: sha, CMS_TARGET: environment, CMS_TARGET_ADMIN_PAGES: target.adminPages,
+      CLOUDFLARE_API_TOKEN: dev && env.CLOUDFLARE_DEV_PAGES_TOKEN || env.CLOUDFLARE_API_TOKEN } });
   },
   // A Function that left the source stays live after the deploy, and the drift check after the release fails on it.
   // This runs after the new CMS API and Admin are live, so no caller of this commit's predecessor loses a handler.

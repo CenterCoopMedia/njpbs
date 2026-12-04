@@ -1,11 +1,14 @@
 import { createRequire } from "node:module";
 import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
+import { readBackWrite } from "./provider-call.mjs";
 
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
  *
  * `rules` names the rules parts to deploy; deploy-cms.mjs leaves out each one whose file equals the live release.
+ * `changed(parts)` answers the parts whose live release differs from the file; the deploy completes the rules
+ * only when it reads each one back equal (readBackWrite).
  *
  * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
  * Without it, Functions deploy as the whole codebase first. Firebase skips them only when no file of the
@@ -56,9 +59,13 @@ export function functionTargets(names, codebase) {
 
 const askedToDelete = /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
 
-export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), deploy, wait,
-  say = console.log }) {
-  if (rules.length) await repeating(rules.join(","));
+export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), changed, deploy,
+  wait, say = console.log }) {
+  if (rules.length) {
+    await repeating(rules.join(","));
+    await readBackWrite(`Firebase ${rules.join(", ")}`, async () => (await changed(rules)).length ? undefined : true, { wait });
+    say(`Read back the live ${rules.join(", ")}: each equals its file`);
+  }
   // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
   if (selected) {
     if (selected.length) await repeating(functionTargets(selected, codebase));

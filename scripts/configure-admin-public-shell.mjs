@@ -2,7 +2,8 @@
 
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { failureText, providerCall } from "./lib/provider-call.mjs";
+import { isDeepStrictEqual } from "node:util";
+import { failureText, providerCall, providerWrite } from "./lib/provider-call.mjs";
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4";
 const ADMIN_DOMAIN = "admin.njpbs.org";
@@ -96,21 +97,24 @@ export async function configureAdminPublicShell({
     exclude: [],
     require: [],
   };
-  const result = await cloudflareRequest(
-    fetchFn,
-    apiToken,
-    existing?.id ? `${policiesUrl}/${existing.id}` : policiesUrl,
-    {
-      method: existing?.id ? "PUT" : "POST",
-      body: JSON.stringify(payload),
+  const method = existing?.id ? "PUT" : "POST";
+  // The lost-answer read also stops a repeated POST from adding a second policy.
+  const written = await providerWrite(
+    `Cloudflare Access ${method} ${POLICY_NAME}`,
+    () => cloudflareTransport(fetchFn, apiToken, existing?.id ? `${policiesUrl}/${existing.id}` : policiesUrl,
+      { method, body: JSON.stringify(payload) }),
+    async () => {
+      const policy = await namedPolicy();
+      return policy?.decision === payload.decision && policy.precedence === payload.precedence &&
+        isDeepStrictEqual(policy.include, payload.include) && !policy.exclude?.length && !policy.require?.length
+        ? policy : undefined;
     },
-    // A repeated POST would add a second policy.
-    { wait, readBack: existing?.id ? undefined : namedPolicy },
+    { wait },
   );
 
   return {
     applicationId: application.id,
-    policyId: result?.id ?? existing?.id ?? null,
+    policyId: written.id ?? existing?.id ?? null,
     operation: existing?.id ? "updated" : "created",
   };
 }
