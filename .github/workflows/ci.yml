@@ -166,6 +166,7 @@ jobs:
       - name: Release surface registry and freshness contracts
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         run: |
+          npm ci --ignore-scripts --omit=dev
           node scripts/check-release-surfaces.mjs
           node --test tests/scripts/release-surfaces.test.mjs tests/scripts/release-drift.test.mjs
       - name: Workflow policy unit tests
