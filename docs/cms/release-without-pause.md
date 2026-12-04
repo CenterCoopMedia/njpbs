@@ -477,29 +477,9 @@ Functions cohort, actual source/flags/candidate bindings and API one-version
 100% readback, then verify candidates, complete native receipts and commit
 installed-reader evidence with fresh provider observations. Retain the sanitized
 deployment artifact for Stage A, not as Stage A/B bridge or fresh OLD-control
-preparation. A later routine dev deploy returns mounts off; it is not a reader
-refresh. Failed/interrupted installation preserves original run/attempt/receipts
+preparation. Failed/interrupted installation preserves original run/attempt/receipts
 and refuses automatic rerun or a new ID to bypass uncertainty. A complete
 component without matching reader compatibility is a refusal, not installed proof.
-
-The retained command sequence in protected Bash with exact private source/
-packet/credential setup stays:
-
-| Order | Native command |
-| --- | --- |
-| Capture | `node scripts/capture-cms-reader-reply-sources.mjs njpbs-site-dev "$READER_SOURCE_PLAN"` with matching account stdin |
-| Build adapter | `node scripts/build-cms-reader-install-adapter.mjs "$READER_ADAPTER_CONFIG" "$READER_ADAPTER_BUNDLE"` |
-| Prepare A | `node scripts/prepare-cms-reader-bridge-request.mjs njpbs-site-dev "$READER_OPERATION_A" legacy-first-install "$READER_ADAPTER_BUNDLE" "$READER_ADAPTER_SHA256" "$READER_REQUEST_A"` with matching account stdin |
-| Prove A | `node scripts/install-cms-reader-bridge.mjs prove njpbs-site-dev "$READER_REQUEST_A" "$READER_ADAPTER_BUNDLE" "$READER_ADAPTER_SHA256"` |
-| Install A | Same command with `install` in place of `prove`; retain original request on uncertainty |
-| Preview bootstrap | `node scripts/bootstrap-cms-preview-pair.cjs plan njpbs-site-dev "$PREVIEW_BOOTSTRAP_IDENTITY" "$CONSUMER_ADAPTER_BUNDLE" "$CONSUMER_ADAPTER_SHA256"` |
-
-Prove uses provider/Google/staff-JWT/edge-secret fds 4/12/13/14; install and
-preview-bootstrap plan use provider/Google fds 4/12. Describe only opened pipes
-with `node scripts/describe-cms-reader-credential-pipes.mjs 4 12 13 14` or
-`4 12`, passing its output as `CMS_READER_CREDENTIAL_PIPES`; matching SDK account
-stays stdin. Do not use this development layout for production wrappers. The
-private step supplies streams, original outputs and Stage B request.
 
 ## Saved preview pairs and editorial context
 
