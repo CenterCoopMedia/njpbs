@@ -362,7 +362,7 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
       transaction.create(homeBuild.auditRef, homeBuild.audit);
     }
     transaction.set(owner.ref, nextOwner);
-    bumpPublicContextRevision(transaction, firestore, { withdrawal: !operation.visible,
+    bumpPublicContextRevision(transaction, firestore, { withdrawal: !operation.visible, postWithdrawal: !operation.visible,
       ...(removalContext && !everListed ? { unlistedWithdrawal: { revision: withdrawalRevision,
         listedRevision: removalContext.listedWithdrawalRevision } } : {}) });
     writeBackground();

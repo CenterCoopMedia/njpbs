@@ -201,7 +201,8 @@ async function preparePairContentPublication({ firestore, transaction, collectio
     transaction.set(owner.ref, state); writeRoutes(); homePlan?.write(); namespace?.write();
     transaction.update(queueRef, { familyPublication: { kind, id: documentId, operation }, backgroundRuntime: runtime,
       triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null });
-    bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, homePublication: kind === "page" && documentId === "home" });
+    bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, postWithdrawal: kind === "post" && !visible,
+      homePublication: kind === "page" && documentId === "home" });
   }, selector);
 }
 async function preparePairSettingsPublication({ firestore, transaction, id, published, actor }) {
