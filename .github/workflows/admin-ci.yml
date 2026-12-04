@@ -92,6 +92,7 @@ jobs:
             admin/src/ admin/public/ admin/build/ admin/index.html admin/gallery.html admin/package.json \
             admin/vite.config.ts admin/vite.gallery.config.ts \
             admin/playwright.layout-shift.config.ts admin/tests/layout-shift/ admin/tests/visual/capture.ts \
+            "admin/tests/visual/*-fixtures.ts" admin/tests/visual/fixtures/ \
             package.json package-lock.json packages/ \
             site/src/styles/ site/src/data/ site/src/assets/ site/src/lib/ \
             site/src/internal/admin-guide/ site/src/pages/_admin-docs/ site/tests/fixtures/ \
