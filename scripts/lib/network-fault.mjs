@@ -1,10 +1,11 @@
 // The one repeat rule of the CMS deploy. A call that ends on a lost connection, a timeout,
-// a rate limit or a provider's 5xx is sent again until it is answered; each repeat is printed.
+// a rate limit, a provider's 5xx or another answer that providerCall retries (408, 425) is sent again until it is
+// answered; each repeat is printed.
 // A refused credential and a fault of the source end it at once.
 import { setTimeout as pause } from "node:timers/promises";
 
 const refused = /unauthori[sz]ed|authentication (?:error|failed|required)|permission[ _]denied|access (?:to the resource is )?denied|forbidden|invalid (?:api )?token|\bHTTP(?: Error:)? ?40[0134]\b/i;
-const lost = /\b(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ESOCKETTIMEDOUT|EAI_AGAIN|EPIPE|ENETUNREACH|EHOSTUNREACH|UND_ERR_\w+)\b|connection (?:reset|refused|timed out|closed)|broken pipe|(?:^|[:\s])(?:unexpected )?EOF\s*$|socket hang up|i\/o timeout|TLS handshake timeout|temporary failure in name resolution|fetch failed|\b(?:14 UNAVAILABLE|4 DEADLINE_EXCEEDED)\b|(?:request|operation|network) (?:was )?(?:aborted due to )?time(?:d )?-?out|TimeoutError|\bHTTP(?: Error:| status:?| code:?)? ?(?:429|5\d\d)\b|\b(?:500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out)\b/i;
+const lost = /\b(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ESOCKETTIMEDOUT|EAI_AGAIN|EPIPE|ENETUNREACH|EHOSTUNREACH|UND_ERR_\w+)\b|connection (?:reset|refused|timed out|closed)|broken pipe|(?:^|[:\s])(?:unexpected )?EOF\s*$|socket hang up|i\/o timeout|TLS handshake timeout|temporary failure in name resolution|fetch failed|\b(?:14 UNAVAILABLE|4 DEADLINE_EXCEEDED)\b|(?:request|operation|network) (?:was )?(?:aborted due to )?time(?:d )?-?out|TimeoutError|\bHTTP(?: Error:| status:?| code:?)? ?(?:408|425|429|5\d\d)\b|\b(?:500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out)\b/i;
 
 /** The line that names the lost connection, from the end of a failure's output, or null. */
 export function networkFault(text) {
