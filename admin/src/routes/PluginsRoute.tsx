@@ -554,7 +554,7 @@ function UpdateSlot({ check, review }: { check: UpdateCheckState; review: (relea
   const update = check.status === "done" && check.update.state === "available" ? check.update : null;
   const available = update?.release && update.commit ? { release: update.release, commit: update.commit } : null;
   return <div className="plugins-update">
-    <span className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available}><StatusBadge tone="brand">Update available</StatusBadge></span>
+    <span className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available}><StatusBadge tone="neutral" icon="arrow-up">Update available</StatusBadge></span>
     <p className={check.status === "error" ? "plugins-source-error" : "plugins-muted"} role="status"
       tabIndex={check.status === "error" ? 0 : undefined}>
       {available ? <span className="sr-only">Update available for {available.release.tag}. </span> : null}{text}

@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "kind": "improved",
+  "title": "See each plugin's state and connections at a glance",
+  "body": "The Plugins list shows each plugin's state, its connected datasets and when it last published. A plugin's page shows its current state in one line, each data source with the dataset it feeds, and its version, with commit details under Technical details. Boardwalk refuses a connection when the dataset's fields do not match what the plugin sends, and names the field that does not match.",
+  "prs": []
+}
