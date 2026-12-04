@@ -562,6 +562,8 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "post-media-player.ts": 2,
   // Section links point only to generated fragment IDs in the current document.
   "reading-sections.ts": 1,
+  // RSS links use local feed paths and fixed fragment IDs.
+  "rss-feed-directory.ts": 3,
   "schedule-now-next-render.ts": 4,
   // Fixed state PDF paths and reviewed county reports in the election snapshot.
   "town-election-trends.ts": 1,
