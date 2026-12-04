@@ -87,7 +87,8 @@ async function readPinned({ repository, commit, fetchImpl }) {
       typeof repo.default_branch !== "string") fail("GitHub could not read this repository.", 409);
   // The size limit applies to the fetched bytes; the contract reads the same JSON again.
   const manifest = readPluginManifest(JSON.stringify(await read(`${RAW_HOST}/${repository}/${commit}/boardwalk-plugin.json`,
-    "The plugin manifest could not be read at this commit.", MAX_PLUGIN_MANIFEST_BYTES)));
+    "The plugin manifest could not be read at this commit. Boardwalk reads boardwalk-plugin.json from the repository root. " +
+    "Check that the file is at the root of this commit, under that exact name, and is valid JSON.", MAX_PLUGIN_MANIFEST_BYTES)));
   const schemas = {};
   for (const dataset of manifest.datasets) {
     const schema = await read(`${RAW_HOST}/${repository}/${commit}/${dataset.schema.split("/").map(encodeURIComponent).join("/")}`,
