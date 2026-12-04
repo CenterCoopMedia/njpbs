@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { underwritingPlacements, underwritingSlot } from "../src/lib/underwriting-render";
-import { hasCustomHtmlFrame, underwritingMarkers, withoutUnderwriting } from "../src/lib/underwriting-page";
+import { blocksUnderwriting, underwritingMarkers, withoutUnderwriting } from "../src/lib/underwriting-page";
 import { renderHtmlBlock } from "../../packages/content-core/src/content-render";
 import type { UnderwritingBuildData } from "../src/lib/underwriting-settings";
 
@@ -45,10 +45,31 @@ describe("underwritingSlot", () => {
   });
 });
 
-describe("hasCustomHtmlFrame", () => {
-  it("finds any Custom HTML block, which may build a player at run time", () => {
-    expect(hasCustomHtmlFrame(`<p>Story</p>${renderHtmlBlock({ html: "<script>document.body.append(document.createElement('iframe'))</script>" })}`)).toBe(true);
-    expect(hasCustomHtmlFrame("<p>Story</p>")).toBe(false);
+describe("blocksUnderwriting", () => {
+  const nonce = "6d1c2b3a-4e5f-4a7b-8c9d-0e1f2a3b4c5d";
+  const { start, end } = underwritingMarkers(nonce);
+
+  it.each([
+    renderHtmlBlock({ html: "<p>Chart</p>" }),
+    '<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
+    '<iframe src="https://www.youtube.com/embed/abcdefghijk" src="/local"></iframe>',
+    '<iframe title="Video" data-deferred-youtube-src="https://www.youtube.com/embed/abcdefghijk"></iframe>',
+    '<script src="//platform.twitter.com/widgets.js"></script>',
+    '<video src="/clip.mp4"></video>',
+    '<section data-post-lead-player></section>',
+    '<template><section data-home-newscast-player></section></template>',
+  ])("removes underwriting beside a player or a Custom HTML frame: %s", html => {
+    expect(blocksUnderwriting(`<p>Story</p>${html}`, nonce)).toBe(true);
+  });
+
+  it.each([
+    '<iframe src="https://interactives.apelections.org/election-results/2026-11-03/"></iframe>',
+    "<p>Set the srcdoc= attribute, or use &lt;video&gt; in HTML.</p>",
+    `${start}<aside><img alt="Use <video> in HTML" src="/a.png"></aside>${end}`,
+    '<iframe src="https://datawrapper.dwcdn.net/abc/1/"></iframe>',
+    '<a href="https://www.youtube.com/watch?v=abcdefghijk">Watch</a>',
+  ])("keeps underwriting beside maps, embeds and text about markup: %s", html => {
+    expect(blocksUnderwriting(`<p>Story</p>${html}`, nonce)).toBe(false);
   });
 });
 

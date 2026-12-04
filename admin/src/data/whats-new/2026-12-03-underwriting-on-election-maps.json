@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "fixed",
+  "title": "Underwriting now shows on stories with election maps and embeds",
+  "body": "Stories with an AP election results map, a chart or another embed that plays no video now show booked underwriting. Stories with a video player or a Custom HTML block still show none, and a caption or story text that mentions HTML tags no longer hides it.",
+  "prs": []
+}

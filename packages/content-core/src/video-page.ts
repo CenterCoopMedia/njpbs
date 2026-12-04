@@ -1,14 +1,15 @@
 const SITE_ORIGIN = "https://njpbs.org";
-const PLAYER_HOSTS = new Set([
+/** Hosts that serve playable video. */
+export const VIDEO_HOSTS: ReadonlySet<string> = new Set([
   "player.pbs.org", "youtube.com", "www.youtube.com", "m.youtube.com",
   "youtube-nocookie.com", "www.youtube-nocookie.com", "youtu.be",
   "vimeo.com", "player.vimeo.com", "tiktok.com", "www.tiktok.com",
   "instagram.com", "www.instagram.com", "facebook.com", "www.facebook.com",
   "m.facebook.com", "web.facebook.com", "connect.facebook.net",
   "platform.twitter.com", "platform.x.com",
-  // AP results frames use the same site-analytics exclusion as player pages.
-  "interactives.apelections.org",
 ]);
+// AP results frames use the same site-analytics exclusion as player pages.
+const PLAYER_HOSTS = new Set([...VIDEO_HOSTS, "interactives.apelections.org"]);
 
 // A tag's attributes up to its closing ">", skipping any ">" inside a quoted
 // value, as in title="Before > after".
