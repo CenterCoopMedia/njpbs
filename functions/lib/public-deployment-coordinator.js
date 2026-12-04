@@ -177,8 +177,10 @@ async function switchJournalJob(firestore, transaction, buildBatchId) {
   if (!intent.exists) return null;
   const control = projectCmsPublicationRuntimeControl(await transaction.get(cmsPublicationRuntimeRef(firestore)));
   if (!control) return null;
-  const job = (await transaction.get(firestore.doc(`cmsPublicationSerializerJournals/${(control.cloud ?? control).serializerId}`))).data()?.job;
-  return job ? { queueId: job.queueId ?? null, commitSha: job.commitSha ?? null, createdAt: job.createdAt ?? null } : null;
+  const journalRef = firestore.doc(`cmsPublicationSerializerJournals/${(control.cloud ?? control).serializerId}`);
+  const job = (await transaction.get(journalRef)).data()?.job;
+  return job ? { queueId: job.queueId ?? null, commitSha: job.commitSha ?? null, createdAt: job.createdAt ?? null,
+    held: { journalRef, buildBatchId: job.buildBatchId ?? null } } : null;
 }
 
 async function acquirePublicDeploymentLease({
@@ -256,9 +258,19 @@ async function acquirePublicDeploymentLease({
       // Once a lease is held no publisher claims a new job (#1047). An
       // exhausted job never clears: the runner's run-start check stops on it
       // before anything is reserved, and its ten-minute bound names the job.
+      // The publisher's job for the expired lease itself never clears on its
+      // own: the publisher waits for idle. The take-over ends it with the lease.
+      let heldJob = null;
       if (plan.action === "acquire" || plan.action === "supersede_unconfirmed") {
-        const journal = await switchJournalJob(firestore, transaction, buildBatchId);
-        if (journal) return { action: "busy", idempotent: false, candidate, journal };
+        const found = await switchJournalJob(firestore, transaction, buildBatchId);
+        if (found) {
+          const { held, ...journal } = found;
+          if (plan.action !== "supersede_unconfirmed" || held.buildBatchId !== plan.unconfirmedBuildBatchId) {
+            return { action: "busy", idempotent: false, candidate, journal };
+          }
+          const requestRef = held.journalRef.collection("releases").doc(journal.queueId);
+          heldJob = { journalRef: held.journalRef, requestRef, request: await transaction.get(requestRef) };
+        }
       }
       // The held lease is past its reconciling deadline (#1072). Its batch is
       // superseded with its lease receipt kept, and this lease starts from the
@@ -305,6 +317,12 @@ async function acquirePublicDeploymentLease({
           supersededByBuildBatchId: batch.buildBatchId,
         });
         transaction.delete(publicDeploymentRef(firestore).collection("publisherSwitches").doc(unconfirmed.batch.buildBatchId));
+        if (heldJob) {
+          transaction.update(heldJob.journalRef, { job: null });
+          if (heldJob.request.exists) {
+            transaction.update(heldJob.requestRef, { status: "superseded", nextAttemptAt: null, failureReason: null });
+          }
+        }
       }
       transaction.set(pointerRef, {
         ...settledPointer(pointer),

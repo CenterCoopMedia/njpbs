@@ -90,10 +90,13 @@ A lease still `reconciling` 60 minutes after `reconcilingAt` is
 `readback_unconfirmed` (#1072). Its reconciliation owner stops asking and logs
 `public_deployment_readback_unconfirmed` with step `owner_stopped`. The pointer
 stays `reconciling`, because Cloudflare may serve either version. Nothing rolls
-back. The next release supersedes the lease: staging accepts it, and the lease
+back. The next release supersedes the lease: the release drift preflight
+(check 3) and staging accept it, and the drift output names the batch. The lease
 step marks the held batch `superseded` with reason `readback_unconfirmed` (its
-lease receipt kept), drops its publisher switch intent, and leases the new batch
-against the pointer's settled active release. The new release's own write and
+lease receipt kept), drops its publisher switch intent, ends the publisher's
+journal job and release request for that batch (status `superseded`), and
+leases the new batch against the pointer's settled active release. A journal
+job for any other batch still makes the lease wait. The new release's own write and
 readback decide what is live. The preflight diagnostics show `reconcilingAt` and
 `readbackUnconfirmed`. The activation result names the superseded batch in
 `supersededUnconfirmed`, and logs the same event with step `superseded`. The

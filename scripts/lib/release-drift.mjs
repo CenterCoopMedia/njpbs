@@ -6,6 +6,7 @@ import { createHash, createHmac, createSign } from "node:crypto";
 import contentLibrary from "../../functions/lib/content-library.js";
 import fixtureConfig from "../../functions/lib/preview-smoke-fixture.js";
 import { CLOUD_WAKE_FUNCTIONS } from "./cms-release-plan.mjs";
+import publicDeployment from "../../functions/lib/public-deployment.js";
 
 const CF = "https://api.cloudflare.com/client/v4";
 
@@ -67,6 +68,7 @@ function plain(value) {
   if ("integerValue" in value) return Number(value.integerValue);
   if ("booleanValue" in value) return value.booleanValue;
   if ("nullValue" in value) return null;
+  if ("timestampValue" in value) return value.timestampValue;
   if ("mapValue" in value) return Object.fromEntries(Object.entries(value.mapValue.fields ?? {}).map(([k, v]) => [k, plain(v)]));
   return undefined;
 }
@@ -131,7 +133,7 @@ export async function liveRulesSource(get, projectId, kind) {
  * - compare: facts of the other target (development), or null
  * Returns { lines, failed, facts }.
  */
-export async function checkReleaseDrift({ target, registry, source, env, http, after = false, compare = null, seedFixture }) {
+export async function checkReleaseDrift({ target, registry, source, env, http, after = false, compare = null, seedFixture, now = Date.now }) {
   const r = createReader(http), lines = [], facts = { environment: target.environment };
   const production = target.environment === "production";
   let failed = false;
@@ -198,9 +200,20 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     [pointer, runtime] = await withGoogle(go => Promise.all(["system/publicDeployment", "system/cmsPublicationRuntime"].map(path => documentOf(go, target.projectId, path))));
     facts.schemaVersion = pointer.schemaVersion ?? null;
     const problems = [];
-    if (pointer.state !== "idle") problems.push(`the public pointer is ${pointer.state}`);
-    const generations = [pointer.activeGeneration, pointer.newestEligibleGeneration, pointer.lastReservedGeneration];
-    if (new Set(generations).size !== 1) problems.push(`active, eligible and reserved generations are ${generations.join(", ")}`);
+    // A lease reconciling past its deadline is readback_unconfirmed: this release supersedes it (#1072).
+    const reconcilingAt = pointer.state === "reconciling" ? Date.parse(pointer.reconcilingAt ?? "") : NaN;
+    // Its generations are ahead of the active one; the lease step checks them.
+    const unconfirmed = now() - reconcilingAt >= publicDeployment.RECONCILING_DEADLINE_MS;
+    if (unconfirmed) {
+      facts.readbackUnconfirmed = { buildBatchId: pointer.candidateBuildBatchId, generation: pointer.candidateGeneration,
+        commitSha: pointer.candidateCommitSha, reconcilingAt: pointer.reconcilingAt };
+      report("readback_unconfirmed", `this release supersedes ${pointer.candidateBuildBatchId} (generation ${pointer.candidateGeneration}, ` +
+        `${short(pointer.candidateCommitSha)}), reconciling since ${pointer.reconcilingAt}`);
+    } else {
+      if (pointer.state !== "idle") problems.push(`the public pointer is ${pointer.state}`);
+      const generations = [pointer.activeGeneration, pointer.newestEligibleGeneration, pointer.lastReservedGeneration];
+      if (new Set(generations).size !== 1) problems.push(`active, eligible and reserved generations are ${generations.join(", ")}`);
+    }
     for (const [name, phase] of [["runtime", runtime.phase], ...(runtime.cloud ? [["runtime cloud part", runtime.cloud.phase]] : [])]) {
       if (phase !== "ready") problems.push(`the ${name} phase is ${phase}`);
     }

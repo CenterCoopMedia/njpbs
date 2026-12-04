@@ -732,8 +732,22 @@ describe("acquirePublicDeploymentLease", () => {
       commitSha: "b".repeat(40), now: () => old.toMillis() + minutes * 60_000 });
     expect(await acquireAt(59)).toEqual({ outcome: "busy", idempotent: false });
 
+    // The runner's switch intent makes the lease read the publisher's journal.
+    await pointerRef.collection("publisherSwitches").doc("build-two").set({ schemaVersion: 1, commitSha: "b".repeat(40) });
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40),
+      serializerId: "local-serializer", cloud: { phase: "ready", commitSha: "a".repeat(40), serializerId: "cloudflare-publisher" } });
+    const journalRef = db.doc("cmsPublicationSerializerJournals/cloudflare-publisher");
+    const requestRef = journalRef.collection("releases").doc("HELDJOB");
+    const job = { queueId: "OTHERJOB", buildBatchId: "build-other", commitSha: "a".repeat(40), createdAt: "2026-12-03T18:00:00.000Z" };
+    await journalRef.set({ job });
+    expect(await acquireAt(60)).toMatchObject({ outcome: "busy", journal: { queueId: "OTHERJOB" } });
+    await journalRef.set({ job: { ...job, queueId: "HELDJOB", buildBatchId: "build-one" } });
+    await requestRef.set({ status: "pending", attempts: 1, nextAttemptAt: 1, failureReason: null });
+
     const before = await storedPointer();
     const newer = await acquireAt(60);
+    expect((await journalRef.get()).data().job).toBeNull();
+    expect((await requestRef.get()).data()).toMatchObject({ status: "superseded", nextAttemptAt: null });
 
     expect(newer).toMatchObject({
       outcome: "acquired",
