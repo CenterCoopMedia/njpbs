@@ -142,6 +142,12 @@ it("accepts only the exact legacy meeting alias with a separately proved canonic
     { path: "/public-meetings/", status: 301, location: "/meeting-notices/", legacyRedirect: true },
     { path: "/meeting-notices/", status: 410 } ] });
   await expect(read(redirect, withdrawn)).rejects.toThrow();
+  // A custom slug keeps /meeting-notices/ as an owned alias behind the same edge redirect.
+  const custom = { ...withdrawn, path: "/custom-notices/", ownedPaths: ["/custom-notices/", "/meeting-notices/", "/public-meetings/"] };
+  await expect(read(redirect, custom, gone)).resolves.toMatchObject({ routes: [
+    { path: "/custom-notices/", status: 410 }, { path: "/meeting-notices/", status: 410 },
+    { path: "/public-meetings/", status: 301, location: "/meeting-notices/", legacyRedirect: true } ] });
+  await expect(read(redirect, { ...custom, ownedPaths: ["/custom-notices/", "/public-meetings/"] }, gone)).rejects.toThrow();
   await expect(read(redirect, { ...state, ownedPaths: ["/public-meetings/"] })).rejects.toThrow();
   await expect(read(redirect, state, () => new Response("stale Assets"))).rejects.toThrow();
 });
