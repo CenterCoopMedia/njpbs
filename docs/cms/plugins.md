@@ -127,7 +127,9 @@ The builder does not control the build or the review that Boardwalk trusts.
   switch once both environments provision the App as part of setup.
   Use **Check build status**
   after a request whose response could not be confirmed. The run name
-  identifies the exact request in GitHub.
+  identifies the exact request in GitHub. When GitHub shows no matching
+  run, the admin can start the build again. Boardwalk only accepts the
+  latest request.
 - The workflow's `build` job checks out that exact commit and runs
   `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
   pinned by digest, so plugin code cannot reach the runner's cache token. It then packs

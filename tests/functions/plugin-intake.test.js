@@ -420,23 +420,34 @@ describe("plugin updates from releases", () => {
     expect(outcomes.map(outcome => outcome.status).sort()).toEqual([200, 409]);
     expect(dispatches).toEqual([{ plugin: PLUGIN, repository: REPOSITORY, commit: unbuilt, request: expect.any(String) }]);
     const runsUrl = `https://api.github.com/repos/${HOST}/actions/workflows/plugin-intake.yml/runs?branch=main&event=repository_dispatch&per_page=30`;
+    const unseenRequest = dispatches[0].request;
+    github[runsUrl] = { workflow_runs: [] };
+    expect((await call({ ...start, action: "reviewUpdate" })).body.review).toMatchObject({
+      canStartBuild: true, run: { state: "notFound", url: null },
+    });
+    expect((await call(start)).status).toBe(200);
+    const currentRequest = dispatches[1].request;
+    expect(currentRequest).not.toBe(unseenRequest);
     github[runsUrl] = { workflow_runs: [
       { display_title: "Boardwalk intake unrelated", id: 12345, status: "completed", conclusion: "failure" },
-      { display_title: `Boardwalk intake ${dispatches[0].request}`, id: 9001, status: "in_progress" },
+      { display_title: `Boardwalk intake ${currentRequest}`, id: 9001, status: "in_progress" },
     ] };
     expect((await call({ ...start, action: "reviewUpdate" })).body.review).toMatchObject({
       canStartBuild: false, run: { state: "running", url: `https://github.com/${HOST}/actions/runs/9001` },
     });
     const bytes = archive({ value: 99 });
     const token = intakeToken({ event_name: "repository_dispatch" });
-    expect((await send(unbuilt, bytes, { token, request: randomUUID() })).status).toBe(403);
+    expect((await send(unbuilt, bytes, { token, request: unseenRequest })).status).toBe(403);
     expect(await version(unbuilt)).toBeUndefined();
     // A matching request can record a failed build, but Boardwalk still will not apply it.
-    expect((await send(unbuilt, bytes, { token, request: dispatches[0].request })).body.passed).toBe(false);
+    expect((await send(unbuilt, bytes, { token, request: currentRequest })).body.passed).toBe(false);
     const anotherRun = intakeToken({ event_name: "repository_dispatch", run_id: "9002" });
-    expect((await send(unbuilt, bytes, { token: anotherRun, request: dispatches[0].request })).status).toBe(403);
-    expect((await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.2.0", commit: unbuilt })).body.review)
-      .toMatchObject({ source: "github", build: { state: "failed" } });
+    expect((await send(unbuilt, bytes, { token: anotherRun, request: currentRequest })).status).toBe(403);
+    github[runsUrl] = { workflow_runs: [] };
+    expect((await call({ ...start, action: "reviewUpdate" })).body.review).toMatchObject({
+      source: "github", build: { state: "failed" }, canStartBuild: true,
+      run: { state: "sent", url: `https://github.com/${HOST}/actions/runs/9001` },
+    });
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${base}`);
   });
 });

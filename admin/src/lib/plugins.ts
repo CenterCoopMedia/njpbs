@@ -116,7 +116,7 @@ export interface PluginBuildState {
 }
 
 export interface PluginIntakeRun {
-  state: "requested" | "running" | "sent" | "failed" | "refused" | "unknown";
+  state: "requested" | "running" | "sent" | "failed" | "refused" | "unknown" | "notFound";
   url: string | null;
 }
 

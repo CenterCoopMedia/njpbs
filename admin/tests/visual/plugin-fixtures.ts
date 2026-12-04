@@ -48,7 +48,7 @@ export async function answerPlugins(page: Page, delay = 0) {
   const icon = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
     <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#f06400"/></linearGradient></defs>
     <rect width="256" height="256" rx="56" fill="url(#g)"/><path d="M142 36 76 144h46l-12 76 70-112h-48z" fill="#fff"/></svg>`)).png().toBuffer();
-  const state = { sourceOnly: false, updateUnavailable: false, emptyDatasets: false, intake: "none" as "none" | "requested" | "running" | "reviewing" };
+  const state = { sourceOnly: false, updateUnavailable: false, emptyDatasets: false, intake: "none" as "none" | "requested" | "notFound" | "running" | "reviewing" };
   const jobUrl = "https://github.com/example-org/boardwalk-host/actions/runs/123";
   const plugins = PLUGINS.map((item) => ({ ...item }));
   const iconData = { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") };
@@ -100,7 +100,9 @@ export async function answerPlugins(page: Page, delay = 0) {
       return route.fulfill({ json: { success: true, update: { ...update, versionId },
         review: { source: state.sourceOnly ? "github" : "build",
           build: { state: state.sourceOnly ? state.intake === "reviewing" ? "reviewing" : "none" : "ready", reason: null },
-          canStartBuild: state.sourceOnly && state.intake === "none", run: state.intake === "running" ? { state: "running", url: jobUrl } : null, versionId,
+          canStartBuild: state.sourceOnly && ["none", "notFound"].includes(state.intake),
+          run: state.intake === "running" ? { state: "running", url: jobUrl } :
+            state.intake === "notFound" ? { state: "notFound", url: null } : null, versionId,
           digest: state.sourceOnly ? null : "d4".repeat(32), baseVersion: PLUGINS[0].plugin.version,
           accessIncrease: state.sourceOnly ? [] : ["permission screens"], preview: { ...preview, installed: true,
             pluginId: "electricity", repository: "njpbs/electricity", commit: UPDATE_COMMIT,

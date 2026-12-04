@@ -127,6 +127,14 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(update.getByText("Boardwalk requested the build from GitHub.")).toBeVisible();
     await expect(startBuild).toBeDisabled();
     shifts.requestBuild = await measureShift(page);
+    response.intake = "notFound";
+    await checkBuild.click();
+    await expect(update.getByText("Boardwalk found no recent run for this request. You can start the build again.")).toBeVisible();
+    await expect(startBuild).toBeEnabled();
+    shifts.retryBuild = await measureShift(page);
+    await startBuild.click();
+    await expect(update.getByText("Boardwalk requested the build from GitHub.")).toBeVisible();
+    await expect(startBuild).toBeDisabled();
     response.intake = "running";
     await checkBuild.click();
     await expect(update.getByText("GitHub is building this release.")).toBeVisible();

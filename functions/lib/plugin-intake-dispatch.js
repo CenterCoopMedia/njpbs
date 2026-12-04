@@ -60,8 +60,9 @@ async function prepareIntakeDispatch({ plugin, commit, request, fetchImpl = fetc
 async function readIntakeRun(request, fetchImpl) {
   if (!request) return null;
   const { repository } = intakeRepository();
-  const pending = { state: request.state, url: null };
-  if (request.state === "refused") return pending;
+  const runUrl = id => `https://github.com/${repository}/actions/runs/${id}`;
+  if (request.runId) return { state: "sent", url: runUrl(request.runId) };
+  if (request.state === "refused") return { state: "refused", url: null };
   let runs;
   try {
     const { data } = await jsonGet(`${apiBase(repository)}/actions/workflows/plugin-intake.yml/runs?branch=main&event=repository_dispatch&per_page=30`,
@@ -71,10 +72,12 @@ async function readIntakeRun(request, fetchImpl) {
     if (error.name !== "ElectionSourceError") throw error;
     return { state: "unknown", url: null };
   }
-  const run = Array.isArray(runs) && runs.find(row => row?.display_title === `Boardwalk intake ${request.id}`);
-  if (!Number.isSafeInteger(run?.id) || run.id <= 0) return pending;
+  if (!Array.isArray(runs)) return { state: "unknown", url: null };
+  const run = runs.find(row => row?.display_title === `Boardwalk intake ${request.id}`);
+  if (!run) return { state: "notFound", url: null };
+  if (!Number.isSafeInteger(run.id) || run.id <= 0) return { state: "unknown", url: null };
   const state = run.status === "completed" ? run.conclusion === "success" ? "sent" : "failed" : "running";
-  return { state, url: `https://github.com/${repository}/actions/runs/${run.id}` };
+  return { state, url: runUrl(run.id) };
 }
 
 module.exports = { intakeDispatchAvailable, prepareIntakeDispatch, readIntakeRun, pluginDispatchSecrets };

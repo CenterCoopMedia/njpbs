@@ -382,6 +382,7 @@ const INTAKE_RUN_WORDS: Record<PluginIntakeRun["state"], string> = {
   failed: "GitHub could not finish this build.",
   refused: "GitHub refused the build request.",
   unknown: "Boardwalk could not confirm the build. Check its status again.",
+  notFound: "Boardwalk found no recent run for this request. You can start the build again.",
 };
 
 /**

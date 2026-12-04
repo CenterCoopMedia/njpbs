@@ -354,7 +354,7 @@ async function startUpdateBuild(context) {
   const candidate = firestore.doc(`${PLUGIN_VERSIONS}/${versionId}`);
   const selected = (await ref.get()).data();
   const prior = await readIntakeRun(selected, fetchImpl);
-  if (prior && !["failed", "refused", "sent"].includes(prior.state)) fail("Boardwalk already requested this build. Check its status.", 409);
+  if (prior && !["failed", "refused", "sent", "notFound"].includes(prior.state)) fail("Boardwalk already requested this build. Check its status.", 409);
 
   const id = randomUUID();
   const dispatch = await intakeDispatch.prepare({ plugin, commit: latest.commit, request: id, fetchImpl });
@@ -401,7 +401,7 @@ async function reviewUpdate(context) {
   const build = latest.state === "current" ? { state: "active", reason: null } : buildState(version, current);
   const run = ["none", "failed", "stale"].includes(build.state) ? await readIntakeRun(stored.dispatchRequest, fetchImpl) : null;
   const canStartBuild = intakeDispatch.available() && ["none", "failed", "stale"].includes(build.state) &&
-    (!run || ["failed", "refused"].includes(run.state) || (run.state === "sent" && build.state !== "none"));
+    (!run || ["failed", "refused", "notFound"].includes(run.state) || (run.state === "sent" && build.state !== "none"));
   const update = { state: latest.state, release: latest.release, commit: latest.commit, versionId };
   const facts = { repository: current.repository, repositoryId: current.repositoryId, commit: latest.commit, installed: true };
   if (build.state === "ready" || build.state === "active" && version?.build) {

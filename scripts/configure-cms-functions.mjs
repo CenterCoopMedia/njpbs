@@ -401,6 +401,8 @@ export async function main(argv) {
     await provisionDiscoverySecrets(env, provider);
     parameters = runtimeParameters(input, resolveDiscovery(env));
   }
+  // Discovery must bind the same optional publisher secrets as Firebase deploy.
+  process.env.PLUGIN_INTAKE_DISPATCH_ENABLED = parameters.PLUGIN_INTAKE_DISPATCH_ENABLED;
   const source = loadFunctionSource(config.projectId);
   const requirements = configurationRequirements(source, provider.number, parameters);
   const pins = await verifyOrProvision(config, env, requirements, provider, operation === "provision");
