@@ -338,9 +338,12 @@ describe("metered-API source scan runs before any scanned code executes", () => 
       expect(checkout.with.ref).toBe("${{ github.sha }}");
       expect(checkout.with["persist-credentials"]).toBe(false);
       const paths = checkout.with["sparse-checkout"].trim().split("\n");
-      expect(paths).toEqual(directory === ".release-gate"
-        ? [".github/scripts", "scripts/render-development-config.mjs", "config/development-inputs.json"]
-        : [".github/scripts"]);
+      const releaseGate = [".github/scripts", "scripts/render-development-config.mjs", "config/development-inputs.json"];
+      // The Firebase job also runs the rules and cleanup policy readback from the trusted commit.
+      const firebaseReadback = ["scripts/read-back-firebase-writes.mjs", "scripts/lib/cms-firebase-deploy.mjs",
+        "scripts/lib/firebase-provider-limit.mjs", "scripts/lib/network-fault.mjs", "scripts/lib/provider-call.mjs"];
+      expect(paths).toEqual(directory === ".metered-api-gate" ? [".github/scripts"]
+        : name === "firebase" ? [...releaseGate, ...firebaseReadback] : releaseGate);
     },
   );
 

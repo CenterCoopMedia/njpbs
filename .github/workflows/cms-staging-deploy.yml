@@ -1306,6 +1306,11 @@ jobs:
             .github/scripts
             scripts/render-development-config.mjs
             config/development-inputs.json
+            scripts/read-back-firebase-writes.mjs
+            scripts/lib/cms-firebase-deploy.mjs
+            scripts/lib/firebase-provider-limit.mjs
+            scripts/lib/network-fault.mjs
+            scripts/lib/provider-call.mjs
           persist-credentials: false
       - name: Isolate trusted release-gate checkout
         run: |
@@ -1565,12 +1570,15 @@ jobs:
         # deploy after every function has already updated. Set the policy
         # explicitly so old build images do not accumulate charges and the
         # successful backend deploy can release the reviewed admin artifact.
+        # The step completes when the repository shows the policy. The readback runs from the
+        # trusted workflow commit, so a deploy ref older than the helper still reads back.
         run: |
           node scripts/lib/provider-call.mjs "artifact cleanup policy" -- npx --no-install firebase functions:artifacts:setpolicy \
             --project "$CMS_TARGET_FIREBASE_PROJECT" \
             --location us-central1 \
             --days 7 \
             --force
+          node "$RUNNER_TEMP/release-gate/scripts/read-back-firebase-writes.mjs" cleanup-policy "$CMS_TARGET_FIREBASE_PROJECT"
       - name: Check preview dependencies before ordinary Functions mutate
         if: (inputs.target == 'development' || vars.CMS_PREVIEW_CLOUD_ENABLED == 'true') && needs.firebase-preflight.outputs.preview_paused == 'true' && needs.firebase-preflight.outputs.preview_protocol == 'schema-one' && needs.firebase-preflight.outputs.preview_pause_late == 'true'
         env:
@@ -1595,6 +1603,7 @@ jobs:
             --project "$CMS_TARGET_FIREBASE_PROJECT" --config "$CMS_TARGET_FIREBASE_CONFIG" \
             --only "$CMS_TARGET_FIREBASE_RULES" \
             --non-interactive
+          node "$RUNNER_TEMP/release-gate/scripts/read-back-firebase-writes.mjs" rules "$CMS_TARGET_FIREBASE_PROJECT" "$CMS_TARGET_FIREBASE_CONFIG" "$CMS_TARGET_FIREBASE_RULES"
       - name: Deploy ordinary Functions before the preview pause
         id: deploy_functions_before_preview
         # The Functions retry has no count; the deploy step timeouts are its only ceiling. A
@@ -1656,6 +1665,7 @@ jobs:
           if [ "$FIRESTORE_DEPLOYED_BEFORE_PREVIEW" != success ]; then
             node scripts/lib/provider-call.mjs "Firebase rules and indexes" -- npx --no-install firebase deploy --project "$CMS_TARGET_FIREBASE_PROJECT" --config "$CMS_TARGET_FIREBASE_CONFIG" \
               --only "$CMS_TARGET_FIREBASE_RULES" --non-interactive
+            node "$RUNNER_TEMP/release-gate/scripts/read-back-firebase-writes.mjs" rules "$CMS_TARGET_FIREBASE_PROJECT" "$CMS_TARGET_FIREBASE_CONFIG" "$CMS_TARGET_FIREBASE_RULES"
           fi
           node scripts/component-runner.mjs functions deploy
       - name: Check out the trusted post-deploy IAM checker
@@ -1769,6 +1779,7 @@ jobs:
             --only "$CMS_TARGET_FIREBASE_RULES" --config "$CMS_TARGET_FIREBASE_CONFIG" \
             --project "$CMS_TARGET_FIREBASE_PROJECT" \
             --non-interactive
+          node "$RUNNER_TEMP/release-gate/scripts/read-back-firebase-writes.mjs" rules "$CMS_TARGET_FIREBASE_PROJECT" "$CMS_TARGET_FIREBASE_CONFIG" "$CMS_TARGET_FIREBASE_RULES"
       - name: Recheck live Functions identity before Admin
         if: needs.firebase-preflight.outputs.functions_mutated != 'true'
         env:
