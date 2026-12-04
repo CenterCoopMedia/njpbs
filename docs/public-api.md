@@ -86,9 +86,12 @@ addresses and are not new stories.
 
 ## Caching and limits
 
-- The content index and pages answer `Cache-Control: no-store`. Each request
-  reads the current publication, so a withdrawn Post leaves the list on the
-  next read.
+- The content index and pages answer `Cache-Control: no-store`, so no cache
+  between NJ PBS and the reader keeps an old copy. The list itself changes
+  when the publisher refreshes it after a publish or a withdrawal. Until that
+  refresh finishes, the site keeps serving the last complete list, so a
+  withdrawn Post can stay listed for a short time. Read the API again before
+  you republish a story, and remove any item that is no longer listed.
 - JSON feeds and section RSS feeds answer `Cache-Control: no-cache`.
 - Read no more than once a minute.
 - Browsers on other sites cannot read the API directly: it sends no CORS header
