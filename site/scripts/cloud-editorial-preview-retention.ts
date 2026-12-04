@@ -31,7 +31,7 @@ const ready = (value: unknown, release: string, serializerId: string) => {
 // back its attempt, as publicationFailure does for Page, Home and Post proofs.
 // A retry record holds 1 to 4 attempts (previewContextDue), so a refund to none
 // removes the record and the next pass starts again.
-function leasedFailure(pointer: Record<string, any> | undefined, failure: Record<string, any>, now: number) {
+function leasedFailure(pointer: { state?: unknown } | undefined, failure: { attempts: number }, now: number) {
   if (pointer?.state === "idle") return failure;
   if (failure.attempts <= 1) return firebaseAdminRuntime.FieldValue.delete();
   return { ...failure, attempts: failure.attempts - 1, nextAttemptAt: now + 60_000 };
