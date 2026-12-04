@@ -8,7 +8,8 @@ import "../../styles/rss-directory.css";
 
 const title = "RSS feeds";
 const description = "Subscribe to NJ PBS news, topics and programs in your feed reader.";
-const feeds = createExternalRssCatalog(await loadExternalContent(Astro.site!)).feeds;
+if (!Astro.site) throw new Error("The public site URL is not configured");
+const feeds = createExternalRssCatalog(await loadExternalContent(Astro.site)).feeds;
 ---
 <PublicSiteLayout {title} {description} canonicalPath={RSS_DIRECTORY_PATH} preview={false}>
   <div class="feed-index">

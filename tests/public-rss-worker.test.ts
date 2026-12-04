@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { build } from "esbuild";
+import { Miniflare } from "miniflare";
 import { servePublicRequest } from "../workers/src/public-worker";
 import { servePublicRssRoutes } from "../workers/src/public-rss-routes";
 
@@ -108,4 +110,42 @@ describe("public RSS delivery", () => {
     expect(response.headers.get("etag")).toBe('"program-source"');
     expect(await response.text()).toBe(html);
   });
+});
+
+it("updates the RSS directory from the published catalog and serves the shell during an outage", async () => {
+  const catalog = { feeds: [{ kind: "topic", label: "Local news", path: "/feeds/topics/local-news.xml" }] };
+  const shell = "<main><div data-rss-directory>Earlier feed roster</div></main>";
+  const { outputFiles: [bundle] } = await build({
+    stdin: { resolveDir: process.cwd(), contents: `
+      import { servePublicRssRoutes } from "./workers/src/public-rss-routes.ts";
+      export default { fetch(request, env) {
+        const outage = new URL(request.url).searchParams.has("outage");
+        return servePublicRssRoutes(request, async routed => {
+          if (new URL(routed.url).pathname === "/feeds/_catalog.json") {
+            return new Response(outage ? null : env.CATALOG, { status: outage ? 503 : 200 });
+          }
+          return new Response(env.SHELL, { headers: { "content-type": "text/html", etag: '"static"' } });
+        });
+      } };
+    ` },
+    bundle: true,
+    write: false,
+    format: "esm",
+  });
+  const runtime = new Miniflare({ workers: [{ config: {
+    name: "rss-directory", type: "worker", compatibilityDate: "2026-07-09",
+    manifest: { mainModule: "index.js", modules: { "index.js": { type: "esm", contents: bundle.text } } },
+    env: { CATALOG: { type: "text", value: JSON.stringify(catalog) }, SHELL: { type: "text", value: shell } },
+  } }] });
+  try {
+    const fresh = await runtime.dispatchFetch("https://njpbs.org/feeds/");
+    expect(fresh.headers.get("etag")).toBeNull();
+    const html = await fresh.text();
+    expect(html).toContain('<a href="/feeds/topics/local-news.xml">Local news</a>');
+    expect(html).not.toContain("Earlier feed roster");
+    const fallback = await runtime.dispatchFetch("https://njpbs.org/feeds/?outage");
+    expect(await fallback.text()).toBe(shell);
+  } finally {
+    await runtime.dispose();
+  }
 });
