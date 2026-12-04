@@ -307,7 +307,8 @@ async function assertReaderMediaFence({ firestore, transaction, actual, releaseS
       pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector))) throw new pair.PublicReleaseProtocolError();
   await require("./lib/public-release-media-fence").assertPairMediaFenceInTransaction({ firestore, transaction, selector: releaseSelector });
 }
-async function readPublishedPost({ firestore, slug, now, transaction, includeChrome = true, cardsOnly = false, allowLegacyVisibility = false, nextDocument, documentId, releaseSelector }) {
+async function readPublishedPost({ firestore, slug, now, transaction, includeChrome = true, cardsOnly = false, allowLegacyVisibility = false, nextDocument, documentId, releaseSelector,
+  maxBytes = 2 * 1024 * 1024 }) {
   // A read-only transaction pins slug ownership, visibility, snapshot, authors and media
   // to one authoritative Firestore read time. It never locks or writes content.
   const read = async tx => {
@@ -377,9 +378,9 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
       joinedRecords, authors, ...chrome, ...(alternatePath ? { alternatePath } : {}) };
     for (const card of ctaCards) {
       joinedRecords.push(card);
-      if (!require("./lib/content-link").contentLinkReadFits(result, 2 * 1024 * 1024)) joinedRecords.pop();
+      if (!require("./lib/content-link").contentLinkReadFits(result, maxBytes)) joinedRecords.pop();
     }
-    if (!require("./lib/content-link").contentLinkReadFits(result, 2 * 1024 * 1024)) throw responseTooLarge();
+    if (!require("./lib/content-link").contentLinkReadFits(result, maxBytes)) throw responseTooLarge();
     return result;
   };
   return transaction ? read(transaction) : firestore.runTransaction(read, { readOnly: true });

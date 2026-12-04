@@ -76,11 +76,14 @@ async function preparePairContentPublication({ firestore, transaction, collectio
       .some(({ state }) => state.mode === "static" && state.visible))
       throw operatorRefusal(Object.assign(new Error("A retained static Post requires its approved cutover before pair publication."), { status: 409 }));
     if (visible && require("./no-build-post-publication").unsupportedSnapshotReason(nextDocument)) refuse();
+    const slugs = [...new Set([...(owner.state?.ownedSlugs ?? []), snapshot.metadata.slug, ...(snapshot.metadata.previousSlugs ?? [])])];
     if (visible) {
+      const { postReaderMaxBytes, widestPostReceipt } = require("./no-build-post-publication");
       let read;
       try {
         read = await require("../published-post-reader").readPublishedPost({ firestore, transaction,
-          documentId, nextDocument, slug: snapshot.metadata.slug, now: new Date(snapshot.publishedAt), releaseSelector: selector });
+          documentId, nextDocument, slug: snapshot.metadata.slug, now: new Date(snapshot.publishedAt), releaseSelector: selector,
+          maxBytes: postReaderMaxBytes(widestPostReceipt({ postId: documentId, slug: snapshot.metadata.slug, ownedSlugs: slugs })) });
       } catch (error) {
         // Acceptance reads the exact response the public reader serves, under the same size limit.
         if (error.tooLarge) throw operatorRefusal(Object.assign(new Error(require("./no-build-post-publication").RESPONSE_SIZE_REASON), { status: 409 }));
@@ -88,7 +91,6 @@ async function preparePairContentPublication({ firestore, transaction, collectio
       }
       if (read.kind !== "published-post") refuse();
     }
-    const slugs = [...new Set([...(owner.state?.ownedSlugs ?? []), snapshot.metadata.slug, ...(snapshot.metadata.previousSlugs ?? [])])];
     if (slugs.length > 100 || slugs.some(slug => !require("./post-slug-contract").isPostRouteSlug(slug))) refuse();
     for (const slug of slugs) if ((await post.listNoBuildPostOwners({ firestore, transaction, slug })).some(value => value.state.postId !== documentId)) refuse();
     plan = { slug: snapshot.metadata.slug, ownedSlugs: slugs };
