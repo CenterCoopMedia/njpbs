@@ -303,7 +303,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
   test(`no layout shift when a publisher chooses a page for a plugin figure at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.addInitScript(RECORD_SHIFTS);
-    await answer(page, 650);
+    await answerPlugins(page, 650);
     await page.goto("/gallery.html?embed=shell-plugins-publisher");
     await page.getByRole("link", { name: /NJ electricity/ }).click();
     const detail = page.getByRole("article", { name: "NJ electricity" });
@@ -311,9 +311,10 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await expect(placement).toBeVisible();
     const offer = await measureShift(page);
 
-    // The page picker uses the same header height as Plugins, even during navigation.
+    // The page picker uses the same header height as Plugins, even during navigation. The offset is
+    // measured from the document top, so scrolling to the link does not change it.
     const main = page.getByRole("main");
-    const mainTop = await main.evaluate(node => node.getBoundingClientRect().top);
+    const mainTop = await main.evaluate(node => node.getBoundingClientRect().top + window.scrollY);
     await page.evaluate(() => { (window as unknown as { __unexpectedCls: number }).__unexpectedCls = 0; });
     await placement.click();
     const hint = page.getByRole("region", { name: "Place a data figure" });
@@ -325,7 +326,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     const navigation = await measureShift(page);
     const pages = await page.evaluate(() => Math.round((window as unknown as { __unexpectedCls: number }).__unexpectedCls * 1000) / 1000);
     await page.screenshot({ path: testInfo.outputPath(`plugin-figure-page-choice-${width}.png`) });
-    const pickerMainTop = await main.evaluate(node => node.getBoundingClientRect().top);
+    const pickerMainTop = await main.evaluate(node => node.getBoundingClientRect().top + window.scrollY);
     console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ offer, navigation, pages, mainTop, pickerMainTop })}`);
     expect(pickerMainTop).toBe(mainTop);
     expect({ offer, navigation, pages }).toEqual({ offer: 0, navigation: 0, pages: 0 });
