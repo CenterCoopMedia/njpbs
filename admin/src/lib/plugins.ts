@@ -91,8 +91,13 @@ export interface PluginSelection {
   commit: string;
 }
 
+export interface PluginFileProblem { path: string; repair: string }
+
 export interface PluginInstallReview {
-  preview: PluginPreview;
+  repository: string;
+  preview: PluginPreview | null;
+  sourceProblems: PluginFileProblem[];
+  buildProblems: PluginFileProblem[];
   selection: PluginSelection;
   releases: PluginRelease[];
 }
@@ -194,7 +199,7 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     icon: pluginId => request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then(result => result.icon),
     status: pluginId => request<PluginStatus>({ action: "status", pluginId }),
     preview: input => request<{ preview: PluginPreview }>({ action: "preview", ...input }).then(result => result.preview),
-    reviewInstall: link => request<PluginInstallReview>({ action: "reviewInstall", link }),
+    reviewInstall: link => request<PluginInstallReview>({ action: "checkInstall", link }),
     install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
     checkUpdate: pluginId => request<{ update: PluginUpdateCheck }>({ action: "checkUpdate", pluginId }).then(result => result.update),
     reviewUpdate: input => request<PluginUpdateReview>({ action: "reviewUpdate", ...input }),

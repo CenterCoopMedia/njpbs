@@ -6,17 +6,16 @@ const { cmsOnRequest } = require("./lib/cms-edge");
 const { requirePrincipal } = require("./lib/auth");
 const { validateBoundedJsonRequest } = require("./lib/http-json");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
-const { jsonGet } = require("./lib/election-source-http");
 const { fingerprint } = require("./lib/dataset-release-approval");
-const { remoteRef, schemaValidator } = require("./lib/plugin-feed");
-const { GITHUB_LINK_HINT, MAX_PLUGIN_MANIFEST_BYTES, PluginError: ContractError, parseGitHubPluginLink, readPluginManifest,
+const { GITHUB_LINK_HINT, PluginError: ContractError, parseGitHubPluginLink,
   validGitRefName } = require("./lib/plugins");
 const { PluginError: ReviewError, acceptPluginReviewResult, validatePluginReviewResult } = require("./lib/plugin-review");
 const { PLUGIN_REVIEW_JOBS, defaultArchiveStore, readArchive, reviewPrincipal, moveActivePointer,
   versionActivation, manualVersionActivation } = require("./lib/plugin-intake");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
   mutatePluginConnection } = require("./lib/plugin-connections");
-const { MAX_PLUGIN_ICON_BYTES, PluginIconError, pluginIconPath, readPluginIcon } = require("./lib/plugin-icon");
+const { pluginIconPath } = require("./lib/plugin-icon");
+const { readPluginSource } = require("./lib/plugin-source-readiness");
 const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } = require("./lib/plugin-releases");
 const { isAccessTier } = require("./lib/rbac");
 
@@ -36,7 +35,7 @@ const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
   preview: ["repository", "commit"], install: ["repository", "repositoryId", "commit", "screenAudience", "baseVersion"],
   // Install from a pasted link; the update panel's check, its review of one announced release, and its apply.
-  reviewInstall: ["link"], checkUpdate: ["pluginId"], reviewUpdate: ["pluginId", "tag", "commit"],
+  reviewInstall: ["link"], checkInstall: ["link"], checkUpdate: ["pluginId"], reviewUpdate: ["pluginId", "tag", "commit"],
   applyUpdate: ["pluginId", "versionId", "digest", "baseVersion"],
   request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
@@ -46,10 +45,6 @@ const REQUEST_FIELDS = Object.freeze({
   // The review identity only.
   reviewJobs: [], reviewArchive: ["jobId"], reviewResult: ["result"],
 });
-// Plugin files come from this host only, at a full commit SHA; repository ids, releases and refs
-// from the GitHub API (lib/plugin-releases.js).
-const RAW_HOST = "https://raw.githubusercontent.com";
-
 const matches = pattern => value => typeof value === "string" && pattern.test(value);
 // Each request field and the reply when its value is malformed.
 /** @type {Readonly<Record<string, [(value: unknown) => boolean, string]>>} */
@@ -87,33 +82,8 @@ function parseRequest(body) {
 }
 
 /** The manifest, schemas and icon at one full commit SHA, checked as install keeps them. */
-async function readSource({ repository, commit, fetchImpl }) {
-  const read = async (url, failure, options) => {
-    try { return (await jsonGet(url, { fetchImpl, ...(typeof options === "number" ? { limit: options } : options) })).data; }
-    catch (error) { if (error.name === "ElectionSourceError") fail(failure, 409); throw error; }
-  };
-  if (!/^[a-f0-9]{40}$/.test(commit)) fail("Use a full 40-character commit SHA.");
-  // The size limit applies to the fetched bytes; the contract reads the same JSON again.
-  const manifest = readPluginManifest(JSON.stringify(await read(`${RAW_HOST}/${repository}/${commit}/boardwalk-plugin.json`,
-    "The plugin manifest could not be read at this commit. Boardwalk reads boardwalk-plugin.json from the repository root. " +
-    "Check that the file is at the root of this commit, under that exact name, and is valid JSON.", MAX_PLUGIN_MANIFEST_BYTES)));
-  const schemas = {};
-  for (const dataset of manifest.datasets) {
-    const schema = await read(`${RAW_HOST}/${repository}/${commit}/${dataset.schema.split("/").map(encodeURIComponent).join("/")}`,
-      `The schema for dataset ${dataset.key} could not be read at this commit.`);
-    if (remoteRef(schema)) fail(`The schema for dataset ${dataset.key} refers to another file or host.`);
-    schemas[dataset.key] = { schema, digest: fingerprint(schema) };
-    try { schemaValidator(schemas[dataset.key]); }
-    catch (error) { fail(`The schema for dataset ${dataset.key} is not a strict JSON Schema 2020-12 file: ${String(error.message).slice(0, 200)}`); }
-  }
-  let icon = null;
-  if (manifest.icon) {
-    const bytes = await read(`${RAW_HOST}/${repository}/${commit}/${manifest.icon.split("/").map(encodeURIComponent).join("/")}`,
-      "The icon could not be read at this commit.", { limit: MAX_PLUGIN_ICON_BYTES, raw: true });
-    try { icon = await readPluginIcon(bytes); }
-    catch (error) { if (error instanceof PluginIconError) fail(error.message); throw error; }
-  }
-  return { manifest, schemas, icon };
+async function readSource(input) {
+  return (await readPluginSource(input)).source;
 }
 
 async function readPinned({ repository, commit, fetchImpl }) {
@@ -163,9 +133,18 @@ async function reviewInstall({ firestore, actor, request, fetchImpl }) {
     selection = { kind: "branch", tag: null, branch: repo.defaultBranch, release: null,
       commit: await resolveBranchHead({ repository: repo.repository, branch: repo.defaultBranch, fetchImpl }) };
   }
-  const source = await readSource({ repository: repo.repository, commit: selection.commit, fetchImpl });
-  return { preview: previewView({ ...repo, ...source, commit: selection.commit, installed: await isInstalled(firestore, source.manifest.id) }),
-    selection, releases };
+  const checkFiles = request.action === "checkInstall";
+  const { source, sourceProblems, buildProblems } = await readPluginSource(
+    { repository: repo.repository, commit: selection.commit, fetchImpl }, { checkBuildFiles: checkFiles },
+  );
+  const preview = source ? previewView({
+    ...repo, ...source, commit: selection.commit, installed: await isInstalled(firestore, source.manifest.id),
+  }) : null;
+  const review = { preview, selection, releases };
+  return checkFiles ? {
+    ...review, repository: repo.repository, sourceProblems: sourceProblems.map(({ path, repair }) => ({ path, repair })),
+    buildProblems: buildProblems.map(({ path, repair }) => ({ path, repair })),
+  } : review;
 }
 
 async function install({ firestore, actor, request, now, fetchImpl }) {
@@ -504,7 +483,7 @@ async function dismissRequest({ firestore, actor, request }) {
   });
 }
 
-const ACTIONS = { list, status, icon, preview, reviewInstall, install, request: askAdmin, requests, dismissRequest, enable: setEnabled, disable: setEnabled,
+const ACTIONS = { list, status, icon, preview, reviewInstall, checkInstall: reviewInstall, install, request: askAdmin, requests, dismissRequest, enable: setEnabled, disable: setEnabled,
   activate, applyUpdate: activate, checkUpdate, reviewUpdate, rollback, reviewJobs, reviewArchive, reviewResult };
 
 function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(), fetchImpl = fetch } = {}) {

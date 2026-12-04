@@ -90,6 +90,7 @@
   "tests/functions/paired-admin-pages-http.test.ts",
   "tests/functions/plugin-icon.test.js",
   "tests/functions/plugin-releases.test.js",
+  "tests/functions/plugin-source-readiness.test.js",
   "tests/functions/post-background-storage-budget.test.js",
   "tests/functions/post-background-storage.test.js",
   "tests/functions/post-lead-media-reader.test.ts",

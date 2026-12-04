@@ -601,6 +601,20 @@ describe("install from a link", () => {
     expect(branch.body.releases).toEqual([]);
     files[RELEASES] = saved;
 
+    // A file check is read-only and uses the same release resolution and source checks.
+    const check = link => call({ action: "checkInstall", link });
+    expect((await call({ action: "checkInstall", link: LINKED }, contributor)).status).toBe(403);
+    const readyToInstall = await check(LINKED);
+    expect(readyToInstall.body).toMatchObject({ preview: { commit: RC }, sourceProblems: [],
+      buildProblems: [{ path: "package.json" }, { path: "package-lock.json" }, { path: "samples/electricity.json" }] });
+    delete files[`https://raw.githubusercontent.com/${LINKED}/${RC}/boardwalk-plugin.json`];
+    const needsRepair = await check(LINKED);
+    expect(needsRepair).toMatchObject({ status: 200, body: { repository: LINKED, preview: null, selection: { commit: RC },
+      sourceProblems: [{ path: "boardwalk-plugin.json", repair: expect.stringContaining("repository root") }],
+      buildProblems: [{ path: "package.json" }, { path: "package-lock.json" }] } });
+    expect((await db.doc("cmsPlugins/link-demo").get()).exists).toBe(false);
+    source(RC);
+
     // The tag moves after the review: install pins the commit the admin saw and resolves nothing again.
     const stable = await review(`https://github.com/${LINKED}/releases/tag/v1.1.0`);
     expect(stable.body.selection.commit).toBe(STABLE);

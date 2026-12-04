@@ -5,8 +5,8 @@ import { PluginsRoute } from "../src/routes/PluginsRoute";
 import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
 
 const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0, moreRequests: false,
-  /** Replaces the synthetic reviewInstall answer, to hold or fail one release's read. */
-  reviewInstall: null as null | ((link: string) => Promise<unknown>),
+  /** Replaces the synthetic checkInstall answer, to hold or fail one release's read. */
+  checkInstall: null as null | ((link: string) => Promise<unknown>),
   update: null as unknown, updateFailure: "", updateReview: null as unknown }));
 
 vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
@@ -49,7 +49,8 @@ function installReview(link: string) {
   const tag = empty ? null : linked ? decodeURIComponent(linked) : RELEASES[0].tag;
   const commit = empty ? HEAD : tag === "v1.2.0-rc.1" ? RC : COMMIT;
   const release = RELEASES.find((item) => item.tag === tag) ?? null;
-  return { preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit, installed: mocks.installed,
+  return { repository: "owner/data-hub", sourceProblems: [], buildProblems: [],
+    preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit, installed: mocks.installed,
     manifest: { ...manifest, permissions: ["datasets:connect", "screens"] }, manifestDigest, schemaDigests, icon: null },
   selection: empty ? { kind: "branch", tag: null, branch: "main", release: null, commit }
     : { kind: release ? "release" : "tag", tag, branch: null, release, commit },
@@ -83,9 +84,9 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
       return { preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, installed: mocks.installed,
         manifest: { ...manifest, permissions: ["datasets:connect", "screens"] }, manifestDigest, schemaDigests, icon: null } };
     }
-    if (body.action === "reviewInstall") {
+    if (body.action === "checkInstall") {
       const link = (body as unknown as { link: string }).link;
-      return mocks.reviewInstall ? mocks.reviewInstall(link) : installReview(link);
+      return mocks.checkInstall ? mocks.checkInstall(link) : installReview(link);
     }
     if (body.action === "checkUpdate") {
       if (mocks.updateFailure) throw new Error(mocks.updateFailure);
@@ -118,7 +119,7 @@ beforeEach(() => {
   mocks.installed = false;
   mocks.requestFailures = 0;
   mocks.moreRequests = false;
-  mocks.reviewInstall = null;
+  mocks.checkInstall = null;
   mocks.update = null;
   mocks.updateFailure = "";
   mocks.updateReview = null;
@@ -146,13 +147,13 @@ describe("plugin library", () => {
     fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: "https://gitlab.com/owner/data-hub" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
     expect(within(dialog).getByText("Paste a GitHub repository link or owner/name, or the link to one of its releases or tags.")).toBeInTheDocument();
-    expect(calls("reviewInstall")).toHaveLength(0);
+    expect(calls("checkInstall")).toHaveLength(0);
     fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: " https://github.com/owner/data-hub/releases/tag/v1.1.0 " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
     // The review reads the release first; every permission shows in plain words before install.
     // The review's heading takes focus, since the button that asked for it is gone.
     await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Install this plugin?" })).toHaveFocus());
-    expect(calls("reviewInstall")[0][2]).toEqual({ action: "reviewInstall", link: "https://github.com/owner/data-hub/releases/tag/v1.1.0" });
+    expect(calls("checkInstall")[0][2]).toEqual({ action: "checkInstall", link: "https://github.com/owner/data-hub/releases/tag/v1.1.0" });
     expect(within(dialog).getByLabelText("Release to review")).toHaveValue("v1.1.0");
     // The commit is a short linked detail.
     expect(within(dialog).getByRole("link", { name: /aaaaaaaa/ })).toHaveAttribute("href", `https://github.com/owner/data-hub/commit/${COMMIT}`);
@@ -168,6 +169,27 @@ describe("plugin library", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
     expect(await screen.findByRole("heading", { name: "Data Hub" })).toBeInTheDocument();
     expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, screenAudience: "publisher", baseVersion: 0 });
+  });
+
+  it("lists the file repairs for a repository that cannot install yet", async () => {
+    serve([]);
+    mocks.checkInstall = async (link) => ({
+      ...installReview(link), preview: null,
+      sourceProblems: [{ path: "boardwalk-plugin.json", repair: "Add the manifest to the repository root." }],
+      buildProblems: [{ path: "package-lock.json", repair: "Run npm install and commit the lockfile." }],
+    });
+    renderAt();
+    fireEvent.click(await screen.findByRole("button", { name: "Install a plugin" }));
+    expect(screen.getByText(/needs a public repository/i)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("GitHub link"), { target: { value: "owner/empty" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review install" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Check the plugin files" });
+    expect(within(dialog).getByText("boardwalk-plugin.json")).toBeVisible();
+    expect(within(dialog).getByText("Add the manifest to the repository root.")).toBeVisible();
+    expect(within(dialog).getByText("package-lock.json")).toBeVisible();
+    expect(within(dialog).getByText("Run npm install and commit the lockfile.")).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Install", exact: true })).toBeNull();
   });
 
   it("opens a detail view with the description, features and version, and asks an admin before turning it on", async () => {
@@ -388,19 +410,19 @@ describe("install preview and staff requests", () => {
 
     // Another release is read while Install waits; the answer for it is the one installed.
     let release: (value: unknown) => void = () => undefined;
-    mocks.reviewInstall = (link) => new Promise((resolve) => { release = () => resolve(installReview(link)); });
+    mocks.checkInstall = (link) => new Promise((resolve) => { release = () => resolve(installReview(link)); });
     fireEvent.change(choice, { target: { value: "v1.1.0" } });
     expect(within(dialog).getByRole("button", { name: "Install" })).toBeDisabled();
     expect(within(dialog).getByText("Reading the selected release")).toBeInTheDocument();
-    await waitFor(() => expect(calls("reviewInstall").map(([, , body]) => body)).toContainEqual({
-      action: "reviewInstall", link: "https://github.com/owner/data-hub/releases/tag/v1.1.0",
+    await waitFor(() => expect(calls("checkInstall").map(([, , body]) => body)).toContainEqual({
+      action: "checkInstall", link: "https://github.com/owner/data-hub/releases/tag/v1.1.0",
     }));
     release(undefined);
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Install" })).toBeEnabled());
     expect(within(dialog).getByRole("link", { name: /aaaaaaaa/ })).toBeInTheDocument();
 
     // A failed read of the prerelease leaves Install off: the review on screen is of another release.
-    mocks.reviewInstall = async () => { throw new Error("This repository has no tag named v1.2.0-rc.1."); };
+    mocks.checkInstall = async () => { throw new Error("This repository has no tag named v1.2.0-rc.1."); };
     fireEvent.change(choice, { target: { value: "v1.2.0-rc.1" } });
     expect(await within(dialog).findByText("This repository has no tag named v1.2.0-rc.1.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Install" })).toBeDisabled();
