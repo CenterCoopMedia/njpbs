@@ -5,6 +5,7 @@ import headers from "../public/_headers?raw";
 import { CSP_REPORT_PATH, handleCspReport, MAX_CSP_LOG_LINES, MAX_CSP_REPORT_BYTES } from "../worker/csp-report";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
 import { CSP_VIOLATION_SCRIPT, CSP_VIOLATION_SCRIPT_HASH } from "../../packages/content-core/src/csp-violation-script";
+import { POSTS_UNDERWRITING_SCRIPT, POSTS_UNDERWRITING_SCRIPT_HASH } from "../../packages/content-core/src/posts-underwriting-script";
 
 const post = (body: string) =>
   new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`, { method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, body });
@@ -97,5 +98,23 @@ describe("CSP violation collector", () => {
     expect(await collect(post("x".repeat(MAX_CSP_REPORT_BYTES + 1)))).toMatchObject({ status: 413, logged: [] });
     expect(await collect(post("{not json"))).toMatchObject({ status: 400, logged: [] });
     expect(await collect(new Request(`https://report.njpbs.org${CSP_REPORT_PATH}`))).toMatchObject({ status: 405, logged: [] });
+  });
+});
+
+describe("Posts underwriting mark script", () => {
+  const marked = (search: string) => {
+    const section = { attributes: new Map<string, string>(), setAttribute(name: string, value: string) { this.attributes.set(name, value); } };
+    new Function("location", "document", POSTS_UNDERWRITING_SCRIPT)({ search }, { currentScript: { parentElement: section } });
+    return section.attributes.has("data-underwriting-shown");
+  };
+
+  it("marks every view but a single tag, with category taking precedence", () => {
+    expect([marked(""), marked("?category=News"), marked("?by=staff"), marked("?tag="), marked("?category=News&tag=Education")]).toEqual([true, true, true, true, true]);
+    expect([marked("?tag=Education"), marked("?by=staff&tag=Education")]).toEqual([false, false]);
+  });
+
+  it("is allowed by hash in both policies", () => {
+    expect(`sha256-${createHash("sha256").update(POSTS_UNDERWRITING_SCRIPT).digest("base64")}`).toBe(POSTS_UNDERWRITING_SCRIPT_HASH);
+    for (const policy of [headers, SECURITY_HEADER_BASELINE["content-security-policy-report-only"]]) expect(policy).toContain(`'${POSTS_UNDERWRITING_SCRIPT_HASH}'`);
   });
 });

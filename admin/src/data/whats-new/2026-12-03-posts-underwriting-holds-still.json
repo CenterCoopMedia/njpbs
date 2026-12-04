@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "fixed",
+  "title": "The Posts page no longer jumps when underwriting appears",
+  "body": "Underwriting on the Posts page now takes its space as the page first draws, so the filters and the list stay put on a slow connection instead of moving when the banner and rail appear.",
+  "prs": []
+}

@@ -13,6 +13,7 @@ import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
 import UnderwritingSlot from "./UnderwritingSlot.astro";
 import { underwritingPlacements } from "../lib/underwriting-render";
 import { underwritingSettings } from "../lib/underwriting-source";
+import { POSTS_UNDERWRITING_SCRIPT } from "../../../packages/content-core/src/posts-underwriting-script";
 import { compareEditorialRecency } from "../lib/author-pages";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { resolvePublicCreditLinks } from "../lib/public-author-links";
@@ -80,6 +81,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
   canonicalPath="/posts/"
 >
   <section class="post-index" data-post-index data-archive-layout={JSON.stringify(archiveLayout)}>
+    {(underwritingBanner.length > 0 || underwritingRail.length > 0) && <script is:inline set:html={POSTS_UNDERWRITING_SCRIPT} />}
     <header class="post-index__head">
       <p class="post-index__kicker">Latest from NJ PBS</p>
       <h1 data-post-index-title>Posts</h1>
@@ -90,7 +92,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
         Show all Posts
       </a>
     </header>
-    {underwritingBanner.length > 0 && <div data-post-index-underwriting hidden><UnderwritingSlot placements={underwritingBanner} variant="banner" lazy /></div>}
+    {underwritingBanner.length > 0 && <div data-post-index-underwriting><UnderwritingSlot placements={underwritingBanner} variant="banner" lazy /></div>}
 
     {posts.length > 0 ? (
       <div data-post-index-sections>
@@ -200,7 +202,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
             No published Posts match this filter.
           </p>
         </div>
-        {underwritingRail.length > 0 && <div class="post-index__rail" data-post-index-underwriting hidden><UnderwritingSlot placements={underwritingRail} variant="rail" lazy /></div>}
+        {underwritingRail.length > 0 && <div class="post-index__rail" data-post-index-underwriting><UnderwritingSlot placements={underwritingRail} variant="rail" lazy /></div>}
       </div>
       </div>
     ) : (
@@ -225,12 +227,8 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
     const rawValue = filter ? params.get(filter)?.trim() ?? "" : "";
     // A booking's excluded tags stay out of public markup, so a view of one tag
     // carries no underwriting rather than risk an advertiser's coverage. The
-    // slots start hidden with lazy images, so a page whose script never runs
-    // shows and loads none.
-    root.querySelectorAll<HTMLElement>("[data-post-index-underwriting]").forEach(node => {
-      if (filter === "tag" && rawValue) node.remove();
-      else node.hidden = false;
-    });
+    // inline mark script already keeps the slots hidden there; drop them too.
+    if (filter === "tag" && rawValue) root.querySelectorAll("[data-post-index-underwriting]").forEach(node => node.remove());
     if (filter && rawValue) {
       const sections = root.querySelector<HTMLElement>("[data-post-index-sections]");
       if ((filter === "category" || filter === "tag") && sections && root.dataset.archiveLayout) {
@@ -353,9 +351,19 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
     min-width: 0;
   }
 
+  /* Slots show only under the mark the inline script sets, so a page whose
+     script never runs, or a view of one tag, shows and loads none. */
+  [data-post-index-underwriting] {
+    display: none;
+  }
+
+  [data-underwriting-shown] [data-post-index-underwriting] {
+    display: block;
+  }
+
   /* The rail column exists only while a booking shows; a later booking is hidden until its start. */
   @media (min-width: 64rem) {
-    .post-index__layout:has(> .post-index__rail:not([hidden]) > .underwriting:not([hidden])) {
+    [data-underwriting-shown] .post-index__layout:has(> .post-index__rail > .underwriting:not([hidden])) {
       grid-template-columns: minmax(0, 1fr) 300px;
     }
 
