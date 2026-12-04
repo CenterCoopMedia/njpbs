@@ -1119,6 +1119,15 @@ it("ends the scan of a replaced library card and surfaces a fault of the scan it
     await settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, deadline: Date.now() + 30_000 });
   } finally { replaced.mockRestore(); }
   expect((await card.get()).data().consumerConfirmationPendingAt).toBeUndefined();
+  // A proof that fails before its claim is logged by the scan, which continues.
+  await card.update({ consumerConfirmationPendingAt: Timestamp.fromMillis(1) });
+  const warn = vi.fn();
+  const proofDown = vi.spyOn(cards, "readLibraryCardPublication").mockRejectedValue(new Error("card read down"));
+  try {
+    await expect(settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, log: { warn, error: vi.fn() },
+      deadline: Date.now() + 30_000 })).rejects.toThrow("Settings consumer confirmation scan is unavailable");
+  } finally { proofDown.mockRestore(); }
+  expect(warn).toHaveBeenCalledWith("Settings consumer confirmation failed", expect.objectContaining({ operationId: card.id }));
   const down = { collection: () => ({ orderBy: () => ({ limit: () => ({ get: async () => { throw new Error("query down"); } }) }) }) };
   await expect(settingsConfirmation.confirmPendingContextConsumers({ firestore: down, target, headers })).rejects.toThrow("query down");
 });

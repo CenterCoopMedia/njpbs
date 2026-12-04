@@ -416,14 +416,17 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
 // alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
 // written, or until no proof can write them: the row is cancelled or replaced, a release replaced its renderer,
 // or its proof is stale, exhausted or verified (#790). A staff retry sets the marker again. Each pass moves an
-// unfinished row to the end of the scan. A proof logs and keeps its own failure; a fault of the scan throws.
-async function confirmPendingContextConsumers({ firestore, now = Date.now, deadline = now() + 45_000, ...options }) {
+// unfinished row to the end of the scan. A row whose proof fails is logged and the scan continues; a fault of
+// the scan itself throws.
+async function confirmPendingContextConsumers({ firestore, now = Date.now, deadline = now() + 45_000, log = logger, ...options }) {
   const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
   const errors = [];
   for (const row of rows) {
     if (now() >= deadline) break;
-    try { await confirmNoBuildPageSettings({ firestore, operationId: row.id, now, deadline, ...options }); }
-    catch { /* The proof records and logs its own failure. */ }
+    try { await confirmNoBuildPageSettings({ firestore, operationId: row.id, now, deadline, log, ...options }); }
+    catch (error) {
+      log.warn("Settings consumer confirmation failed", { operationId: row.id, causes: confirmationErrorCauses(error) });
+    }
     try {
       const card = row.data().libraryCardPublication;
       const replaced = card ? await require("./no-build-library-card-publication").readLibraryCardPublication({ firestore,

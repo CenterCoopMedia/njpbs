@@ -242,7 +242,7 @@ async function prepareSettingsRetry({ firestore, transaction, accepted }) {
     const publication = { ...accepted.publication }; delete publication.warning;
     return { publication, write() {
       transaction.update(pendingRef, { nextAttemptAt: 0 });
-      transaction.update(accepted.ref, { settingsRetryAt: FieldValue.serverTimestamp(), consumerConfirmationPendingAt: FieldValue.serverTimestamp() });
+      transaction.update(accepted.ref, { settingsRetryAt: FieldValue.serverTimestamp() });
     } };
   }
   if (!accepted.publication.warning && !contextSuperseded(accepted.queue)) return { write() {}, publication: accepted.publication };
