@@ -41,9 +41,9 @@ describe("build-free refusal wording", () => {
       fallbackReason: "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again." })).toBe(
       "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again.");
   });
-  it("tells staff how to withdraw a Page the new publisher never owned", () => {
+  it("names a Page publication or removal that has no build-free path", () => {
     expect(refusal.buildFreeRefusalMessage({ collection: "cmsPages", document: {}, withdrawal: true })).toBe(
-      "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.");
+      "This Page's public removal has no build-free path. The full-site build was retired on October 13, 2026. Ask an administrator.");
     expect(refusal.buildFreeRefusalMessage({ collection: "cmsPages", document: {} })).toBe(
       "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.");
   });

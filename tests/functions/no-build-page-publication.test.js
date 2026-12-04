@@ -5,6 +5,7 @@ import pageCandidate from "../../functions/lib/no-build-page-candidate.js";
 import pageServing from "../../functions/lib/no-build-page-serving.js";
 import previewService from "../../functions/preview.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FieldValue } from "firebase-admin/firestore";
 import "../../functions/lib/firebase.js";
 import homeFixture from "../../site/tests/fixtures/home-composition-v1.json";
 import staffPage from "../fixtures/staff-page-editorial.json";
@@ -22,7 +23,6 @@ import reporting from "../../functions/lib/data-hub-reporting.js";
 import contextRevision from "../../functions/lib/public-context-revision.js";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings.ts";
 // Staff-facing refusal text, copied from what production shows; never import it.
-const PAGE_WITHDRAWAL_REFUSAL = "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.";
 const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
 const db = isolatedFirestore("no-build-page-publication.test.js");
 
@@ -274,24 +274,65 @@ it("withdraws an owned Page through the authenticated lifecycle while the serial
   expect((await current()).publishBuildQueueId).toBe(result.body.publication.queueId);
   expect((await current()).publiclyVisible).toBe(false);
 });
-it.each(["paused", "unavailable", "legacy_snapshot"])("refuses to remove a selected Page before ownership when %s", async mode => {
+async function dropOwner() {
   await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).delete();
   await db.doc(`cmsPublishQueue/${oldQueueId}`).delete();
   for (const path of ["/contact/", "/former/"]) await ownership.pageRouteRef(db, path).delete();
   await db.doc("system/cmsPublicationRuntime").update({ phase: "ready" });
+}
+it.each(["selected", "paused", "unselected", "legacy_snapshot", "metadata_free"])("takes ownership to remove a live Page no owner accepted when %s", async mode => {
+  await dropOwner();
   if (mode === "paused") await db.doc("system/noBuildPostAdmission").set(config(false));
-  if (mode === "unavailable") await db.doc(ownership.PAGE_CAPABILITY_PATH).delete();
-  if (mode === "legacy_snapshot") await db.doc("cmsPages/contact").update({ "published.metadata.template": "legacy-page" });
+  if (mode === "unselected") await db.doc("system/noBuildPostAdmission").update({ families: {} });
+  if (mode === "legacy_snapshot") {
+    // The full build accepted fields and blocks that the Page contract no longer reads.
+    await db.doc("cmsPages/contact").update({ "published.metadata.template": "legacy-page",
+      "published.blocks": [{ id: "legacy", kind: "html", html: "<p>Retired</p>" }] });
+  }
+  if (mode === "metadata_free") await db.doc("cmsPages/contact").update({ "published.metadata": FieldValue.delete() });
+  const handler = lifecycle.createCmsTransitionContentHandler({ firestore, requirePrincipalFn: async () => pageActor,
+    now: () => instant, log: quiet });
+  const result = await invoke(handler, { collection: "cmsPages", id: "contact", baseVersion: 1, action: "unpublish" });
+  expect(result.code, JSON.stringify(result.body)).toBe(200);
+  expect(result.body.publication).toMatchObject({ status: "queued", transport: "page-no-build-v1" });
+  const page = await current();
+  expect(page).toMatchObject({ publiclyVisible: false, publishBuildQueueId: result.body.publication.queueId });
+  const owner = (await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).get()).data();
+  const ownedPaths = mode === "metadata_free" ? ["/contact/"] : ["/contact/", "/former/"];
+  expect(owner).toMatchObject({ visible: false, path: "/contact/", ownedPaths, sourceVersion: 1,
+    snapshotDigest: ownership.digest(page.published), operationId: result.body.publication.queueId,
+    durableWithdrawal: { pageId: "contact", operationId: result.body.publication.queueId, ownedPaths } });
+  expect((await db.doc("system/publicDeployment").get()).data().lastReservedGeneration).toBe(1);
+  for (const path of ownedPaths) {
+    expect(await pageServing.readNoBuildPageDecision({ firestore, path, rendererSha: sha }))
+      .toMatchObject({ kind: "gone", receipt: { pageId: "contact", visible: false, sourceVersion: 1 } });
+  }
+});
+it("defers removal of a Page no owner accepted while the Page renderer is unavailable", async () => {
+  await dropOwner();
+  await db.doc(ownership.PAGE_CAPABILITY_PATH).delete();
   const before = await current();
   const handler = lifecycle.createCmsTransitionContentHandler({ firestore, requirePrincipalFn: async () => pageActor,
     now: () => instant, log: quiet });
   const result = await invoke(handler, { collection: "cmsPages", id: "contact", baseVersion: 1, action: "unpublish" });
   expect(result.code, JSON.stringify(result.body)).toBe(409);
-  expect(result.body.error).toBe(PAGE_WITHDRAWAL_REFUSAL);
+  expect(result.body.error).toBe("The public Page renderer is unavailable. Try this publication again shortly.");
   expect(await current()).toEqual(before);
   expect((await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).get()).exists).toBe(false);
   expect((await db.collection(ownership.PAGE_ROUTE_COLLECTION).get()).size).toBe(0);
   expect((await db.collection("cmsPublishQueue").get()).size).toBe(0);
+});
+it.each(["unpublish", "archive"])("refuses Home %s when no owner accepted it", async action => {
+  await db.doc("system/noBuildPostAdmission").update({ families: {} });
+  const published = snapshots.createPublishedSnapshot({ collection: "cmsPages",
+    document: { id: "home", version: 1, title: "Home", blocks: [] }, publishedAt: instant, publishedBy: actor.uid });
+  await db.doc("cmsPages/home").set({ id: "home", version: 1, status: "published", publiclyVisible: true, title: "Home", blocks: [], published });
+  const handler = lifecycle.createCmsTransitionContentHandler({ firestore, requirePrincipalFn: async () => pageActor,
+    now: () => instant, log: quiet });
+  const result = await invoke(handler, { collection: "cmsPages", id: "home", baseVersion: 1, action });
+  expect(result.code).toBe(409);
+  expect(result.body.error).toMatch(/homepage can't be unpublished/);
+  expect((await db.doc("cmsPages/home").get()).data().publiclyVisible).toBe(true);
 });
 it("defers an owned Page publish when the renderer is unavailable without invoking legacy dispatch", async () => {
   offlineBuild.mockClear();

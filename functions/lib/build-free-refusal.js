@@ -10,7 +10,6 @@ const { operatorRefusal } = require("./operator-refusal");
 const RETIRED = "The full-site build was retired on October 13, 2026.";
 const ASK = "Ask an administrator.";
 const DISABLED_MESSAGE = `${RETIRED} This change has no build-free publication path yet. ${ASK}`;
-const PAGE_WITHDRAWAL_MESSAGE = "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.";
 
 // The draft blocks are what a publish or schedule would copy into the snapshot;
 // an older snapshot can differ from the draft, so read the draft first. This
@@ -30,10 +29,9 @@ function unsupportedBlockTypes(document) {
  */
 function buildFreeRefusalMessage({ collection, document, fallbackReason, withdrawal = false }) {
   if (fallbackReason) return fallbackReason;
-  if (collection === "cmsPages") {
-    return withdrawal ? PAGE_WITHDRAWAL_MESSAGE : `This Page has no build-free publication path. ${RETIRED} ${ASK}`;
-  }
-  if (withdrawal) return `This Post's public removal has no build-free path. ${RETIRED} ${ASK}`;
+  const noun = collection === "cmsPages" ? "Page" : "Post";
+  if (withdrawal) return `This ${noun}'s public removal has no build-free path. ${RETIRED} ${ASK}`;
+  if (collection === "cmsPages") return `This Page has no build-free publication path. ${RETIRED} ${ASK}`;
   const types = unsupportedBlockTypes(document);
   if (types.length) {
     return unsupportedPostBlockReason(types[0]);
@@ -46,5 +44,5 @@ function fullBuildRetiredRefusal(message = DISABLED_MESSAGE) {
   return operatorRefusal(Object.assign(new Error(message), { status: 409, code: "serializer_publication_unavailable" }));
 }
 
-module.exports = { DISABLED_MESSAGE, PAGE_WITHDRAWAL_MESSAGE, buildFreeRefusalMessage, fullBuildRetiredRefusal,
+module.exports = { DISABLED_MESSAGE, buildFreeRefusalMessage, fullBuildRetiredRefusal,
   unsupportedBlockTypes };

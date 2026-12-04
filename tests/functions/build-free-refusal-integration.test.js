@@ -3,10 +3,8 @@ import { beforeAll, beforeEach, expect, it } from "vitest";
 import "../../functions/lib/firebase.js";
 import save from "../../functions/save.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
-import snapshots from "../../functions/lib/publish-snapshot.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import postOwnership from "../../functions/lib/no-build-post-ownership.js";
-import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import admission from "../../functions/lib/no-build-post-admission.js";
 const db = isolatedFirestore("build-free-refusal-integration.test.js");
 
@@ -51,13 +49,9 @@ beforeAll(() => {
 });
 beforeEach(async () => {
   await clearEmulatorFirestore(`http://${process.env.FIRESTORE_EMULATOR_HOST}/emulator/v1/projects/demo-njpbs/databases/(default)/documents`, { method: "DELETE" }, db);
-  // Page admission needs the environment bucket; a never-owned Page withdrawal
-  // never reaches selection, so only the Post family is admitted here.
   await db.doc(admission.ADMISSION_PATH).set({ schemaVersion: 2, revision: 6, enabled: true,
     families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });
   await db.doc(postOwnership.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: sha, servingEnabled: true, generation: 1 });
-  await db.doc(pageOwnership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: sha, servingEnabled: true, generation: 1,
-    terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: sha } });
   await db.doc("system/publicDeployment").set(pointer());
   await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
   await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
@@ -85,18 +79,6 @@ it("refuses the same Post at schedule time instead of at its due time", async ()
   expect(result.body.error).toBe(
     "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again.");
   await untouched("cmsPosts/first", before);
-});
-it("tells staff to publish a never-owned live Page once before it can be unpublished", async () => {
-  const published = snapshots.createPublishedSnapshot({ collection: "cmsPages",
-    document: { id: "about", version: 1, title: "About", blocks: [] }, publishedAt: "2026-10-01T12:00:00.000Z", publishedBy: actor.uid });
-  await db.doc("cmsPages/about").set({ id: "about", version: 1, status: "published", publiclyVisible: true, title: "About",
-    blocks: [], published });
-  const before = (await db.doc("cmsPages/about").get()).data();
-  const result = await invoke(transitionHandler(), { collection: "cmsPages", id: "about", baseVersion: 1, action: "unpublish" });
-  expect(result.code, JSON.stringify(result.body)).toBe(409);
-  expect(result.body.error).toBe(
-    "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.");
-  await untouched("cmsPages/about", before);
 });
 it.each(["program", "event"])("refuses a %s unpublish by naming the kind and what stays live", async type => {
   const document = { id: type, type, title: `Existing ${type}`, version: 1, status: "published", publiclyVisible: true, deleted: false,

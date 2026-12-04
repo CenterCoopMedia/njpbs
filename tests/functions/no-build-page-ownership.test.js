@@ -130,7 +130,24 @@ it("accepts only the exact legacy meeting alias with a separately proved canonic
     { ...redirect, "x-njpbs-content-source": "assets" }, { ...redirect, "x-njpbs-source-version": "1" }]) {
     await expect(read(invalid)).rejects.toThrow();
   }
-  await expect(read(redirect, { ...state, visible: false })).rejects.toThrow();
+  // A withdrawal keeps the alias redirect; only its canonical 410 proves the removal.
+  const withdrawn = { ...state, visible: false };
+  const gone = () => new Response(null, { status: 410, headers: {
+    "cache-control": "no-store", "x-njpbs-content-source": "cms-page-no-build",
+    "x-njpbs-publication-operation": operationId, "x-njpbs-source-version": String(withdrawn.sourceVersion),
+    "x-njpbs-snapshot-sha256": withdrawn.snapshotDigest, "x-njpbs-renderer-sha": sha, "x-njpbs-context-sha256": "d".repeat(64),
+    "x-njpbs-admission-revision": "unavailable", "x-njpbs-durable-withdrawal-operation": operationId,
+    "x-njpbs-withdrawal-revision": String(withdrawn.generation) } });
+  await expect(read(redirect, withdrawn, gone)).resolves.toMatchObject({ routes: [
+    { path: "/public-meetings/", status: 301, location: "/meeting-notices/", legacyRedirect: true },
+    { path: "/meeting-notices/", status: 410 } ] });
+  await expect(read(redirect, withdrawn)).rejects.toThrow();
+  // A custom slug keeps /meeting-notices/ as an owned alias behind the same edge redirect.
+  const custom = { ...withdrawn, path: "/custom-notices/", ownedPaths: ["/custom-notices/", "/meeting-notices/", "/public-meetings/"] };
+  await expect(read(redirect, custom, gone)).resolves.toMatchObject({ routes: [
+    { path: "/custom-notices/", status: 410 }, { path: "/meeting-notices/", status: 410 },
+    { path: "/public-meetings/", status: 301, location: "/meeting-notices/", legacyRedirect: true } ] });
+  await expect(read(redirect, { ...custom, ownedPaths: ["/custom-notices/", "/public-meetings/"] }, gone)).rejects.toThrow();
   await expect(read(redirect, { ...state, ownedPaths: ["/public-meetings/"] })).rejects.toThrow();
   await expect(read(redirect, state, () => new Response("stale Assets"))).rejects.toThrow();
 });

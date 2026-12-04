@@ -244,7 +244,11 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     authorIds: unique([...before.authorIds, ...after.authorIds]), mediaIds: unique([...before.mediaIds, ...after.mediaIds]),
     homePlacementPaths });
 
-  async function prepareKnownInTransaction({ transaction, queueId, postId, nextDocument, homePlacementPaths }) {
+  // A repair recreates the tasks of an accepted withdrawal whose preparation
+  // failed. Its Post is already invisible, so the prior public state is the
+  // same retained snapshot while visible. It replaces only this owner's state
+  // rows whose previous task is missing, and never clears a live claim.
+  async function prepareKnownInTransaction({ transaction, queueId, postId, nextDocument, homePlacementPaths, repair = false }) {
     if (!enabled || !accepting || !postIds.includes(postId)) return () => {};
     requireValue(validId(queueId) && validHomePaths(homePlacementPaths));
     // Once Home has a manifest, the same owner keeps it current even when the
@@ -272,14 +276,18 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       if (!existing.every(row => row.data()?.identity === identity && owns(row.data()))) throw new BackgroundContractError("background_identity_conflict");
       return () => {};
     }
-    const before = dependency((await transaction.get(firestore.doc(`cmsPosts/${postId}`))).data());
+    if (repair) requireValue(!after.visible);
+    const before = dependency(repair ? { ...nextDocument, publiclyVisible: true }
+      : (await transaction.get(firestore.doc(`cmsPosts/${postId}`))).data());
     if (before.digest === after.digest) return () => {};
     const states = await transaction.getAll(...activeOutputs.map(stateRef));
-    requireValue(states.every(row => !row.exists || (row.data().schemaVersion === 1 && row.data().owner === OWNER &&
-      typeof row.data().taskPath === "string" && /^cmsPublishQueue\/[A-Za-z0-9_-]{1,200}\/backgroundOutputs\/[A-Za-z0-9_-]+$/.test(row.data().taskPath))));
-    const previousRefs = states.filter(row => row.exists).map(row => firestore.doc(row.data().taskPath));
+    const ours = row => row.data().schemaVersion === 1 && row.data().owner === OWNER;
+    const linked = row => typeof row.data().taskPath === "string" &&
+      /^cmsPublishQueue\/[A-Za-z0-9_-]{1,200}\/backgroundOutputs\/[A-Za-z0-9_-]+$/.test(row.data().taskPath);
+    requireValue(states.every(row => !row.exists || ours(row) && (repair || linked(row))));
+    const previousRefs = states.filter(row => row.exists && linked(row)).map(row => firestore.doc(row.data().taskPath));
     const previous = previousRefs.length ? await transaction.getAll(...previousRefs) : [];
-    requireValue(previous.every(row => row.exists && row.data().schemaVersion === 1 && row.data().owner === OWNER));
+    requireValue(previous.every(row => row.exists ? ours(row) && (!repair || row.data().status === "verified" || row.data().claim == null) : repair));
     const context = await currentContext(transaction);
     const dependencies = changedDependencies(before, after, homePlacementPaths);
     return () => {
@@ -628,8 +636,9 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       return unavailable();
     } catch { return unavailable(); }
   }
-  return { prepareInTransaction, recover, serve };
+  const prepareRepairInTransaction = input => prepareKnownInTransaction({ ...input, repair: true });
+  return { prepareInTransaction, prepareRepairInTransaction, recover, serve };
 }
 
-module.exports = { createPostBackgroundOutputs, outputForPath, backgroundOutputForPath, dependency, lastGood,
+module.exports = { BackgroundContractError, createPostBackgroundOutputs, outputForPath, backgroundOutputForPath, dependency, lastGood,
   MAX_STALE_MS, WITHDRAWAL_STALE_MS, ALERT_AFTER_MS, backgroundHealth, selectServingState, OUTPUTS, SUPPORTED_OUTPUTS, isBackgroundAssetPath, pageOwnsHomeInTransaction };

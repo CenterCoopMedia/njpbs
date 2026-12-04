@@ -66,13 +66,14 @@ async function readPublicPageReceipt({ state, fetchPublic = fetch, target, heade
       admissionRevision: revision === "unavailable" && !state.visible ? null : Number(revision) };
     if (state.pageId === "home") observed.homeRefreshRevision = Number(response.headers.get("x-njpbs-home-refresh-revision"));
     try {
-      // The legacy edge redirects this alias before the Page reader runs.
-      // Its canonical route must still prove the complete Page receipt below.
-      if (state.visible && state.pageId === "public-meetings" && path === "/public-meetings/" &&
-          state.path === "/meeting-notices/" && response.status === 301 &&
+      // The legacy edge redirects this alias to the fixed /meeting-notices/
+      // before the Page reader runs, whatever the Page's slug or visibility.
+      // That owned route still proves its own complete receipt below.
+      if (state.pageId === "public-meetings" && path === "/public-meetings/" &&
+          state.ownedPaths.includes("/meeting-notices/") && response.status === 301 &&
           ![...response.headers.keys()].some(name => name.startsWith("x-njpbs-")) &&
-          new URL(response.headers.get("location"), `${target.origin}${path}`).href === `${target.origin}${state.path}`) {
-        return { route: { path, status: 301, location: state.path, legacyRedirect: true } };
+          new URL(response.headers.get("location"), `${target.origin}${path}`).href === `${target.origin}/meeting-notices/`) {
+        return { route: { path, status: 301, location: "/meeting-notices/", legacyRedirect: true } };
       }
       if (response.status !== status || response.headers.get("cache-control") !== "no-store" ||
           response.headers.get("x-njpbs-content-source") !== "cms-page-no-build" ||
@@ -119,9 +120,6 @@ async function readPublicPageReceipt({ state, fetchPublic = fetch, target, heade
       }
       routes.push(observed.route);
     }
-  }
-  if (routes.some(route => route.legacyRedirect) && !routes.some(route => route.path === state.path && [200, 302].includes(route.status))) {
-    refuse("The legacy Page alias has no verified canonical route.");
   }
   return { operationId: state.operationId, sourceVersion: state.sourceVersion, snapshotDigest: state.snapshotDigest,
     ...(state.datasetFiguresDigest ? { datasetFiguresDigest: state.datasetFiguresDigest } : {}),
