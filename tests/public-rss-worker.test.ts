@@ -29,9 +29,12 @@ describe("public RSS delivery", () => {
     const row = { kind: "section", label: "Weather", title: "Weather | NJ PBS", summary: "Weather stories.",
       path: "/feeds/weather.xml", page: "/posts/?category=Weather", entries: [0] };
     let feeds = [row];
+    let catalogAvailable = true;
     const publish = vi.fn(async (request: Request) => {
+      if (new URL(request.url).pathname === row.path) return new Response(null, { status: 404 });
       expect(new URL(request.url).pathname).toBe("/feeds/_catalog.json");
       expect(request.method).toBe("GET");
+      if (!catalogAvailable) return new Response(null, { status: 503 });
       return Response.json({ origin: "https://njpbs.org/", feeds, entries: [{
         xml: "<item><title>Storm warning</title></item>", url: "https://njpbs.org/posts/storm/", modifiedAt: "2026-12-16T12:00:00.000Z",
       }] });
@@ -45,6 +48,10 @@ describe("public RSS delivery", () => {
     feeds = [];
     const removed = await servePublicRssRoutes(new Request("https://njpbs.org/feeds/weather.xml"), publish);
     expect(removed.status).toBe(404);
+    catalogAvailable = false;
+    const unavailable = await servePublicRssRoutes(new Request("https://njpbs.org/feeds/weather.xml"), publish);
+    expect(unavailable.status).toBe(503);
+    expect(unavailable.headers.get("retry-after")).toBe("1");
   });
 
   it("serves the Program renderer bytes and receipt headers intact", async () => {

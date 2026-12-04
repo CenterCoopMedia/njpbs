@@ -7,11 +7,8 @@ const contentType = `${RSS_CONTENT_TYPE}; charset=utf-8`;
 const derivedFeedPath = /^\/feeds\/(?:programs\/|topics\/)?[a-z0-9-]+\.xml$/;
 const termKey = (value: string) => value.trim().toLocaleLowerCase("en-US");
 
-function catalogUnavailable(status = 503): Response {
-  return new Response(null, { status, headers: {
-    "cache-control": "no-store",
-    ...(status === 503 ? { "retry-after": "1" } : {}),
-  } });
+function catalogUnavailable(): Response {
+  return new Response(null, { status: 503, headers: { "cache-control": "no-store", "retry-after": "1" } });
 }
 
 async function readCatalog(url: URL, read: ReadPublic): Promise<RssCatalog | null> {
@@ -31,6 +28,26 @@ function normalizeNewsFeed(response: Response): Response {
   return new Response(response.body, { status: response.status, headers });
 }
 
+async function serveDerivedFeed(request: Request, url: URL, read: ReadPublic): Promise<Response> {
+  let catalogAvailable = false;
+  try {
+    const catalog = await readCatalog(url, read);
+    const feed = catalog?.feeds.find(value => value.path === url.pathname);
+    if (catalog && feed) {
+      const entries = feed.entries.flatMap(index => catalog.entries[index] ?? []);
+      const xml = request.method === "HEAD" ? null : renderRssChannel(feed, catalog.origin, entries);
+      return new Response(xml, { headers: { "content-type": contentType, "cache-control": "no-cache" } });
+    }
+    catalogAvailable = catalog !== null;
+  } catch {
+    // An unreadable catalog cannot claim an existing static feed.
+  }
+  const fallback = await read(request);
+  if (catalogAvailable || fallback.status !== 404) return fallback;
+  await fallback.body?.cancel();
+  return catalogUnavailable();
+}
+
 /** The feed family publishes one exact catalog. Its membership defines all
  * derived routes, so removing a label also removes its feed on the next publish. */
 export async function servePublicRssRoutes(request: Request, read: ReadPublic): Promise<Response> {
@@ -39,20 +56,7 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
   if (request.method !== "GET" && request.method !== "HEAD") return read(request);
   if (newsRssAlias(path)) return Response.redirect(new URL(NEWS_RSS_PATH, url), 301);
   if (path === NEWS_RSS_PATH) return normalizeNewsFeed(await read(request));
-
-  if (derivedFeedPath.test(path)) {
-    try {
-      const catalog = await readCatalog(url, read);
-      if (!catalog) return catalogUnavailable();
-      const feed = catalog.feeds.find(value => value.path === path);
-      if (!feed) return catalogUnavailable(404);
-      const entries = feed.entries.flatMap(index => catalog.entries[index] ?? []);
-      const xml = request.method === "HEAD" ? null : renderRssChannel(feed, catalog.origin, entries);
-      return new Response(xml, { headers: { "content-type": contentType, "cache-control": "no-cache" } });
-    } catch {
-      return catalogUnavailable();
-    }
-  }
+  if (derivedFeedPath.test(path)) return serveDerivedFeed(request, url, read);
 
   const category = url.searchParams.get("category");
   const topic = url.searchParams.get("tag");
