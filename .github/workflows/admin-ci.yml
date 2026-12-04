@@ -85,13 +85,17 @@ jobs:
       - name: Select Boardwalk layout-shift coverage from the PR diff
         id: layout-shift-diff
         if: github.event_name == 'pull_request'
-        # The first parent of the tested PR merge commit is its base.
+        # The first parent of the tested PR merge commit is its base. Include the shared
+        # renderers, styles, fixtures and assets the Admin consumer reads from Site.
         run: |
           if git diff --quiet HEAD^1 HEAD -- \
-            admin/src/ admin/public/ admin/build/ admin/index.html admin/gallery.html \
+            admin/src/ admin/public/ admin/build/ admin/index.html admin/gallery.html admin/package.json \
             admin/vite.config.ts admin/vite.gallery.config.ts \
             admin/playwright.layout-shift.config.ts admin/tests/layout-shift/ admin/tests/visual/capture.ts \
-            site/src/styles/design-tokens.css; then
+            package.json package-lock.json packages/ \
+            site/src/styles/ site/src/data/ site/src/assets/ site/src/lib/ \
+            site/src/internal/admin-guide/ site/src/pages/_admin-docs/ site/tests/fixtures/ \
+            site/public/brand/ site/scripts/public-fonts.json site/scripts/prepare-public-fonts.mjs; then
             echo "ui=false" >> "$GITHUB_OUTPUT"
           else
             test "$?" -eq 1
