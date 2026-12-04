@@ -21,6 +21,9 @@ A plugin cannot do these things:
 - Carry staff-only data. Version 1 is for public data only (section 7).
 - Publish, approve, pause or switch itself on. Those actions belong to staff, in Boardwalk's own dialogs.
 
+For a new outside tool proposal, explain how it fits these surfaces and link to
+the host contract's [outside tool fit](../cms/plugins.md#outside-tool-fit) section.
+
 ## 2. What an installed plugin looks like to staff
 
 - An admin installs the plugin one time for all of Boardwalk. No per-person install exists.
