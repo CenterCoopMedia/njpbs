@@ -504,6 +504,8 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
   } else if (rendererSha !== state.rendererSha) refuse();
   if (pointer.state === "idle" && pointer.activeCommitSha !== rendererSha) refuse();
   const document = (await readFieldsInTransaction(transaction, [firestore.doc(`cmsPosts/${state.postId}`)], POST_DECISION_FIELDS))[0].data();
+  // A withdrawn Post whose record was deleted answers 410 from its owner state alone (#686).
+  const deletedWithdrawal = !state.visible && document === undefined;
   const liveBlogCompatibility = require("./live-blog-compatibility");
   let liveBlogContract = candidate ? candidateNoBuildContract(candidate.noBuildPost) : capability;
   if (liveBlogCompatibility.requiredLiveBlogContractVersion(document?.published?.metadata?.liveBlog) > 1) liveBlogContract = {
@@ -512,10 +514,10 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
   if (!liveBlogCompatibility.candidateSupportsOwnedLiveBlog(state, document?.published, liveBlogContract)) {
     refuse("The installed Post renderer does not support the published live blog.");
   }
-  if (document?.published?.sourceVersion !== state.sourceVersion || publiclyVisible(document) !== state.visible ||
+  if (!deletedWithdrawal && (document?.published?.sourceVersion !== state.sourceVersion || publiclyVisible(document) !== state.visible ||
       document?.published?.metadata?.slug !== state.slug ||
       state.snapshotDigest && canonicalDigest(document?.published) !== state.snapshotDigest ||
-      state.datasetFiguresDigest && canonicalDigest(document?.published?.datasetFigures) !== state.datasetFiguresDigest) {
+      state.datasetFiguresDigest && canonicalDigest(document?.published?.datasetFigures) !== state.datasetFiguresDigest)) {
     if (canSkipUnverifiedSnapshot && state.ownedSlugs.includes(state.slug)) {
       return { kind: "unverified-snapshot", postId: state.postId, ownedSlugs: state.ownedSlugs, generation: state.generation };
     }
@@ -599,10 +601,12 @@ async function assertNoBuildOwnerPreservedInTransaction({ firestore, transaction
   // A missing record passes the election and live blog rules, so this order refuses as before.
   const refusal = await candidatePostRefusal({ firestore, transaction, candidate, contract, state, published: current?.published });
   if (refusal) refuse(refusal);
-  // A Post deleted outside Boardwalk leaves its owner behind. Name it; the
-  // readers and release verification still need that record.
+  // A Post deleted outside Boardwalk leaves its owner behind. A withdrawn
+  // owner keeps its routes at 410 from its own state (#686); a visible one
+  // has nothing to serve without its record.
   if (current === undefined && owner !== staticOwner) {
-    refuse(`Instant Post ${state.postId} has no Post record. Restore the Post or retire its publication owner.`);
+    if (state.visible) refuse(`Instant Post ${state.postId} has no Post record. Restore the Post.`);
+    if (state.mode !== "static") return;
   }
   if (owner === staticOwner) {
     return require("./no-build-post-static-return").assertStaticCandidateInTransaction({ firestore, transaction, state, candidate });
