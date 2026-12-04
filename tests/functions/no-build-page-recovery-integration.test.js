@@ -1171,6 +1171,22 @@ it("leaves a proof that its wake's budget ended pending, with no attempt spent",
     currentCodeRequest: scheduleFixture.request, now: () => time, deadline: (time = Date.now()) + 45_000, log: { warn: vi.fn(), error: vi.fn() },
     fetchPublic: async () => { time += 46_000; return new Response("Unavailable", { status: 503 }); } })).confirmed).toBe(false);
   expect((await proofRef.get()).data()).toMatchObject({ status: "failed", attempts: 1 });
+
+  // A Page failure followed by a Post read cut short at the deadline also counts.
+  await seedSettingsPosts(1);
+  await proofRef.update({ nextAttemptAt: 0 });
+  time = Date.now();
+  await expect(settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, now: () => time, deadline: time + 45_000, log: { warn: vi.fn(), error: vi.fn() },
+    fetchPublic: async (url, options) => {
+      if (new URL(url).pathname === "/watch/") return new Response("Unavailable", { status: 503 });
+      if (new URL(url).pathname.startsWith("/posts/")) {
+        time += 46_000;
+        throw Object.assign(new Error("Public Post confirmation timed out"), { code: "public-read-timeout" });
+      }
+      return publicFetch(url, options);
+    } })).rejects.toThrow();
+  expect((await proofRef.get()).data()).toMatchObject({ status: "failed", attempts: 2 });
 });
 
 it("does not spend the Page proof budget on wakes with too little shared deadline left", async () => {

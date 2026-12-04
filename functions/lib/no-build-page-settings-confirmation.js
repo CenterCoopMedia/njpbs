@@ -250,7 +250,7 @@ async function confirmNoBuildPageSettings({ firestore, operationId, target, head
     }
     return result;
   } catch (error) {
-    deadlineOnly = error?.code === PUBLIC_READ_TIMEOUT && now() >= deadline;
+    deadlineOnly = error?.code === PUBLIC_READ_TIMEOUT && !error.observedPageFailures && now() >= deadline;
     log.warn("Page consumer confirmation refused", { operationId, causes: confirmationErrorCauses(error) });
     failureReason = { code: "confirmation_error", causes: confirmationErrorCauses(error, { includeSource: false }) };
     throw error;
@@ -338,7 +338,11 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
   } catch (error) {
-    if (failures.length) unavailablePageConsumers(failures, log);
+    if (failures.length) {
+      unavailablePageConsumers(failures, log);
+      // A later timeout does not hide a Page failure already seen; the proof counts it.
+      if (error && typeof error === "object") error.observedPageFailures = failures.length;
+    }
     throw error;
   }
   if (failures.length) return unavailablePageConsumers(failures, log);
