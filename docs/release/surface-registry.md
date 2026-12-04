@@ -34,7 +34,6 @@ When adding or removing a workflow, Wrangler config or Functions export, update
 the corresponding registry entry in the same PR. Include disabled workflow
 source and all Wrangler config variants. A Functions export records its
 entrypoint, name and source module; conditionally enabled exports remain listed.
-The development manifest includes its optional cloud wake exports.
 
 Review the owning state-machine row when changing its source state fields or
 transitions. Update its state labels and owner paths when those facts change.
@@ -44,22 +43,17 @@ prove unchanged state semantics. Keep that review explicit.
 The Functions reader parses JavaScript with the site's locked TypeScript
 dependency. It reads literal `lazyExport` calls and static CommonJS and ESM
 exports without importing application code. It discovers Firebase package
-entrypoints, the development adapter and the recovered standalone billing
-Function's module. All symbols exported by that module are inventoried;
-helper exports are source declarations, not a deployed-function census.
-
-The dev adapter reads the frozen `DEV_FUNCTIONS` object and
-`CLOUD_WAKE_FUNCTIONS` list. Its registration program must match the recognized
-syntax shape, with the literal registration object inventoried separately.
-Comments, whitespace and quote style do not change that shape. Unknown producer
-programs and wildcard re-exports require an explicit source-reader change and
-a contract test; they must not disappear from the inventory silently.
+entrypoints and the recovered standalone billing Function's module. All symbols
+exported by that module are inventoried; helper exports are source
+declarations, not a deployed-function census. Wildcard re-exports require an
+explicit source-reader change and a contract test; they must not disappear from
+the inventory silently.
 
 ## Hosted check
 
 The existing hosted Policy job runs the registry check and its focused mutation
 contracts after its existing site dependency install. It covers new workflows,
-config variants and production/development export declarations, plus removed
+config variants and Functions export declarations, plus removed
 surfaces, missing owner paths, duplicate exports and unsupported registrations.
 It adds no job, dependency install, cloud request or credential requirement.
 Expected added time is less than one minute per run within Policy's existing

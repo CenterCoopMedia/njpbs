@@ -7,10 +7,9 @@ import admission from "../../functions/lib/public-release-admission.js";
 import { readInstalledPublicReleaseConsumerDeployment, prepareInstalledPublicReleaseConsumers, assertInstalledPublicReleaseConsumersInTransaction } from "../../site/scripts/public-release-installed-consumer-owner";
 import { installedConsumerFixture as fixture, sourceSha } from "../helpers/public-release-installed-consumers";
 
-it("uses the actual production and development export names", () => {
+it("uses the actual production export names", () => {
   for (const name of ["cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"]) {
     expect(readFileSync("functions/index.js", "utf8")).toContain(`lazyExport("${name}",`);
-    expect(readFileSync("functions/dev-manifest.js", "utf8")).toContain(`${name}:`);
   }
 });
 

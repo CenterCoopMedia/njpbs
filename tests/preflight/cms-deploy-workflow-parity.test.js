@@ -340,7 +340,7 @@ describe("Route D Cut A boundary placement", () => {
     const hold = steps.findIndex(row => row.name === "Require the dev publication hold before mutation");
     expect(steps[hold].run).toBe('test "$CMS_DEV_PUBLISH_ENABLED" = false');
     expect(hold).toBeLessThan(proof(steps, "preflight"));
-    const names = ["Deploy dev Firestore rules and indexes", "Set the matched dev Admin revision", "Deploy and attest dev reader mounts", "Deploy and verify isolated dev exact-preview gateways"];
+    const names = ["Deploy dev Firestore rules and indexes", "Deploy and verify isolated dev exact-preview gateways"];
     for (const name of names) {
       const index = steps.findIndex(row => row.name === name);
       expect(index).toBeGreaterThan(proof(steps, "preflight"));
@@ -458,7 +458,6 @@ describe("CMS deploy target", () => {
     expect(branches("CMS_TARGET_FIREBASE_CONFIG")).toEqual(["'firebase.dev.json'", "'firebase.json'"]);
     expect(branches("CMS_TARGET_FIREBASE_RULES")).toEqual(["'firestore:rules,firestore:indexes'", "'firestore:rules,firestore:indexes,storage'"]);
     expect(workflow.env.CMS_TARGET_RENDERER_SHA).toBeUndefined();
-    expect(deploy).not.toContain("CMS_DEV_RENDERER_SOURCE_SHA");
     const steps = Object.values(workflow.jobs).flatMap(current => current.steps);
     expect(steps.some(row => row.name === "Refuse development steps that still act on production systems")).toBe(false);
     // The Studio master steps use the target's own master bucket: dev names its bucket, and only

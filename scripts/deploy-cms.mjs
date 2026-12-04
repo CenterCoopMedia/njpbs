@@ -282,7 +282,7 @@ const steps = {
     await npx(["wrangler", "deploy", ...(dev ? config : ["--cwd", "cms-api"]), "--secrets-file", secrets, "--var", `CMS_API_SOURCE_SHA:${sha}`],
       { env: { CLOUDFLARE_API_TOKEN: dev && env.CLOUDFLARE_DEV_WORKER_TOKEN || env.CLOUDFLARE_API_TOKEN } });
   },
-  // cms-dev-deploy.yml confirms the live development renderer against its component receipt, so a development deploy
+  // check-cms-public-contract.mjs reads the development renderer's component receipt, so a development deploy
   // records one around the renderer. A receipt for another commit cannot vouch for the live rollout: the renderer then
   // deploys again under a new receipt.
   async renderer() {

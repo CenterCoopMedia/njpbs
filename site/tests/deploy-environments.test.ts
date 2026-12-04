@@ -177,7 +177,7 @@ describe("deploy credential environments", () => {
   });
 
   it.each([
-    ["cms-dev-deploy", "deploy", "development", "development", "cms-contract-source", "Smoke-test the pinned dev CMS boundaries"],
+    ["cms-dev-deploy", "deploy", "development", "development", "cms-contract-source", "Upload dev Admin to Pages"],
     ["cms-staging-deploy", "live-smoke", TARGET_ENVIRONMENT, '"$CMS_TARGET"', "cms-smoke-gate", "Smoke-test the deployed signed-out Admin shell"],
   ])("smokes one signed-in preview after the other live checks in %s", (name, id, environment, target, source, after) => {
     const job = workflow(name).jobs[id];

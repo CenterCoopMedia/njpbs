@@ -356,13 +356,7 @@ export async function readState({ firestore, target, cwd, dependencies }, { sign
   const sourceSha = target.environment === "production" ? functionsReceipt?.state === "complete" && functionsReceipt.mutation?.sourceSha : priorAdminSha;
   if (!SHA.test(sourceSha ?? "")) refuse("baseline-incomplete");
   const graph = await fingerprintFunctionGraph(sourceSha, { cwd });
-  let expectedExports = Object.keys(graph.exports);
-  if (target.environment === "development") {
-    const { stdout } = await execute("git", ["show", `${sourceSha}:functions/dev-manifest.js`], { cwd });
-    const parsed = [...stdout.matchAll(/^  ([A-Za-z][A-Za-z0-9]*): "\.\/[A-Za-z0-9-]+",?$/gm)].map(row => row[1]);
-    if (!parsed.length) refuse("dev-manifest");
-    expectedExports = parsed;
-  }
+  const expectedExports = Object.keys(graph.exports);
   const selectedFunctions = functions.filter(fn => (fn.labels?.["firebase-functions-codebase"] ?? "default") === (target.environment === "development" ? "dev" : "default"));
   if (selectedFunctions.length !== functions.length || functions.some(fn => fn.state !== "ACTIVE" || fn.serviceConfig?.allTrafficOnLatestRevision !== true ||
       fn.buildConfig?.entryPoint !== fn.name?.split("/").at(-1))) refuse("functions-inventory");
@@ -726,7 +720,7 @@ export async function main(argv = process.argv.slice(2)) {
       const attemptDirectory = await privateDirectory(directory, `attempt-${attempt}-`);
       const state = await readPinnedState({ signal, originalPriorAdminSha: previous?.priorAdminSha });
       await compareContractInputs({ candidateSha, baselineSha: state.identity.backend.baseline.sourceSha, cwd });
-      if (process.env.FORCE_FIREBASE === "true" || process.env.CMS_DEV_INSTALL_READER_BRIDGE === "true" || process.env.CMS_PRODUCTION_INSTALL_READER_BRIDGE === "true") refuse("plan-not-unchanged");
+      if (process.env.FORCE_FIREBASE === "true" || process.env.CMS_PRODUCTION_INSTALL_READER_BRIDGE === "true") refuse("plan-not-unchanged");
       const plan = environment === "production" ? await nativeProductionPlan({ candidateSha, cwd, directory: attemptDirectory, signal }) :
         await nativeDevelopmentPlan({ state, target, candidateSha, cwd, signal });
       assertUnchangedPlan(plan);

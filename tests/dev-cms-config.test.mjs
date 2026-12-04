@@ -21,7 +21,7 @@ for (const path of ["cms-api/wrangler.dev.jsonc", "preview-renderer/wrangler.dev
   mkdirSync(dirname(join(configDirectory, path)), { recursive: true });
   writeFileSync(join(configDirectory, path), readConfigSource(path));
 }
-for (const path of ["scripts/assert-dev-cms-targets.mjs", "scripts/lib/repository-identity.mjs", "functions/lib/dev-reader-deployment.js"]) {
+for (const path of ["scripts/assert-dev-cms-targets.mjs", "scripts/lib/repository-identity.mjs"]) {
   mkdirSync(dirname(join(configDirectory, path)), { recursive: true });
   writeFileSync(join(configDirectory, path), readFileSync(new URL(`../${path}`, import.meta.url)));
 }
@@ -51,7 +51,7 @@ test("the existing dev index deployment enables the report evidence TTL policy",
   const workflow = parse(readFileSync(new URL("../.github/workflows/cms-dev-deploy.yml", import.meta.url), "utf8"));
   const steps = workflow.jobs.deploy.steps;
   const deployIndexes = steps.findIndex(step => step.name === "Deploy dev Firestore rules and indexes");
-  assert.ok(deployIndexes >= 0 && deployIndexes < steps.findIndex(step => step.name === "Deploy and attest dev reader mounts"));
+  assert.ok(deployIndexes >= 0);
   assert.match(steps[deployIndexes].run, /--project njpbs-site-dev --config firebase\.dev\.json --only firestore:rules,firestore:indexes/);
 });
 
@@ -152,100 +152,29 @@ test("saved preview output agrees with the dev publication target tuple", () => 
   assert.throws(() => previewOutputTarget("production", "njpbs-site-dev"), /target differs/);
 });
 
-test("dev preview readiness requires the verified renderer SHA and dev-only service binding", () => {
+test("dev preview readiness stays off in the tracked config with a dev-only service binding", () => {
   const workspace = mkdtempSync(join(tmpdir(), "dev-preview-readiness-"));
   const root = pathToFileURL(`${workspace}/`);
-  const previousSha = process.env.CMS_DEV_RENDERER_SOURCE_SHA;
-  const sha = "a".repeat(40);
   try {
     for (const path of ["cms-api/wrangler.dev.jsonc", "preview-renderer/wrangler.dev.jsonc",
       "workers/wrangler.preview.dev.jsonc", "workers/wrangler.staff-preview.dev.jsonc", "firebase.dev.json", "functions/.env.njpbs-site-dev"]) {
       mkdirSync(dirname(join(workspace, path)), { recursive: true });
       writeFileSync(join(workspace, path), readConfigSource(path));
     }
+    assert.equal(assertDevConfigs(root), true);
     const envPath = join(workspace, "functions/.env.njpbs-site-dev");
     const original = readFileSync(envPath, "utf8");
-    writeFileSync(envPath, original.replace("CMS_PREVIEW_SERIALIZER_READY=false", "CMS_PREVIEW_SERIALIZER_READY=true")
-      .replace("CMS_PREVIEW_RENDERER_SHA=", `CMS_PREVIEW_RENDERER_SHA=${sha}`));
-    delete process.env.CMS_DEV_RENDERER_SOURCE_SHA;
-    assert.throws(() => assertDevConfigs(root), /Dev deployment config refused/);
-    process.env.CMS_DEV_RENDERER_SOURCE_SHA = "b".repeat(40);
-    assert.throws(() => assertDevConfigs(root), /Dev deployment config refused/);
-    process.env.CMS_DEV_RENDERER_SOURCE_SHA = sha;
-    assert.equal(assertDevConfigs(root), true);
+    for (const changed of [original.replace("CMS_PREVIEW_SERIALIZER_READY=false", "CMS_PREVIEW_SERIALIZER_READY=true"),
+      original.replace("CMS_PREVIEW_RENDERER_SHA=", `CMS_PREVIEW_RENDERER_SHA=${"a".repeat(40)}`)]) {
+      writeFileSync(envPath, changed);
+      assert.throws(() => assertDevConfigs(root), /Dev deployment config refused/);
+    }
+    writeFileSync(envPath, original);
     const apiPath = join(workspace, "cms-api/wrangler.dev.jsonc");
     const api = readFileSync(apiPath, "utf8");
     writeFileSync(apiPath, api.replace('"service": "template-dev-cms-preview-renderer"', '"service": "njpbs-cms-preview-renderer"'));
     assert.throws(() => assertDevConfigs(root), /Dev deployment config refused/);
-  } finally {
-    if (previousSha === undefined) delete process.env.CMS_DEV_RENDERER_SOURCE_SHA;
-    else process.env.CMS_DEV_RENDERER_SOURCE_SHA = previousSha;
-    rmSync(workspace, { recursive: true, force: true });
-  }
-});
-
-test("dev manifest has exactly the reviewed endpoints and only admitted secrets", () => {
-  const expected = [
-    "health", "donationHealth", "cmsCollectBoardwalkUsage", "cmsGetBoardwalkUsage",
-    "registerStaffProfile", "getStaffAccessStatus", "setStaffAccessLevel",
-    "deactivateStaff", "cmsValidateSiteAccess", "cmsGetContent",
-    "cmsListContent", "cmsSaveContent", "cmsTransitionContent", "cmsGetRevision",
-    "cmsListRevisions", "cmsRestoreRevision", "cmsAssignContent", "cmsListAudit",
-    "cmsPostTemplates", "cmsDatasets", "cmsElectionResultsSources", "cmsPlugins", "cmsPluginNudge", "cmsPluginIntake", "onElectionResultsSourcePoll", "onDatasetRefresh", "onPluginFeedSweep", "cmsGetNewsroomBanner", "cmsGetSettings", "cmsGetCoverageLabels", "cmsSaveSettings",
-    "cmsPublishSettings", "cmsGetPublicPage", "cmsListMedia", "cmsListMediaCategories",
-    "cmsListMediaUsage", "cmsListBylineAuthors", "cmsGetAuthorProfile",
-    "cmsPreview", "cmsPreviewStatus", "cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "cmsPublish", "cmsRecheckPublication", "cmsSubmitBugReport", "cmsReportClientError", "onNoBuildPostConfirmation",
-    "onNoBuildPostConfirmationRecovery", "onScheduledPublish",
-  ];
-  const { DEV_FUNCTIONS } = require("../functions/dev-manifest.js");
-  assert.deepEqual(Object.keys(DEV_FUNCTIONS), expected);
-  const script = `
-    const params = require("firebase-functions/params");
-    const original = params.defineSecret;
-    const seen = new Set();
-    params.defineSecret = name => { seen.add(name); return original(name); };
-    const functions = require("./functions/dev-index");
-    process.stdout.write(JSON.stringify({
-      names: Object.keys(functions),
-      declaredSecrets: [...seen].sort(),
-      endpoints: Object.fromEntries(Object.entries(functions).map(([name, fn]) => [name, fn.__endpoint])),
-    }));
-  `;
-  const result = spawnSync(process.execPath, ["-e", script], {
-    cwd: new URL("../", import.meta.url),
-    env: { ...process.env, GCLOUD_PROJECT: "njpbs-site-dev", CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_PUBLISH_TRANSPORT: "github" },
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0, result.stderr);
-  const loaded = JSON.parse(result.stdout);
-  assert.deepEqual(loaded.names, expected);
-  for (const name of ["cmsCollectBoardwalkUsage", "cmsGetBoardwalkUsage"]) {
-    assert.deepEqual(loaded.endpoints[name].secretEnvironmentVariables.map(secret => secret.key), ["CMS_EDGE_ORIGIN_SECRET"], name);
-  }
-  assert.deepEqual(loaded.endpoints.cmsSubmitBugReport.secretEnvironmentVariables.map(secret => secret.key), ["CMS_EDGE_ORIGIN_SECRET"]);
-  assert.deepEqual(loaded.endpoints.cmsRecheckPublication.secretEnvironmentVariables.map(secret => secret.key).sort(),
-    ["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET", "CMS_EDGE_ORIGIN_SECRET"]);
-  assert.deepEqual(loaded.declaredSecrets, ["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET",
-    "CMS_DEV_PUBLISH_APP_ID", "CMS_DEV_PUBLISH_APP_PRIVATE_KEY", "CMS_EDGE_ORIGIN_SECRET", "CMS_MEDIA_CACHE_PURGE_TOKEN"]);
-  for (const name of ["onNoBuildPostConfirmation", "onNoBuildPostConfirmationRecovery"]) {
-    assert.deepEqual(loaded.endpoints[name].secretEnvironmentVariables.map(secret => secret.key).sort(),
-      ["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET", "CMS_EDGE_ORIGIN_SECRET", "CMS_MEDIA_CACHE_PURGE_TOKEN"], name);
-  }
-  for (const name of ["cmsSaveContent", "cmsTransitionContent", "cmsPublish", "onScheduledPublish"]) {
-    const names = loaded.endpoints[name].secretEnvironmentVariables.map(secret => secret.key);
-    assert.ok(names.includes("CMS_DEV_PUBLISH_APP_ID"), name);
-    assert.ok(names.includes("CMS_DEV_PUBLISH_APP_PRIVATE_KEY"), name);
-    assert.ok(!names.includes("CMS_PUBLISH_GITHUB_TOKEN"), name);
-  }
-  for (const [name, endpoint] of Object.entries(loaded.endpoints)) {
-    assert.ok(!endpoint.secretEnvironmentVariables?.some(secret => secret.key === "CMS_PUBLISH_GITHUB_TOKEN"), name);
-  }
-  for (const [name, endpoint] of Object.entries(loaded.endpoints)) {
-    assert.equal(endpoint.minInstances, 0, name);
-    // The new dataset worker keeps a single-instance budget, like recovery.
-    assert.equal(endpoint.maxInstances, ["onScheduledPublish", "onNoBuildPostConfirmationRecovery", "onDatasetRefresh", "onElectionResultsSourcePoll", "onPluginFeedSweep"].includes(name) ? 1 : 2, name);
-    assert.deepEqual(endpoint.region, ["us-central1"], name);
-  }
+  } finally { rmSync(workspace, { recursive: true, force: true }); }
 });
 
 test("both dev intake bindings refuse missing, blank, and sending modes", () => {
@@ -301,67 +230,6 @@ test("dev dispatch cannot select the production publish event", () => {
   assert.match(wrongProject.stderr, /Development publication requires/);
 });
 
-test("dev source discovery without .env values declares only dev secrets", () => {
-  // Firebase CLI discovery env: firebase-tools prepare.js passes FIREBASE_CONFIG,
-  // GCLOUD_PROJECT and GOOGLE_CLOUD_QUOTA_PROJECT only.
-  const script = `
-    const params = require("firebase-functions/params");
-    const original = params.defineSecret;
-    const seen = new Set();
-    params.defineSecret = name => { seen.add(name); return original(name); };
-    require("./functions/dev-index");
-    process.stdout.write(JSON.stringify([...seen].sort()));
-  `;
-  const result = spawnSync(process.execPath, ["-e", script], {
-    cwd: new URL("../", import.meta.url),
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, FUNCTIONS_CONTROL_API: "true", GCLOUD_PROJECT: "njpbs-site-dev", GOOGLE_CLOUD_QUOTA_PROJECT: "njpbs-site-dev" },
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout), ["CMS_DEV_ACCESS_CLIENT_ID", "CMS_DEV_ACCESS_CLIENT_SECRET",
-    "CMS_DEV_PUBLISH_APP_ID", "CMS_DEV_PUBLISH_APP_PRIVATE_KEY", "CMS_EDGE_ORIGIN_SECRET", "CMS_MEDIA_CACHE_PURGE_TOKEN"]);
-});
-
-test("dev dotenv sets every declared non-secret param for non-interactive deploys", () => {
-  // firebase-tools resolveParams ignores param defaults in non-interactive mode.
-  const script = `
-    require("./functions/dev-index");
-    const { declaredParams } = require("firebase-functions/params");
-    process.stdout.write(JSON.stringify(declaredParams
-      .filter(param => !param.constructor.name.includes("Secret"))
-      .map(param => param.name)));
-  `;
-  const result = spawnSync(process.execPath, ["-e", script], {
-    cwd: new URL("../", import.meta.url),
-    env: { PATH: process.env.PATH, HOME: process.env.HOME, FUNCTIONS_CONTROL_API: "true", GCLOUD_PROJECT: "njpbs-site-dev" },
-    encoding: "utf8",
-  });
-  assert.equal(result.status, 0, result.stderr);
-  const dotenv = new Set(readFileSync(new URL("functions/.env.njpbs-site-dev", configRoot), "utf8")
-    .split(/\r?\n/).filter(line => line && !line.startsWith("#")).map(line => line.slice(0, line.indexOf("="))));
-  assert.deepEqual(JSON.parse(result.stdout).filter(name => !dotenv.has(name)), []);
-});
-
-test("dev source discovery refuses an explicit production environment", () => {
-  const result = spawnSync(process.execPath, ["-e", 'require("./functions/dev-index")'], {
-    cwd: new URL("../", import.meta.url),
-    env: { ...process.env, GCLOUD_PROJECT: "njpbs-site-dev", CMS_DEPLOYMENT_ENVIRONMENT: "production" },
-    encoding: "utf8",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Dev Functions require/);
-});
-
-test("dev source discovery refuses a production Firebase project", () => {
-  const result = spawnSync(process.execPath, ["-e", 'require("./functions/dev-index")'], {
-    cwd: new URL("../", import.meta.url),
-    env: { ...process.env, GCLOUD_PROJECT: "njpbs-site", CMS_DEPLOYMENT_ENVIRONMENT: "development", CMS_PUBLISH_TRANSPORT: "github" },
-    encoding: "utf8",
-  });
-  assert.notEqual(result.status, 0);
-  assert.match(result.stderr, /Dev Functions require/);
-});
-
 
 test("Admin upload executes only the checked dev Pages target outside repository config", () => {
   const { parse } = require("yaml");
@@ -403,53 +271,7 @@ test("Admin upload executes only the checked dev Pages target outside repository
   } finally { rmSync(workspace, { recursive: true, force: true }); }
 });
 
-// #2957 requires the verified renderer output to identify Functions and Admin
-// enablement. Exercise the shell/Git/env-file boundary on a temporary checkout.
-test("dev deployment writes the exact Admin source revision before Functions deploy", () => {
-  const { parse } = require("yaml");
-  const workflow = parse(readFileSync(new URL("../.github/workflows/cms-dev-deploy.yml", import.meta.url), "utf8"));
-  const steps = workflow.jobs.deploy.steps;
-  const writer = steps.find(step => step.name === "Set the matched dev Admin revision");
-  assert.ok(steps.indexOf(writer) < steps.findIndex(step => step.name === "Deploy and attest dev reader mounts"));
-  const workspace = mkdtempSync(join(tmpdir(), "dev-revision-test-"));
-  try {
-    mkdirSync(join(workspace, "scripts"));
-    mkdirSync(join(workspace, "functions/lib"), { recursive: true });
-    writeFileSync(join(workspace, "functions/lib/cms-publish-dispatch.js"), readFileSync(new URL("../functions/lib/cms-publish-dispatch.js", import.meta.url)));
-    // The tuple guard has separate contract coverage; this fixture exercises the
-    // shell/Git/env-file boundary without performing any remote deployment.
-    writeFileSync(join(workspace, "scripts/assert-dev-cms-targets.mjs"), "");
-    writeFileSync(join(workspace, "functions/.env.njpbs-site-dev"), "CMS_WRITEBACK_CONFIGURED=true\n");
-    const git = args => {
-      const result = spawnSync("git", args, { cwd: workspace, encoding: "utf8" });
-      assert.equal(result.status, 0, result.stderr);
-      return result.stdout.trim();
-    };
-    git(["init", "-q"]);
-    git(["-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", "commit", "--allow-empty", "-qm", "Fixture"]);
-    const sha = git(["rev-parse", "HEAD"]);
-    const run = (revision, pin = sha) => spawnSync("bash", ["-e", "-c", writer.run], {
-      cwd: workspace, encoding: "utf8", env: { PATH: process.env.PATH, GITHUB_SHA: "f".repeat(40), DEPLOY_SHA: revision,
-        CMS_DEV_RENDERER_SOURCE_SHA: pin,
-        CMS_PUBLISH_GITHUB_TRUSTED_ACTORS: JSON.stringify(["fixture-owner"]),
-        CANONICAL_GITHUB_REPOSITORY: repositoryFixture.CANONICAL_GITHUB_REPOSITORY,
-        CMS_PUBLISH_GITHUB_APP_ID: "1000001", CMS_PUBLISH_GITHUB_INSTALLATION_ID: "2000002" },
-    });
-    const result = run(sha);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(readFileSync(join(workspace, "functions/.env.njpbs-site-dev"), "utf8"),
-      `CMS_WRITEBACK_CONFIGURED=true\nCMS_ADMIN_BUILD_REVISION=${sha}\nCMS_PUBLISH_GITHUB_TRUSTED_ACTORS=["fixture-owner"]\nCMS_PUBLISH_GITHUB_REPOSITORY=${repositoryFixture.CANONICAL_GITHUB_REPOSITORY}\nCMS_PUBLISH_GITHUB_APP_ID=1000001\nCMS_PUBLISH_GITHUB_INSTALLATION_ID=2000002\nCMS_PREVIEW_SERIALIZER_READY=true\nCMS_PREVIEW_RENDERER_SHA=${sha}\n`);
-    assert.notEqual(run("0".repeat(40)).status, 0);
-    assert.notEqual(run(sha, "").status, 0);
-    writeFileSync(join(workspace, "functions/.env.njpbs-site-dev"), "CMS_WRITEBACK_CONFIGURED=true\n");
-    const pinned = "b".repeat(40);
-    assert.equal(run(sha, pinned).status, 0);
-    assert.equal(readFileSync(join(workspace, "functions/.env.njpbs-site-dev"), "utf8"),
-      `CMS_WRITEBACK_CONFIGURED=true\nCMS_ADMIN_BUILD_REVISION=${sha}\nCMS_PUBLISH_GITHUB_TRUSTED_ACTORS=["fixture-owner"]\nCMS_PUBLISH_GITHUB_REPOSITORY=${repositoryFixture.CANONICAL_GITHUB_REPOSITORY}\nCMS_PUBLISH_GITHUB_APP_ID=1000001\nCMS_PUBLISH_GITHUB_INSTALLATION_ID=2000002\nCMS_PREVIEW_SERIALIZER_READY=true\nCMS_PREVIEW_RENDERER_SHA=${pinned}\n`);
-  } finally { rmSync(workspace, { recursive: true, force: true }); }
-});
-
-test("dev deploy reads and confirms the renderer component receipt before dev credentials", () => {
+test("dev deploy admits only the owner on main and shares the dev concurrency group", () => {
   const { parse } = require("yaml");
   const workflow = parse(readFileSync(new URL("../.github/workflows/cms-dev-deploy.yml", import.meta.url), "utf8"));
   const context = actor => ({ format: (pattern, value) => pattern.replace("{0}", value),
@@ -460,24 +282,7 @@ test("dev deploy reads and confirms the renderer component receipt before dev cr
   const deploy = workflow.jobs.deploy;
   assert.equal(evaluate(deploy.if, context("fixture-owner")), true);
   assert.equal(evaluate(deploy.if, context("other-actor")), false);
-  const steps = deploy.steps;
-  const receipt = steps.find(step => step.name === "Read and confirm the dev renderer component receipt");
-  assert.ok(steps.indexOf(receipt) < steps.findIndex(step => step.name === "Authenticate to dev Firebase with OIDC"));
-  assert.ok(steps.indexOf(receipt) < steps.findIndex(step => step.name === "Set the matched dev Admin revision"));
-  assert.equal(receipt.if, undefined);
-  assert.deepEqual(Object.keys(receipt.env).sort(), ["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN", "CMS_PREVIEW_FIREBASE_ACCOUNT", "CMS_TARGET"]);
-  assert.equal(receipt.env.CMS_TARGET, "development");
-  assert.equal(receipt.env.CMS_PREVIEW_FIREBASE_ACCOUNT, "${{ secrets.CMS_DEV_PREVIEW_FIREBASE_ACCOUNT }}");
-  assert.equal(receipt.env.CLOUDFLARE_API_TOKEN, "${{ secrets.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN }}");
-  assert.match(receipt.run, /"\$RUNNER_TEMP\/cms-contract-source\/scripts\/component-runner\.mjs" renderer read/);
-  assert.match(receipt.run, /"\$RUNNER_TEMP\/cms-contract-source\/scripts\/component-runner\.mjs" renderer confirm --source-sha "\$sha"/);
-  assert.equal(steps.some(step => /--verify-pinned/.test(step.run ?? "")), false);
-  assert.equal(deploy.env.CMS_DEV_RENDERER_SOURCE_SHA, undefined);
-  const receiptRead = deploy.steps.findIndex(step => step.name === "Read and confirm the dev renderer component receipt");
-  assert.ok(receiptRead >= 0 && receiptRead < deploy.steps.findIndex(step => step.uses?.startsWith("google-github-actions/auth@")));
-  assert.match(deploy.steps[receiptRead].run, /renderer read\)"[\s\S]*renderer confirm --source-sha "\$sha"[\s\S]*CMS_DEV_RENDERER_SOURCE_SHA=%s\\n' "\$sha" >> "\$GITHUB_ENV"/);
-  assert.equal(deploy.steps[receiptRead].env.CLOUDFLARE_API_TOKEN, "${{ secrets.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN }}");
-  // Both dev renderer writers share one concurrency group, so they never run at once.
+  // Both dev deploy workflows share one concurrency group, so they never run at once.
   const staging = parse(readFileSync(new URL("../.github/workflows/cms-staging-deploy.yml", import.meta.url), "utf8"));
   assert.equal(workflow.concurrency.group, "cms-staging-deploy-development");
   assert.equal(evaluate(staging.concurrency.group, { inputs: { target: "development" } }), workflow.concurrency.group);

@@ -143,7 +143,7 @@ describe("forced Functions deployment inventory", () => {
       expect(loadFunctionDeployManifest(names, "njpbs-site", pathToFileURL(`${root}/`))).toHaveLength(4);
       expect(process.env.GCLOUD_PROJECT).toBe("njpbs-site");
       expect(process.env.GOOGLE_CLOUD_PROJECT).toBe("njpbs-site");
-      writeFileSync(join(root, "functions/package.json"), JSON.stringify({ main: "dev-index.js" }));
+      writeFileSync(join(root, "functions/package.json"), JSON.stringify({ main: "other-index.js" }));
       expect(() => loadFunctionDeployManifest(names, "njpbs-site", pathToFileURL(`${root}/`))).toThrow("entry point or codebase");
     } finally {
       for (const [name, value] of Object.entries(prior)) {

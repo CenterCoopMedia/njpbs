@@ -58,14 +58,14 @@ commit:
 gh workflow run cms-deploy.yml --repo "$PUB" --ref main -f target=development -f ref="$CANDIDATE"
 ```
 
-Then run the development deploy. It reads the renderer component receipt and
-confirms the live renderer before it deploys Functions:
+That run also deploys the dev Functions. Then run the development deploy, which
+deploys the dev Firestore rules, preview gateways and Admin:
 
 ```bash
 gh workflow run cms-dev-deploy.yml --repo "$PUB" --ref main -f deploy_ref="$CANDIDATE"
 ```
 
-Read the run conclusion and verify the deployed development Functions point to
+Read its conclusion and verify the dev Functions from the CMS deploy run point to
 the public repository and expected source. Then run the machine receipt proof:
 
 ```bash
