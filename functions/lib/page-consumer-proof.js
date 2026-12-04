@@ -28,8 +28,10 @@ async function claimPageConsumerProof({ firestore, operationId, identity, now, d
     if (!queue || queue.status === "cancelled" || digest(publicationIdentity(queue) ?? null) !== digest(identity)) return null;
     const key = proofKey(queue), stored = proofRow.data();
     const prior = stored?.key === key ? stored : null;
+    // Unrelated context jobs advance the shared revision every few minutes. A later context still serves this
+    // publication: only a new renderer or a context before it makes the proof stale (#778, #790).
     if (pointer.activeCommitSha !== identity.rendererSha || current?.schemaVersion !== 1 ||
-        current.revision !== identity.contextRevision || publicContextDigest(current.revision) !== identity.contextDigest) {
+        !(current.revision >= identity.contextRevision) || publicContextDigest(identity.contextRevision) !== identity.contextDigest) {
       if (prior?.status === "stale") return null;
       transaction.set(ref, staleProof(key, prior?.attempts ?? 0));
       return { stale: true };

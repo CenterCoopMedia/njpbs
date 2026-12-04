@@ -968,9 +968,9 @@ it.each(["context", "provider-refresh"])("confirms every settings alias behind a
   expect((await firestore.doc(publicContext.CURRENT_PATH).get()).data().operationIds).toEqual([anonymousId]);
 });
 
-it("refuses repeated stale-context Page sweeps before CODE or public reads", async () => {
+it("refuses repeated stale Page sweeps after a release before CODE or public reads", async () => {
   const { settingsOperationId } = await seedFullPageCoverage();
-  await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: 4 });
+  await firestore.doc("system/publicDeployment").update({ activeCommitSha: "f".repeat(40) });
   const before = scheduleFixture.codeRequests();
   const fetchPublic = vi.fn(() => { throw new Error("A stale proof must not fetch a public route"); });
   for (let wake = 0; wake < 12; wake++) {
@@ -1064,12 +1064,48 @@ it("retains the delay after a crashed Page proof and fences its late receipt", a
   expect((await proofRef.get()).data()).toMatchObject({ attempts: 4, status: "failed", nextAttemptAt: null,
     failureReason: { code: "lease_expired" } });
 
+  // A later shared context still serves this publication; a new renderer does not.
   await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 1 });
+  expect(await claim()).toBeNull();
+  expect((await proofRef.get()).data()).toMatchObject({ attempts: 4, status: "failed" });
+  await firestore.doc("system/publicDeployment").update({ activeCommitSha: "f".repeat(40) });
   expect(await claim()).toBeNull();
   const stale = (await proofRef.get()).data();
   expect(stale).toMatchObject({ attempts: 4, status: "stale" });
   expect(stale.failureReason).toBeUndefined();
 });
+
+it("confirms settings after unrelated context jobs advanced the shared revision", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const ref = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const identity = (await ref.get()).data().settingsPublication;
+  await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 2 });
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId,
+    target, headers, currentCodeRequest: scheduleFixture.request, fetchPublic: settingsPublicFetch(home) })).toEqual({ confirmed: true });
+  const { consumerReceipts } = (await ref.get()).data();
+  expect(consumerReceipts.pages).toMatchObject({ rendererSha: identity.rendererSha, contextRevision: identity.contextRevision,
+    contextDigest: identity.contextDigest });
+});
+
+it("confirms a settled settings row that left the aggregate aliases, and ends the scan of one no proof can confirm", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const ref = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const identity = (await ref.get()).data().settingsPublication;
+  const stranded = firestore.doc("cmsPublishQueue/strandedSettings0000");
+  await ref.update({ status: "success", consumerConfirmationPendingAt: Timestamp.fromMillis(1) });
+  await stranded.set({ transport: "public-context-no-build-v1", status: "success", consumerConfirmationPendingAt: Timestamp.fromMillis(2),
+    settingsPublication: { ...identity, operationId: stranded.id, originalOperationId: stranded.id, rendererSha: "e".repeat(40) } });
+  // The shared context moved on, so the aggregate alias list no longer names the settled row.
+  await firestore.doc(context.PUBLIC_CONTEXT_PATH).update({ revision: identity.contextRevision + 1 });
+  await settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, currentCodeRequest: scheduleFixture.request,
+    fetchPublic: settingsPublicFetch(home), deadline: Date.now() + 90_000 });
+  const settled = (await ref.get()).data();
+  expect(Object.keys(settled.consumerReceipts).sort()).toEqual(["home", "pages", "posts"]);
+  expect(settled.consumerConfirmationPendingAt).toBeUndefined();
+  const ended = (await stranded.get()).data();
+  expect(ended.consumerReceipts).toBeUndefined();
+  expect(ended.consumerConfirmationPendingAt).toBeUndefined();
+}, 45_000);
 
 it("does not spend the Page proof budget on wakes with too little shared deadline left", async () => {
   const { settingsOperationId } = await seedFullPageCoverage();

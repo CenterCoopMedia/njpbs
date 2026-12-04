@@ -1,6 +1,7 @@
 "use strict";
 
 const logger = require("firebase-functions/logger");
+const { FieldValue } = require("firebase-admin/firestore");
 const { confirmationErrorCauses } = require("./confirmation-error-causes");
 const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition, publicPagePath } = require("./public-page-contract");
 const { listNoBuildPageOwners, readNoBuildPageCapability, digest, refuse } = require("./no-build-page-ownership");
@@ -17,9 +18,10 @@ const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPubli
 const { postSettingsCoverage, readPostSettingsProof, readSettingsProofs } = require("./no-build-post-settings-confirmation");
 
 const { readRenderedRecordSourceReceipt, assertRecordSourceBinding, assertRenderedRecordSourceBinding } = require("./no-build-page-source-binding");
-const { claimPageConsumerProof } = require("./page-consumer-proof");
+const { claimPageConsumerProof, proofKey, publicationIdentity } = require("./page-consumer-proof");
 
 const { settingsProofTransaction, readSettingsInputs } = require("./settings-proof-transaction");
+const { publicContextDigest, publicContextDigestInRange, readPublicContextRevisionInTransaction } = require("./public-context-revision");
 
 const MAX_PAGES = 500 + Object.keys(PUBLIC_PAGE_DEFINITIONS).length;
 function unavailablePageConsumers(failures, log) {
@@ -368,17 +370,20 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     if (current.missing.length || current.rosterDigest !== coverage.rosterDigest || current.owners.length !== receipts.length ||
         digest(current.contexts) !== digest(coverage.contexts) ||
         digest(current.ownedContexts) !== digest(coverage.ownedContexts)) refuse();
+    // The public Pages may serve this publication's context or any later one (#778, #790).
+    const revision = await readPublicContextRevisionInTransaction(transaction, firestore);
+    const inRange = contextDigest => publicContextDigestInRange(contextDigest, revision, { floorRevision: identity.contextRevision });
     for (const receipt of contextReceipts) {
-      if (receipt.identity.rendererSha !== identity.rendererSha || receipt.identity.contextDigest !== identity.contextDigest ||
-          receipt.identity.contextRevision !== identity.contextRevision) refuse();
+      if (receipt.identity.rendererSha !== identity.rendererSha || !inRange(receipt.identity.contextDigest) ||
+          receipt.identity.contextDigest !== publicContextDigest(receipt.identity.contextRevision)) refuse();
     }
     const catalogWrites = [];
     for (const { state, receipt } of receipts) {
       const owner = current.owners.find(owner => owner.state.pageId === state.pageId)?.state;
       if (!owner || digest(owner) !== digest(state)) refuse();
       const authority = await readPageAuthorityInTransaction({ firestore, transaction, state: owner, rendererSha: identity.rendererSha, target });
-      if (receipt.rendererSha !== identity.rendererSha || receipt.contextDigest !== identity.contextDigest ||
-          authority.contextDigest !== identity.contextDigest || authority.admission.admissionRevision !== receipt.admissionRevision) refuse();
+      if (receipt.rendererSha !== identity.rendererSha || !inRange(receipt.contextDigest) ||
+          authority.contextDigest !== receipt.contextDigest || authority.admission.admissionRevision !== receipt.admissionRevision) refuse();
       if (owner.visible) {
         const rendered = current.ownedContexts.find(context => context.pageId === owner.pageId)?.rendered;
         if (!rendered) refuse();
@@ -402,9 +407,37 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     homeCapture.assertCurrent();
     for (const write of catalogWrites) write();
     transaction.update(accepted.ref, { "consumerReceipts.pages": consumer, "consumerReceipts.home": consumer,
-      "consumerReceipts.posts": consumer });
+      "consumerReceipts.posts": consumer, consumerConfirmationPendingAt: FieldValue.delete() });
     return { confirmed: true };
   }));
 }
 
-module.exports = { pageCoverage, confirmNoBuildPageSettings, readContextReceipt };
+// A settings or library card publication can settle before its consumers confirm, and it leaves the aggregate
+// alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
+// written, or until no proof can write them: the row is cancelled, a release replaced its renderer, or its proof
+// is stale, exhausted or verified (#790). Each pass moves an unfinished row to the end of the scan.
+async function confirmPendingContextConsumers({ firestore, now = Date.now, deadline, ...options }) {
+  const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
+  const errors = [];
+  for (const row of rows) {
+    if (now() >= deadline) break;
+    try { await confirmNoBuildPageSettings({ firestore, operationId: row.id, now, deadline, ...options }); }
+    catch (error) { errors.push(error); }
+    try {
+      await firestore.runTransaction(async transaction => {
+        const [current, proof, deployment] = await transaction.getAll(row.ref, row.ref.collection("confirmation").doc("page-consumers"),
+          firestore.doc("system/publicDeployment"));
+        const queue = current.data();
+        if (!queue?.consumerConfirmationPendingAt) return;
+        const ended = proof.data()?.key === proofKey(queue) && (["stale", "verified"].includes(proof.data().status) ||
+          proof.data().status === "failed" && proof.data().nextAttemptAt === null);
+        const done = queue.status === "cancelled" || ended ||
+          publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha;
+        transaction.update(row.ref, { consumerConfirmationPendingAt: done ? FieldValue.delete() : FieldValue.serverTimestamp() });
+      });
+    } catch (error) { errors.push(error); }
+  }
+  if (errors.length) throw new AggregateError(errors, "Settings consumer confirmation is unavailable");
+}
+
+module.exports = { pageCoverage, confirmNoBuildPageSettings, confirmPendingContextConsumers, readContextReceipt };

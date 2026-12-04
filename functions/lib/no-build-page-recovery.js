@@ -325,6 +325,11 @@ async function recoverNoBuildPageDetail({ firestore, operationId, fetchPublic = 
       }
       if (ids.length > 1 && now() < deadline) await require("./public-context-publication").retireConfirmedPublicContextAliases({ firestore });
     }
+    if (now() < deadline) {
+      try { await require("./no-build-page-settings-confirmation").confirmPendingContextConsumers({
+        firestore, target, headers: readHeaders, fetchPublic, now, deadline, currentCodeRequest, fetchPurge, purgeConfig }); }
+      catch { /* Each row keeps its marker and its proof's logged failure for the next wake. */ }
+    }
     return;
   }
   if (!/^[A-Za-z0-9]{20}$/.test(operationId)) refuse("Invalid Page confirmation operation.");
