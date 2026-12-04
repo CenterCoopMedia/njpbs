@@ -242,6 +242,9 @@ describe("public Worker candidate store", () => {
       idempotent: false,
       candidate: prepared.candidate,
     });
+    // The lease and its unsent write record commit in one transaction (#1055).
+    expect((await db.doc(`system/publicDeployment/deploymentWrites/${batch.buildBatchId}`).get()).data())
+      .toEqual({ schemaVersion: 1, leaseToken: acquired.lease.leaseToken, sent: false });
   });
 });
 

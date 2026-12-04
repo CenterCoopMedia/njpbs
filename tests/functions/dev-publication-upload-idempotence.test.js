@@ -319,7 +319,8 @@ describe("actual dev uploader with retained generic publication", () => {
     expect(await dev.readDevPublication(db, identity)).toEqual(before);
   });
 
-  it.each([["ready", 1], ["deploying", 0]])("reuses the uploaded candidate in %s and sends no second upload or activation", async (phase, expectedActivations) => {
+  // A held lease whose write was never sent sends it once on the retry (#1055).
+  it.each([["ready", 1], ["deploying", 1]])("reuses the uploaded candidate in %s and sends no second upload or activation", async (phase, expectedActivations) => {
     const { artifact, candidate } = await retainedArtifact();
     if (phase === "deploying") {
       const acquired = await dev.acquireDevDeploymentLease(db, identity);
@@ -336,6 +337,9 @@ describe("actual dev uploader with retained generic publication", () => {
     expect(observed.first).toBe("success");
     expect(observed.second).toBe("success");
     expect(observed.requests.filter(request => request.method === "POST")).toHaveLength(expectedActivations);
+    // The lease was recorded unsent when it was taken, and the development write marked it sent before its POST.
+    expect((await db.doc(`system/publicDeployment/deploymentWrites/${identity.buildBatchId}`).get()).data())
+      .toMatchObject({ sent: true });
     expect(observed.requests).toHaveLength(observed.providerReadsAfterFirst);
     expect(observed.commandsAfterSecond).toBe(observed.commandsAfterFirst);
     expect(observed.commandsAfterSecond.trim().split("\n").map(line => JSON.parse(line))).toEqual([["--version"]]);

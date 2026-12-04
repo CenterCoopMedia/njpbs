@@ -46,7 +46,6 @@ const coordinatorModule = requireModule(
     runtime?: PublicationRuntime;
     target?: PublicationTarget;
   }): Promise<LeaseAcquisition>;
-  recordPublicDeploymentLease(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"recorded" | "not-held">;
   claimPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"claimed" | "sent" | "unrecorded" | "not-held">;
   readPublicDeploymentWrite(input: { firestore: Firestore; lease: PublicDeploymentLease }): Promise<"unsent" | "sent" | "absent">;
 };
@@ -81,7 +80,7 @@ const outcomeStoreModule = requireModule(
 };
 
 const { parseCloudflareToken } = bootstrapOperatorModule;
-const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite, recordPublicDeploymentLease } = coordinatorModule;
+const { acquirePublicDeploymentLease, claimPublicDeploymentWrite, readPublicDeploymentWrite } = coordinatorModule;
 const { planPublicWorkerActivationEvidence } = activationEvidenceModule;
 const { settlePublicDeploymentOutcome, PublicDeploymentTerminalEvidenceError, recordPublisherSwitchIntent } = outcomeStoreModule;
 
@@ -548,7 +547,6 @@ async function activateOnce({
   requestPublication = requestPublicPublicationReceipt,
   acquireLeaseFn = acquirePublicDeploymentLease,
   settleOutcomeFn = settlePublicDeploymentOutcome,
-  recordLeaseFn = recordPublicDeploymentLease,
   claimWriteFn = claimPublicDeploymentWrite,
   writeRecordedFn = readPublicDeploymentWrite,
   target,
@@ -567,7 +565,6 @@ async function activateOnce({
   requestPublication?: RequestPublication;
   acquireLeaseFn?: AcquireLease;
   settleOutcomeFn?: SettleOutcome;
-  recordLeaseFn?: typeof recordPublicDeploymentLease;
   claimWriteFn?: typeof claimPublicDeploymentWrite;
   writeRecordedFn?: typeof readPublicDeploymentWrite;
 }): Promise<ActivationResult> {
@@ -646,20 +643,11 @@ async function activateOnce({
   };
 
   // Cloudflare takes no expected version with a deployment, so a lease sends
-  // one write, recorded {sent: false} when the lease is taken and {sent: true}
-  // before the write is sent. A held lease still unsent was never written:
-  // this attempt sends it. A sent one, one with no record (older code or the
-  // development publication path) or another lease's is only read: its write
-  // can still land, also after a later release (#1020).
-  if (!acquisition.idempotent) {
-    // A stop between the lease and this record leaves no record, so the lease
-    // is only read, as on main (accepted residual, #1055).
-    try {
-      await recordLeaseFn({ firestore, lease });
-    } catch (error) {
-      reportActivationFault("deployment write record", error);
-    }
-  }
+  // one write, recorded {sent: false} in the transaction that takes the lease
+  // and {sent: true} before the write is sent. A held lease still unsent was
+  // never written: this attempt sends it. A sent one, one with no record (older
+  // code) or another lease's is only read: its write can still land, also after
+  // a later release (#1020, #1055).
   const recorded = acquisition.idempotent ? await writeRecordedFn({ firestore, lease }) : "unsent";
   let claimed = false;
   const claimWrite = async (): Promise<boolean> => {
@@ -692,6 +680,15 @@ async function activateOnce({
         withinReadDeadline: true,
       });
       assertProductionWorkerSubdomainDisabled(subdomainResponse);
+      // The write's answer is not the setting: read the subdomain back before the deployment write.
+      // Development reads it in its private check below.
+      if (publicWorkerTarget(selected).environment !== "development") {
+        assertProductionWorkerSubdomainDisabled(await requestJson({
+          url: workerApiPath(`/workers/scripts/${selected.workerName}/subdomain`),
+          method: "GET",
+          token: cloudflareApiToken,
+        }));
+      }
       await assertDevelopmentWorkerPrivate(selected, requestJson, cloudflareApiToken);
     } catch (error) {
       reportActivationFault("before the deployment write", error);
@@ -732,7 +729,7 @@ async function activateOnce({
         // deadline, the one such loop on this path (coordinator, Dec. 3, 2026):
         // it took no effect, and ending it would leave the write record sent
         // with nothing sent. A failed lease read after a refusal leaves that
-        // same record, unchanged from before; #1055 owns the write record.
+        // same record.
         reportActivationFault("deployment write", error);
         refused = error instanceof RefusedRequestError;
         if (refused) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));

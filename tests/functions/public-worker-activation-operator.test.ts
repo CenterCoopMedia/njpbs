@@ -185,7 +185,7 @@ function operator(overrides: Record<string, unknown> = {}) {
     workersResponse(),
     triggersResponse(),
     triggersResponse(),
-    disabledSubdomainResponse(),
+    disabledSubdomainResponse(), disabledSubdomainResponse(),
     { success: true, result: deploymentStatus() },
     deploymentsResponse(),
     triggersResponse(),
@@ -202,7 +202,6 @@ function operator(overrides: Record<string, unknown> = {}) {
     requestPublication,
     acquireLeaseFn,
     settleOutcomeFn,
-    recordLeaseFn: vi.fn(async () => "recorded" as const),
     claimWriteFn: vi.fn(async () => "claimed" as const),
     writeRecordedFn: vi.fn(async () => "sent" as const),
     ...overrides,
@@ -312,12 +311,13 @@ describe("public Worker activation operator", () => {
       buildBatchId: prepared.buildBatchId,
       commitSha: prepared.commitSha,
     });
-    expect(fixture.requestJson).toHaveBeenCalledTimes(7);
+    expect(fixture.requestJson).toHaveBeenCalledTimes(8);
     expect(fixture.requestJson.mock.calls.map(([request]) => request.url))
       .toEqual([
         `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts`,
         `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/builds/workers/${WORKER_TAG}/triggers`,
         `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/builds/workers/${WORKER_TAG}/triggers`,
+        `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/subdomain`,
         `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/subdomain`,
         `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/deployments`,
         `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/deployments`,
@@ -328,7 +328,8 @@ describe("public Worker activation operator", () => {
       token: TOKEN,
       body: { enabled: false, previews_enabled: false },
     });
-    const deploymentRequest = fixture.requestJson.mock.calls[4][0];
+    expect(fixture.requestJson.mock.calls[4][0]).toMatchObject({ method: "GET", token: TOKEN });
+    const deploymentRequest = fixture.requestJson.mock.calls[5][0];
     expect(deploymentRequest).toMatchObject({
       method: "POST",
       token: TOKEN,
@@ -457,7 +458,7 @@ describe("public Worker activation operator", () => {
 
   it("writes from the attempt that acquired the lease only, also while that write is paused", async () => {
     const started = Promise.withResolvers<void>(), answer = Promise.withResolvers<unknown>();
-    const queue = requestQueue([workersResponse(), triggersResponse(), triggersResponse(), disabledSubdomainResponse(),
+    const queue = requestQueue([workersResponse(), triggersResponse(), triggersResponse(), disabledSubdomainResponse(), disabledSubdomainResponse(),
       null, deploymentsResponse(), triggersResponse()]);
     const first = operator({ requestJson: vi.fn(async (request: { method: string; url: string }) => {
       const next = await queue(request);
@@ -487,7 +488,7 @@ describe("public Worker activation operator", () => {
   ])("writes nothing after waiting when %s", async (_name, later) => {
     const fixture = operator({
       acquireLeaseFn: vi.fn<() => Promise<unknown>>(later).mockResolvedValueOnce(acquired()),
-      requestJson: requestQueue([workersResponse(), triggersResponse(), triggersResponse(), disabledSubdomainResponse()]),
+      requestJson: requestQueue([workersResponse(), triggersResponse(), triggersResponse(), disabledSubdomainResponse(), disabledSubdomainResponse()]),
     });
 
     expect((await runPublicWorkerActivationOperator(fixture.input)).outcome).toBe("reconciling");
@@ -497,7 +498,7 @@ describe("public Worker activation operator", () => {
   it("sends a refused write again and never a lost one", async () => {
     const run = async (answers: unknown[]) => {
       const fixture = operator({
-        requestJson: requestQueue([workersResponse(), triggersResponse(), triggersResponse(), disabledSubdomainResponse(), ...answers]),
+        requestJson: requestQueue([workersResponse(), triggersResponse(), triggersResponse(), disabledSubdomainResponse(), disabledSubdomainResponse(), ...answers]),
       });
       const { outcome } = await runPublicWorkerActivationOperator(fixture.input);
       return { outcome, writes: writes(fixture.requestJson) };
@@ -582,7 +583,7 @@ describe("public Worker activation operator", () => {
         workersResponse(),
         triggersResponse(),
         triggersResponse(),
-        disabledSubdomainResponse(),
+        disabledSubdomainResponse(), disabledSubdomainResponse(),
         new Error("connection reset"),
         deploymentsResponse(),
         triggersResponse(),
@@ -593,6 +594,24 @@ describe("public Worker activation operator", () => {
       .toBe("deployed");
     expect(fixture.settleOutcomeFn.mock.calls[0][0].evidence.action)
       .toBe("activate");
+  });
+
+  it("sends no deployment write when the subdomain still reads enabled after its disable was answered", async () => {
+    const fixture = operator({
+      requestJson: requestQueue([
+        workersResponse(),
+        triggersResponse(),
+        triggersResponse(),
+        disabledSubdomainResponse(),
+        { success: true, result: { enabled: true, previews_enabled: false } },
+      ]),
+    });
+
+    expect((await runPublicWorkerActivationOperator(fixture.input)).outcome)
+      .toBe("reconciling");
+    expect(fixture.requestJson.mock.calls.map(([request]) => request.url)
+      .filter(url => url.endsWith("/deployments"))).toEqual([]);
+    expect(fixture.settleOutcomeFn.mock.calls[0][0].evidence).toEqual({ action: "reconcile" });
   });
 
   it("fences an exact version when the public receipt does not match", async () => {
@@ -613,7 +632,7 @@ describe("public Worker activation operator", () => {
         workersResponse(),
         triggersResponse(),
         triggersResponse(),
-        disabledSubdomainResponse(),
+        disabledSubdomainResponse(), disabledSubdomainResponse(),
         { success: true, result: deploymentStatus() },
         deploymentsResponse(),
         triggersResponse({ deploy_command: "npx wrangler deploy" }),

@@ -167,6 +167,7 @@ describe("public Worker activation operator store integration", () => {
         }],
       },
       DISABLED_SUBDOMAIN,
+      DISABLED_SUBDOMAIN,
       { success: true, result: { id: DEPLOYMENT_ID } },
       {
         success: true,
@@ -270,6 +271,7 @@ describe("public Worker activation operator store integration", () => {
       workers,
       trigger,
       trigger,
+      DISABLED_SUBDOMAIN,
       DISABLED_SUBDOMAIN,
       { success: true, result: { id: DEPLOYMENT_ID } },
       deployment(

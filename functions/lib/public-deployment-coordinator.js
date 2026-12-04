@@ -290,6 +290,10 @@ async function acquirePublicDeploymentLease({
         leaseAcquiredAt: timestamp,
         ...predecessor,
       });
+      // The lease and its unsent write record commit together, so a retry
+      // after any stop can tell "never sent" from "unknown" (#1055).
+      transaction.set(publicDeploymentWriteRef(firestore, buildBatchId),
+        { schemaVersion: 1, leaseToken: serverOwnedLeaseToken, sent: false });
       return { action: plan.action, idempotent: false, candidate };
     },
   );
@@ -328,12 +332,12 @@ function publicDeploymentWriteRef(firestore, buildBatchId) {
 }
 
 // The provider takes no expected version, so a lease sends one deployment
-// write, recorded in two steps: {sent: false} right after the lease is
-// taken, {sent: true} committed before the write is sent. Only a held lease
-// whose record says sent: false is proven unwritten, so its next attempt may
-// send it. No record (a lease of older code or of another writer) or a record
-// of another lease proves nothing and is only read: a lost write can still
-// land, also after a later release.
+// write, recorded in two steps: {sent: false} in the transaction that takes
+// the lease, {sent: true} committed before the write is sent. Only a held
+// lease whose record says sent: false is proven unwritten, so its next attempt
+// may send it. No record (a lease of older code) or a record of another lease
+// proves nothing and is only read: a lost write can still land, also after a
+// later release.
 async function heldDeploymentWrite(firestore, lease, transaction) {
   if (!firestore || typeof firestore.runTransaction !== "function" || !isPublicDeploymentIdentifier(lease?.buildBatchId) ||
       typeof lease.leaseToken !== "string" || !lease.leaseToken) {
@@ -346,15 +350,6 @@ async function heldDeploymentWrite(firestore, lease, transaction) {
     pointer.leaseToken === lease.leaseToken;
   const marker = markerSnapshot.data();
   return { held, markerRef, marker: marker?.leaseToken === lease.leaseToken ? marker : undefined };
-}
-
-async function recordPublicDeploymentLease({ firestore, lease }) {
-  return firestore.runTransaction(async (transaction) => {
-    const { held, markerRef, marker } = await heldDeploymentWrite(firestore, lease, transaction);
-    if (!held) return "not-held";
-    if (!marker) transaction.set(markerRef, { schemaVersion: 1, leaseToken: lease.leaseToken, sent: false });
-    return "recorded";
-  });
 }
 
 async function claimPublicDeploymentWrite({ firestore, lease }) {
@@ -378,7 +373,6 @@ module.exports = {
   acquirePublicDeploymentLease,
   claimPublicDeploymentWrite,
   readPublicDeploymentWrite,
-  recordPublicDeploymentLease,
   publicBuildBatchRef,
   publicDeploymentRef,
   publicWorkerCandidateRef,
