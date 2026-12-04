@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-04",
+  "kind": "fixed",
+  "order": 1796342400000,
+  "title": "Site setting and program updates finish their public check",
+  "body": "After you publish a site setting, a library card or a program update, Boardwalk checks that the public pages show it. Before, that check could stop when other site updates ran at the same time, and the update stayed at \"taking longer than expected\" even though it was live. The check now accepts those updates and tries again until it finishes.",
+  "prs": []
+}
