@@ -98,6 +98,8 @@ export interface PluginConnection {
   holdKind: "source" | "binding" | "dataset" | null;
   feedFailure: { reason: string; commit: string; at: string } | null;
   pendingCommit: string | null;
+  /** The waiting feed's fingerprint; approval names it, so a newer feed is never approved unseen. */
+  pendingDigest: string | null;
   /** When the plugin made the waiting feed, and how many data points it carries. */
   pendingGeneratedAt: string | null;
   pendingPointCount: number | null;
@@ -122,7 +124,7 @@ export interface PluginApi {
   dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;
   setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
   connect(input: { pluginId: string; datasetKey: string; datasetId: string; baseVersion: number }): Promise<PluginConnection>;
-  connection(input: { action: ConnectionAction; pluginId: string; datasetKey: string; baseVersion: number }): Promise<PluginConnection>;
+  connection(input: { action: ConnectionAction; pluginId: string; datasetKey: string; baseVersion: number; pendingDigest?: string }): Promise<PluginConnection>;
 }
 
 export function pluginApi(getToken: () => Promise<string>): PluginApi {

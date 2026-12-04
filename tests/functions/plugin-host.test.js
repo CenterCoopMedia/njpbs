@@ -194,11 +194,14 @@ describe("plugin host data path", () => {
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
     // Approval saves nothing while a staff draft is open on the bound dataset.
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
-    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
+    // Approval names the feed the publisher saw; any other digest is refused.
+    expect(await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: "0".repeat(64), baseVersion: 1 }))
+      .toMatchObject({ status: 409, body: { error: "The feed changed since you looked. Review it again." } });
+    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: 1 });
     expect(refused.status).toBe(409);
     expect((await connection()).authorizedConfigRevision).toBeNull();
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "approved" });
-    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
+    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: 1 });
     expect(approved.status, approved.body.error).toBe(200);
     expect(approved.body.publication).toMatchObject({ published: true });
     const first = approved.body.publication.releaseId;
@@ -284,11 +287,11 @@ describe("plugin host data path", () => {
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBeNull();
     // A dataset use that breaks after the feed became pending refuses the approval: nothing is authorized.
     await brokenUse.set({ datasetId: rebound, collection: "cmsMedia", documentId: "x", blockId: "y", releasePolicy: "pinned" });
-    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: (await connection()).version });
     expect(refused).toMatchObject({ status: 409, body: { error: "A dataset use needs repair before approval." } });
     expect((await connection()).authorizedConfigRevision).not.toBe((await connection()).configRevision);
     await brokenUse.delete();
-    const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: (await connection()).version });
     expect(moved.body.publication).toMatchObject({ published: true });
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
     const status = await call({ action: "status", pluginId: "data-hub" });
@@ -467,7 +470,7 @@ describe("plugin feed ingress", () => {
     const invalid = serveFeed(release(71));
     expect((await check(invalid)).held).toMatch(/^data\/value/);
     expect(await connection()).toMatchObject({ lastHoldReason: null, holdKind: null, feedFailure: { commit: invalid } });
-    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: (await connection()).version });
     expect(approved.status, approved.body.error).toBe(200);
 
     // A refresh hold that a read hold replaced still retries: the pending feed publishes when the refresh succeeds.

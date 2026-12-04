@@ -349,7 +349,9 @@ a feed until a private signed-in channel exists.
 5. Approve once: at connect, a staff member binds the manifest dataset to one
    Boardwalk dataset (existing or new). The first valid feed, or the first
    after a schema change, waits as pending. A staff member with
-   `datasets.approve` approves it in Boardwalk. This is the election
+   `datasets.approve` approves it in Boardwalk. The approval names the
+   waiting feed's digest that the staff member saw, and a newer feed is
+   refused with 409 until they look again. This is the election
    `approve-once` mode (`functions/lib/election-source-connections.js:136`,
    `:164-166`; hold at `functions/lib/election-source-poller.js:161-163`).
 6. After that, each valid feed publishes through the system publication

@@ -36,7 +36,7 @@ const REQUEST_FIELDS = Object.freeze({
   request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
-  approve: ["pluginId", "datasetKey", "baseVersion"], pause: ["pluginId", "datasetKey", "baseVersion"], resume: ["pluginId", "datasetKey", "baseVersion"],
+  approve: ["pluginId", "datasetKey", "pendingDigest", "baseVersion"], pause: ["pluginId", "datasetKey", "baseVersion"], resume: ["pluginId", "datasetKey", "baseVersion"],
   activate: ["pluginId", "versionId", "baseVersion"], rollback: ["pluginId", "baseVersion"],
   // The review identity only.
   reviewJobs: [], reviewArchive: ["jobId"], reviewResult: ["result"],
@@ -59,6 +59,7 @@ const FIELD_CHECKS = Object.freeze({
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
   screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
+  pendingDigest: [matches(/^[a-f0-9]{64}$/), "Reload the plugin before approving its feed."],
   repositoryId: [value => typeof value === "number" && Number.isSafeInteger(value) && value > 0, "Review the plugin again before installing it."],
   subject: [value => value === null || validPluginId(value), "Choose a plugin, or ask for a new one."],
   note: [value => typeof value === "string" && value.trim().length > 0 && value.length <= MAX_REQUEST_NOTE,

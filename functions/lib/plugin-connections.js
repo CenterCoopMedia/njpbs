@@ -91,6 +91,8 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
       // Approval publishes the pending feed in the approval transaction: a feed that fails any host
       // check now refuses the approval, so the authorization never outlives it.
       async approved({ transaction, before, after, context: { plugin, version } }) {
+        // The publisher approves the feed they were shown; a newer feed waits for its own look.
+        if (before.pendingDigest !== request.pendingDigest) fail("The feed changed since you looked. Review it again.", 409);
         let result;
         try {
           result = await publication({ firestore, transaction, pluginId: request.pluginId, datasetKey: request.datasetKey,

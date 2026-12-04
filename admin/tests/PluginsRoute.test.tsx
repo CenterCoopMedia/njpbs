@@ -18,7 +18,7 @@ const COMMIT = "a".repeat(40);
 const connection = (patch: Partial<PluginConnection>): PluginConnection => ({
   pluginId: "data-hub", datasetKey: "electricity", config: { datasetId: "rates" }, version: 3, configRevision: 1,
   authorizedConfigRevision: null, paused: false, lastCheckAt: "2026-12-03T12:00:00Z", lastSourceSuccessAt: "2026-12-03T12:00:00Z",
-  lastGoodAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "b".repeat(40),
+  lastGoodAt: null, lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "b".repeat(40), pendingDigest: "f".repeat(64),
   pendingGeneratedAt: "2026-12-03T11:00:00Z", pendingPointCount: 12, ...patch,
 });
 const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus => ({
@@ -153,7 +153,7 @@ describe("plugin library", () => {
     fireEvent.click(within(screen.getByRole("dialog", { name: "Approve the waiting feed for Electricity rates?" }))
       .getByRole("button", { name: "Approve and publish" }));
     await waitFor(() => expect(calls("approve")).toHaveLength(1));
-    expect(calls("approve")[0][2]).toEqual({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 3 });
+    expect(calls("approve")[0][2]).toEqual({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 3, pendingDigest: "f".repeat(64) });
 
     // A dataset a newer version dropped stays listed, held, with its pause.
     const gas = within(detail).getByText("gas").closest("li")!;

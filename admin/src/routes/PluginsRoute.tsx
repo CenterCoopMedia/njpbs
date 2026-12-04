@@ -550,7 +550,10 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
         title: `Approve the waiting feed for ${title}?`,
         body: [`It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`],
         confirmLabel: "Approve and publish", busyLabel: "Publishing",
-        run: async () => { await api.connection({ action: "approve", pluginId, datasetKey, baseVersion }); refresh(); },
+        run: async () => {
+          await api.connection({ action: "approve", pluginId, datasetKey, baseVersion, pendingDigest: connection.pendingDigest ?? "" });
+          refresh();
+        },
       })}><Icon name="check" />Approve</Button> : null}
       {connection.paused
         ? !removed ? <Button onClick={() => ask({ title: `Resume ${title}?`, body: ["New feeds can publish again. A feed sent while it was paused waits for the next check."],

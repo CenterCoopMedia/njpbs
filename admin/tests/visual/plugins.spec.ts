@@ -19,7 +19,7 @@ const status = (id: string, name: string, enabled: boolean, connections: object[
 const connection = (datasetKey: string, patch: object) => ({
   pluginId: "electricity", datasetKey, config: { datasetId: "nj-electricity" }, version: 2, configRevision: 1, authorizedConfigRevision: null,
   paused: false, lastCheckAt: "2026-12-03T15:10:00Z", lastSourceSuccessAt: "2026-12-03T15:10:00Z", lastGoodAt: null,
-  lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10),
+  lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10), pendingDigest: "5c".repeat(32),
   pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24, ...patch,
 });
 const PLUGINS = [
