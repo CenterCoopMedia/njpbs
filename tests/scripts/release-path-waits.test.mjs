@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
-import { REMAINING, ROOT, countByFile, listReleasePathFiles, timeSites } from "./release-path-files.mjs";
+import { CODE_CONSTRUCTS, REMAINING, ROOT, countByFile, listReleasePathFiles, timeSites } from "./release-path-files.mjs";
 
 const files = listReleasePathFiles();
 const sites = timeSites(files);
@@ -38,6 +38,16 @@ test("the release path includes every adapter the component runner loads by name
   const adapters = new Set(Object.values(DEPLOYMENT_COMPONENTS).flatMap(row => Object.values(row.operations)).flatMap(adapter => adapter.module ?? []));
   assert.ok(adapters.size > 1);
   for (const module of adapters) assert.ok(files.includes(`scripts/${module}`), `scripts/${module} is on the release path`);
+});
+
+test("the release path includes the publisher Worker and its imports", () => {
+  for (const path of ["publisher/worker.ts", "publisher/withdrawal-catalog.ts"]) assert.ok(files.includes(path), `${path} is on the release path`);
+});
+
+test("an attempt cap counts at any limit above one", () => {
+  const cap = new Map(CODE_CONSTRUCTS).get("attempt cap");
+  for (const line of ["attempt <= 3", "attempt <= 10", "tries < 12", "attempts >= 100"]) assert.match(line, cap);
+  for (const line of ["attempt <= 1", "attempts > 0"]) assert.doesNotMatch(line, cap);
 });
 
 test("the release path includes the shell scripts and child processes that code runs by name", () => {

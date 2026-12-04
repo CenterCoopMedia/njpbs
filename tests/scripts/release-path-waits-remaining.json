@@ -74,6 +74,7 @@
   "publisher/pair-work-reader.ts": 4,
   "publisher/pending-work.ts": 10,
   "publisher/publication-health.ts": 5,
+  "publisher/withdrawal-catalog.ts": 9,
   "scripts/admin-status-manifest.mjs": 1,
   "scripts/alt-text-sweep.mjs": 9,
   "scripts/bootstrap-public-deployment.cjs": 1,
