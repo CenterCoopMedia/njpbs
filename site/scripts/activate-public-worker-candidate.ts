@@ -723,7 +723,11 @@ async function activateOnce({
         // The response is ambiguous. The authoritative active-deployment read
         // below decides whether the exact version is live or must reconcile.
         // Only a refused write is sent again: a lost one can still take effect,
-        // also after a later release.
+        // also after a later release. A refused write is asked again with no
+        // deadline, the one such loop on this path (coordinator, Dec. 3, 2026):
+        // it took no effect, and ending it would leave the write record sent
+        // with nothing sent. A failed lease read after a refusal leaves that
+        // same record, unchanged from before; #1055 owns the write record.
         reportActivationFault("deployment write", error);
         refused = error instanceof RefusedRequestError;
         if (refused) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
@@ -952,7 +956,7 @@ function reportActivation(result: { outcome: string; receipt?: Record<string, un
     const job = plainObject(result.journal) ? result.journal as JournalJob : null;
     process.stderr.write((job ? `Nothing was leased: the publisher's journal still holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}. `
       : `The public deployment lease is still ${result.outcome}. `) +
-      `Run the same command again: activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
+      `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
   }
   if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor)) process.exitCode = 2;
 }
@@ -993,7 +997,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   } catch (error) {
     process.stderr.write(`Activation refused: ${controlledErrorMessage(error)}\n`);
     if (args.includes("--cloudflare")) {
-      process.stderr.write(`Run the same command again: activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
+      process.stderr.write(`Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
     }
     process.exitCode = 1;
   } finally {
