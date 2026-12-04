@@ -14,8 +14,6 @@ import {
   UnansweredRequestError,
   runPublicWorkerActivationOperator,
   runRunnerActivation,
-  DeadlineReachedError,
-  withReadDeadline,
 } from "../../site/scripts/activate-public-worker-candidate";
 
 const ACCOUNT_ID = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -539,38 +537,6 @@ describe("public Worker activation operator", () => {
       expect((await ask("GET", [async () => new Response("", { status: 403 })])).sent).toBe(1);
       const redirected = await ask("GET", [() => Promise.reject(new TypeError("fetch failed", { cause: new Error("unexpected redirect") }))]);
       expect(redirected.sent).toBe(1);
-    } finally {
-      vi.unstubAllGlobals();
-      log.mockRestore();
-    }
-  });
-
-  it("ends a read that Cloudflare never answers at its deadline (#1030)", async () => {
-    const url = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts`;
-    const fetchMock = vi.fn(async () => new Response("", { status: 503 }));
-    vi.stubGlobal("fetch", fetchMock);
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const started = Date.now();
-      const read = await withReadDeadline(started + 1_500, () => requestCloudflareJson({ url, method: "GET", token: TOKEN }))
-        .catch(error => error);
-      expect(read).toBeInstanceOf(DeadlineReachedError);
-      expect(read).not.toBeInstanceOf(UnansweredRequestError);
-      expect(Date.now() - started).toBeLessThan(2_500);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
-
-      // The runner's bound reaches every read in its run.
-      let runs = 0;
-      const runStarted = Date.now();
-      await expect(runRunnerActivation({ intervalMs: 200, boundMs: 1_000, log: () => {},
-        activate: async () => {
-          runs += 1;
-          if (runs === 1) return { outcome: "reconciling", idempotent: false };
-          await requestCloudflareJson({ url, method: "GET", token: TOKEN });
-          return { outcome: "deployed", idempotent: false };
-        } })).rejects.toBeInstanceOf(DeadlineReachedError);
-      expect(runs).toBeGreaterThan(1);
-      expect(Date.now() - runStarted).toBeLessThan(2_000);
     } finally {
       vi.unstubAllGlobals();
       log.mockRestore();

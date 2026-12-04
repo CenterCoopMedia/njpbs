@@ -30,8 +30,6 @@ import {
   reportActivationFault,
   requestPublicPublicationReceipt,
   workerApiPath,
-  readDeadlineSignal,
-  withinRunDeadline,
 } from "./activate-public-worker-candidate";
 import type { PublicationTarget } from "../../functions/lib/publication-target";
 
@@ -40,7 +38,7 @@ const { ownsPublication, assertPublicationOwner, assertRuntimeSource } = require
 type PublicationRuntime = { owner: "node-compute" | "cloudflare"; release: string };
 const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
   verifyNoBuildPostPublicRoute(input: { firestore: Firestore; candidate: PublicWorkerCandidate; target?: PublicationTarget;
-    headers?: Record<string, string>; deadline?: AbortSignal }): Promise<void> };
+    headers?: Record<string, string> }): Promise<void> };
 const deploymentModule = requireModule(
   "../../functions/lib/public-deployment.js",
 ) as {
@@ -398,7 +396,7 @@ async function collectActivationEvidence({
       reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
       return { action: "reconcile" };
     }
-    await verifyNoBuildPostPublicRoute({ firestore, candidate: state.candidate, deadline: readDeadlineSignal(),
+    await verifyNoBuildPostPublicRoute({ firestore, candidate: state.candidate,
       ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}) });
     const finalTriggerResponse = await requestJson({
       url: workerApiPath(`/builds/workers/${workerTag}/triggers`),
@@ -493,8 +491,7 @@ export async function reconcilePublicWorkerDeployment({
   assertPublicationOwner(state.lease, runtime ?? { owner: "node-compute", release: state.lease.commitSha });
   const settleOwned: SettleOutcome = input => settleOutcome({ ...input, ...(runtime ? { runtime } : {}),
     ...(selected ? { target: selected } : {}) });
-  // One reconcile pass shares one read deadline (#1030).
-  const evidence = await withinRunDeadline(() => collectActivationEvidence({
+  const evidence = await collectActivationEvidence({
     firestore,
     state,
     cloudflareApiToken,
@@ -502,7 +499,7 @@ export async function reconcilePublicWorkerDeployment({
     requestPublication,
     target: selected,
     access,
-  }));
+  });;
   return settleWithFallback({
     firestore,
     lease: state.lease,

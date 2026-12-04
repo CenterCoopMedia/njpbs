@@ -572,13 +572,10 @@ async function judgeCandidateAnswer({ url, fetchPublic, headers, candidate, prev
 // public Worker and its Function are asked to answer at once.
 const ROUTE_READS_TOGETHER = 8;
 
-// Ends on the first failure or at the deadline: the other waits stop, because
-// a wait for a route has no limit of its own (#1030).
-async function readTogether(items, read, deadline) {
+// Ends on the first failure: the other waits stop, because a wait for a route
+// has no limit of its own.
+async function readTogether(items, read) {
   const stop = new AbortController();
-  const end = () => stop.abort(deadline.reason);
-  deadline.addEventListener("abort", end, { once: true });
-  if (deadline.aborted) end();
   let next = 0;
   const lane = async () => {
     while (next < items.length) {
@@ -592,8 +589,6 @@ async function readTogether(items, read, deadline) {
   } catch (error) {
     stop.abort(error);
     throw error;
-  } finally {
-    deadline.removeEventListener("abort", end);
   }
 }
 
@@ -682,11 +677,8 @@ async function readReplacedRendererSha(firestore) {
   return (await firestore.doc("system/publicDeployment").get()).data()?.activeCommitSha;
 }
 
-// The readback ends at its caller's deadline; a caller that names none gets ten minutes.
-const PUBLIC_ROUTE_READBACK_MS = 10 * 60_000;
-
 async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic = fetch,
-  target, headers = {}, rollout = CANDIDATE_ROLLOUT, deadline = AbortSignal.timeout(PUBLIC_ROUTE_READBACK_MS) }) {
+  target, headers = {}, rollout = CANDIDATE_ROLLOUT }) {
   if (!candidate.noBuildPost) return;
   target = assertReadbackTarget(firestore, target ?? publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production"));
   const readHeaders = publicReadbackHeaders(target, headers);
@@ -717,7 +709,7 @@ async function verifyNoBuildPostPublicRoute({ firestore, candidate, fetchPublic 
       if (!current?.operationId || current.operationId === state.operationId && current.sourceVersion === state.sourceVersion) throw error;
       await verifyOwner(current, stopped);
     }
-  }, deadline);
+  });
   if (JSON.stringify(await readNoBuildFamilyAdmission({ firestore })) !== JSON.stringify(admission)) {
     throw new Error("Public admission changed during code verification");
   }

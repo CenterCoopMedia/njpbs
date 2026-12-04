@@ -66,15 +66,12 @@ then prove idle pointer, exact public root receipt, body bytes, family/withdrawa
 and media readiness. Failed proof retains the original attempt for diagnosis.
 No second uncoordinated public writer is permitted.
 
-Every read in one activation or reconcile pass shares one deadline: the
-runner's 10-minute bound, or 10 minutes from the start of a single activation.
-A Cloudflare read, a publication receipt read, a public route readback or the
-subdomain setting write still unanswered at the deadline is inconclusive and is
-not asked again. Before the lease is taken, the activation ends with no lease;
-after it, the lease stays `reconciling`. The runner then ends with its last lease state, or the last
-attempt's error, and prints the command to run again. Only a deployment write
-that Cloudflare refuses with HTTP 429 is asked again past the deadline, because
-a refused write took no effect.
+No clock ends a Cloudflare read, a publication receipt read or a public route
+readback (#1030). A read ends on its answer. A silent socket ends at Node's
+fetch timeouts (300 s) and the read is asked again; each attempt is named in
+the log, so a stalled run shows what it waits for. The lease keeps its state
+(#1072 owns its next step). The runner's bound is checked only between
+attempts.
 
 The runner's activation write is recorded at `system/publicDeployment/deploymentWrites/<batch>`:
 `{sent: false}` when the lease is taken, and `{sent: true}`, committed, before the
