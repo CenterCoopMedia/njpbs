@@ -30,7 +30,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: plugin-intake-${{ inputs.plugin }}
+  group: plugin-intake-${{ inputs.target }}-${{ inputs.plugin }}
   cancel-in-progress: false
 
 jobs:
