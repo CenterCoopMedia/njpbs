@@ -713,6 +713,20 @@ describe("activation operator output and credential boundary", () => {
   });
 });
 
+describe("a release that superseded a readback_unconfirmed lease (#1072)", () => {
+  it("names that lease in its result after a later attempt", async () => {
+    const superseded = { buildBatchId: "build-one", generation: 1, commitSha: "a".repeat(40),
+      reconcilingAt: "2026-12-03T18:00:00.000Z" };
+    const results = [{ outcome: "reconciling", idempotent: false, supersededUnconfirmed: superseded },
+      { outcome: "deployed", idempotent: true, receipt: { buildBatchId: "build-two" } }];
+    let clock = 0;
+    const result = await runRunnerActivation({ activate: async () => results.shift() as never,
+      sleep: async ms => { clock += ms as number; }, now: () => clock, log: () => {} });
+    expect(projectActivationOperatorResult(result)).toEqual({ outcome: "deployed", idempotent: true,
+      buildBatchId: "build-two", supersededUnconfirmed: superseded });
+  });
+});
+
 describe("the runner's lease while the publisher's journal holds a release job (#1047)", () => {
   const job = { queueId: "OLDJOB", commitSha: "a".repeat(40), createdAt: "2026-12-02T20:00:00.000Z" };
   it("asks again while the journal is busy, logging the job's age, then takes the lease", async () => {

@@ -36,7 +36,7 @@ import { publicWorkerCandidateRendererSeal } from "./public-post-renderer-releas
 const requireModule = createRequire(import.meta.url);
 const { reservePublicBuildBatch } = requireModule("../../functions/lib/public-deployment-coordinator.js");
 const { assertPublicDeploymentLeaseBatch, assertPublicDeploymentPointer, assertPublicDeploymentReservedBatch, assertPublicDeploymentRetiredCloudReleaseBatch,
-  assertPublicDeploymentTerminalBatchStructure, planPublicDeploymentLeaseAcquisition, timestampMillis } =
+  assertPublicDeploymentTerminalBatchStructure, planPublicDeploymentLeaseAcquisition, publicDeploymentReadbackUnconfirmed, timestampMillis } =
   requireModule("../../functions/lib/public-deployment.js");
 const { publicWorkerCandidateRef } = requireModule("../../functions/lib/public-deployment-coordinator.js");
 const { publicDeploymentCloudflareEvidenceDigest } = requireModule("../../functions/lib/public-deployment-cloudflare.js");
@@ -467,7 +467,10 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   if (cloud.serializerId !== target.serializerId || cloud.commitSha !== expectedPublisher) {
     operatorError("The cloud publisher is not pinned to this release");
   }
-  if (pointer.data()?.state !== "idle") operatorError("A public deployment is in progress");
+  // A lease past its reconciling deadline does not hold the next release; its lease step supersedes it (#1072).
+  if (pointer.data()?.state !== "idle" && !publicDeploymentReadbackUnconfirmed(pointer.data(), now())) {
+    operatorError("A public deployment is in progress");
+  }
   if (pointer.data()?.activeCommitSha === commitSha) operatorError("This release is already the active public source");
   if (prepareAgainstCommitSha && pointer.data()?.activeCommitSha !== prepareAgainstCommitSha) {
     operatorError("The detached release predecessor is no longer active");

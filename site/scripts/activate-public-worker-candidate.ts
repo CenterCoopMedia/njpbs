@@ -126,6 +126,7 @@ type LeaseAcquisition =
       idempotent: boolean;
       lease: PublicDeploymentLease;
       candidate: PublicWorkerCandidate;
+      supersededUnconfirmed?: { buildBatchId: string; generation: number; commitSha: string; reconcilingAt: string };
     }
   | {
       outcome: "busy" | "superseded";
@@ -510,7 +511,26 @@ async function settleWithFallback({
   }
 }
 
-export async function runPublicWorkerActivationOperator({
+/** A lease that superseded a readback_unconfirmed lease names it in the result (#1072). */
+export async function runPublicWorkerActivationOperator(
+  input: Parameters<typeof activateOnce>[0],
+): Promise<ActivationResult> {
+  const acquire = input.acquireLeaseFn ?? acquirePublicDeploymentLease;
+  let supersededUnconfirmed: unknown;
+  const acquireLeaseFn: AcquireLease = async request => {
+    const acquisition = await acquire(request);
+    if (acquisition.outcome === "acquired" && acquisition.supersededUnconfirmed !== undefined) {
+      supersededUnconfirmed = acquisition.supersededUnconfirmed;
+      console.error(JSON.stringify({ event: "public_deployment_readback_unconfirmed", step: "superseded",
+        supersededBy: request.buildBatchId, ...(acquisition.supersededUnconfirmed as object) }));
+    }
+    return acquisition;
+  };
+  const result = await activateOnce({ ...input, acquireLeaseFn });
+  return supersededUnconfirmed === undefined ? result : { ...result, supersededUnconfirmed };
+}
+
+async function activateOnce({
   firestore,
   cloudflareApiToken,
   preparedArtifact,
@@ -796,6 +816,11 @@ export function projectActivationOperatorResult(
       projected.restoredPredecessor = projectPublicDeploymentRestoreReceipt(value.receipt.restoredPredecessor);
     }
   }
+  const superseded = value.supersededUnconfirmed;
+  if (plainObject(superseded)) {
+    projected.supersededUnconfirmed = { buildBatchId: superseded.buildBatchId, generation: superseded.generation,
+      commitSha: superseded.commitSha, reconcilingAt: superseded.reconcilingAt };
+  }
   return projected;
 }
 
@@ -872,7 +897,14 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   log?: (line: string) => void;
 }): Promise<ActivationResult> {
   const deadline = now() + boundMs;
-  let result = await activate();
+  // A later attempt finds its own lease; the first names what it superseded.
+  let supersededUnconfirmed: unknown;
+  const attempt = async () => {
+    const answer = await activate();
+    supersededUnconfirmed ??= answer.supersededUnconfirmed;
+    return answer;
+  };
+  let result = await attempt();
   let failed: unknown;
   // A lease refused while the publisher's journal holds a release job is
   // asked again; that job ends on its own (#1047).
@@ -895,7 +927,7 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
     }
   }
   if (failed !== undefined) throw failed;
-  return result;
+  return supersededUnconfirmed === undefined ? result : { ...result, supersededUnconfirmed };
 }
 
 /** The runner names the target as for a prepared release; unset is production. */

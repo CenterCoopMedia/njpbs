@@ -60,6 +60,25 @@ const PUBLIC_BUILD_SUPERSEDED_FIELDS = new Set([
   "supersededByGeneration",
   "supersededByBuildBatchId",
 ]);
+// A reconciling lease past its deadline that the next release superseded keeps
+// its lease receipt, so the record still names what it may have written.
+const PUBLIC_BUILD_UNCONFIRMED_FIELDS = new Set([
+  ...PUBLIC_BUILD_RECONCILING_FIELDS,
+  "supersededReason",
+  "supersededAt",
+  "supersededByGeneration",
+  "supersededByBuildBatchId",
+]);
+// A lease whose 100% readback stays unconfirmed this long after it began
+// reconciling is readback_unconfirmed: its owner stops asking, and the next
+// release supersedes it and decides what is live with its own readback (#1072).
+const RECONCILING_DEADLINE_MS = 60 * 60_000;
+const READBACK_UNCONFIRMED = "readback_unconfirmed";
+
+function publicDeploymentReadbackUnconfirmed(pointer, nowMs) {
+  const reconcilingAt = pointer?.state === "reconciling" ? timestampMillis(pointer.reconcilingAt) : null;
+  return reconcilingAt !== null && Number.isFinite(nowMs) && nowMs - reconcilingAt >= RECONCILING_DEADLINE_MS;
+}
 const PUBLIC_BUILD_CANCELLED_FIELDS = new Set([
   ...PUBLIC_BUILD_RESERVATION_FIELDS,
   "cancelledReason",
@@ -298,8 +317,11 @@ function assertPublicDeploymentFailedPublishRetiredBatch(value, expectedBuildBat
 
 function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
   projectPublicBuildReservation(value, expectedBuildBatchId);
+  const unconfirmed = value.status === "superseded" && value.supersededReason === READBACK_UNCONFIRMED;
   const fields =
-    value.status === "ready"
+    unconfirmed
+      ? PUBLIC_BUILD_UNCONFIRMED_FIELDS
+      : value.status === "ready"
       ? PUBLIC_BUILD_READY_FIELDS
       : value.status === "deploying"
         ? PUBLIC_BUILD_DEPLOYING_FIELDS
@@ -321,7 +343,7 @@ function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
       readyAt >= reservedAt,
   );
 
-  if (value.status === "deploying" || value.status === "reconciling") {
+  if (value.status === "deploying" || value.status === "reconciling" || unconfirmed) {
     const leaseAcquiredAt = timestampMillis(value.leaseAcquiredAt);
     validState = Boolean(
       validState &&
@@ -337,7 +359,7 @@ function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
           value.predecessorCommitSha,
         ),
     );
-    if (value.status === "reconciling") {
+    if (value.status === "reconciling" || unconfirmed) {
       const reconcilingAt = timestampMillis(value.reconcilingAt);
       validState = Boolean(
         validState &&
@@ -346,13 +368,14 @@ function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
           DIGEST.test(value.cloudflareEvidenceDigest),
       );
     }
-  } else if (value.status === "superseded") {
+  }
+  if (value.status === "superseded") {
     const supersededAt = timestampMillis(value.supersededAt);
     validState = Boolean(
       validState &&
-        value.supersededReason === "newer_eligible_generation" &&
+        (value.supersededReason === "newer_eligible_generation" || unconfirmed) &&
         supersededAt !== null &&
-        supersededAt >= readyAt &&
+        supersededAt >= (unconfirmed ? timestampMillis(value.reconcilingAt) : readyAt) &&
         Number.isSafeInteger(value.supersededByGeneration) &&
         value.supersededByGeneration > value.generation &&
         isPublicDeploymentIdentifier(value.supersededByBuildBatchId),
@@ -454,7 +477,9 @@ function supersedePlan(pointer) {
   });
 }
 
-function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue) {
+// nowMs lets the newest eligible batch supersede a lease past its reconciling
+// deadline; without it the plan never reads a clock.
+function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, nowMs = null) {
   const pointer = assertPublicDeploymentPointer(pointerValue);
   const batch = assertPublicDeploymentLeaseBatch(
     batchValue,
@@ -560,6 +585,13 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue) {
       throw operatorRefusal(new PublicDeploymentStateError(
         "The public deployment lease receipt is invalid",
       ));
+    }
+    if (publicDeploymentReadbackUnconfirmed(pointer, nowMs)) {
+      return Object.freeze({
+        action: "supersede_unconfirmed",
+        unconfirmedGeneration: pointer.candidateGeneration,
+        unconfirmedBuildBatchId: pointer.candidateBuildBatchId,
+      });
     }
     return Object.freeze({ action: "busy" });
   }
@@ -679,6 +711,9 @@ module.exports = {
   isCommitSha,
   isPublicDeploymentIdentifier,
   planPublicDeploymentLeaseAcquisition,
+  publicDeploymentReadbackUnconfirmed,
+  RECONCILING_DEADLINE_MS,
+  READBACK_UNCONFIRMED,
   projectPublicBuildSupersession,
   projectPublicBuildReservation,
   projectPublicBuildReadiness,

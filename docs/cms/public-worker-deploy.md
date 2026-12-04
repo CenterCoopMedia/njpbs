@@ -83,8 +83,22 @@ or a record of another lease is only read, because the write may still land. If
 Cloudflare still shows the predecessor active, nothing automatic acts. On
 development, run the same activation command again (it only reads). If the lease
 still reconciles, stop and tell the release coordinator. Development has no
-predecessor restore, and dev releases stay blocked until a reviewed step ends the
-lease (#1020).
+predecessor restore, and dev releases stay blocked until the lease is
+`readback_unconfirmed` (below) or a reviewed step ends it (#1020).
+
+A lease still `reconciling` 60 minutes after `reconcilingAt` is
+`readback_unconfirmed` (#1072). Its reconciliation owner stops asking and logs
+`public_deployment_readback_unconfirmed` with step `owner_stopped`. The pointer
+stays `reconciling`, because Cloudflare may serve either version. Nothing rolls
+back. The next release supersedes the lease: staging accepts it, and the lease
+step marks the held batch `superseded` with reason `readback_unconfirmed` (its
+lease receipt kept), drops its publisher switch intent, and leases the new batch
+against the pointer's settled active release. The new release's own write and
+readback decide what is live. The preflight diagnostics show `reconcilingAt` and
+`readbackUnconfirmed`. The activation result names the superseded batch in
+`supersededUnconfirmed`, and logs the same event with step `superseded`. The
+publisher's own release requests still wait for idle; a release run clears the
+lease.
 
 A lease left `reconciling` does not pause staff more than `deploying` does.
 Unpublish keeps its normal withdrawal checks and skips the candidate check

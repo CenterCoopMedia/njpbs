@@ -20,6 +20,7 @@ const {
   projectPublicBuildSupersession,
   projectPublicBuildReservation,
   projectPublicDeploymentLease,
+  READBACK_UNCONFIRMED,
 } = require("./public-deployment");
 const {
   assertPublicWorkerCandidateMatchesBatch,
@@ -162,6 +163,14 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
   return { idempotent, batch };
 }
 
+// The pointer without the lease of the batch it held.
+function settledPointer(pointer) {
+  const lease = new Set(["runtime", "leaseToken", "leaseAcquiredAt", "candidateGeneration", "candidateBuildBatchId",
+    "candidateCommitSha", "predecessorGeneration", "predecessorDeploymentId", "predecessorCommitSha", "reconcilingAt",
+    "cloudflareEvidenceDigest"]);
+  return Object.fromEntries(Object.entries(pointer).filter(([key]) => !lease.has(key)));
+}
+
 // The publisher's journal job, when this batch carries the runner's switch intent.
 async function switchJournalJob(firestore, transaction, buildBatchId) {
   const intent = await transaction.get(publicDeploymentRef(firestore).collection("publisherSwitches").doc(buildBatchId));
@@ -178,6 +187,7 @@ async function acquirePublicDeploymentLease({
   commitSha,
   runtime,
   target,
+  now = Date.now,
 }) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
     throw operatorRefusal(new PublicDeploymentStateError("firestore is required"));
@@ -229,7 +239,7 @@ async function acquirePublicDeploymentLease({
         batch,
         { target },
       );
-      const plan = planPublicDeploymentLeaseAcquisition(pointer, batch);
+      const plan = planPublicDeploymentLeaseAcquisition(pointer, batch, now());
 
       if (plan.action === "busy") {
         return { action: plan.action, idempotent: false, candidate };
@@ -246,9 +256,23 @@ async function acquirePublicDeploymentLease({
       // Once a lease is held no publisher claims a new job (#1047). An
       // exhausted job never clears: the runner's run-start check stops on it
       // before anything is reserved, and its ten-minute bound names the job.
-      if (plan.action === "acquire") {
+      if (plan.action === "acquire" || plan.action === "supersede_unconfirmed") {
         const journal = await switchJournalJob(firestore, transaction, buildBatchId);
         if (journal) return { action: "busy", idempotent: false, candidate, journal };
+      }
+      // The held lease is past its reconciling deadline (#1072). Its batch is
+      // superseded with its lease receipt kept, and this lease starts from the
+      // pointer's settled active release. No rollback: this release's own write
+      // and readback decide what is live.
+      let unconfirmed = null;
+      if (plan.action === "supersede_unconfirmed") {
+        const heldRef = publicBuildBatchRef(firestore, plan.unconfirmedBuildBatchId);
+        const held = await transaction.get(heldRef);
+        // The held batch must match the pointer's reconciling lease exactly.
+        if (!held.exists || planPublicDeploymentLeaseAcquisition(pointer, held.data()).action !== "retry") {
+          throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
+        }
+        unconfirmed = { ref: heldRef, batch: held.data() };
       }
 
       const timestamp = FieldValue.serverTimestamp();
@@ -271,8 +295,19 @@ async function acquirePublicDeploymentLease({
         predecessorDeploymentId: pointer.activeDeploymentId,
         predecessorCommitSha: pointer.activeCommitSha,
       };
+      if (unconfirmed) {
+        transaction.set(unconfirmed.ref, {
+          ...unconfirmed.batch,
+          status: "superseded",
+          supersededReason: READBACK_UNCONFIRMED,
+          supersededAt: timestamp,
+          supersededByGeneration: batch.generation,
+          supersededByBuildBatchId: batch.buildBatchId,
+        });
+        transaction.delete(publicDeploymentRef(firestore).collection("publisherSwitches").doc(unconfirmed.batch.buildBatchId));
+      }
       transaction.set(pointerRef, {
-        ...pointer,
+        ...settledPointer(pointer),
         state: "deploying",
         ...runtimeFields(batch.runtime),
         leaseToken: serverOwnedLeaseToken,
@@ -294,7 +329,17 @@ async function acquirePublicDeploymentLease({
       // after any stop can tell "never sent" from "unknown" (#1055).
       transaction.set(publicDeploymentWriteRef(firestore, buildBatchId),
         { schemaVersion: 1, leaseToken: serverOwnedLeaseToken, sent: false });
-      return { action: plan.action, idempotent: false, candidate };
+      return {
+        action: "acquire",
+        idempotent: false,
+        candidate,
+        ...(unconfirmed ? { supersededUnconfirmed: {
+          buildBatchId: unconfirmed.batch.buildBatchId,
+          generation: unconfirmed.batch.generation,
+          commitSha: unconfirmed.batch.commitSha,
+          reconcilingAt: unconfirmed.batch.reconcilingAt.toDate().toISOString(),
+        } } : {}),
+      };
     },
   );
 
@@ -324,6 +369,7 @@ async function acquirePublicDeploymentLease({
     idempotent: transactionResult.idempotent,
     lease: projectPublicDeploymentLease(batch, buildBatchId),
     candidate: transactionResult.candidate,
+    ...(transactionResult.supersededUnconfirmed ? { supersededUnconfirmed: transactionResult.supersededUnconfirmed } : {}),
   };
 }
 

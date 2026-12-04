@@ -5,8 +5,10 @@ import { pathToFileURL } from "node:url";
 
 import timingsModule from "../functions/lib/preview-timings.js";
 import publicDeployment from "../functions/lib/public-deployment-pointer.js";
+import publicDeploymentLease from "../functions/lib/public-deployment.js";
 const { previewTimings, previewStartup } = timingsModule;
 const { isPublicDeploymentIdentifier } = publicDeployment;
+const { RECONCILING_DEADLINE_MS } = publicDeploymentLease;
 
 const TIMEOUT_MS = 10_000;
 // The Worker allows three seconds for its reader, before transport time.
@@ -18,7 +20,7 @@ const WORKER_VERSION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f
 export const FIELDS = Object.freeze({
   runtime: ["phase", "rendererSha", "serializerId", "checkedAt", "startupTimingsMs"],
   deployment: ["state", "activeGeneration", "activeCommitSha", "updatedAt",
-    "candidateBuildBatchId", "candidateGeneration", "candidateCommitSha"],
+    "candidateBuildBatchId", "candidateGeneration", "candidateCommitSha", "reconcilingAt"],
   candidate: ["buildBatchId", "generation", "commitSha", "workerVersionId"],
   queue: ["status", "rendererSha", "requestedAt", "serializerClaim.claimedAt", "completedAt", "timingsMs", "startup"],
 });
@@ -177,9 +179,14 @@ export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, 
     let pointer;
     await check("publicDeployment", async () => {
       pointer = await reads.deployment();
-      return { state: required(choice(pointer.state, ["idle", "deploying", "reconciling"])),
+      const state = required(choice(pointer.state, ["idle", "deploying", "reconciling"]));
+      // A reconciling lease past its deadline is readback_unconfirmed; the next release supersedes it (#1072).
+      const reconcilingAt = state === "reconciling" ? timestamp(pointer.reconcilingAt) : null;
+      const reconciling = reconcilingAt ? { reconcilingAt,
+        readbackUnconfirmed: Date.parse(checkedAt) - Date.parse(reconcilingAt) >= RECONCILING_DEADLINE_MS } : {};
+      return { state,
         activeGeneration: required(Number.isSafeInteger(pointer.activeGeneration) && pointer.activeGeneration >= 0 ? pointer.activeGeneration : null),
-        activeCommitSha: sha(pointer.activeCommitSha), updatedAt: timestamp(pointer.updatedAt) };
+        activeCommitSha: sha(pointer.activeCommitSha), updatedAt: timestamp(pointer.updatedAt), ...reconciling };
     });
     if (report.checks.publicDeployment.data?.state === "reconciling") {
       await check("candidateProbe", () => candidateProbe(pointer, reads.candidate, fetcher));

@@ -711,6 +711,51 @@ describe("acquirePublicDeploymentLease", () => {
     });
   });
 
+  it("supersedes a lease reconciling past its deadline with the next release (#1072)", async () => {
+    await reserve("build-one", "a".repeat(40));
+    await markReady("build-one");
+    const first = await acquire("build-one", "a".repeat(40));
+    const pointerRef = db.collection("system").doc("publicDeployment");
+    const batchRef = pointerRef.collection("buildBatches").doc("build-one");
+    const reconcile = async (reconcilingAt) => {
+      const fields = { reconcilingAt, cloudflareEvidenceDigest: "c".repeat(64) };
+      await Promise.all([pointerRef.update({ state: "reconciling", ...fields }),
+        batchRef.update({ status: "reconciling", ...fields })]);
+    };
+    await reserve("build-two", "b".repeat(40));
+    await markReady("build-two");
+    await pointerRef.collection("publisherSwitches").doc("build-one").set({ schemaVersion: 1, commitSha: "a".repeat(40) });
+
+    const old = admin.firestore.Timestamp.now();
+    await reconcile(old);
+    const acquireAt = (minutes) => acquirePublicDeploymentLease({ firestore: db, buildBatchId: "build-two",
+      commitSha: "b".repeat(40), now: () => old.toMillis() + minutes * 60_000 });
+    expect(await acquireAt(59)).toEqual({ outcome: "busy", idempotent: false });
+
+    const before = await storedPointer();
+    const newer = await acquireAt(60);
+
+    expect(newer).toMatchObject({
+      outcome: "acquired",
+      lease: { buildBatchId: "build-two", predecessorGeneration: before.activeGeneration },
+      supersededUnconfirmed: { buildBatchId: "build-one", generation: 1, commitSha: "a".repeat(40),
+        reconcilingAt: old.toDate().toISOString() },
+    });
+    const pointer = await storedPointer();
+    expect(pointer).toMatchObject({ state: "deploying", candidateBuildBatchId: "build-two",
+      activeGeneration: before.activeGeneration, predecessorGeneration: before.activeGeneration });
+    expect(pointer).not.toHaveProperty("reconcilingAt");
+    expect(pointer).not.toHaveProperty("cloudflareEvidenceDigest");
+    expect(await storedBatch("build-one")).toMatchObject({
+      status: "superseded", supersededReason: "readback_unconfirmed", supersededByGeneration: 2,
+      supersededByBuildBatchId: "build-two", leaseToken: first.lease.leaseToken, reconcilingAt: old,
+    });
+    expect((await pointerRef.collection("publisherSwitches").doc("build-one").get()).exists).toBe(false);
+    expect(await acquire("build-one", "a".repeat(40))).toMatchObject({
+      outcome: "superseded", supersession: { supersededReason: "readback_unconfirmed" },
+    });
+  });
+
   it("serializes concurrent acquisitions to one lease", async () => {
     await reserve("build-one", "a".repeat(40));
     await reserve("build-two", "b".repeat(40));
