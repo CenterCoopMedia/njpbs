@@ -418,19 +418,23 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
 // or its proof is stale, exhausted or verified (#790). A staff retry sets the marker again. Each pass moves an
 // unfinished row to the end of the scan. A row whose proof fails is logged and the scan continues; a fault of
 // the scan itself throws.
-async function confirmPendingContextConsumers({ firestore, now = Date.now, deadline = now() + 45_000, log = logger, ...options }) {
+async function confirmPendingContextConsumers({ firestore, target, headers, fetchPublic, currentCodeRequest, fetchPurge, purgeConfig,
+  now = Date.now, deadline = now() + 45_000, log = logger }) {
   const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
   const errors = [];
   for (const row of rows) {
     if (now() >= deadline) break;
-    try { await confirmNoBuildPageSettings({ firestore, operationId: row.id, now, deadline, log, ...options }); }
+    try {
+      await confirmNoBuildPageSettings({ firestore, operationId: row.id, target, headers, fetchPublic, currentCodeRequest,
+        fetchPurge, purgeConfig, now, deadline, log });
+    }
     catch (error) {
       log.warn("Settings consumer confirmation failed", { operationId: row.id, causes: confirmationErrorCauses(error) });
     }
     try {
       const card = row.data().libraryCardPublication;
       const replaced = card ? await require("./no-build-library-card-publication").readLibraryCardPublication({ firestore,
-        operationId: card.originalOperationId }).then(accepted => !accepted || accepted.ref.id !== row.id, error => {
+        transaction: null, document: null, operationId: card.originalOperationId }).then(accepted => !accepted || accepted.ref.id !== row.id, error => {
         if (error.code === "library_card_publication_replaced") return true;
         throw error;
       }) : false;
