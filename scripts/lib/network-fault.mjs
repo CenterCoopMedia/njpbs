@@ -1,8 +1,13 @@
 // The one repeat rule of the CMS deploy. A call that ends on a lost connection, a timeout,
 // a rate limit, a provider's 5xx or another answer that providerCall retries (408, 425) is sent again until it is
-// answered; each repeat is printed.
-// A refused credential and a fault of the source end it at once.
+// answered or until the faults have lasted NETWORK_FAULT_LIMIT_MS; each repeat is printed.
+// A refused credential, a fault of the source and an expired inner wait end it at once.
 import { setTimeout as pause } from "node:timers/promises";
+import { WaitExpired, waitDeadline } from "./wait-deadline.mjs";
+
+// Lost connections and provider 5xx answers that last longer than this are an outage, not a blip.
+export const NETWORK_FAULT_LIMIT_MS = 15 * 60_000;
+const REPEAT_MS = 10_000;
 
 const refused = /unauthori[sz]ed|authentication (?:error|failed|required)|permission[ _]denied|access (?:to the resource is )?denied|forbidden|invalid (?:api )?token|\bHTTP(?: Error:)? ?40[0134]\b/i;
 const lost = /\b(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ESOCKETTIMEDOUT|EAI_AGAIN|EPIPE|ENETUNREACH|EHOSTUNREACH|UND_ERR_\w+)\b|connection (?:reset|refused|timed out|closed)|broken pipe|(?:^|[:\s])(?:unexpected )?EOF\s*$|socket hang up|i\/o timeout|TLS handshake timeout|temporary failure in name resolution|fetch failed|\b(?:14 UNAVAILABLE|4 DEADLINE_EXCEEDED)\b|(?:request|operation|network) (?:was )?(?:aborted due to )?time(?:d )?-?out|TimeoutError|\bHTTP(?: Error:| status:?| code:?)? ?(?:408|425|429|5\d\d)\b|\b(?:500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out)\b/i;
@@ -21,12 +26,18 @@ export function faultText(error) {
   return [error?.output, error?.stderr, ...parts].filter(Boolean).join("\n");
 }
 
-export async function repeatNetworkFault(label, work, { text = faultText, wait = () => pause(10_000), log = console.log } = {}) {
+export async function repeatNetworkFault(label, work, { text = faultText, wait = () => pause(REPEAT_MS), log = console.log,
+  limitMs = NETWORK_FAULT_LIMIT_MS, now = Date.now } = {}) {
+  let deadline;
   for (let repeat = 1; ; repeat++) {
     try { return await work(); }
     catch (error) {
+      if (error instanceof WaitExpired) throw error;
       const fault = networkFault(text(error));
       if (!fault) throw error;
+      // The limit starts at the first fault, so a long step that faults once near its end still repeats.
+      deadline ??= waitDeadline(label, limitMs, now);
+      deadline.check(`network fault: ${fault}`, REPEAT_MS);
       log(`${label}: ${fault}\nRepeat ${repeat} in 10 s`);
       await wait();
     }

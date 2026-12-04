@@ -3,6 +3,10 @@ import { createRequire } from "node:module";
 import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
 import { readBackWrite } from "./provider-call.mjs";
+import { waitDeadline } from "./wait-deadline.mjs";
+
+// A provider limit that lasts longer than this needs a person; the step can run again after it clears.
+export const PROVIDER_LIMIT_MS = 30 * 60_000;
 
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
@@ -126,7 +130,7 @@ export function functionTargets(names, codebase) {
 const askedToDelete = /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
 
 export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), changed, deploy,
-  wait, say = console.log }) {
+  wait, say = console.log, now = Date.now }) {
   if (rules.length) {
     await repeating(rules.join(","));
     await readBackWrite(`Firebase ${rules.join(", ")}`, async () => (await changed(rules)).length ? undefined : true, { wait });
@@ -144,6 +148,7 @@ export async function deployFirebase({ project, config, dev, codebase, exported,
   }
 
   async function repeating(first, whole = false) {
+    let deadline;
     for (let only = first; ;) {
       const { ok, log = "", error } = await deploy(firebaseDeployArgs({ project, config, only }));
       if (ok) return [];
@@ -153,6 +158,8 @@ export async function deployFirebase({ project, config, dev, codebase, exported,
       const repeat = repeatAfterProviderLimit(log, only);
       if (!repeat) throw error;
       ({ only } = repeat);
+      deadline ??= waitDeadline(`Firebase ${first}`, PROVIDER_LIMIT_MS, now);
+      deadline.check(`provider limit: ${repeat.error}`, 60_000);
       say(`${repeat.error}\nWaiting 60 s for the provider's minute, then deploying ${repeat.left.length ? repeat.left.join(", ") : "everything again"}`);
       await wait(60_000);
     }

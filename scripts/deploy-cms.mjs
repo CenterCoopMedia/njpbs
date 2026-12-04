@@ -12,6 +12,7 @@ import { changedRules, cleanupPolicySet, CLEANUP_POLICY_DAYS, deployFirebase, ru
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
+import { WaitExpired, waitDeadline } from "./lib/wait-deadline.mjs";
 import { httpFault, providerWrite, readBackWrite } from "./lib/provider-call.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -20,6 +21,8 @@ const require = createRequire(import.meta.url);
 const [environment, ...only] = process.argv.slice(2);
 if (!["development", "production"].includes(environment)) throw new Error("Usage: deploy-cms.mjs <development|production> [step ...]");
 const dev = environment === "development";
+// Firestore builds a new index in minutes; one still building after this needs a person.
+const INDEX_BUILD_LIMIT_MS = 30 * 60_000;
 
 // Variables arrive as one JSON object (toJSON(vars)); a name set in the environment wins.
 const variables = JSON.parse(process.env.CMS_DEPLOYMENT_VARIABLES_JSON || "{}");
@@ -244,10 +247,12 @@ const steps = {
   async "media-discovery"() {
     if (!account) throw new Error("The media discovery repair reads FIREBASE_SERVICE_ACCOUNT");
     const args = ["scripts/backfill-media-discovery.mjs", "--apply", "--project", project, "--source-sha", functionsSha, "--owner", mediaDiscoveryOwner];
+    const deadline = waitDeadline("Media discovery", INDEX_BUILD_LIMIT_MS);
     for (;;) {
       try { return await node(args, { input: account }); }
       catch (error) {
         if (!/index is currently building/i.test(log)) throw error;
+        deadline.check("a media discovery index is still building", 60_000);
         console.log("A media discovery index is still building; repeat in 60 s");
         log = "";
         await new Promise(done => setTimeout(done, 60_000));
@@ -448,7 +453,11 @@ for (const name of Object.keys(steps).filter(step => !only.length || only.includ
     // Each step ends in the same state when it runs again, so a lost connection repeats it. The smoke reports what it meets.
     if (name === "smoke") await steps[name]();
     else await repeatNetworkFault(name, () => { tail = log = ""; return steps[name](); }, { text: error => `${tail}\n${faultText(error)}` });
-  } catch (caught) { error = `${caught.message}\n${tail.trim().split("\n").slice(-12).join("\n")}`.trim(); }
+  } catch (caught) {
+    error = `${caught.message}\n${tail.trim().split("\n").slice(-12).join("\n")}`.trim();
+    // Every step ends in the same state when it runs again, so a wait that reached its limit names the rerun.
+    if (caught instanceof WaitExpired) error += `\nRun the step again when the provider recovers: node scripts/deploy-cms.mjs ${environment} ${name}`;
+  }
   const seconds = Math.round((Date.now() - started) / 1000);
   report.push({ name, seconds, error });
   console.log(`<<< ${error ? "FAILED" : "DONE"} ${name} ${seconds} s${error ? `\n${error}` : ""}`);

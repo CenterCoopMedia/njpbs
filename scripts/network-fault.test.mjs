@@ -42,3 +42,23 @@ test("only the end of the output decides", () => {
   assert.equal(networkFault(`npm warn ECONNRESET\n${"compiled\n".repeat(12)}Error: build failed`), null);
   assert.match(networkFault(faultText(Object.assign(new Error("exited 1"), { output: push }))), /connection reset by peer/);
 });
+
+// #1211: a provider that answers 503 on every call ends the repeat at its limit, with a named state.
+test("a fault that never clears ends at the limit and names what it saw", async () => {
+  let clock = 0, calls = 0;
+  const waits = [];
+  await assert.rejects(repeatNetworkFault("Cloudflare /containers", () => { calls += 1; throw new Error("Cloudflare HTTP 503: null"); },
+    { now: () => clock, wait: () => { waits.push(clock); clock += 10_000; }, log: () => {}, limitMs: 60_000 }),
+  error => error.name === "WaitExpired" && /^Cloudflare \/containers: network fault: Cloudflare HTTP 503: null after 1 min; stopped waiting$/.test(error.message));
+  assert.equal(calls, 7);
+  assert.ok(clock <= 60_000, `waited ${clock} ms`);
+  assert.deepEqual(waits, [0, 10_000, 20_000, 30_000, 40_000, 50_000]);
+});
+
+test("an expired inner wait is not repeated as a network fault", async () => {
+  const { WaitExpired } = await import("./lib/wait-deadline.mjs");
+  let calls = 0;
+  await assert.rejects(repeatNetworkFault("deploy", () => { calls += 1; throw new WaitExpired("index: HTTP 503 after 30 min; stopped waiting"); },
+    { wait: () => assert.fail("repeated"), log: () => {} }), { name: "WaitExpired" });
+  assert.equal(calls, 1);
+});
