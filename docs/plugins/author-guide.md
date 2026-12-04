@@ -35,6 +35,7 @@ boardwalk-plugin.json        manifest (section 4)
 package.json                 has the script "build:plugin"
 package-lock.json            committed
 schemas/                     one JSON Schema file per dataset
+assets/icon.png              optional icon, committed (section 4)
 samples/                     one valid sample feed per dataset, named <dataset key>.json
 screens/                     staff screen source
 embeds/                      embed source
@@ -53,7 +54,11 @@ The manifest is `boardwalk-plugin.json` at the repository root.
 - `manifestVersion` (integer, required): `1`.
 - `id` (string, required): lowercase letters, digits and hyphens, 3 to 40 characters. Permanent. Boardwalk binds it to your repository at install.
 - `name` (string, required): up to 60 characters. Shown to staff.
-- `description` (string, required): up to 200 characters. Shown to staff.
+- `description` (string, required): up to 1000 characters. Shown on the plugin's detail view.
+- `summary` (string, optional): one line of up to 120 characters for the plugin's card in the library.
+- `publisher` (string, optional): up to 60 characters. Who makes the plugin, for example your newsroom's name.
+- `features` (list of strings, optional): up to 6 short lines of up to 80 characters each, listed on the detail view.
+- `icon` (string, optional): path to a square PNG, 128 to 1024 pixels on each side and at most 256 KB. Commit the file at this path, as you commit the schemas, and keep it at the same path in the build: install reads it from the commit, and intake reads it from the build. Boardwalk decodes it and stores its own copy of the pixels, so the file's other data never reaches staff. A plugin without an icon gets a lettered tile. SVG icons are not accepted yet.
 - `maintainers` (list of GitHub logins, required).
 - `version` (string, required): semantic version, for example `1.2.0`. Each release needs a new value.
 - `hostApi` (string, required): the host API version you built for. Now: `2026-12`.
@@ -68,6 +73,8 @@ The manifest is `boardwalk-plugin.json` at the repository root.
 - `screens` (list, required, can be empty): each item has `id`, `title` (up to 60 characters), `entry` (HTML path in the build) and `icon` (one of `link`, `file`, `folder`, `home`, `calendar`, `media`, `users`, `settings`).
 - `embeds` (list, required, can be empty): each item has `id`, `title`, `entry`, `datasets` (keys the embed reads) and `scripted` (true if the embed runs JavaScript).
 - `secrets` (list of names, required, can be empty): secrets the host must hold for you. Normally empty. Each name uses capital letters, digits and underscores. Never put a value here.
+
+Branding is part of the manifest, so it is pinned and reviewed with the code: a new icon or description reaches staff only in a new version.
 
 The Data Hub manifest:
 

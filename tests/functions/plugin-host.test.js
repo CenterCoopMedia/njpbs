@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createServer } from "node:http";
 import { generateKeyPairSync, randomUUID, sign } from "node:crypto";
@@ -38,7 +39,8 @@ const unavailable = new Set();
 function fakeGitHub(url) {
   if (unavailable.has(url)) return Promise.resolve(new Response("{}", { status: 503 }));
   const body = files[url];
-  return Promise.resolve(body === undefined ? new Response("{}", { status: 404 }) : new Response(JSON.stringify(body), { status: 200 }));
+  return Promise.resolve(body === undefined ? new Response("{}", { status: 404 })
+    : new Response(Buffer.isBuffer(body) ? body : JSON.stringify(body), { status: 200 }));
 }
 async function account(profile) {
   const uid = `plugins-${randomUUID()}`;
@@ -125,11 +127,32 @@ describe("plugin host data path", () => {
     expect(loose.status).toBe(400);
     expect(loose.body.error).toMatch(/strict JSON Schema/);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = schema;
+    // Branding comes from the manifest at the pinned commit; the icon is a square PNG that Boardwalk re-encodes.
+    const iconUrl = `https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/assets/icon.png`;
+    files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(),
+      summary: "Electricity prices, monthly.", publisher: "Example newsroom", features: ["Monthly prices"], icon: "assets/icon.png" };
+    files[iconUrl] = await sharp({ create: { width: 200, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
+    const notSquare = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    expect(notSquare).toMatchObject({ status: 400, body: { error: "The icon must be square." } });
+    files[iconUrl] = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
     const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
     expect(installed.status, installed.body.error).toBe(200);
-    expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: true, version: 1, activeVersionId: `data-hub-${COMMIT}` });
+    // An installed plugin stays off until an admin turns it on: installing changes nothing live.
+    expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: false, version: 1, activeVersionId: `data-hub-${COMMIT}` });
+    const off = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
+    expect(off.status).toBe(409);
+    expect(off.body.error).toMatch(/Turn the plugin on/);
+    expect((await call({ action: "enable", pluginId: "data-hub", baseVersion: 1 }, contributor)).status).toBe(403);
+    const enabled = await call({ action: "enable", pluginId: "data-hub", baseVersion: 1 });
+    expect(enabled.status, enabled.body.error).toBe(200);
+    expect(enabled.body.plugin).toMatchObject({ enabled: true, version: 2 });
     const version = (await db.doc(`cmsPluginVersions/data-hub-${COMMIT}`).get()).data();
     expect(version.schemas.electricity.digest).toMatch(/^[a-f0-9]{64}$/);
+    expect(version.manifest).toMatchObject({ publisher: "Example newsroom", icon: "assets/icon.png" });
+    expect((await call({ action: "icon", pluginId: "data-hub" }, contributor)).status).toBe(403);
+    const icon = await call({ action: "icon", pluginId: "data-hub" });
+    expect(icon.body.icon).toMatchObject({ contentType: "image/png", size: 128, digest: version.iconDigest });
+    expect((await sharp(Buffer.from(icon.body.icon.data, "base64")).metadata()).width).toBe(128);
     const audit = await db.collection("admin_logs").where("target", "==", "cmsPlugins/data-hub").where("action", "==", "plugin.install").get();
     expect(audit.size).toBe(1);
   });
@@ -147,6 +170,8 @@ describe("plugin host data path", () => {
     expect(stale.status).toBe(409);
     expect(stale.body.error).toBe("This connection is at version 1, not 0. Reload it before continuing.");
     expect(await publish(await feed(release(17.1)))).toEqual({ pendingApproval: true });
+    const waiting = (await call({ action: "status", pluginId: "data-hub" })).body.connections[0];
+    expect(waiting).toMatchObject({ pendingGeneratedAt: expect.any(String), pendingPointCount: 1 });
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
     // Approval saves nothing while a staff draft is open on the bound dataset.
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
@@ -250,6 +275,16 @@ describe("plugin host data path", () => {
     const status = await call({ action: "status", pluginId: "data-hub" });
     expect(status.body.connections).toHaveLength(1);
     expect(status.body.activeVersion.schemaDigests.electricity).toMatch(/^[a-f0-9]{64}$/);
+    // The plugin page lists every install with what status returns for it, holdKind included.
+    expect((await call({ action: "list", cursor: null }, contributor)).status).toBe(403);
+    const listed = await call({ action: "list", cursor: null });
+    expect(listed.status, listed.body.error).toBe(200);
+    expect(listed.body.plugins.map(item => item.plugin.id)).toEqual(["data-hub"]);
+    expect(listed.body.nextCursor).toBeNull();
+    expect(listed.body.plugins[0].activeVersion.iconDigest).toMatch(/^[a-f0-9]{64}$/);
+    expect((await call({ action: "list", cursor: "data-hub" })).body).toMatchObject({ plugins: [], nextCursor: null });
+    expect({ success: true, ...listed.body.plugins[0] }).toEqual(status.body);
+    expect(listed.body.plugins[0].connections[0]).toHaveProperty("holdKind");
   });
 });
 

@@ -16,6 +16,7 @@ const { fingerprint } = require("./dataset-release-approval");
 const { jsonGet } = require("./election-source-http");
 const { MAX_PLUGIN_ARCHIVE_BYTES, MAX_PLUGIN_UNPACKED_BYTES, PluginError: ArchiveError, readPluginTar,
   checkPluginArchive } = require("./plugin-archive");
+const { PluginIconError, pluginIconPath, readPluginIcon } = require("./plugin-icon");
 const { newPluginReviewJob, pluginActivation } = require("./plugin-review");
 const { remoteRef, schemaValidator } = require("./plugin-feed");
 const { PLUGINS, PLUGIN_VERSIONS, PluginError } = require("./plugin-connections");
@@ -113,14 +114,24 @@ function checkBuild(archive, pluginId, activeManifest) {
     return { manifest: null, problems: [{ check: "static", path: "plugin.tgz", message }], accessIncrease: [], schemas: {} };
   }
   const result = checkPluginArchive(files, pluginId, activeManifest, validateSample);
-  if (result.problems.length) return { ...result, schemas: {} };
+  if (result.problems.length) return { ...result, schemas: {}, iconBytes: null };
   const schemas = {};
   for (const dataset of result.manifest.datasets) {
     // Decoded as the archive checks decode it: TextDecoder drops a byte order mark.
     const schema = JSON.parse(new TextDecoder().decode(files.get(dataset.schema)));
     schemas[dataset.key] = { schema, digest: fingerprint(schema) };
   }
-  return { ...result, schemas };
+  return { ...result, schemas, iconBytes: result.manifest.icon ? files.get(result.manifest.icon) : null };
+}
+
+/** The icon check runs on the build's bytes after the archive checks pass; a bad icon fails the build. */
+async function checkIcon(checked) {
+  if (!checked.iconBytes) return { ...checked, icon: null };
+  try { return { ...checked, icon: await readPluginIcon(checked.iconBytes) }; }
+  catch (error) {
+    if (!(error instanceof PluginIconError)) throw error;
+    return { ...checked, schemas: {}, icon: null, problems: [{ check: "static", path: checked.manifest.icon, message: error.message }] };
+  }
 }
 
 /**
@@ -147,7 +158,7 @@ async function receiveBuild({ firestore, store, claims, body, now, fetchImpl }) 
   // The active and previous versions keep the record they were reviewed with: rollback reads it.
   if ([plugin.activeVersionId, plugin.previousVersionId].includes(versionRef.id)) fail("This commit is the active or the rollback version.", 409);
   const active = (await firestore.doc(`${PLUGIN_VERSIONS}/${plugin.activeVersionId}`).get()).data();
-  const checked = checkBuild(build.archive, build.pluginId, active.manifest);
+  const checked = await checkIcon(checkBuild(build.archive, build.pluginId, active.manifest));
   await store.save(archivePath(build.pluginId, build.digest), build.archive);
   const jobRef = firestore.collection(PLUGIN_REVIEW_JOBS).doc(randomBytes(24).toString("base64url"));
   const write = result => writeBuild({ firestore, ref, versionRef, jobRef, plugin, active, build, claims, now, checked: result });
@@ -180,12 +191,15 @@ async function writeBuild({ firestore, ref, versionRef, jobRef, plugin, active, 
       digest: build.digest }, new Date(now)) : null;
     const record = { schemaVersion: 1, pluginId: build.pluginId, commit: build.commit, repositoryId: plugin.repositoryId,
       manifest: checked.manifest, manifestDigest: checked.manifest ? fingerprint(checked.manifest) : null, schemas: checked.schemas,
-      pinnedBy: INTAKE_ACTOR, pinnedAt: now,
+      iconDigest: checked.icon?.digest ?? null, pinnedBy: INTAKE_ACTOR, pinnedAt: now,
       build: { digest: build.digest, storagePath: archivePath(build.pluginId, build.digest), passed, problems: boundedProblems(checked.problems),
         accessIncrease: checked.accessIncrease, baseVersionId: plugin.activeVersionId, runId: String(claims.run_id ?? ""),
         workflowSha: String(claims.sha ?? ""), receivedAt: now },
       reviewJobId: job?.id ?? null, review: null, waitReason: passed ? "Waiting for review." : "A build check failed." };
     transaction.set(versionRef, record);
+    const iconRef = firestore.doc(pluginIconPath(versionRef.id));
+    if (checked.icon) transaction.set(iconRef, checked.icon);
+    else transaction.delete(iconRef);
     if (job) transaction.create(jobRef, job);
     // A replaced job closes, so open jobs are only live work.
     if (earlier?.reviewJobId) transaction.update(firestore.doc(`${PLUGIN_REVIEW_JOBS}/${earlier.reviewJobId}`), { state: "replaced" });

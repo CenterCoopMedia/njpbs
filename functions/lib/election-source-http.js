@@ -28,7 +28,8 @@ function fetchFailure(error) {
 }
 
 /** Never surface a provider body, request object, auth header or raw error. */
-async function jsonGet(url, { fetchImpl = fetch, headers = {}, limit = MAX_BYTES, allowNotModified = false } = {}) {
+// `raw` returns the bytes as read, for a file that is not JSON (a plugin icon), with the same limits.
+async function jsonGet(url, { fetchImpl = fetch, headers = {}, limit = MAX_BYTES, allowNotModified = false, raw = false } = {}) {
   let response;
   try { response = await fetchImpl(url, { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(8000) }); }
   catch (error) { fail("source-unavailable", "The source could not be read. The previous public values are retained.", transportCause(error)); }
@@ -62,7 +63,8 @@ async function jsonGet(url, { fetchImpl = fetch, headers = {}, limit = MAX_BYTES
       if (size > limit) { await reader.cancel(); fail("source-size", "The source response exceeds the connection limit.", "size", response.status); }
       chunks.push(Buffer.from(value));
     }
-    return { data: JSON.parse(Buffer.concat(chunks).toString("utf8")), etag: response.headers.get("etag") };
+    const bytes = Buffer.concat(chunks);
+    return { data: raw ? bytes : JSON.parse(bytes.toString("utf8")), etag: response.headers.get("etag") };
   } catch (error) {
     if (error instanceof ElectionSourceError) throw error;
     fail("source-shape", "The source did not return complete valid JSON.", error instanceof SyntaxError ? "parse" : transportCause(error), response.status);

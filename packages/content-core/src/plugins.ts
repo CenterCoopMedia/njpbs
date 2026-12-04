@@ -20,6 +20,8 @@ export interface PluginScreen { id: string; title: string; entry: string; icon: 
 export interface PluginEmbed { id: string; title: string; entry: string; datasets: string[]; scripted: boolean }
 export interface PluginManifest {
   manifestVersion: 1; id: string; name: string; description: string; maintainers: string[]; version: string;
+  /** Optional branding, reviewed and pinned with the code: the card's one line, who makes it, up to 6 features, a PNG icon. */
+  summary?: string; publisher?: string; features?: string[]; icon?: string;
   hostApi: typeof PLUGIN_HOST_APIS[number]; permissions: PluginPermission[];
   datasets: PluginDataset[]; screens: PluginScreen[]; embeds: PluginEmbed[]; secrets: string[];
 }
@@ -51,9 +53,9 @@ const COMMIT = /^[0-9a-f]{40}$/;
 const UTC_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(?:Z|\+00:00)$/;
 
 function fail(path: string, message: string): never { throw new PluginError(`${path}: ${message}`); }
-function fields(value: unknown, keys: string[], path: string): asserts value is Record<string, unknown> {
+function fields(value: unknown, keys: string[], path: string, optional: string[] = []): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail(path, "Use an object.");
-  const unknown = Object.keys(value).find(key => !keys.includes(key));
+  const unknown = Object.keys(value).find(key => !keys.includes(key) && !optional.includes(key));
   if (unknown !== undefined) fail(`${path}.${unknown}`, "Unknown field.");
   const missing = keys.find(key => !(key in value));
   if (missing !== undefined) fail(`${path}.${missing}`, "Required field.");
@@ -129,10 +131,20 @@ export function readPluginManifest(raw: string | Uint8Array): PluginManifest {
 }
 
 function validateManifest(value: unknown): asserts value is PluginManifest {
-  fields(value, ["manifestVersion", "id", "name", "description", "maintainers", "version", "hostApi", "permissions", "datasets", "screens", "embeds", "secrets"], "manifest");
+  fields(value, ["manifestVersion", "id", "name", "description", "maintainers", "version", "hostApi", "permissions", "datasets", "screens", "embeds", "secrets"], "manifest",
+    ["summary", "publisher", "features", "icon"]);
   if (value.manifestVersion !== 1) fail("manifestVersion", "Use 1.");
   slug(value.id, "id", 3, 40);
-  text(value.name, 60, "name"); text(value.description, 200, "description");
+  text(value.name, 60, "name"); text(value.description, 1000, "description");
+  if (value.summary !== undefined) text(value.summary, 120, "summary");
+  if (value.publisher !== undefined) text(value.publisher, 60, "publisher");
+  if (value.features !== undefined) {
+    list(value.features, "features");
+    if (value.features.length > 6) fail("features", "List at most 6 features.");
+    value.features.forEach((feature, i) => text(feature, 80, `features.${i}`));
+  }
+  // The host decodes and re-encodes the icon when it reads the build (functions/lib/plugin-icon.js).
+  if (value.icon !== undefined) buildPath(value.icon, ".png", "icon");
   list(value.maintainers, "maintainers");
   if (!value.maintainers.length) fail("maintainers", "Name at least one GitHub login.");
   value.maintainers.forEach((login, i) => pattern(login, GITHUB_LOGIN, `maintainers.${i}`, "Use a GitHub login."));
