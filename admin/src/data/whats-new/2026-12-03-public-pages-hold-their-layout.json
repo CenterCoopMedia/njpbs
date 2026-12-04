@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "fixed",
+  "title": "Public pages keep their place as they load",
+  "body": "On a slow connection, text keeps its first layout while fonts download. A filtered Posts view opens with its own heading and results, and the Posts search box has space before it appears.",
+  "prs": []
+}

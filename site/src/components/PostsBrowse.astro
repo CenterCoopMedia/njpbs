@@ -52,7 +52,9 @@ const topicCount = subjects.length - categoryCount;
   .posts-browse__heading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4, 1rem); }
   .posts-browse h2 { margin: 0; font-size: clamp(1.25rem, 2vw, 1.5rem); }
   .posts-browse__search { display: flex; gap: var(--space-3, .75rem); align-items: center; min-height: var(--target-comfortable); padding-inline: var(--space-3, .75rem); border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--color-surface-elevated); }
-  .posts-browse__search[hidden], [data-browse-close][hidden] { display: none; }
+  .posts-browse__search[hidden] { visibility: hidden; }
+  [data-browse-close][hidden] { display: none; }
+  @media (scripting: none) { .posts-browse__search[hidden] { display: none; } }
   .posts-browse__heading .posts-browse__search { width: min(24rem, 50%); }
   .posts-browse__search svg { width: 1.2rem; height: 1.2rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; }
   .posts-browse__search input { width: 100%; min-width: 0; min-height: var(--target-comfortable); border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; }
