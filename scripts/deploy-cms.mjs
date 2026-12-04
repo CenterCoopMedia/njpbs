@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deployFirebase } from "./lib/cms-firebase-deploy.mjs";
+import { changedRules, cleanupPolicySet, CLEANUP_POLICY_DAYS, deployFirebase, rulesTargets } from "./lib/cms-firebase-deploy.mjs";
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
@@ -135,29 +135,7 @@ async function cloudBuildMinutes(client, since) {
   }
 }
 
-// The rules parts whose file differs from the live release. A read that fails counts as a difference. After a deploy
-// (`retained`), live indexes the file no longer names may stay: the deploy does not delete them without --force.
-async function changedRules(client, parts, { retained = false } = {}) {
-  const { indexesUnchanged, readIndexInventory, rulesTargets } = await import("./lib/cms-firebase-deploy.mjs");
-  const { liveRulesSource } = await import("./lib/release-drift.mjs");
-  const config = JSON.parse(readFileSync(target.firebaseConfig, "utf8"));
-  const get = async (label, url) => (await client.request({ url })).data;
-  const unchanged = {
-    "firestore:rules": async () => await liveRulesSource(get, project, "firestore") === readFileSync(config.firestore.rules, "utf8"),
-    storage: async () => await liveRulesSource(get, project, "storage") === readFileSync(config.storage.rules, "utf8"),
-    "firestore:indexes": async () => {
-      const database = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)`;
-      const read = async path => (await client.request({ url: `${database}${path}` })).data;
-      return indexesUnchanged({ file: JSON.parse(readFileSync(config.firestore.indexes, "utf8")), ...await readIndexInventory(read),
-        edition: (await read("")).databaseEdition ?? "STANDARD", retained });
-    },
-  };
-  const changed = [];
-  for (const part of parts ?? rulesTargets(dev)) {
-    if (!await unchanged[part]().catch(error => { console.log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; })) changed.push(part);
-  }
-  return changed;
-}
+const rulesChanged = (client, parts, options) => changedRules({ client, project, config: target.firebaseConfig, parts: parts ?? rulesTargets(dev), ...options });
 
 const r2 = async () => ({
   CMS_MEDIA_R2_ACCESS_KEY_ID: await secret("CMS_MEDIA_R2_ACCESS_KEY_ID"),
@@ -198,7 +176,7 @@ const steps = {
   async firebase() {
     await requireSiteTypes();
     await requireOneEdgeSecret();
-    const setCleanupPolicy = ["firebase", "functions:artifacts:setpolicy", "--project", project, "--location", "us-central1", "--days", "7", "--force"];
+    const setCleanupPolicy = ["firebase", "functions:artifacts:setpolicy", "--project", project, "--location", "us-central1", "--days", String(CLEANUP_POLICY_DAYS), "--force"];
     await npx(setCleanupPolicy);
     // Firebase's own skip covers the whole codebase: any changed file redeploys every Function. The selection
     // deploys only the Functions whose code or runtime inputs differ from their live deploy (functions-deploy-selection.mjs).
@@ -216,20 +194,18 @@ const steps = {
     const line = describeSelection(selection, exported.length);
     console.log(line);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
-    const rules = await changedRules(client);
+    const rules = await rulesChanged(client);
     console.log(`Rules to deploy: ${rules.join(", ") || "none (each equals the live release)"}`);
-    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => changedRules(client, parts, { retained: true }),
+    await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => rulesChanged(client, parts, { retained: true }),
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
     // The first Functions deploy of a target creates the artifact repository, so the policy is read back after it.
     // A setpolicy above that found no repository set nothing, and runs again. On a brand-new target the Firebase CLI
     // itself stops after that first Functions deploy for the missing policy, as on main before this readback; the
     // production and development targets have the repository (review rejection approved by the coordinator, Dec. 4, 2026).
-    const { GCF_REPO_ID, hasSameCleanupPolicy } = require("firebase-tools/lib/functions/artifacts");
-    const cleanupPolicySet = async () => hasSameCleanupPolicy((await client.request({
-      url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}` })).data, 7) || undefined;
-    if (!await cleanupPolicySet().catch(() => undefined)) await npx(setCleanupPolicy);
-    await readBackWrite("Functions artifact cleanup policy", cleanupPolicySet);
+    const policySet = () => cleanupPolicySet(client, project);
+    if (!await policySet().catch(() => undefined)) await npx(setCleanupPolicy);
+    await readBackWrite("Functions artifact cleanup policy", policySet);
     // Every export: a repeat after a lost connection finds nothing left to deploy and still repairs the policy.
     const { pinOnDeployBaseImage } = await import("./lib/functions-base-image.mjs");
     await pinOnDeployBaseImage({ names: exported, parent: `projects/${project}/locations/us-central1`,

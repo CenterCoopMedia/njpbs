@@ -1,4 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { parse } from "yaml";
+import { readBack } from "../../scripts/read-back-firebase-writes.mjs";
 import { deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
@@ -115,5 +118,35 @@ describe("CMS Firebase deploy", () => {
 
   it("refuses a source with no Function instead of deploying nothing by name", async () => {
     await expect(release("production", [{ ok: true }, { ok: false, log: asked, error: new Error("exited 1") }], [])).rejects.toThrow("The source exports no Function");
+  });
+
+  it("completes a workflow rules deploy only when the live rules read back equal to the file", async () => {
+    const file = readFileSync("firestore.rules", "utf8"), sources = ["old rules", file], waits = [], said = [];
+    const client = { request: async ({ url }) => ({ data: url.endsWith("/releases?pageSize=100")
+      ? { releases: [{ name: "projects/p/releases/cloud.firestore", rulesetName: "projects/p/rulesets/r" }] }
+      : { source: { files: [{ content: sources.shift() }] } } }) };
+    await readBack(["rules", "p", "firebase.dev.json", "firestore:rules"], { client, wait: async ms => { waits.push(ms); }, say: text => said.push(text) });
+    expect(sources).toEqual([]);
+    expect(waits).toEqual([5_000]);
+    expect(said).toEqual(["Read back the live firestore:rules: each equals its file"]);
+    await expect(readBack(["rules", "p", "firebase.dev.json", "firestore:rule"], { client })).rejects.toThrow("Unknown rules part: firestore:rule");
+  });
+
+  it("completes a workflow cleanup policy only when the repository shows 7 days", async () => {
+    const answers = [{}, { cleanupPolicies: { "firebase-functions-cleanup": { condition: { tagState: "ANY", olderThan: "604800s" } } } }];
+    const urls = [], waits = [];
+    const client = { request: async ({ url }) => { urls.push(url); return { data: answers.shift() }; } };
+    await readBack(["cleanup-policy", "p"], { client, wait: async ms => { waits.push(ms); }, say: () => {} });
+    expect(waits).toEqual([5_000]);
+    expect(urls[0]).toBe("https://artifactregistry.googleapis.com/v1/projects/p/locations/us-central1/repositories/gcf-artifacts");
+    await expect(readBack(["cleanup-policy"], { client })).rejects.toThrow("Usage:");
+  });
+
+  it("reads back every rules and cleanup policy write of the staging workflow", () => {
+    const steps = Object.values(parse(readFileSync(".github/workflows/cms-staging-deploy.yml", "utf8")).jobs).flatMap(job => job.steps ?? []);
+    const writes = steps.filter(step => /firebase deploy[\s\S]*--only "\$CMS_TARGET_FIREBASE_RULES"|artifacts:setpolicy/.test(step.run ?? ""));
+    expect(writes.map(step => step.name)).toEqual(["Configure functions artifact cleanup", "Deploy Firebase rules and indexes before the preview pause",
+      "Deploy Firebase rules, indexes, and functions", "Deploy Firestore and Storage rules without Functions"]);
+    for (const step of writes) expect(step.run, step.name).toContain("scripts/read-back-firebase-writes.mjs");
   });
 });

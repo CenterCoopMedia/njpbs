@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
@@ -30,6 +31,41 @@ export function firebaseDeployArgs({ project, config, only }) {
 // Every rules part of a target; `rules` names the ones a deploy sends (deploy-cms.mjs leaves out the live ones).
 export function rulesTargets(dev) {
   return dev ? ["firestore:rules", "firestore:indexes"] : ["firestore:rules", "firestore:indexes", "storage"];
+}
+
+// The rules parts whose file (named in the Firebase `config` file) differs from the live release. A read that fails
+// counts as a difference. After a deploy (`retained`), live indexes the file no longer names may stay: the deploy
+// does not delete them without --force. `client` is a google-auth-library client.
+export async function changedRules({ client, project, config, parts, retained = false, log = console.log }) {
+  const { liveRulesSource } = await import("./release-drift.mjs");
+  const { firestore, storage } = JSON.parse(readFileSync(config, "utf8"));
+  const get = async (label, url) => (await client.request({ url })).data;
+  const unchanged = {
+    "firestore:rules": async () => await liveRulesSource(get, project, "firestore") === readFileSync(firestore.rules, "utf8"),
+    storage: async () => await liveRulesSource(get, project, "storage") === readFileSync(storage.rules, "utf8"),
+    "firestore:indexes": async () => {
+      const database = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)`;
+      const read = async path => (await client.request({ url: `${database}${path}` })).data;
+      return indexesUnchanged({ file: JSON.parse(readFileSync(firestore.indexes, "utf8")), ...await readIndexInventory(read),
+        edition: (await read("")).databaseEdition ?? "STANDARD", retained });
+    },
+  };
+  const changed = [];
+  for (const part of parts) {
+    if (!await unchanged[part]().catch(error => { log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; })) changed.push(part);
+  }
+  return changed;
+}
+
+// The days the release keeps Functions build images (firebase functions:artifacts:setpolicy --days).
+export const CLEANUP_POLICY_DAYS = 7;
+
+// True when the Functions artifact repository has the release's cleanup policy, undefined while it does not.
+export async function cleanupPolicySet(client, project) {
+  const { GCF_REPO_ID, hasSameCleanupPolicy } = createRequire(import.meta.url)("firebase-tools/lib/functions/artifacts");
+  return hasSameCleanupPolicy((await client.request({
+    url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}` })).data,
+  CLEANUP_POLICY_DAYS) || undefined;
 }
 
 // Whether the live indexes and field overrides already equal the indexes file by the rules `firebase deploy` applies.
