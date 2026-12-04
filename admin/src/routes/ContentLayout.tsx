@@ -24,6 +24,7 @@ import {
 import {
   contentLibraryPath,
   contentPagesPath,
+  pageFigureDataset,
   createRecordPath,
   editPagePath,
   editRecordPath,
@@ -410,6 +411,7 @@ export function ContentLayout() {
           principal={principal}
           canArchiveLibrary={canManageRecords}
           surface={effectiveSurface}
+          figureDatasetId={effectiveSurface?.kind === "page" ? pageFigureDataset(location.search) : undefined}
           onNavigateSurface={navigateToSurface}
           onSavingChange={setSaving}
           onDirtyChange={setDirty}

@@ -106,6 +106,7 @@ interface BlockEditorProps {
   onReportingSelectionChange?: BlockReportingSelectionHandler;
   section: SectionId;
   pageId?: PublicPageId;
+  figureDatasetId?: string;
   pageTitle?: string;
   pageDescription?: string;
   homeCompositionVersion?: 1 | 2;
@@ -331,6 +332,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
       supplementalOutlineSections,
       onReportingSelectionChange,
       pageId,
+      figureDatasetId,
       pageTitle,
       homeCompositionVersion,
       loadHomeSources,
@@ -403,6 +405,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
     const outlineBlocksRef = useRef(outlineBlocks);
     outlineBlocksRef.current = outlineBlocks;
     const pendingInsertId = useRef<string | null>(null);
+    const placedDataset = useRef<string | undefined>(undefined);
     const insertRowContent = useCallback((type: BlockType, destination: ContentDestination) => {
       if (readOnly || (allowedBlockTypes !== undefined && !allowedBlockTypes.includes(type))) return null;
       let insertedId: string | null;
@@ -413,10 +416,14 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
         block.data.sectionId = sectionId;
         const next = editor.editRows({ kind: "insert", block, destination });
         insertedId = !next.error && next.blocks.some(candidate => candidate.id === block.id) ? block.id : null;
-      } else insertedId = editor.insertContent(type, destination);
+      } else {
+        const datasetId = type === "data_figure" && figureDatasetId !== placedDataset.current ? figureDatasetId : undefined;
+        insertedId = editor.insertContent(type, destination, datasetId ? { datasetId, version: { mode: "latestApproved" } } : undefined);
+        if (insertedId && datasetId) placedDataset.current = datasetId;
+      }
       pendingInsertId.current = insertedId;
       return insertedId;
-    }, [readOnly, allowedBlockTypes, editor.insertContent, editor.editRows, mintBlockId]);
+    }, [readOnly, allowedBlockTypes, editor.insertContent, editor.editRows, mintBlockId, figureDatasetId]);
     // Held by identity, not rebuilt per render: the palette is a prop of every insertion control
     // on the page, and a fresh array each render would re-render all 41 of them on a page at the
     // cap, for a list that only changes when the template does (#511).

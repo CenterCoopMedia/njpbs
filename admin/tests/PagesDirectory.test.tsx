@@ -19,6 +19,14 @@ function CurrentPath() {
 }
 
 describe("PagesDirectory", () => {
+  it("carries a connected dataset through the choice of a page that supports figures", () => {
+    render(<MemoryRouter initialEntries={["/content?figure=nj-electricity"]}><PagesDirectory /></MemoryRouter>);
+    expect(screen.getByText("Place a data figure")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Edit page draft: New Jersey by the Numbers" }))
+      .toHaveAttribute("href", "/content/pages/data-hub/edit?figure=nj-electricity");
+    expect(screen.queryByRole("link", { name: "Edit page draft: Home" })).toBeNull();
+  });
+
   it.each([
     { clear: "input", address: "/content?keep=1&page_section=Support" },
     { clear: "all filters", address: "/content?keep=1" },

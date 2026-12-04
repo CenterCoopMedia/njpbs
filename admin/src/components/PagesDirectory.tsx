@@ -22,6 +22,7 @@ import {
   PUBLIC_PAGES,
   type PublicPageId,
 } from "../../../packages/content-core/src/public-pages";
+import { canPlaceBlock, type SectionId } from "../../../packages/content-core/src/editor-admin";
 import {
   POST_SLUG_MAX,
   POST_SLUG_SHAPE,
@@ -30,7 +31,7 @@ import {
 import { listRowNeedsPublicationWatch } from "../lib/content-status";
 import { publicSiteOrigin, publicSiteUrl } from "../lib/dev-origins";
 import { listOriginState, type ListOriginState } from "../lib/editor-back";
-import { editPagePath } from "../lib/routes";
+import { editPagePath, pageFigureDataset } from "../lib/routes";
 import { ContentQuickEdit } from "./ContentQuickEdit";
 import { usePublicContentStatus } from "../context/PublicContentStatusContext";
 import { PublishedVersionStatus } from "./PublishedVersionStatus";
@@ -123,7 +124,7 @@ interface DirectoryPage {
   published: boolean;
   family: keyof typeof FAMILY_LABELS;
   sectionLabel: string;
-  editorTemplate: string;
+  editorTemplate: SectionId;
   aliases?: readonly string[];
   thumbnailUrl?: string;
   version?: number;
@@ -224,10 +225,12 @@ function PageCreateControl({
   api,
   origin,
   persistentEditorDirty,
+  figureDatasetId,
 }: {
   api: PageDirectoryApi;
   origin: ListOriginState;
   persistentEditorDirty: boolean;
+  figureDatasetId?: string;
 }) {
   const navigate = useNavigate();
   const createTitleId = useId();
@@ -292,7 +295,7 @@ function PageCreateControl({
       idempotencyKeyRef.current = null;
       const dialog = dialogRef.current;
       if (dialog) closeModal(dialog);
-      navigate(editPagePath(created.id as PublicPageId), { state: origin });
+      navigate(editPagePath(created.id as PublicPageId, figureDatasetId), { state: origin });
     } catch (error: unknown) {
       setCreateError(pageError(error, "The page could not be created."));
     } finally {
@@ -448,6 +451,12 @@ function PagesDirectoryContent({
   const origin = listOriginState(location);
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("page_q") ?? "";
+  const figureDatasetId = pageFigureDataset(searchParams);
+  const figureHint = useRef<HTMLElement>(null);
+  const figureHintId = useId();
+  useEffect(() => {
+    if (figureDatasetId) figureHint.current?.focus();
+  }, [figureDatasetId]);
   // Keep input edits synchronous while navigation is pending. A new location ends
   // the draft, so Back cannot restore a draft from an earlier visit.
   const [searchDraft, setSearchDraft] = useState({ locationKey: location.key, value: search });
@@ -508,7 +517,8 @@ function PagesDirectoryContent({
     () => mergeDirectoryPages(entries, api?.sections ?? [], api?.canOpenBuiltIn),
     [api?.sections, api?.canOpenBuiltIn, entries],
   );
-  const pages = allPages.filter((page) => page.status !== "archived");
+  const pages = allPages.filter((page) => page.status !== "archived" &&
+    (!figureDatasetId || canPlaceBlock(page.editorTemplate, "data_figure")));
   const deletedPages = useMemo(() => allPages.filter((page) =>
     page.status === "archived" &&
     (!section || page.sectionLabel === section) &&
@@ -556,6 +566,11 @@ function PagesDirectoryContent({
 
   return (
     <div className="pages-directory content-index">
+      {figureDatasetId ? <section ref={figureHint} tabIndex={-1} aria-label="Place a data figure" aria-describedby={figureHintId}>
+        <InlineMessage tone="info" title="Place a data figure">
+          <p id={figureHintId}>Choose a page. In the page editor, select Add and then Data figure. Boardwalk selects the plugin's approved dataset for the first figure you add.</p>
+        </InlineMessage>
+      </section> : null}
       <div className="content-library-actions">
         <div
           className="content-library-view-row content-library-views pages-directory-section-views"
@@ -633,7 +648,7 @@ function PagesDirectoryContent({
             });
           }}>Clear page filters</Button> : null}
           {api?.canCreate ? (
-            <PageCreateControl api={api} origin={origin} persistentEditorDirty={persistentEditorDirty} />
+            <PageCreateControl api={api} origin={origin} persistentEditorDirty={persistentEditorDirty} figureDatasetId={figureDatasetId} />
           ) : null}
         </div>
         </WorkspaceBrowseToolbar>
@@ -657,7 +672,7 @@ function PagesDirectoryContent({
           </thead>
           <tbody>
             {pages.map((page) => {
-              const editorPath = editPagePath(page.id as PublicPageId);
+              const editorPath = editPagePath(page.id as PublicPageId, figureDatasetId);
               const liveUrl = page.published && page.livePath
                 ? publicSiteUrl(page.livePath)
                 : null;

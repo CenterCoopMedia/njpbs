@@ -6,8 +6,11 @@ import { answerPlugins, COMMIT, OLDER_COMMIT, RELEASES, REPOSITORY, UPDATE_COMMI
 // icon or a monogram tile, and a detail view with branding, version and data connections.
 
 // Every layout shift counts, those right after a click included: the target is none at all.
-const RECORD_SHIFTS = `window.__cls = 0; new PerformanceObserver((list) => {
-  for (const entry of list.getEntries()) window.__cls += entry.value;
+const RECORD_SHIFTS = `window.__cls = 0; window.__unexpectedCls = 0; new PerformanceObserver((list) => {
+  for (const entry of list.getEntries()) {
+    window.__cls += entry.value;
+    if (!entry.hadRecentInput) window.__unexpectedCls += entry.value;
+  }
 }).observe({ type: "layout-shift", buffered: true });`;
 const takeShift = async (page: Page) => page.evaluate(() => {
   const value = (window as unknown as { __cls: number }).__cls;
@@ -295,6 +298,34 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await setup.screenshot({ path: testInfo.outputPath(`plugin-dataset-setup-${width}.png`) });
     console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ approval, connection })}`);
     expect({ approval, connection }).toEqual({ approval: 0, connection: 0 });
+  });
+
+  test(`no layout shift when a publisher chooses a page for a plugin figure at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(RECORD_SHIFTS);
+    await answer(page, 650);
+    await page.goto("/gallery.html?embed=shell-plugins-publisher");
+    await page.getByRole("link", { name: /NJ electricity/ }).click();
+    const detail = page.getByRole("article", { name: "NJ electricity" });
+    const placement = detail.getByRole("link", { name: /^Place on a page for / });
+    await expect(placement).toBeVisible();
+    const offer = await measureShift(page);
+
+    // The click changes the whole route. Record that movement and check that no
+    // later layout shift occurs when the page list and the figure hint settle.
+    await page.evaluate(() => { (window as unknown as { __unexpectedCls: number }).__unexpectedCls = 0; });
+    await placement.click();
+    const hint = page.getByRole("region", { name: "Place a data figure" });
+    await expect(hint).toBeInViewport();
+    await expect(hint).toBeFocused();
+    await expect(page.getByRole("link", { name: "Edit page draft: New Jersey by the Numbers" }))
+      .toHaveAttribute("href", "/content/pages/data-hub/edit?figure=nj-electricity");
+    await expect(page.getByRole("link", { name: "Edit page draft: Home" })).toHaveCount(0);
+    const navigation = await measureShift(page);
+    const pages = await page.evaluate(() => Math.round((window as unknown as { __unexpectedCls: number }).__unexpectedCls * 1000) / 1000);
+    await page.screenshot({ path: testInfo.outputPath(`plugin-figure-page-choice-${width}.png`) });
+    console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ offer, navigation, pages })}`);
+    expect({ offer, pages }).toEqual({ offer: 0, pages: 0 });
   });
 
   test(`no layout shift when a publisher asks an admin at ${width}x${height}`, async ({ page }) => {
