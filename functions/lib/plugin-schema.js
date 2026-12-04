@@ -12,14 +12,15 @@ function remoteRef(value) {
 
 // One Ajv per schema: a shared instance refuses two schemas with the same $id.
 const validators = new Map();
-/** Compiles a pinned schema once per digest. Strict mode refuses unknown keywords and formats. */
-function schemaValidator({ schema, digest }) {
-  if (!validators.has(digest)) {
-    const ajv = new Ajv2020({ strict: true });
+/** Compiles a pinned schema once per digest and mode. Strict mode refuses unknown keywords and formats. */
+function schemaValidator({ schema, digest }, { allErrors = false } = {}) {
+  const key = `${digest}:${allErrors}`;
+  if (!validators.has(key)) {
+    const ajv = new Ajv2020({ strict: true, allErrors });
     addFormats(ajv);
-    validators.set(digest, ajv.compile(schema));
+    validators.set(key, ajv.compile(schema));
   }
-  return validators.get(digest);
+  return validators.get(key);
 }
 
 module.exports = { remoteRef, schemaValidator };

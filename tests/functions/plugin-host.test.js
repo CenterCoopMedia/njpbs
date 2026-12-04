@@ -673,7 +673,7 @@ describe("connecting a dataset checks it against the template schema", () => {
   }
   const connect = (datasetId, baseVersion) => call({ action: "connect", pluginId: "template-hub", datasetKey: "electricity", datasetId, baseVersion });
 
-  it("refuses another kind of data, accepts a staff correction, and allows the bound dataset again after a schema change", async () => {
+  it("refuses another kind of data, accepts a staff correction and Boardwalk-only fields, and allows the bound dataset again after a schema change", async () => {
     files = { ...files, [`https://api.github.com/repos/${TEMPLATE}`]: { id: 4343, full_name: TEMPLATE, default_branch: "main" },
       [`https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/boardwalk-plugin.json`]: { ...manifest(), id: "template-hub", name: "Template hub" },
       [`https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/schemas/electricity.json`]: templateSchema };
@@ -697,7 +697,11 @@ describe("connecting a dataset checks it against the template schema", () => {
     const again = await connect(corrected, 1);
     expect(again.status, again.body.error).toBe(200);
     expect(again.body.connection).toMatchObject({ configRevision: 2, config: { datasetId: corrected } });
-    // Another dataset with that same release is still refused.
-    expect((await connect(await approvedDataset(templateRelease(inUnit("percent"))), 2)).status).toBe(409);
+    // A dataset created in Boardwalk keeps reuse.license, which the plugin does not send: not a mismatch.
+    const licensed = await approvedDataset(templateRelease({ reuse: { ...templateFeed.data.reuse, license: "" } }));
+    const moved = await connect(licensed, 2);
+    expect(moved.status, moved.body.error).toBe(200);
+    // Another dataset with the release that no longer matches is still refused.
+    expect((await connect(await approvedDataset(templateRelease(inUnit("percent"))), 3)).status).toBe(409);
   });
 });

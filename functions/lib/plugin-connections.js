@@ -86,12 +86,14 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
         // same dataset again after a schema change skips the check: its release predates the new schema,
         // and the next feed waits for approval.
         if (release && before?.config?.datasetId !== request.datasetId) {
-          const validate = schemaValidator(schema);
+          const validate = schemaValidator(schema, { allErrors: true });
           // The check asks whether the dataset holds this plugin's kind of data. changeKind records how
           // staff approved the revision (a correction keeps its release), so the check reads it as new.
-          if (!validate({ ...release, changeKind: "new_release" })) {
-            const [error] = validate.errors;
-            const property = error.params.missingProperty ?? error.params.additionalProperty;
+          // A field the plugin does not send, such as Boardwalk's reuse.license, is not a mismatch.
+          validate({ ...release, changeKind: "new_release" });
+          const error = (validate.errors ?? []).find(item => item.keyword !== "additionalProperties");
+          if (error) {
+            const property = error.params.missingProperty;
             const path = [error.instancePath.slice(1).replaceAll("/", "."), property].filter(Boolean).join(".") || "release";
             const reason = error.keyword === "required" ? "is missing" : "does not match the plugin schema";
             fail(`The Boardwalk dataset field ${path.slice(0, 140)} ${reason}. Choose a different dataset.`, 409);
