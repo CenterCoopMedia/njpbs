@@ -286,7 +286,7 @@ describe("plugin host intake", () => {
     const pinned = commit();
     github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/boardwalk-plugin.json`] = manifest();
     github[`https://raw.githubusercontent.com/${REPOSITORY}/${pinned}/schemas/electricity.json`] = schema;
-    const reinstall = await call({ action: "install", repository: REPOSITORY, commit: pinned, baseVersion: rolled.body.plugin.version });
+    const reinstall = await call({ action: "install", repository: REPOSITORY, commit: pinned, repositoryId: 4343, screenAudience: "admin", baseVersion: rolled.body.plugin.version });
     expect(reinstall.status).toBe(409);
     expect((await plugin()).activeVersionId).toBe(before.activeVersionId);
   });

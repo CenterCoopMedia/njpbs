@@ -376,11 +376,90 @@
   gap: var(--cms-space-4);
 }
 
+/* The same surface as the problem report and What's new dialogs. It is held at the top rather than
+   centered, so a dialog whose content grows extends downward and nothing in it moves. */
 .plugins-dialog {
   display: grid;
   gap: var(--cms-space-4);
   width: min(36rem, calc(100vw - 2 * var(--cms-space-4)));
+  max-width: none;
+  max-height: calc(100dvh - max(var(--cms-space-4), 6vh) - var(--cms-space-4));
+  margin: max(var(--cms-space-4), 6vh) auto auto;
+  overflow-y: auto;
   overflow-wrap: anywhere;
+  border: var(--cms-border-width) solid var(--cms-boundary-decorative);
+  border-radius: var(--cms-radius-panel);
+  padding: var(--cms-space-5) var(--cms-space-5) 0;
+  background: var(--cms-surface);
+  color: var(--cms-ink);
+  box-shadow: 0 1.5rem 3.75rem var(--cms-shadow-strong);
+  scrollbar-width: thin;
+}
+
+.plugins-dialog::backdrop {
+  background: var(--cms-scrim);
+}
+
+/* The dialog's buttons stay in view at its foot while the content above them scrolls. */
+.plugins-dialog .plugins-actions {
+  position: sticky;
+  bottom: 0;
+  margin-inline: calc(-1 * var(--cms-space-5));
+  padding: var(--cms-space-4) var(--cms-space-5);
+  border-top: var(--cms-border-width) solid var(--cms-boundary-decorative);
+  background: var(--cms-surface);
+}
+
+.plugins-dialog h3 {
+  margin: 0 0 var(--cms-space-2);
+  font-size: 1rem;
+}
+
+.plugins-install-status {
+  min-height: 1lh;
+}
+
+.plugins-preview-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
+}
+
+.plugins-preview-head > div {
+  display: grid;
+  gap: var(--cms-space-1);
+  min-width: 0;
+}
+
+.plugins-requests ul {
+  display: grid;
+  gap: var(--cms-space-3);
+  margin: var(--cms-space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugins-requests li {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--cms-space-4);
+  padding-top: var(--cms-space-3);
+  border-top: 1px solid var(--cms-line);
+}
+
+.plugins-requests li > div {
+  display: grid;
+  gap: var(--cms-space-1);
+  min-width: 0;
+}
+
+.plugins-requests li p {
+  margin: 0;
+}
+
+.plugins-request-cleared > div {
+  color: var(--cms-ink-secondary);
 }
 
 .plugins-dialog:not([open]) {

@@ -1,4 +1,6 @@
 import { postFunction } from "./functions";
+import type { AccessTier } from "../../../packages/content-core/src/rbac";
+import type { PluginPermission } from "../../../packages/content-core/src/plugins";
 
 // The plugin page's calls to cmsPlugins (docs/cms/plugins.md). The server checks every role:
 // listing, connecting and approving need datasets.approve; install and the off switch need
@@ -11,6 +13,8 @@ export interface PluginRecord {
   enabled: boolean;
   version: number;
   activeVersionId: string;
+  /** The lowest access level that sees the plugin's screens. */
+  screenAudience: AccessTier;
   installedAt: string;
   updatedAt: string;
 }
@@ -26,7 +30,7 @@ export interface PluginManifest {
   name: string;
   description: string;
   version: string;
-  permissions: string[];
+  permissions: PluginPermission[];
   datasets: PluginManifestDataset[];
   /** Optional branding, pinned with the code (docs/plugins/author-guide.md, section 4). */
   summary?: string;
@@ -51,6 +55,34 @@ export interface PluginIcon {
   data: string;
 }
 
+/** What install would keep from one commit, read and checked with nothing saved. */
+export interface PluginPreview {
+  pluginId: string;
+  repository: string;
+  /** GitHub's id for the repository the preview read; install refuses a different one. */
+  repositoryId: number;
+  commit: string;
+  /** A plugin with this id is already installed; install would refuse it. */
+  installed: boolean;
+  manifest: PluginManifest;
+  manifestDigest: string;
+  schemaDigests: Record<string, string>;
+  icon: PluginIcon | null;
+}
+
+/** One "Ask an admin" row. `subject` is the plugin, or null for a plugin not yet installed. */
+export interface PluginRequest {
+  id: string;
+  subject: string | null;
+  pluginName: string | null;
+  note: string;
+  requestedByName: string | null;
+  requestedAt: string;
+}
+
+/** Every open request up to the server's cap; `more` says the oldest were left out. */
+export interface PluginRequestList { requests: PluginRequest[]; more: boolean }
+
 export interface PluginConnection {
   pluginId: string;
   datasetKey: string;
@@ -66,6 +98,8 @@ export interface PluginConnection {
   holdKind: "source" | "binding" | "dataset" | null;
   feedFailure: { reason: string; commit: string; at: string } | null;
   pendingCommit: string | null;
+  /** The waiting feed's fingerprint; approval names it, so a newer feed is never approved unseen. */
+  pendingDigest: string | null;
   /** When the plugin made the waiting feed, and how many data points it carries. */
   pendingGeneratedAt: string | null;
   pendingPointCount: number | null;
@@ -83,10 +117,14 @@ export interface PluginApi {
   list(cursor: string | null): Promise<{ plugins: PluginStatus[]; nextCursor: string | null }>;
   icon(pluginId: string): Promise<PluginIcon | null>;
   status(pluginId: string): Promise<PluginStatus>;
-  install(input: { repository: string; commit: string }): Promise<PluginRecord>;
+  preview(input: { repository: string; commit: string }): Promise<PluginPreview>;
+  install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
+  ask(input: { subject: string | null; note: string }): Promise<PluginRequest>;
+  requests(): Promise<PluginRequestList>;
+  dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;
   setEnabled(input: { pluginId: string; enabled: boolean; baseVersion: number }): Promise<PluginRecord>;
   connect(input: { pluginId: string; datasetKey: string; datasetId: string; baseVersion: number }): Promise<PluginConnection>;
-  connection(input: { action: ConnectionAction; pluginId: string; datasetKey: string; baseVersion: number }): Promise<PluginConnection>;
+  connection(input: { action: ConnectionAction; pluginId: string; datasetKey: string; baseVersion: number; pendingDigest?: string }): Promise<PluginConnection>;
 }
 
 export function pluginApi(getToken: () => Promise<string>): PluginApi {
@@ -97,7 +135,11 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     list: cursor => request<{ plugins: PluginStatus[]; nextCursor: string | null }>({ action: "list", cursor }),
     icon: pluginId => request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then(result => result.icon),
     status: pluginId => request<PluginStatus>({ action: "status", pluginId }),
+    preview: input => request<{ preview: PluginPreview }>({ action: "preview", ...input }).then(result => result.preview),
     install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
+    ask: input => request<{ request: PluginRequest }>({ action: "request", ...input }, true).then(result => result.request),
+    requests: () => request<PluginRequestList>({ action: "requests" }),
+    dismissRequest: input => request<{ dismissed: string }>({ action: "dismissRequest", ...input }, true).then(() => undefined),
     setEnabled: ({ pluginId, enabled, baseVersion }) => request<{ plugin: PluginRecord }>(
       { action: enabled ? "enable" : "disable", pluginId, baseVersion }, true).then(result => result.plugin),
     connect: input => request<{ connection: PluginConnection }>({ action: "connect", ...input }, true).then(result => result.connection),
@@ -111,8 +153,8 @@ export function awaitsApproval(connection: PluginConnection): boolean {
     && connection.authorizedConfigRevision !== connection.configRevision;
 }
 
-/** What each manifest permission lets the plugin do, in plain words for the detail view. */
-export const PERMISSION_WORDS: Record<string, string> = {
+/** What each manifest permission lets the plugin do, in plain words for the install dialog and detail view. */
+export const PERMISSION_WORDS: Record<PluginPermission, string> = {
   "datasets:read": "Reads approved Boardwalk datasets",
   "datasets:draft": "Drafts dataset changes for staff to review",
   "datasets:connect": "Sends data updates to the datasets it is connected to",

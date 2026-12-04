@@ -16,18 +16,27 @@ const { PLUGIN_REVIEW_JOBS, defaultArchiveStore, readArchive, reviewPrincipal, m
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
   mutatePluginConnection } = require("./lib/plugin-connections");
 const { MAX_PLUGIN_ICON_BYTES, PluginIconError, pluginIconPath, readPluginIcon } = require("./lib/plugin-icon");
+const { isAccessTier } = require("./lib/rbac");
 
 const fail = (message, status = 400) => { throw new PluginError(message, status); };
 const object = value => value && typeof value === "object" && !Array.isArray(value);
 const validPluginId = value => typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(value);
 const validKey = value => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const validBase = value => Number.isSafeInteger(value) && value >= 0;
+// "Ask an admin" rows (docs/cms/plugins.md, "Install model"): one per staff member and plugin, or for
+// a plugin not yet installed. A repeat replaces that person's row, so nobody can fill the list.
+const PLUGIN_REQUESTS = "cmsPluginRequests";
+const NEW_PLUGIN = "+new";
+const MAX_REQUEST_NOTE = 500;
+// Requests are few: one read returns them all up to this cap, and the page says when it is reached.
+const PLUGIN_REQUEST_LIMIT = 200;
 const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
-  install: ["repository", "commit", "baseVersion"],
+  preview: ["repository", "commit"], install: ["repository", "repositoryId", "commit", "screenAudience", "baseVersion"],
+  request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
-  approve: ["pluginId", "datasetKey", "baseVersion"], pause: ["pluginId", "datasetKey", "baseVersion"], resume: ["pluginId", "datasetKey", "baseVersion"],
+  approve: ["pluginId", "datasetKey", "pendingDigest", "baseVersion"], pause: ["pluginId", "datasetKey", "baseVersion"], resume: ["pluginId", "datasetKey", "baseVersion"],
   activate: ["pluginId", "versionId", "baseVersion"], rollback: ["pluginId", "baseVersion"],
   // The review identity only.
   reviewJobs: [], reviewArchive: ["jobId"], reviewResult: ["result"],
@@ -49,6 +58,14 @@ const FIELD_CHECKS = Object.freeze({
   commit: [matches(/^[a-f0-9]{40}$/), "Use a full 40-character commit SHA."],
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
+  screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
+  pendingDigest: [matches(/^[a-f0-9]{64}$/), "Reload the plugin before approving its feed."],
+  repositoryId: [value => typeof value === "number" && Number.isSafeInteger(value) && value > 0, "Review the plugin again before installing it."],
+  subject: [value => value === null || validPluginId(value), "Choose a plugin, or ask for a new one."],
+  note: [value => typeof value === "string" && value.trim().length > 0 && value.length <= MAX_REQUEST_NOTE,
+    `Say what you need in ${MAX_REQUEST_NOTE} characters or fewer.`],
+  requestId: [matches(/^(?:\+new|[a-z0-9-]{1,64}):[^/]{1,128}$/), "Choose a request."],
+  requestedAt: [value => typeof value === "string" && !Number.isNaN(Date.parse(value)), "Reload the requests."],
 });
 
 function parseRequest(body) {
@@ -91,9 +108,23 @@ async function readPinned({ repository, commit, fetchImpl }) {
   return { repository: repo.full_name, repositoryId: repo.id, defaultBranch: repo.default_branch, manifest, schemas, icon };
 }
 
+/** What install would keep, read and checked the same way, with nothing saved. */
+async function preview({ firestore, actor, request, fetchImpl }) {
+  await firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
+  const pinned = await readPinned({ repository: request.repository, commit: request.commit, fetchImpl });
+  const installed = (await firestore.doc(`${PLUGINS}/${pinned.manifest.id}`).get()).exists;
+  return { preview: { pluginId: pinned.manifest.id, repository: pinned.repository, repositoryId: pinned.repositoryId, commit: request.commit, installed,
+    manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest),
+    schemaDigests: Object.fromEntries(Object.entries(pinned.schemas).map(([key, item]) => [key, item.digest])),
+    icon: pinned.icon ? { contentType: pinned.icon.contentType, size: pinned.icon.size, digest: pinned.icon.digest,
+      data: Buffer.from(pinned.icon.data).toString("base64") } : null } };
+}
+
 async function install({ firestore, actor, request, now, fetchImpl }) {
   await firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
   const pinned = await readPinned({ repository: request.repository, commit: request.commit, fetchImpl });
+  // The admin approved the repository the preview read; one transferred or replaced at that name since is refused.
+  if (pinned.repositoryId !== request.repositoryId) fail("The repository changed since the preview. Review it again.", 409);
   const pluginId = pinned.manifest.id;
   const ref = firestore.doc(`${PLUGINS}/${pluginId}`);
   const versionRef = firestore.doc(`${PLUGIN_VERSIONS}/${pluginId}-${request.commit}`);
@@ -106,7 +137,7 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
     if (request.baseVersion !== 0) fail("This plugin changed. Reload it before continuing.", 409);
     const after = { schemaVersion: 1, id: pluginId, name: pinned.manifest.name, repository: pinned.repository,
       repositoryId: pinned.repositoryId, defaultBranch: pinned.defaultBranch, activeVersionId: versionRef.id, enabled: false,
-      previousVersionId: null, requireVersionApproval: false, version: 1, installedAt: now, installedBy: actor.uid,
+      previousVersionId: null, requireVersionApproval: false, screenAudience: request.screenAudience, version: 1, installedAt: now, installedBy: actor.uid,
       updatedAt: now, updatedBy: actor.uid };
     transaction.set(versionRef, { schemaVersion: 1, pluginId, commit: request.commit, repositoryId: pinned.repositoryId,
       manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest), schemas: pinned.schemas,
@@ -115,7 +146,7 @@ async function install({ firestore, actor, request, now, fetchImpl }) {
     transaction.set(ref, after);
     transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
       action: "plugin.install", target: ref.path,
-      after: { version: after.version, activeVersionId: after.activeVersionId, commit: request.commit } }));
+      after: { version: after.version, activeVersionId: after.activeVersionId, commit: request.commit, screenAudience: after.screenAudience } }));
     return { plugin: after };
   });
 }
@@ -281,7 +312,57 @@ async function reviewResult({ firestore, actor, request, now }) {
   });
 }
 
-const ACTIONS = { list, status, icon, install, enable: setEnabled, disable: setEnabled, activate, rollback, reviewJobs, reviewArchive, reviewResult };
+const requestView = row => ({ id: row.id, subject: row.subject, pluginName: row.pluginName, note: row.note,
+  requestedByName: row.requestedByName, requestedAt: row.requestedAt });
+
+/** A staff member asks an admin to install a plugin or to turn one on. */
+async function askAdmin({ firestore, actor, request, now }) {
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
+    let pluginName = null;
+    if (request.subject !== null) {
+      const plugin = (await transaction.get(firestore.doc(`${PLUGINS}/${request.subject}`))).data();
+      if (!plugin) fail("This plugin is not installed.", 404);
+      pluginName = plugin.name;
+    }
+    const profile = (await transaction.get(firestore.doc(`users/${actor.uid}`))).data();
+    const ref = firestore.doc(`${PLUGIN_REQUESTS}/${request.subject ?? NEW_PLUGIN}:${actor.uid}`);
+    const row = { schemaVersion: 1, id: ref.id, subject: request.subject, pluginName, note: request.note.trim(), requestedBy: actor.uid,
+      requestedByName: typeof profile?.displayName === "string" && profile.displayName.trim() ? profile.displayName.trim().slice(0, 120) : null,
+      requestedAt: now };
+    transaction.set(ref, row);
+    transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
+      action: "plugin.request", target: ref.path, after: { subject: row.subject, note: row.note } }));
+    return { request: requestView(row) };
+  });
+}
+
+/** Open requests, newest first, in one read for the admins' list on the plugin page. */
+async function requests({ firestore, actor }) {
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const rows = await transaction.get(firestore.collection(PLUGIN_REQUESTS).orderBy("requestedAt", "desc").limit(PLUGIN_REQUEST_LIMIT + 1));
+    return { requests: rows.docs.slice(0, PLUGIN_REQUEST_LIMIT).map(row => requestView(row.data())), more: rows.size > PLUGIN_REQUEST_LIMIT };
+  });
+}
+
+/** An admin clears a request once it is handled; the audit log keeps it. */
+async function dismissRequest({ firestore, actor, request }) {
+  const ref = firestore.doc(`${PLUGIN_REQUESTS}/${request.requestId}`);
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const before = (await transaction.get(ref)).data();
+    if (!before) fail("This request was already cleared.", 404);
+    // A newer request from the same person replaces the row; clearing the one the admin read must not remove it.
+    if (before.requestedAt !== request.requestedAt) fail("This request changed. Reload the requests before clearing it.", 409);
+    transaction.delete(ref);
+    transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({ actorUid: actor.uid,
+      action: "plugin.request.dismiss", target: ref.path, before: { subject: before.subject, requestedBy: before.requestedBy } }));
+    return { dismissed: ref.id };
+  });
+}
+
+const ACTIONS = { list, status, icon, preview, install, request: askAdmin, requests, dismissRequest, enable: setEnabled, disable: setEnabled, activate, rollback, reviewJobs, reviewArchive, reviewResult };
 
 function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(), fetchImpl = fetch } = {}) {
   return async (req, res) => {

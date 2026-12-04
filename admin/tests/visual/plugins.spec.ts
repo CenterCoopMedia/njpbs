@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 // icon or a monogram tile, and a detail view with branding, version and data connections.
 const COMMIT = "4f1c2a9be8d07a63c15e2f90b7d4a8c6e3f21b05";
 const status = (id: string, name: string, enabled: boolean, connections: object[], branding: object, iconDigest: string | null = null) => ({
-  plugin: { id, name, repository: `njpbs/${id}`, enabled, version: 3, activeVersionId: `${id}-${COMMIT}`,
+  plugin: { id, name, repository: `njpbs/${id}`, enabled, version: 3, activeVersionId: `${id}-${COMMIT}`, screenAudience: "editor",
     installedAt: "2026-12-03T14:00:00Z", updatedAt: "2026-12-03T14:00:00Z" },
   activeVersion: { id: `${id}-${COMMIT}`, commit: COMMIT, manifestDigest: "9b".repeat(32), iconDigest,
     schemaDigests: { rates: "e7".repeat(32), outages: "3d".repeat(32) },
@@ -19,7 +19,7 @@ const status = (id: string, name: string, enabled: boolean, connections: object[
 const connection = (datasetKey: string, patch: object) => ({
   pluginId: "electricity", datasetKey, config: { datasetId: "nj-electricity" }, version: 2, configRevision: 1, authorizedConfigRevision: null,
   paused: false, lastCheckAt: "2026-12-03T15:10:00Z", lastSourceSuccessAt: "2026-12-03T15:10:00Z", lastGoodAt: null,
-  lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10),
+  lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10), pendingDigest: "5c".repeat(32),
   pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24, ...patch,
 });
 const PLUGINS = [
@@ -49,6 +49,21 @@ async function answer(page: Page, delay = 0) {
     await wait(body.action === "icon" ? delay * 2 : delay);
     if (body.action === "icon") return route.fulfill({ json: { success: true, icon: body.pluginId === "electricity"
       ? { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") } : null } });
+    if (body.action === "preview") return route.fulfill({ json: { success: true, preview: { pluginId: "data-hub",
+      repository: "sanchezbrent/boardwalk-data-hub", repositoryId: 77, commit: COMMIT, installed: false, manifestDigest: "9b".repeat(32),
+      schemaDigests: { figures: "e7".repeat(32) }, icon: { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") },
+      manifest: { name: "Data Hub", version: "2.0.0", publisher: "NJ PBS data team",
+        description: "New Jersey figures with sources, and embeds that show them in stories.",
+        permissions: ["datasets:read", "datasets:connect", "screens", "embeds"],
+        datasets: [{ key: "figures", title: "Figures with sources", kind: "dataset-release", schema: "schemas/figures.json" }] } } } });
+    if (body.action === "requests") return route.fulfill({ json: { success: true, more: false, requests: [
+      { id: "data-hub:staff-1", subject: "data-hub", pluginName: "Data Hub", note: "Please turn it on so we can connect the county figures for the election pages.",
+        requestedByName: "Pat Publisher", requestedAt: "2026-12-03T13:00:00Z" },
+      { id: "+new:staff-2", subject: null, pluginName: null, note: "A plugin for the shore tide gauges, from the state's open data repository.",
+        requestedByName: "Sam Editor", requestedAt: "2026-12-03T12:00:00Z" }] } });
+    if (body.action === "dismissRequest") return route.fulfill({ json: { success: true, dismissed: "data-hub:staff-1" } });
+    if (body.action === "request") return route.fulfill({ json: { success: true, request: { id: "+new:staff", subject: null, pluginName: null,
+      note: "A tide plugin.", requestedByName: null, requestedAt: "2026-12-03T15:00:00Z" } } });
     if (body.action === "status") return route.fulfill({ json: { success: true, ...PLUGINS.find((item) => item.plugin.id === body.pluginId) } });
     return route.fulfill({ json: { success: true, plugins: PLUGINS, nextCursor: null } });
   });
@@ -100,9 +115,20 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await install.getByLabel("Commit").fill(COMMIT);
     await install.getByRole("button", { name: "Review install" }).click();
     const review = page.getByRole("dialog", { name: "Install this plugin?" });
-    await expect(review.getByText(COMMIT)).toBeVisible();
+    await expect(review.getByRole("link", { name: new RegExp(COMMIT.slice(0, 8)) })).toBeVisible();
+    await expect(review.getByText("Adds its own staff screens")).toBeVisible();
+    await expect(review.getByLabel(/Who sees its screens/)).toHaveValue("admin");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // The dialog scrolls inside the viewport, and its buttons stay in view at its foot.
     await expect(review.getByRole("button", { name: "Install" })).toBeInViewport({ ratio: 1 });
+    await expect(review.getByRole("button", { name: "Back" })).toBeInViewport({ ratio: 1 });
+    const box = await review.boundingBox();
+    expect(box!.x).toBeGreaterThan(0);
+    expect(box!.x + box!.width).toBeLessThan(width);
     await page.screenshot({ path: testInfo.outputPath(`plugins-install-${width}.png`) });
+    await review.getByLabel(/Who sees its screens/).scrollIntoViewIfNeeded();
+    await expect(review.getByRole("button", { name: "Install" })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`plugins-install-end-${width}.png`) });
   });
 
   test(`a publisher sees connections without install or the off switch at ${width}x${height}`, async ({ page }, testInfo) => {
@@ -110,6 +136,13 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await answer(page);
     await page.goto("/gallery.html?embed=shell-plugins-publisher");
     await expect(page.getByRole("button", { name: "Install a plugin" })).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Requests from staff" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Ask an admin for a plugin" }).click();
+    const ask = page.getByRole("dialog", { name: "Ask an admin for a plugin" });
+    await ask.getByLabel("What do you need?").fill("A plugin for the shore tide gauges.");
+    await page.screenshot({ path: testInfo.outputPath(`plugins-ask-${width}.png`) });
+    await ask.getByRole("button", { name: "Send request" }).click();
+    await page.getByRole("dialog", { name: "Request sent" }).getByRole("button", { name: "Done" }).click();
     await page.getByRole("link", { name: /NJ electricity/ }).click();
     const detail = page.getByRole("article", { name: "NJ electricity" });
     await expect(detail.getByRole("button", { name: "Approve" })).toBeVisible();
@@ -131,6 +164,8 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await page.goto("/gallery.html?embed=shell-plugins");
     const card = page.getByRole("link", { name: /NJ electricity/ });
     await expect(card.locator("img")).toBeVisible({ timeout: 20_000 });
+    // Staff requests come last in the library, so nothing above them moves when they arrive.
+    await expect(page.getByRole("region", { name: "Requests from staff" })).toBeVisible();
     await wait(600);
     shifts.load = await takeShift(page);
 
@@ -155,13 +190,71 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await wait(800);
     shifts.back = await takeShift(page);
 
+    // A cleared request keeps its place: the badge takes the button's slot after the slow answer.
+    const requests = page.getByRole("region", { name: "Requests from staff" });
+    await requests.getByRole("button", { name: "Clear" }).first().click();
+    await expect(requests.getByText("Cleared")).toBeVisible({ timeout: 10_000 });
+    await wait(400);
+    shifts.clearRequest = await takeShift(page);
+    await page.evaluate(() => window.scrollTo(0, 0));
+
     await page.getByRole("button", { name: "Install a plugin" }).click();
-    await expect(page.getByRole("dialog", { name: "Install a plugin" })).toBeVisible();
+    const install = page.getByRole("dialog", { name: "Install a plugin" });
+    await expect(install).toBeVisible();
     await wait(400);
     shifts.installDialog = await takeShift(page);
 
+    // The preview answers after the delay; the form gives way to it with nothing inside moving.
+    await install.getByLabel("Repository").fill("sanchezbrent/boardwalk-data-hub");
+    await install.getByLabel("Commit").fill(COMMIT);
+    await takeShift(page);
+    await install.getByRole("button", { name: "Review install" }).click();
+    await expect(page.getByRole("dialog", { name: "Install this plugin?" }).getByText("Adds its own staff screens")).toBeVisible({ timeout: 10_000 });
+    await wait(400);
+    shifts.installPreview = await takeShift(page);
+
     testInfo.annotations.push({ type: "layout-shift", description: JSON.stringify(shifts) });
     console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify(shifts)}`);
+    for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
+  });
+}
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`no layout shift when a publisher asks an admin at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await page.addInitScript(RECORD_SHIFTS);
+    await answer(page, 1200);
+    const shifts: Record<string, number> = {};
+    await page.goto("/gallery.html?embed=shell-plugins-publisher");
+    await expect(page.getByRole("link", { name: /NJ electricity/ }).locator("img")).toBeVisible({ timeout: 20_000 });
+    await wait(600);
+    shifts.load = await takeShift(page);
+
+    await page.getByRole("button", { name: "Ask an admin for a plugin" }).click();
+    const ask = page.getByRole("dialog", { name: "Ask an admin for a plugin" });
+    await expect(ask).toBeVisible();
+    await wait(400);
+    shifts.askDialog = await takeShift(page);
+    await ask.getByLabel("What do you need?").fill("A plugin for the shore tide gauges.");
+    await takeShift(page);
+    await ask.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByRole("dialog", { name: "Request sent" })).toBeVisible({ timeout: 10_000 });
+    await wait(400);
+    shifts.askSent = await takeShift(page);
+    await page.getByRole("button", { name: "Done" }).click();
+    await wait(400);
+    shifts.askClosed = await takeShift(page);
+
+    await page.getByRole("link", { name: /Data Hub/ }).click();
+    const detail = page.getByRole("article", { name: "Data Hub" });
+    await expect(detail.getByRole("button", { name: "Ask an admin" })).toBeVisible();
+    await wait(1500);
+    shifts.openPlugin = await takeShift(page);
+
+    console.log(`LAYOUT_SHIFT publisher ${width} ${JSON.stringify(shifts)}`);
     for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
   });
 }

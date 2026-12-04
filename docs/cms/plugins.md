@@ -166,8 +166,14 @@ builder and do not count as checks.
 
 ## Approval and checks
 
-First install: an admin enters the repository, reviews the manifest, and
-approves. The approval screen says in plain words what the plugin can read and
+First install: an admin enters the repository and commit, reviews the
+manifest, and approves. The `cmsPlugins` action `preview` (needs
+`settings.manage`) reads and checks the manifest, schemas and icon at that
+commit exactly as `install` does and saves nothing. The approval screen shows
+what it returns before the admin confirms: the name, publisher, icon, each
+permission in plain words, each dataset, the plugin id and the manifest,
+schema and icon digests, and a warning when that plugin id is already
+installed. The approval screen also says in plain words what the plugin can read and
 do, for example: "Screens from this plugin can read the approved data in its
 own datasets. They cannot read drafts. A screen can send what it reads to an
 outside address. It cannot read staff names, emails, sign-ins or other
@@ -304,8 +310,18 @@ plugin screens with the existing menu preferences
 (`admin/src/lib/navigation-preferences.ts:21-28`, saved by
 `functions/navigation-preferences.js:191-193`). A hidden screen stays reachable by
 address (`navigation-preferences.ts:12`). "Pin" uses the existing `order` list
-(inferred: no separate pin field exists). "Ask an admin" writes one request row
-that admins see on the plugin page.
+(inferred: no separate pin field exists). `install` requires `screenAudience`;
+the install dialog offers each access level and defaults to Admin, and the
+plugin's detail view shows it as "Screens seen by".
+
+"Ask an admin" writes one request row that admins see on the plugin page. A
+staff member who can open the page (`datasets.approve`) sends the `request`
+action with a plugin id, or `null` for a plugin that is not installed, and a
+note of at most 500 characters. The row lives in `cmsPluginRequests` under
+`<plugin id or +new>:<uid>`, so a second request from the same person about
+the same plugin replaces the first. Admins read them newest first in one read of up to
+200 rows (the page says when more exist, and at the cap each clear reads the list again) with `requests` at the end of the library and clear a handled one with
+`dismissRequest`, which deletes the row only if its `requestedAt` still matches what the admin saw; the audit log keeps both actions.
 
 ## Data path
 
@@ -333,7 +349,9 @@ a feed until a private signed-in channel exists.
 5. Approve once: at connect, a staff member binds the manifest dataset to one
    Boardwalk dataset (existing or new). The first valid feed, or the first
    after a schema change, waits as pending. A staff member with
-   `datasets.approve` approves it in Boardwalk. This is the election
+   `datasets.approve` approves it in Boardwalk. The approval names the
+   waiting feed's digest that the staff member saw, and a newer feed is
+   refused with 409 until they look again. This is the election
    `approve-once` mode (`functions/lib/election-source-connections.js:136`,
    `:164-166`; hold at `functions/lib/election-source-poller.js:161-163`).
 6. After that, each valid feed publishes through the system publication
@@ -467,7 +485,7 @@ Every action writes one entry with the existing helpers
 workflow run id), `plugin.version.review`, `plugin.version.activate`,
 `plugin.version.rollback`,
 `plugin.enable`, `plugin.disable`, `plugin.connection.approve`, `.pause`,
-`.resume`, `plugin.data.publish`, `plugin.request`. An automatic action records
+`.resume`, `plugin.data.publish`, `plugin.request`, `plugin.request.dismiss`. An automatic action records
 the actor `plugin:<id>` and the authorizing staff member, as election
 connections record `authorizedBy` (`election-source-connections.js:137`).
 
@@ -496,7 +514,7 @@ Needs one site release (code):
   export, workflow and Worker config goes in `config/release-surfaces.json`
   ([surface registry](../release/surface-registry.md)).
 - Firestore collections `cmsPlugins`, `cmsPluginVersions`,
-  `cmsPluginConnections`. Server-only, like content collections
+  `cmsPluginConnections`, `cmsPluginRequests`. Server-only, like content collections
   (`firestore.rules:730-732`). Unlisted collections are denied by default
   (`firestore.rules:1118-1120`).
 - Connection state: extract the shared parts of

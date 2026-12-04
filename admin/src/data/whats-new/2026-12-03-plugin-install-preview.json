@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "improved",
+  "title": "See what a plugin can do before you install it",
+  "body": "Before an admin installs a plugin, Boardwalk now reads it from GitHub and shows its permissions in plain words, its datasets and its file fingerprints. The admin also chooses which access levels see the plugin's screens. Publishers can use Ask an admin on the Plugins page to request a new plugin or ask for one to be turned on, and admins see those requests at the end of the plugin library.",
+  "prs": []
+}

@@ -115,15 +115,15 @@ describe("plugin host data path", () => {
       "https://token.actions.githubusercontent.com/.well-known/jwks": { keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), kid: "synthetic", alg: "RS256", use: "sig" }] },
       [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`]: manifest(),
       [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`]: { ...schema, $defs: { number: { $ref: "https://example.test/number.json" } } } };
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 }, contributor)).status).toBe(403);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 }, contributor)).status).toBe(403);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(), hostApi: "2025-01" };
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 })).status).toBe(400);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 })).status).toBe(400);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = manifest();
-    const remote = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    const remote = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(remote.status).toBe(400);
     expect(remote.body.error).toMatch(/another file or host/);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = { ...schema, maxLenght: 3 };
-    const loose = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    const loose = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(loose.status).toBe(400);
     expect(loose.body.error).toMatch(/strict JSON Schema/);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = schema;
@@ -132,13 +132,32 @@ describe("plugin host data path", () => {
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(),
       summary: "Electricity prices, monthly.", publisher: "Example newsroom", features: ["Monthly prices"], icon: "assets/icon.png" };
     files[iconUrl] = await sharp({ create: { width: 200, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
-    const notSquare = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    const notSquare = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(notSquare).toMatchObject({ status: 400, body: { error: "The icon must be square." } });
     files[iconUrl] = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
-    const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    // Preview reads and checks the same files as install, for settings managers only, and saves nothing.
+    expect((await call({ action: "preview", repository: REPOSITORY, commit: COMMIT }, contributor)).status).toBe(403);
+    const previewed = await call({ action: "preview", repository: REPOSITORY, commit: COMMIT });
+    expect(previewed.status, previewed.body.error).toBe(200);
+    expect(previewed.body.preview).toMatchObject({ pluginId: "data-hub", repository: REPOSITORY, repositoryId: 4242, commit: COMMIT, installed: false,
+      manifest: { permissions: ["datasets:connect"], publisher: "Example newsroom" },
+      manifestDigest: expect.stringMatching(/^[a-f0-9]{64}$/), schemaDigests: { electricity: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      icon: { contentType: "image/png", size: 128, digest: expect.stringMatching(/^[a-f0-9]{64}$/) } });
+    expect((await db.doc("cmsPlugins/data-hub").get()).exists).toBe(false);
+    expect((await db.doc(`cmsPluginVersions/data-hub-${COMMIT}`).get()).exists).toBe(false);
+    // A preview refuses what install refuses.
+    files[iconUrl] = await sharp({ create: { width: 200, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
+    expect(await call({ action: "preview", repository: REPOSITORY, commit: COMMIT })).toMatchObject({ status: 400, body: { error: "The icon must be square." } });
+    files[iconUrl] = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
+    // Install records who sees the plugin's screens, and needs an access level.
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "everyone", baseVersion: 0 })).status).toBe(400);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, baseVersion: 0 })).status).toBe(400);
+    const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(installed.status, installed.body.error).toBe(200);
     // An installed plugin stays off until an admin turns it on: installing changes nothing live.
-    expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: false, version: 1, activeVersionId: `data-hub-${COMMIT}` });
+    expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: false, version: 1,
+      activeVersionId: `data-hub-${COMMIT}`, screenAudience: "admin" });
+    expect((await call({ action: "preview", repository: REPOSITORY, commit: COMMIT })).body.preview.installed).toBe(true);
     const off = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
     expect(off.status).toBe(409);
     expect(off.body.error).toMatch(/Turn the plugin on/);
@@ -175,11 +194,14 @@ describe("plugin host data path", () => {
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
     // Approval saves nothing while a staff draft is open on the bound dataset.
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "draft" });
-    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
+    // Approval names the feed the publisher saw; any other digest is refused.
+    expect(await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: "0".repeat(64), baseVersion: 1 }))
+      .toMatchObject({ status: 409, body: { error: "The feed changed since you looked. Review it again." } });
+    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: 1 });
     expect(refused.status).toBe(409);
     expect((await connection()).authorizedConfigRevision).toBeNull();
     await db.doc(`cmsDatasets/${datasetId}`).update({ state: "approved" });
-    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: 1 });
+    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: 1 });
     expect(approved.status, approved.body.error).toBe(200);
     expect(approved.body.publication).toMatchObject({ published: true });
     const first = approved.body.publication.releaseId;
@@ -265,11 +287,11 @@ describe("plugin host data path", () => {
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBeNull();
     // A dataset use that breaks after the feed became pending refuses the approval: nothing is authorized.
     await brokenUse.set({ datasetId: rebound, collection: "cmsMedia", documentId: "x", blockId: "y", releasePolicy: "pinned" });
-    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    const refused = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: (await connection()).version });
     expect(refused).toMatchObject({ status: 409, body: { error: "A dataset use needs repair before approval." } });
     expect((await connection()).authorizedConfigRevision).not.toBe((await connection()).configRevision);
     await brokenUse.delete();
-    const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    const moved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: (await connection()).version });
     expect(moved.body.publication).toMatchObject({ published: true });
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
     const status = await call({ action: "status", pluginId: "data-hub" });
@@ -448,7 +470,7 @@ describe("plugin feed ingress", () => {
     const invalid = serveFeed(release(71));
     expect((await check(invalid)).held).toMatch(/^data\/value/);
     expect(await connection()).toMatchObject({ lastHoldReason: null, holdKind: null, feedFailure: { commit: invalid } });
-    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", baseVersion: (await connection()).version });
+    const approved = await call({ action: "approve", pluginId: "data-hub", datasetKey: "electricity", pendingDigest: (await connection()).pendingDigest, baseVersion: (await connection()).version });
     expect(approved.status, approved.body.error).toBe(200);
 
     // A refresh hold that a read hold replaced still retries: the pending feed publishes when the refresh succeeds.
@@ -463,5 +485,64 @@ describe("plugin feed ingress", () => {
     await db.doc(`cmsDatasetRefreshJobs/${refreshing}`).update({ status: "success" });
     await refreshEvent(refreshing, { status: "pending", datasetId: bound }, { status: "success", datasetId: bound });
     expect((await dataset()).workingRelease.value).toBe(28);
+  });
+});
+
+// After the data path: the Data Hub install above is the plugin these requests name.
+describe("plugin requests", () => {
+  it("keeps one Ask an admin row per person and plugin, read and cleared by admins only", async () => {
+    const [viewer, publisher] = await Promise.all([account({ accessTier: "viewer" }), account({ accessTier: "publisher", displayName: "Pat Publisher" })]);
+    expect((await call({ action: "request", subject: null, note: "A tide plugin, please." }, viewer)).status).toBe(403);
+    expect((await call({ action: "request", subject: null, note: "   " }, publisher)).status).toBe(400);
+    expect((await call({ action: "request", subject: null, note: "x".repeat(501) }, publisher)).status).toBe(400);
+    expect((await call({ action: "request", subject: "not-installed", note: "Turn it on." }, publisher)).status).toBe(404);
+    const first = await call({ action: "request", subject: "data-hub", note: "Turn it on, please." }, publisher);
+    expect(first.status, first.body.error).toBe(200);
+    expect(first.body.request).toMatchObject({ id: `data-hub:${publisher.uid}`, subject: "data-hub", pluginName: "Data Hub", requestedByName: "Pat Publisher" });
+    // A second request about the same plugin replaces the first.
+    expect((await call({ action: "request", subject: "data-hub", note: "  We need the rates feed.  " }, publisher)).status).toBe(200);
+    expect((await call({ action: "request", subject: null, note: "A tide gauge plugin." }, publisher)).status).toBe(200);
+    expect((await call({ action: "requests" }, publisher)).status).toBe(403);
+    const listed = await call({ action: "requests" });
+    const mine = listed.body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`));
+    expect(mine.map(row => [row.subject, row.note])).toEqual([[null, "A tide gauge plugin."], ["data-hub", "We need the rates feed."]]);
+    expect(listed.body.requests[0]).not.toHaveProperty("requestedBy");
+    const shown = mine.find(row => row.subject === "data-hub");
+    const clear = (requestedAt, actor) => call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}`, requestedAt }, actor);
+    expect((await clear(shown.requestedAt, publisher)).status).toBe(403);
+    // A request replaced after the admin read the list is not removed by clearing the one they saw.
+    expect((await clear(first.body.request.requestedAt)).status).toBe(409);
+    expect((await clear(shown.requestedAt)).status).toBe(200);
+    expect((await clear(shown.requestedAt)).status).toBe(404);
+    expect((await call({ action: "requests" })).body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`))).toHaveLength(1);
+    const audit = await db.collection("admin_logs").where("target", "==", `cmsPluginRequests/data-hub:${publisher.uid}`).get();
+    expect(audit.docs.map(row => row.data().action).sort()).toEqual(["plugin.request", "plugin.request", "plugin.request.dismiss"]);
+  });
+
+  it("returns open requests newest first in one read and says when the cap hides older ones", async () => {
+    // Older than the rows above, so these fill the end of the list.
+    await Promise.all(Array.from({ length: 200 }, (_, i) => db.doc(`cmsPluginRequests/+new:capped-${String(i).padStart(3, "0")}`).set({
+      schemaVersion: 1, id: `+new:capped-${String(i).padStart(3, "0")}`, subject: null, pluginName: null, note: `Request ${i}`,
+      requestedBy: `capped-${i}`, requestedByName: null, requestedAt: new Date(Date.UTC(2020, 0, 1, 0, 0, i)).toISOString() })));
+    const listed = await call({ action: "requests" });
+    expect(listed.status, listed.body.error).toBe(200);
+    expect(listed.body.requests).toHaveLength(200);
+    expect(listed.body.more).toBe(true);
+    expect(listed.body.requests.map(row => row.requestedAt)).toEqual([...listed.body.requests.map(row => row.requestedAt)].sort().reverse());
+    // The newest rows come first; the oldest seeded row is the one left out.
+    expect(listed.body.requests.some(row => row.id === "+new:capped-000")).toBe(false);
+    expect((await call({ action: "requests", after: null })).status).toBe(400);
+  });
+});
+
+describe("install approval", () => {
+  it("refuses an install when the repository at that name changed since the preview", async () => {
+    // The admin approved the repository with id 4242; one replaced at the same name is refused before any check of the install.
+    files[`https://api.github.com/repos/${REPOSITORY}`] = { id: 9999, full_name: REPOSITORY, default_branch: "main" };
+    try {
+      const replaced = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
+      expect(replaced).toMatchObject({ status: 409, body: { error: "The repository changed since the preview. Review it again." } });
+      expect((await plugin()).repositoryId).toBe(4242);
+    } finally { files[`https://api.github.com/repos/${REPOSITORY}`] = { id: 4242, full_name: REPOSITORY, default_branch: "main" }; }
   });
 });
