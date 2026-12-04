@@ -1377,7 +1377,7 @@ export interface SaveContentResponse {
     queueId: string;
     dispatched: false;
     status: "pending";
-    transport: "serializer" | "post-no-build-v1" | "page-no-build-v1" | "public-context-no-build-v1" | "release-pair-publication-v2";
+    transport: "serializer" | "post-no-build-v1" | "page-no-build-v1" | "public-context-no-build-v1";
     message?: string;
     affectedHomeSections?: HomeAffectedSection[];
     homeFullBuildQueueId?: string | null;
@@ -1390,7 +1390,7 @@ export interface PublishQueuedResponse {
   queueId: string;
   dispatched: boolean;
   status: "pending" | "publishing" | "success" | "failed";
-  transport?: "github" | "serializer" | "post-no-build-v1" | "page-no-build-v1" | "public-context-no-build-v1" | "release-pair-publication-v2";
+  transport?: "github" | "serializer" | "post-no-build-v1" | "page-no-build-v1" | "public-context-no-build-v1";
   message: string;
   publicReceipt?: PublicRuntimeReceipt;
   existingBuild?: boolean;
@@ -2189,7 +2189,7 @@ export interface CmsSettingsDocument<TValues = unknown> {
 export interface SettingsPublicationReceipt {
   queueId: string;
   originalOperationId: string;
-  transport: "public-context-no-build-v1" | "release-pair-publication-v2";
+  transport: "public-context-no-build-v1";
   sourceVersion: number;
   rendererSha: string;
   contextRevision: number;

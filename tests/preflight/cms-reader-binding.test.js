@@ -39,7 +39,7 @@ describe("CMS reader binding for an ordinary deploy", () => {
     await expect(selectReaderBinding({ env: run, target: production, readCompatibilityReceipts: installed, readInstalledProof: async () => false,
       readLiveApiVars: async () => ({ CMS_READER_BRIDGE_ENABLED: "true", CMS_READER_BRIDGE_OPERATION_ID: "reader-prod-1",
         CMS_READER_BRIDGE_FUNCTIONS_CANDIDATE: "functions-1-1", CMS_READER_BRIDGE_CMS_API_CANDIDATE: "cmsApi-1-1" }) })).resolves.toEqual({
-      CMS_READER_BRIDGE_ENABLED: "true", PUBLIC_RELEASE_READERS_ENABLED: "true", PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: "true",
+      CMS_READER_BRIDGE_ENABLED: "true", PUBLIC_RELEASE_READERS_ENABLED: "true",
       CMS_READER_BRIDGE_OPERATION_ID: "reader-prod-1",
       CMS_READER_BRIDGE_FUNCTIONS_CANDIDATE: "functions-45310500950-2", CMS_READER_BRIDGE_CMS_API_CANDIDATE: "cmsApi-45310500950-2" });
   });

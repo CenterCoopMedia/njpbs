@@ -73,7 +73,6 @@ describe("LifecycleActionsPanel", () => {
   it.each([
     ["post-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
     ["public-context-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
-    ["release-pair-publication-v2", "The public site has not confirmed this version yet; no public build is needed."],
     ["serializer", "The saved version is queued for a public build."],
   ] as const)("reports pending %s publication truthfully", async (transport, message) => {
     render(<LifecycleActionsPanel

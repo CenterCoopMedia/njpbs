@@ -45,7 +45,6 @@ function privateCodeTransport({ target, rendererSha, request = fetch, readSecret
   };
 }
 function createCurrentCodeTransport(options) {
-  if (options.pairSelection !== undefined) return require("./current-public-code-v2").createPairCurrentCodeTransport(options);
   const transport = privateCodeTransport(options);
   return { async readCurrentCodeReference() {
     const wire = await transport.readCurrentCodeWire("current-code-reference");

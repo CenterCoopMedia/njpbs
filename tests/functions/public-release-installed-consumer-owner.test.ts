@@ -58,7 +58,7 @@ it("reads deployment probe evidence before a public root exists", async () => {
   f.data.delete("system/publicDeployment");
   const report = await readInstalledPublicReleaseConsumerDeployment(f.options);
   expect(report.sourceSha).toBe(f.options.sourceSha);
-  expect(report.probe.flags).toEqual({ PUBLIC_RELEASE_READERS_ENABLED: true, PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: true });
+  expect(report.probe.flags).toEqual({ PUBLIC_RELEASE_READERS_ENABLED: true });
 });
 it("refuses a deployment report when a native receipt changes during the probe", async () => {
   const f = fixture(), readProbe = f.provider.readProbe;

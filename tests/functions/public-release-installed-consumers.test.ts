@@ -5,7 +5,7 @@ import consumers from "../../functions/lib/public-release-installed-consumers.js
 import protocol from "../../functions/lib/public-release-pair.js";
 const nonce = "a".repeat(64);
 const environment = { K_REVISION: "cmsgetpublicpage-00012-abc",
-  PUBLIC_RELEASE_READERS_ENABLED: "true", PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: "true" };
+  PUBLIC_RELEASE_READERS_ENABLED: "true" };
 const encode = (value: string) => new TextEncoder().encode(value);
 it("returns only static source hashes, explicit flag states and the public revision with a fresh nonce", () => {
   const readPaths: string[] = [], readEnvironment: string[] = [];
@@ -19,7 +19,7 @@ it("returns only static source hashes, explicit flag states and the public revis
     sha256: createHash("sha256").update(encode(`committed source ${path}`)).digest("hex") }));
   expect(observed).toEqual({ schemaVersion: 2, kind: "public-release-installed-consumers", nonce,
     revision: environment.K_REVISION, files: expected, sourceDigest: protocol.publicReleaseDigest(expected),
-    flags: { PUBLIC_RELEASE_READERS_ENABLED: true, PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: true } });
+    flags: { PUBLIC_RELEASE_READERS_ENABLED: true } });
   expect(readPaths).toEqual(consumers.INSTALLED_CONSUMER_FILES);
   expect(new Set(readEnvironment)).toEqual(new Set(Object.keys(environment)));
 });

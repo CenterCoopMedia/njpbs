@@ -382,7 +382,7 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
   // aggregations or in none while those queries race.
   const { currentContextCheck } = require("./lib/context-publication-check-state");
   const recheckFields = includePostProofRecovery
-    ? ["triggeredAt", "createdAt", "settingsPublication", "libraryCardPublication", "familyPublication.kind", "consumerReceipts"]
+    ? ["triggeredAt", "createdAt", "settingsPublication", "libraryCardPublication", "consumerReceipts"]
     : [];
   const snapshot = await firestore.collection("cmsPublishQueue")
     .select("status", "transport", "postProof.status", "postProof.attempts", "postProof.nextAttemptAt", "noBuildPost.postId",

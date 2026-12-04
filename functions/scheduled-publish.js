@@ -63,7 +63,6 @@ const { buildFreeRefusalMessage } = require("./lib/build-free-refusal");
 const { withFrozenCredits } = require("./lib/story-credit-directory");
 const { PublicVideoError, withPublicVideos } = require("./lib/public-video");
 
-const { routePurgeSecretNames } = require("./lib/post-route-purge");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 
 const SCHEDULED_COLLECTIONS = ["cmsPages", "cmsPosts"];
@@ -265,26 +264,18 @@ function createScheduledPublishRunner(deps = {}) {
       }
       candidateReads += 1;
 
-      const legacyPostQueueRef = firestore.collection("cmsPublishQueue").doc();
+      const postQueueRef = firestore.collection("cmsPublishQueue").doc();
       let outcome;
       try {
-        const captureRoot = candidate.collection === "cmsPages" && ["schedule", "live"].includes(candidate.ref.id)
-          ? (await firestore.doc("system/publicDeployment").get()).data() : null;
         const pageScheduleCapture = await require("./lib/no-build-page-publication").capturePageScheduleForPublication({
           firestore, collection: candidate.collection, documentId: candidate.ref.id,
           scheduledCandidate: true,
           publishing: candidate.kind === "scheduled" && canonicalInstant(candidate.observedPublishAt) !== null,
-          currentCodeRequest: deps.currentCodeRequest,
-          ...(captureRoot?.schemaVersion === 2 ? { releaseSelector: require("./lib/public-release-media-fence").parseStoredSelector(captureRoot) } : {}) });
+          currentCodeRequest: deps.currentCodeRequest });
         const candidateTransaction = () => firestore.runTransaction(async (transaction) => {
           const snapshot = await transaction.get(candidate.ref);
           if (!snapshot.exists) return null;
           const before = snapshot.data();
-          const storedRoot = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-          const pairSelector = storedRoot?.schemaVersion === 2
-            ? require("./lib/public-release-media-fence").parseStoredSelector(storedRoot) : null;
-          const postQueueRef = pairSelector ? firestore.doc(`cmsPublishQueue/${require("./lib/public-release-scheduled-operation").scheduledPairPublicationOperation({
-            collection: candidate.collection, id: candidate.ref.id, version: before.version, publishAt: before.publishAt })}`) : legacyPostQueueRef;
           const isPost = candidate.collection === "cmsPosts" && before.type === "post";
           const isPage = candidate.collection === "cmsPages" && Boolean(publicPageDefinition(candidate.ref.id));
           const recordFamily = candidate.collection === "cmsPosts" ? require("./lib/no-build-record-publication").recordFamily(before) : null;
@@ -299,8 +290,7 @@ function createScheduledPublishRunner(deps = {}) {
           const ownedFastPost = isPost && Boolean(owner?.state?.operationId && owner.state.mode !== "static");
           const ownedFastRecord = Boolean(recordFamily && owner?.state);
           const ownedFastPage = isPage && Boolean(owner?.state);
-          const pairRequested = Boolean(pairSelector && (isPost || isPage || recordFamily));
-          const fastRequested = pairRequested || (recordFamily && (before.scheduledPublicationTransport === "public-context-no-build-v1" || ownedFastRecord ||
+          const fastRequested = (recordFamily && (before.scheduledPublicationTransport === "public-context-no-build-v1" || ownedFastRecord ||
             admission?.valid && admission.enabled && require("./lib/no-build-family-admission").selectsNoBuildRecord(admission, recordFamily, candidate.ref.id))) || (isPost && (before.scheduledPublicationTransport === TRANSPORT || ownedFastPost ||
             (owner?.state?.mode !== "static" && admission?.valid && admission.enabled && selectsNoBuildPost(admission, candidate.ref.id)))) ||
             (isPage && (before.scheduledPublicationTransport === PAGE_TRANSPORT || ownedFastPage ||
@@ -535,8 +525,7 @@ function createScheduledPublishRunner(deps = {}) {
           // The scheduled run is a publish, so it freezes the byline exactly as a
           // manual publish does: the names as they read at the instant the run
           // actually completed, not as they read when the post was scheduled.
-          // Pair admission below checks the selected renderer's live-blog support.
-          if (candidate.collection === "cmsPosts" && after.type === "post" && after.liveBlog !== undefined && !pairSelector) {
+          if (candidate.collection === "cmsPosts" && after.type === "post" && after.liveBlog !== undefined) {
             await require("./lib/live-blog-compatibility").assertLiveBlogRenderer({ firestore, transaction, liveBlog: after.liveBlog });
           }
           let frozen;
@@ -583,7 +572,7 @@ function createScheduledPublishRunner(deps = {}) {
           if (candidate.collection === "cmsPages") await require("./lib/page-reader-compatibility").assertInstalledPageReaders({
             firestore, transaction, pageId: candidate.ref.id, blocks: after.published?.blocks,
             scheduleCopy: after.published?.metadata?.scheduleCopy, publishing: true });
-          if (!pairSelector && (!admission.valid || !admission.enabled)) {
+          if (!admission.valid || !admission.enabled) {
             throw Object.assign(new Error("Instant publication admission is unavailable. Scheduled publication will retry."), {
               scheduleDeferred: true,
             });
@@ -668,7 +657,6 @@ function createScheduledPublishRunner(deps = {}) {
               collection: candidate.collection,
               documentId: candidate.ref.id,
               state: "published",
-              releaseSelector: pairSelector ?? undefined,
               sourceVersion: after.version,
               usage: collectPublishedMediaUsage({
                 collection: candidate.collection,
@@ -798,7 +786,7 @@ function createScheduledPublishRunner(deps = {}) {
 const onScheduledPublish = onSchedule(
   {
     schedule: "every 1 minutes",
-    secrets: [...publishSecretBindings, ...routePurgeSecretNames(), CMS_EDGE_ORIGIN_SECRET],
+    secrets: [...publishSecretBindings, CMS_EDGE_ORIGIN_SECRET],
     concurrency: 1,
     maxInstances: 1,
     timeoutSeconds: 300,

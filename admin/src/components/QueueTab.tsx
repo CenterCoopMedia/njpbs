@@ -41,10 +41,9 @@ function valueToDate(value: unknown): Date | null {
 
 function queueItemFromDoc(id: string, data: DocumentData, settingsAccess: boolean): QueueItem {
   const legacyContext = data.transport === "public-context-no-build-v1";
-  const pairedContext = data.transport === "release-pair-publication-v2";
-  const automaticContext = (legacyContext &&
+  const automaticContext = legacyContext &&
     !data.settingsPublication && !data.libraryCardPublication && !data.recordPublication &&
-    Array.isArray(data.changes) && data.changes.length === 0) || (pairedContext && !data.familyPublication);
+    Array.isArray(data.changes) && data.changes.length === 0;
   const requesterId =
     typeof data.triggeredBy === "string" && data.triggeredBy.trim()
       ? data.triggeredBy
@@ -53,14 +52,12 @@ function queueItemFromDoc(id: string, data: DocumentData, settingsAccess: boolea
     typeof data.triggeredByEmail === "string" && data.triggeredByEmail.trim()
       ? data.triggeredByEmail
       : null;
-  const contextRecheck = /^[A-Za-z0-9]{20}$/.test(id) && (legacyContext
-    ? Boolean(data.recordPublication || data.libraryCardPublication || settingsAccess && (automaticContext || data.settingsPublication))
-    : pairedContext && (data.familyPublication?.kind === "record" ||
-      settingsAccess && (!data.familyPublication || data.familyPublication.kind === "settings")));
+  const contextRecheck = /^[A-Za-z0-9]{20}$/.test(id) && legacyContext &&
+    Boolean(data.recordPublication || data.libraryCardPublication || settingsAccess && (automaticContext || data.settingsPublication));
   let status = typeof data.status === "string" ? data.status : "unknown";
   let check = data.lastPublicCheck;
   let contextCheckDueAt: number | undefined;
-  if (legacyContext || pairedContext) {
+  if (legacyContext) {
     if (check?.queueStatus !== status || check?.alertEpoch !== (data.alertEpoch ?? null)) check = undefined;
     if (check?.outcome === "confirmed_late") status = "success";
     else if (check?.outcome === "superseded") status = "superseded";

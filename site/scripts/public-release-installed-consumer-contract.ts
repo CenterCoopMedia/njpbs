@@ -18,10 +18,9 @@ export function parseInstalledConsumerProbe(raw: unknown, nonce: string): Instal
     return { path: file.path, sha256: file.sha256 };
   });
   const flags = exact(value.flags, [...consumers.FLAGS]);
-  if (typeof flags.PUBLIC_RELEASE_READERS_ENABLED !== "boolean" || typeof flags.PUBLIC_RELEASE_COMPOSED_READERS_ENABLED !== "boolean" ||
+  if (typeof flags.PUBLIC_RELEASE_READERS_ENABLED !== "boolean" ||
       value.sourceDigest !== protocol.publicReleaseDigest(files)) refuse();
   return Object.freeze({ schemaVersion: 2, kind: "public-release-installed-consumers", nonce, revision: value.revision,
     files: Object.freeze(files), sourceDigest: protocol.publicReleaseDigest(files), flags: Object.freeze({
-      PUBLIC_RELEASE_READERS_ENABLED: flags.PUBLIC_RELEASE_READERS_ENABLED,
-      PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: flags.PUBLIC_RELEASE_COMPOSED_READERS_ENABLED }) });
+      PUBLIC_RELEASE_READERS_ENABLED: flags.PUBLIC_RELEASE_READERS_ENABLED }) });
 }

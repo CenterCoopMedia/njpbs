@@ -101,10 +101,5 @@ function sendJson(req, res, body, gzip) {
   return res.status(200).send(body ?? gunzipSync(gzip).toString("utf8"));
 }
 
-// Pair decisions still recheck current authority on every request. This key
-// namespaces only immutable bytes; it never caches withdrawal/owner authority.
-function pairDecisionRequestKey({ environment, epoch, pairId, contentHead, path, method, representation }) {
-  return require("./public-release-pair").publicReleaseDigest({ environment, epoch, pairId, contentHead, path, method, representation });
-}
-module.exports = { pairDecisionRequestKey, VALIDATOR_PATHS, DEFAULT_TTL_MS, readPublicDecisionValidator, createPublicDecisionCache,
+module.exports = { VALIDATOR_PATHS, DEFAULT_TTL_MS, readPublicDecisionValidator, createPublicDecisionCache,
   acceptsGzip, sendJson };

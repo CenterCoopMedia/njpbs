@@ -32,7 +32,7 @@ export function installedConsumerFixture(environment: 'development' | 'productio
   const provider = { readInventory: async () => structuredClone(inventory), readProbe: async (_inventory: any, nonce: string) => ({
     schemaVersion: 2 as const, kind: "public-release-installed-consumers" as const, nonce,
     revision: inventory[0].serviceConfig.revision, files, sourceDigest: protocol.publicReleaseDigest(files),
-    flags: { PUBLIC_RELEASE_READERS_ENABLED: true, PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: true } }) };
+    flags: { PUBLIC_RELEASE_READERS_ENABLED: true } }) };
   const options = { firestore, environment, sourceSha, provider,
     readSource: async () => source, clock: () => 1_800_000_000_000 };
   return { inventory, files, source, root, data, firestore, provider, options };

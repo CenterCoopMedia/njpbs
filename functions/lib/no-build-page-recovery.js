@@ -474,7 +474,6 @@ async function existingNoBuildPagePublication({ firestore, changes, retry = fals
     const ref = firestore.doc(`cmsPublishQueue/${state.operationId}`);
     const queue = (await transaction.get(ref)).data();
     assertPageQueue(queue, state);
-    if (retry) await require("./public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
     const retryAggregates = retry ? await preparePageAggregateRetryInTransaction({ firestore, transaction, queue, state }) : null;
     if (retry && publicationRetry(queue, "page")) transaction.update(ref, { status: "pending", attempts: 0,
       claim: null, nextAttemptAt: 0, error: null });

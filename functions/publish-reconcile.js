@@ -8,8 +8,6 @@ const {
   reconcileStalePublishRows,
 } = require("./lib/publish-reconcile");
 
-const { routePurgeSecretNames, retryPostRoutePurges } = require("./lib/post-route-purge");
-
 const PUBLISH_RECONCILE_SCHEDULE = "every 60 minutes";
 const HEALTHCHECKS_PUBLISH_RECONCILE = defineSecret(
   "HEALTHCHECKS_PUBLISH_RECONCILE",
@@ -50,8 +48,6 @@ function createPublishQueueReconcileRunner(deps = {}) {
     log.info("publish queue reconcile completed", {
       count: reconciledCount,
     });
-    try { await retryPostRoutePurges({ firestore, now, log, ...deps.routePurge }); }
-    catch { log.warn("Post route purge retry unavailable", { code: "purge_retry_unavailable" }); }
     return { reconciledCount };
   };
 }
@@ -62,7 +58,7 @@ function createPublishQueueReconcileRunner(deps = {}) {
 const onPublishQueueReconcile = onSchedule(
   {
     schedule: PUBLISH_RECONCILE_SCHEDULE,
-    secrets: [HEALTHCHECKS_PUBLISH_RECONCILE, ...routePurgeSecretNames()],
+    secrets: [HEALTHCHECKS_PUBLISH_RECONCILE],
   },
   createPublishQueueReconcileRunner(),
 );

@@ -56,8 +56,7 @@ async function assertInstalledPageReaders({ firestore, transaction, pageId, bloc
   const requiredVersion = contract.requiredPageReaderVersion(blocks, pageId, scheduleCopy);
   if (!requiredVersion) return;
   const root = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-  const pointer = root?.schemaVersion === 2 ? require("./public-release-media-fence").parseStoredSelector(root)
-    : require("./public-deployment-pointer").assertPublicDeploymentPointer(root);
+  const pointer = require("./public-deployment-pointer").assertPublicDeploymentPointer(root);
   const capability = await require("./no-build-page-ownership").readNoBuildPageCapability({ firestore, transaction });
   if (!capability?.servingEnabled || capability.rendererSha !== pointer.activeCommitSha ||
       await readPageReaderVersion({ firestore, transaction, role: "public", rendererSha: pointer.activeCommitSha }) < requiredVersion) refuse();

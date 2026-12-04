@@ -927,7 +927,6 @@ function createCmsPublishSettingsHandler(deps = {}) {
           state: "published",
           sourceVersion: published.sourceVersion,
           usage,
-          ...(prepared && "releaseSelector" in prepared && prepared.releaseSelector ? { releaseSelector: prepared.releaseSelector } : {}),
         });
         bumpPublicContextRevision(transaction, firestore);
         transaction.set(settingsRef, next);

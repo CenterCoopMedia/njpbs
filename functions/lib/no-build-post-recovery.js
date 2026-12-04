@@ -445,7 +445,6 @@ async function existingNoBuildPostPublication({ firestore, changes, retry = fals
     const ref = firestore.doc(`cmsPublishQueue/${state.operationId}`);
     const queue = (await transaction.get(ref)).data();
     if (queue?.transport !== TRANSPORT) throw operatorRefusal(Object.assign(new Error("Instant publication ownership is unavailable."), { status: 409 }));
-    if (retry) await require("./public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
     if (retry && !state.visible && queue.homeFullBuild) {
       if (!/^[A-Za-z0-9]{20}$/.test(queue.homeFullBuild.queueId)) throw operatorRefusal(Object.assign(new Error("Home publication ownership is unavailable."), { status: 409 }));
       const fullBuild = (await transaction.get(firestore.doc(`cmsPublishQueue/${queue.homeFullBuild.queueId}`))).data();

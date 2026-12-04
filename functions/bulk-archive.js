@@ -39,7 +39,6 @@ const {
 const { CONTENT_LIBRARY_PAGE_SIZE, RECORD_KINDS } = require("./lib/content-library");
 const { mediaUsageDocument } = require("./lib/media-usage");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
-const { routePurgeSecretNames } = require("./lib/post-route-purge");
 const { addressedPublishChanges } = require("./lib/publish-build-state");
 const { CmsPublicationRuntimeControlError } = require("./lib/cms-publication-runtime-control");
 const { DISABLED_MESSAGE, buildFreeRefusalMessage } = require("./lib/build-free-refusal");
@@ -343,7 +342,7 @@ function createCmsBulkArchiveHandler(deps = {}) {
 }
 
 const cmsBulkArchiveContent = cmsOnRequest(
-  { cors: true, secrets: [...publishSecretBindings, ...routePurgeSecretNames()] },
+  { cors: true, secrets: [...publishSecretBindings] },
   createCmsBulkArchiveHandler(),
 );
 

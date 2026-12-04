@@ -6,7 +6,7 @@ describe("runtime Page theme save boundary", () => {
     const firestore = { collection: vi.fn(), runTransaction: vi.fn(), doc: vi.fn() };
     const handler = save.createCmsSaveHandler({ firestore,
       requirePrincipalFn: async () => ({ uid: "local-editor", principal: { id: "local-editor", grants: [{ role: "admin" }] } }),
-      routePurge: { config: {} }, log: { warn() {}, error() {} },
+      log: { warn() {}, error() {} },
     });
     const response = { status(code) { this.code = code; return this; }, json(body) { this.body = body; return this; } };
     await handler({ method: "POST", headers: {}, body: { collection: "cmsPages", id: "contact",

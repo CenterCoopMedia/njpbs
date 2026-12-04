@@ -63,7 +63,6 @@ const SERIALIZER_TRANSPORT = "serializer";
 function defaultDispatchUrl() {
   return `https://api.github.com/repos/${publishGithubRepository()}/dispatches`;
 }
-const { routePurgeSecretNames } = require("./lib/post-route-purge");
 
 const { buildDispatchPayload } = require("./lib/cms-publish-dispatch");
 const QUEUE_COLLECTION = "cmsPublishQueue";
@@ -242,7 +241,6 @@ async function enqueuePublishBuild(fields, deps = {}) {
   if (transport === SERIALIZER_TRANSPORT || !queueReserved) {
     await firestore.runTransaction(async (transaction) => {
       if (authorizeInTransactionFn) await authorizeInTransactionFn({ firestore, transaction });
-      await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
     });
     throw fullBuildRetiredRefusal();
   }
@@ -271,10 +269,7 @@ async function enqueuePublishBuild(fields, deps = {}) {
       if (authorizeInTransactionFn) {
         await authorizeInTransactionFn({ firestore, transaction });
       }
-      await require("./lib/public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
       // Exact prior reservations can finish across a runtime-pin pause.
-      // The initial-install fence above is separate and requires a complete
-      // queue drain before it can close.
       await readCmsPublicationRuntimeControlInTransaction({
         firestore,
         transaction,
@@ -725,7 +720,7 @@ function createCmsPublishHandler(deps = {}) {
 }
 
 const cmsPublish = cmsOnRequest(
-  { cors: true, secrets: [...publishSecretBindings, ...routePurgeSecretNames()] },
+  { cors: true, secrets: [...publishSecretBindings] },
   createCmsPublishHandler(),
 );
 

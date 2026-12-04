@@ -5,7 +5,6 @@ const { curatedLifecycleFailureMessage, lifecycleErrorDiagnostic } = require("./
 
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 
-const { preparePublicReleaseProducerInTransaction, publicContentChange, publicReleaseProducerOperation } = require("./lib/public-release-producer");
 
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 const { prepareNoBuildContentPublication } = require("./lib/no-build-content-publication");
@@ -61,7 +60,6 @@ const { collectWorkingMediaUsage, mediaUsageDocument } = require("./lib/media-us
 const { mediaReplacementRef } = require("./lib/media-replacement");
 const { postPresentationError } = require("./lib/post-formats");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
-const { routePurgeSecretNames } = require("./lib/post-route-purge");
 const { addressedPublishChanges } = require("./lib/publish-build-state");
 
 const TRANSITION_COLLECTIONS = new Set(["cmsPages", "cmsPosts"]);
@@ -449,11 +447,6 @@ function createCmsTransitionContentHandler(deps = {}) {
             return { before: current, after: current, withdrawal: false, publication: retry.publication };
           }
         }
-        const pairRequest = ["unpublish", "archive"].includes(action)
-          ? await require("./lib/public-release-publication-request").preparePairPublicationRequestInTransaction({
-            firestore, transaction: tx, endpoint: "transition", actorUid: user.uid, body: req.body, collection, documentId: id }) : null;
-        if (pairRequest?.replay) return { before: pairRequest.replay.before, after: pairRequest.replay.after,
-          ...pairRequest.replay.metadata, withdrawal: false };
         if (current.version !== baseVersion) {
           throw new LifecycleTransitionRejection(409, CONFLICT_MESSAGE);
         }
@@ -569,31 +562,26 @@ function createCmsTransitionContentHandler(deps = {}) {
               current.publishBuildQueueId && !current.publishBuildQueueId.includes("/")) {
             const queue = await tx.get(firestore.collection("cmsPublishQueue").doc(current.publishBuildQueueId));
             const active = queue.exists && ["reserved", "pending", "publishing"].includes(queue.data().status);
-            const pairRemoval = pairRequest && queue.data()?.transport === "release-pair-publication-v2"
-              ? await require("./lib/public-release-publication-request").readPendingPairWithdrawalInTransaction({ firestore, transaction: tx,
-                operationId: current.publishBuildQueueId, collection, documentId: id, sourceVersion: current.published.sourceVersion,
-                sourceKind: collection === "cmsPages" ? "page" : ["program", "event"].includes(current.type) ? "record" : "post" }) : null;
-            const retainedRecord = queue.data()?.transport !== "release-pair-publication-v2" && collection === "cmsPosts" && ["program", "event"].includes(current.type)
+            const retainedRecord = collection === "cmsPosts" && ["program", "event"].includes(current.type)
               ? await require("./lib/no-build-record-publication").readRecordPublication({ firestore, transaction: tx,
                 operationId: current.publishBuildQueueId, document: current }) : null;
-            const ownsRemoval = pairRemoval || (retainedRecord ? !retainedRecord.state.visible && retainedRecord.publication.status === "pending"
+            const ownsRemoval = retainedRecord ? !retainedRecord.state.visible && retainedRecord.publication.status === "pending"
               : active && addressedPublishChanges(queue.data().changes).some((change) =>
                 change.collection === collection && change.id === id &&
-                change.sourceVersion === current.published.sourceVersion && change.operation === "withdraw"));
+                change.sourceVersion === current.published.sourceVersion && change.operation === "withdraw");
             if (ownsRemoval) {
-              publication = { status: "queued", queueId: current.publishBuildQueueId,
-                ...(pairRemoval ? { transport: "release-pair-publication-v2" } : {}) };
+              publication = { status: "queued", queueId: current.publishBuildQueueId };
               withdrawal = false;
             }
           }
         }
-        if (withdrawal && collection === "cmsPosts" && !(pairRequest && ["program", "event"].includes(current.type))) {
+        if (withdrawal && collection === "cmsPosts") {
           // Once the full build is disabled, a frozen kind has no removal path.
           const frozenMessage = await readFrozenLibraryPublicationMessage({ firestore, transaction: tx, collection, documentId: id, document: current, withdrawal: true });
           if (frozenMessage) throw new LifecycleTransitionRejection(409, frozenMessage);
         }
         const noBuildFallback = {};
-        const pageWithdrawal = withdrawal && collection === "cmsPages" && !pairRequest ? await require("./lib/no-build-page-publication").prepareNoBuildPagePublication({
+        const pageWithdrawal = withdrawal && collection === "cmsPages" ? await require("./lib/no-build-page-publication").prepareNoBuildPagePublication({
           firestore, transaction: tx, collection, documentId: id, nextDocument: changed,
           queueRef: firestore.collection("cmsPublishQueue").doc(), actor: user, source, config: deps.noBuildConfig,
         }) : null;
@@ -603,7 +591,7 @@ function createCmsTransitionContentHandler(deps = {}) {
         }
         const noBuildPublication = pageWithdrawal ?? (withdrawal ? await prepareNoBuildContentPublication({
           firestore, transaction: tx, collection, documentId: id, nextDocument: changed,
-          queueRef: pairRequest?.queueRef ?? firestore.collection("cmsPublishQueue").doc(), actor: user, source,
+          queueRef: firestore.collection("cmsPublishQueue").doc(), actor: user, source,
           config: deps.noBuildConfig, fallback: noBuildFallback,
         }) : null);
         if (withdrawal && !pageWithdrawal && noBuildPublication?.requiresPrimaryAdmission !== false) {
@@ -639,11 +627,6 @@ function createCmsTransitionContentHandler(deps = {}) {
 
         const datasetUsageWrite = withdrawal ? await prepareDatasetUsageWrites({ firestore, transaction: tx,
           collection, documentId: id, snapshot: current.published, previousSnapshot: current.published, visible: false }) : () => {};
-        const writeReleaseChange = !cardPublication && !noBuildPublication && withdrawal
-          ? await preparePublicReleaseProducerInTransaction({ firestore, transaction: tx,
-              operationId: publicReleaseProducerOperation(collection, id, changed.version, { action, snapshot: current.published }),
-              changes: [publicContentChange(collection, id, current, false)] }) : () => {};
-        writeReleaseChange();
         if (cardPublication) cardPublication.write();
         else if (noBuildPublication) noBuildPublication.write();
         else if (withdrawal) bumpPublicContextRevision(tx, firestore, { withdrawal: true });
@@ -677,10 +660,6 @@ function createCmsTransitionContentHandler(deps = {}) {
             source,
           }),
         );
-        if (noBuildPublication?.transport === "release-pair-publication-v2") {
-          if (!pairRequest || noBuildPublication.queueId !== pairRequest.operationId) throw new LifecycleTransitionRejection(409, "Publication request identity changed.");
-          pairRequest.write({ historyRef, version: changed.version, metadata: { publication } });
-        }
         return { before: current, after: changed, publication };
       });
 
@@ -718,7 +697,7 @@ function createCmsTransitionContentHandler(deps = {}) {
 }
 
 const cmsTransitionContent = cmsOnRequest(
-  { cors: true, invoker: "public", secrets: [...publishSecretBindings, ...routePurgeSecretNames()] },
+  { cors: true, invoker: "public", secrets: [...publishSecretBindings] },
   createCmsTransitionContentHandler(),
 );
 

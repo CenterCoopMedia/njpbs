@@ -153,7 +153,6 @@ async function enqueuePublicContextInTransaction({ transaction, firestore, opera
   requireValue(runtime.owner === "cloudflare" && /^[A-Za-z0-9]{20}$/.test(operationId ?? "") &&
     ["settings", "context", "provider-refresh"].includes(reason));
   const contextDigest = publicContextDigest(contextRevision);
-  await require("./public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
   const queueRef = firestore.doc(`cmsPublishQueue/${operationId}`);
   const currentRef = firestore.doc(CURRENT_PATH);
   const [queue, current, deployment, context] = await transaction.getAll(queueRef, currentRef, firestore.doc("system/publicDeployment"), firestore.doc(PUBLIC_CONTEXT_PATH));
@@ -382,7 +381,6 @@ async function settlePublicContext({ firestore, operationId, runtime }) {
 /** A staff retry keeps context and source. Resume paths retain frozen inputs;
  * an invalid complete reference creates one fresh preparation successor. */
 async function retryPublicContextInTransaction({ transaction, firestore, operationId, runtime }) {
-  await require("./public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
   const queueRef = firestore.doc(`cmsPublishQueue/${operationId}`);
   const [queue, context, deployment, current] = await transaction.getAll(queueRef, firestore.doc(PUBLIC_CONTEXT_PATH),
     firestore.doc("system/publicDeployment"), firestore.doc(CURRENT_PATH));

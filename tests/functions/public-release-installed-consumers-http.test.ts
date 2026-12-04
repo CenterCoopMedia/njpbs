@@ -27,7 +27,6 @@ it("keeps deployment source evidence behind the existing edge authentication", a
 });
 it("answers the exact private probe without touching content, SDK state or caller-supplied paths", async () => {
   vi.stubEnv("PUBLIC_RELEASE_READERS_ENABLED", "true");
-  vi.stubEnv("PUBLIC_RELEASE_COMPOSED_READERS_ENABLED", "true");
   vi.stubEnv("K_REVISION", "cmsgetpublicpage-00042-abc");
   const { projection, run } = handler(), res = response(), nonce = "b".repeat(64);
   const request = { method: "POST", headers: { "x-njpbs-cms-edge": "fixture-edge-only" },

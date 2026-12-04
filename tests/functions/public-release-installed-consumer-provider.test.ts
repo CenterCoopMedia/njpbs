@@ -5,7 +5,7 @@ import protocol from "../../functions/lib/public-release-pair.js";
 const project = "njpbs-site-dev", nonce = "a".repeat(64);
 const files = consumers.INSTALLED_CONSUMER_FILES.map(path => ({ path, sha256: "c".repeat(64) }));
 const probe = { schemaVersion: 2, kind: "public-release-installed-consumers", nonce, revision: "cmsgetpublicpage-00001-abc",
-  files, sourceDigest: protocol.publicReleaseDigest(files), flags: { PUBLIC_RELEASE_READERS_ENABLED: true, PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: true } };
+  files, sourceDigest: protocol.publicReleaseDigest(files), flags: { PUBLIC_RELEASE_READERS_ENABLED: true } };
 function row() {
   return { name: `projects/${project}/locations/us-central1/functions/cmsGetPublicPage`, state: "ACTIVE", environment: "GEN_2",
     updateTime: "2026-10-29T00:00:00Z", buildConfig: { runtime: "nodejs22", entryPoint: "cmsGetPublicPage",

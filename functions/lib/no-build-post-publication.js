@@ -1,8 +1,6 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { preparePublicReleaseProducerInTransaction, publicContentChange } = require("./public-release-producer");
-
 const { createHash } = require("node:crypto");
 const { FieldValue, Transaction } = require("firebase-admin/firestore");
 const { assertPublicDeploymentPointer, assertMediaPublicationReady, assertPublishedMediaReadiness } = require("./public-deployment-pointer");
@@ -347,12 +345,9 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   if (!operation.visible) nextOwner.durableWithdrawal = require("./no-build-post-ownership").postWithdrawalMarker(documentId, operation);
   if (!operation.datasetFiguresDigest) delete nextOwner.datasetFiguresDigest;
   if (!operation.snapshotDigest) delete nextOwner.snapshotDigest;
-  const writeReleaseChange = validationOnly ? () => {} : await preparePublicReleaseProducerInTransaction({ firestore, transaction,
-    operationId: queueRef.id, changes: [publicContentChange(collection, documentId, nextDocument, operation.visible, { path: owner.ref.path, data: nextOwner })] });
   return { transport: TRANSPORT, operation, requiresPrimaryAdmission: false,
     queueId: queueRef.id, contentQueueId: queueRef.id,
     homeFullBuildQueueId: null, affectedHomeSections, warnings, write() {
-    writeReleaseChange();
     const cancelPrevious = previousQueue && !["success", "cancelled"].includes(previousQueue.status);
     if (cancelPrevious || supersedePreviousHome) {
       transaction.update(previousQueueRef, {
@@ -396,7 +391,7 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
   if (contextBackground) return contextBackground;
   if (background === VIDEO_CATALOG_OUTPUT) return { kind: "pass" };
   const readLease = async () => {
-    const pointer = require("./public-deployment-pointer").readPublicDeploymentPointer(
+    const pointer = assertPublicDeploymentPointer(
       (await transaction.get(firestore.doc("system/publicDeployment"))).data());
     const candidate = pointer.state !== "idle" && rendererSha === pointer.candidateCommitSha ?
       (await transaction.get(firestore.doc(`system/publicDeployment/buildBatches/${pointer.candidateBuildBatchId}/candidates/worker`))).data() : null;
@@ -697,9 +692,7 @@ async function assertNoBuildScheduleInTransaction({ firestore, transaction, coll
     queueRef: firestore.collection("cmsPublishQueue").doc(), actor: { uid: "system:scheduler" }, validationOnly: true });
   return prepared?.transport;
 }
-module.exports = { preparePairPostPublication: options => require("./public-release-family-admission").preparePairContentPublication({
-  ...options, collection: "cmsPosts", kind: "post", family: "posts" }),
-  assertNoBuildScheduleInTransaction, STATE_PATH, TRANSPORT, noBuildPostStateRef, validateState, supportedSnapshot, unsupportedSnapshotReason,
+module.exports = { assertNoBuildScheduleInTransaction, STATE_PATH, TRANSPORT, noBuildPostStateRef, validateState, supportedSnapshot, unsupportedSnapshotReason,
   prepareBackground, prepareNoBuildPostPublication, RESPONSE_SIZE_REASON, postReaderMaxBytes, widestPostReceipt,
   readNoBuildPostDecision, readNoBuildPostDecisionInTransaction, candidateNoBuildContract,
   assertNoBuildCandidateInTransaction, writeNoBuildCandidateActivation, digest,

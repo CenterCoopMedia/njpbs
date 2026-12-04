@@ -83,7 +83,7 @@ async function inspectConsumerDeployment({ deployment, compatible, sourceSha, pr
   // binds each live archive/revision to the graph computed from committed git;
   // no provider-supplied source fingerprint substitutes for that owner.
   if (hash(observed.files) !== hash(source.files) || observed.sourceDigest !== hash(source.files) ||
-      observed.flags.PUBLIC_RELEASE_READERS_ENABLED !== true || observed.flags.PUBLIC_RELEASE_COMPOSED_READERS_ENABLED !== true ||
+      observed.flags.PUBLIC_RELEASE_READERS_ENABLED !== true ||
       hash(functionsInventoryIdentity(inventory)) !== hash(deployment.mutation.providerIdentities)) refuse();
   cohort(inventory, projectId, observed.revision);
   // Detect a provider deployment crossing the probe before accepting a handle.

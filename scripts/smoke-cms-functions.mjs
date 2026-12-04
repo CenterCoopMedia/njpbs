@@ -31,7 +31,7 @@ export const DEVELOPMENT_SMOKE_FUNCTION_NAMES = Object.freeze([
   "cmsGetNewsroomBanner", "cmsGetPublicPage", "cmsGetRevision", "cmsGetSettings", "cmsListAudit",
   "cmsListBylineAuthors", "cmsListContent", "cmsListMedia", "cmsListMediaCategories", "cmsListMediaUsage",
   "cmsListRevisions", "cmsPluginIntake", "cmsPluginNudge", "cmsPlugins", "cmsPostTemplates", "cmsPreview",
-  "cmsPreviewStatus", "cmsPublish", "cmsPublishSettings", "cmsReadPairCurrentCodeV2", "cmsReaderV1",
+  "cmsPreviewStatus", "cmsPublish", "cmsPublishSettings", "cmsReaderV1",
   "cmsReaderV2", "cmsRecheckPublication", "cmsReportClientError", "cmsRestoreRevision", "cmsSaveContent",
   "cmsSaveSettings", "cmsSubmitBugReport", "cmsTransitionContent", "cmsValidateSiteAccess", "deactivateStaff",
   "donationHealth", "getStaffAccessStatus", "health", "onDatasetRefresh", "onElectionResultsSourcePoll",
