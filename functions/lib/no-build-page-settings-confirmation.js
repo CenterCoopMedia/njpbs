@@ -418,8 +418,8 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
 // its proof is stale, exhausted or verified (#790). A staff retry sets the marker again, also on a row that already
 // has its receipts; the scan ends that row. Each pass moves an unfinished row to the end of the scan, and the queue
 // trigger ignores that move. A row whose proof fails is logged and the scan continues; a fault of the scan throws.
-async function confirmPendingContextConsumers({ firestore, target, headers, fetchPublic, currentCodeRequest, fetchPurge, purgeConfig,
-  now = Date.now, deadline = now() + 45_000, log = logger }) {
+async function confirmPendingContextConsumers({ firestore, target, headers = {}, fetchPublic = fetch, currentCodeRequest = undefined,
+  fetchPurge = undefined, purgeConfig = undefined, now = Date.now, deadline = now() + 45_000, log = logger }) {
   const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
   const errors = [];
   for (const row of rows) {
