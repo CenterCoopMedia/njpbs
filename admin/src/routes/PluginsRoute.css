@@ -376,15 +376,38 @@
   gap: var(--cms-space-4);
 }
 
+/* The same surface as the problem report and What's new dialogs. It is held at the top rather than
+   centered, so a dialog whose content grows extends downward and nothing in it moves. */
 .plugins-dialog {
   display: grid;
   gap: var(--cms-space-4);
   width: min(36rem, calc(100vw - 2 * var(--cms-space-4)));
-  /* Held at the top rather than centered: a dialog whose content grows extends downward, and nothing in it moves. */
-  margin-block: max(var(--cms-space-4), 6vh) auto;
-  max-height: calc(100dvh - 2 * max(var(--cms-space-4), 6vh));
+  max-width: none;
+  max-height: calc(100dvh - max(var(--cms-space-4), 6vh) - var(--cms-space-4));
+  margin: max(var(--cms-space-4), 6vh) auto auto;
   overflow-y: auto;
   overflow-wrap: anywhere;
+  border: var(--cms-border-width) solid var(--cms-boundary-decorative);
+  border-radius: var(--cms-radius-panel);
+  padding: var(--cms-space-5) var(--cms-space-5) 0;
+  background: var(--cms-surface);
+  color: var(--cms-ink);
+  box-shadow: 0 1.5rem 3.75rem var(--cms-shadow-strong);
+  scrollbar-width: thin;
+}
+
+.plugins-dialog::backdrop {
+  background: var(--cms-scrim);
+}
+
+/* The dialog's buttons stay in view at its foot while the content above them scrolls. */
+.plugins-dialog .plugins-actions {
+  position: sticky;
+  bottom: 0;
+  margin-inline: calc(-1 * var(--cms-space-5));
+  padding: var(--cms-space-4) var(--cms-space-5);
+  border-top: var(--cms-border-width) solid var(--cms-boundary-decorative);
+  background: var(--cms-surface);
 }
 
 .plugins-dialog h3 {

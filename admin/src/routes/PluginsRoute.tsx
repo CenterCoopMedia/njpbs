@@ -149,7 +149,12 @@ function PreviewFacts({ preview }: { preview: PluginPreview }) {
     <p>{manifest.description}</p>
     <dl className="plugins-facts">
       <div><dt>Repository</dt><dd>{preview.repository}</dd></div>
-      <div><dt>Commit</dt><dd className="plugins-code">{preview.commit}</dd></div>
+      <div><dt>Commit</dt><dd className="plugins-code">
+        {/* The short commit fits a phone; the link and its title carry the full one. */}
+        <a href={`https://github.com/${preview.repository}/commit/${preview.commit}`} target="_blank" rel="noreferrer" title={preview.commit}>
+          {preview.commit.slice(0, 8)}<Icon name="external-link" /><span className="sr-only"> (full commit {preview.commit}, opens GitHub)</span>
+        </a>
+      </dd></div>
       <div><dt>Plugin id</dt><dd className="plugins-code">{preview.pluginId}</dd></div>
     </dl>
     <section className="plugins-preview-section" aria-labelledby="plugins-preview-permissions">

@@ -105,7 +105,7 @@ describe("plugin library", () => {
     // The preview reads the commit first; every permission shows in plain words before install.
     expect(await within(dialog).findByRole("heading", { name: "Install this plugin?" })).toBeInTheDocument();
     expect(calls("preview")[0][2]).toEqual({ action: "preview", repository: "owner/data-hub", commit: COMMIT });
-    expect(within(dialog).getByText(COMMIT)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: /aaaaaaaa/ })).toHaveAttribute("href", `https://github.com/owner/data-hub/commit/${COMMIT}`);
     expect(within(dialog).getByText("Sends data updates to the datasets it is connected to")).toBeInTheDocument();
     expect(within(dialog).getByText("Adds its own staff screens")).toBeInTheDocument();
     expect(within(dialog).getByText("Electricity rates")).toBeInTheDocument();

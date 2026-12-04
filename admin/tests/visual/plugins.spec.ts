@@ -115,13 +115,18 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await install.getByLabel("Commit").fill(COMMIT);
     await install.getByRole("button", { name: "Review install" }).click();
     const review = page.getByRole("dialog", { name: "Install this plugin?" });
-    await expect(review.getByText(COMMIT)).toBeVisible();
+    await expect(review.getByRole("link", { name: new RegExp(COMMIT.slice(0, 8)) })).toBeVisible();
     await expect(review.getByText("Adds its own staff screens")).toBeVisible();
     await expect(review.getByLabel(/Who sees its screens/)).toHaveValue("admin");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    // The dialog scrolls inside the viewport, and its buttons stay in view at its foot.
+    await expect(review.getByRole("button", { name: "Install" })).toBeInViewport({ ratio: 1 });
+    await expect(review.getByRole("button", { name: "Back" })).toBeInViewport({ ratio: 1 });
+    const box = await review.boundingBox();
+    expect(box!.x).toBeGreaterThan(0);
+    expect(box!.x + box!.width).toBeLessThan(width);
     await page.screenshot({ path: testInfo.outputPath(`plugins-install-${width}.png`) });
-    // The dialog scrolls inside the viewport; its actions are reachable.
-    await review.getByRole("button", { name: "Install" }).scrollIntoViewIfNeeded();
+    await review.getByLabel(/Who sees its screens/).scrollIntoViewIfNeeded();
     await expect(review.getByRole("button", { name: "Install" })).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: testInfo.outputPath(`plugins-install-end-${width}.png`) });
   });
