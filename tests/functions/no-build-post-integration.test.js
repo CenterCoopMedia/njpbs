@@ -252,6 +252,40 @@ describe("embed publication admission (#4994)", () => {
     expect((await state()).generation).toBe(0);
   });
 
+  it("refuses a Post whose public response fits 2 MiB alone but not inside the decision envelope (#848)", async () => {
+    // A Firestore document holds at most 1 MiB, so three linked Programs carry the size.
+    const ids = ["program-envelope-0", "program-envelope-1", "program-envelope-2"];
+    const pad = length => Promise.all(ids.map(id => {
+      const program = recordDocument("program", id);
+      delete program.published.metadata.keyArtAssetId; delete program.published.metadata.keyArtAlt;
+      program.published.metadata.description = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "a".repeat(length) }] }] };
+      return db.doc(`cmsPosts/${id}`).set({ ...program, version: program.published.sourceVersion, publicSourceVersion: program.published.sourceVersion });
+    }));
+    // The served body is { kind, receipt, published }; the public limit applies to all of it.
+    const served = async () => {
+      const body = await decision("/posts/pilot-story/");
+      const { contentLinks, ...published } = body.published;
+      const alone = Buffer.byteLength(JSON.stringify(published));
+      return { alone, envelope: Buffer.byteLength(JSON.stringify({ ...body, published })) - alone };
+    };
+    await pad(100_000);
+    await db.doc(`cmsPosts/${config.postId}`).update({ blocks: ids.map((recordId, order) => ({ id: `program-card-${order}`,
+      type: "record_card", order, visible: true, data: { recordKind: "program", recordId } })) });
+    expect((await publish()).code).toBe(200);
+    const first = await served();
+    await pad(101_000);
+    const perUnit = ((await served()).alone - first.alone) / 1000;
+    // Size the reader response to fit 2 MiB alone, half an envelope under the limit.
+    const target = 2 * 1024 * 1024 - Math.floor(first.envelope / 2);
+    await pad(100_000 + Math.floor((target - first.alone) / perUnit));
+    await savePublishedRevision({ title: "Envelope revision" });
+    const version = (await current()).version;
+    await db.doc(`cmsPosts/${config.postId}`).update({ status: "approved" });
+    const response = await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId, baseVersion: version, publish: true, document: {} });
+    expect(response.code).toBe(409);
+    expect(response.body.error).toContain("too large to show on the public site");
+  });
+
   it("reports a refused published plank through queue failure and Boardwalk's publication response", async () => {
     await publish();
     // A snapshot published before admission existed, subsequently refused by the public renderer.

@@ -57,6 +57,19 @@ function normalizeAdmission(config) {
 }
 const LEGACY_HOME_CARD_REASON = "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again.";
 const MEDIA_LIMIT_REASON = "This Post uses more than 100 media files. Remove some images, then publish again.";
+// The public Post decision serves { kind: "post", receipt, published } under one
+// 2 MiB limit (functions/public-content.js), so the reader gets what the envelope leaves.
+const POST_DECISION_MAX_BYTES = 2 * 1024 * 1024;
+function postReaderMaxBytes(receipt) {
+  return POST_DECISION_MAX_BYTES - Buffer.byteLength(JSON.stringify({ kind: "post", receipt, published: null })) + "null".length;
+}
+// Acceptance runs before the serving receipt exists. This receipt has the serving
+// receipt's fields at their widest values, so a Post accepted here fits when served.
+function widestPostReceipt({ postId, slug, ownedSlugs }) {
+  const integer = Number.MAX_SAFE_INTEGER; const digest = "f".repeat(64);
+  return { schemaVersion: 1, postId, operationId: "f".repeat(20), rendererSha: "f".repeat(40), sourceVersion: integer, slug, ownedSlugs,
+    visible: true, admissionRevision: integer, contextDigest: digest, snapshotDigest: digest, datasetFiguresDigest: digest, generation: integer };
+}
 const RESPONSE_SIZE_REASON = "This Post is too large to show on the public site with the programs, events, sponsors and newsletters it links. " +
   "Remove some linked cards or shorten the longest text, then publish again.";
 /** The first reason a published Post cannot publish build-free, in words staff can act on. */
@@ -225,12 +238,15 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   const snapshot = nextDocument.published;
   require("./dataset-dependencies").validateFrozenDatasetFigures(snapshot);
   if (!snapshot?.metadata || !Number.isSafeInteger(snapshot.sourceVersion)) refuse();
+  const slugs = [...new Set([...(state.ownedSlugs ?? []), snapshot.metadata.slug,
+    ...(snapshot.metadata.previousSlugs ?? [])])];
   if (!withdrawal) {
     // Acceptance reads the response the public reader will serve, under the same size limit.
     let input;
     try {
       input = await require("../published-post-reader").readPublishedPost({ firestore, transaction,
-        documentId, nextDocument, slug: snapshot.metadata.slug, now: new Date(snapshot.publishedAt) });
+        documentId, nextDocument, slug: snapshot.metadata.slug, now: new Date(snapshot.publishedAt),
+        maxBytes: postReaderMaxBytes(widestPostReceipt({ postId: documentId, slug: snapshot.metadata.slug, ownedSlugs: slugs })) });
     } catch (error) {
       if (error.tooLarge) refuse(RESPONSE_SIZE_REASON);
       if (snapshot.datasetFigures && error.readerCode) refuse("The Post and its data figures exceed the public input limit or use an unavailable dependency.");
@@ -239,8 +255,6 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     }
     if (snapshot.datasetFigures && input.kind !== "published-post") refuse("The data figure Post has no valid public input.");
   }
-  const slugs = [...new Set([...(state.ownedSlugs ?? []), snapshot.metadata.slug,
-    ...(snapshot.metadata.previousSlugs ?? [])])];
   if (slugs.length > 100 || slugs.some(slug => !isPostRouteSlug(slug))) {
     refuse("This Post has more than 100 previous slugs, or a previous slug with letters, numbers and single hyphens only is missing.");
   }
@@ -540,7 +554,7 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
   if (!state.visible) return { kind: "gone", receipt };
   if (slug !== state.slug) return { kind: "alias", location: postRoutePath(state.slug), receipt };
   return { kind: "post", receipt, published: await require("../published-post-reader").readPublishedPost({
-    firestore, transaction, slug: state.slug, now: new Date() }) };
+    firestore, transaction, slug: state.slug, now: new Date(), maxBytes: postReaderMaxBytes(receipt) }) };
 }
 
 async function assertNoBuildCandidateInTransaction({ firestore, transaction, candidate }) {
@@ -688,7 +702,7 @@ async function assertNoBuildScheduleInTransaction({ firestore, transaction, coll
 module.exports = { preparePairPostPublication: options => require("./public-release-family-admission").preparePairContentPublication({
   ...options, collection: "cmsPosts", kind: "post", family: "posts" }),
   assertNoBuildScheduleInTransaction, STATE_PATH, TRANSPORT, noBuildPostStateRef, validateState, supportedSnapshot, unsupportedSnapshotReason,
-  prepareNoBuildPostPublication, RESPONSE_SIZE_REASON, readNoBuildPostDecision, readNoBuildPostDecisionInTransaction, candidateNoBuildContract,
+  prepareNoBuildPostPublication, RESPONSE_SIZE_REASON, postReaderMaxBytes, widestPostReceipt, readNoBuildPostDecision, readNoBuildPostDecisionInTransaction, candidateNoBuildContract,
   assertNoBuildCandidateInTransaction, writeNoBuildCandidateActivation, digest,
   readNoBuildPostStateInTransaction: require("./no-build-post-ownership").readNoBuildPostStateInTransaction,
   listNoBuildPostStatesInTransaction: require("./no-build-post-ownership").listNoBuildPostStatesInTransaction };
