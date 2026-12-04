@@ -23,6 +23,7 @@ const { FieldValue } = require("firebase-admin/firestore");
 const {
   PUBLIC_DEPLOYMENT_SCHEMA_VERSION,
   PublicDeploymentStateError,
+  RECONCILING_LEASE,
   assertPublicDeploymentLeaseBatch,
   assertPublicDeploymentLeaseReceipt,
   assertPublicDeploymentPointer,
@@ -565,6 +566,12 @@ async function settlePublicDeploymentOutcome({
       runtimeControlSnapshot,
       publisherSwitchSnapshot,
     ] = snapshots;
+    // A run whose reconciling lease the next release took over records
+    // nothing: that release's own write and readback decide (#1072).
+    const supersededBatch = batchSnapshot.data();
+    if (supersededBatch?.status === "superseded" && supersededBatch.supersededReason === RECONCILING_LEASE) {
+      stateError("A newer release superseded this reconciling lease; nothing was recorded");
+    }
     if (
       !pointerSnapshot.exists ||
       !batchSnapshot.exists ||

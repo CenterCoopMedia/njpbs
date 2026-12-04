@@ -67,6 +67,7 @@ function plain(value) {
   if ("integerValue" in value) return Number(value.integerValue);
   if ("booleanValue" in value) return value.booleanValue;
   if ("nullValue" in value) return null;
+  if ("timestampValue" in value) return value.timestampValue;
   if ("mapValue" in value) return Object.fromEntries(Object.entries(value.mapValue.fields ?? {}).map(([k, v]) => [k, plain(v)]));
   return undefined;
 }
@@ -198,9 +199,19 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     [pointer, runtime] = await withGoogle(go => Promise.all(["system/publicDeployment", "system/cmsPublicationRuntime"].map(path => documentOf(go, target.projectId, path))));
     facts.schemaVersion = pointer.schemaVersion ?? null;
     const problems = [];
-    if (pointer.state !== "idle") problems.push(`the public pointer is ${pointer.state}`);
-    const generations = [pointer.activeGeneration, pointer.newestEligibleGeneration, pointer.lastReservedGeneration];
-    if (new Set(generations).size !== 1) problems.push(`active, eligible and reserved generations are ${generations.join(", ")}`);
+    // Before a release, a reconciling lease does not stop it: this release supersedes it (#1072).
+    // Its generations are ahead of the active one; the lease step checks them. After a release it
+    // is still unsettled.
+    if (!after && pointer.state === "reconciling") {
+      facts.supersedesReconciling = { buildBatchId: pointer.candidateBuildBatchId, generation: pointer.candidateGeneration,
+        commitSha: pointer.candidateCommitSha, reconcilingAt: pointer.reconcilingAt };
+      report("reconciling_lease", `this release supersedes ${pointer.candidateBuildBatchId} (generation ${pointer.candidateGeneration}, ` +
+        `${short(pointer.candidateCommitSha)}), reconciling since ${pointer.reconcilingAt}`);
+    } else {
+      if (pointer.state !== "idle") problems.push(`the public pointer is ${pointer.state}`);
+      const generations = [pointer.activeGeneration, pointer.newestEligibleGeneration, pointer.lastReservedGeneration];
+      if (new Set(generations).size !== 1) problems.push(`active, eligible and reserved generations are ${generations.join(", ")}`);
+    }
     for (const [name, phase] of [["runtime", runtime.phase], ...(runtime.cloud ? [["runtime cloud part", runtime.cloud.phase]] : [])]) {
       if (phase !== "ready") problems.push(`the ${name} phase is ${phase}`);
     }

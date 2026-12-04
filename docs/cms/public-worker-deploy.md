@@ -83,8 +83,26 @@ or a record of another lease is only read, because the write may still land. If
 Cloudflare still shows the predecessor active, nothing automatic acts. On
 development, run the same activation command again (it only reads). If the lease
 still reconciles, stop and tell the release coordinator. Development has no
-predecessor restore, and dev releases stay blocked until a reviewed step ends the
-lease (#1020).
+predecessor restore. The next dev release supersedes the lease (below, #1020).
+
+The next release supersedes a lease left `reconciling` at once, whatever its
+age (#1072). No clock decides it. The pointer stays `reconciling` until then,
+because Cloudflare may serve either version, and its reconciliation owner keeps
+asking at its usual pace. Nothing rolls back. The release drift preflight
+(check 3) and staging accept the lease, and the drift output names the batch
+and when it began reconciling. The lease step marks the held batch `superseded`
+with reason `reconciling_lease` (its lease receipt kept), drops its publisher
+switch intent, ends the publisher's journal job and release request for that
+batch (status `superseded`), and leases the new batch against the pointer's
+settled active release. A `deploying` lease, or a journal job for any other
+batch, still makes the release wait. The new release's own write and readback
+decide what is live. A superseded run is fenced by its lease: its deployment
+write record cannot be claimed, and its settle is refused with "A newer release
+superseded this reconciling lease; nothing was recorded", logged as a
+`public_activation_fault`. The preflight diagnostics show `reconcilingAt`. The
+activation result names the superseded batch in `supersededReconciling`, and
+logs `public_deployment_reconciling_superseded`. The publisher's own release
+requests still wait for idle; a release run clears the lease.
 
 A lease left `reconciling` does not pause staff more than `deploying` does.
 Unpublish keeps its normal withdrawal checks and skips the candidate check

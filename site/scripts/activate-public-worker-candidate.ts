@@ -126,6 +126,7 @@ type LeaseAcquisition =
       idempotent: boolean;
       lease: PublicDeploymentLease;
       candidate: PublicWorkerCandidate;
+      supersededReconciling?: { buildBatchId: string; generation: number; commitSha: string; reconcilingAt: string };
     }
   | {
       outcome: "busy" | "superseded";
@@ -485,6 +486,7 @@ async function settleWithFallback({
   try {
     return await settleOutcomeFn({ firestore, lease, evidence });
   } catch (error) {
+    reportActivationFault("settle", error);
     if (error instanceof PublicDeploymentTerminalEvidenceError) throw error;
     if (evidence.action === "reconcile") {
       operatorError("The public deployment reconciliation was not persisted");
@@ -510,7 +512,26 @@ async function settleWithFallback({
   }
 }
 
-export async function runPublicWorkerActivationOperator({
+/** A lease that superseded a reconciling lease names it in the result (#1072). */
+export async function runPublicWorkerActivationOperator(
+  input: Parameters<typeof activateOnce>[0],
+): Promise<ActivationResult> {
+  const acquire = input.acquireLeaseFn ?? acquirePublicDeploymentLease;
+  let supersededReconciling: unknown;
+  const acquireLeaseFn: AcquireLease = async request => {
+    const acquisition = await acquire(request);
+    if (acquisition.outcome === "acquired" && acquisition.supersededReconciling !== undefined) {
+      supersededReconciling = acquisition.supersededReconciling;
+      console.error(JSON.stringify({ event: "public_deployment_reconciling_superseded",
+        supersededBy: request.buildBatchId, ...(acquisition.supersededReconciling as object) }));
+    }
+    return acquisition;
+  };
+  const result = await activateOnce({ ...input, acquireLeaseFn });
+  return supersededReconciling === undefined ? result : { ...result, supersededReconciling };
+}
+
+async function activateOnce({
   firestore,
   cloudflareApiToken,
   preparedArtifact,
@@ -796,6 +817,11 @@ export function projectActivationOperatorResult(
       projected.restoredPredecessor = projectPublicDeploymentRestoreReceipt(value.receipt.restoredPredecessor);
     }
   }
+  const superseded = value.supersededReconciling;
+  if (plainObject(superseded)) {
+    projected.supersededReconciling = { buildBatchId: superseded.buildBatchId, generation: superseded.generation,
+      commitSha: superseded.commitSha, reconcilingAt: superseded.reconcilingAt };
+  }
   return projected;
 }
 
@@ -872,7 +898,14 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   log?: (line: string) => void;
 }): Promise<ActivationResult> {
   const deadline = now() + boundMs;
-  let result = await activate();
+  // A later attempt finds its own lease; the attempt that took over names what it superseded.
+  let supersededReconciling: unknown;
+  const attempt = async () => {
+    const answer = await activate();
+    supersededReconciling ??= answer.supersededReconciling;
+    return answer;
+  };
+  let result = await attempt();
   let failed: unknown;
   // A lease refused while the publisher's journal holds a release job is
   // asked again; that job ends on its own (#1047).
@@ -886,7 +919,7 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
     }
     await sleep(intervalMs);
     try {
-      result = await activate();
+      result = await attempt();
       failed = undefined;
     } catch (error) {
       // A failed attempt may have changed the lease; only the bound ends the wait.
@@ -895,7 +928,7 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
     }
   }
   if (failed !== undefined) throw failed;
-  return result;
+  return supersededReconciling === undefined ? result : { ...result, supersededReconciling };
 }
 
 /** The runner names the target as for a prepared release; unset is production. */

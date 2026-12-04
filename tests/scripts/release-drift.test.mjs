@@ -33,7 +33,8 @@ const source = (snippetSha256 = recorded.snippetSourceSha256, staleFunctions = c
 });
 
 // One fake provider: answers the reads the check makes, from the recorded states.
-function provider({ functions = recorded.functions, fixture = recorded.fixtureArchived, workerVariables = recorded.workerVariables } = {}) {
+function provider({ functions = recorded.functions, fixture = recorded.fixtureArchived, workerVariables = recorded.workerVariables,
+  pointer = recorded.pointer } = {}) {
   const calls = [];
   const json = body => new Response(JSON.stringify(body), { headers: { "content-type": "application/json" } });
   const cf = result => json({ success: true, result });
@@ -44,7 +45,7 @@ function provider({ functions = recorded.functions, fixture = recorded.fixtureAr
     if (u.host === "cloudfunctions.googleapis.com") return json(functions);
     if (u.host === "firestore.googleapis.com") {
       if (path.endsWith("/cmsPosts/6afdc0cf0abb8dba4e23441deab3f47a")) return json(fixture);
-      if (path.endsWith("/system/publicDeployment")) return json(recorded.pointer);
+      if (path.endsWith("/system/publicDeployment")) return json(pointer);
       if (path.endsWith("/system/cmsPublicationRuntime")) return json(recorded.runtime);
       if (path.endsWith("/system/cmsPreviewRuntime")) return json(recorded.previewRuntime);
     }
@@ -196,4 +197,21 @@ test("a Function counts as current when its code at the deploy commit equals the
   assert.match(await read(async rows => ({ all: null, stale: rows.slice(0, 2) })), /^FAIL Functions: differs: live 2 Functions at [0-9a-f]{12}/);
   assert.match(await read(async rows => ({ all: "shared_inputs_changed", stale: rows })), /^FAIL Functions: differs: live \d+ Functions at .* \(shared_inputs_changed\)/);
   assert.match(await read(async () => ({ all: "function_graph_unavailable", stale: [] })), /^FAIL Functions: not read: the function graph/);
+});
+
+test("a reconciling lease is named and does not stop the release (#1072)", async () => {
+  const fields = recorded.pointer.fields;
+  const pointer = { fields: { ...fields, state: { stringValue: "reconciling" }, newestEligibleGeneration: { integerValue: "346" },
+    lastReservedGeneration: { integerValue: "346" }, candidateGeneration: { integerValue: "346" },
+    candidateBuildBatchId: { stringValue: "cms-held" }, candidateCommitSha: { stringValue: main },
+    reconcilingAt: { timestampValue: "2026-12-03T18:00:00.000Z" } } };
+  const before = await run(provider({ pointer }));
+  assert.equal(line(before.lines, "check 3"), "ok   check 3 publication idle");
+  assert.equal(line(before.lines, "reconciling_lease"),
+    `info reconciling_lease: this release supersedes cms-held (generation 346, ${main.slice(0, 12)}), reconciling since 2026-12-03T18:00:00.000Z`);
+  const deploying = await run(provider({ pointer: { fields: { ...pointer.fields, state: { stringValue: "deploying" } } } }));
+  assert.match(line(deploying.lines, "check 3"), /^FAIL check 3 publication idle: the public pointer is deploying/);
+  const after = await run(provider({ pointer }), { after: true });
+  assert.match(line(after.lines, "check 3"), /^FAIL check 3 publication idle: the public pointer is reconciling/);
+  assert.equal(after.failed, true);
 });

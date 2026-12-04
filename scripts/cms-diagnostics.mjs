@@ -18,7 +18,7 @@ const WORKER_VERSION_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f
 export const FIELDS = Object.freeze({
   runtime: ["phase", "rendererSha", "serializerId", "checkedAt", "startupTimingsMs"],
   deployment: ["state", "activeGeneration", "activeCommitSha", "updatedAt",
-    "candidateBuildBatchId", "candidateGeneration", "candidateCommitSha"],
+    "candidateBuildBatchId", "candidateGeneration", "candidateCommitSha", "reconcilingAt"],
   candidate: ["buildBatchId", "generation", "commitSha", "workerVersionId"],
   queue: ["status", "rendererSha", "requestedAt", "serializerClaim.claimedAt", "completedAt", "timingsMs", "startup"],
 });
@@ -177,9 +177,13 @@ export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, 
     let pointer;
     await check("publicDeployment", async () => {
       pointer = await reads.deployment();
-      return { state: required(choice(pointer.state, ["idle", "deploying", "reconciling"])),
+      const state = required(choice(pointer.state, ["idle", "deploying", "reconciling"]));
+      // The next release supersedes a reconciling lease (#1072); how long it has reconciled is information only.
+      const reconcilingAt = state === "reconciling" ? timestamp(pointer.reconcilingAt) : null;
+      const reconciling = reconcilingAt ? { reconcilingAt } : {};
+      return { state,
         activeGeneration: required(Number.isSafeInteger(pointer.activeGeneration) && pointer.activeGeneration >= 0 ? pointer.activeGeneration : null),
-        activeCommitSha: sha(pointer.activeCommitSha), updatedAt: timestamp(pointer.updatedAt) };
+        activeCommitSha: sha(pointer.activeCommitSha), updatedAt: timestamp(pointer.updatedAt), ...reconciling };
     });
     if (report.checks.publicDeployment.data?.state === "reconciling") {
       await check("candidateProbe", () => candidateProbe(pointer, reads.candidate, fetcher));

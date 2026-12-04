@@ -247,5 +247,11 @@ function assertMediaLifecycleDeploymentFence(value) {
   });
 }
 
+// The pointer without the lease it held: exactly the fields of an idle pointer.
+function settledPublicDeploymentPointer(pointer) {
+  return Object.fromEntries(Object.entries(pointer).filter(([key]) => PUBLIC_DEPLOYMENT_IDLE_FIELDS.has(key)));
+}
+
 module.exports = {
+  settledPublicDeploymentPointer,
   assertMediaPublicationReady, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer, readPublicDeploymentPointer };

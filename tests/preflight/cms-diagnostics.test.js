@@ -94,6 +94,11 @@ describe("CMS diagnostics", () => {
       data: { status: null, durationMs: expect.any(Number), refreshOutcome: "unknown" } });
     expect(JSON.stringify(result)).not.toContain(secret);
   });
+  it("shows when a reconciling lease began (#1072)", async () => {
+    const result = await diagnose({ ...options, reads: { ...releaseReads, deployment: async () => ({ ...reconciling,
+      reconcilingAt: "2026-09-12T00:00:20.000Z" }) } });
+    expect(result.checks.publicDeployment.data).toMatchObject({ state: "reconciling", reconcilingAt: "2026-09-12T00:00:20.000Z" });
+  });
   it("refuses a mismatched candidate without making the probe request", async () => {
     const observe = vi.fn(fetcher);
     const result = await diagnose({ ...options, fetcher: observe,

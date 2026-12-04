@@ -60,6 +60,16 @@ const PUBLIC_BUILD_SUPERSEDED_FIELDS = new Set([
   "supersededByGeneration",
   "supersededByBuildBatchId",
 ]);
+// A reconciling lease that the next release superseded keeps its lease
+// receipt, so the record still names what it may have written (#1072).
+const PUBLIC_BUILD_SUPERSEDED_LEASE_FIELDS = new Set([
+  ...PUBLIC_BUILD_RECONCILING_FIELDS,
+  "supersededReason",
+  "supersededAt",
+  "supersededByGeneration",
+  "supersededByBuildBatchId",
+]);
+const RECONCILING_LEASE = "reconciling_lease";
 const PUBLIC_BUILD_CANCELLED_FIELDS = new Set([
   ...PUBLIC_BUILD_RESERVATION_FIELDS,
   "cancelledReason",
@@ -298,8 +308,11 @@ function assertPublicDeploymentFailedPublishRetiredBatch(value, expectedBuildBat
 
 function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
   projectPublicBuildReservation(value, expectedBuildBatchId);
+  const supersededLease = value.status === "superseded" && value.supersededReason === RECONCILING_LEASE;
   const fields =
-    value.status === "ready"
+    supersededLease
+      ? PUBLIC_BUILD_SUPERSEDED_LEASE_FIELDS
+      : value.status === "ready"
       ? PUBLIC_BUILD_READY_FIELDS
       : value.status === "deploying"
         ? PUBLIC_BUILD_DEPLOYING_FIELDS
@@ -321,7 +334,7 @@ function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
       readyAt >= reservedAt,
   );
 
-  if (value.status === "deploying" || value.status === "reconciling") {
+  if (value.status === "deploying" || value.status === "reconciling" || supersededLease) {
     const leaseAcquiredAt = timestampMillis(value.leaseAcquiredAt);
     validState = Boolean(
       validState &&
@@ -337,7 +350,7 @@ function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
           value.predecessorCommitSha,
         ),
     );
-    if (value.status === "reconciling") {
+    if (value.status === "reconciling" || supersededLease) {
       const reconcilingAt = timestampMillis(value.reconcilingAt);
       validState = Boolean(
         validState &&
@@ -346,13 +359,14 @@ function assertPublicDeploymentLeaseBatch(value, expectedBuildBatchId = null) {
           DIGEST.test(value.cloudflareEvidenceDigest),
       );
     }
-  } else if (value.status === "superseded") {
+  }
+  if (value.status === "superseded") {
     const supersededAt = timestampMillis(value.supersededAt);
     validState = Boolean(
       validState &&
-        value.supersededReason === "newer_eligible_generation" &&
+        (value.supersededReason === "newer_eligible_generation" || supersededLease) &&
         supersededAt !== null &&
-        supersededAt >= readyAt &&
+        supersededAt >= (supersededLease ? timestampMillis(value.reconcilingAt) : readyAt) &&
         Number.isSafeInteger(value.supersededByGeneration) &&
         value.supersededByGeneration > value.generation &&
         isPublicDeploymentIdentifier(value.supersededByBuildBatchId),
@@ -561,6 +575,16 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue) {
         "The public deployment lease receipt is invalid",
       ));
     }
+    // A reconciling lease may wait for an answer that never comes. The next
+    // release takes over at once, and its own write and readback decide what
+    // is live (#1072).
+    if (pointer.state === "reconciling") {
+      return Object.freeze({
+        action: "supersede_reconciling",
+        reconcilingGeneration: pointer.candidateGeneration,
+        reconcilingBuildBatchId: pointer.candidateBuildBatchId,
+      });
+    }
     return Object.freeze({ action: "busy" });
   }
   return Object.freeze({ action: "acquire" });
@@ -679,6 +703,7 @@ module.exports = {
   isCommitSha,
   isPublicDeploymentIdentifier,
   planPublicDeploymentLeaseAcquisition,
+  RECONCILING_LEASE,
   projectPublicBuildSupersession,
   projectPublicBuildReservation,
   projectPublicBuildReadiness,

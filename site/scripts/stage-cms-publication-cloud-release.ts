@@ -467,7 +467,10 @@ async function produceCloudRelease({ firestore, storage, queueId, commitSha, sta
   if (cloud.serializerId !== target.serializerId || cloud.commitSha !== expectedPublisher) {
     operatorError("The cloud publisher is not pinned to this release");
   }
-  if (pointer.data()?.state !== "idle") operatorError("A public deployment is in progress");
+  // A reconciling lease does not hold the next release; its lease step supersedes it (#1072).
+  if (pointer.data()?.state === "deploying") {
+    operatorError("A public deployment is in progress");
+  }
   if (pointer.data()?.activeCommitSha === commitSha) operatorError("This release is already the active public source");
   if (prepareAgainstCommitSha && pointer.data()?.activeCommitSha !== prepareAgainstCommitSha) {
     operatorError("The detached release predecessor is no longer active");
