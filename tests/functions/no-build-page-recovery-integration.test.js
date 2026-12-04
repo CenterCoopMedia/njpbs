@@ -1015,6 +1015,24 @@ it("leaves the page-consumers proof pending when the wake deadline ends a Page r
     currentCodeRequest: scheduleFixture.request, fetchPublic: read })).toEqual({ confirmed: true });
 }, 60_000);
 
+it("still fails the page-consumers attempt when a Page fails beside a read the wake deadline cut (#1208)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const read = settingsPublicFetch(home);
+  const log = { warn: vi.fn(), error: vi.fn() };
+  const mixed = (url, options) => {
+    const path = new URL(url).pathname;
+    if (path === "/live/") return Promise.resolve(new Response("Unavailable", { status: 503 }));
+    if (path !== "/schedule/") return read(url, options);
+    return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason)));
+  };
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+    deadline: Date.now() + 31_000, currentCodeRequest: scheduleFixture.request, fetchPublic: mixed })).toMatchObject({ confirmed: false });
+  const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
+  expect(proof).toMatchObject({ status: "failed", attempts: 1, failureReason: { code: "page_readback_failed" } });
+  expect(log.warn).toHaveBeenCalledWith("Page consumer confirmation is unavailable", expect.objectContaining({
+    missingPages: expect.arrayContaining(["live", "schedule"]) }));
+}, 60_000);
+
 it("shares a durable Page proof lease, backs off four failures and stops until staff retry", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
@@ -1366,6 +1384,19 @@ it("refuses when the shared public readback reaches its deadline", async () => {
     await vi.advanceTimersByTimeAsync(200);
     await refused;
     expect(Date.now() - start).toBe(200);
+  } finally { vi.useRealTimers(); }
+});
+
+it("reports a genuine Post read failure before a sibling read the deadline cut (#1208)", async () => {
+  vi.useFakeTimers();
+  try {
+    const proof = postSettingsConfirmation.readSettingsProofs(["stalled", "refused"], (entry, signal) => entry === "refused"
+      ? Promise.reject(new Error("Invalid renderer"))
+      : new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    { now: Date.now, deadline: Date.now() + 1_000 });
+    const refused = expect(proof).rejects.toThrow("Invalid renderer");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await refused;
   } finally { vi.useRealTimers(); }
 });
 

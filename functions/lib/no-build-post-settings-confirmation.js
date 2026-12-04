@@ -132,7 +132,9 @@ async function readSettingsProofs(values, read, { deadline, now, onFailure = und
         return onFailure(value, error);
       }
     }));
-    const failed = batch.find(result => result.status === "rejected");
+    // A genuine read failure wins over a sibling read the deadline cut, so it is never taken for a wake end.
+    const rejected = batch.filter(result => result.status === "rejected");
+    const failed = rejected.find(result => result.reason?.code !== PUBLIC_READ_TIMEOUT) ?? rejected[0];
     if (failed) throw failed.reason;
     results.push(...batch.map(result => result.value));
   }

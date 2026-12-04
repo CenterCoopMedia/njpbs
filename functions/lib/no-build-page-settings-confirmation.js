@@ -335,11 +335,14 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
     // after Pages so a Post refusal can still report any earlier Page failures.
     posts = await readPostSettingsProof({ coverage: postCoverage, target, headers, fetchPublic, now, deadline, proof });
   } catch (error) {
-    if (endedByWake(error, now, deadline)) return { confirmed: false, wakeEnded: true };
+    if (endedByWake(error, now, deadline) && failures.every(failure => endedByWake(failure.error, now, deadline))) {
+      return { confirmed: false, wakeEnded: true };
+    }
     if (failures.length) unavailablePageConsumers(failures, log);
     throw error;
   }
   // A read the wake's deadline cut is pending, not failed: the next wake reads the family again.
+  // Any other recorded failure still fails this attempt.
   if (failures.length && failures.every(({ error }) => endedByWake(error, now, deadline))) return { confirmed: false, wakeEnded: true };
   if (failures.length) return unavailablePageConsumers(failures, log);
   if (!posts.ready) return { confirmed: false, continuingPosts: posts.advanced, wakeEnded: true };
