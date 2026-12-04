@@ -418,6 +418,37 @@ To publish:
 
 Boardwalk checks the newest stable release first for updates. If it offers no update, Boardwalk can show a more recent prerelease. An update's Git history must include the installed version and at least one new commit.
 
+### Send your first feed from the starter
+
+1. Ask a Boardwalk publisher to create and approve the dataset the plugin
+   will update, or identify an approved dataset for it. Ask the admin to
+   install and turn on the plugin in the same Boardwalk environment.
+2. In Boardwalk, open the plugin. Under **Data connections**, choose that
+   approved Boardwalk dataset for the plugin dataset and select **Connect**.
+3. On GitHub, open your plugin repository. Go to **Settings**, then
+   **Secrets and variables**, **Actions**, and **Variables**. Add a
+   repository variable named `NUDGE_URL` with the address for the environment
+   where the plugin is on. Production uses
+   `https://api.njpbs.org/cmsPluginNudge`. Development uses
+   `https://dev-cms-api.njpbs.org/cmsPluginNudge`. The starter workflow
+   supplies the audience `boardwalk-plugin-nudge`.
+4. With GitHub write access, open **Actions**, select **data**, then select
+   **Run workflow**. Choose the default branch, usually `main`, and run it.
+   The workflow checks the feed and creates `boardwalk-data` on its first run.
+5. In the GitHub run, check that **Send the nudge** returned HTTP 202. In
+   Boardwalk, open the same plugin and check that the correct dataset has a
+   waiting feed. Select **Check for updates** to refresh the connection.
+   Select **Approve**, then **Approve and publish**. Confirm that **Last
+   published** and the dataset's approved release show the new feed.
+
+If the run did not send a nudge, check `NUDGE_URL` and use the default branch
+when you run it. If GitHub reports a refused notice, open **Send the nudge**
+and read the response. If GitHub reports HTTP 202 and no feed appears for approval,
+read the connection's message in Boardwalk. HTTP 202 confirms that Boardwalk
+received the notice. The connection shows the result of the feed check.
+
+[GitHub instructions for running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+
 ### A data update
 
 `.github/workflows/data.yml` runs on your default branch, on a schedule or by hand. It needs `permissions: { contents: write, id-token: write }`. Steps:
