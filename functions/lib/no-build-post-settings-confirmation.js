@@ -9,13 +9,12 @@ const { readNoBuildPostDecisionInTransaction } = require("./no-build-post-public
 const { joinedRecordIds } = require("./joined-records");
 const { contentLink } = require("./content-link");
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
-const { withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
+const { withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh, PUBLIC_READ_TIMEOUT } = require("./no-build-post-recovery");
 
 const { readSettingsInputs } = require("./settings-proof-transaction");
 
 const MAX_POSTS = 500;
 const PROOF_BATCH_SIZE = 8;
-const PROOF_READ_TIMEOUT_MS = 10_000;
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 function refuse(postId, reason) {
   throw operatorRefusal(Object.assign(new Error(`The settings Post proof for ${postId} ${reason}.`), { status: 409 }));
@@ -120,19 +119,22 @@ async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, si
 }
 
 /** Bound concurrent public reads and header/body time together. Every batch
- * must finish; a rejected or timed-out detail cannot acknowledge a subset. */
+ * must finish; a rejected or timed-out detail cannot acknowledge a subset.
+ * A read ends on its answer or on the wake's deadline, with no shorter cap (#1208). */
 async function readSettingsProofs(values, read, { deadline, now, onFailure = undefined }) {
   const results = [];
   for (let offset = 0; offset < values.length; offset += PROOF_BATCH_SIZE) {
-    if (now() >= deadline) throw new Error("Settings consumer confirmation timed out");
+    if (now() >= deadline) throw Object.assign(new Error("Settings consumer confirmation timed out"), { code: PUBLIC_READ_TIMEOUT });
     const batch = await Promise.allSettled(values.slice(offset, offset + PROOF_BATCH_SIZE).map(async value => {
-      try { return await withinDeadline(Math.min(PROOF_READ_TIMEOUT_MS, deadline - now()), signal => read(value, signal)); }
+      try { return await withinDeadline(deadline - now(), signal => read(value, signal)); }
       catch (error) {
         if (!onFailure) throw error;
         return onFailure(value, error);
       }
     }));
-    const failed = batch.find(result => result.status === "rejected");
+    // A genuine read failure wins over a sibling read the deadline cut, so it is never taken for a wake end.
+    const rejected = batch.filter(result => result.status === "rejected");
+    const failed = rejected.find(result => result.reason?.code !== PUBLIC_READ_TIMEOUT) ?? rejected[0];
     if (failed) throw failed.reason;
     results.push(...batch.map(result => result.value));
   }
@@ -149,15 +151,26 @@ async function readPostSettingsProof({ coverage, target, headers, fetchPublic, n
     prior.verified > 0 && prior.verified <= entries.length ? prior.verified : 0;
   if (prior && !start) proof.recordPostCheckpoint(null);
   let verified = start;
-  while (verified < entries.length && deadline - now() > PROOF_READ_TIMEOUT_MS) {
+  while (verified < entries.length && now() < deadline) {
     const batch = entries.slice(verified, verified + PROOF_BATCH_SIZE);
-    await readSettingsProofs(batch, (entry, signal) => readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }), { deadline, now });
+    try {
+      await readSettingsProofs(batch, (entry, signal) => readPostSettingsReceipt({ entry, target, headers, fetchPublic, signal }), { deadline, now });
+    } catch (error) {
+      if (!endedByWake(error, now, deadline)) throw error;
+      break;
+    }
     verified += batch.length;
     proof.recordPostCheckpoint({ coverageDigest, verified });
   }
   const advanced = verified > start;
-  const ready = verified === entries.length && (!advanced || deadline - now() > PROOF_READ_TIMEOUT_MS);
+  // Not ready means this wake's deadline ended the reads; the next wake continues them.
+  const ready = verified === entries.length && now() < deadline;
   return { ready, advanced };
 }
 
-module.exports = { postSettingsCoverage, readPostSettingsReceipt, readSettingsProofs, readPostSettingsProof };
+/** A read cut by the wake's own deadline did not fail; the next wake reads it again. */
+function endedByWake(error, now, deadline) {
+  return error?.code === PUBLIC_READ_TIMEOUT && now() >= deadline;
+}
+
+module.exports = { postSettingsCoverage, readPostSettingsReceipt, readSettingsProofs, readPostSettingsProof, endedByWake };

@@ -982,6 +982,57 @@ it("refuses repeated stale-context Page sweeps before CODE or public reads", asy
   expect((await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data().consumerReceipts).toBeUndefined();
 });
 
+it("waits past 10 seconds for a cold Schedule Page read in the page-consumers proof (#1097)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const read = settingsPublicFetch(home);
+  let first = true;
+  // After a release the schedule Pages render cold; their first read used to exceed the 10-second limit.
+  const cold = async (url, options) => {
+    if (first && new URL(url).pathname === "/schedule/") { first = false; await new Promise(resolve => setTimeout(resolve, 10_500)); }
+    return read(url, options);
+  };
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    log: { warn: vi.fn(), error: vi.fn() }, currentCodeRequest: scheduleFixture.request, fetchPublic: cold })).toEqual({ confirmed: true });
+  expect(first).toBe(false);
+}, 45_000);
+
+it("leaves the page-consumers proof pending when the wake deadline ends a Page read (#1208)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const read = settingsPublicFetch(home);
+  const log = { warn: vi.fn(), error: vi.fn() };
+  let cut = false;
+  // The Schedule Page answers only after this wake ends; no shorter read limit ends it first.
+  const slow = (url, options) => new URL(url).pathname !== "/schedule/" ? read(url, options) :
+    new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => { cut = true; reject(options.signal.reason); }));
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+    deadline: Date.now() + 31_000, currentCodeRequest: scheduleFixture.request, fetchPublic: slow })).toEqual({ confirmed: false });
+  expect(cut).toBe(true);
+  const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
+  expect(proof).toMatchObject({ status: "waiting", attempts: 0, claim: null });
+  expect(proof.failureReason).toBeUndefined();
+  expect(log.warn).not.toHaveBeenCalledWith("Page consumer confirmation is unavailable", expect.anything());
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+    currentCodeRequest: scheduleFixture.request, fetchPublic: read })).toEqual({ confirmed: true });
+}, 60_000);
+
+it("still fails the page-consumers attempt when a Page fails beside a read the wake deadline cut (#1208)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const read = settingsPublicFetch(home);
+  const log = { warn: vi.fn(), error: vi.fn() };
+  const mixed = (url, options) => {
+    const path = new URL(url).pathname;
+    if (path === "/live/") return Promise.resolve(new Response("Unavailable", { status: 503 }));
+    if (path !== "/schedule/") return read(url, options);
+    return new Promise((_resolve, reject) => options.signal.addEventListener("abort", () => reject(options.signal.reason)));
+  };
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers, log,
+    deadline: Date.now() + 31_000, currentCodeRequest: scheduleFixture.request, fetchPublic: mixed })).toMatchObject({ confirmed: false });
+  const proof = (await firestore.doc(`cmsPublishQueue/${settingsOperationId}/confirmation/page-consumers`).get()).data();
+  expect(proof).toMatchObject({ status: "failed", attempts: 1, failureReason: { code: "page_readback_failed" } });
+  expect(log.warn).toHaveBeenCalledWith("Page consumer confirmation is unavailable", expect.objectContaining({
+    missingPages: expect.arrayContaining(["live", "schedule"]) }));
+}, 60_000);
+
 it("shares a durable Page proof lease, backs off four failures and stops until staff retry", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
@@ -1144,8 +1195,11 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
         const firstPost = !visited.size;
         visited.add(path);
         if (firstPost && firstWake) {
-          time += 36_000;
+          const response = await publicFetch(url, options);
+          // The first Post batch, already started, reaches this wake's deadline; the rest wait for the next wake.
+          time += 45_000;
           if (change === "in-flight staff retry") await queueRef.update({ settingsRetryAt: Timestamp.now() });
+          return response;
         }
       }
       return publicFetch(url, options);
@@ -1155,9 +1209,10 @@ it.each(["unchanged", "changed Post roster", "staff retry", "in-flight staff ret
   expect(firstBatch).toHaveLength(8);
   const checkpoint = (await proofRef.get()).data();
   if (change === "in-flight staff retry") {
-    expect(checkpoint).toMatchObject({ attempts: 1, status: "failed", claim: null,
-      failureReason: { code: "confirmation_incomplete" } });
+    // The retry changes the proof key: no checkpoint is kept, and the deadline cut spends no attempt.
+    expect(checkpoint).toMatchObject({ attempts: 0, status: "waiting", claim: null });
     expect(checkpoint.postCheckpoint).toBeUndefined();
+    expect(checkpoint.failureReason).toBeUndefined();
   } else {
     expect(checkpoint).toMatchObject({ attempts: 0, status: "waiting", postCheckpoint: { verified: 8 } });
   }
@@ -1332,10 +1387,23 @@ it("refuses when the shared public readback reaches its deadline", async () => {
   } finally { vi.useRealTimers(); }
 });
 
-it("reports a timed-out pending Page and continues the next settings proof batch", async () => {
+it("reports a genuine Post read failure before a sibling read the deadline cut (#1208)", async () => {
   vi.useFakeTimers();
   try {
-    const entries = Array.from({ length: 9 }, (_, index) => ({ pageId: index === 0 ? "schedule" : `page-${index}` }));
+    const proof = postSettingsConfirmation.readSettingsProofs(["stalled", "refused"], (entry, signal) => entry === "refused"
+      ? Promise.reject(new Error("Invalid renderer"))
+      : new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+    { now: Date.now, deadline: Date.now() + 1_000 });
+    const refused = expect(proof).rejects.toThrow("Invalid renderer");
+    await vi.advanceTimersByTimeAsync(1_000);
+    await refused;
+  } finally { vi.useRealTimers(); }
+});
+
+it("ends a pending Page read at the wake deadline and still reads the rest of its batch", async () => {
+  vi.useFakeTimers();
+  try {
+    const entries = Array.from({ length: 8 }, (_, index) => ({ pageId: index === 0 ? "schedule" : `page-${index}` }));
     const visited = [], failures = [];
     const proof = postSettingsConfirmation.readSettingsProofs(entries, (entry, signal) => {
       visited.push(entry.pageId);
@@ -1344,13 +1412,15 @@ it("reports a timed-out pending Page and continues the next settings proof batch
         fetchPublic: async () => new Response("Pending Schedule", { headers: {
           "x-njpbs-content-source": "assets", "x-njpbs-publication-refresh": "pending", "retry-after": "1" } }) });
     }, { now: Date.now, deadline: Date.now() + 45_000, onFailure(entry, error) {
-      failures.push({ pageId: entry.pageId, message: error.message });
+      failures.push({ pageId: entry.pageId, code: error.code });
       return { kind: "missing" };
     } });
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(await proof).toEqual([{ kind: "missing" }, ...Array.from({ length: 8 }, () => ({ kind: "page" }))]);
-    expect(failures).toEqual([{ pageId: "schedule", message: "Public Post confirmation timed out" }]);
-    expect(visited).toContain("page-8");
+    await vi.advanceTimersByTimeAsync(44_999);
+    expect(failures).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await proof).toEqual([{ kind: "missing" }, ...Array.from({ length: 7 }, () => ({ kind: "page" }))]);
+    expect(failures).toEqual([{ pageId: "schedule", code: "public-read-timeout" }]);
+    expect(visited).toContain("page-7");
   } finally { vi.useRealTimers(); }
 });
 
