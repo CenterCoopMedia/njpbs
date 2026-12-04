@@ -11,7 +11,6 @@ import { CONTRACT_SETTINGS, CmsPublicContractError, assertUnchangedPlan, contrac
   contractDigest, contractSummary, recheckContractSummary } from "../../scripts/lib/cms-public-contract.mjs";
 import { assertActiveRendererCheckpoint, prepareContractRuntime, productionPlanCommands, refusalLine, replayDockerArguments, replayRefusal, restoreRendererArchive, retainRendererArchive } from "../../scripts/check-cms-public-contract.mjs";
 import { createCmsPublicationCloudStorage } from "../../site/scripts/cms-publication-cloud-storage.ts";
-import { repositoryFixture } from "../helpers/repository-identity.mjs";
 import { copyImportClosure } from "../helpers/isolated-checkout.mjs";
 
 const execute = promisify(execFile);
