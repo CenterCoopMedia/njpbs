@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import coverFont from "../../../site/src/assets/pdf-fonts/PublicSans-Regular.ttf?url&inline";
 import coverBoldFont from "../../../site/src/assets/pdf-fonts/PublicSans-Bold.ttf?url&inline";
 import type { RichTextDoc } from "../../../packages/content-core/src/content-model";
@@ -203,10 +203,10 @@ function StructureDocument({ kind, state }: Required<EditorStructureSpecimenProp
   const newId = useCallback(() => `editor-structure-${kind}-added-${++nextId.current}`, [kind]);
   const save = useCallback((blocks: AdminBlock[]) => { saved.current = structuredClone(blocks); }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (state === "validation") {
-      // Use the same refusal path as the real editor, including its focus, field messages
-      // and dialog. No validation appearance or error state is manufactured in this fixture.
+      // The specimen opens in the validation state. Set it before the first paint using
+      // the editor's real refusal path, including its focus, field messages and dialog.
       editor.current?.validateForPublication();
     } else if (!frozen) {
       surface.current?.querySelector<HTMLElement>(`[id="block-card-editor-structure-${kind}-copy"]`)

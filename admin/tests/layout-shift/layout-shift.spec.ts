@@ -41,6 +41,15 @@ const baseline = readBaseline();
 test.beforeEach(async ({ context, baseURL }) => {
   // Specimen-specific page routes take precedence over this network boundary.
   await context.route((url) => url.origin !== baseURL, (route) => route.abort());
+  // The preview serves these public seed images. Aborting them would measure
+  // the failed-image fallback in a specimen that expects the images to load.
+  await context.route(
+    (url) => url.origin === "https://njpbs.org" && /^\/brand\/(spotlight|starthere)\/[\w-]+\.(jpg|webp)$/.test(url.pathname),
+    (route) => {
+      const { pathname } = new URL(route.request().url());
+      return route.fulfill({ status: 302, headers: { location: new URL(pathname, baseURL).href } });
+    },
+  );
 });
 
 test("the specimen list matches the gallery registry", async ({ page }) => {

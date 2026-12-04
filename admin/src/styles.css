@@ -304,6 +304,8 @@
   flex-direction: column;
   justify-content: center;
   gap: var(--space-4);
+  /* A rotating tip keeps its space while the loading panel is centered. */
+  inline-size: 100%;
   min-height: var(--studio-empty-height, 10rem);
   padding: var(--space-6);
   text-align: center;
@@ -313,6 +315,10 @@
   display: grid;
   gap: var(--space-1);
   min-width: 0;
+}
+
+.loading-indicator-stack .loading-indicator-copy {
+  align-self: stretch;
 }
 
 .loading-indicator-inline .loading-indicator-copy {

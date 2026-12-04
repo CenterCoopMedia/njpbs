@@ -1,5 +1,6 @@
+import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { defineConfig, mergeConfig, type ConfigEnv, type PluginOption, type UserConfig } from "vite";
+import { defineConfig, mergeConfig, type ConfigEnv, type Plugin, type PluginOption, type UserConfig } from "vite";
 import adminConfig from "./vite.config";
 
 // A production build of the design gallery for the layout-shift check (tests/layout-shift).
@@ -12,6 +13,25 @@ import adminConfig from "./vite.config";
 process.env.VITE_USE_EMULATORS = "true";
 process.env.BOARDWALK_PRIVATE_RESOURCES ??= "optional";
 
+// Seeded editor previews use absolute public image URLs. Serve the committed files from
+// the gallery preview so the browser transfers them under the same network throttle.
+const galleryPublicImages: Plugin = {
+  name: "boardwalk-gallery-public-images",
+  generateBundle() {
+    for (const folder of ["spotlight", "starthere"]) {
+      const directory = new URL(`../site/public/brand/${folder}/`, import.meta.url);
+      for (const file of readdirSync(directory, { withFileTypes: true })) {
+        if (!file.isFile()) continue;
+        this.emitFile({
+          type: "asset",
+          fileName: `brand/${folder}/${file.name}`,
+          source: readFileSync(new URL(file.name, directory)),
+        });
+      }
+    }
+  },
+};
+
 export default defineConfig(async (env: ConfigEnv) => {
   const base = (typeof adminConfig === "function" ? await adminConfig(env) : adminConfig) as UserConfig;
   const plugins = (base.plugins ?? []).flat(Infinity as 1).filter(
@@ -20,6 +40,7 @@ export default defineConfig(async (env: ConfigEnv) => {
   return mergeConfig(
     { ...base, plugins },
     {
+      plugins: [galleryPublicImages],
       build: {
         outDir: "dist-gallery",
         emptyOutDir: true,
