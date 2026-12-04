@@ -470,6 +470,10 @@ function HowPluginsWork({ admin }: { admin: boolean }) {
         <span><strong>{step.title}</strong><span className="plugins-muted">{step.text}</span></span>
       </li>)}
     </ol>
+    <p><a href="https://github.com/CenterCoopMedia/boardwalk-plugin-template" target="_blank" rel="noreferrer"
+      aria-label="Boardwalk data plugin template on GitHub (opens in a new tab)">
+      Boardwalk data plugin template on GitHub
+    </a></p>
     {!admin ? <p className="plugins-muted">Only admins install plugins and turn them on or off.</p> : null}
   </Panel>;
 }
