@@ -1054,6 +1054,12 @@ describe("durable dataset correction refresh", () => {
     record = (await transition(record, "review")).body.dataset;
     record = (await transition(record, "approve", { expectedUseCount: 0 })).body.dataset;
     const first = (await call({ action: "figure", id: record.id, version: { mode: "latestApproved" } })).body.figure;
+    expect(first.release.reuse).toEqual({ display: "allowed", exports: "allowed", note: "" });
+    let licensed = await saveDataset(price(24.5, 18, { reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "", license: "Public domain" } }));
+    licensed = (await transition(licensed, "review")).body.dataset;
+    licensed = (await transition(licensed, "approve", { expectedUseCount: 0 })).body.dataset;
+    expect((await call({ action: "figure", id: licensed.id, version: { mode: "latestApproved" } })).body.figure.release.reuse)
+      .toEqual({ display: "allowed", exports: "allowed", note: "", license: "Public domain" });
 
     const block = { ...dataFigureBlock("figure-hub", record.id, { mode: "latestApproved" }), order: 25 };
     const source = { id: "data-hub", title: "Data Hub", status: "draft", version: 2, createdBy: actor.uid, previousSlugs: [],

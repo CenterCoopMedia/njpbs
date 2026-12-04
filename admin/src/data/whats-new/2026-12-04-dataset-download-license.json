@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "kind": "new",
+  "title": "Datasets have a license field",
+  "body": "A dataset release now has a Public download license field under Reuse permission. Fill it in when Export rights is set to allowed, for example \"Public domain (U.S. government work)\". The license will appear with public downloads of the data, and a release without a license will not offer downloads.",
+  "prs": []
+}

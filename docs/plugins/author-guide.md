@@ -215,7 +215,8 @@ This is a complete feed for the electricity price. The numbers are sample values
     "changeNote": "",
     "reuse": { "display": "allowed", "exports": "allowed",
       "evidence": "EIA publications are in the public domain: https://www.eia.gov/about/copyrights_reuse.php",
-      "note": "Source: U.S. Energy Information Administration" }
+      "note": "Source: U.S. Energy Information Administration",
+      "license": "Public domain (U.S. government work)" }
   }
 }
 ```
@@ -234,6 +235,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
 - `reuse.display` must be `allowed`, with `evidence`.
+- `reuse.license` is optional, up to 300 characters. Boardwalk offers public JSON and CSV downloads of a release only when `reuse.exports` is `allowed` and `license` is not empty, and states the license with each download.
 - `changeKind` must be `new_release`. A `correction` does not publish by itself; Boardwalk holds it for staff.
 - No extra fields at any level.
 
@@ -292,7 +294,8 @@ Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema 
       "properties": { "display": { "const": "allowed" }, "exports": { "const": "allowed" },
         "evidence": { "type": "string", "minLength": 1, "maxLength": 2000 },
         "note": { "type": "string", "maxLength": 2000,
-          "pattern": "^[\\t\\n\\r\\u0020-\\u007e\\u00a0-\\u017e\\u2013\\u2014\\u2018-\\u201d\\u2022\\u2026\\u20ac\\u2122]*$" } } }
+          "pattern": "^[\\t\\n\\r\\u0020-\\u007e\\u00a0-\\u017e\\u2013\\u2014\\u2018-\\u201d\\u2022\\u2026\\u20ac\\u2122]*$" },
+        "license": { "type": "string", "minLength": 1, "maxLength": 300 } } }
   },
   "$defs": {
     "date": { "type": "string", "format": "date", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },

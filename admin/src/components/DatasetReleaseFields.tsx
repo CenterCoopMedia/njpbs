@@ -14,7 +14,7 @@ const FIELD_PATHS: Record<string, string> = {
   "Source publisher": "source.publisher", "Source title": "source.title", "Source HTTPS address": "source.url", "Source series (optional)": "source.seriesId",
   "Released on": "releasedOn", "Verified on": "verifiedOn", "Next review (optional)": "nextReviewOn",
   "Chart text": "chartText", Method: "methodNote", "Display rights": "reuse.display", "Export rights": "reuse.exports",
-  "Private permission evidence": "reuse.evidence", "Public credit or reuse note": "reuse.note", "Change note": "changeNote",
+  "Private permission evidence": "reuse.evidence", "Public credit or reuse note": "reuse.note", "Public download license": "reuse.license", "Change note": "changeNote",
 };
 function Field({ name, children, path }: { name: string; children: ReactNode; path?: string }) {
   const id = useId();
@@ -146,6 +146,7 @@ export function DatasetReleaseFields({ value, onChange }: { value: DatasetReleas
       </div>
       <Field name="Private permission evidence"><Textarea rows={2} maxLength={2000} value={value.reuse.evidence} onChange={event => change("reuse", { ...value.reuse, evidence: event.target.value })} /></Field>
       <Field name="Public credit or reuse note"><Textarea rows={2} maxLength={2000} value={value.reuse.note} onChange={event => change("reuse", { ...value.reuse, note: event.target.value })} /></Field>
+      <TextField name="Public download license" value={value.reuse.license ?? ""} onChange={license => change("reuse", { ...value.reuse, license })} />
     </fieldset>
     <Field name="Change note"><Textarea rows={2} maxLength={2000} value={value.changeNote} onChange={event => change("changeNote", event.target.value)} /></Field>
   </div>;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyDatasetRelease, validateDatasetRelease } from "../packages/content-core/src/datasets";
+import { datasetReleaseDownloadable, emptyDatasetRelease, validateDatasetRelease } from "../packages/content-core/src/datasets";
 import { datasetRelease } from "./fixtures/dataset-release";
 import { can } from "../packages/content-core/src/rbac";
 
@@ -29,6 +29,8 @@ describe("dataset release trust boundary", () => {
     ["credential URL", release => { release.source.url = "https://user:synthetic@example.test/data"; }],
     ["unapproved rights", release => { release.reuse.display = "unknown"; }],
     ["missing rights evidence", release => { release.reuse.evidence = ""; }],
+    ["license over 300 characters", release => { release.reuse.license = "x".repeat(301); }],
+    ["license that is not text", release => { release.reuse.license = 1; }],
     ["unexplained correction", release => { release.changeKind = "correction"; }],
     ["missing chart text", release => { release.chartText = ""; }],
     ["unrecognized geography", release => { release.geography.level = "unknown"; }],
@@ -36,6 +38,16 @@ describe("dataset release trust boundary", () => {
     const release: any = datasetRelease();
     change(release);
     expect(() => validateDatasetRelease(release, { complete: true })).toThrow();
+  });
+  it("keeps the license optional and offers downloads only with export rights and a license", () => {
+    const release = datasetRelease();
+    delete release.reuse.license;
+    expect(() => validateDatasetRelease(release, { complete: true })).not.toThrow();
+    expect(datasetReleaseDownloadable({ exports: "allowed" })).toBe(false);
+    expect(datasetReleaseDownloadable({ exports: "allowed", license: " " })).toBe(false);
+    expect(datasetReleaseDownloadable({ exports: "denied", license: "CC BY 4.0" })).toBe(false);
+    expect(datasetReleaseDownloadable({ exports: "allowed", license: "CC BY 4.0" })).toBe(true);
+    expect(() => validateDatasetRelease({ ...release, reuse: { ...release.reuse, license: "CC BY 4.0" } }, { complete: true })).not.toThrow();
   });
   it("requires compatible units and reviewed differences in comparison context", () => {
     const release = datasetRelease();

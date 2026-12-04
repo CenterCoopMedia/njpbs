@@ -21,6 +21,7 @@ export interface DatasetPublicProjection {
       display: "allowed";
       exports: "unknown" | "allowed" | "denied";
       note: string;
+      license?: string;
     };
   };
 }

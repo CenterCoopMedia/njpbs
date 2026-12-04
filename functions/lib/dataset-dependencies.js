@@ -59,7 +59,8 @@ async function readApprovedDatasetProjection({ firestore, transaction, datasetId
   delete release.nextReviewOn;
   const reuse = approved.release.reuse;
   return { datasetId, releaseId, revision: approved.revision, digest: approved.digest, approvedAt: approved.approvedAt,
-    release: { ...release, reuse: { display: reuse.display, exports: reuse.exports, note: reuse.note } } };
+    release: { ...release, reuse: { display: reuse.display, exports: reuse.exports, note: reuse.note,
+      ...(reuse.license === undefined ? {} : { license: reuse.license }) } } };
 }
 async function resolveDatasetFiguresInTransaction({ firestore, transaction, snapshot, complete = true }) {
   const blocks = figureBlocks(snapshot).filter(block => complete || isDataFigureData(block.data, true));
