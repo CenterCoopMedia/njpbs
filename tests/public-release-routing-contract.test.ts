@@ -17,4 +17,3 @@ it("keeps Worker receipt parsing strict and compatible with the Node selector co
     expect(() => parseSelectorReceipt({ environment: "development", selector: { ...selector, ...patch }, readStartedAt: 1 }, "development")).toThrow();
   }
 });
-
