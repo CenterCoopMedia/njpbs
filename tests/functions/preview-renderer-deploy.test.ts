@@ -68,6 +68,26 @@ describe("preview renderer deploy", () => {
     expect(await read()).toEqual(READY);
   });
 
+  it("restores the old renderer after a transport outage during recovery", async () => {
+    const provider = cloudflare();
+    let failedReads = 0;
+    let recovering = false;
+    const api: typeof provider.api = async (path, init) => {
+      if (recovering && path === "/containers/applications" && failedReads < 6) {
+        failedReads++;
+        throw new Error("Cloudflare HTTP 503");
+      }
+      return provider.api(path, init);
+    };
+    await expect(run({ ...provider, api }, {
+      deploy: async () => { provider.uploadWorker(); recovering = true; throw new Error("no rollout"); },
+      sleep: async () => {},
+    })).rejects.toThrow("no rollout");
+    expect(failedReads).toBe(6);
+    expect(provider.workers[0].versions).toEqual([{ version_id: "version-old", percentage: 100 }]);
+    expect(await read()).toEqual(READY);
+  });
+
   it("puts the old container image back when the rollout was never asked for", async () => {
     const provider = cloudflare();
     await expect(run(provider, { deploy: async () => { provider.uploadWorker(); provider.nameImage(); throw new Error("no rollout"); } })).rejects.toThrow("no rollout");

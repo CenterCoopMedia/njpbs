@@ -246,12 +246,16 @@ const steps = {
     const args = ["scripts/backfill-media-discovery.mjs", "--apply", "--project", project, "--source-sha", functionsSha, "--owner", mediaDiscoveryOwner];
     // Firestore reports when the index is available. The release operator can
     // stop the run if Firestore reports no progress (#1211).
+    const indexBuilding = () => /index is currently building/i.test(log);
     for (;;) {
-      try { return await node(args, { input: account }); }
-      catch (error) {
-        if (!/index is currently building/i.test(log)) throw error;
+      try {
+        return await repeatNetworkFault("Media discovery", () => {
+          tail = log = "";
+          return node(args, { input: account });
+        }, { text: error => indexBuilding() ? "" : `${tail}\n${faultText(error)}` });
+      } catch (error) {
+        if (!indexBuilding()) throw error;
         console.log("A media discovery index is still building; repeat in 60 s");
-        log = "";
         await new Promise(done => setTimeout(done, 60_000));
       }
     }
@@ -453,9 +457,7 @@ for (const name of Object.keys(steps).filter(step => !only.length || only.includ
   } catch (caught) {
     error = `${caught.message}\n${tail.trim().split("\n").slice(-12).join("\n")}`.trim();
     if (networkRetriesExhausted(caught, tail)) {
-      const hasPrerequisites = missingInRun(name, []).length > 0;
-      const retry = hasPrerequisites ? "" : ` ${name}`;
-      error += `\nRerun when the provider recovers: node scripts/deploy-cms.mjs ${environment}${retry}`;
+      error += `\nRerun the full deploy when the provider recovers: node scripts/deploy-cms.mjs ${environment}`;
     }
   }
   const seconds = Math.round((Date.now() - started) / 1000);

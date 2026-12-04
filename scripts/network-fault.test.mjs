@@ -59,10 +59,19 @@ test("repeated 503 answers end after the provider attempts are exhausted", async
     throw new Error("Cloudflare HTTP 503: null");
   }, { wait: () => { waits.push(calls); }, log: () => {} }), {
     name: "NetworkRetriesExhausted",
-    message: `Cloudflare /containers after ${PROVIDER_ATTEMPTS} failed attempts (HTTP 503)`,
+    message: `Cloudflare /containers after ${PROVIDER_ATTEMPTS} failed attempts (HTTP 503)\nLast provider line: Cloudflare HTTP 503: null`,
   });
   assert.equal(calls, PROVIDER_ATTEMPTS);
   assert.deepEqual(waits, [1, 2, 3, 4]);
+});
+
+test("a provider read needed for recovery can wait through repeated 503 answers", async () => {
+  let calls = 0;
+  assert.equal(await repeatNetworkFault("Cloudflare /containers", () => {
+    if (++calls <= PROVIDER_ATTEMPTS) throw new Error("HTTP 503");
+    return "reverted";
+  }, { untilAnswered: true, wait: () => {}, log: () => {} }), "reverted");
+  assert.equal(calls, PROVIDER_ATTEMPTS + 1);
 });
 
 test("a child that exhausted its network retries does not restart the parent step", async () => {

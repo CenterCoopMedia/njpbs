@@ -1,9 +1,11 @@
 // The one repeat rule of the CMS deploy. A call that ends on a lost connection, a timeout,
 // a rate limit, a provider's 5xx or another answer that providerCall retries (408, 425) is retried.
-// Use the provider call's attempt count so repeated 503 answers return control to the operator (#1211).
+// Uninterrupted 503 answers held the deploy open (#1211). Use the existing provider attempt count.
+// CMS deploy ran 801 s and 985 s (47274646860 and 47404460432). Their renderer steps ran 175 s
+// and 233 s. Successful work or a provider state wait must never consume a transport attempt.
 // A refused credential or a fault of the source ends the call at once.
 import { setTimeout as pause } from "node:timers/promises";
-import { PROVIDER_ATTEMPTS } from "./provider-call.mjs";
+import { faultLine, PROVIDER_ATTEMPTS } from "./provider-call.mjs";
 
 const refused = /unauthori[sz]ed|authentication (?:error|failed|required)|permission[ _]denied|access (?:to the resource is )?denied|forbidden|invalid (?:api )?token|\bHTTP(?: Error:)? ?40[0134]\b/i;
 const lost = /\b(?:ECONNRESET|ECONNREFUSED|ECONNABORTED|ETIMEDOUT|ESOCKETTIMEDOUT|EAI_AGAIN|EPIPE|ENETUNREACH|EHOSTUNREACH|UND_ERR_\w+)\b|connection (?:reset|refused|timed out|closed)|broken pipe|(?:^|[:\s])(?:unexpected )?EOF\s*$|socket hang up|i\/o timeout|TLS handshake timeout|temporary failure in name resolution|fetch failed|\b(?:14 UNAVAILABLE|4 DEADLINE_EXCEEDED)\b|(?:request|operation|network) (?:was )?(?:aborted due to )?time(?:d )?-?out|TimeoutError|\bHTTP(?: Error:| status:?| code:?)? ?(?:408|425|429|5\d\d)\b|\b(?:500 Internal Server Error|502 Bad Gateway|503 Service Unavailable|504 Gateway Time-?out)\b/i;
@@ -33,7 +35,9 @@ export function networkRetriesExhausted(error, output) {
     /^NetworkRetriesExhausted: .+ after \d+ failed attempts \(.+\)$/m.test(output);
 }
 
-export async function repeatNetworkFault(label, work, { text = faultText, wait = () => pause(10_000), log = console.log } = {}) {
+export async function repeatNetworkFault(label, work, {
+  text = faultText, wait = () => pause(10_000), log = console.log, untilAnswered = false,
+} = {}) {
   for (let attempt = 1; ; attempt++) {
     try { return await work(); }
     catch (error) {
@@ -41,11 +45,12 @@ export async function repeatNetworkFault(label, work, { text = faultText, wait =
       if (networkRetriesExhausted(error, output)) throw error;
       const fault = networkFault(output);
       if (!fault) throw error;
-      if (attempt === PROVIDER_ATTEMPTS) {
+      const diagnostic = faultLine(new Error(fault));
+      if (!untilAnswered && attempt === PROVIDER_ATTEMPTS) {
         const reason = fault.match(lost)?.[0] ?? "network fault";
-        throw new NetworkRetriesExhausted(`${label} after ${attempt} failed attempts (${reason})`);
+        throw new NetworkRetriesExhausted(`${label} after ${attempt} failed attempts (${reason})\nLast provider line: ${diagnostic}`);
       }
-      log(`${label}: ${fault}\nRepeat ${attempt} in 10 s`);
+      log(`${label}: ${diagnostic}\nRepeat ${attempt} in 10 s`);
       await wait();
     }
   }

@@ -29,14 +29,14 @@ if (dev) {
     headers: { "CF-Access-Client-Id": env.CMS_DEV_ACCESS_CLIENT_ID, "CF-Access-Client-Secret": env.CMS_DEV_ACCESS_CLIENT_SECRET } });
   if (reply.status !== 200) throw new Error(`CMS_DEV_ACCESS_CLIENT_ID cannot read ${target.publicOrigin}: HTTP ${reply.status}`);
 }
-const api = (path, init) => repeatNetworkFault(`Cloudflare ${path}`, async () => {
+const api = async (path, init) => {
   const reply = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CLOUDFLARE_ACCOUNT_ID}${path}`,
     { ...init, headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`, "content-type": "application/json" }, signal: AbortSignal.timeout(60_000) });
   const body = await reply.json().catch(() => null);
   if (reply.status === 404) return null;
   if (!reply.ok) throw new Error(`Cloudflare HTTP ${reply.status}: ${JSON.stringify(body?.errors)}`);
   return body.result;
-});
+};
 const prepared = await (dev ? prepareDevPreviewRenderer : preparePreviewRenderer)(sha);
 const run = (command, args) => new Promise((done, reject) => {
   let output = "";
