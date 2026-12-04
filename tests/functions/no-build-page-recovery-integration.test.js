@@ -1107,6 +1107,28 @@ it("confirms a settled settings row that left the aggregate aliases, and ends th
   expect(ended.consumerConfirmationPendingAt).toBeUndefined();
 }, 45_000);
 
+it("ends the scan of a row whose receipts exist, and its rotation dispatches no trigger work", async () => {
+  const { settingsOperationId } = await seedFullPageCoverage();
+  const ref = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
+  const identity = (await ref.get()).data().settingsPublication;
+  const receipt = { rendererSha: identity.rendererSha, contextRevision: identity.contextRevision, contextDigest: identity.contextDigest,
+    verifiedAt: Date.now() };
+  // A staff retry set the marker again after the receipts were written.
+  await ref.update({ status: "success", consumerReceipts: { pages: receipt, home: receipt, posts: receipt },
+    settingsRetryAt: Timestamp.now(), consumerConfirmationPendingAt: Timestamp.fromMillis(1) });
+  await settingsConfirmation.confirmPendingContextConsumers({ firestore, target, headers, deadline: Date.now() + 30_000,
+    fetchPublic: () => { throw new Error("A receipted row needs no public read"); } });
+  expect((await ref.get()).data().consumerConfirmationPendingAt).toBeUndefined();
+
+  const before = (await ref.get()).data();
+  const fetchPublic = vi.fn(() => { throw new Error("A marker move must not dispatch a public read"); });
+  const handler = confirmation.createNoBuildPostConfirmationHandler({ firestore, readback: () => ({ target, headers }), fetchPublic });
+  await handler({ params: { queueId: settingsOperationId }, data: {
+    before: { data: () => ({ ...before, consumerConfirmationPendingAt: Timestamp.fromMillis(1) }) },
+    after: { data: () => ({ ...before, consumerConfirmationPendingAt: Timestamp.fromMillis(2) }) } } });
+  expect(fetchPublic).not.toHaveBeenCalled();
+});
+
 it("ends the scan of a replaced library card and surfaces a fault of the scan itself", async () => {
   const cards = require("../../functions/lib/no-build-library-card-publication.js");
   const card = firestore.doc("cmsPublishQueue/replacedLibraryCard0");

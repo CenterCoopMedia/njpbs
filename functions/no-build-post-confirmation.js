@@ -36,6 +36,8 @@ function createNoBuildPostConfirmationHandler(deps = {}) {
       const previous = { ...before }, current = { ...queue };
       delete previous.lastPublicCheck;
       delete current.lastPublicCheck;
+      delete previous.consumerConfirmationPendingAt;
+      delete current.consumerConfirmationPendingAt;
       if (queue.recordPublication) {
         delete previous.recordConfirmationPendingAt;
         delete current.recordConfirmationPendingAt;

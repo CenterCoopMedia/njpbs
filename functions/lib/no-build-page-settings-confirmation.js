@@ -414,10 +414,10 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
 
 // A settings or library card publication can settle before its consumers confirm, and it leaves the aggregate
 // alias list when the shared context moves on. Its marker keeps it on this bounded scan until its receipts are
-// written, or until no proof can write them: the row is cancelled or replaced, a release replaced its renderer,
-// or its proof is stale, exhausted or verified (#790). A staff retry sets the marker again. Each pass moves an
-// unfinished row to the end of the scan. A row whose proof fails is logged and the scan continues; a fault of
-// the scan itself throws.
+// written, or until no proof can write them: the row is cancelled or replaced, a release replaced its renderer, or
+// its proof is stale, exhausted or verified (#790). A staff retry sets the marker again, also on a row that already
+// has its receipts; the scan ends that row. Each pass moves an unfinished row to the end of the scan, and the queue
+// trigger ignores that move. A row whose proof fails is logged and the scan continues; a fault of the scan throws.
 async function confirmPendingContextConsumers({ firestore, target, headers, fetchPublic, currentCodeRequest, fetchPurge, purgeConfig,
   now = Date.now, deadline = now() + 45_000, log = logger }) {
   const rows = (await firestore.collection("cmsPublishQueue").orderBy("consumerConfirmationPendingAt").limit(10).get()).docs;
@@ -445,7 +445,13 @@ async function confirmPendingContextConsumers({ firestore, target, headers, fetc
         if (!queue?.consumerConfirmationPendingAt) return;
         const ended = proof.data()?.key === proofKey(queue) && (["stale", "verified"].includes(proof.data().status) ||
           proof.data().status === "failed" && proof.data().nextAttemptAt === null);
-        const done = queue.status === "cancelled" || ended || replaced ||
+        const identity = publicationIdentity(queue);
+        const receipted = ["pages", "home", "posts"].every(name => {
+          const receipt = queue.consumerReceipts?.[name];
+          return receipt?.rendererSha === identity?.rendererSha && receipt.contextRevision === identity.contextRevision &&
+            receipt.contextDigest === identity.contextDigest;
+        });
+        const done = queue.status === "cancelled" || ended || replaced || receipted ||
           publicationIdentity(queue)?.rendererSha !== deployment.data()?.activeCommitSha;
         transaction.update(row.ref, { consumerConfirmationPendingAt: done ? FieldValue.delete() : FieldValue.serverTimestamp() });
       });
