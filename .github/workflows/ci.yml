@@ -499,6 +499,38 @@ jobs:
           path: site/dist
           if-no-files-found: error
           retention-days: 7
+      - name: Check public page layout shift
+        if: github.event_name == 'pull_request'
+        timeout-minutes: 14
+        id: public_cls
+        working-directory: site
+        env:
+          DATA_HUB_PUBLIC: "1"
+          LAUNCH_CONTENT_DATA_PATH: ${{ runner.temp }}/video-catalog-launch.json
+          PUBLIC_CLS_URL: http://127.0.0.1:4618
+        run: |
+          set -euo pipefail
+          node node_modules/astro/bin/astro.mjs build --config astro.public-cls.config.mjs
+          node node_modules/astro/bin/astro.mjs preview --config astro.public-cls.config.mjs --host 127.0.0.1 --port 4618 >"$RUNNER_TEMP/cls-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill "$preview_pid" >/dev/null 2>&1 || true; wait "$preview_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --retry 10 --retry-connrefused --retry-max-time 20 --max-time 3 --output /dev/null "$PUBLIC_CLS_URL/"; then
+            cat "$RUNNER_TEMP/cls-preview.log"
+            exit 1
+          fi
+          trace="$RUNNER_TEMP/public-cls.json"
+          collect_status=0
+          node ../qa/public-cls.mjs "$trace" || collect_status=$?
+          node ../qa/public-cls-report.mjs "$trace"
+          exit "$collect_status"
+      - name: Upload public layout-shift traces
+        if: always() && steps.public_cls.outcome != 'skipped'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: public-cls-${{ github.sha }}
+          path: ${{ runner.temp }}/public-cls.json
+          if-no-files-found: ignore
+          retention-days: 7
       # A step limit above stops a hung browser or workerd child; this names it.
       # Every user process (kernel threads excluded), newest first, uncapped:
       # a hung child outlives its timed-out step and must not be cut off.
