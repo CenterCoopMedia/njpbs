@@ -21,7 +21,7 @@ const require = createRequire(import.meta.url);
 const { readNoBuildCloudWork, cloudBillingPaused } = require("../../functions/lib/no-build-cloud-work");
 const { cloudDueQueries } = require("../../functions/lib/no-build-cloud-due-queries");
 
-function reportBackgroundFailure(stage: "work discovery" | "maintenance", error: unknown) {
+function reportBackgroundFailure(stage: "work discovery" | "maintenance" | "release", error: unknown) {
   const identity = safeExternalErrorIdentity(error);
   console.error(`Cloud background ${stage} failed${identity ? ` (${identity})` : ""}`);
 }
@@ -55,6 +55,20 @@ export function startNoBuildCloudRuntime({ firestore, firebaseApp, commitSha, se
   let stopped = false;
   let refreshWork: Promise<void> | null = null;
   let previewWork: Promise<void> | null = null;
+  let releaseWork: Promise<void> | null = null;
+  let failRelease!: (error: unknown) => void;
+  const releaseFailed = new Promise<never>((_, no) => { failRelease = no; });
+  // A release waits for Cloudflare's answer with no clock (#1030), so it runs
+  // beside the maintenance drain: staff publication passes go on while it
+  // waits. A failed release still ends the runtime, as it did in the drain.
+  const kickRelease = () => {
+    if (!stopped && !releaseWork) {
+      releaseWork = runNoBuildCloudRelease({ firestore, storage, serializerId, commitSha, stateDirectory, cloudflareApiToken, previewStorageCredential,
+        ...(target ? { target } : {}), ...access })
+        .catch(error => { reportBackgroundFailure("release", error); failRelease(error); })
+        .finally(() => { releaseWork = null; });
+    }
+  };
   const kickPreview = () => {
     if (!stopped && !previewWork) {
       previewWork = Promise.resolve().then(async () => await paused() || stopped ? false : retainPreview())
@@ -85,14 +99,13 @@ export function startNoBuildCloudRuntime({ firestore, firebaseApp, commitSha, se
       await maintain().catch(error => reportBackgroundFailure("maintenance", error));
     }
     const pointer = (await firestore.doc("system/publicDeployment").get()).data();
-    if (!stopped && pointer?.state === "idle") await runNoBuildCloudRelease({ firestore, storage, serializerId, commitSha, stateDirectory, cloudflareApiToken, previewStorageCredential,
-      ...(target ? { target } : {}), ...access });
+    if (pointer?.state === "idle") kickRelease();
   } });
   const stop = () => { stopped = true; service.stop(); owner.stop(); };
   const closed = (async () => {
-    try { await Promise.race([service.closed, owner.closed]); }
-    finally { stop(); await Promise.allSettled([service.closed, owner.closed, refreshWork, previewWork]); }
+    try { await Promise.race([service.closed, owner.closed, releaseFailed]); }
+    finally { stop(); await Promise.allSettled([service.closed, owner.closed, refreshWork, previewWork, releaseWork]); }
     return { reason: "stopped" as const };
   })();
-  return { stop, closed, wake: service.wake, isRunning: () => service.isRunning() || refreshWork !== null || previewWork !== null };
+  return { stop, closed, wake: service.wake, isRunning: () => service.isRunning() || refreshWork !== null || previewWork !== null || releaseWork !== null };
 }
