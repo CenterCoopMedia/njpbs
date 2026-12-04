@@ -6,6 +6,7 @@ const { assertNoBuildPageCandidateInTransaction } = require("./no-build-page-can
 
 const { runtimeFields, assertPublicationOwner, assertRuntimeSource } = require("./publication-runtime-owner");
 const { cmsPublicationRuntimeRef, projectCmsPublicationRuntimeControl } = require("./cms-publication-runtime-control");
+const { settledPublicDeploymentPointer } = require("./public-deployment-pointer");
 const { randomUUID } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const {
@@ -163,14 +164,6 @@ async function reservePublicBuildBatch({ firestore, buildBatchId, commitSha, sta
   return { idempotent, batch };
 }
 
-// The pointer without the lease of the batch it held.
-function settledPointer(pointer) {
-  const lease = new Set(["runtime", "leaseToken", "leaseAcquiredAt", "candidateGeneration", "candidateBuildBatchId",
-    "candidateCommitSha", "predecessorGeneration", "predecessorDeploymentId", "predecessorCommitSha", "reconcilingAt",
-    "cloudflareEvidenceDigest"]);
-  return Object.fromEntries(Object.entries(pointer).filter(([key]) => !lease.has(key)));
-}
-
 // The publisher's journal job, when this batch carries the runner's switch intent.
 async function switchJournalJob(firestore, transaction, buildBatchId) {
   const intent = await transaction.get(publicDeploymentRef(firestore).collection("publisherSwitches").doc(buildBatchId));
@@ -325,7 +318,7 @@ async function acquirePublicDeploymentLease({
         }
       }
       transaction.set(pointerRef, {
-        ...settledPointer(pointer),
+        ...settledPublicDeploymentPointer(pointer),
         state: "deploying",
         ...runtimeFields(batch.runtime),
         leaseToken: serverOwnedLeaseToken,
