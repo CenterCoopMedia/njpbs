@@ -271,7 +271,7 @@ describe("external released-content feeds", () => {
                       marks: [
                         {
                           type: "link",
-                          attrs: { href: "../related/?a=1&b=2" },
+                          attrs: { href: "../related/?a=1$&b=2" },
                         },
                       ],
                     },
@@ -314,7 +314,7 @@ describe("external released-content feeds", () => {
     const rss = renderExternalContentRss(manifest);
 
     expect(manifest.items[0]?.contentHtml).toContain(
-      'href="https://njpbs.org/posts/related/?a=1&amp;b=2"',
+      'href="https://njpbs.org/posts/related/?a=1$&amp;b=2"',
     );
     expect(manifest.items[0]?.contentHtml).toContain(
       'href="https://example.org/story?a=1&amp;b=2"',
@@ -323,7 +323,7 @@ describe("external released-content feeds", () => {
       'href="mailto:user-a367188106@example.org"',
     );
     expect(rss).toContain(
-      'href="https://njpbs.org/posts/related/?a=1&amp;b=2"',
+      'href="https://njpbs.org/posts/related/?a=1$&amp;b=2"',
     );
     expect(rss).toContain(
       'href="https://example.org/story?a=1&amp;b=2"',
@@ -388,7 +388,8 @@ describe("external released-content feeds", () => {
       "<category>programming</category>", "<category>Local news</category>",
     ]);
     expect(rss).toContain('<media:player url="https://www.youtube.com/watch?v=R1y3n7rpgSM"/>');
-    expect(rss).toContain('<media:thumbnail url="https://i.ytimg.com/vi/R1y3n7rpgSM/hqdefault.jpg"/>');
+    expect(rss).toContain('<media:thumbnail url="https://media.njpbs.org/cms-media/image-1/photo.webp"/>');
+    expect(rss).not.toContain("i.ytimg.com");
   });
 
   it("refuses an unsafe site origin or invalid publication instant", () => {

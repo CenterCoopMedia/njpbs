@@ -175,17 +175,14 @@ function decodedHtmlAttribute(value: string): string {
   );
 }
 
-function absoluteUrlAttribute(attribute: string, encodedUrl: string, pageUrl: string): string {
-  const url = safeHref(decodedHtmlAttribute(encodedUrl));
-  if (url === null || /^(?:https?|mailto|tel):/i.test(url)) return attribute;
-  return attribute.replace(encodedUrl, escapeHtml(new URL(url, pageUrl).toString()));
-}
-
 /** Feed readers resolve relative URLs against nothing useful, so every link and
  * image source in exported HTML is absolute. */
 function portableContentHtml(html: string, pageUrl: string): string {
-  return html.replace(/\s(?:href|src|poster)="([^"]+)"/g, (attribute, encodedUrl: string) =>
-    absoluteUrlAttribute(attribute, encodedUrl, pageUrl));
+  return html.replace(/(\s(?:href|src|poster))="([^"]+)"/g, (attribute, name: string, encodedUrl: string) => {
+    const url = safeHref(decodedHtmlAttribute(encodedUrl));
+    if (url === null || /^(?:https?|mailto|tel):/i.test(url)) return attribute;
+    return `${name}="${escapeHtml(new URL(url, pageUrl).href)}"`;
+  });
 }
 
 /**
@@ -213,7 +210,6 @@ function embedVideo(url: string, title: string): ExternalContentVideo | null {
     url: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : player.src,
     kind: "player",
     title: title.trim() || player.title,
-    ...(youtubeId ? { thumbnailUrl: `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg` } : {}),
   };
 }
 
