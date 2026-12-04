@@ -11,7 +11,7 @@ export const HUB_ELECTRICITY_SOURCE = "https://www.eia.gov/electricity/monthly/e
 /** Each U.S. comparison names the national series for the same sector. */
 export const HUB_ELECTRICITY_US_SERIES = "EIA-EPM-5.6.A-US-RES";
 export interface HubElectricityRow { year: number; nj: number; us: number }
-interface Published { releaseId: string; revision: number; approvedOn: string; credit: string }
+interface Published { releaseId: string; revision: number; approvedOn: string; credit: string; license?: string }
 export interface HubElectricityMetric {
   id: string; title: string; value: number; display: string; period: string; insight: string; checked: string;
   source: string; sourceUrl: string; methodNote: string; electricityComparison: HubElectricityRow[]; datasetRelease: Published;
@@ -113,7 +113,8 @@ function hubElectricityMetric(base: Record<string, unknown>, projection: Dataset
     ],
     electricityComparison: pair,
     datasetRelease: { releaseId: projection.releaseId, revision: projection.revision, credit: release.reuse.note.normalize("NFC"),
-      approvedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(projection.approvedAt)) },
+      approvedOn: new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(projection.approvedAt)),
+      ...(release.reuse.license?.trim() ? { license: release.reuse.license.normalize("NFC") } : {}) },
   };
 }
 

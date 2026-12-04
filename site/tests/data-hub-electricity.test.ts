@@ -121,6 +121,10 @@ describe("Data Hub electricity price from an approved dataset release", () => {
       expect(text).toContain(`,"'${start}1+1 note","'${start}2+2 credit"\r\n`);
     }
     expect(await csv(applyHubElectricity(reader, figure), "electricity")).toContain(',"Average price <per> kWh.","Example <credit>"\r\n');
+    const licensed = await csv(applyHubElectricity(reader, { ...figure, release: { ...figure.release,
+      reuse: { ...figure.release.reuse, license: "=Public domain" } } }), "electricity");
+    expect(licensed).toContain(',"credit","license"\r\n');
+    expect(licensed).toContain(',"Average price <per> kWh.","Example <credit>","\'=Public domain"\r\n');
     expect(await csv(reader, "industryjobs")).toMatch(/,"-\d/);
   });
 

@@ -1217,7 +1217,7 @@
   function electricCSV(m){
  // Staff text must not run as a spreadsheet formula. Numbers keep their sign, so quoteCSV does not cover "-".
  const plain=value=>String(value??'').replace(/^(?=\s*[=+@-]|[\t\r])/,"'");
- const extra=m.datasetRelease?[['method_note',plain(m.methodNote)],['credit',plain(m.datasetRelease.credit)]]:[];
+ const extra=m.datasetRelease?[['method_note',plain(m.methodNote)],['credit',plain(m.datasetRelease.credit)],...(m.datasetRelease.license?[['license',plain(m.datasetRelease.license)]]:[])]:[];
  const rows=[['period','geography','price_cents_per_kwh','source_name','source_url','released','checked','status',...extra.map(x=>x[0])]];
  const all=electricRows(m);
  for(const r of all){

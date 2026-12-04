@@ -235,7 +235,7 @@ This example passed Boardwalk's dataset validator and its Data Hub electricity c
 - `comparators`: 3 at most, same `unit` as the release. `comparisonNote` is required when the comparator's geography, period or adjustment differs from the release.
 - `source.url`: HTTPS with no user name or password. Text limits: `label` 300, `chartText` 2,000, `methodNote` 4,000 characters.
 - `reuse.display` must be `allowed`, with `evidence`.
-- `reuse.license` is optional, up to 300 characters. Boardwalk offers public JSON and CSV downloads of a release only when `reuse.exports` is `allowed` and `license` is not empty, and states the license with each download.
+- `reuse.license` is optional, up to 300 characters: the terms on which the public may reuse the data. The Data Hub electricity download states it.
 - `changeKind` must be `new_release`. A `correction` does not publish by itself; Boardwalk holds it for staff.
 - No extra fields at any level.
 

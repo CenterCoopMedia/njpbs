@@ -141,8 +141,3 @@ export function emptyDatasetRelease(): DatasetRelease {
     releasedOn: "", verifiedOn: "", changeKind: "new_release", changeNote: "",
     reuse: { display: "unknown", exports: "unknown", evidence: "", note: "", license: "" } };
 }
-
-// Public downloads of a release need export rights and a license to state with them.
-export function datasetReleaseDownloadable(reuse: { exports: string; license?: string }): boolean {
-  return reuse.exports === "allowed" && Boolean(reuse.license?.trim());
-}

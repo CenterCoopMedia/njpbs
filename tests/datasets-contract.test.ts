@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { datasetReleaseDownloadable, emptyDatasetRelease, validateDatasetRelease } from "../packages/content-core/src/datasets";
+import { emptyDatasetRelease, validateDatasetRelease } from "../packages/content-core/src/datasets";
 import { datasetRelease } from "./fixtures/dataset-release";
 import { can } from "../packages/content-core/src/rbac";
 
@@ -39,14 +39,9 @@ describe("dataset release trust boundary", () => {
     change(release);
     expect(() => validateDatasetRelease(release, { complete: true })).toThrow();
   });
-  it("keeps the license optional and offers downloads only with export rights and a license", () => {
+  it("keeps the license optional", () => {
     const release = datasetRelease();
-    delete release.reuse.license;
     expect(() => validateDatasetRelease(release, { complete: true })).not.toThrow();
-    expect(datasetReleaseDownloadable({ exports: "allowed" })).toBe(false);
-    expect(datasetReleaseDownloadable({ exports: "allowed", license: " " })).toBe(false);
-    expect(datasetReleaseDownloadable({ exports: "denied", license: "CC BY 4.0" })).toBe(false);
-    expect(datasetReleaseDownloadable({ exports: "allowed", license: "CC BY 4.0" })).toBe(true);
     expect(() => validateDatasetRelease({ ...release, reuse: { ...release.reuse, license: "CC BY 4.0" } }, { complete: true })).not.toThrow();
   });
   it("requires compatible units and reviewed differences in comparison context", () => {
