@@ -13,7 +13,7 @@ import PublicSiteLayout from "../layouts/PublicSiteLayout.astro";
 import UnderwritingSlot from "./UnderwritingSlot.astro";
 import { underwritingPlacements } from "../lib/underwriting-render";
 import { underwritingSettings } from "../lib/underwriting-source";
-import { POSTS_UNDERWRITING_SCRIPT } from "../../../packages/content-core/src/posts-underwriting-script";
+import { POSTS_INDEX_SCRIPT } from "../../../packages/content-core/src/posts-index-script";
 import { compareEditorialRecency } from "../lib/author-pages";
 import { publicPostCategories, publicPostTopics } from "../lib/post-formats";
 import { resolvePublicCreditLinks } from "../lib/public-author-links";
@@ -81,7 +81,7 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
   canonicalPath="/posts/"
 >
   <section class="post-index" data-post-index data-archive-layout={JSON.stringify(archiveLayout)}>
-    {(underwritingBanner.length > 0 || underwritingRail.length > 0) && <script is:inline set:html={POSTS_UNDERWRITING_SCRIPT} />}
+    <script is:inline set:html={POSTS_INDEX_SCRIPT} />
     <header class="post-index__head">
       <p class="post-index__kicker">Latest from NJ PBS</p>
       <h1 data-post-index-title>Posts</h1>
@@ -211,82 +211,6 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
   </section>
 </PublicSiteLayout>
 
-<script>
-  import type { PostArchiveLayout } from "../../../packages/content-core/src/posts-browse";
-
-  const root = document.querySelector<HTMLElement>("[data-post-index]");
-  if (root) {
-    const params = new URLSearchParams(window.location.search);
-    const filter = params.has("category")
-      ? "category"
-      : params.has("tag")
-        ? "tag"
-        : params.has("by")
-          ? "by"
-          : null;
-    const rawValue = filter ? params.get(filter)?.trim() ?? "" : "";
-    // A booking's excluded tags stay out of public markup, so a view of one tag
-    // carries no underwriting rather than risk an advertiser's coverage. The
-    // inline mark script already keeps the slots hidden there; drop them too.
-    if (filter === "tag" && rawValue) root.querySelectorAll("[data-post-index-underwriting]").forEach(node => node.remove());
-    if (filter && rawValue) {
-      const sections = root.querySelector<HTMLElement>("[data-post-index-sections]");
-      if ((filter === "category" || filter === "tag") && sections && root.dataset.archiveLayout) {
-        const archive = JSON.parse(root.dataset.archiveLayout) as PostArchiveLayout;
-        root.dataset.archiveColumns = String(archive.columns);
-        const rendered = new Map(Array.from(sections.querySelectorAll<HTMLElement>("[data-post-index-section]"),
-          section => [section.dataset.postIndexSection, section] as const));
-        for (const section of rendered.values()) section.hidden = true;
-        for (const name of archive.sections) {
-          const section = rendered.get(name);
-          if (section) {
-            section.hidden = false;
-            sections.append(section);
-          }
-        }
-      }
-      const expected = rawValue.toLocaleLowerCase("en-US");
-      const attribute =
-        filter === "category"
-          ? "postCategories"
-          : filter === "tag"
-            ? "postTags"
-            : "postCredits";
-      let visible = 0;
-      root.querySelectorAll<HTMLElement>("[data-post-index-item]").forEach((item) => {
-        const values = JSON.parse(item.dataset[attribute] ?? "[]") as unknown;
-        const matches =
-          Array.isArray(values) &&
-          values.some(
-            (value) =>
-              typeof value === "string" &&
-              value.trim().toLocaleLowerCase("en-US") === expected,
-          );
-        item.hidden = !matches;
-        if (matches) visible += 1;
-      });
-
-      const title = root.querySelector<HTMLElement>("[data-post-index-title]");
-      const count = root.querySelector<HTMLElement>("[data-post-index-count]");
-      const clear = root.querySelector<HTMLElement>("[data-post-index-clear]");
-      const intro = root.querySelector<HTMLElement>("[data-post-index-intro]");
-      const empty = root.querySelector<HTMLElement>("[data-post-index-empty]");
-      if (title) {
-        title.textContent =
-          filter === "category"
-            ? rawValue
-            : filter === "tag"
-              ? `Posts tagged “${rawValue}”`
-              : `Posts by ${rawValue}`;
-      }
-      if (count) count.textContent = `${visible} ${visible === 1 ? "Post" : "Posts"}`;
-      if (intro) intro.hidden = true;
-      if (clear) clear.hidden = false;
-      if (empty) empty.hidden = visible !== 0;
-    }
-  }
-</script>
-
 <style>
   .post-index {
     max-width: var(--wrap);
@@ -294,6 +218,9 @@ const archiveLayout = browseConfig?.archiveLayout ?? DEFAULT_POST_ARCHIVE_LAYOUT
     margin: 0 auto;
     padding: clamp(3rem, 7vw, 6rem) var(--gutter) clamp(4rem, 9vw, 8rem);
   }
+
+  .post-index[data-post-index-filter] { min-height: 100svh; }
+  .post-index[aria-busy="true"] { visibility: hidden; }
 
   .post-index__kicker {
     margin: 0;
