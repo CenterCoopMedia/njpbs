@@ -57,6 +57,10 @@ test.beforeEach(async ({ context, baseURL }) => {
       return route.fulfill({ status: 302, headers: { location: new URL(pathname, baseURL).href } });
     },
   );
+  // Gallery program artwork also needs an image response under the network throttle.
+  await context.route("https://image.pbs.org/contentchannels/*.jpg", (route) =>
+    route.fulfill({ status: 302, headers: { location: new URL("/brand/spotlight/about.jpg", baseURL).href } }),
+  );
 });
 
 test("the specimen list matches the gallery registry", async ({ page }) => {
