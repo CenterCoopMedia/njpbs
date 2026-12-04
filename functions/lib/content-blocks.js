@@ -590,7 +590,8 @@ function parseBlocks(input, { complete = true, pageId } = {}) {
     }
     const block = entry;
     if (typeof block.type !== "string" || !BLOCK_TYPE_SET.has(block.type)) {
-      return { ok: false, error: `blocks[${i}] has unknown type ${String(block.type)}` };
+      // Stored JSON can carry {"toString": 1}, which String() cannot convert; name only a string type.
+      return { ok: false, error: `blocks[${i}] has unknown type ${typeof block.type === "string" ? block.type : typeof block.type}` };
     }
     if (typeof block.id !== "string" || block.id.length === 0) {
       return { ok: false, error: `blocks[${i}] is missing a string id` };

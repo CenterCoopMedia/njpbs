@@ -3,6 +3,7 @@
 // mutated inputs must never escape the validator with another error, never come back accepted in
 // an invalid shape, and never get past the byte limits.
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -200,6 +201,9 @@ describe("plugin nudge checks under random input", () => {
   });
 });
 
+// The Cloud Functions mirror re-validates saved blocks on the server and must agree with parseBlocks.
+const { parseBlocks: serverParseBlocks } = createRequire(import.meta.url)("../../functions/lib/content-blocks.js");
+
 // Valid seeds: draft blocks from the admin factory for every type, and the Data Hub layout on its page.
 const FACTORY_BLOCKS: Json[] = BLOCK_TYPES
   .filter(type => type !== "row" && type !== "data_hub_section")
@@ -210,26 +214,23 @@ const SEEDS = fc.oneof(
 );
 
 describe("parseBlocks under random input", () => {
-  it("refuses a block type that String() cannot convert", () => {
-    const result = parseBlocks([{ id: "a", type: JSON.parse('{"toString": 1}'), order: 0, visible: true, data: {} }]);
-    expect(result).toEqual({ ok: false, error: "blocks[0] has unknown type object" });
-  });
-
-  it("returns a result for arbitrary JSON and never throws", () => {
+  it("matches the server mirror on arbitrary JSON and never throws", () => {
     fc.assert(fc.property(fc.jsonValue(), fc.option(fc.constantFrom("home", "kids", "data-hub", "about")), fc.boolean(),
       (input, pageId, complete) => {
         const result = parseBlocks(input, { complete, pageId: pageId ?? undefined });
+        expect(serverParseBlocks(input, { complete, pageId: pageId ?? undefined })).toEqual(result);
         expect(typeof result.ok).toBe("boolean");
         if (!result.ok) expect(typeof result.error).toBe("string");
       }), RUNS);
   });
 
-  it("accepts mutated blocks only with a valid envelope", () => {
+  it("accepts mutated blocks only with a valid envelope, as the server mirror does", () => {
     expect(FACTORY_BLOCKS.every(block => parseBlocks([block], { complete: false }).ok)).toBe(true);
     expect(parseBlocks(defaultDataHubBlocks(), { pageId: "data-hub" }).ok).toBe(true);
     fc.assert(fc.property(SEEDS, edits, ({ blocks, pageId, complete }, list) => {
       const input = mutate(blocks, list);
       const result = parseBlocks(input, { complete, pageId });
+      expect(serverParseBlocks(input, { complete, pageId })).toEqual(result);
       if (!result.ok) {
         expect(typeof result.error).toBe("string");
         return;

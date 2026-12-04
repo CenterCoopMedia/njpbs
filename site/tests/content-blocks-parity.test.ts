@@ -149,6 +149,7 @@ const cases: Array<{ name: string; input: unknown }> = [
   { name: "null entry", input: [null] },
   { name: "string entry", input: ["nope"] },
   { name: "unknown type", input: [{ id: "a", type: "spacer", order: 0, visible: true, data: {} }] },
+  { name: "type String() cannot convert", input: [{ id: "a", type: JSON.parse('{"toString": 1}'), order: 0, visible: true, data: {} }] },
   { name: "missing id", input: [{ type: "divider", order: 0, visible: true, data: {} }] },
   { name: "empty id", input: [{ id: "", type: "divider", order: 0, visible: true, data: {} }] },
   {
