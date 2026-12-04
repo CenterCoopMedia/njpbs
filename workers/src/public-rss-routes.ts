@@ -93,7 +93,9 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
     const rewriter = new HTMLRewriter();
     if (directory) {
       rewriter.on("[data-rss-directory]", {
-        element: element => element.setInnerContent(renderRssDirectory(catalog.feeds), { html: true }),
+        element: element => {
+          element.setInnerContent(renderRssDirectory(catalog.feeds), { html: true });
+        },
       });
     } else {
       const feed = catalog.feeds.find(value =>
