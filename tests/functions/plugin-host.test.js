@@ -136,9 +136,16 @@ describe("plugin host data path", () => {
 
   it("holds the first feed for one approval, then publishes later feeds with no staff call", async () => {
     expect((await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 }, contributor)).status).toBe(403);
+    // The plugin's own version (1) is not the base version of a dataset that has no connection.
+    const unconnected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 1 });
+    expect(unconnected.status).toBe(409);
+    expect(unconnected.body.error).toBe("This dataset has no connection yet, so its version is 0, not 1. Reload it before continuing.");
     const connected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
     expect(connected.status, connected.body.error).toBe(200);
     expect(connected.body.connection).toMatchObject({ configRevision: 1, authorizedConfigRevision: null, paused: false });
+    const stale = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error).toBe("This connection is at version 1, not 0. Reload it before continuing.");
     expect(await publish(await feed(release(17.1)))).toEqual({ pendingApproval: true });
     expect((await db.doc(`cmsDatasets/${datasetId}`).get()).data().approvedReleaseId).toBeNull();
     // Approval saves nothing while a staff draft is open on the bound dataset.

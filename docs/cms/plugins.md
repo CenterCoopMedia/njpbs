@@ -323,9 +323,9 @@ a feed until a private signed-in channel exists.
    (`election-source-connections.js:151-160`).
 
 Speed target: 60 seconds or less from the nudge to the new value on the public
-page, measured in production. A scheduled sweep at the election cadence
-(`functions/election-results-sources.js:56`) reads each branch head and
-recovers a missed nudge. The sweep is for recovery only.
+page, measured in production. A scheduled sweep at 8 a.m. and 8 p.m. Eastern
+time (`onPluginFeedSweep` in `functions/plugin-feeds.js`) reads each branch
+head and recovers a missed nudge. The sweep is for recovery only.
 
 ### System publication operation
 

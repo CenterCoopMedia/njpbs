@@ -42,6 +42,8 @@ test/fixtures/               fake-host and embed fixtures
 .github/workflows/data.yml   produce and publish feeds, send the nudge
 ```
 
+A data-only plugin, with datasets and no screens or embeds, needs only the manifest, the package files, `schemas/`, `samples/` and `data.yml`. Its build still writes empty `screens/` and `embeds/` folders.
+
 The `boardwalk-data` branch holds only the published feed files. Your data workflow writes it. Do not edit it by hand.
 
 ## 4. Manifest reference
@@ -58,7 +60,7 @@ The manifest is `boardwalk-plugin.json` at the repository root.
 - `permissions` (list, required): see section 5.
 - `datasets` (list, required, can be empty): each item has
   - `key`: lowercase letters, digits and hyphens. Permanent for that data.
-  - `title`: shown to staff in approval dialogs.
+  - `title`: up to 120 characters. Shown to staff in approval dialogs.
   - `kind`: `dataset-release` or `record` (section 7).
   - `visibility`: must be `public`. Boardwalk rejects any other value in version 1.
   - `schema`: path to a JSON Schema file in the build.
@@ -327,7 +329,10 @@ Your schema must be as strict as Boardwalk's rules or stricter. Use JSON Schema 
 
 ### What happens to a feed
 
-- The first valid feed for a dataset waits. A staff member with dataset approval rights approves it one time in Boardwalk. The first feed after a schema change waits the same way.
+- Boardwalk reads no feed for a dataset until staff connect it. A staff member with dataset approval rights connects your dataset `key` to a Boardwalk dataset that already exists and is not archived. Before that, a nudge gets `409 { "reason": "not-connected" }`. Only `dataset-release` datasets can connect in host API `2026-12`, so a `record` dataset cannot publish yet.
+- The first valid feed after the connection waits. The same staff member approves it one time in Boardwalk.
+- After a new version changes a dataset's schema, Boardwalk holds every feed for that dataset until staff connect the dataset again. The first valid feed after the new connection waits for approval the same way.
+- Approval needs a valid waiting feed that Boardwalk checked after the connection, within the last 30 days. If no feed is waiting, or its last check is older, run `data.yml` again to send a new feed.
 - After that, each valid feed goes live without a person. Target: 60 seconds or less from your nudge to the public page.
 - A feed that fails a check changes nothing. Readers keep the last approved data. Boardwalk shows the reason on the plugin page and in `connection.get`.
 - A feed is held while staff have an open draft or review on the same dataset.
@@ -366,6 +371,10 @@ const price = datasets["electricity-price"]; // { data, approvedOn, revision }
 **Local fixture.** Keep `test/fixtures/embed-data.json` in the shape `{ "hostApi": "2026-12", "datasets": { "<key>": { "data": {}, "approvedOn": "2026-11-25", "revision": 1 } } }`, with `data` copied from your sample feed. Write `scripts/render-embed.mjs`: it reads an embed file and the fixture, replaces each token (escape `&`, `<`, `>`, `"` and `'`), fills the `boardwalk-data` element with `JSON.stringify(fixture).replaceAll("<", "\\u003c")`, and writes the result to `dist/preview/`. A token with no matching path must fail the script; the host check fails on it too. Boardwalk fills the element by the same rule: JSON serialization with every `<` written as `\u003c`. Without it, a string that contains `</script>` would end the element. Add a fixture string with `</script>` in it and test that the page still parses.
 
 ## 9. Build and publish
+
+### The first install
+
+The first install skips the build and the review. An admin installs your repository at one full 40-character commit SHA, and Boardwalk reads two kinds of files from the repository at that commit: `boardwalk-plugin.json` at the root and each dataset's `schema` file at its manifest path. It reads the source tree, not `dist/plugin/`, so those paths must exist in both. Install fails if the manifest is invalid or a schema does not compile in strict mode. Use a commit on your default branch: every nudge must come from `data.yml` on that branch. After the install, each new version goes through the steps below.
 
 ### A version
 
@@ -414,7 +423,7 @@ test "$CODE" = 202
 - Token claims Boardwalk checks: `iss` is `https://token.actions.githubusercontent.com`; `aud` is `NUDGE_AUDIENCE`; `repository` and `repository_id` match the installed plugin; `ref` is your default branch (`refs/heads/main`); `workflow_ref` starts with `<owner>/<repo>/.github/workflows/data.yml@`; the token has not expired.
 - Replies: `202 { "accepted": true }` (Boardwalk will pull and check the feed; the result appears on the plugin page); `400` (bad body); `401` (bad token); `403` (claims do not match an installed plugin); `409 { "reason": "paused" }`, `{ "reason": "plugin-off" }` or `{ "reason": "not-connected" }` (staff have not connected the dataset yet); `429` (more than 12 nudges in an hour for that dataset).
 
-The step passes only on `202`. Any other reply, a redirect included, fails the workflow run and prints the reason. `--retry 3` repeats a timeout, a `429` or a server error. A missed nudge is not lost: Boardwalk also reads each data branch twice a day, but the public value can then be hours late.
+The step passes only on `202`. Any other reply, a redirect included, fails the workflow run and prints the reason. `--retry 3` repeats a timeout, a `429` or a server error. A missed nudge is not lost: Boardwalk also reads the head of each `boardwalk-data` branch at 8 a.m. and 8 p.m. Eastern time, but the public value can then be hours late.
 
 ## 10. Test locally against a fake host
 
@@ -433,7 +442,7 @@ Tests to write:
 - With a wrong nonce the fake host sends no port, and the screen shows a plain message.
 - Each control is hidden when its call is absent from `allowed`.
 - A `conflict` reply reads the new `version`, keeps the staff member's unsaved input and tells them.
-- Each sample feed in `samples/` passes its schema. A feed with an extra field fails.
+- Each sample feed in `samples/` has exactly the five feed fields, and its `data` passes the dataset's schema. A feed with an extra field fails, in the feed or in `data`.
 - `scripts/render-embed.mjs` renders each embed from the fixture. An unscripted embed's output contains no `<script>` that runs.
 
 Drive browser tests by element roles and labels, not by screen coordinates.
@@ -447,7 +456,7 @@ Six checks run on each new version. Boardwalk runs checks 1 to 4 and 6 on the ar
 3. **Access difference.** The version asks for no more access than the active version (section 12).
 4. **Static checks.** The archive is 5 MB or less. Each `entry` file exists. No HTML or CSS file loads a script, style, font, image or frame from another host. No inline scripts, inline event handlers, `javascript:` addresses, `eval` or `new Function`. Boardwalk does not scan JavaScript for imports; the frame's content policy refuses a script, worker or connection from another host, so such code fails in the frame. Each embed token matches a path in the sample feed. No text that looks like a credential.
 5. **Code review.** NJ PBS agents review the change since the active version, with an AI model from a different provider than the one that wrote the code. Say in the tag message or the release notes which model wrote the code, so the right reviewer is picked. The review reads your source at the tagged commit and every built file in the archive, dependency code included, not your pull request history. Keep the build output readable: a large minified bundle is hard to review and can hold the version back. A blocking finding stops the version. Code that tries to send data out of a frame is a blocking finding. You cannot run or replace this check from your repository.
-6. **Data check.** Each dataset has a sample at `samples/<dataset key>.json`. Each sample passes its schema, and each `dataset-release` sample passes Boardwalk's dataset rules.
+6. **Data check.** Each dataset has a sample at `samples/<dataset key>.json`. A sample is a complete feed: Boardwalk checks the feed fields, checks `data` against the dataset's schema, and checks a `dataset-release` sample's `data` against Boardwalk's dataset rules.
 
 ## 12. What makes a version wait for an admin
 
@@ -458,7 +467,7 @@ Six checks run on each new version. Boardwalk runs checks 1 to 4 and 6 on the ar
 - A `hostApi` version that Boardwalk no longer supports.
 - An admin has switched on per-version approval for the plugin.
 
-A changed schema file for an existing dataset does not wait for an admin. The next feed for that dataset waits for one staff approval.
+A changed schema file for an existing dataset does not wait for an admin. Staff connect that dataset again, then approve its next feed (section 7).
 
 A move to another repository is a new install. Removing a permission, a dataset, a screen or an embed does not wait.
 
@@ -468,7 +477,8 @@ A move to another repository is a new install. Removing a permission, a dataset,
 - [ ] `id` and each dataset `key` are final.
 - [ ] `permissions` lists only what the code uses.
 - [ ] Every dataset is `public`. No staff-only or personal data anywhere in the repository or the data branch.
-- [ ] Each dataset has a strict schema and a sample feed that passes it.
+- [ ] Each dataset has a strict schema and a sample feed whose `data` passes it.
+- [ ] The manifest and each schema are in the source tree at the install commit, on the default branch.
 - [ ] `npm ci --ignore-scripts && npm run build:plugin` makes `dist/plugin/` with no secret and no network.
 - [ ] Screens use only the message API. No forms, network, storage, cookies or navigation.
 - [ ] Screens hide controls that `allowed` does not list.

@@ -32,7 +32,12 @@ async function mutateSourceConnection({ firestore, actor, request, now, ref, sco
   return firestore.runTransaction(async transaction => {
     const context = await source.load(transaction);
     const before = (await transaction.get(ref)).data();
-    if ((before?.version ?? 0) !== request.baseVersion) fail("This connection changed. Reload it before continuing.", 409);
+    // Name both versions: a client that sends another record's version (the plugin's, for one) sees why.
+    const current = before?.version ?? 0;
+    if (current !== request.baseVersion) {
+      fail(before ? `This connection is at version ${current}, not ${request.baseVersion}. Reload it before continuing.`
+        : `This dataset has no connection yet, so its version is 0, not ${request.baseVersion}. Reload it before continuing.`, 409);
+    }
     await source.admit({ transaction, before, context });
     let after;
     if (request.action === "connect") {
