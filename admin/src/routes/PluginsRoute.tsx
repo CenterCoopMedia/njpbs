@@ -744,10 +744,6 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
       <Button variant="primary" disabled={!datasetId} onClick={connect}>{connection ? "Change dataset" : "Connect"}</Button>
       {changing ? <Button onClick={() => { setChanging(false); setDatasetId(""); }}>Cancel</Button> : null}
     </div> : null}
-    {guideFirstFeed ? <p className="plugins-muted">
-      {state === "Waiting for approval" ? "Select Approve to confirm the first feed and publish it to the connected dataset."
-        : "Ask the plugin owner to send the first feed. When it arrives, select Approve here to publish it."}
-    </p> : null}
     {canAct && connection ? <div className="plugins-actions">
       {awaitsApproval(connection) && !removed ? <Button variant="primary" onClick={() => ask({
         title: `Approve the waiting feed for ${title}?`,
@@ -766,6 +762,10 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
         : <Button disabled={busy} onClick={() => void pause()}><Icon name="pause" />{busy ? "Pausing" : "Pause"}</Button>}
       {canConnect && !changing ? <Button variant="ghost" onClick={() => setChanging(true)}>Change dataset</Button> : null}
     </div> : null}
+    {guideFirstFeed ? <p className="plugins-muted">
+      {state === "Waiting for approval" ? "Select Approve to confirm the first feed and publish it to the connected dataset."
+        : "Ask the plugin owner to send the first feed. When it arrives, select Approve here to publish it."}
+    </p> : null}
   </li>;
 }
 
