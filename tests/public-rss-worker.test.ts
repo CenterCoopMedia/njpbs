@@ -54,6 +54,49 @@ describe("public RSS delivery", () => {
     expect(unavailable.headers.get("retry-after")).toBe("1");
   });
 
+  it("serves the JSON twin of a derived feed with the same items in the same order", async () => {
+    const item = (slug: string) => ({ id: `post:${slug}`, type: "post", url: `https://njpbs.org/posts/${slug}/`, title: slug,
+      summary: `${slug} summary`, publishedAt: "2026-12-16T12:00:00.000Z", modifiedAt: "2026-12-16T12:00:00.000Z",
+      categories: ["Weather"], tags: [] });
+    const entries = ["storm", "flood", "unlisted"].map(slug => ({ url: `https://njpbs.org/posts/${slug}/`,
+      modifiedAt: "2026-12-16T12:00:00.000Z", xml: `<item><title>${slug}</title></item>`, item: item(slug) }));
+    let catalog: unknown = { origin: "https://njpbs.org/", entries, feeds: [{ kind: "topic", label: "Weather",
+      title: "Weather | NJ PBS", summary: "NJ PBS stories about Weather.", path: "/feeds/topics/weather.xml",
+      page: "/posts/?tag=Weather", entries: [1, 0] }] };
+    const publish = vi.fn(async (request: Request) => {
+      expect(new URL(request.url).pathname).toBe("/feeds/_catalog.json");
+      return catalog ? Response.json(catalog) : new Response(null, { status: 503 });
+    });
+    const rss = await servePublicRssRoutes(new Request("https://njpbs.org/feeds/topics/weather.xml"), publish);
+    const json = await servePublicRssRoutes(new Request("https://njpbs.org/api/v1/feeds/topics/weather.json"), publish);
+    expect(json.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(json.headers.get("cache-control")).toBe("no-cache");
+    const feed = await json.json();
+    expect(feed).toMatchObject({ apiVersion: 1, kind: "topic", label: "Weather", title: "Weather | NJ PBS",
+      description: "NJ PBS stories about Weather.", rssUrl: "https://njpbs.org/feeds/topics/weather.xml",
+      selfUrl: "https://njpbs.org/api/v1/feeds/topics/weather.json", pageUrl: "https://njpbs.org/posts/?tag=Weather",
+      contentApiUrl: "https://njpbs.org/api/v1/content.json", itemLimit: 50 });
+    expect(feed.items).toEqual([item("flood"), item("storm")]);
+    expect([...(await rss.text()).matchAll(/<item><title>(\w+)<\/title>/g)].map(match => match[1])).toEqual(["flood", "storm"]);
+    const list = await (await servePublicRssRoutes(new Request("https://njpbs.org/api/v1/feeds.json"), publish)).json();
+    expect(list.feeds).toEqual([{ kind: "topic", label: "Weather", title: "Weather | NJ PBS",
+      jsonUrl: "https://njpbs.org/api/v1/feeds/topics/weather.json", rssUrl: "https://njpbs.org/feeds/topics/weather.xml",
+      pageUrl: "https://njpbs.org/posts/?tag=Weather", itemCount: 2 }]);
+    const head = await servePublicRssRoutes(new Request("https://njpbs.org/api/v1/feeds/topics/weather.json", { method: "HEAD" }), publish);
+    expect([head.status, await head.text()]).toEqual([200, ""]);
+    const unknown = await servePublicRssRoutes(new Request("https://njpbs.org/api/v1/feeds/topics/snow.json"), publish);
+    expect(unknown.status).toBe(404);
+    catalog = null;
+    const unavailable = await servePublicRssRoutes(new Request("https://njpbs.org/api/v1/feeds/topics/weather.json"), publish);
+    expect([unavailable.status, unavailable.headers.get("retry-after")]).toEqual([503, "1"]);
+    const outside = vi.fn(async () => new Response("asset"));
+    await servePublicRssRoutes(new Request("https://njpbs.org/api/v1/feeds/../content.json"), outside);
+    await servePublicRssRoutes(new Request("https://njpbs.org/api/v1/feeds/Weather.json"), outside);
+    expect(outside).toHaveBeenCalledTimes(2);
+    expect(outside.mock.calls.map(([request]) => new URL((request as Request).url).pathname))
+      .toEqual(["/api/v1/content.json", "/api/v1/feeds/Weather.json"]);
+  });
+
   it("serves the Program renderer bytes and receipt headers intact", async () => {
     const request = new Request("https://njpbs.org/programs/garden-state-weekly/");
     const html = '<head><link rel="alternate" type="application/rss+xml" href="/feeds/programs/garden-state-weekly.xml"></head>';

@@ -19,7 +19,7 @@ import { publicPostCategories, publicPostTopics } from "../../../packages/conten
 import { NEWS_RSS_PATH } from "../../../packages/content-core/src/rss-feed-paths.ts";
 import {
   NEWS_RSS_CHANNEL, RSS_ITEM_LIMIT, renderRssChannel, rssXmlCharacters, rssXmlText as xmlText,
-  type RssEntry,
+  type PublicFeedItem, type RssEntry,
 } from "../../../packages/content-core/src/rss-feed-packet";
 import type { PageBlock } from "../../../packages/content-core/src/content-model";
 import type { CmsPostBuildData } from "./cms-posts-loader";
@@ -35,6 +35,8 @@ import {
 export const EXTERNAL_CONTENT_API_VERSION = 1;
 export const EXTERNAL_CONTENT_PATH = "/api/v1/content.json";
 export const EXTERNAL_CONTENT_PAGE_SIZE = 20;
+export const EXTERNAL_CONTENT_DESCRIPTION =
+  "Public stories and programs from NJ PBS, New Jersey's public television network, newest first.";
 export const EXTERNAL_NEWS_FEED_ITEM_LIMIT = RSS_ITEM_LIMIT;
 /** The widest recorded image rendition a feed advertises; readers and RSS-to-email
  * tools display about 600 to 1200 px, and a 6000 px original wastes their bandwidth. */
@@ -90,7 +92,7 @@ export interface ExternalContentItem {
 
 export interface ExternalContentManifest {
   apiVersion: 1;
-  title: "NJ PBS released content";
+  title: "NJ PBS stories and programs";
   homeUrl: string;
   feedUrl: string;
   rssUrl: string;
@@ -106,7 +108,8 @@ export interface ExternalContentPageLink {
 
 export interface ExternalContentIndex {
   apiVersion: 1;
-  title: "NJ PBS released content";
+  title: "NJ PBS stories and programs";
+  description: string;
   homeUrl: string;
   feedUrl: string;
   rssUrl: string;
@@ -117,7 +120,8 @@ export interface ExternalContentIndex {
 
 export interface ExternalContentPage {
   apiVersion: 1;
-  title: "NJ PBS released content";
+  title: "NJ PBS stories and programs";
+  description: string;
   indexUrl: string;
   selfUrl: string;
   previousUrl: string | null;
@@ -462,7 +466,7 @@ export function createExternalContentManifest(
   });
   return {
     apiVersion: EXTERNAL_CONTENT_API_VERSION,
-    title: "NJ PBS released content",
+    title: "NJ PBS stories and programs",
     homeUrl: site.toString(),
     feedUrl: new URL(EXTERNAL_CONTENT_PATH, site).toString(),
     rssUrl: new URL(NEWS_RSS_PATH, site).toString(),
@@ -496,6 +500,7 @@ export function createExternalContentStaticFeed(
     return {
       apiVersion: EXTERNAL_CONTENT_API_VERSION,
       title: manifest.title,
+      description: EXTERNAL_CONTENT_DESCRIPTION,
       indexUrl: manifest.feedUrl,
       selfUrl,
       previousUrl:
@@ -520,6 +525,7 @@ export function createExternalContentStaticFeed(
     index: {
       apiVersion: EXTERNAL_CONTENT_API_VERSION,
       title: manifest.title,
+      description: EXTERNAL_CONTENT_DESCRIPTION,
       homeUrl: manifest.homeUrl,
       feedUrl: manifest.feedUrl,
       rssUrl: manifest.rssUrl,
@@ -584,7 +590,7 @@ function feedMedia(item: Pick<ExternalContentItem, "image" | "video">): string {
   return duration ? `${imageElement}<media:content medium="video"${duration}>${player}</media:content>` : imageElement + player;
 }
 
-type RssEntrySource = Pick<ExternalContentItem, "id" | "url" | "title" | "summary" | "contentHtml" | "modifiedAt" | "authors" | "categories" | "tags" | "image" | "video"> & { publishedAt: string | null };
+type RssEntrySource = Pick<ExternalContentItem, "id" | "url" | "title" | "summary" | "contentHtml" | "modifiedAt" | "authors" | "categories" | "tags" | "image" | "video"> & { type: PublicFeedItem["type"]; publishedAt: string | null };
 
 export function renderRssEntry(item: RssEntrySource): RssEntry {
   const authors = item.authors.map(author => `<dc:creator>${xmlText(author.name)}</dc:creator>`).join("");
@@ -592,6 +598,11 @@ export function renderRssEntry(item: RssEntrySource): RssEntry {
   return {
     url: item.url,
     modifiedAt: item.modifiedAt,
+    item: {
+      id: item.id, type: item.type, url: item.url, title: item.title, summary: item.summary,
+      publishedAt: item.publishedAt, modifiedAt: item.modifiedAt,
+      categories: [...item.categories], tags: [...item.tags],
+    },
     xml: `<item><title>${xmlText(item.title)}</title><link>${xmlText(item.url)}</link><guid isPermaLink="false">${xmlText(item.id)}</guid><description>${xmlText(item.summary)}</description><content:encoded>${cdata(item.contentHtml)}</content:encoded>${pubDate}${authors}${feedCategories(item)}${feedMedia(item)}</item>`,
   };
 }

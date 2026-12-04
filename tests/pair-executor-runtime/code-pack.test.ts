@@ -180,7 +180,7 @@ async function namespaces(extra = 0, items = 21) {
   const { content, taskId } = value;
   const claim = await work.claimPublicReleasePairWork({ firestore: db, pair: value.pair, taskId });
   if (!claim) throw new Error("Fixture claim unavailable");
-  const feed: ExternalContentManifest = { apiVersion: 1, title: "NJ PBS released content", homeUrl: "https://njpbs.org/", feedUrl: "https://njpbs.org/api/v1/content.json",
+  const feed: ExternalContentManifest = { apiVersion: 1, title: "NJ PBS stories and programs", homeUrl: "https://njpbs.org/", feedUrl: "https://njpbs.org/api/v1/content.json",
     rssUrl: "https://njpbs.org/feeds/news.xml", items: Array.from({ length: items }, (_, index) => ({ id: `post:${index}`, type: "post", sourceId: `post-${index}`,
       sourceVersion: 1, url: `https://njpbs.org/posts/story-${index}/`, locale: "en", title: `Story ${index}`, summary: "Public summary", contentHtml: "<p>Public</p>",
       publishedAt: "2026-10-28T04:00:00.000Z", modifiedAt: "2026-10-28T04:00:00.000Z", authors: [], categories: [], tags: [] })) };
