@@ -7,6 +7,13 @@ name: Plugin intake
 on:
   workflow_dispatch:
     inputs:
+      target:
+        description: Boardwalk environment to receive the build
+        type: choice
+        default: production
+        options:
+          - production
+          - development
       plugin:
         description: Installed plugin id
         required: true
@@ -23,7 +30,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: plugin-intake-${{ inputs.plugin }}
+  group: plugin-intake-${{ inputs.target }}-${{ inputs.plugin }}
   cancel-in-progress: false
 
 jobs:
@@ -89,15 +96,27 @@ jobs:
           name: plugin-archive
       - name: Send to Boardwalk
         env:
+          TARGET: ${{ inputs.target }}
           PLUGIN: ${{ inputs.plugin }}
           REPOSITORY: ${{ inputs.repository }}
           COMMIT: ${{ inputs.commit }}
-          INTAKE_URL: ${{ vars.PLUGIN_INTAKE_URL }}
+          PLUGIN_INTAKE_URL: ${{ vars.PLUGIN_INTAKE_URL }}
+          CMS_DEV_PLUGIN_INTAKE_URL: ${{ vars.CMS_DEV_PLUGIN_INTAKE_URL }}
         run: |
           set -euo pipefail
-          [ -n "$INTAKE_URL" ] || { echo "Set PLUGIN_INTAKE_URL."; exit 1; }
+          case "$TARGET" in
+            production)
+              INTAKE_URL="${PLUGIN_INTAKE_URL:?Set PLUGIN_INTAKE_URL.}"
+              AUDIENCE=boardwalk-plugin-intake
+              ;;
+            development)
+              INTAKE_URL="${CMS_DEV_PLUGIN_INTAKE_URL:?Set CMS_DEV_PLUGIN_INTAKE_URL.}"
+              AUDIENCE=boardwalk-plugin-intake-development
+              ;;
+            *) echo "Choose production or development."; exit 1 ;;
+          esac
           TOKEN=$(curl -sS --fail-with-body -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=boardwalk-plugin-intake" | jq -er .value)
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -er .value)
           echo "::add-mask::$TOKEN"
           base64 -w0 plugin.tgz > archive.b64
           jq -n --arg plugin "$PLUGIN" --arg repository "$REPOSITORY" --arg commit "$COMMIT" \

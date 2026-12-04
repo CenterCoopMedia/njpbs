@@ -105,8 +105,9 @@ The builder does not control the build or the review that Boardwalk trusts.
 - The builder tags a commit in the plugin repository. The fleet watch or an
   admin starts the host intake workflow,
   [`.github/workflows/plugin-intake.yml`](../../.github/workflows/plugin-intake.yml),
-  with the plugin id, repository and full commit SHA. No scheduled tag scan
-  exists.
+  with the plugin id, repository and full commit SHA. Production uses the
+  `PLUGIN_INTAKE_URL` repository variable. Choose development to send the build
+  to `CMS_DEV_PLUGIN_INTAKE_URL`. No scheduled tag scan exists.
 - The workflow's `build` job checks out that exact commit and runs
   `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
   pinned by digest, so plugin code cannot reach the runner's cache token. It then packs
@@ -118,7 +119,9 @@ The builder does not control the build or the review that Boardwalk trusts.
   workflow, which names the repository and workflow).
 - The record job posts to `cmsPluginIntake` (gateway auth `github-oidc`, JSON
   body with the archive in base64, at most 7 MiB). Boardwalk accepts the
-  archive only when the token's audience is `boardwalk-plugin-intake`, its
+  archive only when the token's audience matches the receiving Firebase
+  project. Production uses `boardwalk-plugin-intake` and development uses
+  `boardwalk-plugin-intake-development`. The token's
   `repository` and `repository_id` are the configured host repository
   (Functions parameters `PLUGIN_INTAKE_REPOSITORY` and
   `PLUGIN_INTAKE_REPOSITORY_ID`; `CenterCoopMedia/njpbs` in production), its
