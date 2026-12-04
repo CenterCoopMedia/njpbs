@@ -3,7 +3,7 @@ name: Release drift
 # The streak reader binds the run to its source by the full SHA (main when the input is empty).
 run-name: Release drift ${{ inputs.target || 'production' }}${{ inputs.after && ' after' || '' }} [${{ inputs.release_dispatch_id }}] ${{ inputs.source || 'main' }}${{ inputs.dispatch_nonce && format(' {0}', inputs.dispatch_nonce) || '' }}
 
-# Read-only check of a CMS target against one commit: docs/release/drift-check.md.
+# Checks a CMS target against one commit and seeds the fixture before a release.
 on:
   workflow_dispatch:
     inputs:
@@ -123,6 +123,7 @@ jobs:
           SOURCE: ${{ steps.source.outputs.sha }}
           AFTER: ${{ inputs.after && '--after' || '' }}
           DEVELOPMENT_FACTS: ${{ needs.development.outputs.facts }}
+          SEED_PREVIEW_FIXTURE: ${{ github.event_name == 'workflow_dispatch' && inputs.release_dispatch_id != '' && !inputs.after && '--seed-preview-fixture' || '' }}
           CMS_DEPLOYMENT_VARIABLES_JSON: ${{ toJSON(vars) }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -140,7 +141,7 @@ jobs:
             printf '%s' "$DEVELOPMENT_FACTS" > "$RUNNER_TEMP/development.json"
             compare=(--compare "$RUNNER_TEMP/development.json")
           fi
-          node scripts/check-release-drift.mjs "$TARGET" --source "$SOURCE" $AFTER "${compare[@]}" | tee "$RUNNER_TEMP/drift.txt"
+          node scripts/check-release-drift.mjs "$TARGET" --source "$SOURCE" $AFTER $SEED_PREVIEW_FIXTURE "${compare[@]}" | tee "$RUNNER_TEMP/drift.txt"
       - name: Summary
         if: always()
         run: |
