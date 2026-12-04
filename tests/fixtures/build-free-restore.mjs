@@ -41,14 +41,17 @@ const routes = { listings: ["/posts/", "/posts/page/2/"], authors: ["/authors/fi
 const artifactRoot = join(directory, phase === "seed" ? "source-artifacts" : "restored-artifacts");
 const bytes = (output, path) => Buffer.from(`Synthetic published ${output}: ${path}\n`);
 const artifactPath = key => {
-  assert.match(key, /^post-background-v1\/[A-Za-z]+\/[a-f0-9-]+\/(?:[a-f0-9]{64}|manifest\.json)$/);
+  assert.match(key, /^post-background-v1\/(?:bytes\/[a-f0-9]{64}|[A-Za-z]+\/[a-f0-9-]+\/(?:[a-f0-9]{64}|manifest\.json))$/);
   return join(artifactRoot, key);
 };
 const artifacts = {
   async put(key, value) {
     const path = artifactPath(key);
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, value, { flag: "wx" });
+    // Content keys are shared across jobs; like the storage adapter's 412, an
+    // existing object is left for the caller's readback to verify.
+    try { await writeFile(path, value, { flag: "wx" }); }
+    catch (error) { if (error.code !== "EEXIST" || !key.startsWith("post-background-v1/bytes/")) throw error; }
   },
   get: key => readFile(artifactPath(key)),
 };

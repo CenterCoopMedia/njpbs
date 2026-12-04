@@ -60,9 +60,11 @@ function owner(firestore = db) {
     artifacts: {
       async put(key, bytes) { await mkdir(dirname(join(directory, key)), { recursive: true }); await writeFile(join(directory, key), bytes); },
       async get(key) {
-        if (key.includes("/search/") && fault?.storage) throw Object.assign(new Error("private provider token and body"), { code: fault.storage });
+        // Keys name content, not families: select the search family by its bytes.
         const bytes = await readFile(join(directory, key));
-        return key.includes("/search/") && fault?.corrupt ? Buffer.from("corrupt") : bytes;
+        const search = bytes.toString("utf8") === "Public fixture search";
+        if (search && fault?.storage) throw Object.assign(new Error("private provider token and body"), { code: fault.storage });
+        return search && fault?.corrupt ? Buffer.from("corrupt") : bytes;
       },
     },
     async build(task) {
@@ -72,7 +74,7 @@ function owner(firestore = db) {
         if (fault?.build) throw Object.assign(new Error("private provider token and body"), fault.build);
       }
       return { input: { kind: "public-background", rendererSha: runtime.release, contextDigest, routes: [] },
-        assets: [], files: paths[task.output].map(path => ({ path, contentType: "text/plain", bytes: "Public fixture" })) };
+        assets: [], files: paths[task.output].map(path => ({ path, contentType: "text/plain", bytes: `Public fixture ${task.output}` })) };
     } });
 }
 const readWork = () => work.readNoBuildCloudWork({ runtime, now: time, read: async path => (await db.doc(path).get()).data() ?? null });

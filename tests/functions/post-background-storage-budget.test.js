@@ -34,7 +34,7 @@ function fixture({ latency = () => 100, corrupt = false, count = 110, countHint 
   const files = [
     { path: "/pagefind/pagefind.js", bytes: Buffer.alloc(12_000, 1), contentType: "application/javascript" },
     ...Array.from({ length: count - 2 }, (_, i) => ({ path: `/pagefind/fragment/${i}.pf_fragment`,
-      bytes: Buffer.alloc(8_500, i), contentType: "application/octet-stream" })),
+      bytes: Buffer.from(String(i).padEnd(8_500, "x")), contentType: "application/octet-stream" })),
     { path: "/search/meaning-index.json", bytes: Buffer.alloc(2_000_000, 2), contentType: "application/json" },
   ];
   const stored = new Map();
@@ -55,7 +55,12 @@ function fixture({ latency = () => 100, corrupt = false, count = 110, countHint 
     readContextInTransaction: async () => ({ rendererSha, digest: contextDigest, withdrawalRevision: 0 }),
     build: async () => ({ input: { kind: "public-background", rendererSha, contextDigest, routes: [] }, files }),
     artifacts: {
-      async put(key, bytes, { signal }) { await io("put", key, signal); stored.set(key, bytes); },
+      async put(key, bytes, { signal }) {
+        await io("put", key, signal);
+        // Model the adapter: content it already holds is reused, not sent or read back.
+        if (stored.get(key)?.equals(Buffer.from(bytes))) return { reused: true };
+        stored.set(key, bytes);
+      },
       async get(key, { signal }) {
         await io("get", key, signal);
         readOrder.push(key);
@@ -63,7 +68,7 @@ function fixture({ latency = () => 100, corrupt = false, count = 110, countHint 
         return corrupt && bytes.length === 2_000_000 ? Buffer.alloc(bytes.length, 3) : bytes;
       },
     } });
-  return { owner, files, rows, taskPath, operations, readOrder, peak: () => peak,
+  return { owner, files, rows, taskPath, operations, readOrder, stored, peak: () => peak,
     manifest: () => JSON.parse(stored.get(rows.get("cmsBackgroundOutputs/search").receipt.fileManifest.key).toString()),
     state: () => rows.get("cmsBackgroundOutputs/search") };
 }
@@ -148,6 +153,18 @@ it("aborts an oversized search attempt at its count-scaled deadline without star
   await vi.advanceTimersByTimeAsync(30_000);
   expect(f.operations).toHaveLength(operations);
   expect(f.rows.get(f.taskPath)).toMatchObject({ attempts: 1, error: "background_generation_failed" });
+});
+
+it("reuses search files the checkpoint already stored without reading them back", async () => {
+  const f = fixture();
+  for (const file of f.files) f.stored.set(`post-background-v1/bytes/${hash(file.bytes)}`, Buffer.from(file.bytes));
+  const recovery = f.owner.recover();
+  await vi.advanceTimersByTimeAsync(5_000);
+  await recovery;
+  expect(f.state().status).toBe("verified");
+  // One reused write per file, then the manifest write and readback.
+  expect(f.operations).toHaveLength(112);
+  expect(f.state().receipt.verifiedAt - start).toBe(1_600);
 });
 
 it("refuses an understated count before uploading search bytes", async () => {

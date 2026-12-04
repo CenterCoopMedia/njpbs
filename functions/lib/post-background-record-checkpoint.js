@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { CHECKPOINT_MANIFEST_BYTES_MAX, CHECKPOINT_FILES_MAX, CHECKPOINT_FAMILIES, outputLimits } = require("./no-build-record-namespace");
 const { backgroundOutputForPath } = require("./post-background-paths");
+const { contentKey } = require("./post-background-storage");
 const INDEX_PATHS = { programs: ["/programs/", "/shows/"], events: ["/events/"], videoCatalog: ["/watch/programs/"] };
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 function requireValue(value) { if (!value) throw new Error("Prepared record checkpoint is unavailable"); }
@@ -33,7 +34,18 @@ async function readPreparedRecordManifest({ firestore, artifacts, task, referenc
     ["receipt.json", "artifact-inventory.json", "public-context.json"].every(path => checkpoint.files.some(file => file.path === path)));
   const receipts = checkpoint.files.filter(file => file.path === "receipt.json");
   requireValue(receipts.length === 1 && /^[a-f0-9]{64}$/.test(receipts[0].digest ?? ""));
-  const receiptBytes = await artifacts.get(`${prefix}/bytes/${receipts[0].digest}`, { signal, maxBytes: CHECKPOINT_MANIFEST_BYTES_MAX });
+  // Checkpoints verified before content-addressed storage keep their bytes under
+  // the preparation prefix. One writer stores a whole checkpoint, so the receipt's
+  // location names the layout of every file. Drop the fallback once no such
+  // checkpoint can be recovered.
+  let keyFor = contentKey;
+  let receiptBytes;
+  try { receiptBytes = await artifacts.get(contentKey(receipts[0].digest), { signal, maxBytes: CHECKPOINT_MANIFEST_BYTES_MAX }); }
+  catch (error) { if (error?.code !== 404) throw error; }
+  if (!receiptBytes) {
+    keyFor = digest => `${prefix}/bytes/${digest}`;
+    receiptBytes = await artifacts.get(keyFor(receipts[0].digest), { signal, maxBytes: CHECKPOINT_MANIFEST_BYTES_MAX });
+  }
   requireValue(receiptBytes instanceof Uint8Array && receiptBytes.length === receipts[0].size && hash(receiptBytes) === receipts[0].digest);
   const receipt = JSON.parse(Buffer.from(receiptBytes).toString("utf8"));
   requireValue(receipt.schemaVersion === 2 && receipt.contextDigest === task.contextDigest && Array.isArray(receipt.files) && receipt.files.length <= CHECKPOINT_FILES_MAX - 8 && Array.isArray(receipt.routes));
@@ -51,7 +63,7 @@ async function readPreparedRecordManifest({ firestore, artifacts, task, referenc
       Number.isSafeInteger(file.size) && file.size >= 0 && file.size <= 16 * 1024 * 1024 &&
       typeof file.contentType === "string" && file.contentType.length <= 128 && /^[a-z]+\/[a-z0-9.+-]+(?:; charset=utf-8)?$/.test(file.contentType));
     paths.add(file.path); size += file.size; requireValue(size <= outputLimits(task.output).bytes);
-    return { path: file.path, key: `${prefix}/bytes/${file.digest}`, digest: file.digest, size: file.size, contentType: file.contentType };
+    return { path: file.path, key: keyFor(file.digest), digest: file.digest, size: file.size, contentType: file.contentType };
   });
   requireValue(INDEX_PATHS[task.output].every(path => paths.has(path)));
   return { manifest, routes: receipt.routes };

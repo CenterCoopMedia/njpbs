@@ -77,7 +77,7 @@ export async function readRetainedHomeSources({ source, read }: {
 }): Promise<HomeSourceSnapshot> {
   const file = source.file;
   if (file.path !== "/_home-sources.json" || !["application/json", "application/json; charset=utf-8"].includes(file.contentType) ||
-      !/^post-background-v1\/home\/[A-Za-z0-9-]+\/[a-f0-9]{64}$/.test(file.key) ||
+      !/^post-background-v1\/(?:bytes|home\/[A-Za-z0-9-]+)\/[a-f0-9]{64}$/.test(file.key) ||
       !/^[a-f0-9]{64}$/.test(file.digest) || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 16 * 1024 * 1024) {
     throw new Error("The retained Home source identity is invalid.");
   }
