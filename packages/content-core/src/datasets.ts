@@ -39,6 +39,28 @@ export class DatasetError extends Error {
 export function validDatasetId(value: unknown): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 }
+
+export type DatasetDownloadFormat = "json" | "csv";
+export interface DatasetDownloadRequest {
+  datasetId: string;
+  releaseId: string | null;
+  revision: number | null;
+  format: DatasetDownloadFormat;
+}
+
+export function isDatasetDownloadRequest(value: unknown): value is DatasetDownloadRequest {
+  if (!value || typeof value !== "object" || Object.keys(value).length !== 4) return false;
+  const item = value as DatasetDownloadRequest;
+  return validDatasetId(item.datasetId) && (item.format === "json" || item.format === "csv") &&
+    (item.releaseId === null ? item.revision === null : validDatasetId(item.releaseId) && item.releaseId !== "latest" &&
+      (item.revision === null || Number.isSafeInteger(item.revision) && item.revision >= 1 && item.revision < 1e9));
+}
+
+/** Public downloads need export rights and a license. */
+export function datasetReleaseDownloadable(reuse: Pick<DatasetRelease["reuse"], "exports" | "license">): boolean {
+  return reuse.exports === "allowed" && Boolean(reuse.license?.trim());
+}
+
 function fail(path: string, message: string): never { throw new DatasetError(`${path}: ${message}`); }
 function fields(value: unknown, keys: string[], path: string): asserts value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail(path, "Use an object.");

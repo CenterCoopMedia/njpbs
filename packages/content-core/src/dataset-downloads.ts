@@ -1,0 +1,77 @@
+import type { DatasetPublicProjection } from "./data-figure.ts";
+import type { DatasetDownloadFormat, DatasetDownloadRequest } from "./datasets.ts";
+
+/**
+ * Public downloads of approved dataset releases (#1179), served by the public Worker under
+ * /api/v1/datasets/<datasetId>/<releaseId>.json|.csv and /api/v1/datasets/<datasetId>/latest.json|.csv.
+ * A file with ?revision=<n> names one approved revision and never changes; without it, the file follows corrections.
+ */
+export const DATASET_DOWNLOAD_PREFIX = "/api/v1/datasets/";
+const PATH = /^\/api\/v1\/datasets\/([A-Za-z0-9_-]{1,128})\/([A-Za-z0-9_-]{1,128})\.(json|csv)$/;
+
+export function isDatasetDownloadPath(pathname: string): boolean {
+  return pathname.startsWith(DATASET_DOWNLOAD_PREFIX);
+}
+
+/** The download a URL names, or null when the path or query is not one this API serves. */
+export function parseDatasetDownloadUrl(url: URL): DatasetDownloadRequest | null {
+  const match = PATH.exec(url.pathname);
+  if (!match) return null;
+  const [, datasetId, name, format] = match;
+  const releaseId = name === "latest" ? null : name;
+  if (!url.search) return { datasetId, releaseId, revision: null, format: format as DatasetDownloadFormat };
+  // Only a dated file takes a revision, written one way, so each file has one cache key.
+  const revision = /^\?revision=([1-9][0-9]{0,8})$/.exec(url.search)?.[1];
+  if (releaseId === null || !revision) return null;
+  return { datasetId, releaseId, revision: Number(revision), format: format as DatasetDownloadFormat };
+}
+
+export type DatasetDownloadReply = { kind: "missing" | "gone" } | { kind: "download"; projection: DatasetPublicProjection };
+
+/** The immutable file of the revision a figure shows. */
+export function datasetDownloadHref(projection: Pick<DatasetPublicProjection, "datasetId" | "releaseId" | "revision">, format: DatasetDownloadFormat): string {
+  return `${DATASET_DOWNLOAD_PREFIX}${projection.datasetId}/${projection.releaseId}.${format}?revision=${projection.revision}`;
+}
+
+function license(projection: DatasetPublicProjection): string {
+  return projection.release.reuse.license?.trim() ?? "";
+}
+
+/** The release as JSON: the public projection, with its source, dates and license first. */
+export function datasetDownloadJson(projection: DatasetPublicProjection): string {
+  const { release } = projection;
+  return `${JSON.stringify({
+    schemaVersion: 1, datasetId: projection.datasetId, releaseId: projection.releaseId, revision: projection.revision,
+    digest: projection.digest, approvedAt: projection.approvedAt, license: license(projection), source: release.source,
+    releasedOn: release.releasedOn, verifiedOn: release.verifiedOn, release,
+  }, null, 2)}\n`;
+}
+
+export const DATASET_DOWNLOAD_CSV_COLUMNS = ["series", "period_start", "period", "value", "missing_reason", "label", "unit", "geography", "comparison_note",
+  "dataset_id", "release_id", "revision", "source_publisher", "source_title", "source_url", "released_on", "verified_on", "method_note",
+  "credit", "license"] as const;
+
+// Text must not run as a spreadsheet formula; numbers keep their sign.
+const text = (value: string) => value.replace(/^(?=\s*[=+@-]|[\t\r])/, "'");
+const cell = (value: string | number | null | undefined) =>
+  `"${(typeof value === "number" ? String(value) : text(value ?? "")).replace(/"/g, "\"\"")}"`;
+
+/**
+ * The headline value first ("headline", with the start and end of its coverage), then one row per observation of the
+ * release ("release", dated by its period alone) and one per reviewed comparison ("comparison", with its coverage). Every row repeats the release, its source, dates, method note, credit and license, so a CSV shared alone keeps them.
+ */
+export function datasetDownloadCsv(projection: DatasetPublicProjection): string {
+  const { release } = projection;
+  const shared = [projection.datasetId, projection.releaseId, projection.revision];
+  const notes = [release.methodNote, release.reuse.note, license(projection)];
+  const rows = [
+    // The headline value and its coverage, which the figure shows and which can differ from the history.
+    ["headline", release.period.start, release.period.end, release.value, "", release.label, release.unit, release.geography.label, "",
+      ...shared, release.source.publisher, release.source.title, release.source.url, release.releasedOn, release.verifiedOn, ...notes],
+    ...release.points.map(point => ["release", "", point.period, point.value, point.missingReason ?? "", release.label, release.unit,
+      release.geography.label, "", ...shared, release.source.publisher, release.source.title, release.source.url, release.releasedOn, release.verifiedOn, ...notes]),
+    ...release.comparators.map(item => ["comparison", item.period.start, item.period.end, item.value, "", item.label, item.unit, item.geography.label, item.comparisonNote,
+      ...shared, item.source.publisher, item.source.title, item.source.url, release.releasedOn, release.verifiedOn, ...notes]),
+  ];
+  return [DATASET_DOWNLOAD_CSV_COLUMNS, ...rows].map(row => row.map(cell).join(",")).join("\r\n") + "\r\n";
+}

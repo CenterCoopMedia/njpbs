@@ -52,8 +52,13 @@ async function readApprovedDatasetProjection({ firestore, transaction, datasetId
   const head = (await transaction.get(releaseRef)).data();
   if (!Number.isSafeInteger(head?.approvedRevision) || head.approvedRevision < 1) fail("This dataset release is not approved.");
   const approved = (await transaction.get(releaseRef.collection("revisions").doc(String(head.approvedRevision)))).data();
+  if (approved?.digest !== head.approvedDigest) fail("This approved dataset release needs repair.");
+  return approvedRevisionProjection(approved, { datasetId, releaseId, revision: head.approvedRevision });
+}
+/** The public projection of one stored approved revision: no permission evidence and no review date. */
+function approvedRevisionProjection(approved, { datasetId, releaseId, revision }) {
   if (!approved || approved.datasetId !== datasetId || approved.releaseId !== releaseId ||
-      approved.revision !== head.approvedRevision || approved.digest !== head.approvedDigest || digest(approved.release) !== approved.digest) fail("This approved dataset release needs repair.");
+      approved.revision !== revision || digest(approved.release) !== approved.digest) fail("This approved dataset release needs repair.");
   validateDatasetRelease(approved.release, { complete: true });
   const release = { ...approved.release };
   delete release.nextReviewOn;
@@ -84,4 +89,4 @@ async function resolveDatasetFiguresInTransaction({ firestore, transaction, snap
   return next;
 }
 module.exports = { digest, figureBlocks, validateFrozenDatasetFigures,
-  readApprovedDatasetProjection, resolveDatasetFiguresInTransaction };
+  readApprovedDatasetProjection, approvedRevisionProjection, resolveDatasetFiguresInTransaction };

@@ -201,6 +201,10 @@ function createCmsGetPublicPageHandler(deps = {}) {
         const result = await require("./lib/public-release-serving").readPublicReleaseSelector({ firestore, environment });
         return reply(req, res, result);
       }
+      if (req.body?.mode === "dataset-download-v1") {
+        if (Object.keys(req.body).length !== 2) throw Object.assign(new Error("Invalid dataset download request"), { invalidRequest: true });
+        return reply(req, res, await require("./lib/dataset-download-reader").readDatasetDownload({ firestore, request: req.body.request }));
+      }
       if (req.body?.mode === "public-absence-v1") {
         const { path } = req.body;
         if (typeof path !== "string" || path.length > 512 || !/^\/(?:[^/%?#\\]+\/)+$/.test(path)) throw new Error("Invalid public absence request");

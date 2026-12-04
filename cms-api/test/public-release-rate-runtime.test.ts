@@ -30,7 +30,8 @@ function fixture(changes: Partial<CmsApiEnv> = {}) {
     FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site-dev.cloudfunctions.net", ADMIN_ORIGIN: "https://dev-admin.example.org", ...changes } as CmsApiEnv;
   const cms = new PublicContentEntrypoint(createExecutionContext(), env);
   const api = { consumeReleaseAuthority: cms.consumeReleaseAuthority.bind(cms), consumeReleaseViewer: cms.consumeReleaseViewer.bind(cms), consumeReleaseProof: cms.consumeReleaseProof.bind(cms),
-    getReleaseSelector: vi.fn(cms.getReleaseSelector.bind(cms)), getReleaseDecision: vi.fn(cms.getReleaseDecision.bind(cms)) };
+    getReleaseSelector: vi.fn(cms.getReleaseSelector.bind(cms)), getReleaseDecision: vi.fn(cms.getReleaseDecision.bind(cms)),
+    getDatasetDownload: vi.fn(cms.getDatasetDownload.bind(cms)) };
   const { versionId, ...publicWorker } = pair.publicWorker, { readerReceiptDigest: _receipt, ...stable } = pair;
   const get = vi.fn(async (_key: string): Promise<{ size: number; customMetadata?: Record<string, string>; etag: string; body: ReadableStream<Uint8Array> } | null> => null), put = vi.fn();
   const slot = new PublicReleaseSlotEntrypoint(createExecutionContext(), { PUBLIC_PAIR_SLOT_ENABLED: "true",
@@ -64,7 +65,7 @@ it.each(["missing", "disabled", "binding", "error", "ip", "forged-identity"])(
       variant === "disabled" ? { PUBLIC_RELEASE_RATE_CONTROLS_ENABLED: "false" } : variant === "binding" ? { RATE_LIMITERS: undefined } : {};
     const f = fixture(changes);
     if (variant === "error") f.env.RATE_LIMITERS = { getByName: () => { throw new Error("Unavailable"); } } as unknown as CmsApiEnv["RATE_LIMITERS"];
-    for (const path of ["/contact/", "/_astro/app.abcdef12.js"]) {
+    for (const path of ["/contact/", "/_astro/app.abcdef12.js", "/api/v1/datasets/synthetic-rate/latest.json"]) {
       // Each path independently observes exhaustion. The real owner advances
       // its stored clock even when refusing the preceding request.
       if (variant === "ip") await exhaust(f.stub("viewerIp", "203.0.113.29"));
@@ -73,6 +74,7 @@ it.each(["missing", "disabled", "binding", "error", "ip", "forged-identity"])(
       expect(response.headers.get("cache-control")).toBe("no-store");
     }
     expect(f.api.getReleaseSelector).not.toHaveBeenCalled(); expect(f.api.getReleaseDecision).not.toHaveBeenCalled();
+    expect(f.api.getDatasetDownload).not.toHaveBeenCalled();
     expect(f.get).not.toHaveBeenCalled(); expect(f.put).not.toHaveBeenCalled(); expect(f.fetcher).not.toHaveBeenCalled();
   });
 it.each(["selector", "decision"])("refuses an exhausted private %s RPC before forwarding to Functions", async mode => {

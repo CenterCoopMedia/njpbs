@@ -12,6 +12,7 @@ const rateOwner = new PublicContentEntrypoint(createExecutionContext(), { ...wor
   CMS_DEPLOYMENT_ENVIRONMENT: "development", FIREBASE_PROJECT_ID: "njpbs-site-dev",
   FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site-dev.cloudfunctions.net", ADMIN_ORIGIN: "https://dev-admin.example.org" } as CmsApiEnv);
 const admission = { consumeReleaseAuthority: (budget: number) => rateOwner.consumeReleaseAuthority(budget),
+  getDatasetDownload: vi.fn(async () => { throw new Error("Unexpected dataset read"); }),
   consumeReleaseViewer: (ip: string, budget: number) => rateOwner.consumeReleaseViewer(ip, budget),
   consumeReleaseProof: (budget: number) => rateOwner.consumeReleaseProof(budget) };
 function edgeRequest(url: string, init?: RequestInit) {
