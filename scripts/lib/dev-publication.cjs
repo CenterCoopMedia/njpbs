@@ -11,7 +11,8 @@ const { assertPublicDeploymentPointer, projectPublicBuildReservation, projectPub
   assertPublicDeploymentReservedBatch, assertPublicDeploymentLeaseBatch,
   assertPublicDeploymentTerminalBatchStructure, assertPublicDeploymentCancelledBatch,
   assertPublicDeploymentFailedPublishRetiredBatch, FAILED_PUBLISH_RETIRED_REASON } = require("../../functions/lib/public-deployment");
-const { publicDeploymentRef, publicBuildBatchRef, publicWorkerCandidateRef, acquirePublicDeploymentLease } = require("../../functions/lib/public-deployment-coordinator");
+const { publicDeploymentRef, publicBuildBatchRef, publicWorkerCandidateRef, acquirePublicDeploymentLease,
+  claimPublicDeploymentWrite } = require("../../functions/lib/public-deployment-coordinator");
 const { createPublicMediaManifest } = require("../../functions/lib/public-media-manifest");
 const { stagePublicMediaManifest, markPublicMediaManifestReady } = require("../../functions/lib/public-media-manifest-store");
 const { projectPublicWorkerCandidateInput, projectPublicWorkerCandidate, publicWorkerCandidateTag,
@@ -212,6 +213,11 @@ async function acquireDevDeploymentLease(db, identity) {
   return acquirePublicDeploymentLease({ firestore: db, buildBatchId: identity.buildBatchId, commitSha: identity.commitSha,
     runtime: current.runtime, target: PUBLICATION_TARGET });
 }
+// A fresh lease is recorded unsent; the development write marks it sent before the POST, so no later attempt
+// on this lease sends the write again (#1055).
+async function claimDevDeploymentWrite(db, lease) {
+  return claimPublicDeploymentWrite({ firestore: db, lease });
+}
 async function settleDevDeploymentOutcome(db, identity, lease, evidence) {
   const current = await readDevPublication(db, identity);
   return settlePublicDeploymentOutcome({ firestore: db, lease, evidence, runtime: current.runtime, target: PUBLICATION_TARGET });
@@ -361,5 +367,5 @@ module.exports = {
   selectDevPublicationSource,
   readDevPublication, reserveDevPublication, recordDevInputs, recordDevCandidate,
   assertDevPublicationUnreserved,
-  acquireDevDeploymentLease, settleDevDeploymentOutcome, finishDevPublication, assertDevReconcileInputs,
+  acquireDevDeploymentLease, claimDevDeploymentWrite, settleDevDeploymentOutcome, finishDevPublication, assertDevReconcileInputs,
   prepareTimedOutDevReconciliation, settleKilledDevRefresh };

@@ -1038,8 +1038,7 @@ describe("a lease's deployment write is recorded before it is sent (#1020)", () 
 
   it.each([
     ["a sent write", { schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: true }],
-    // A crash between the lease and its first record, an older operator, or the
-    // development publication path, which sends without a record.
+    // A lease taken by an older operator, which wrote no record.
     ["a lease with no record", null],
     ["a record of another lease", { schemaVersion: 1, leaseToken: LATER_LEASE_TOKEN, sent: false }],
   ])("never sends %s again: it stays reconciling while the predecessor is active", async (_name, record) => {
@@ -1052,12 +1051,10 @@ describe("a lease's deployment write is recorded before it is sent (#1020)", () 
     expect((await stored()).pointer.state).toBe("reconciling");
   });
 
-  it("records a fresh lease unsent and confirms sent before the write", async () => {
+  it("confirms an unsent write sent once, before the write", async () => {
     await activationOperatorInput();
-    await marker().delete();
+    await marker().set({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
     const lease = { buildBatchId: BUILD_BATCH_ID, leaseToken: LEASE_TOKEN };
-    expect(await coordinator.recordPublicDeploymentLease({ firestore: db, lease })).toBe("recorded");
-    expect((await marker().get()).data()).toEqual({ schemaVersion: 1, leaseToken: LEASE_TOKEN, sent: false });
     expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease })).toBe("claimed");
     expect((await marker().get()).data()).toMatchObject({ sent: true });
     expect(await coordinator.claimPublicDeploymentWrite({ firestore: db, lease })).toBe("sent");

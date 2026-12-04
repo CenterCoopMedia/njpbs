@@ -336,6 +336,9 @@ describe("actual dev uploader with retained generic publication", () => {
     expect(observed.first).toBe("success");
     expect(observed.second).toBe("success");
     expect(observed.requests.filter(request => request.method === "POST")).toHaveLength(expectedActivations);
+    // The fresh lease was recorded unsent with it, and the development write marked it sent before its POST (#1055).
+    expect((await db.doc(`system/publicDeployment/deploymentWrites/${identity.buildBatchId}`).get()).data())
+      .toMatchObject({ sent: phase === "ready" });
     expect(observed.requests).toHaveLength(observed.providerReadsAfterFirst);
     expect(observed.commandsAfterSecond).toBe(observed.commandsAfterFirst);
     expect(observed.commandsAfterSecond.trim().split("\n").map(line => JSON.parse(line))).toEqual([["--version"]]);

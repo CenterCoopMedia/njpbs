@@ -554,7 +554,7 @@ async function prepareDevCandidateAndLease({ db, id, current, inventory, publica
   await verifyPrivateWorker();
   const acquisition = await state.acquireDevDeploymentLease(db, id);
   if (acquisition.outcome !== "acquired") throw new Error("The generic dev deployment lease is " + acquisition.outcome);
-  if (!acquisition.idempotent) {
+  if (!acquisition.idempotent && await state.claimDevDeploymentWrite(db, acquisition.lease) === "claimed") {
     try {
       await cloudflare("/deployments", "POST", { strategy: "percentage",
         versions: [{ version_id: candidate.workerVersionId, percentage: 100 }] });
