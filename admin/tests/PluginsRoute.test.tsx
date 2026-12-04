@@ -385,7 +385,7 @@ describe("install preview and staff requests", () => {
     const choice = await within(dialog).findByLabelText("Release to review");
     // The newest publication is a prerelease, said in words in the choice and the review.
     expect(choice).toHaveValue("v1.2.0-rc.1");
-    expect(within(choice).getByRole("option", { name: /^Spring preview \(v1\.2\.0-rc\.1\), prerelease, published/ })).toBeInTheDocument();
+    expect(within(choice).getByRole("option", { name: /^v1\.2\.0-rc\.1 \(Spring preview\), prerelease, published/ })).toBeInTheDocument();
     expect(within(dialog).getByText(/This release is a prerelease\./)).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /eeeeeeee/ })).toBeInTheDocument();
 
@@ -446,7 +446,7 @@ describe("plugin updates", () => {
     renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     expect(await within(detail).findByRole("button", { name: "Review update" })).toBeEnabled();
-    expect(within(detail).getByText("Update available")).toBeInTheDocument();
+    expect(within(detail).getByText("Update available", { exact: true })).toBeInTheDocument();
     expect(calls("checkUpdate")).toHaveLength(1);
     expect(calls("checkUpdate")[0][2]).toEqual({ action: "checkUpdate", pluginId: "data-hub" });
 
@@ -454,14 +454,14 @@ describe("plugin updates", () => {
     const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
     expect(await within(dialog).findByText(/These are the files Boardwalk stored from that build/)).toBeInTheDocument();
     expect(calls("reviewUpdate")[0][2]).toEqual({ action: "reviewUpdate", pluginId: "data-hub", tag: "v1.3.0", commit: NEXT });
-    expect(within(dialog).getByText(/asks for more than the installed one: permission datasets:read/)).toBeInTheDocument();
+    expect(within(dialog).getByText("Reads approved Boardwalk datasets")).toBeInTheDocument();
     expect(within(dialog).getByRole("link", { name: /77777777/ })).toHaveAttribute("href", `https://github.com/owner/data-hub/commit/${NEXT}`);
     mocks.update = { state: "current", release: available.release, commit: NEXT };
     fireEvent.click(within(dialog).getByRole("button", { name: "Install update" }));
     await waitFor(() => expect(calls("applyUpdate")).toHaveLength(1));
     expect(calls("applyUpdate")[0][2]).toEqual({ action: "applyUpdate", pluginId: "data-hub", versionId: `data-hub-${NEXT}`, digest: "8".repeat(64), baseVersion: 4 });
     // The check runs again after the update, and the plugin's heading takes focus.
-    expect(await within(detail).findByText("This is the newest release.")).toBeInTheDocument();
+    expect(await within(detail).findByText("The installed version is current.")).toBeInTheDocument();
     expect(calls("checkUpdate")).toHaveLength(2);
     await waitFor(() => expect(within(detail).getByRole("heading", { name: "Data Hub", level: 2 })).toHaveFocus());
 
@@ -470,8 +470,8 @@ describe("plugin updates", () => {
     await waitFor(() => expect(calls("checkUpdate")).toHaveLength(3));
   });
 
-  it("shows the GitHub source of a release with no passing build for reading only", async () => {
-    mocks.update = available;
+  it("shows the GitHub source of a prerelease with no passing build for reading only", async () => {
+    mocks.update = { ...available, release: { ...available.release, prerelease: true } };
     mocks.updateReview = updateReview("github");
     serve([status(true, [])]);
     renderAt("/plugins?plugin=data-hub");
@@ -479,6 +479,7 @@ describe("plugin updates", () => {
     fireEvent.click(await within(detail).findByRole("button", { name: "Review update" }));
     const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
     expect(await within(dialog).findByText(/waits for its code review\. This is the source on GitHub, for reading only/)).toBeInTheDocument();
+    expect(within(dialog).getByText("This release is a prerelease.")).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
     expect(calls("applyUpdate")).toHaveLength(0);
   });
@@ -488,7 +489,7 @@ describe("plugin updates", () => {
     serve([status(true, [])]);
     const view = renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
-    expect(await within(detail).findByText("GitHub could not list this repository's releases. Use Check for updates to try again.")).toBeInTheDocument();
+    expect(await within(detail).findByText("Could not check GitHub. Select Check for updates to try again.")).toBeInTheDocument();
     expect(within(detail).getByRole("button", { name: "Turn off" })).toBeEnabled();
     expect(within(detail).queryByRole("button", { name: "Review update" })).toBeNull();
     view.unmount();

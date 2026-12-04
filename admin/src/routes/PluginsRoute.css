@@ -439,7 +439,12 @@
 }
 
 .plugins-link-status {
-  min-height: 3lh;
+  block-size: 3lh;
+  overflow: auto;
+}
+
+.plugins-link-error {
+  color: var(--cms-danger);
 }
 
 .plugins-install-status {

@@ -8,7 +8,7 @@ import {
   type PluginApi, type PluginBuildState, type PluginConnection, type PluginInstallReview, type PluginPreview, type PluginRelease,
   type PluginRequest, type PluginSelection, type PluginStatus, type PluginUpdateCheck, type PluginUpdateReview,
 } from "../lib/plugins";
-import { githubTagLink, parseGitHubPluginLink } from "../../../packages/content-core/src/plugins";
+import { githubTagLink, parseGitHubPluginLink, type PluginPermission } from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { pluginsPath } from "../lib/routes";
@@ -196,7 +196,7 @@ function PreviewFacts({ preview }: { preview: PluginPreview }) {
 const releaseDate = (value: string) => new Date(value).toLocaleDateString();
 /** A release as the choice lists it: its name and tag, a prerelease said in words, and its date. */
 function releaseLabel(release: PluginRelease) {
-  const name = release.name && release.name !== release.tag ? `${release.name} (${release.tag})` : release.tag;
+  const name = release.name && release.name !== release.tag ? `${release.tag} (${release.name})` : release.tag;
   return `${name}${release.prerelease ? ", prerelease" : ""}, published ${releaseDate(release.publishedAt)}`;
 }
 
@@ -328,7 +328,8 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
           aria-invalid={Boolean(error)} aria-describedby="plugins-install-link-help plugins-install-link-status" />
       </label>
       <p id="plugins-install-link-help" className="plugins-muted">A repository link or owner/name, or the link to one of its releases or tags.</p>
-      <p className="plugins-link-status plugins-muted" id="plugins-install-link-status" role="status">
+      <p className={`plugins-link-status ${error ? "plugins-link-error" : "plugins-muted"}`}
+        id="plugins-install-link-status" role="status" tabIndex={error ? 0 : undefined}>
         {error || (busy ? "Reading the plugin from GitHub" : "")}
       </p>
       <div className="plugins-actions">
@@ -411,10 +412,11 @@ function UpdateDialog({ target, onClose, reviewUpdate, applyUpdate }: {
             {BUILD_WAIT_WORDS[review.build.state as Exclude<PluginBuildState["state"], "ready">] ?? BUILD_WAIT_WORDS.none}{" "}
             This is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks before the update can be installed.
           </InlineMessage>}
-        <PreviewFacts preview={review.preview} />
         {review.accessIncrease.length ? <InlineMessage tone="warning" title="More access">
-          This version asks for more than the installed one: {review.accessIncrease.join(", ")}. Installing it approves that.
+          Review the new access before you install this update.
+          <ul className="plugins-permissions">{review.accessIncrease.map((item) => <li key={item}>{accessIncreaseLabel(item)}</li>)}</ul>
         </InlineMessage> : null}
+        <PreviewFacts preview={review.preview} />
         {review.source === "build" && review.build.reason ? <InlineMessage tone="warning" title="Cannot install yet">{review.build.reason}</InlineMessage> : null}
         {ready ? <p>Installing makes this the active version now. The current version stays available to roll back to.</p> : null}
       </> : null}
@@ -427,7 +429,14 @@ function UpdateDialog({ target, onClose, reviewUpdate, applyUpdate }: {
   </dialog>;
 }
 
-type UpdateCheckState = { status: "checking" } | { status: "done"; update: PluginUpdateCheck } | { status: "error"; message: string };
+function accessIncreaseLabel(item: string) {
+  const prefix = "permission ";
+  if (!item.startsWith(prefix)) return item;
+  const permission = item.slice(prefix.length) as PluginPermission;
+  return Object.hasOwn(PERMISSION_WORDS, permission) ? PERMISSION_WORDS[permission] : item;
+}
+
+type UpdateCheckState = { status: "checking" } | { status: "done"; update: PluginUpdateCheck } | { status: "error" };
 
 /**
  * The open plugin's update check: once when it opens and on each Check for updates, apart from the
@@ -440,7 +449,7 @@ function useUpdateCheck(api: PluginApi, pluginId: string | null, wanted: boolean
     let active = true;
     api.checkUpdate(pluginId).then(
       (update) => { if (active) setState({ pluginId, attempt, value: { status: "done", update } }); },
-      (cause) => { if (active) setState({ pluginId, attempt, value: { status: "error", message: errorText(cause) } }); },
+      () => { if (active) setState({ pluginId, attempt, value: { status: "error" } }); },
     );
     return () => { active = false; };
   }, [api, pluginId, wanted, attempt]);
@@ -451,11 +460,11 @@ function useUpdateCheck(api: PluginApi, pluginId: string | null, wanted: boolean
 /** The update line in the plugin's header. Its space is always kept, so the controls around it never move. */
 function UpdateSlot({ check, review }: { check: UpdateCheckState; review: (release: PluginRelease, commit: string) => void }) {
   let text = "Checking GitHub for a newer release";
-  if (check.status === "error") text = `${check.message} Use Check for updates to try again.`;
+  if (check.status === "error") text = "Could not check GitHub. Select Check for updates to try again.";
   else if (check.status === "done") {
     const { update } = check;
     text = update.state === "available" ? "Review the release before you install it."
-      : update.state === "current" ? "This is the newest release."
+      : update.state === "current" ? "The installed version is current."
         : update.state === "not-ahead" ? "Boardwalk found no newer release for this version."
           : "This repository has no published release to update to.";
   }
@@ -463,7 +472,9 @@ function UpdateSlot({ check, review }: { check: UpdateCheckState; review: (relea
   const available = update?.release && update.commit ? { release: update.release, commit: update.commit } : null;
   return <div className="plugins-update">
     <span className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available}><StatusBadge tone="brand">Update available</StatusBadge></span>
-    <p className="plugins-muted" role="status">{text}</p>
+    <p className="plugins-muted" role="status">
+      {available ? <span className="sr-only">Update available for {available.release.tag}. </span> : null}{text}
+    </p>
     <Button className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available} disabled={!available}
       onClick={available ? () => review(available.release, available.commit) : undefined}>Review update</Button>
   </div>;
@@ -853,7 +864,7 @@ function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets,
 // ---- Library ----
 
 const PLUGIN_STEPS: { icon: "download" | "check" | "link" | "eye"; title: string; text: string }[] = [
-  { icon: "download", title: "Install", text: "An admin installs a plugin from one commit of its GitHub repository. Boardwalk keeps that copy." },
+  { icon: "download", title: "Install", text: "An admin pastes the GitHub link, reviews the plugin and installs it." },
   { icon: "check", title: "Turn on", text: "A plugin starts off. An admin turns it on when it is ready to send data." },
   { icon: "link", title: "Connect", text: "A publisher points each plugin dataset at a Boardwalk dataset." },
   { icon: "eye", title: "Approve", text: "The first feed waits for a publisher's approval. Later feeds publish on their own until someone pauses them." },

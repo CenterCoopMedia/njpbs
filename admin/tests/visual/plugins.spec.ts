@@ -51,6 +51,7 @@ async function answer(page: Page, delay = 0) {
   const icon = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
     <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#f06400"/></linearGradient></defs>
     <rect width="256" height="256" rx="56" fill="url(#g)"/><path d="M142 36 76 144h46l-12 76 70-112h-48z" fill="#fff"/></svg>`)).png().toBuffer();
+  const state = { sourceOnly: false, updateUnavailable: false };
   const plugins = PLUGINS.map((item) => ({ ...item }));
   const iconData = { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") };
   const preview = { pluginId: "coastal-figures", repository: REPOSITORY, repositoryId: 77, commit: COMMIT, installed: false,
@@ -66,6 +67,11 @@ async function answer(page: Page, delay = 0) {
     if (body.action === "icon") return route.fulfill({ json: { success: true, icon: body.pluginId === "electricity"
       ? { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") } : null } });
     if (body.action === "reviewInstall") {
+      if (body.link?.endsWith("/missing-files")) {
+        const error = "The schema for dataset figures is not a strict JSON Schema 2020-12 file: " +
+          "The collection must contain a value, a source, an approved date, a title, an author, and a publication date.";
+        return route.fulfill({ status: 409, json: { error } });
+      }
       const branch = body.link?.includes("no-releases") ? "main" : null;
       const older = body.link?.endsWith("archive/v1.0.0");
       const release = branch ? null : RELEASES[older ? 1 : 0];
@@ -77,6 +83,7 @@ async function answer(page: Page, delay = 0) {
     }
     const update = { state: "available", release: UPDATE, commit: UPDATE_COMMIT };
     if (body.action === "checkUpdate") {
+      if (state.updateUnavailable) return route.fulfill({ status: 409, json: { error: "GitHub could not list this repository's releases." } });
       const commit = plugins.find(({ plugin }) => plugin.id === body.pluginId)?.activeVersion.commit;
       return route.fulfill({ json: { success: true, update: body.pluginId === "electricity" && commit !== UPDATE_COMMIT
         ? update : { state: "current", release: UPDATE, commit } } });
@@ -84,8 +91,10 @@ async function answer(page: Page, delay = 0) {
     if (body.action === "reviewUpdate") {
       const versionId = `electricity-${UPDATE_COMMIT}`;
       return route.fulfill({ json: { success: true, update: { ...update, versionId },
-        review: { source: "build", build: { state: "ready", reason: null }, versionId, digest: "d4".repeat(32),
-          baseVersion: PLUGINS[0].plugin.version, accessIncrease: ["screens"], preview: { ...preview, installed: true,
+        review: { source: state.sourceOnly ? "github" : "build",
+          build: { state: state.sourceOnly ? "none" : "ready", reason: null }, versionId,
+          digest: state.sourceOnly ? null : "d4".repeat(32), baseVersion: PLUGINS[0].plugin.version,
+          accessIncrease: state.sourceOnly ? [] : ["permission screens"], preview: { ...preview, installed: true,
             pluginId: "electricity", repository: "njpbs/electricity", commit: UPDATE_COMMIT,
             manifest: { ...preview.manifest, name: "NJ electricity", version: "1.5.0" } } } } });
     }
@@ -127,6 +136,7 @@ async function answer(page: Page, delay = 0) {
   });
   await page.route("**/cmsDatasets", async (route) => { await wait(delay); return route.fulfill({ json: { success: true, nextCursor: null,
     datasets: [{ id: "nj-electricity", title: "New Jersey electricity" }, { id: "nj-outages", title: "New Jersey outages" }] } }); });
+  return state;
 }
 
 // Every layout shift counts, those right after a click included: the target is none at all.
@@ -221,7 +231,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
     await page.addInitScript(RECORD_SHIFTS);
     // Delay the app's data and icons while Vite serves the gallery modules at normal speed.
-    await answer(page, 1200);
+    const response = await answer(page, 1200);
     const shifts: Record<string, number> = {};
     await page.goto("/gallery.html?embed=shell-plugins");
     const card = page.getByRole("link", { name: /NJ electricity/ });
@@ -238,16 +248,32 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(detail.getByText("Update available", { exact: true })).toBeVisible();
     shifts.openPlugin = await measureShift(page);
 
-    await detail.getByRole("button", { name: "Review update" }).click();
+    const reviewUpdate = detail.getByRole("button", { name: "Review update" });
     const update = page.getByRole("dialog", { name: /^Update NJ electricity/ });
+    response.sourceOnly = true;
+    await reviewUpdate.click();
+    await expect(update.getByText("Not ready to install", { exact: true })).toBeVisible();
+    await expect(update.getByRole("button", { name: "Install update" })).toHaveCount(0);
+    shifts.updateHold = await measureShift(page);
+    await update.getByRole("button", { name: "Close" }).click();
+    await measureShift(page);
+
+    response.sourceOnly = false;
+    await reviewUpdate.click();
     await expect(update.getByRole("link", { name: new RegExp(UPDATE_COMMIT.slice(0, 8)) })).toBeVisible();
     shifts.updateReview = await measureShift(page);
     await page.screenshot({ path: testInfo.outputPath(`plugins-update-${width}.png`) });
     await update.getByRole("button", { name: "Install update" }).click();
     await expect(update).toBeHidden();
     await expect(detail.getByText("1.5.0", { exact: true })).toBeVisible();
-    await expect(detail.getByText("This is the newest release.", { exact: true })).toBeVisible();
+    await expect(detail.getByText("The installed version is current.", { exact: true })).toBeVisible();
     shifts.applyUpdate = await measureShift(page);
+
+    response.updateUnavailable = true;
+    await detail.getByRole("button", { name: "Check for updates" }).click();
+    await expect(detail.getByText("Could not check GitHub.", { exact: false })).toBeVisible();
+    shifts.updateError = await measureShift(page);
+    response.updateUnavailable = false;
 
     await detail.getByRole("button", { name: "Approve" }).click();
     const approve = page.getByRole("dialog", { name: /Approve the waiting feed/ });
@@ -282,6 +308,11 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await install.getByRole("button", { name: "Review install" }).click();
     await expect(install.getByText(/Paste a GitHub repository link/)).toBeVisible();
     shifts.invalidLink = await measureShift(page);
+
+    await input.fill("example-org/missing-files");
+    await input.press("Enter");
+    await expect(install.getByRole("status")).toContainText("The schema for dataset figures");
+    shifts.installSourceError = await measureShift(page);
 
     await input.fill(`https://github.com/${REPOSITORY}`);
     await measureShift(page);

@@ -129,6 +129,7 @@ beforeAll(async () => {
 afterAll(async () => {
   vi.unstubAllEnvs();
   await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))));
+  if (process.env.FIRESTORE_EMULATOR_HOST) await db.doc(`cmsPlugins/${PLUGIN}`).delete();
 });
 
 describe("plugin host intake", () => {
@@ -314,7 +315,7 @@ describe("plugin updates from releases", () => {
   const activeCommit = async () => (await plugin()).activeVersionId.slice(PLUGIN.length + 1);
   const check = (actor = adminAccount) => call({ action: "checkUpdate", pluginId: PLUGIN }, actor);
 
-  it("offers only the newest release strictly ahead of the active version, from the approved repository", async () => {
+  it("prefers a newer stable release and otherwise offers a newer prerelease from the approved repository", async () => {
     expect((await check(contributor)).status).toBe(403);
     github[RELEASES] = [];
     expect((await check()).body.update).toEqual({ state: "no-release", release: null, commit: null });
@@ -323,12 +324,14 @@ describe("plugin updates from releases", () => {
     const older = commit();
     const prerelease = commit();
     github[RELEASES] = [release("v0.9.0", "2026-10-01T00:00:00Z"), release("v2.0.0-rc.1", "2026-12-01T00:00:00Z", { prerelease: true })];
+    tagged("v0.9.0", older);
     tagged("v2.0.0-rc.1", prerelease);
     compared(base, prerelease, "ahead");
+    compared(base, older, "ahead");
+    expect((await check()).body.update).toMatchObject({ state: "available", release: { tag: "v0.9.0", prerelease: false }, commit: older });
+    compared(base, older, "behind");
     expect((await check()).body.update).toMatchObject({ state: "available", release: { tag: "v2.0.0-rc.1", prerelease: true }, commit: prerelease });
     github[RELEASES] = [release("v0.9.0", "2026-10-01T00:00:00Z")];
-    tagged("v0.9.0", older);
-    compared(base, older, "behind");
     expect((await check()).body.update).toMatchObject({ state: "not-ahead", release: { tag: "v0.9.0" }, commit: older });
     tagged("v0.9.0", base);
     expect((await check()).body.update).toMatchObject({ state: "current", commit: base });

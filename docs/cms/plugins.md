@@ -185,10 +185,12 @@ It records the commit, manifest, schemas and icon without resolving the
 release again.
 
 Install binds the plugin id to that GitHub repository id. Later versions go
-through host intake. On the installed plugin's page, **Update available**
-opens the review for a newer release. A build and a passing code review
-must name the same commit and archive before an admin can approve a version
-that waits for approval.
+through host intake. On the installed plugin's page, **Review update** appears
+with the **Update available** status. Boardwalk prefers the newest stable
+release and checks for a more recent prerelease if the stable release offers
+no update. The release must build on the installed commit. A build and a
+passing code review must name the same commit and archive before an admin
+can approve a version that waits for approval.
 
 Screens never read drafts. A draft can hold text a staff member typed that
 nobody has approved for release, and a screen can send out what it reads. So

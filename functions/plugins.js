@@ -308,19 +308,25 @@ async function installedPlugin({ firestore, actor, request }) {
   });
 }
 
-/**
- * The newest published release of the approved repository, resolved to one commit.
- * An update must advance the active commit. Only published releases qualify.
- */
+/** Offer the newest stable release first, with a newer prerelease as the fallback. */
 async function latestRelease({ plugin, active, fetchImpl }) {
   const repo = await readRepository({ repository: plugin.repository, fetchImpl });
   if (repo.repositoryId !== plugin.repositoryId) fail("This repository is not the one staff approved for the plugin.", 409);
-  const release = (await listReleases({ repository: repo.repository, fetchImpl }))[0] ?? null;
-  if (!release) return { state: "no-release", release: null, commit: null };
-  const commit = await resolveTag({ repository: repo.repository, tag: release.tag, fetchImpl });
-  if (commit === active.commit) return { state: "current", release, commit };
-  const ahead = await isAhead({ repository: repo.repository, base: active.commit, head: commit, fetchImpl });
-  return { state: ahead ? "available" : "not-ahead", release, commit };
+  const releases = await listReleases({ repository: repo.repository, fetchImpl });
+  const newest = releases[0];
+  if (!newest) return { state: "no-release", release: null, commit: null };
+  const check = async release => {
+    const commit = await resolveTag({ repository: repo.repository, tag: release.tag, fetchImpl });
+    if (commit === active.commit) return { state: "current", release, commit };
+    const ahead = await isAhead({ repository: repo.repository, base: active.commit, head: commit, fetchImpl });
+    return { state: ahead ? "available" : "not-ahead", release, commit };
+  };
+
+  const preferred = releases.find(release => !release.prerelease) ?? newest;
+  const result = await check(preferred);
+  if (result.state === "available" || preferred === newest) return result;
+  const prerelease = await check(newest);
+  return prerelease.state === "available" ? prerelease : result;
 }
 
 async function checkUpdate({ firestore, actor, request, fetchImpl }) {

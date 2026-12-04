@@ -1,6 +1,6 @@
 # Boardwalk plugin author guide
 
-**Status: Dec. 4, 2026.** Boardwalk has a Plugins page, a data connection path, and host intake with version review and approval. Sealed staff screens and embeds remain in development. The host contract and its reasons are in [docs/cms/plugins.md](../cms/plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. The host assigns two values, `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
+**Status: Dec. 4, 2026.** Boardwalk has a Plugins page, a data connection path, and host intake with version review and approval. Sealed staff screens and embeds remain in development. Their message calls and addresses can change until those features ship. The host contract and its reasons are in [docs/cms/plugins.md](../cms/plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. The host assigns two values, `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
 
 This guide is for people and coding agents who build a plugin for Boardwalk, the NJ PBS staff CMS (content management system) at admin.njpbs.org. You can follow it without access to the Boardwalk source code.
 
@@ -409,12 +409,14 @@ Your repository must meet this build contract:
 
 To publish:
 
-1. Raise `version` in the manifest and merge.
+1. Raise `version` in the manifest and merge into the default branch. Include the installed version in the new release's Git history.
 2. Publish a GitHub release with a tag such as `v<version>`.
 3. NJ PBS agents or an admin start Boardwalk's intake for the exact commit. Admins can open the plugin in Boardwalk to check for and review a newer release.
 4. The host builds the version and checks its files.
 5. The code review starts after the build. The update review shows whether staff can install the update.
-6. When the build record and a passing review name the same commit and built files, Boardwalk can use the update. If the version requires an admin, review it in Boardwalk before confirming. A version that requires approval leaves the old version active until the admin confirms.
+6. When the build and code review pass, Boardwalk activates the version if it needs no admin approval. If it needs approval, the old version stays active until an admin opens **Review update** and confirms.
+
+Boardwalk checks the newest stable release first for updates. If it offers no update, Boardwalk can show a more recent prerelease. An update's Git history must include the installed version and at least one new commit.
 
 ### A data update
 
