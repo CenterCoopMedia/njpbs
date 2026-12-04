@@ -585,6 +585,12 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     return files;
   }
 
+  /**
+   * @param {Request} request
+   * @param {{withdrawalCatalog?: boolean, recordAuthority?: {
+   *   path: string, family: string, contextRevision: number, rendererSha: string
+   * }}} [options]
+   */
   async function serve(request, { withdrawalCatalog = false, recordAuthority } = {}) {
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
