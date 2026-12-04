@@ -25,6 +25,14 @@ const ready = (value: unknown, release: string, serializerId: string) => {
   return control?.phase === "ready" && control.commitSha === release && control.serializerId === serializerId;
 };
 
+// Before settle the public receipt can name the leased candidate while the
+// pointer still names its predecessor. That miss retries each minute and gives
+// back its attempt, as publicationFailure does for Page, Home and Post proofs.
+// A retry record keeps at least one attempt (previewContextDue reads 1 to 4).
+function leaseRefund(pointer: Record<string, any> | undefined, attempts: number, now: number) {
+  return pointer?.state === "idle" ? {} : { attempts: Math.max(attempts - 1, 1), nextAttemptAt: now + 60_000 };
+}
+
 /** Private retention is separate from public aggregate completion. */
 export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime, serializerId, backgroundBucket,
   stateDirectory, previewStorageCredential, client, requestPublication = requestPublicPublicationReceipt, clock = Date.now, target, publicationAccess }: {
@@ -45,8 +53,9 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
     const pointerBefore = (await firestore.doc("system/publicDeployment").get()).data();
     const preparationBefore = /^[A-Za-z0-9]{20}$/.test(selected.preparationOperationId ?? "")
       ? (await firestore.doc(`cmsPublishQueue/${selected.preparationOperationId}/backgroundPreparation/${selected.contextDigest}`).get()).data() : null;
-    // Retention waits for settle; running it during a lease: #1025.
-    if (pointerBefore?.state !== "idle" || pointerBefore.activeCommitSha !== runtime.release ||
+    // Retention also runs during a release lease (#1025): a withdrawal accepted
+    // in the lease must not leave previews without editorial context until settle.
+    if (pointerBefore?.activeCommitSha !== runtime.release ||
         queueBefore?.transport !== "public-context-no-build-v1" || queueBefore.runtime?.owner !== runtime.owner ||
         queueBefore.runtime.release !== runtime.release || queueBefore.publicContext?.contextDigest !== selected.contextDigest ||
         !previewContextDue(queueBefore, pointerBefore, clock(), false, preparationBefore)) return false;
@@ -59,13 +68,14 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
           firestore.doc(CURRENT), firestore.doc(CONTROL));
         const value = queue.data()?.previewContext;
         if (!ready(control.data(), runtime.release, serializerId) || !["pending", "failed", "success"].includes(queue.data()?.status) ||
-            pointer.data()?.state !== "idle" || pointer.data()?.activeCommitSha !== runtime.release ||
+            pointer.data()?.activeCommitSha !== runtime.release ||
             pointer.data()?.activeGeneration !== pointerBefore.activeGeneration ||
             currentRow.data()?.operationId !== selected.operationId || currentRow.data()?.contextDigest !== selected.contextDigest ||
             value?.claim !== queueBefore.previewContext.claim || value?.status !== "building" ||
             !retryExhausted(value, clock())) return false;
         transaction.update(firestore.doc(`cmsPublishQueue/${selected.operationId}`), { previewContext: { ...value,
-          status: "failed", claim: null, nextAttemptAt: null, error: "preview_context_retention_failed", diagnostic: "lease" } });
+          status: "failed", claim: null, nextAttemptAt: null, error: "preview_context_retention_failed", diagnostic: "lease",
+          ...leaseRefund(pointer.data(), value.attempts, clock()) } });
         return true;
       });
     }
@@ -126,7 +136,7 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
           // Receipt/selector failures precede the qualified claim. Record only
           // bounded failure metadata for the unchanged server-owned selection.
           const live = currentRow.data();
-          if (!ready(control.data(), runtime.release, serializerId) || pointer.data()?.state !== "idle" ||
+          if (!ready(control.data(), runtime.release, serializerId) ||
               pointer.data()?.activeCommitSha !== runtime.release || pointer.data()?.activeGeneration !== pointerBefore.activeGeneration ||
               !live || live.operationId !== selected.operationId || live.contextDigest !== selected.contextDigest ||
               live.runtime?.owner !== runtime.owner || live.runtime.release !== runtime.release ||
@@ -142,7 +152,8 @@ export function cloudEditorialPreviewRetention({ firestore, firebaseApp, runtime
         }
         transaction.update(queueRef, { previewContext: { ...failed, status: "failed", claim: null,
           error: "preview_context_retention_failed", diagnostic: stage,
-          nextAttemptAt: failed.attempts >= 4 ? null : clock() + 60_000 * 2 ** (failed.attempts - 1) } });
+          nextAttemptAt: failed.attempts >= 4 ? null : clock() + 60_000 * 2 ** (failed.attempts - 1),
+          ...leaseRefund(pointer.data(), failed.attempts, clock()) } });
       });
       return true;
     } finally { if (directory) await rm(directory, { recursive: true, force: true }); }

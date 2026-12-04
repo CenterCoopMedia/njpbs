@@ -209,6 +209,30 @@ it("records an expired final claim once without receipt or storage work", async 
   expect(await owner()()).toBe(false); expect(receiptReads).toBe(0); expect(puts).toBe(0);
 });
 
+it("retains during a release lease and gives back attempts the leased candidate refuses", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await db.doc("system/publicDeployment").update({ state: "deploying" });
+  publication = { ...publication, generation: 2 };
+  for (let attempt = 1; attempt <= 6; attempt++) {
+    expect(await owner()()).toBe(true);
+    expect(await preview()).toMatchObject({ status: "failed", attempts: 1, nextAttemptAt: clock + 60_000, diagnostic: "selector" });
+    clock += 60_000;
+  }
+  publication = { ...publication, generation: 1 };
+  expect(await owner()()).toBe(true);
+  expect(await preview()).toMatchObject({ status: "verified", publicationGeneration: 1 });
+});
+
+it("gives back an expired final claim during a release lease", async () => {
+  await db.doc("system/publicDeployment").update({ state: "reconciling" });
+  await queueRef().update({ previewContext: { status: "building", publicationGeneration: 1, contextDigest: digest,
+    manifestId: "b".repeat(64), publicationArtifactReceiptDigest: "d".repeat(64), attempts: 4,
+    startedAt: clock - 600_000, nextAttemptAt: clock - 1, claim: "Q".repeat(20) } });
+  expect(await owner()()).toBe(true);
+  expect(await preview()).toMatchObject({ status: "failed", attempts: 3, nextAttemptAt: clock + 60_000, claim: null });
+  expect(receiptReads).toBe(0); expect(puts).toBe(0);
+});
+
 it("global pause refuses a new claim and any CODE request", async () => {
   await db.doc("system/cmsPublicationRuntime").update({ phase: "paused" });
   expect(await owner()()).toBe(false); expect(receiptReads).toBe(0); expect(await preview()).toBeUndefined();
