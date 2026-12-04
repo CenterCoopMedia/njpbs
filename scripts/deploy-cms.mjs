@@ -280,9 +280,8 @@ const steps = {
       } });
     console.log(`Read back the live ${target.cmsApiWorker} version`);
   },
-  // cms-dev-deploy.yml confirms the live development renderer against its component receipt, so a development deploy
-  // records one around the renderer. A receipt for another commit cannot vouch for the live rollout: the renderer then
-  // deploys again under a new receipt.
+  // A development deploy records the renderer's component receipt around the renderer. A receipt for another
+  // commit cannot vouch for the live rollout: the renderer then deploys again under a new receipt.
   async renderer() {
     const rendererEnv = {
       CLOUDFLARE_API_TOKEN: dev ? env.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN : env.CLOUDFLARE_API_TOKEN,

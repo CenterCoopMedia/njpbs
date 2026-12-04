@@ -95,17 +95,6 @@ export function assertUnchangedPlan(plan) {
   return plan;
 }
 
-export function devMutationSelection({ plan, proved, publishingEnabled, rendererOnly, rendererRelease, readerInstall }) {
-  const independent = proved === true && plan?.releaseReason === "unchanged";
-  if (independent) {
-    assertUnchangedPlan(plan);
-    if (publishingEnabled !== "true" || rendererOnly || rendererRelease || readerInstall) refuse("dev-independent-mode");
-    return { independent: true, admin: true, backend: false, requireHold: false };
-  }
-  if (plan?.abort === true || publishingEnabled !== "false") refuse("dev-full-hold");
-  return { independent: false, admin: true, backend: true, requireHold: true };
-}
-
 // These tagged values retain Firestore types without serializing SDK internals.
 export function encodeContractValue(value) {
   if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number" && Number.isFinite(value)) return value;

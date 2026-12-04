@@ -333,22 +333,12 @@ describe("Route D Cut A boundary placement", () => {
     }
   });
   it("retains the current held full dev method without an Admin-only admission branch", () => {
-    const preflight = read("scripts/check-cms-public-contract.mjs");
-    const owner = preflight.slice(preflight.indexOf("async function nativeDevelopmentPlan"), preflight.indexOf("export async function devCompletedBaseline"));
-    expect(owner).toContain('if (!runtimeParametersMatch(state.providerFunctions, servingRuntimeParameters(parameters))) refuse("dev-configuration");');
     const steps = development.jobs.deploy.steps;
     const hold = steps.findIndex(row => row.name === "Require the dev publication hold before mutation");
     expect(steps[hold].run).toBe('test "$CMS_DEV_PUBLISH_ENABLED" = false');
-    expect(hold).toBeLessThan(proof(steps, "preflight"));
-    const names = ["Deploy dev Firestore rules and indexes", "Set the matched dev Admin revision", "Deploy and attest dev reader mounts", "Deploy and verify isolated dev exact-preview gateways"];
-    for (const name of names) {
-      const index = steps.findIndex(row => row.name === name);
-      expect(index).toBeGreaterThan(proof(steps, "preflight"));
-      expect(steps[index].if ?? "").not.toContain("independent");
-    }
-    const upload = steps.findIndex(row => row.name === "Upload dev Admin to Pages");
-    expect(proof(steps, "before-upload")).toBe(upload - 1);
-    expect(proof(steps, "settlement")).toBeGreaterThan(upload);
+    const gateways = steps.findIndex(row => row.name === "Deploy and verify isolated dev exact-preview gateways");
+    expect(gateways).toBeGreaterThan(hold);
+    expect(steps[gateways].if ?? "").not.toContain("independent");
   });
   it("cleans private inputs on every exit and transfers only named summary files", () => {
     for (const workflow of [production, development]) for (const current of Object.values(workflow.jobs)) {
@@ -449,16 +439,12 @@ describe("CMS deploy target", () => {
     for (const value of values) expect(value).toMatch(devOnly);
     const contract = Object.values(workflow.jobs).flatMap(current => current.steps).filter(row => row.name?.startsWith("Verify the singleton public contract at "));
     expect(contract.map(row => row.name)).toEqual(["preflight", "before-upload", "settlement"].map(at => `Verify the singleton public contract at ${at}`));
-    for (const row of contract) expect(row.env).toMatchObject({
-      CMS_CONTRACT_PUBLIC_TOKEN: "${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_PUBLIC_WORKER_TOKEN || '' }}",
-      CMS_CONTRACT_PREVIEW_TOKEN: "${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN || '' }}" });
   });
 
   it("keeps every Cloudflare write of a development run on dev names", () => {
     expect(branches("CMS_TARGET_FIREBASE_CONFIG")).toEqual(["'firebase.dev.json'", "'firebase.json'"]);
     expect(branches("CMS_TARGET_FIREBASE_RULES")).toEqual(["'firestore:rules,firestore:indexes'", "'firestore:rules,firestore:indexes,storage'"]);
     expect(workflow.env.CMS_TARGET_RENDERER_SHA).toBeUndefined();
-    expect(deploy).not.toContain("CMS_DEV_RENDERER_SOURCE_SHA");
     const steps = Object.values(workflow.jobs).flatMap(current => current.steps);
     expect(steps.some(row => row.name === "Refuse development steps that still act on production systems")).toBe(false);
     // The Studio master steps use the target's own master bucket: dev names its bucket, and only

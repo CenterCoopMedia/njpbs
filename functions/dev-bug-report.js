@@ -3,7 +3,7 @@
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { createCmsSubmitBugReportHandler, parseMultipartReport } = require("./bug-report");
 
-// Only the dev manifest exports this wrapper. Refuse missing/mixed target,
+// Development deployments serve this wrapper. It refuses a missing or mixed target,
 // delivery policy or revision before authentication, replay or persistence.
 function createDevCmsSubmitBugReportHandler(deps = {}) {
   const submit = createCmsSubmitBugReportHandler({

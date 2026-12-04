@@ -12,12 +12,8 @@ import { CONTRACT_SETTINGS, contractDigest, contractTarget, contractIdentity,
   compareContractInputs, captureNativeContract, boundedContractProof, writePrivateCapsule, readPrivateCapsule,
   assertUnchangedPlan, contractSummary, recheckContractSummary, refuse, CmsPublicContractError } from "./lib/cms-public-contract.mjs";
 import { readReceipt, collectLiveIdentities, functionsInventoryIdentity, fingerprintInputs, fingerprintFunctionGraph } from "./lib/cms-component-receipt.mjs";
-import { FUNCTION_RUNTIME_VARIABLES, runtimeParametersMatch } from "./lib/cms-release-plan.mjs";
-import { servingRuntimeParameters } from "./lib/functions-configuration.mjs";
-import { repositoryMatches } from "./lib/repository-identity.mjs";
+import { FUNCTION_RUNTIME_VARIABLES } from "./lib/cms-release-plan.mjs";
 import { readDeploymentManifest, renderCommittedDeploymentSource } from "./render-development-config.mjs";
-import { devPublicationIdentity } from "./assert-dev-cms-targets.mjs";
-import { isDevelopmentName } from "./lib/cms-target.mjs";
 import { contractRecipe, writeFunctionsContracts } from "./lib/functions-contracts.mjs";
 import { faultKind } from "./lib/provider-call.mjs";
 
@@ -80,10 +76,7 @@ export async function prepareContractRuntime(directory) {
 }
 
 export async function prepareDependencies({ directory, cwd, environment, candidateSha, previous }) {
-  const source = createRequire(join(cwd, "package.json"));
-  const configured = environment === "development" ? source("./functions/lib/publication-target.js").publicationTarget(environment) : undefined;
-  if (environment === "development" && (!configured?.origin || !process.env.CMS_DEV_ADMIN_ORIGIN)) refuse("capture-target");
-  const target = contractTarget(environment, process.env, configured);
+  const target = contractTarget(environment, process.env);
   const logs = await privateDirectory(directory, "prepare-");
   const install = async root => {
     const home = join(logs, "home"); await mkdir(home, { recursive: true, mode: 0o700 });
@@ -102,13 +95,7 @@ export async function prepareDependencies({ directory, cwd, environment, candida
       priorAdminSha = previous?.priorAdminSha ?? admin.body?.build?.revision;
       if (!SHA.test(rendererSha ?? "") || !SHA.test(priorAdminSha ?? "")) refuse("prepare-source");
     } catch (error) {
-      // No dev baseline is a full/unknown plan, not permission to publish.
-      // The held full method must still be able to establish the first baseline.
-      if (environment !== "development" || process.env.CMS_DEV_PUBLISH_ENABLED !== "false") {
-        throw Object.assign(new CmsPublicContractError("prepare-source"), { diagnostic: { cause: faultKind(error) } });
-      }
-      await writeFile(join(directory, "dependencies.json"), JSON.stringify({ candidateSha, roots: { trusted: trustedRoot, C1: cwd } }), { mode: 0o600 });
-      return;
+      throw Object.assign(new CmsPublicContractError("prepare-source"), { diagnostic: { cause: faultKind(error) } });
     }
     const roots = { trusted: trustedRoot, C1: cwd };
     for (const [name, sha] of [["R-source", rendererSha], ["C0", priorAdminSha]]) {
@@ -138,9 +125,7 @@ async function boundedJson(response, limit = MAX_WIRE) {
 }
 
 async function cloudflare(script, suffix, target, signal) {
-  const token = target.environment === "production" ? process.env.CLOUDFLARE_API_TOKEN :
-    script === target.workerName ? process.env.CMS_CONTRACT_PUBLIC_TOKEN :
-      script === target.previewWorker ? process.env.CMS_CONTRACT_PREVIEW_TOKEN : process.env.CLOUDFLARE_API_TOKEN;
+  const token = process.env.CLOUDFLARE_API_TOKEN;
   if (!token || !/^[a-f0-9]{32}$/i.test(ACCOUNT) || process.env.CLOUDFLARE_ACCOUNT_ID !== ACCOUNT) refuse("provider-credential");
   const body = await boundedJson(await fetch(`https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/workers/scripts/${script}/${suffix}`, {
     headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
@@ -156,7 +141,7 @@ async function selectedVersion(script, target, signal) {
       selected.versions[0].percentage !== 100 || !UUID.test(selected.versions[0].version_id ?? "")) refuse("mixed-worker-traffic");
   const version = await cloudflare(script, `versions/${selected.versions[0].version_id}`, target, signal);
   if (version.id !== selected.versions[0].version_id) refuse("worker-version");
-  return { versionId: version.id, deploymentId: selected.id, tag: version.annotations?.["workers/tag"], bindings: version.resources?.bindings };
+  return { versionId: version.id, deploymentId: selected.id, bindings: version.resources?.bindings };
 }
 
 function bindingIdentity(bindings) {
@@ -170,11 +155,6 @@ function bindingIdentity(bindings) {
 
 async function publicJson(url, target, signal) {
   const headers = { "cache-control": "no-cache" };
-  if (target.environment === "development") {
-    if (!process.env.CMS_DEV_ACCESS_CLIENT_ID || !process.env.CMS_DEV_ACCESS_CLIENT_SECRET) refuse("dev-read-credential");
-    headers["cf-access-client-id"] = process.env.CMS_DEV_ACCESS_CLIENT_ID;
-    headers["cf-access-client-secret"] = process.env.CMS_DEV_ACCESS_CLIENT_SECRET;
-  }
   const response = await fetch(url, { headers, cache: "no-store", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) });
   const rendererSha = response.headers.get("x-njpbs-renderer-sha");
   return { body: await boundedJson(response, 512 * 1024), rendererSha };
@@ -288,50 +268,6 @@ async function nativeProductionPlan({ candidateSha, cwd, directory, signal }) {
     functionDeployTargets: functions.function_deploy_targets };
 }
 
-async function nativeDevelopmentPlan({ state, target, candidateSha, cwd, signal }) {
-  await compareContractInputs({ candidateSha, baselineSha: state.identity.backend.baseline.sourceSha, cwd });
-  const stdout = await readFile(join(cwd, "functions/.env.njpbs-site-dev"), "utf8");
-  const parameters = Object.fromEntries(stdout.split(/\r?\n/).filter(line => line && !line.startsWith("#")).map(line => {
-    const at = line.indexOf("="); if (at < 1) refuse("dev-configuration"); return [line.slice(0, at), line.slice(at + 1)];
-  }));
-  Object.assign(parameters, devPublicationIdentity(process.env), { CMS_ADMIN_BUILD_REVISION: state.identity.priorAdminSha, CMS_PREVIEW_SERIALIZER_READY: "true",
-    CMS_PREVIEW_RENDERER_SHA: state.identity.backend.previewRendererSha });
-  if (!runtimeParametersMatch(state.providerFunctions, servingRuntimeParameters(parameters))) refuse("dev-configuration");
-  const require = createRequire(join(trustedRoot, "package.json"));
-  const { GoogleAuth } = require("google-auth-library");
-  const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-  const project = (await client.request({ url: `https://cloudresourcemanager.googleapis.com/v1/projects/${target.projectId}`, timeout: 15_000, signal })).data;
-  const seen = new Map();
-  for (const fn of state.providerFunctions) for (const binding of fn.serviceConfig?.secretEnvironmentVariables ?? []) {
-    if (![target.projectId, project.projectNumber].includes(binding.projectId) || !/^[A-Za-z0-9_-]+$/.test(binding.secret ?? "") ||
-        !/^[1-9][0-9]*$/.test(binding.version ?? "")) refuse("dev-secret-project");
-    const key = `${binding.projectId}/${binding.secret}`;
-    if (!seen.has(key)) seen.set(key, (await client.request({ url: `https://secretmanager.googleapis.com/v1/projects/${binding.projectId}/secrets/${binding.secret}/versions/latest`, timeout: 15_000, signal })).data);
-    const latest = seen.get(key);
-    if (latest.state !== "ENABLED" || latest.name?.split("/").at(-1) !== binding.version) refuse("dev-secret-version");
-  }
-  return { abort: false, releaseReason: "unchanged", functionsMutated: false, previewPaused: false, configurationRequiresRelease: false,
-    apiMutated: false, rulesMutated: false, indexesMutated: false, rendererMutated: false, functionDeployTargets: "" };
-}
-
-export async function devCompletedBaseline(priorAdminSha, functions, signal) {
-  const repository = process.env.GITHUB_REPOSITORY;
-  const owner = process.env.CMS_DEPLOY_OWNER;
-  if (!repositoryMatches(repository, process.env, process.env.GITHUB_REPOSITORY_ID) ||
-      !process.env.GITHUB_REPOSITORY_ID || !owner || !process.env.GITHUB_TOKEN) refuse("dev-baseline");
-  const response = await fetch(`https://api.github.com/repos/${repository}/actions/workflows/cms-dev-deploy.yml/runs?branch=main&status=success&per_page=20`, {
-    headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" }, signal,
-  });
-  const runs = (await boundedJson(response, 1024 * 1024)).workflow_runs;
-  // A dispatch may deploy an explicit deploy_ref, so head_sha names only the workflow revision. The
-  // deployed revision is the one each Function records; the run is the one whose window contains every update.
-  if (!functions.length || functions.some(fn => fn.serviceConfig?.environmentVariables?.CMS_ADMIN_BUILD_REVISION !== priorAdminSha)) refuse("dev-mixed-backend");
-  const run = runs?.find(row => row.event === "workflow_dispatch" && row.conclusion === "success" && row.actor?.login === owner &&
-    functions.every(fn => Date.parse(fn.updateTime) >= Date.parse(row.run_started_at) && Date.parse(fn.updateTime) <= Date.parse(row.updated_at)));
-  if (!run) refuse("dev-baseline");
-  return { runId: String(run.id), sourceSha: priorAdminSha, completedAt: run.updated_at };
-}
-
 export async function assertActiveRendererCheckpoint({ dependencies, rendererSha, ...checkpoint }) {
   const source = dependencies?.roots?.["R-source"];
   if (!SHA.test(rendererSha ?? "") || dependencies?.rendererSha !== rendererSha || typeof source !== "string" || !source) {
@@ -353,44 +289,23 @@ export async function readState({ firestore, target, cwd, dependencies }, { sign
   if (!SHA.test(rendererSha ?? "") || publicMetadata.rendererSha !== rendererSha || publicRoot?.state !== "idle" ||
       publicRoot.schemaVersion !== 1 || publicRoot.activeCommitSha !== rendererSha || !SHA.test(priorAdminSha ?? "")) refuse("public-binding");
   const native = createRequire(join(trustedRoot, "package.json"));
-  const sourceSha = target.environment === "production" ? functionsReceipt?.state === "complete" && functionsReceipt.mutation?.sourceSha : priorAdminSha;
+  const sourceSha = functionsReceipt?.state === "complete" && functionsReceipt.mutation?.sourceSha;
   if (!SHA.test(sourceSha ?? "")) refuse("baseline-incomplete");
   const graph = await fingerprintFunctionGraph(sourceSha, { cwd });
-  let expectedExports = Object.keys(graph.exports);
-  if (target.environment === "development") {
-    const { stdout } = await execute("git", ["show", `${sourceSha}:functions/dev-manifest.js`], { cwd });
-    const parsed = [...stdout.matchAll(/^  ([A-Za-z][A-Za-z0-9]*): "\.\/[A-Za-z0-9-]+",?$/gm)].map(row => row[1]);
-    if (!parsed.length) refuse("dev-manifest");
-    expectedExports = parsed;
-  }
-  const selectedFunctions = functions.filter(fn => (fn.labels?.["firebase-functions-codebase"] ?? "default") === (target.environment === "development" ? "dev" : "default"));
+  const expectedExports = Object.keys(graph.exports);
+  const selectedFunctions = functions.filter(fn => (fn.labels?.["firebase-functions-codebase"] ?? "default") === "default");
   if (selectedFunctions.length !== functions.length || functions.some(fn => fn.state !== "ACTIVE" || fn.serviceConfig?.allTrafficOnLatestRevision !== true ||
       fn.buildConfig?.entryPoint !== fn.name?.split("/").at(-1))) refuse("functions-inventory");
-  let baseline;
-  let previewIdentity;
-  if (target.environment === "production") {
-    if (![functionsReceipt, apiReceipt, rendererReceipt].every(row => row?.state === "complete") ||
-        contractDigest(functionsReceipt.mutation.providerIdentities) !== contractDigest(functionsInventoryIdentity(functions))) refuse("backend-receipt");
-    if (functionsReceipt.mutation.inputFingerprint !== await fingerprintInputs(sourceSha, "functions", { cwd }) ||
-        contractDigest(functionsReceipt.mutation.functionGraph) !== contractDigest(graph) ||
-        apiReceipt.mutation.inputFingerprint !== await fingerprintInputs(apiReceipt.mutation.sourceSha, "cmsApi", { cwd }) ||
-        await fingerprintInputs(apiReceipt.mutation.sourceSha, "cmsApi", { cwd }) !== await fingerprintInputs(sourceSha, "cmsApi", { cwd })) refuse("backend-source");
-    if (apiReceipt.mutation.providerIdentities.versionId !== api.versionId || apiReceipt.mutation.providerIdentities.script !== target.apiWorker) refuse("api-receipt");
-    previewIdentity = await collectLiveIdentities("renderer", { firestore });
-    if (contractDigest(previewIdentity) !== contractDigest(rendererReceipt.mutation.providerIdentities)) refuse("preview-receipt");
-    baseline = { sourceSha, receiptDigest: contractDigest([functionsReceipt, apiReceipt, rendererReceipt]) };
-  } else {
-    baseline = await devCompletedBaseline(priorAdminSha, functions, signal);
-    // The dev renderer has the same component receipt as production, read with the dev renderer token.
-    if (rendererReceipt?.state !== "complete") refuse("preview-receipt");
-    // Name the dev renderer explicitly: a caller may not set CMS_TARGET, and the default target is production.
-    const devRenderer = process.env.CMS_DEV_PREVIEW_RENDERER?.trim();
-    if (!isDevelopmentName(devRenderer)) refuse("preview-receipt");
-    previewIdentity = await collectLiveIdentities("renderer", { firestore, cloudflareToken: process.env.CMS_CONTRACT_PREVIEW_TOKEN ?? "",
-      applicationName: devRenderer });
-    if (contractDigest(previewIdentity) !== contractDigest(rendererReceipt.mutation?.providerIdentities)) refuse("preview-receipt");
-    if (api.tag !== priorAdminSha) refuse("dev-api-source");
-  }
+  if (![functionsReceipt, apiReceipt, rendererReceipt].every(row => row?.state === "complete") ||
+      contractDigest(functionsReceipt.mutation.providerIdentities) !== contractDigest(functionsInventoryIdentity(functions))) refuse("backend-receipt");
+  if (functionsReceipt.mutation.inputFingerprint !== await fingerprintInputs(sourceSha, "functions", { cwd }) ||
+      contractDigest(functionsReceipt.mutation.functionGraph) !== contractDigest(graph) ||
+      apiReceipt.mutation.inputFingerprint !== await fingerprintInputs(apiReceipt.mutation.sourceSha, "cmsApi", { cwd }) ||
+      await fingerprintInputs(apiReceipt.mutation.sourceSha, "cmsApi", { cwd }) !== await fingerprintInputs(sourceSha, "cmsApi", { cwd })) refuse("backend-source");
+  if (apiReceipt.mutation.providerIdentities.versionId !== api.versionId || apiReceipt.mutation.providerIdentities.script !== target.apiWorker) refuse("api-receipt");
+  const previewIdentity = await collectLiveIdentities("renderer", { firestore });
+  if (contractDigest(previewIdentity) !== contractDigest(rendererReceipt.mutation.providerIdentities)) refuse("preview-receipt");
+  const baseline = { sourceSha, receiptDigest: contractDigest([functionsReceipt, apiReceipt, rendererReceipt]) };
   const batches = await firestore.collection("system/publicDeployment/buildBatches").where("generation", "==", publicRoot.activeGeneration)
     .where("commitSha", "==", rendererSha).limit(2).get();
   if (batches.size !== 1 || !/^cms-[A-Za-z0-9]{20}$/.test(batches.docs[0].id)) refuse("checkpoint-unavailable");
@@ -648,7 +563,10 @@ export async function main(argv = process.argv.slice(2)) {
   if (command === "prepare") {
     const cwd = resolve(options["--source-root"] ?? process.cwd()), candidateSha = options["--candidate"];
     if (!SHA.test(candidateSha ?? "")) refuse("arguments");
-    if (options["--environment"] === "development" && process.env.CMS_DEV_PUBLISH_ENABLED === "false") return;
+    if (options["--environment"] === "development") {
+      if (process.env.CMS_DEV_PUBLISH_ENABLED !== "false") refuse("dev-publication-enabled");
+      return;
+    }
     if (options["--environment"] === "production") {
       const { verifyLivePublisher } = await import(pathToFileURL(join(trustedRoot, ".github/scripts/cms-deploy-compatibility.mjs")));
       try { await verifyLivePublisher(cwd, `${contractTarget("production", process.env).origin}/_publication.json`); return; }
@@ -667,7 +585,9 @@ export async function main(argv = process.argv.slice(2)) {
   const target = contractTarget(environment, process.env, source("./functions/lib/publication-target.js").publicationTarget(environment));
   const candidateSha = options["--candidate"];
   if (!SHA.test(candidateSha ?? "") || !options["--summary"]) refuse("arguments");
-  if (environment === "development" && process.env.CMS_DEV_PUBLISH_ENABLED === "false") {
+  // Development has no independent proof: a held development run returns the full result.
+  if (environment === "development") {
+    if (process.env.CMS_DEV_PUBLISH_ENABLED !== "false") refuse("dev-publication-enabled");
     const previous = options["--previous-summary"] ? JSON.parse(await readFile(options["--previous-summary"], "utf8")) : null;
     if (boundary !== "preflight" && (!previous || previous.result !== "full" || previous.candidateSha !== candidateSha)) refuse("resume-baseline");
     await writeFile(resolve(options["--summary"]), JSON.stringify({ schemaVersion: 1, result: "full", candidateSha, environment, projectId: target.projectId }) + "\n", { mode: 0o600 });
@@ -677,23 +597,21 @@ export async function main(argv = process.argv.slice(2)) {
     process.stdout.write(JSON.stringify({ schemaVersion: 1, result: "full", candidateSha }) + "\n");
     return;
   }
-  if (environment === "production") {
-    const { verifyLivePublisher } = await import(pathToFileURL(join(trustedRoot, ".github/scripts/cms-deploy-compatibility.mjs")));
-    let publisherSha;
-    try { publisherSha = await verifyLivePublisher(cwd, `${target.origin}/_publication.json`); }
-    catch (error) {
-      // Only the known non-ancestor refusal can proceed to independent proof.
-      if (!(error instanceof Error) || !error.message.startsWith("CMS deploy_ref must be an ancestor of live public renderer ")) refuse("public-first-refused");
+  const { verifyLivePublisher } = await import(pathToFileURL(join(trustedRoot, ".github/scripts/cms-deploy-compatibility.mjs")));
+  let publisherSha;
+  try { publisherSha = await verifyLivePublisher(cwd, `${target.origin}/_publication.json`); }
+  catch (error) {
+    // Only the known non-ancestor refusal can proceed to independent proof.
+    if (!(error instanceof Error) || !error.message.startsWith("CMS deploy_ref must be an ancestor of live public renderer ")) refuse("public-first-refused");
+  }
+  if (publisherSha) {
+    await writeFile(resolve(options["--summary"]), `${JSON.stringify({ schemaVersion: 1, result: "public-first", candidateSha, publisherSha, capturedAt: Date.now() })}\n`, { mode: 0o600 });
+    process.stdout.write(JSON.stringify({ schemaVersion: 1, result: "public-first", candidateSha }) + "\n");
+    if (process.env.GITHUB_OUTPUT) {
+      const { appendFile } = await import("node:fs/promises");
+      await appendFile(process.env.GITHUB_OUTPUT, "independent=false\n");
     }
-    if (publisherSha) {
-      await writeFile(resolve(options["--summary"]), `${JSON.stringify({ schemaVersion: 1, result: "public-first", candidateSha, publisherSha, capturedAt: Date.now() })}\n`, { mode: 0o600 });
-      process.stdout.write(JSON.stringify({ schemaVersion: 1, result: "public-first", candidateSha }) + "\n");
-      if (process.env.GITHUB_OUTPUT) {
-        const { appendFile } = await import("node:fs/promises");
-        await appendFile(process.env.GITHUB_OUTPUT, "independent=false\n");
-      }
-      return;
-    }
+    return;
   }
   const image = (await readFile(join(stateDirectory, IMAGE_FILE), "utf8")).trim();
   if (!IMAGE_ID.test(image)) refuse("runtime-image");
@@ -726,11 +644,8 @@ export async function main(argv = process.argv.slice(2)) {
       const attemptDirectory = await privateDirectory(directory, `attempt-${attempt}-`);
       const state = await readPinnedState({ signal, originalPriorAdminSha: previous?.priorAdminSha });
       await compareContractInputs({ candidateSha, baselineSha: state.identity.backend.baseline.sourceSha, cwd });
-      if (process.env.FORCE_FIREBASE === "true" || process.env.CMS_DEV_INSTALL_READER_BRIDGE === "true" || process.env.CMS_PRODUCTION_INSTALL_READER_BRIDGE === "true") refuse("plan-not-unchanged");
-      const plan = environment === "production" ? await nativeProductionPlan({ candidateSha, cwd, directory: attemptDirectory, signal }) :
-        await nativeDevelopmentPlan({ state, target, candidateSha, cwd, signal });
-      assertUnchangedPlan(plan);
-      if (environment === "development" && process.env.CMS_DEV_PUBLISH_ENABLED !== "true") refuse("dev-independent-mode");
+      if (process.env.FORCE_FIREBASE === "true" || process.env.CMS_PRODUCTION_INSTALL_READER_BRIDGE === "true") refuse("plan-not-unchanged");
+      assertUnchangedPlan(await nativeProductionPlan({ candidateSha, cwd, directory: attemptDirectory, signal }));
       if (dependencies.priorAdminSha !== state.identity.priorAdminSha) refuse("prepare-source-changed");
       await compareContractInputs({ candidateSha: state.identity.priorAdminSha, baselineSha: state.identity.backend.baseline.sourceSha, cwd });
       if (originalIdentity && contractDigest(originalIdentity) !== contractDigest(state.identity)) refuse("proof-contract-changed");

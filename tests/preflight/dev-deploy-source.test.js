@@ -20,9 +20,8 @@ function commit(cwd) {
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "dev-deploy-source-"));
   releaseRoot = join(root, "release"); trustedRoot = join(root, "trusted");
-  const files = ["scripts/smoke-cms-functions.mjs", "scripts/smoke-dev-cms-functions.mjs", "scripts/check-dev-anonymous-refusal.mjs", "scripts/lib/dev-deploy-source.mjs",
-    "scripts/deploy-dev-functions.mjs", "scripts/deploy-dev-reader-mounts.mjs", "scripts/deploy-dev-preview-gateways.mjs",
-    "functions/dev-index.js", "functions/dev-manifest.js"];
+  const files = ["scripts/smoke-cms-functions.mjs", "scripts/check-dev-anonymous-refusal.mjs", "scripts/lib/dev-deploy-source.mjs",
+    "scripts/deploy-dev-preview-gateways.mjs"];
   for (const file of files) {
     mkdirSync(join(releaseRoot, file, ".."), { recursive: true });
     writeFileSync(join(releaseRoot, file), "// Reviewed fixture source\n");
@@ -62,7 +61,7 @@ it.each(["GITHUB_SHA", "GITHUB_WORKFLOW_SHA", "GITHUB_REF", "GITHUB_ACTOR", "GIT
 });
 it.each(["release", "trusted"])("refuses dirty %s code before credentials", side => {
   const cwd = side === "release" ? releaseRoot : trustedRoot;
-  writeFileSync(join(cwd, "functions/dev-index.js"), "// Unreviewed code\n");
+  writeFileSync(join(cwd, "scripts/deploy-dev-preview-gateways.mjs"), "// Unreviewed code\n");
   expect(() => check()).toThrow();
 });
 it("refuses an old pin without the new dev identity contract", () => {
@@ -72,21 +71,16 @@ it("refuses an old pin without the new dev identity contract", () => {
   git(releaseRoot, "checkout", "--detach", old);
   expect(() => check({ DEPLOY_SHA: old, GITHUB_SHA: old, GITHUB_WORKFLOW_SHA: old })).toThrow("cmsDevReleaseChecks");
 });
-it("refuses a reviewed ancestor without the reader update command before selected code can run", () => {
-  const command = join(trustedRoot, "scripts/deploy-dev-reader-mounts.mjs");
+it("refuses a reviewed ancestor without the preview gateway command before selected code can run", () => {
+  const command = join(trustedRoot, "scripts/deploy-dev-preview-gateways.mjs");
   rmSync(command);
   const unsupported = commit(trustedRoot);
-  writeFileSync(command, "// Reviewed update-capable deployment\n");
+  writeFileSync(command, "// Reviewed gateway deployment\n");
   const current = commit(trustedRoot);
   git(releaseRoot, "fetch", trustedRoot, "main:refs/remotes/origin/main");
   git(releaseRoot, "checkout", "--detach", unsupported);
   expect(() => check({ DEPLOY_SHA: unsupported, GITHUB_SHA: current, GITHUB_WORKFLOW_SHA: current }))
-    .toThrow("scripts/deploy-dev-reader-mounts.mjs");
-});
-it.each(["CMS_DEV_INSTALL_READER_BRIDGE"])("keeps the exact-workflow-source restriction for %s", name => {
-  expect(() => check({ [name]: "true" })).toThrow("exact workflow source");
-  git(releaseRoot, "checkout", "--detach", trustedSha);
-  expect(check({ DEPLOY_SHA: trustedSha, [name]: "true" }).deploySha).toBe(trustedSha);
+    .toThrow("scripts/deploy-dev-preview-gateways.mjs");
 });
 it("refuses a noncanonical origin", () => {
   git(releaseRoot, "remote", "set-url", "origin", "https://example.test/unreviewed.git");
@@ -110,7 +104,6 @@ it("binds both dev jobs to the pin and runs the shared action from the trusted c
     const selected = job.steps.findIndex(step => step.run?.startsWith("node scripts/") || step.run?.startsWith("node .github/"));
     expect(selected).toBeGreaterThan(job.steps.indexOf(composite));
     expect(composite.with["github-token"]).toBe("${{ github.token }}");
-    expect(composite.with["install-reader-bridge"]).toBe("${{ inputs.install_reader_bridge }}");
     expect(job.permissions.actions).toBe("read");
   }
   const steps = action.runs.steps;
@@ -125,12 +118,9 @@ it("binds both dev jobs to the pin and runs the shared action from the trusted c
   expect(steps[ci].run).toBe("node .dev-deploy-gate/.github/scripts/require-main-ci.mjs");
   expect(steps[ci].env.GH_TOKEN).toBe("${{ inputs.github-token }}");
   expect(steps.filter(step => step.run).every(step => step.shell === "bash")).toBe(true);
-  const deploy = workflow.jobs.deploy.steps;
-  expect(deploy.findIndex(step => step.name === "Verify the complete dev smoke manifest before mutation"))
-    .toBeLessThan(deploy.findIndex(step => step.name === "Authenticate to dev Firebase with OIDC"));
 });
 
-it("restores a clean selected checkout before the strict reader operator", () => {
+it("restores a clean selected checkout after the trusted gates", () => {
   cpSync(trustedRoot, join(releaseRoot, ".dev-deploy-gate"), { recursive: true });
   expect(git(releaseRoot, "status", "--porcelain", "--untracked-files=normal")).toContain(".dev-deploy-gate/");
   const action = parse(readFileSync(new URL("../../.github/actions/dev-deploy-source-gates/action.yml", import.meta.url), "utf8"));

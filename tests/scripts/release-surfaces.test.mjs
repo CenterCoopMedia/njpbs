@@ -23,23 +23,15 @@ function fixture(t) {
   write("functions/package.json", JSON.stringify({ dependencies: { "firebase-functions": "1.0.0" } }));
   write("functions/health.js", "exports.health = () => {};\n");
   write("functions/index.js", 'lazyExport("health", "./health");\n');
-  write("functions/dev-index.js", "for (const [name, modulePath] of Object.entries(devFunctionManifest())) { const handler = require(modulePath)[name]; exports[name] = handler; }\n");
-  const devSource = body => `"use strict";
-const { CLOUD_WAKE_FUNCTIONS } = require("./lib/cloud-publication-wake-deployment");
-const DEV_FUNCTIONS = Object.freeze({ health: "./health" });
-function devFunctionManifest(deployment) { ${body ?? 'if (deployment?.enabled !== true || deployment.environment !== "development") return DEV_FUNCTIONS; const selected = { ...DEV_FUNCTIONS }; for (const name of CLOUD_WAKE_FUNCTIONS) selected[name] = "./no-build-cloud-wake"; return Object.freeze(selected);'} }
-module.exports = { DEV_FUNCTIONS, devFunctionManifest };\n`;
-  write("functions/dev-manifest.js", devSource());
-  write("functions/lib/cloud-publication-wake-deployment.js", "const CLOUD_WAKE_FUNCTIONS = Object.freeze([]);\n");
   track();
   const registry = {
     schemaVersion: 1,
     workflows: [".github/workflows/ci.yml"],
     wrangler: ["workers/wrangler.preview.dev.jsonc"],
-    functions: ["functions/dev-index.js", "functions/index.js"].map(entrypoint => ({ entrypoint, exports: [{ name: "health", module: "functions/health.js" }] })),
+    functions: [{ entrypoint: "functions/index.js", exports: [{ name: "health", module: "functions/health.js" }] }],
     machines: [{ id: "fixture-request", kind: "app", sources: ["functions/health.js"], states: ["pending", "complete"] }],
   };
-  return { directory, write, track, registry, devSource };
+  return { directory, write, track, registry };
 }
 
 test("current tracked deployment surfaces match the reviewed registry", () => {
@@ -55,7 +47,6 @@ for (const [name, path, source, diagnostic] of [
   ["repeated-hyphen Wrangler variant", "nested/wrangler---preview.dev.jsonc", "{}\n", /missing=.*wrangler---preview.dev.jsonc/],
   ["Functions export", "functions/index.js", 'lazyExport("health", "./health"); lazyExport("newHandler", "./health");\n', /missing=.*newHandler/],
   ["direct Functions export", "functions/index.js", 'lazyExport("health", "./health"); exports.newHandler = handler;\n', /missing=.*newHandler/],
-  ["dev direct export", "functions/dev-index.js", 'for (const [name, modulePath] of Object.entries(devFunctionManifest())) { exports[name] = handler; } exports.newHandler = handler;\n', /missing=.*newHandler/],
 ]) {
   test(`an unregistered ${name} fails the source contract`, t => {
     const f = fixture(t);
@@ -64,12 +55,6 @@ for (const [name, path, source, diagnostic] of [
     assert.throws(() => checkRegistry(f.registry, sourceInventory(f.directory)), diagnostic);
   });
 }
-
-test("a new literal dev manifest export needs a registry row", t => {
-  const f = fixture(t);
-  f.write("functions/dev-manifest.js", f.devSource().replace('health: "./health"', 'health: "./health", newHandler: "./health"'));
-  assert.throws(() => checkRegistry(f.registry, sourceInventory(f.directory)), /missing=.*newHandler/);
-});
 
 test("comments and strings do not create Functions exports", t => {
   const f = fixture(t);
@@ -113,29 +98,6 @@ test("static ESM exports keep their exported names and wildcard exports are refu
   const entries = entryExports("export function handler() {} export const option = 1; export { handler as renamed }; export default handler;", path, new Set());
   assert.deepEqual([...entries.keys()], ["handler", "option", "renamed", "default"]);
   assert.throws(() => entryExports('export * from "./handlers.js";', path, new Set()), /Unsupported Functions re-export/);
-});
-
-test("new computed development manifest producers are refused", t => {
-  const f = fixture(t);
-  for (const body of [
-    "return extraHandlers;",
-    'const selected = { ...DEV_FUNCTIONS, extra: "./health" }; return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; const target = selected; target.extra = "./health"; return Object.freeze(selected);',
-    'let selected = { ...DEV_FUNCTIONS }; selected = extraHandlers; return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; Reflect.set(selected, "extra", "./health"); return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; selected.extra ??= "./health"; return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; function add() { selected.extra = "./health"; } add(); return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; const [target] = [selected]; target.extra = "./health"; return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; const holder = { target: selected }; holder.target.extra = "./health"; return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; const target = (selected); target.extra = "./health"; return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; const name = "extra"; for (const n of CLOUD_WAKE_FUNCTIONS) selected[name] = "./no-build-cloud-wake"; return Object.freeze(selected);',
-    'const selected = { ...DEV_FUNCTIONS }; for (let name of CLOUD_WAKE_FUNCTIONS) { name = "extra"; selected[name] = "./no-build-cloud-wake"; } return Object.freeze(selected);',
-  ]) {
-    f.write("functions/dev-manifest.js", f.devSource(body));
-    assert.throws(() => sourceInventory(f.directory), /Changed Functions manifest producer|Computed Functions manifest/);
-  }
-  f.write("functions/dev-manifest.js", f.devSource().replace(/function devFunctionManifest[\s\S]*?\nmodule.exports/, 'const devFunctionManifest = deployment => Object.freeze({ ...DEV_FUNCTIONS, extra: "./health" });\nmodule.exports'));
-  assert.throws(() => sourceInventory(f.directory), /Changed Functions manifest producer/);
 });
 
 test("removed surfaces and machine owners cannot remain registered", t => {

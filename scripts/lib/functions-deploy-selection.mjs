@@ -19,11 +19,10 @@ import { fingerprintFunctionGraph } from "./cms-component-receipt.mjs";
 const run = promisify(execFile);
 const SHA = /^[0-9a-f]{40}$/;
 export const STAMP_KEYS = Object.freeze(["CMS_ADMIN_BUILD_REVISION", "CMS_PREVIEW_RENDERER_SHA"]);
-// The dev entry, the scripts that write Functions files at deploy time, and the selection itself are outside the
-// graph's shared inputs.
-export const DEPLOY_ALL_PATHS = Object.freeze(["functions/dev-index.js", "functions/dev-manifest.js",
-  "functions/lib/cloud-publication-wake-deployment.js", "scripts/prepare-cloud-publication-wake.mjs",
-  "scripts/configure-cms-functions.mjs", "scripts/resolve-media-purge.sh", "scripts/resolve-cost-ledger-pulls.sh",
+// The scripts that write Functions files at deploy time and the selection itself are outside the graph's shared
+// inputs.
+export const DEPLOY_ALL_PATHS = Object.freeze(["functions/lib/cloud-publication-wake-deployment.js",
+  "scripts/prepare-cloud-publication-wake.mjs", "scripts/configure-cms-functions.mjs", "scripts/resolve-media-purge.sh", "scripts/resolve-cost-ledger-pulls.sh",
   "scripts/lib/functions-deploy-selection.mjs", "scripts/lib/cms-component-receipt.mjs", "scripts/lib/cms-firebase-deploy.mjs"]);
 
 // The hash of what the deploy changed in tracked Functions files (the rendered deployment inputs). The graph renders

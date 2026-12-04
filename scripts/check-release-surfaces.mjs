@@ -73,45 +73,8 @@ function enclosingFunction(node) {
   return undefined;
 }
 
-function devManifestLoop(node) {
-  for (let parent = node.parent; parent; parent = parent.parent) {
-    if (!ts.isForOfStatement(parent)) continue;
-    const expression = parent.expression;
-    return ts.isCallExpression(expression) && expression.expression.getText() === "Object.entries" &&
-      ts.isCallExpression(expression.arguments[0]) && expression.arguments[0].expression.getText() === "devFunctionManifest";
-  }
-  return false;
-}
-
-const devProgram = `
-"use strict";
-const { CLOUD_WAKE_FUNCTIONS } = require("./lib/cloud-publication-wake-deployment");
-const DEV_FUNCTIONS = Object.freeze({});
-function devFunctionManifest(deployment) {
-  if (deployment?.enabled !== true || deployment.environment !== "development") return DEV_FUNCTIONS;
-  const selected = { ...DEV_FUNCTIONS };
-  for (const name of CLOUD_WAKE_FUNCTIONS) selected[name] = "./no-build-cloud-wake";
-  return Object.freeze(selected);
-}
-module.exports = { DEV_FUNCTIONS, devFunctionManifest };
-`;
-
-function devProgramShape(source, path) {
-  const shape = node => {
-    // The literal registration object is checked and inventoried separately.
-    if (ts.isVariableDeclaration(node) && node.name.getText() === "DEV_FUNCTIONS") return [node.kind, "DEV_FUNCTIONS", "registry-literals"];
-    const children = [];
-    ts.forEachChild(node, child => { children.push(shape(child)); });
-    const text = ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node) ? node.text : null;
-    const flags = ts.isVariableDeclarationList(node) ? node.flags & ts.NodeFlags.BlockScoped : 0;
-    return [node.kind, flags, text, children];
-  };
-  return JSON.stringify(shape(syntax(source, path)));
-}
-
-export function entryExports(source, path, files, { devAdapter = false } = {}) {
+export function entryExports(source, path, files) {
   const exports = new Map();
-  let adapters = 0;
   const add = (name, module) => {
     if (!/^[A-Za-z_$][\w$]*$/.test(name) || exports.has(name)) throw new Error(`Duplicate or invalid Functions export: ${path} ${name}`);
     exports.set(name, module);
@@ -129,13 +92,8 @@ export function entryExports(source, path, files, { devAdapter = false } = {}) {
       if (!target && containsExportTarget(left)) throw new Error(`Unsupported Functions assignment pattern: ${path}`);
       if (target && node.operatorToken.kind !== ts.SyntaxKind.EqualsToken) throw new Error(`Unsupported Functions assignment: ${path}`);
       if ((ts.isPropertyAccessExpression(left) || ts.isElementAccessExpression(left)) && exportTarget(left.expression)) {
-        if (devAdapter && ts.isElementAccessExpression(left) && left.argumentExpression.getText() === "name" && node.right.getText() === "handler") {
-          if (!devManifestLoop(node)) throw new Error(`Changed dev Functions adapter: ${path}`);
-          adapters++;
-        } else {
-          const name = ts.isPropertyAccessExpression(left) ? left.name.text : literal(left.argumentExpression, path);
-          add(name, path);
-        }
+        const name = ts.isPropertyAccessExpression(left) ? left.name.text : literal(left.argumentExpression, path);
+        add(name, path);
       } else if (exportTarget(left)) {
         if (!ts.isObjectLiteralExpression(node.right)) throw new Error(`Computed Functions export object: ${path}`);
         for (const property of node.right.properties) add(staticName(property.name, path), path);
@@ -152,48 +110,7 @@ export function entryExports(source, path, files, { devAdapter = false } = {}) {
     ts.forEachChild(node, visit);
   };
   visit(syntax(source, path));
-  if (devAdapter && adapters !== 1) throw new Error(`Changed dev Functions adapter: ${path}`);
   return exports;
-}
-
-function frozenDeclaration(source, path, name) {
-  let value;
-  const visit = node => {
-    if (ts.isVariableDeclaration(node) && node.name.getText() === name) {
-      if (value || !node.initializer || !ts.isCallExpression(node.initializer) || node.initializer.expression.getText() !== "Object.freeze" || node.initializer.arguments.length !== 1) {
-        throw new Error(`Changed Functions manifest: ${path}`);
-      }
-      value = node.initializer.arguments[0];
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(syntax(source, path));
-  if (!value) throw new Error(`Missing Functions manifest: ${path}`);
-  return value;
-}
-
-function devExports(read, files) {
-  const path = "functions/dev-manifest.js";
-  const source = read(path);
-  if (devProgramShape(source, path) !== devProgramShape(devProgram, path)) throw new Error(`Changed Functions manifest producer: ${path}`);
-  const object = frozenDeclaration(source, path, "DEV_FUNCTIONS");
-  if (!ts.isObjectLiteralExpression(object)) throw new Error(`Changed Functions manifest: ${path}`);
-  const result = new Map();
-  for (const property of object.properties) {
-    if (!ts.isPropertyAssignment(property)) throw new Error(`Computed Functions manifest: ${path}`);
-    const name = staticName(property.name, path);
-    if (result.has(name)) throw new Error(`Duplicate Functions manifest export: ${path} ${name}`);
-    result.set(name, moduleFile(literal(property.initializer, path), path, files));
-  }
-  const wakePath = "functions/lib/cloud-publication-wake-deployment.js";
-  const wake = frozenDeclaration(read(wakePath), wakePath, "CLOUD_WAKE_FUNCTIONS");
-  if (!ts.isArrayLiteralExpression(wake)) throw new Error(`Changed Functions manifest: ${wakePath}`);
-  for (const element of wake.elements) {
-    const name = literal(element, wakePath);
-    if (result.has(name)) throw new Error(`Duplicate Functions manifest export: ${wakePath} ${name}`);
-    result.set(name, moduleFile("./no-build-cloud-wake", path, files));
-  }
-  return result;
 }
 
 export function sourceInventory(root) {
@@ -210,19 +127,11 @@ export function sourceInventory(root) {
     const pkg = JSON.parse(read(path));
     if (pkg.dependencies?.["firebase-functions"]) entrypoints.add(posix.normalize(posix.join(posix.dirname(path), pkg.main ?? "index.js")));
   }
-  entrypoints.add("functions/dev-index.js");
   // Recovered standalone GCP Function, outside the Firebase package manifest.
   const billing = "infrastructure/billing-kill-switch/index.js";
   if (files.has(billing)) entrypoints.add(billing);
   const functions = [...entrypoints].sort().map(path => {
-    const devAdapter = path === "functions/dev-index.js";
-    const entries = entryExports(read(path), path, files, { devAdapter });
-    if (devAdapter) {
-      for (const [name, module] of devExports(read, files)) {
-        if (entries.has(name)) throw new Error(`Duplicate Functions export: ${path} ${name}`);
-        entries.set(name, module);
-      }
-    }
+    const entries = entryExports(read(path), path, files);
     if (!entries.size) throw new Error(`No Functions exports discovered: ${path}`);
     return { entrypoint: path, exports: [...entries].sort(([a], [b]) => a.localeCompare(b)).map(([name, module]) => ({ name, module })) };
   });

@@ -1,11 +1,14 @@
-import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEPLOYED_FUNCTION_NAMES, runCmsFunctionSmoke, runDevCmsFunctionSmoke } from "../../scripts/smoke-cms-functions.mjs";
+import {
+  DEPLOYED_FUNCTION_NAMES, DEVELOPMENT_SMOKE_FUNCTION_NAMES, runCmsFunctionSmoke, runTargetDevCmsFunctionSmoke,
+} from "../../scripts/smoke-cms-functions.mjs";
 
 beforeAll(() => vi.stubEnv("CMS_DEV_ACCESS_ORIGIN", "https://fixture.cloudflareaccess.com"));
 afterAll(() => vi.unstubAllEnvs());
 
-const { DEV_FUNCTIONS } = createRequire(import.meta.url)("../../functions/dev-manifest.js");
+const DEV_TARGET = Object.freeze({ environment: "development", apiOrigin: "https://dev-api.example.org",
+  functionsOrigin: "https://us-central1-njpbs-site-dev.cloudfunctions.net", adminOrigin: "https://dev-admin.example.org" });
 
 async function devResponse(url, init = {}) {
   const { origin, pathname } = new URL(url);
@@ -25,14 +28,23 @@ async function devResponse(url, init = {}) {
 }
 
 describe("isolated development smoke target", () => {
-  it("checks the real dev surface through dev origins with the shared refusal checks", async () => {
-    const names = Object.keys(DEV_FUNCTIONS);
+  it("probes only endpoints that the dev API serves", () => {
+    const withheld = readFileSync(new URL("../../cms-api/src/dev-endpoints.ts", import.meta.url), "utf8")
+      .match(/DEV_WITHHELD_ENDPOINTS[\s\S]*?\]\);/)[0].match(/"[A-Za-z0-9]+"/g).map(name => JSON.parse(name));
+    expect(withheld.length).toBeGreaterThan(0);
+    for (const name of DEVELOPMENT_SMOKE_FUNCTION_NAMES) {
+      expect(DEPLOYED_FUNCTION_NAMES, name).toContain(name);
+      expect(withheld, name).not.toContain(name);
+    }
+  });
+  it("checks the real dev surface through dev origins", async () => {
+    const names = DEVELOPMENT_SMOKE_FUNCTION_NAMES;
     const calls = [];
     const request = async (url, init = {}) => {
       calls.push([url, init]);
       return devResponse(url, init);
     };
-    const result = await runDevCmsFunctionSmoke({ deployedFunctionNames: names, request });
+    const result = await runTargetDevCmsFunctionSmoke({ baseUrl: DEV_TARGET.apiOrigin, target: DEV_TARGET, request });
     expect(result.checked).toBe(calls.length);
     const endpoints = new Set(calls.map(([url]) => new URL(url).pathname.slice(1)));
     for (const name of names.filter(name => !name.startsWith("on"))) expect(endpoints.has(name), name).toBe(true);
@@ -48,12 +60,6 @@ describe("isolated development smoke target", () => {
     ]);
   });
 
-  it.each([undefined, DEPLOYED_FUNCTION_NAMES, Object.keys(DEV_FUNCTIONS).filter(name => name !== "cmsReaderV2"),
-    [...Object.keys(DEV_FUNCTIONS), "cmsUnexpected"]])("rejects an unverified or incomplete manifest before HTTP", async deployedFunctionNames => {
-    const request = vi.fn();
-    await expect(runDevCmsFunctionSmoke({ deployedFunctionNames, request })).rejects.toThrow("complete dev manifest");
-    expect(request).not.toHaveBeenCalled();
-  });
   it.each([
     { baseUrl: "https://dev-api.example.org" },
     { functionsOrigin: "https://us-central1-njpbs-site-dev.cloudfunctions.net" },
@@ -63,7 +69,7 @@ describe("isolated development smoke target", () => {
     await expect(runCmsFunctionSmoke({ ...patch, request })).rejects.toThrow();
     expect(request).not.toHaveBeenCalled();
   });
-  it("runs the production entry on the development tuple with the dev manifest", async () => {
+  it("runs the production entry on the development tuple with the development smoke names", async () => {
     const calls = [];
     const request = async (url, init = {}) => {
       calls.push(url);
@@ -75,7 +81,7 @@ describe("isolated development smoke target", () => {
     expect(calls.at(-1)).toBe("https://dev-admin.example.org");
     for (const url of calls) expect(url).not.toMatch(/https:\/\/(?:cms-api|admin)\.njpbs\.org|njpbs-site\.cloudfunctions/);
     const endpoints = new Set(calls.map(url => new URL(url).pathname.slice(1)));
-    for (const name of Object.keys(DEV_FUNCTIONS).filter(name => !name.startsWith("on"))) expect(endpoints.has(name), name).toBe(true);
+    for (const name of DEVELOPMENT_SMOKE_FUNCTION_NAMES.filter(name => !name.startsWith("on"))) expect(endpoints.has(name), name).toBe(true);
   });
   it("fails the development entry when the dev Admin is not admitted", async () => {
     await expect(runCmsFunctionSmoke({ environment: "development", request: devResponse })).rejects.toThrow("Admin authentication shell");
@@ -89,16 +95,11 @@ describe("isolated development smoke target", () => {
     await expect(runCmsFunctionSmoke({ environment: "development", ...patch, request })).rejects.toThrow("exact development target tuple");
     expect(request).not.toHaveBeenCalled();
   });
-  it("refuses an anonymously exposed dev Admin", async () => {
-    await expect(runDevCmsFunctionSmoke({ deployedFunctionNames: Object.keys(DEV_FUNCTIONS),
-      request: (url, init) => new URL(url).hostname === "dev-admin.example.org"
-        ? Promise.resolve(new Response(null, { status: 200 })) : devResponse(url, init),
-    })).rejects.toThrow("Dev anonymous refusal failed");
-  });
   it("fails the dev smoke when a deployed settings boundary stops refusing anonymous writes", async () => {
     const request = async url => new Response(null, {
       status: url.endsWith("/health") ? 200 : url.endsWith("/donationHealth") ? 405 : 404,
     });
-    await expect(runDevCmsFunctionSmoke({ deployedFunctionNames: Object.keys(DEV_FUNCTIONS), request })).rejects.toThrow("expected 401");
+    await expect(runTargetDevCmsFunctionSmoke({ baseUrl: DEV_TARGET.apiOrigin, target: DEV_TARGET, request }))
+      .rejects.toThrow("expected 401");
   });
 });

@@ -459,16 +459,15 @@ public conversion at OLD, then Stage B schema-two replay remain ordered. Actual
 deployed old/new readers must replay supported Post/Page/chrome/settings/record
 and saved-preview contracts, not only fixture DTOs.
 
-The development reader manifest and production rollback-family manifest remain
-separate. Whole/partial-family checks refuse incomplete exports. Installation
+Whole/partial-family checks refuse incomplete exports. Installation
 requires fresh reader receipt/probe and exact bytes. Already started/uncertain
 bridge attempts must settle or receive their explicit original issuance fence
 before session-retirement proof; an old success-shaped catalog is insufficient.
 
-Enabled-reader workflow inputs are `install_reader_bridge=true`, the original
+Enabled-reader inputs of `cms-staging-deploy.yml`, which installs readers on
+production only, are `install_reader_bridge=true`, the original
 `reader_operation_id` and the exact `reader_install_authorization` supplied by
 the private operator step; no historical approval phrase is published here.
-Development additionally keeps `CMS_DEV_PUBLISH_ENABLED=false` throughout.
 Production requires `force_firebase=true`, first workflow attempt and exact equality of
 current trusted workflow, checkout and `deploy_ref` SHAs; ordinary ancestor-NEW
 admission does not apply to this opt-in installation. Default dispatch leaves
@@ -481,29 +480,9 @@ Functions cohort, actual source/flags/candidate bindings and API one-version
 100% readback, then verify candidates, complete native receipts and commit
 installed-reader evidence with fresh provider observations. Retain the sanitized
 deployment artifact for Stage A, not as Stage A/B bridge or fresh OLD-control
-preparation. A later routine dev deploy returns mounts off; it is not a reader
-refresh. Failed/interrupted installation preserves original run/attempt/receipts
+preparation. Failed/interrupted installation preserves original run/attempt/receipts
 and refuses automatic rerun or a new ID to bypass uncertainty. A complete
 component without matching reader compatibility is a refusal, not installed proof.
-
-The retained command sequence in protected Bash with exact private source/
-packet/credential setup stays:
-
-| Order | Native command |
-| --- | --- |
-| Capture | `node scripts/capture-cms-reader-reply-sources.mjs njpbs-site-dev "$READER_SOURCE_PLAN"` with matching account stdin |
-| Build adapter | `node scripts/build-cms-reader-install-adapter.mjs "$READER_ADAPTER_CONFIG" "$READER_ADAPTER_BUNDLE"` |
-| Prepare A | `node scripts/prepare-cms-reader-bridge-request.mjs njpbs-site-dev "$READER_OPERATION_A" legacy-first-install "$READER_ADAPTER_BUNDLE" "$READER_ADAPTER_SHA256" "$READER_REQUEST_A"` with matching account stdin |
-| Prove A | `node scripts/install-cms-reader-bridge.mjs prove njpbs-site-dev "$READER_REQUEST_A" "$READER_ADAPTER_BUNDLE" "$READER_ADAPTER_SHA256"` |
-| Install A | Same command with `install` in place of `prove`; retain original request on uncertainty |
-| Preview bootstrap | `node scripts/bootstrap-cms-preview-pair.cjs plan njpbs-site-dev "$PREVIEW_BOOTSTRAP_IDENTITY" "$CONSUMER_ADAPTER_BUNDLE" "$CONSUMER_ADAPTER_SHA256"` |
-
-Prove uses provider/Google/staff-JWT/edge-secret fds 4/12/13/14; install and
-preview-bootstrap plan use provider/Google fds 4/12. Describe only opened pipes
-with `node scripts/describe-cms-reader-credential-pipes.mjs 4 12 13 14` or
-`4 12`, passing its output as `CMS_READER_CREDENTIAL_PIPES`; matching SDK account
-stays stdin. Do not use this development layout for production wrappers. The
-private step supplies streams, original outputs and Stage B request.
 
 ## Saved preview pairs and editorial context
 
@@ -647,94 +626,6 @@ at 240s and readback at 120s as above. Timeout/signal is not proof remote effect
 stopped: preserve original attempt and reconcile; do not repeat a mutation.
 Plain Node pins its source hook only after the built-in-only gate. Keep no-clobber
 receipts and original operation state in the retained session.
-
-## Development first-install order
-
-Private packet freezes OLD/NEW, exact source/reader/image/plan references,
-original IDs/digests, windows and expectations before execution. Development
-targets only its isolated project/staff-gated origin; no production route-swap
-operator. If inactive sequence-zero enrollment must be replaced, use its
-separately reviewed retirement first; never abandon an enrolled history by
-starting the first-install rows again.
-
-1. Bring the actual legacy predecessor to compatible OLD through its separately
-   authorized owner; verify both private current-CODE RPCs against that actual
-   OLD renderer. Required source-input census fixes must exist in OLD and NEW.
-   A newer operator cannot relabel an incompatible source as fixed.
-2. If missing, establish exact native predecessor runtime/media controls using
-   `08a-runtime-initialize.sh` then `08b-media-lifecycle-initialize.sh`, with fresh
-   idle predecessor, exact public receipt bytes and actual provider identities.
-   Classify/settle historical batches through `08c-historical-batches.sh` before
-   freezing pause expectations. Never infer a baseline from local hints.
-3. Run or reconcile original `09-public-pause.sh`, `10-close-inspect.sh`,
-   `10a-preview-pause.sh`, `10b-enrollment-inspect.sh` and `11-enroll.sh`:
-   original public/preview drain, independent closed fences, stable cutoff,
-   then ONE atomic log head + complete global baseline + enrollment receipt.
-   Fresh pair resources are not prerequisites for this original enrollment.
-   Optional `09a-public-pause-recovery.sh` is limited to the original failed
-   development pause; it is never a production recovery command.
-4. Freeze enrolled source inputs OLD then NEW with
-   `bash scripts/development-install/code-pack/freeze.sh`; prepare immutable
-   images with `image-context.sh`, perform the separately authorized exact image
-   build, then `extract.sh` and `build.sh` in that same directory. These latter
-   names mean `bash scripts/development-install/code-pack/<name>`. Verify actual
-   extracted graph and full native code-asset digest before freezing/reviewing
-   either schema-three publisher packet. Preserve obsolete image/pack evidence;
-   never repeat enrollment after resources are installed.
-5. Upload OLD publisher then NEW using their native `--upload` commands. Derive
-   the original slot plan with actual UUIDs; run
-   `bash scripts/development-install/00-private-slots.sh`; complete/register OLD
-   then NEW using original `--complete --slot-plan --slot-plan-digest`; apply
-   OLD then NEW and read back both. Publisher command consumes provider stdin
-   and SDK fd 3; the **slot wrapper instead consumes provider fd 3 and SDK fd 4**.
-   Never interchange these layouts or guess/register an incomplete pair.
-6. Complete actual private Access/policies, reader gateways/operator, both reader
-   seals, deployed Functions/API mounts and OLD/NEW preview installations with
-   their original receipts. Upload or candidate health alone is insufficient.
-   Preserve complete served Admin baseline and separate candidate artifact.
-7. `19-old-code.sh`, then `20-stage-a.sh`; `21-preview-plan.sh`, then
-   `22-preview-convert.sh` select current OLD preview using its original CAS.
-   Keep legacy preview and accepted-source/claim ownership intact.
-8. `29-initial-pair-staging.sh`, `30-controls.sh`, `30a-initial-pairs.sh` and
-   `31-initial.sh` use actual OLD/NEW bytes/replay/fresh qualification and exact
-   paused-first-install guards to convert public root selecting OLD. A schema-two
-   root must refuse before conversion; private byte qualification is independent.
-9. `32-staff-binding.sh`, `40-stage-b.sh` and `50-resume.sh` finish actual reader/
-   gateway/admission bindings and resume only the logged path under the original
-   fence. `60-native-schedule.sh` verifies native scheduled saves through original
-   owners. Each row requires its native receipt, not just shell exit.
-
-The command files live in [scripts/development-install/](../../scripts/development-install/).
-Use each block's exact named private held session and state mirror after every
-block/refusal. A mirror failure stops progression. For `19-old-code.sh`,
-`29-initial-pair-staging.sh` and `30a-initial-pairs.sh`, explicit `readback`
-recovers original receipts; never rerun a provider effect to reconstruct state.
-The private mirror command and packet are not copied into public source.
-
-### Development pause and drain refusal
-
-Pause packet binds original first-install operation, ready OLD primary/cloud
-runtime and exact idle legacy pointer digest. All pointer-mutating work settles
-before freezing it. Allowed already-accepted build-free work may drain after
-pause only with exact original queue/revision/runtime and current-context
-preparation owner. Malformed/exhausted/final-expired preparations refuse before
-pause; exhaustion afterward creates immutable STOP even if parent still pending.
-
-The apply transaction changes only two ready phases to paused and creates the
-original attempt. Drain checks queues, canonical retired batches, current-context
-preparations, both original journals/releases, external refresh, outputs and Home
-owner/refresh. Each collection is bounded to 1,000; oversize/malformed/claimed/
-retrying/nonterminal histories refuse without truncation. Original canonical
-terminal labels, including historical failure/unconfirmed/deployed, stay distinct.
-Pause never transfers/cancels/retries/repairs accepted work. Recover its original
-attempt instead of changing packet expectations or manufacturing terminal rows.
-
-The separate development `09a` continuation retains the original immutable STOP,
-records failed work as failed-not-published and keeps pins paused; it never
-reruns failed accepted work or relabels original drain success. Its separately
-authorized original receipt and fresh `canContinue` readback are required.
-`50-resume.sh` is post-enrollment logged resume, not pre-enrollment failure
-recovery. Later task progress alone cannot reopen fences or bypass a failed pause.
 
 ## Production first-install and switch order
 

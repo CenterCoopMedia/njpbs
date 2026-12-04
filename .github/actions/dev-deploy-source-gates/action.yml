@@ -7,9 +7,6 @@ inputs:
   artifact-name:
     description: Distinct identity artifact for this job.
     required: true
-  install-reader-bridge:
-    description: Preserve the exact-source reader installation restriction.
-    default: 'false'
 runs:
   using: composite
   steps:
@@ -18,8 +15,6 @@ runs:
       shell: bash
       run: node .github/scripts/metered-api-scan.mjs
     - name: Require the exact reviewed dev pin
-      env:
-        CMS_DEV_INSTALL_READER_BRIDGE: ${{ inputs.install-reader-bridge }}
       shell: bash
       run: node .dev-deploy-gate/.github/scripts/require-dev-deploy-source.mjs
     - name: Require successful main CI for the exact dev pin
