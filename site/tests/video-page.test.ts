@@ -75,6 +75,8 @@ describe("video page analytics exclusion", () => {
     "<script>const f = document.createElement('iframe'); f.src = 'https://www.youtube.com/embed/' + id; document.body.append(f);</script>",
     '<img src="/x.png" onerror="build()">',
     '<a href="javascript:build()">Play</a>',
+    '<a href=" JavaScript:build()">Play</a>',
+    '<script type="module">build()</script>',
   ])("counts Custom HTML that can run code as a player, but not the same page content: %s", html => {
     expect(hasVideoPlayer(html)).toBe(false);
     expect(hasVideoPlayer(renderHtmlBlock({ html }))).toBe(true);
@@ -88,7 +90,9 @@ describe("video page analytics exclusion", () => {
 
   it.each([
     '<a href="https://youtube.com/embed/od8NMua_mEw">Watch</a>',
-    '<p>Set one = two, then read about javascript in the guide.</p>',
+    '<p>Set one = two. JavaScript: A beginner guide.</p>',
+    '<!-- <script>build()</script> -->',
+    '<script type="application/ld+json">{"@type":"NewsArticle"}</script>',
     '<iframe src="/local-frame/"></iframe>',
     '<iframe src="//njpbs.org/local-frame/"></iframe>',
     '<iframe src="http://["></iframe>',

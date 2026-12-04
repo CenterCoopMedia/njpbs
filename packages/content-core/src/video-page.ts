@@ -22,8 +22,18 @@ const LEAD_PLAYER = tag("section", String.raw`(?<=[\s"'])data-post-lead-player(?
 const NEWSCAST_PLAYER = tag("section", String.raw`(?<=[\s"'])data-home-newscast-player(?:\s|=|>)`);
 const DEFERRED_YOUTUBE = tag("iframe", String.raw`(?<=[\s"'])data-deferred-youtube-src\s*=`);
 // Custom HTML runs staff code in its sandbox, and that code can build a player
-// no markup scan can see. Any way to run code there counts as a player.
-const CUSTOM_CODE = [tag("script", ""), tag(String.raw`[a-z][\w-]*`, String.raw`(?<=[\s"'/])on[a-z]+\s*=`), /javascript:/i];
+// no markup scan can see. A script that is not JSON data, an event handler or a
+// javascript: URL counts as a player; comments and prose do not.
+const SCRIPT_TYPE = new RegExp(String.raw`<script\b(${ATTRIBUTES})>`, "gi");
+const HANDLER = tag(String.raw`[a-z][\w-]*`, String.raw`(?<=[\s"'/])on[a-z]+\s*=`);
+const SCRIPT_URL = tag(String.raw`[a-z][\w-]*`, String.raw`(?<=[\s"'/])[\w-]+\s*=\s*["']?\s*javascript:`);
+
+function runsCode(html: string): boolean {
+  const live = html.replace(/<!--[\s\S]*?(?:-->|$)/g, "");
+  if (live.search(HANDLER) >= 0 || live.search(SCRIPT_URL) >= 0) return true;
+  return [...live.matchAll(SCRIPT_TYPE)].some(([, attributes]) =>
+    !/(?:^|[\s"'/])type\s*=\s*["']?[^"'\s>]*json/i.test(attributes));
+}
 // A srcdoc value decoded once is the document the frame loads, however the
 // attribute was serialized.
 const ENTITIES: Record<string, string> = { lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" };
@@ -51,7 +61,7 @@ function hasPlayerMarkup(html: string, customHtml: boolean): boolean {
   // a visitor could load analytics, then reveal the player on that same page.
   if ([LEAD_PLAYER, NEWSCAST_PLAYER, DEFERRED_YOUTUBE].some(pattern => html.search(pattern) >= 0)) return true;
   if (/<video\b/i.test(html)) return true;
-  if (customHtml && CUSTOM_CODE.some(pattern => html.search(pattern) >= 0)) return true;
+  if (customHtml && runsCode(html)) return true;
   for (const match of html.matchAll(SOURCE)) {
     try {
       const url = new URL(match[1] ?? match[2] ?? match[3], SITE_ORIGIN);
