@@ -106,7 +106,15 @@ export async function openSpecimen(
       window.dispatchEvent(new Event("resize"));
     });
   }
-  if (pair.id.startsWith("media-favorites-") && pair.id !== "media-favorites-toolbar") {
+  if (pair.id.startsWith("media-favorites-viewer-")) {
+    // The viewer specimens open from their URL. Their dialogs cover the grid.
+    const dialog = page.getByRole("dialog", { name: pair.id.endsWith("image") ? "Station image"
+      : pair.id.endsWith("document") ? "Brand guide" : "Archive interview" });
+    await dialog.waitFor({ state: "visible" });
+    if (pair.id.endsWith("video")) {
+      await dialog.getByRole("toolbar", { name: "Preview actions" }).waitFor({ state: "visible" });
+    }
+  } else if (pair.id.startsWith("media-favorites-") && pair.id !== "media-favorites-toolbar") {
     const grid = page.getByRole("grid", { name: "Favorite media" });
     await grid.waitFor({ state: "visible" });
     if (pair.id === "media-favorites-selection") {
@@ -117,18 +125,6 @@ export async function openSpecimen(
       await grid.getByRole("checkbox", { name: "Select unavailable favorite" }).focus();
       await page.getByRole("heading", { name: "Favorites", exact: true }).hover();
       await expect(page.getByRole("group", { name: "Details for Station image", exact: true })).toBeHidden();
-    }
-    if (pair.id.startsWith("media-favorites-viewer-")) {
-      const name = pair.id.endsWith("image") ? /^Station image, image/
-        : pair.id.endsWith("document") ? /^Brand guide, PDF/
-          : /^Archive interview, video/;
-      await grid.getByRole("button", { name }).click();
-      await page.getByRole("dialog", { name: pair.id.endsWith("image") ? "Station image"
-        : pair.id.endsWith("document") ? "Brand guide" : "Archive interview" }).waitFor({ state: "visible" });
-      if (pair.id.endsWith("video")) {
-        await page.getByRole("dialog", { name: "Archive interview" })
-          .getByRole("toolbar", { name: "Preview actions" }).waitFor({ state: "visible" });
-      }
     }
   }
   // Interaction tests retain React-owned IDs so later renders keep ARIA links valid.

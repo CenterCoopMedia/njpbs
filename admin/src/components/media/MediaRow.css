@@ -421,6 +421,8 @@
 
   .media-row-open {
     display: -webkit-box;
+    /* Keep the row height when the title wraps differently after the font loads. */
+    min-block-size: 2lh;
     white-space: normal;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
