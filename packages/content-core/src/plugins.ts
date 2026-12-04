@@ -2,7 +2,7 @@
 import { MAX_DATASET_BYTES, validateDatasetRelease, type DatasetRelease } from "./datasets.ts";
 
 export const PLUGIN_HOST_APIS = ["2026-12"] as const;
-export const PLUGIN_PERMISSIONS = ["datasets:read", "datasets:draft", "datasets:connect", "screens", "embeds", "embeds:scripted"] as const;
+export const PLUGIN_PERMISSIONS = ["datasets:read", "datasets:draft", "datasets:connect", "content:read", "screens", "embeds", "embeds:scripted"] as const;
 export const PLUGIN_DATASET_KINDS = ["dataset-release", "record"] as const;
 export const PLUGIN_SCREEN_ICONS = ["link", "file", "folder", "home", "calendar", "media", "users", "settings"] as const;
 /** The election connection bound; one plugin cannot fill the refresh queue. */
