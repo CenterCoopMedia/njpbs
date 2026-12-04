@@ -830,8 +830,8 @@ function ConnectionRow({ api, status, datasetKey, title, dataFigure, removed, co
       {changing ? <Button onClick={() => { setChanging(false); setDatasetId(""); }}>Cancel</Button> : null}
     </div> : null}
     {canAct && connection ? <div className="plugins-actions">
-      {figureDatasetId ? <Link className={buttonClassName("secondary")} to={contentPagesPath(figureDatasetId)}>
-        Place on a page<span className="sr-only"> for {title}</span>
+      {figureDatasetId ? <Link className={buttonClassName("secondary")} to={contentPagesPath(figureDatasetId)} aria-label={`Place on a page for ${title}`}>
+        Place on a page
       </Link> : null}
       {awaitsApproval(connection) && !removed ? <Button variant="primary" onClick={() => ask({
         title: `Approve the waiting feed for ${title}?`,
