@@ -355,6 +355,7 @@ describe("install preview and staff requests", () => {
 
   it("says when the staff requests could not be read and reads them again on request", async () => {
     mocks.requestFailures = 1;
+    mocks.moreRequests = true;
     serve([status(false, [])]);
     renderAt();
     const failure = await screen.findByText("Boardwalk could not read the requests from staff.", { exact: false });
@@ -362,13 +363,9 @@ describe("install preview and staff requests", () => {
     fireEvent.click(within(failure.closest(".inline-message, [role=alert]") as HTMLElement).getByRole("button", { name: "Try again" }));
     const requests = await screen.findByRole("region", { name: "Requests from staff" });
 
-    // A later read that fails keeps the rows it had and still says so, with a retry.
+    // Clearing a request at the cap refreshes the list while the library stays open.
     mocks.requestFailures = 1;
-    fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
-    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
-    fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: "owner/data-hub" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
-    fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
+    fireEvent.click(within(requests).getByRole("button", { name: "Clear" }));
     expect(await within(requests).findByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeInTheDocument();
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
     fireEvent.click(within(requests).getByRole("button", { name: "Try again" }));
