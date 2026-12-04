@@ -230,7 +230,7 @@ function summarizeContentDocument(document) {
 async function readAddressedContentSummaries(firestore, _parsedQuery, {
   unpaged = false,
   principal = null,
-  hiddenPostId,
+  hiddenPostId = "",
 } = {}) {
   // Do not apply list filters here. allCount, mine, and assignment totals are
   // derived from the authorized set after this read.

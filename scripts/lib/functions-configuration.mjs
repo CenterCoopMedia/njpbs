@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import fixtureConfig from "../../functions/lib/preview-smoke-fixture.js";
 import { studioTitleFilesParameter } from "./studio-title-files.mjs";
 import { cmsTarget, isDevelopmentName } from "./cms-target.mjs";
 
@@ -92,6 +91,8 @@ function developmentInputs(env, variables) {
     CMS_MEDIA_R2_BUCKET: bucket,
     CMS_ANALYTICS_MAILCHIMP_AUDIENCE_ID: "0000000000",
     CMS_PREVIEW_SERIALIZER_READY: "true",
+    // The deploy workflow passes the selected GitHub Environment's smoke
+    // target in the variables object, as it does for the seed.
     CMS_PREVIEW_SMOKE_TARGET: env.CMS_PREVIEW_SMOKE_TARGET ?? variables.CMS_PREVIEW_SMOKE_TARGET,
     CMS_STAFF_EMAIL_ADMIN_ORIGIN: target.adminOrigin,
     CMS_BUG_REPORT_ADMIN_ORIGIN: target.adminOrigin,
@@ -176,9 +177,14 @@ export function runtimeParameters(input, discovery = {}, target = cmsTarget()) {
   catch (error) { configurationFailure(`Studio preset configuration is unavailable (${error.name})`); }
   if (Object.keys(discovery).some(key => RUNTIME_PARAMETERS[key]?.format !== "discovery") ||
       Object.values(discovery).some(value => typeof value !== "string" || /[\r\n\0]/.test(value))) configurationFailure("Invalid discovery parameters");
-  const fixtureTarget = values.CMS_PREVIEW_SMOKE_TARGET;
-  const fixtureConfigForLists = fixtureConfig.previewSmokeFixture(fixtureTarget)
-    ? JSON.stringify({ editor: JSON.parse(fixtureTarget).editor })
+  let fixtureEditor;
+  try {
+    fixtureEditor = JSON.parse(values.CMS_PREVIEW_SMOKE_TARGET)?.editor;
+  } catch {
+    // An unset fixture leaves the staff lists unfiltered.
+  }
+  const fixtureConfigForLists = typeof fixtureEditor === "string"
+    ? JSON.stringify({ editor: fixtureEditor }).replaceAll("'", "\\u0027")
     : "";
   return Object.fromEntries(Object.entries(RUNTIME_PARAMETERS).filter(([, row]) => row.group !== "instant" || instant).map(([key, row]) => {
     const value = row.format === "studio" ? titles : row.format === "admin-map" ? adminMap :
