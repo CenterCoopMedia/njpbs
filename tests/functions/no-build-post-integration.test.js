@@ -8,8 +8,12 @@ import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import coordinator from "../../functions/lib/public-deployment-coordinator.js";
+import candidateStore from "../../functions/lib/public-worker-candidate-store.js";
 import candidateContract from "../../functions/lib/public-worker-candidate.js";
 import manifestContract from "../../functions/lib/public-media-manifest.js";
+import manifestStore from "../../functions/lib/public-media-manifest-store.js";
+import outcomeStore from "../../functions/lib/public-deployment-outcome-store.js";
 import context from "../../functions/lib/public-context-revision.js";
 import { recordDocument } from "../../site/tests/fixtures/published-records/fixtures";
 import * as uploadModule from "../../site/scripts/upload-public-worker-candidate";
@@ -1828,6 +1832,18 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   await Promise.all(returnDirectories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
 });
+async function confirmDynamicPublication() {
+  const owned = await state();
+  const receipt = (await decision("/_publication.json")).receipt;
+  const html = "<!doctype html><html><body>Current public fixture</body></html>";
+  await recovery.recoverNoBuildPostDetail({ firestore: db, purgeConfig, fetchPurge, fetchPublic: async () => new Response(html, { headers: {
+    "cache-control": "no-store", "x-njpbs-content-source": "cms-no-build",
+    "x-njpbs-publication-operation": owned.operationId, "x-njpbs-source-version": String(owned.sourceVersion),
+    "x-njpbs-renderer-sha": sha, "x-njpbs-context-sha256": receipt.contextDigest,
+    "x-njpbs-admission-revision": "1", "x-njpbs-html-sha256": createHash("sha256").update(html).digest("hex"),
+  } }) });
+  expect((await current()).publishBuildPending).toBe(false);
+}
 describe("operator runtime admission", () => {
   function runtimeSave() {
     return save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor,
@@ -2098,6 +2114,66 @@ describe("uploaded Post media admission", () => {
     { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
     expect(removed.code, JSON.stringify(removed.body)).toBe(200);
     expect(await current()).toMatchObject({ status: "draft" });
+  });
+  // The cloud release owner reserves, seals, hands over, promotes, leases and
+  // activates the next code release; only Cloudflare provider IO is absent.
+  async function prepareCloudRelease() {
+    const preparationId = "Release0000000000002", commitSha = "b".repeat(40), runtime = { owner: "cloudflare", release: commitSha };
+    const reservation = await preparation.preparePublicRelease({ firestore: db, preparationId, commitSha, oldCommitSha: sha });
+    const mediaManifest = manifestContract.createPublicMediaManifest({ reservation, owners: [],
+      artifactInventory: ["cmsPages", "cmsPosts", "cmsSettings", "cmsAuthorProfilesPublic"]
+        .map(collection => ({ collection, complete: true, documentIds: [] })) });
+    const candidate = { schemaVersion: 1, runtime, buildBatchId: reservation.buildBatchId, generation: reservation.generation,
+      commitSha, workerName: "njpbs-production", workerVersionId: "33333333-3333-4333-8333-333333333333",
+      versionCreatedOn: "2026-10-30T12:00:00.000Z", artifactDigest: "a".repeat(64), artifactReceiptDigest: "b".repeat(64),
+      publicationReceiptDigest: "c".repeat(64), mediaManifestDigest: mediaManifest.mediaManifestDigest,
+      artifactFileCount: 2, artifactBytes: 100, wranglerVersion: "4.76.0",
+      noBuildPost: { schemaVersion: 1, rendererSha: commitSha, postId: config.postId, enabled: true, authoritative: true } };
+    candidate.workerVersionTag = candidateContract.publicWorkerCandidateTag(candidate);
+    const preparedArtifact = promotion.preparedArtifactFromCandidate(candidate);
+    const publicBuildSettings = { schemaVersion: 1, commitSha, overridesAbsent: true, values: {
+      PUBLIC_GA4_MEASUREMENT_ID: "G-TEST123", PUBLIC_REPORT_ENDPOINT: "https://report.example.org/",
+      PUBLIC_SHARE_INTAKE_ENDPOINT: "https://intake.example.org/", PUBLIC_TURNSTILE_SITEKEY: "1x00000000000000000000AA" } };
+    const sealInput = { firestore: db, preparationId, commitSha, inputSha256: "f".repeat(64),
+      artifactCheckpointDigest: "d".repeat(64), preparedArtifact, mediaManifest, publicBuildSettings };
+    await preparation.recordPreparedPublicReleaseCheckpoint(sealInput);
+    await preparation.recordPreparedPublicWorkerCandidate({ firestore: db, preparationId, candidate });
+    await db.doc(`cmsPreviewPublicContexts/${reservation.buildBatchId}`).set({ schemaVersion: 1,
+      buildBatchId: reservation.buildBatchId, artifactReceiptDigest: candidate.artifactReceiptDigest, sha256: "e".repeat(64),
+      byteLength: 100, key: `public-context/${reservation.buildBatchId}/${"e".repeat(64)}.json` });
+    await promotion.sealPreparedPublicRelease(sealInput);
+    await db.doc("system/cmsPublicationRuntime").update({ phase: "paused", "cloud.phase": "paused" });
+    await promotion.handoverPreparedPublicRelease({ firestore: db, preparationId, commitSha });
+    await promotion.promotePreparedPublicRelease({ firestore: db, preparationId, commitSha, apply: true });
+    await manifestStore.stagePublicMediaManifest({ firestore: db, manifest: mediaManifest });
+    await manifestStore.markPublicMediaManifestReady({ firestore: db, manifest: mediaManifest });
+    await candidateStore.recordPublicWorkerCandidate({ firestore: db, candidate, runtime });
+    return { reservation, candidate,
+      acquire: () => coordinator.acquirePublicDeploymentLease({ firestore: db, buildBatchId: reservation.buildBatchId, commitSha, runtime }),
+      settle: lease => outcomeStore.settlePublicDeploymentOutcome({ firestore: db, lease, runtime,
+        evidence: { action: "activate", buildBatchId: reservation.buildBatchId, deploymentId: "44444444-4444-4444-8444-444444444444",
+          versionId: candidate.workerVersionId, commitSha } }) };
+  }
+  it("keeps a published upload readable through the next real reservation, lease, candidate probe and activation", async () => {
+    await db.doc("media_assets/shared-upload").set(uploaded);
+    await db.doc("media_assets_public/shared-upload").set(projection);
+    await db.doc(`cmsPosts/${config.postId}`).update({ heroImage: "shared-upload", heroImageAlt: "Context written on Post" });
+    const published = await invoke(saveHandler(editor), request(config.postId));
+    expect(published.code, JSON.stringify(published.body)).toBe(200);
+    await confirmDynamicPublication();
+    const pending = await prepareCloudRelease();
+    expect((await decision("/posts/pilot-story/")).kind).toBe("post");
+    const acquired = await pending.acquire();
+    expect(acquired.outcome).toBe("acquired");
+    expect((await db.doc("system/publicDeployment").get()).data().state).toBe("deploying");
+    const read = path => publication.readNoBuildPostDecision({ firestore: db, path, rendererSha: pending.candidate.commitSha });
+    expect((await read("/posts/pilot-story/")).published.assets[0].credit).toBe(uploaded.credit);
+    expect((await publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: pending.candidate.commitSha,
+      probe: { buildBatchId: pending.reservation.buildBatchId, versionId: pending.candidate.workerVersionId } })).kind).toBe("baseline-probe");
+    expect((await pending.settle(acquired.lease)).outcome).toBe("deployed");
+    expect((await db.doc("system/publicDeployment").get()).data()).toMatchObject({ state: "idle",
+      activeGeneration: pending.reservation.generation, activeCommitSha: pending.candidate.commitSha });
+    expect((await read("/posts/pilot-story/")).published.assets[0].credit).toBe(uploaded.credit);
   });
   it.each(["missing private", "missing public", "stale credit", "tombstone", "purging", "MIME", "origin", "dimensions",
     "replacement", "not ready"])("refuses %s upload without partial content, usage, owner or queue writes", async kind => {
