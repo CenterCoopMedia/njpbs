@@ -4,7 +4,7 @@ import type { CmsProgramBuildData } from "../src/lib/cms-programs-loader";
 import { projectCmsPost } from "../src/lib/cms-posts-projection";
 import publishedPost from "./fixtures/shadow-posts/post.json";
 import { createExternalRssCatalog } from "../src/lib/external-rss-catalog";
-import { renderRssChannel } from "../../packages/content-core/src/rss-feed-packet";
+import { renderJsonFeed, renderRssChannel } from "../../packages/content-core/src/rss-feed-packet";
 import {
   EXTERNAL_CONTENT_PAGE_SIZE,
   EXTERNAL_NEWS_FEED_ITEM_LIMIT,
@@ -423,6 +423,13 @@ describe("external released-content feeds", () => {
     expect(rss).toContain('href="https://njpbs.org/feeds/programs/garden-state-weekly.xml" rel="self"');
     expect(rss).toContain('<media:content medium="video" duration="1800">');
     expect(rss).toContain("https://njpbs.org/watch/programs/garden-state-weekly/fall-episode/");
+    const json = renderJsonFeed(show, active.origin, show.entries.map(index => active.entries[index]));
+    expect(json.selfUrl).toBe("https://njpbs.org/api/v1/feeds/programs/garden-state-weekly.json");
+    expect(json.items.map(item => item.id)).toEqual([...rss.matchAll(/<guid isPermaLink="false">([^<]+)<\/guid>/g)].map(match => match[1]));
+    expect(json.items.map(item => item.type)).toEqual(["post", "video", "program"]);
+    const story = active.entries.find(entry => entry.url.endsWith("/safe-story/"))!;
+    expect(Object.keys(story.item).sort()).toEqual(["categories", "id", "modifiedAt", "publishedAt", "summary", "tags", "title", "type", "url"]);
+    expect(story.item).toMatchObject({ type: "post", url: story.url, modifiedAt: story.modifiedAt });
     const withdrawn = catalog([{ ...post, noindex: true }]);
     expect(withdrawn.feeds.map(feed => feed.kind)).toEqual(["program"]);
     expect(withdrawn.entries.some(entry => entry.url.endsWith("/safe-story/"))).toBe(false);

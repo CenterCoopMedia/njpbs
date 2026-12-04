@@ -69,9 +69,10 @@ function origin(value) {
 /** The actual existing index has pages[], never a synthetic totalPages field. */
 function assertPublicReleasePairContentFeedIndex(bytes, manifest) {
   const value = json(bytes, manifest.index);
-  protocol.exact(value, ["apiVersion", "title", "homeUrl", "feedUrl", "rssUrl", "pageSize", "totalItems", "pages"]);
+  protocol.exact(value, ["apiVersion", "title", "description", "homeUrl", "feedUrl", "rssUrl", "pageSize", "totalItems", "pages"]);
   const home = origin(value.homeUrl), url = path => new URL(path, home).href;
-  if (value.apiVersion !== 1 || value.title !== "NJ PBS released content" || value.pageSize !== PAGE_SIZE ||
+  if (value.apiVersion !== 1 || value.title !== "NJ PBS stories and programs" ||
+      typeof value.description !== "string" || !value.description || value.pageSize !== PAGE_SIZE ||
       !Number.isSafeInteger(value.totalItems) || value.totalItems < 0 || !Array.isArray(value.pages) ||
       value.pages.length !== manifest.index.pageCount || value.pages.length !== manifest.members.length ||
       Math.ceil(value.totalItems / PAGE_SIZE) !== value.pages.length || value.feedUrl !== url(PAIR_CONTENT_FEED_INDEX) ||
@@ -96,9 +97,9 @@ function assertPublicReleasePairContentFeedPage(bytes, path, manifest, index) {
   const row = findMember(manifest.members, path);
   if (!row) refuse();
   const value = json(bytes, row), page = Number(path.slice(PAIR_CONTENT_FEED_NAMESPACE.length, -5));
-  protocol.exact(value, ["apiVersion", "title", "indexUrl", "selfUrl", "previousUrl", "nextUrl", "page", "pageSize", "totalItems", "totalPages", "items"]);
+  protocol.exact(value, ["apiVersion", "title", "description", "indexUrl", "selfUrl", "previousUrl", "nextUrl", "page", "pageSize", "totalItems", "totalPages", "items"]);
   const home = origin(index.homeUrl), url = number => new URL(`${PAIR_CONTENT_FEED_NAMESPACE}${number}.json`, home).href;
-  if (value.apiVersion !== 1 || value.title !== index.title || value.page !== page || value.pageSize !== PAGE_SIZE ||
+  if (value.apiVersion !== 1 || value.title !== index.title || value.description !== index.description || value.page !== page || value.pageSize !== PAGE_SIZE ||
       value.totalItems !== index.totalItems || value.totalPages !== manifest.members.length ||
       value.indexUrl !== index.feedUrl || value.selfUrl !== url(page) ||
       value.previousUrl !== (page === 1 ? null : url(page - 1)) || value.nextUrl !== (page === manifest.members.length ? null : url(page + 1)) ||

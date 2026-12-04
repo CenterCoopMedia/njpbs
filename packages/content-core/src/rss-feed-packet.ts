@@ -10,10 +10,98 @@ export interface RssChannel {
   summary: string;
 }
 
+/** The fields a JSON feed lists for one RSS item (docs/public-api.md). */
+export interface PublicFeedItem {
+  id: string;
+  type: "post" | "program" | "video";
+  url: string;
+  title: string;
+  summary: string;
+  publishedAt: string | null;
+  modifiedAt: string;
+  categories: string[];
+  tags: string[];
+}
+
 export interface RssEntry {
   url: string;
   modifiedAt: string;
   xml: string;
+  item: PublicFeedItem;
+}
+
+/** The JSON twin of one derived RSS feed. */
+export interface PublicJsonFeed {
+  apiVersion: 1;
+  kind: RssFeed["kind"];
+  label: string;
+  title: string;
+  description: string;
+  pageUrl: string;
+  rssUrl: string;
+  selfUrl: string;
+  contentApiUrl: string;
+  itemLimit: number;
+  items: PublicFeedItem[];
+}
+
+export const PUBLIC_FEED_LIST_PATH = "/api/v1/feeds.json";
+
+/** Every derived feed, so a reader can find the section, topic and program filters. */
+export interface PublicFeedList {
+  apiVersion: 1;
+  title: string;
+  description: string;
+  selfUrl: string;
+  contentApiUrl: string;
+  feeds: { kind: RssFeed["kind"]; label: string; title: string; jsonUrl: string; rssUrl: string; pageUrl: string; itemCount: number }[];
+}
+
+export function renderPublicFeedList(catalog: RssCatalog): PublicFeedList {
+  const href = (path: string) => new URL(path, catalog.origin).href;
+  return {
+    apiVersion: 1,
+    title: "NJ PBS section, topic and program feeds",
+    description: "Each feed lists the newest public items for one section, topic or program, as JSON and as RSS.",
+    selfUrl: href(PUBLIC_FEED_LIST_PATH),
+    contentApiUrl: href("/api/v1/content.json"),
+    feeds: catalog.feeds.flatMap(feed => {
+      const jsonPath = jsonFeedPathForRss(feed.path);
+      return jsonPath ? [{ kind: feed.kind, label: feed.label, title: feed.title, jsonUrl: href(jsonPath),
+        rssUrl: href(feed.path), pageUrl: href(feed.page), itemCount: feed.entries.length }] : [];
+    }),
+  };
+}
+
+const derivedRssPath = /^\/feeds\/((?:programs\/|topics\/)?[a-z0-9-]+)\.xml$/;
+const jsonFeedPath = /^\/api\/v1\/feeds\/((?:programs\/|topics\/)?[a-z0-9-]+)\.json$/;
+
+/** `/feeds/topics/x.xml` has its JSON twin at `/api/v1/feeds/topics/x.json`. */
+export function jsonFeedPathForRss(rssPath: string): string | null {
+  const name = derivedRssPath.exec(rssPath)?.[1];
+  return name ? `/api/v1/feeds/${name}.json` : null;
+}
+
+export function rssPathForJsonFeed(jsonPath: string): string | null {
+  const name = jsonFeedPath.exec(jsonPath)?.[1];
+  return name ? `/feeds/${name}.xml` : null;
+}
+
+export function renderJsonFeed(feed: RssFeed, origin: string, entries: readonly RssEntry[]): PublicJsonFeed {
+  const href = (path: string) => new URL(path, origin).href;
+  return {
+    apiVersion: 1,
+    kind: feed.kind,
+    label: feed.label,
+    title: feed.title,
+    description: feed.summary,
+    pageUrl: href(feed.page),
+    rssUrl: href(feed.path),
+    selfUrl: href(jsonFeedPathForRss(feed.path)!),
+    contentApiUrl: href("/api/v1/content.json"),
+    itemLimit: RSS_ITEM_LIMIT,
+    items: entries.map(entry => entry.item),
+  };
 }
 
 export interface RssFeed extends RssChannel {

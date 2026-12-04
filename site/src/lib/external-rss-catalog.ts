@@ -99,7 +99,7 @@ export function createExternalRssCatalog(manifest: ExternalContentManifest): Rss
       feed.entries.push(entries.length);
       dates.push(publishedAt ?? "");
       entries.push(renderRssEntry({
-        id: `urn:njpbs:video:${program.slug}:${episode.slug}`,
+        id: `urn:njpbs:video:${program.slug}:${episode.slug}`, type: "video",
         title: episode.title.trim(), summary, url,
         contentHtml: `<p>${escapeHtml(summary)}</p><p><a href="${escapeHtml(url)}">Watch this episode</a></p>`,
         modifiedAt: publishedAt ?? providers.checkedAt, publishedAt,
