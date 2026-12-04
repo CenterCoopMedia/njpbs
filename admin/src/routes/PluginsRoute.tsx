@@ -5,7 +5,7 @@ import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
   awaitsApproval, connectionState, HOLD_KIND_HELP, PERMISSION_WORDS, pluginApi, pluginState,
-  type PluginApi, type PluginBuildState, type PluginConnection, type PluginInstallReview, type PluginPreview, type PluginRelease,
+  type PluginApi, type PluginBuildState, type PluginConnection, type PluginFileProblem, type PluginInstallReview, type PluginPreview, type PluginRelease,
   type PluginRequest, type PluginSelection, type PluginStatus, type PluginUpdateCheck, type PluginUpdateReview,
 } from "../lib/plugins";
 import { githubTagLink, parseGitHubPluginLink, type PluginPermission } from "../../../packages/content-core/src/plugins";
@@ -209,6 +209,12 @@ function SelectionText({ selection }: { selection: PluginSelection }) {
   return <p>{selection.release?.prerelease ? "This release is a prerelease. " : ""}Boardwalk keeps the copy you review here.</p>;
 }
 
+function FileProblems({ problems }: { problems: PluginFileProblem[] }) {
+  return <ul className="plugins-permissions">
+    {problems.map(({ path, repair }) => <li key={`${path}:${repair}`}><code>{path}</code><p>{repair}</p></li>)}
+  </ul>;
+}
+
 function InstallDialog({ open, onClose, reviewInstall, install }: {
   open: boolean;
   onClose: () => void;
@@ -218,7 +224,9 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
   const dialog = useModal(open);
   const [link, setLink] = useState("");
   const [review, setReview] = useState<PluginInstallReview | null>(null);
-  const reviewHeading = useStepFocus(Boolean(review));
+  const preview = review?.preview;
+  const heading = preview ? "Install this plugin?" : review ? "Check the plugin files" : "Install a plugin";
+  const reviewHeading = useStepFocus(heading);
   // The release in the choice. Install waits until the review on screen is the review of this choice.
   const [chosen, setChosen] = useState("");
   const [reading, setReading] = useState(false);
@@ -256,7 +264,7 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
     if (tag === review.selection.tag) { setReading(false); return; }
     setReading(true);
     try {
-      const result = await reviewInstall(githubTagLink(review.preview.repository, tag));
+      const result = await reviewInstall(githubTagLink(review.repository, tag));
       if (ticket.current !== mine) return;
       if (result.selection.tag !== tag) throw new Error("Boardwalk read a different release. Choose the release again.");
       setReview(result);
@@ -267,7 +275,7 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
     }
   }
   async function confirm() {
-    if (!review || reading || chosen !== (review.selection.tag ?? "")) return;
+    if (!review?.preview || reading || chosen !== (review.selection.tag ?? "")) return;
     // The commit the review on screen resolved; install never resolves the release again.
     const { preview, selection } = review;
     setBusy(true);
@@ -282,7 +290,7 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
       setBusy(false);
     }
   }
-  const hasScreens = review?.preview.manifest.permissions.includes("screens") ?? false;
+  const hasScreens = preview?.manifest.permissions.includes("screens") ?? false;
   // A choice whose review has not arrived, or failed, never installs what is on screen.
   const current = Boolean(review) && !reading && chosen === (review?.selection.tag ?? "");
   const choices = review ? [...(review.selection.kind === "tag" && review.selection.tag
@@ -290,7 +298,7 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
   ...review.releases.map((release) => ({ value: release.tag, label: releaseLabel(release) }))] : [];
   return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-install-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <h2 id="plugins-install-title" ref={reviewHeading} tabIndex={-1}>{review ? "Install this plugin?" : "Install a plugin"}</h2>
+    <h2 id="plugins-install-title" ref={reviewHeading} tabIndex={-1}>{heading}</h2>
     {review ? <>
       {choices.length ? <label>Release to review
         <Select value={chosen} onChange={(event) => void choose(event.target.value)} disabled={busy}>
@@ -300,34 +308,46 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
       {/* One line is always kept for this status, so nothing below moves while another release is read. */}
       <p className="plugins-install-status plugins-muted" role="status">{reading ? "Reading the selected release" : ""}</p>
       <SelectionText selection={review.selection} />
-      <PreviewFacts preview={review.preview} />
-      <label>Who sees its screens
-        <Select value={audience} onChange={(event) => setAudience(event.target.value as AccessTier)} disabled={busy}>
-          {ACCESS_TIERS.map((tier) => <option key={tier} value={tier}>{audienceLabel(tier)}</option>)}
-        </Select>
-        <span className="plugins-muted">{hasScreens
-          ? "Staff below this access level do not see the plugin's screens."
-          : "This version has no screens. The choice applies when a later version adds them."}</span>
-      </label>
-      <p>Boardwalk keeps this manifest, these schemas and this icon. The plugin stays off until an admin turns it on, so installing changes nothing on the site.</p>
-      <p>Screens from this plugin can read the approved data in its own datasets. They cannot read drafts. A screen can send what it reads to an outside address. It cannot read staff names, emails, sign-ins or other Boardwalk content.</p>
-      {review.preview.installed ? <InlineMessage tone="warning" title="Already installed">
-        A plugin with the id {review.preview.pluginId} is installed.{" "}
-        <Link to={`${pluginsPath()}?plugin=${encodeURIComponent(review.preview.pluginId)}`} onClick={onClose}>Open it to check for updates</Link>.
-      </InlineMessage> : null}
-      {error ? <InlineMessage tone="error" title={current ? "Not installed" : "Release not read"}>{error}</InlineMessage> : null}
+      {review.sourceProblems.length ? <section aria-label="Files to fix before install">
+        <p>Ask the repository owner to make these repairs and send you the updated GitHub link.</p>
+        <FileProblems problems={review.sourceProblems} />
+      </section> : null}
+      {review.buildProblems.length ? <section aria-labelledby="plugins-build-files">
+        <h3 id="plugins-build-files">Files to check before the trusted build</h3>
+        <FileProblems problems={review.buildProblems} />
+      </section> : null}
+      {preview ? <>
+        <PreviewFacts preview={preview} />
+        <label>Who sees its screens
+          <Select value={audience} onChange={(event) => setAudience(event.target.value as AccessTier)} disabled={busy}>
+            {ACCESS_TIERS.map((tier) => <option key={tier} value={tier}>{audienceLabel(tier)}</option>)}
+          </Select>
+          <span className="plugins-muted">{hasScreens
+            ? "Staff below this access level do not see the plugin's screens."
+            : "This version has no screens. The choice applies when a later version adds them."}</span>
+        </label>
+        <p>Boardwalk keeps this manifest, these schemas and this icon. The plugin stays off until an admin turns it on, so installing changes nothing on the site.</p>
+        <p>Screens from this plugin can read the approved data in its own datasets. They cannot read drafts. A screen can send what it reads to an outside address. It cannot read staff names, emails, sign-ins or other Boardwalk content.</p>
+        {preview.installed ? <InlineMessage tone="warning" title="Already installed">
+          A plugin with the id {preview.pluginId} is installed.{" "}
+          <Link to={`${pluginsPath()}?plugin=${encodeURIComponent(preview.pluginId)}`} onClick={onClose}>Open it to check for updates</Link>.
+        </InlineMessage> : null}
+      </> : null}
+      {error ? <InlineMessage tone="error" title={current && preview ? "Not installed" : "Release not read"}>{error}</InlineMessage> : null}
       <div className="plugins-actions">
         <Button disabled={busy} onClick={() => { ticket.current += 1; setReview(null); setReading(false); setError(""); }}>Back</Button>
-        <Button variant="primary" disabled={busy || !current || review.preview.installed} onClick={() => void confirm()}>{busy ? "Installing" : "Install"}</Button>
+        {preview ? <Button variant="primary" disabled={busy || !current || preview.installed} onClick={() => void confirm()}>
+          {busy ? "Installing" : "Install"}
+        </Button> : null}
       </div>
     </> : <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate aria-busy={busy}>
-      <p>Boardwalk reads the plugin from its newest GitHub release, or from the release or tag you link to, and shows what it would keep. Nothing is saved until you install.</p>
+      <p>Boardwalk checks the files in the newest GitHub release or the release or tag you link to. You can review the plugin before you install it.</p>
       <label>GitHub link
         <TextInput value={link} onChange={(event) => { setLink(event.target.value); setError(""); }} placeholder="https://github.com/owner/name"
           inputMode="url" autoComplete="off" spellCheck={false} disabled={busy}
           aria-invalid={Boolean(error)} aria-describedby="plugins-install-link-help plugins-install-link-status" />
       </label>
-      <p id="plugins-install-link-help" className="plugins-muted">A repository link or owner/name, or the link to one of its releases or tags.</p>
+      <p id="plugins-install-link-help" className="plugins-muted">Use a repository, release or tag link. Boardwalk needs a public repository it can read without signing in to GitHub.</p>
       <p className={`plugins-link-status ${error ? "plugins-source-error" : "plugins-muted"}`}
         id="plugins-install-link-status" role="status" tabIndex={error ? 0 : undefined}>
         {error || (busy ? "Reading the plugin from GitHub" : "")}

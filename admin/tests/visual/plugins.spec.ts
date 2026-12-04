@@ -66,7 +66,7 @@ async function answer(page: Page, delay = 0) {
     await wait(body.action === "icon" ? delay * 2 : delay);
     if (body.action === "icon") return route.fulfill({ json: { success: true, icon: body.pluginId === "electricity"
       ? { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") } : null } });
-    if (body.action === "reviewInstall") {
+    if (body.action === "checkInstall") {
       if (body.link?.endsWith("/missing-files")) {
         const error = "The schema for dataset figures is not a strict JSON Schema 2020-12 file: " +
           "The collection must contain a value, a source, an approved date, a title, an author, and a publication date.";
@@ -76,8 +76,12 @@ async function answer(page: Page, delay = 0) {
       const older = body.link?.endsWith("archive/v1.0.0");
       const release = branch ? null : RELEASES[older ? 1 : 0];
       const commit = older ? OLDER_COMMIT : COMMIT;
-      return route.fulfill({ json: { success: true, preview: { ...preview, commit,
-        manifest: { ...preview.manifest, version: older ? "1.0.0" : "2.0.0" } },
+      const needsRepair = body.link?.endsWith("/repair-files");
+      const buildWarning = needsRepair || body.link?.endsWith("/no-releases");
+      return route.fulfill({ json: { success: true, repository: REPOSITORY,
+        preview: needsRepair ? null : { ...preview, commit, manifest: { ...preview.manifest, version: older ? "1.0.0" : "2.0.0" } },
+        sourceProblems: needsRepair ? [{ path: "schemas/figures.json", repair: "Add the schema or correct its path in boardwalk-plugin.json." }] : [],
+        buildProblems: buildWarning ? [{ path: "package-lock.json", repair: "Run npm install and commit the lockfile at the repository root." }] : [],
         selection: { kind: branch ? "branch" : "release", branch, tag: release?.tag ?? null, release, commit },
         releases: branch ? [] : RELEASES } });
     }
@@ -314,6 +318,16 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(install.getByRole("status")).toContainText("The schema for dataset figures");
     shifts.installSourceError = await measureShift(page);
 
+    await input.fill("example-org/repair-files");
+    await input.press("Enter");
+    const repairs = page.getByRole("dialog", { name: "Check the plugin files" });
+    await expect(repairs.getByText("schemas/figures.json")).toBeVisible();
+    await expect(repairs.getByText("package-lock.json")).toBeVisible();
+    await expect(repairs.getByRole("button", { name: "Install", exact: true })).toHaveCount(0);
+    shifts.repositoryRepairs = await measureShift(page);
+    await repairs.screenshot({ path: testInfo.outputPath(`plugins-repository-repairs-${width}.png`) });
+    await repairs.getByRole("button", { name: "Back" }).click();
+
     await input.fill(`https://github.com/${REPOSITORY}`);
     await measureShift(page);
     await input.press("Enter");
@@ -333,6 +347,8 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await input.fill("example-org/no-releases");
     await install.getByRole("button", { name: "Review install" }).click();
     await expect(review.getByText(/default branch/)).toBeVisible();
+    await expect(review.getByText("package-lock.json")).toBeVisible();
+    await expect(review.getByRole("button", { name: "Install", exact: true })).toBeEnabled();
     shifts.defaultBranch = await measureShift(page);
 
     await review.getByRole("button", { name: "Back" }).click();

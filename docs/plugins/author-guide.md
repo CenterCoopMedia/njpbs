@@ -413,6 +413,10 @@ files into its default branch and run the plugin checks before you release.
 3. Review the selected release, the plugin's permissions and its datasets. Choose who can see its staff screens and select **Install**.
 4. Boardwalk opens the installed plugin. Select **Turn on** and confirm. For a data plugin, connect its datasets and ask a publisher to approve the first feed. To show the data on a public page, publish a figure that uses that Boardwalk dataset.
 
+In Boardwalk, open **Plugins**, choose **Install a plugin**, paste the GitHub link and select **Review install**. Boardwalk needs a public repository it can read without signing in to GitHub. The review lists the path and a repair for each problem it finds. Repair the files in GitHub, then check the updated link. If Boardwalk checked a published release, publish a new release for the repairs and send its link to the admin.
+
+The repository check also looks for the build script, lockfile and sample feeds. Build warnings do not stop a first install when the manifest, schemas and optional icon pass. The trusted build checks the files it produces, including any samples the build generates.
+
 Boardwalk records the exact commit from the review. For the first install it reads the root `boardwalk-plugin.json`, the schema files and any icon at that commit. Keep those files at the same paths in the repository and in `dist/plugin/`. Install checks the files without running a build. For later versions, follow the intake steps below.
 
 ### A version
