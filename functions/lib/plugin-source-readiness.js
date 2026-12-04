@@ -14,27 +14,27 @@ const RAW_HOST = "https://raw.githubusercontent.com";
 const MANIFEST = "boardwalk-plugin.json";
 const RAW_JSON_LIMIT = 512 * 1024;
 const report = (path, repair, status = 400) => ({ path, repair, status });
-const unavailable = () => new PluginError("GitHub could not check these files. Confirm the repository is public and try again.", 503);
 
 function sourceUrl(repository, commit, path) {
   return `${RAW_HOST}/${repository}/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
 }
 
-async function readFile({ repository, commit, fetchImpl }, path, limit, raw = false) {
+async function readFile({ repository, commit, fetchImpl }, path, { limit = RAW_JSON_LIMIT, raw = false,
+  tooLarge = `Keep this file at or below ${limit / 1024} KiB.` } = {}) {
   try {
     const { data } = await jsonGet(sourceUrl(repository, commit, path), { fetchImpl, limit, raw });
     return { bytes: data };
   } catch (error) {
     if (error.name !== "ElectionSourceError") throw error;
     if (error.httpStatus === 404) return { missing: true };
-    if (error.fetchCause === "size") return report(path, `Keep this file at or below ${limit / 1024} KiB.`, 409);
+    if (error.fetchCause === "size") return report(path, tooLarge, 409);
     if (["parse", "empty"].includes(error.fetchCause)) return report(path, "Save this file as valid JSON.", 409);
-    throw unavailable();
+    return report(path, "GitHub could not read this file. Confirm the repository is public and try again.", 409);
   }
 }
 
 async function readManifest(input) {
-  const file = await readFile(input, MANIFEST, MAX_PLUGIN_MANIFEST_BYTES, true);
+  const file = await readFile(input, MANIFEST, { limit: MAX_PLUGIN_MANIFEST_BYTES, raw: true });
   if (file.missing) return report(MANIFEST,
     "Add boardwalk-plugin.json at the repository root of this commit, under that exact name.", 409);
   if (!file.bytes) return file;
@@ -46,7 +46,7 @@ async function readManifest(input) {
 }
 
 async function readSchema(input, path) {
-  const file = await readFile(input, path, RAW_JSON_LIMIT);
+  const file = await readFile(input, path);
   if (file.missing) return report(path, "Add a JSON Schema file at this path, or correct the schema path in the manifest.", 409);
   if (!Object.hasOwn(file, "bytes")) return file;
   if (remoteRef(file.bytes)) return report(path, "Replace references to another file or host with definitions in this schema.");
@@ -57,19 +57,19 @@ async function readSchema(input, path) {
 }
 
 async function readIcon(input, path) {
-  const file = await readFile(input, path, MAX_PLUGIN_ICON_BYTES, true);
+  const file = await readFile(input, path, { limit: MAX_PLUGIN_ICON_BYTES, raw: true });
   if (file.missing) return report(path, "Add the square PNG at this path, or remove the icon field from the manifest.", 409);
   if (!file.bytes) return file;
   try { return { icon: await readPluginIcon(file.bytes) }; }
   catch (error) {
     if (!(error instanceof PluginIconError)) throw error;
-    return report(path, error.message);
+    return { ...report(path, error.message), legacyMessage: error.message };
   }
 }
 
 async function checkPackage(input) {
   const path = "package.json";
-  const file = await readFile(input, path, RAW_JSON_LIMIT);
+  const file = await readFile(input, path);
   if (file.missing) return report(path, "Add a package.json file with a build:plugin script at the repository root.");
   if (!Object.hasOwn(file, "bytes")) return file;
   const script = file.bytes?.scripts?.["build:plugin"];
@@ -79,7 +79,8 @@ async function checkPackage(input) {
 
 async function checkLockfile(input) {
   const path = "package-lock.json";
-  const file = await readFile(input, path, RAW_JSON_LIMIT);
+  const file = await readFile(input, path, { limit: 2 * 1024 * 1024,
+    tooLarge: "This file is too large for the repository check. Run npm ci --ignore-scripts to verify it before release." });
   const repair = "Run npm install in the plugin repository and commit the lockfile at its root.";
   if (file.missing) return report(path, repair);
   if (!Object.hasOwn(file, "bytes")) return file;
@@ -89,7 +90,7 @@ async function checkLockfile(input) {
 
 async function checkSample(input, manifest, dataset, schema) {
   const path = `samples/${dataset.key}.json`;
-  const file = await readFile(input, path, MAX_DATASET_BYTES, true);
+  const file = await readFile(input, path, { limit: MAX_DATASET_BYTES, raw: true });
   if (file.missing) return report(path, "Add a valid example feed. If your build creates it, Boardwalk will check the built copy.");
   if (!file.bytes) return file;
   let feed;
@@ -119,7 +120,7 @@ async function readPluginSource(input, { checkBuildFiles = false } = {}) {
 
   // A full report waits for all files. The install reader stops at its first refusal.
   const keepSource = result => {
-    if (!checkBuildFiles) throw new PluginError(result.repair, result.status);
+    if (!checkBuildFiles) throw new PluginError(result.legacyMessage ?? `Could not use ${result.path}. ${result.repair}`, result.status);
     sourceProblems.push(result);
   };
   if (!manifest) keepSource(manifestProblem);

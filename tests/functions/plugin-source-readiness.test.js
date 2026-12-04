@@ -64,7 +64,17 @@ describe("plugin repository readiness", () => {
     expect((await check(tree, { build: false })).buildProblems).toEqual([]);
   });
 
-  it("reports a GitHub outage as a failed check instead of a missing file", async () => {
-    await expect(check(files, { unavailableFile: "package-lock.json" })).rejects.toMatchObject({ status: 503 });
+  it("keeps the install preview when GitHub cannot read an advisory build file", async () => {
+    const result = await check(files, { unavailableFile: "package-lock.json" });
+    expect(result.source.manifest.id).toBe(manifest.id);
+    expect(result.buildProblems).toEqual([{
+      path: "package-lock.json", status: 409, repair: expect.stringContaining("GitHub could not read this file"),
+    }]);
+  });
+
+  it("names an unreadable file when the install check stops", async () => {
+    await expect(check(files, { build: false, unavailableFile: schemaPath })).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining(`Could not use ${schemaPath}. GitHub could not read`),
+    });
   });
 });

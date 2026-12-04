@@ -34,7 +34,8 @@ const PLUGIN_REQUEST_LIMIT = 200;
 const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
   preview: ["repository", "commit"], install: ["repository", "repositoryId", "commit", "screenAudience", "baseVersion"],
-  // Install from a pasted link; the update panel's check, its review of one announced release, and its apply.
+  // Older open Boardwalk tabs still call reviewInstall and require a preview or an HTTP error.
+  // checkInstall also returns the files that need work. The update actions use a separate review.
   reviewInstall: ["link"], checkInstall: ["link"], checkUpdate: ["pluginId"], reviewUpdate: ["pluginId", "tag", "commit"],
   applyUpdate: ["pluginId", "versionId", "digest", "baseVersion"],
   request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
