@@ -7,6 +7,7 @@ import firebase from "../../functions/lib/firebase.js";
 import plugins from "../../functions/plugins.js";
 import pluginIntake from "../../functions/plugin-intake.js";
 import { withCmsEdge } from "../../functions/lib/cms-edge.js";
+import { publicationTarget } from "../../functions/lib/publication-target.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 
 // Synthetic identities only: the host and plugin repositories, ids and accounts are examples.
@@ -98,8 +99,8 @@ async function post(origin, body, token) {
   return { status: response.status, body: await response.json() };
 }
 const call = (body, actor = adminAccount) => post(pluginsOrigin, body, actor.token);
-async function send(sha, bytes = archive(), { token = intakeToken(), digest = sha256(bytes) } = {}) {
-  return post(intakeOrigin, { plugin: PLUGIN, repository: REPOSITORY, commit: sha, digest, archive: bytes.toString("base64") }, token);
+async function send(sha, bytes = archive(), { token = intakeToken(), digest = sha256(bytes), origin = intakeOrigin } = {}) {
+  return post(origin, { plugin: PLUGIN, repository: REPOSITORY, commit: sha, digest, archive: bytes.toString("base64") }, token);
 }
 const plugin = async () => (await db.doc(`cmsPlugins/${PLUGIN}`).get()).data();
 const version = async sha => (await db.doc(`cmsPluginVersions/${PLUGIN}-${sha}`).get()).data();
@@ -149,6 +150,21 @@ describe("plugin host intake", () => {
     expect(refused.status).toBe(400);
     expect(refused.body.error).toMatch(/does not match its digest/);
     expect(await version(sha)).toBeUndefined();
+  });
+
+  it("accepts each intake token only in its own environment", async () => {
+    const developmentOrigin = await serve(pluginIntake.createPluginIntakeHandler({
+      store, now, fetchImpl: fakeGitHub, projectId: publicationTarget("development").projectId,
+    }));
+    const developmentToken = intakeToken({ aud: "boardwalk-plugin-intake-development" });
+    const sha = commit();
+    const bytes = archive();
+    expect((await send(sha, bytes, { token: developmentToken })).status).toBe(401);
+    expect((await send(sha, bytes, { origin: developmentOrigin })).status).toBe(401);
+    expect(await version(sha)).toBeUndefined();
+    const accepted = await send(sha, bytes, { origin: developmentOrigin, token: developmentToken });
+    expect(accepted.status, accepted.body.error).toBe(202);
+    expect(accepted.body.passed).toBe(true);
   });
 
   it("records a failed check with no review job and leaves the active version", async () => {

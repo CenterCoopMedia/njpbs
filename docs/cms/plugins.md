@@ -119,7 +119,9 @@ The builder does not control the build or the review that Boardwalk trusts.
   workflow, which names the repository and workflow).
 - The record job posts to `cmsPluginIntake` (gateway auth `github-oidc`, JSON
   body with the archive in base64, at most 7 MiB). Boardwalk accepts the
-  archive only when the token's audience is `boardwalk-plugin-intake`, its
+  archive only when the token's audience matches the receiving Firebase
+  project. Production uses `boardwalk-plugin-intake` and development uses
+  `boardwalk-plugin-intake-development`. The token's
   `repository` and `repository_id` are the configured host repository
   (Functions parameters `PLUGIN_INTAKE_REPOSITORY` and
   `PLUGIN_INTAKE_REPOSITORY_ID`; `CenterCoopMedia/njpbs` in production), its
