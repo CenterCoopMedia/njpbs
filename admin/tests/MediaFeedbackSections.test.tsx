@@ -78,9 +78,10 @@ function defaultResponse(name: string): Response {
   throw new Error(`Unexpected media feedback request: ${name}`);
 }
 
-function Harness() {
+function Harness({ view }: { view?: "details" | "comments" | "review" } = {}) {
   const feedback = useMediaFeedback(ref, getIdToken);
   return <MediaFeedbackSections feedback={feedback} locked={false}
+    context={view ? { id: "video-feedback", view } : undefined} defaultOpen={view === undefined}
     onCommentDirtyChange={() => undefined} reviewSaveMode="separate" />;
 }
 
@@ -94,6 +95,20 @@ afterEach(() => {
 });
 
 describe("media feedback sections", () => {
+  it("shows comments and private review when their context tabs open", async () => {
+    vi.stubGlobal("fetch", vi.fn<typeof fetch>(async input => defaultResponse(endpoint(input))));
+    const viewer = render(<Harness view="details" />);
+    expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument();
+
+    viewer.rerender(<Harness view="comments" />);
+    const comments = screen.getByRole("tabpanel", { name: "Comments" });
+    expect(await within(comments).findByText(firstComment.text)).toBeVisible();
+
+    viewer.rerender(<Harness view="review" />);
+    const review = screen.getByRole("tabpanel", { name: "Your review" });
+    expect(await within(review).findByRole("textbox", { name: "Notes" })).toHaveValue(originalReview.notes);
+  });
+
   it("preserves a private draft across conflict reload and retries against the refreshed version", async () => {
     let reviewReads = 0;
     let reviewSaves = 0;

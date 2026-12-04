@@ -81,6 +81,10 @@
   position: static;
 }
 
+.media-grid-specimen-bar-frame .media-selection-bar {
+  width: 100%;
+}
+
 .media-grid-specimen-bar-narrow {
   max-width: 20rem;
 }
