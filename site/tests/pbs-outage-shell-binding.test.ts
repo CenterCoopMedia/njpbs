@@ -73,7 +73,7 @@ const SURFACE_BINDINGS: Record<PbsFreeSurface, { source: string; landmarks: RegE
       /<main id="main"[^>]*>\s*<Fragment set:html=\{publicPageContent\}\s*\/>/,
       /const pageContent = await Astro\.slots\.render\("default"\);/,
       /const deferredPageContent = isKidsRoute \? pageContent : deferYoutubeEmbeds\(pageContent\);/,
-      /const publicPageContent = isKidsRoute \|\| isVideoRoute \|\| hasCustomHtmlFrame\(pageContent\)\s*\? withoutUnderwriting\(deferredPageContent, underwritingNonce\) : deferredPageContent;/,
+      /const publicPageContent = isKidsRoute \|\| isLiveRoute \|\| blocksUnderwriting\(pageContent, underwritingNonce\)\s*\? withoutUnderwriting\(deferredPageContent, underwritingNonce\) : deferredPageContent;/,
     ],
   },
   giveLandingPage: {
