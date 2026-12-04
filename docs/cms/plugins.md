@@ -438,8 +438,8 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
     latest approved release.
 
   The JSON is the public projection (no permission evidence, no review date)
-  with the source, dates and license at the top. The CSV has one row per
-  observation, and each row repeats the release, source, dates and license, so
+  with the source, dates and license at the top. The CSV has a row for the
+  headline value, then one row per observation, and each row repeats the release, source, dates and license, so
   a CSV shared alone keeps them; text cells that start like a formula begin
   with `'`. Comparison values follow the release's observations, one row each.
   An earlier approved revision stays available after a correction, because a
@@ -450,7 +450,7 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
 
   The public Worker serves the files from the Cloudflare edge cache
   (`workers/src/public-dataset-download.ts`). A file named by revision is
-  cached as `public, max-age=31536000, immutable`; the others, 404 and 410
+  cached as `public, max-age=3600, immutable`; the others, 404 and 410
   answers included, as `public, max-age=60`. A cache miss makes one call to the
   CMS API Worker, which makes one call to the `cmsGetPublicPage` Function
   (mode `dataset-download-v1`), and that Function reads three Firestore
@@ -458,10 +458,10 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
   named revision when it is an earlier one
   (`functions/lib/dataset-download-reader.js`). The edge cache is per
   location, so each location makes at most one such read per file and cache
-  window. Export rights removed by a later correction reach `latest` and the
-  current-revision address within 60 seconds and every other file on its next
-  cache miss; an edge copy of a file named by revision can stay until the edge
-  evicts it.
+  window. Withdrawal (an archived dataset, or a correction that removes export
+  rights or the license) reaches `latest` and the current-revision address
+  within 60 seconds and every file named by revision within one hour, in the
+  edge cache and in browsers. Nothing purges the cache on approval.
 - No plugin script on njpbs.org, ever.
 
 ## Secrets

@@ -80,14 +80,17 @@ const cell = (value: string | number | null | undefined) =>
   `"${(typeof value === "number" ? String(value) : text(value ?? "")).replace(/"/g, "\"\"")}"`;
 
 /**
- * One row per observation of the release ("release"), then one per reviewed comparison ("comparison", dated by the end of
- * its period). Every row repeats the release, its source, dates, method note, credit and license, so a CSV shared alone keeps them.
+ * The headline value first ("headline", dated by the end of its coverage period), then one row per observation of the
+ * release ("release") and one per reviewed comparison ("comparison", dated by the end of its period). Every row repeats the release, its source, dates, method note, credit and license, so a CSV shared alone keeps them.
  */
 export function datasetDownloadCsv(projection: DatasetPublicProjection): string {
   const { release } = projection;
   const shared = [projection.datasetId, projection.releaseId, projection.revision];
   const notes = [release.methodNote, release.reuse.note, license(projection)];
   const rows = [
+    // The headline value and its coverage, which the figure shows and which can differ from the history.
+    ["headline", release.period.end, release.value, "", release.label, release.unit, release.geography.label, "",
+      ...shared, release.source.publisher, release.source.title, release.source.url, release.releasedOn, release.verifiedOn, ...notes],
     ...release.points.map(point => ["release", point.period, point.value, point.missingReason ?? "", release.label, release.unit,
       release.geography.label, "", ...shared, release.source.publisher, release.source.title, release.source.url, release.releasedOn, release.verifiedOn, ...notes]),
     ...release.comparators.map(item => ["comparison", item.period.end, item.value, "", item.label, item.unit, item.geography.label, item.comparisonNote,

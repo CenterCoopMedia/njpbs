@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createDatasetDownloadReader, DATASET_DOWNLOAD_CURRENT, DATASET_DOWNLOAD_IMMUTABLE } from "../workers/src/public-dataset-download";
+import { createDatasetDownloadReader, DATASET_DOWNLOAD_CURRENT } from "../workers/src/public-dataset-download";
 import { datasetDownloadCsv, datasetDownloadJson, type DatasetDownloadReply } from "../packages/content-core/src/dataset-downloads";
 import { downloadableProjection } from "./fixtures/dataset-download";
 
@@ -24,7 +24,8 @@ describe("public dataset downloads", () => {
     const csv = await get("/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2");
     expect(csv!.status).toBe(200);
     expect(await csv!.text()).toBe(datasetDownloadCsv(downloadableProjection()));
-    expect(csv!.headers.get("cache-control")).toBe(DATASET_DOWNLOAD_IMMUTABLE);
+    // One hour bounds how long a withdrawn file stays in any cache.
+    expect(csv!.headers.get("cache-control")).toBe("public, max-age=3600, immutable");
     expect(csv!.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(csv!.headers.get("content-disposition")).toBe('attachment; filename="synthetic-rate-september-2026-revision-2.csv"');
     expect(csv!.headers.get("access-control-allow-origin")).toBe("*");
