@@ -58,8 +58,9 @@ commit:
 gh workflow run cms-deploy.yml --repo "$PUB" --ref main -f target=development -f ref="$CANDIDATE"
 ```
 
-That run also deploys the dev Functions. Then run the development deploy, which
-deploys the dev Firestore rules, preview gateways and Admin:
+That run also deploys the dev Functions, Firestore rules and Admin. Then run the
+development deploy, which deploys the dev preview gateways and runs the
+signed-in preview smoke:
 
 ```bash
 gh workflow run cms-dev-deploy.yml --repo "$PUB" --ref main -f deploy_ref="$CANDIDATE"

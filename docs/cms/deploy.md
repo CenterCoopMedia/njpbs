@@ -17,7 +17,7 @@ failed steps and the provider's error, and exits 1 when the list is not empty.
 | event-grants | Lets a new event trigger's identity call its Function |
 | media-discovery | Builds the media discovery checkpoint when it is not ready and probes its indexes; Admin deploy waits for it |
 | cms-api | Deploys the CMS API Worker |
-| renderer | Deploys the preview renderer when its source changed, and waits until it reports ready. The image is built and pushed while previews are open. After a failure the previous Worker version and previews return, or the new container finishes. On development it also writes the renderer component receipt that `cms-dev-deploy.yml` confirms |
+| renderer | Deploys the preview renderer when its source changed, and waits until it reports ready. The image is built and pushed while previews are open. After a failure the previous Worker version and previews return, or the new container finishes. On development it also writes the renderer component receipt that the public contract check reads |
 | studio | Builds and stores the Studio connector of this commit |
 | admin-build, admin-deploy | Builds the Admin and uploads it to Pages |
 | admin-shell | Production: opens the Admin sign-in page through Access |

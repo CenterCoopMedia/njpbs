@@ -339,16 +339,9 @@ describe("Route D Cut A boundary placement", () => {
     const steps = development.jobs.deploy.steps;
     const hold = steps.findIndex(row => row.name === "Require the dev publication hold before mutation");
     expect(steps[hold].run).toBe('test "$CMS_DEV_PUBLISH_ENABLED" = false');
-    expect(hold).toBeLessThan(proof(steps, "preflight"));
-    const names = ["Deploy dev Firestore rules and indexes", "Deploy and verify isolated dev exact-preview gateways"];
-    for (const name of names) {
-      const index = steps.findIndex(row => row.name === name);
-      expect(index).toBeGreaterThan(proof(steps, "preflight"));
-      expect(steps[index].if ?? "").not.toContain("independent");
-    }
-    const upload = steps.findIndex(row => row.name === "Upload dev Admin to Pages");
-    expect(proof(steps, "before-upload")).toBe(upload - 1);
-    expect(proof(steps, "settlement")).toBeGreaterThan(upload);
+    const gateways = steps.findIndex(row => row.name === "Deploy and verify isolated dev exact-preview gateways");
+    expect(gateways).toBeGreaterThan(hold);
+    expect(steps[gateways].if ?? "").not.toContain("independent");
   });
   it("cleans private inputs on every exit and transfers only named summary files", () => {
     for (const workflow of [production, development]) for (const current of Object.values(workflow.jobs)) {

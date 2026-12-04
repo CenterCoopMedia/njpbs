@@ -34,7 +34,6 @@ const require = createRequire(import.meta.url);
 
 test("the existing dev index deployment enables the report evidence TTL policy", async () => {
   const { FirestoreApi } = require("firebase-tools/lib/firestore/api");
-  const { parse } = require("yaml");
   const config = JSON.parse(readFileSync(new URL("../firebase.dev.json", import.meta.url), "utf8"));
   const indexes = JSON.parse(readFileSync(new URL(`../${config.firestore.indexes}`, import.meta.url), "utf8"));
   const evidence = indexes.fieldOverrides.find(field => field.collectionGroup === "bugReportEvidence" && field.fieldPath === "expireAt");
@@ -48,11 +47,6 @@ test("the existing dev index deployment enables the report evidence TTL policy",
     "/projects/njpbs-site-dev/databases/(default)/collectionGroups/bugReportEvidence/fields/expireAt",
     { indexConfig: { indexes: [] }, ttlConfig: {} },
   ]]);
-  const workflow = parse(readFileSync(new URL("../.github/workflows/cms-dev-deploy.yml", import.meta.url), "utf8"));
-  const steps = workflow.jobs.deploy.steps;
-  const deployIndexes = steps.findIndex(step => step.name === "Deploy dev Firestore rules and indexes");
-  assert.ok(deployIndexes >= 0);
-  assert.match(steps[deployIndexes].run, /--project njpbs-site-dev --config firebase\.dev\.json --only firestore:rules,firestore:indexes/);
 });
 
 test("the complete dev target tuple rejects each replaced or production value", () => {
@@ -230,46 +224,6 @@ test("dev dispatch cannot select the production publish event", () => {
   assert.match(wrongProject.stderr, /Development publication requires/);
 });
 
-
-test("Admin upload executes only the checked dev Pages target outside repository config", () => {
-  const { parse } = require("yaml");
-  const workflow = parse(readFileSync(new URL("../.github/workflows/cms-dev-deploy.yml", import.meta.url), "utf8"));
-  const job = workflow.jobs.deploy;
-  const upload = job.steps.find(step => step.name === "Upload dev Admin to Pages");
-  assert.equal(job.environment, "development");
-  assert.equal(job.env.CLOUDFLARE_ACCOUNT_ID, "${{ vars.CLOUDFLARE_ACCOUNT_ID }}");
-  assert.equal(upload.env.CLOUDFLARE_API_TOKEN, "${{ secrets.CLOUDFLARE_DEV_PAGES_TOKEN }}");
-  assert.equal(job.steps.find(step => step.name === "Build dev Admin").env.VITE_PUBLIC_SITE_ORIGIN, "${{ vars.CMS_DEV_PUBLIC_ORIGIN }}");
-  const workspace = mkdtempSync(join(tmpdir(), "dev-admin-upload-test-"));
-  try {
-    mkdirSync(join(workspace, "node_modules/.bin"), { recursive: true });
-    writeFileSync(join(workspace, "wrangler.jsonc"), '{"name":"production"}');
-    writeFileSync(join(workspace, "node_modules/.bin/wrangler"), `#!/usr/bin/env node
-      const fs = require("node:fs");
-      if(process.cwd() === process.env.HOME || fs.existsSync("wrangler.jsonc") || process.env.CMS_PAGES_BROKER_URL) process.exit(9);
-      process.stdout.write(JSON.stringify({cwd:process.cwd(), args:process.argv.slice(2), account:process.env.CLOUDFLARE_ACCOUNT_ID}));
-    `, { mode: 0o755 });
-    const run = extra => spawnSync("bash", ["-e", "-c", upload.run], { cwd: configRoot, encoding: "utf8",
-      env: { PATH: process.env.PATH, HOME: workspace, ...job.env, ...DEV_TARGETS, ...repositoryFixture, GITHUB_WORKSPACE: workspace,
-        GITHUB_SHA: "b".repeat(40), DEPLOY_SHA: "a".repeat(40), CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), CLOUDFLARE_API_TOKEN: "fixture-token",
-        CMS_DEV_CLOUDFLARE_ACCOUNT_ID: "a".repeat(32), FIREBASE_WEB_APP_ID: process.env.FIREBASE_WEB_APP_ID,
-        CMS_DEV_FIREBASE_WEB_APP_ID: process.env.CMS_DEV_FIREBASE_WEB_APP_ID,
-        CMS_PUBLISH_GITHUB_APP_ID: process.env.CMS_PUBLISH_GITHUB_APP_ID,
-        CMS_PUBLISH_GITHUB_INSTALLATION_ID: process.env.CMS_PUBLISH_GITHUB_INSTALLATION_ID, ...extra } });
-    const result = run({});
-    assert.equal(result.status, 0, result.stderr);
-    const output = JSON.parse(result.stdout.split("\n").at(-1));
-    assert.deepEqual(output.args, ["pages", "deploy", join(workspace, "admin/dist"), "--project-name=template-dev-admin",
-      "--branch=main", `--commit-hash=${"a".repeat(40)}`, "--commit-dirty=true"]);
-    assert.equal(output.account, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-    assert.notEqual(output.cwd, workspace);
-    for (const extra of [{ CMS_ADMIN_PAGES: "njpbs-admin" }, { CMS_ADMIN_PAGES_BRANCH: "production" }, { CLOUDFLARE_ACCOUNT_ID: "other" }]) {
-      const refused = run(extra);
-      assert.notEqual(refused.status, 0);
-      assert.match(refused.stderr, /Dev target tuple refused/);
-    }
-  } finally { rmSync(workspace, { recursive: true, force: true }); }
-});
 
 test("dev deploy admits only the owner on main and shares the dev concurrency group", () => {
   const { parse } = require("yaml");

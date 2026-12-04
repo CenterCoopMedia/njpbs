@@ -12,7 +12,7 @@ import { CONTRACT_SETTINGS, contractDigest, contractTarget, contractIdentity,
   compareContractInputs, captureNativeContract, boundedContractProof, writePrivateCapsule, readPrivateCapsule,
   assertUnchangedPlan, contractSummary, recheckContractSummary, refuse, CmsPublicContractError } from "./lib/cms-public-contract.mjs";
 import { readReceipt, collectLiveIdentities, functionsInventoryIdentity, fingerprintInputs, fingerprintFunctionGraph } from "./lib/cms-component-receipt.mjs";
-import { FUNCTION_RUNTIME_VARIABLES, runtimeParametersMatch } from "./lib/cms-release-plan.mjs";
+import { FUNCTION_RUNTIME_VARIABLES, omittedFunctionNames, runtimeParametersMatch } from "./lib/cms-release-plan.mjs";
 import { servingRuntimeParameters } from "./lib/functions-configuration.mjs";
 import { repositoryMatches } from "./lib/repository-identity.mjs";
 import { readDeploymentManifest, renderCommittedDeploymentSource } from "./render-development-config.mjs";
@@ -319,7 +319,7 @@ export async function devCompletedBaseline(priorAdminSha, functions, signal) {
   const owner = process.env.CMS_DEPLOY_OWNER;
   if (!repositoryMatches(repository, process.env, process.env.GITHUB_REPOSITORY_ID) ||
       !process.env.GITHUB_REPOSITORY_ID || !owner || !process.env.GITHUB_TOKEN) refuse("dev-baseline");
-  const response = await fetch(`https://api.github.com/repos/${repository}/actions/workflows/cms-dev-deploy.yml/runs?branch=main&status=success&per_page=20`, {
+  const response = await fetch(`https://api.github.com/repos/${repository}/actions/workflows/cms-deploy.yml/runs?branch=main&status=success&per_page=20`, {
     headers: { authorization: `Bearer ${process.env.GITHUB_TOKEN}`, accept: "application/vnd.github+json" }, signal,
   });
   const runs = (await boundedJson(response, 1024 * 1024)).workflow_runs;
@@ -341,6 +341,14 @@ export async function assertActiveRendererCheckpoint({ dependencies, rendererSha
   return preparation.assertPreparedPublicReleaseCheckpoint(checkpoint);
 }
 
+// functions/index.js registers the cloud wake exports only when the deployed wake decision enables them.
+export function expectedFunctionExports(graph, target, cwd) {
+  const { readCloudPublicationWakeDeployment } = createRequire(join(trustedRoot, "package.json"))("./functions/lib/cloud-publication-wake-deployment.js");
+  const omitted = target.environment === "development" ? omittedFunctionNames(readCloudPublicationWakeDeployment({
+    path: join(cwd, "functions/cloud-publication-wake.generated.json"), env: { GCLOUD_PROJECT: target.projectId } })) : [];
+  return Object.keys(graph.exports).filter(name => !omitted.includes(name));
+}
+
 export async function readState({ firestore, target, cwd, dependencies }, { signal, originalPriorAdminSha } = {}) {
   const [publicMetadata, admin, worker, api, functions, functionsReceipt, apiReceipt, rendererReceipt, rootRow] = await Promise.all([
     publicJson(`${target.origin}/_publication.json`, target, signal), publicJson(`${target.adminOrigin}/admin-status.json`, target, signal),
@@ -356,7 +364,7 @@ export async function readState({ firestore, target, cwd, dependencies }, { sign
   const sourceSha = target.environment === "production" ? functionsReceipt?.state === "complete" && functionsReceipt.mutation?.sourceSha : priorAdminSha;
   if (!SHA.test(sourceSha ?? "")) refuse("baseline-incomplete");
   const graph = await fingerprintFunctionGraph(sourceSha, { cwd });
-  const expectedExports = Object.keys(graph.exports);
+  const expectedExports = expectedFunctionExports(graph, target, cwd);
   const selectedFunctions = functions.filter(fn => (fn.labels?.["firebase-functions-codebase"] ?? "default") === (target.environment === "development" ? "dev" : "default"));
   if (selectedFunctions.length !== functions.length || functions.some(fn => fn.state !== "ACTIVE" || fn.serviceConfig?.allTrafficOnLatestRevision !== true ||
       fn.buildConfig?.entryPoint !== fn.name?.split("/").at(-1))) refuse("functions-inventory");

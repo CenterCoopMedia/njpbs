@@ -56,7 +56,6 @@ jobs:
     timeout-minutes: 155 # Runaway guard: the former 45m floor (3x max rounds to 15m, #2657) plus the 110m preview smoke step.
     permissions:
       contents: read
-      id-token: write
       actions: read
     env:
       DEPLOY_SHA: ${{ inputs.deploy_ref || github.sha }}
@@ -83,7 +82,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.deploy_ref || github.sha }}
-          # The source must be on main; the contract check reads the prior Admin and Functions commits.
+          # The source gate checks that the pin is on main.
           fetch-depth: 0
           persist-credentials: false
       - name: Check out trusted dev source gates
@@ -147,31 +146,6 @@ jobs:
           set -euo pipefail
           mv .cms-contract-source "$RUNNER_TEMP/cms-contract-source"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/cms-contract-source/node_modules"
-      - name: Prepare the singleton contract runtime before credentials
-        env:
-          CMS_DEV_PUBLISH_ENABLED: ${{ vars.CMS_DEV_PUBLISH_ENABLED }}
-        run: >-
-          node --import ./site/node_modules/tsx/dist/loader.mjs "$RUNNER_TEMP/cms-contract-source/scripts/check-cms-public-contract.mjs" prepare
-          --environment development --candidate "$DEPLOY_SHA" --source-root "$GITHUB_WORKSPACE"
-          --state-directory "$RUNNER_TEMP/cms-public-contract-private"
-      - name: Authenticate to dev Firebase with OIDC
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
-        with:
-          workload_identity_provider: ${{ vars.FIREBASE_DEV_WORKLOAD_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.FIREBASE_DEV_DEPLOY_SERVICE_ACCOUNT }}
-          project_id: njpbs-site-dev
-      - name: Verify the singleton public contract at preflight
-        env:
-          CMS_DEV_PUBLISH_ENABLED: ${{ vars.CMS_DEV_PUBLISH_ENABLED }}
-        run: >-
-          node --import ./site/node_modules/tsx/dist/loader.mjs "$RUNNER_TEMP/cms-contract-source/scripts/check-cms-public-contract.mjs" prove
-          --environment development --boundary preflight --candidate "$DEPLOY_SHA" --source-root "$GITHUB_WORKSPACE"
-          --state-directory "$RUNNER_TEMP/cms-public-contract-private"
-          --summary "$RUNNER_TEMP/cms-public-contract-summary-preflight.json"
-      - name: Deploy dev Firestore rules and indexes
-        run: |
-          node scripts/assert-dev-cms-targets.mjs
-          npx --no-install firebase deploy --project njpbs-site-dev --config firebase.dev.json --only firestore:rules,firestore:indexes --non-interactive
       - name: Deploy and verify isolated dev exact-preview gateways
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEV_WORKER_TOKEN }}
@@ -185,47 +159,6 @@ jobs:
           path: ${{ runner.temp }}/dev-preview-gateway-receipt.json
           if-no-files-found: error
           retention-days: 7
-      - name: Build dev Admin
-        env:
-          VITE_FIREBASE_API_KEY: ${{ vars.FIREBASE_DEV_WEB_API_KEY }}
-          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.FIREBASE_DEV_AUTH_DOMAIN }}
-          VITE_FIREBASE_PROJECT_ID: njpbs-site-dev
-          VITE_FIREBASE_APP_ID: ${{ vars.FIREBASE_WEB_APP_ID }}
-          VITE_FIREBASE_EXPECTED_DEV_APP_ID: ${{ vars.CMS_DEV_FIREBASE_WEB_APP_ID }}
-          VITE_FIREBASE_APPCHECK_SITE_KEY: ${{ vars.FIREBASE_DEV_APPCHECK_SITE_KEY }}
-          VITE_FUNCTIONS_BASE_URL: ${{ vars.CMS_DEV_API_ORIGIN }}
-          VITE_PUBLIC_SITE_ORIGIN: ${{ vars.CMS_DEV_PUBLIC_ORIGIN }}
-          VITE_USE_EMULATORS: 'false'
-          VITE_CMS_PREVIEW_ENABLED: 'true'
-          VITE_CMS_DEPLOYMENT_ENVIRONMENT: development
-          BOARDWALK_PRIVATE_RESOURCES: optional
-        run: |
-          node scripts/assert-dev-cms-targets.mjs
-          test -n "$VITE_FIREBASE_API_KEY" && test -n "$VITE_FIREBASE_AUTH_DOMAIN" && test -n "$VITE_FIREBASE_APPCHECK_SITE_KEY"
-          test "$VITE_FIREBASE_AUTH_DOMAIN" = njpbs-site-dev.firebaseapp.com
-          npm run admin:build
-      - name: Verify the singleton public contract at before-upload
-        env:
-          CMS_DEV_PUBLISH_ENABLED: ${{ vars.CMS_DEV_PUBLISH_ENABLED }}
-        run: >-
-          node --import ./site/node_modules/tsx/dist/loader.mjs "$RUNNER_TEMP/cms-contract-source/scripts/check-cms-public-contract.mjs" prove
-          --environment development --boundary before-upload --candidate "$DEPLOY_SHA" --source-root "$GITHUB_WORKSPACE"
-          --state-directory "$RUNNER_TEMP/cms-public-contract-private"
-          --summary "$RUNNER_TEMP/cms-public-contract-summary-before-upload.json" --previous-summary "$RUNNER_TEMP/cms-public-contract-summary-preflight.json"
-      - name: Upload dev Admin to Pages
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_DEV_PAGES_TOKEN }}
-        run: |
-          node scripts/assert-dev-cms-targets.mjs
-          test -n "$CLOUDFLARE_API_TOKEN"
-          upload_directory="$(mktemp -d)"
-          trap 'rm -rf "$upload_directory"' EXIT
-          cd "$upload_directory"
-          env -i PATH="$PATH" HOME="$HOME" \
-            CLOUDFLARE_ACCOUNT_ID="$CLOUDFLARE_ACCOUNT_ID" \
-            CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN" WRANGLER_SEND_METRICS=false \
-            "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/admin/dist" \
-            --project-name="$CMS_ADMIN_PAGES" --branch=main --commit-hash="$DEPLOY_SHA" --commit-dirty=true
       - name: Ensure supported sandboxed Chrome for the signed-in preview check
         timeout-minutes: 5
         run: node "$RUNNER_TEMP/cms-contract-source"/.github/scripts/ensure-panel-browser-deps.mjs
@@ -236,24 +169,3 @@ jobs:
           CMS_PREVIEW_SMOKE_CREDENTIAL: ${{ secrets.CMS_PREVIEW_SMOKE_CREDENTIAL }}
           CMS_PREVIEW_SMOKE_TARGET: ${{ vars.CMS_PREVIEW_SMOKE_TARGET }}
         run: node "$RUNNER_TEMP/cms-contract-source"/scripts/smoke-signed-in-preview.mjs development
-      - name: Verify the singleton public contract at settlement
-        env:
-          CMS_DEV_PUBLISH_ENABLED: ${{ vars.CMS_DEV_PUBLISH_ENABLED }}
-        run: >-
-          node --import ./site/node_modules/tsx/dist/loader.mjs "$RUNNER_TEMP/cms-contract-source/scripts/check-cms-public-contract.mjs" prove
-          --environment development --boundary settlement --candidate "$DEPLOY_SHA" --source-root "$GITHUB_WORKSPACE"
-          --state-directory "$RUNNER_TEMP/cms-public-contract-private"
-          --summary "$RUNNER_TEMP/cms-public-contract-summary-settlement.json" --previous-summary "$RUNNER_TEMP/cms-public-contract-summary-before-upload.json"
-      - name: Retain only the sanitized singleton contract summary
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: cms-dev-public-contract-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/cms-public-contract-summary-settlement.json
-          if-no-files-found: error
-      - name: Remove private singleton contract inputs and processes
-        if: always()
-        run: |
-          set -euo pipefail
-          mapfile -t containers < <(docker ps --all --quiet --filter "label=njpbs.cms-contract=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GITHUB_JOB")
-          if [ "${#containers[@]}" -gt 0 ]; then docker rm --force "${containers[@]}"; fi
-          sudo rm -rf -- "$RUNNER_TEMP/cms-public-contract-private"

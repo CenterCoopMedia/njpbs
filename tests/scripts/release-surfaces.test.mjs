@@ -99,3 +99,21 @@ test("static ESM exports keep their exported names and wildcard exports are refu
   assert.deepEqual([...entries.keys()], ["handler", "option", "renamed", "default"]);
   assert.throws(() => entryExports('export * from "./handlers.js";', path, new Set()), /Unsupported Functions re-export/);
 });
+
+test("removed surfaces and machine owners cannot remain registered", t => {
+  const f = fixture(t);
+  rmSync(resolve(f.directory, "workers/wrangler.preview.dev.jsonc"));
+  f.track();
+  assert.throws(() => checkRegistry(f.registry, sourceInventory(f.directory)), /stale=.*wrangler.preview.dev.jsonc/);
+  f.write("workers/wrangler.preview.dev.jsonc", "{}\n");
+  f.track();
+  f.registry.machines[0].sources = ["functions/missing.js"];
+  assert.throws(() => checkRegistry(f.registry, sourceInventory(f.directory)), /Missing machine source/);
+});
+
+test("duplicate exports and unknown machine kinds fail closed", t => {
+  const f = fixture(t);
+  assert.throws(() => entryExports('lazyExport("health", "./health"); lazyExport("health", "./health");', "functions/index.js", new Set(["functions/health.js"])), /Duplicate/);
+  f.registry.machines[0].kind = "unknown";
+  assert.throws(() => checkRegistry(f.registry, sourceInventory(f.directory)), /Invalid state machine/);
+});

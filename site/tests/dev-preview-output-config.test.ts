@@ -38,6 +38,5 @@ it("sends the renderer's publication receipt read through the public Worker, not
 it("keeps checked-in dev admission paused and enables preview in the deployed dev Admin", async () => {
   // Static Functions inputs fail closed.
   expect(devFunctionsEnvironment({ CMS_MEDIA_BUCKET: "fixture-dev-media", CMS_MEDIA_ORIGIN: "https://media.fixture.test" }, pathToFileURL(path.resolve(process.cwd(), "..") + path.sep))).toMatch(/^CMS_PREVIEW_SERIALIZER_READY=false$/m);
-  const workflow = await source(".github/workflows/cms-dev-deploy.yml");
-  expect(workflow).toMatch(/VITE_CMS_PREVIEW_ENABLED: 'true'/);
+  expect(await source("scripts/deploy-cms.mjs")).toMatch(/VITE_CMS_PREVIEW_ENABLED: "true"/);
 });

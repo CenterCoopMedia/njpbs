@@ -9,7 +9,7 @@ import { Timestamp } from "firebase-admin/firestore";
 import { CONTRACT_SETTINGS, CmsPublicContractError, assertUnchangedPlan, devMutationSelection, contractTarget,
   encodeContractValue, decodeContractValue, writePrivateCapsule, readPrivateCapsule, boundedContractProof,
   contractDigest, contractSummary, recheckContractSummary } from "../../scripts/lib/cms-public-contract.mjs";
-import { assertActiveRendererCheckpoint, devCompletedBaseline, prepareDependencies, prepareContractRuntime, productionPlanCommands, refusalLine, replayDockerArguments, replayRefusal, restoreRendererArchive, retainRendererArchive } from "../../scripts/check-cms-public-contract.mjs";
+import { assertActiveRendererCheckpoint, devCompletedBaseline, expectedFunctionExports, prepareDependencies, prepareContractRuntime, productionPlanCommands, refusalLine, replayDockerArguments, replayRefusal, restoreRendererArchive, retainRendererArchive } from "../../scripts/check-cms-public-contract.mjs";
 import { createCmsPublicationCloudStorage } from "../../site/scripts/cms-publication-cloud-storage.ts";
 import { repositoryFixture } from "../helpers/repository-identity.mjs";
 import { copyImportClosure } from "../helpers/isolated-checkout.mjs";
@@ -330,22 +330,40 @@ describe("renderer archive restoration", () => {
   });
 });
 
+describe("expected Functions exports", () => {
+  const graph = { exports: { health: {}, onNoBuildCloudState: {}, onNoBuildCloudCandidate: {}, onNoBuildCloudRelease: {} } };
+  const development = { environment: "development", projectId: "njpbs-site-dev" };
+  it("omits the cloud wake exports from a development deploy unless its wake decision enables them", async () => {
+    const source = await mkdtemp(join(directory, "wake-"));
+    try {
+      expect(expectedFunctionExports(graph, development, source)).toEqual(["health"]);
+      expect(expectedFunctionExports(graph, { environment: "production", projectId: "njpbs-site" }, source)).toEqual(Object.keys(graph.exports));
+      await mkdir(join(source, "functions"));
+      await writeFile(join(source, "functions/cloud-publication-wake.generated.json"),
+        JSON.stringify({ schemaVersion: 1, environment: "development", enabled: true }));
+      expect(expectedFunctionExports(graph, development, source)).toEqual(Object.keys(graph.exports));
+    } finally { await rm(source, { recursive: true, force: true }); }
+  });
+});
+
 describe("development baseline run", () => {
   // A dispatch with deploy_ref deploys that ref; the run's head_sha is the workflow revision.
   const deployed = "c".repeat(40), workflow = "d".repeat(40);
   const run = { id: 7, head_sha: workflow, event: "workflow_dispatch", conclusion: "success", actor: { login: "deploy-owner" },
     run_started_at: "2026-11-08T10:00:00Z", updated_at: "2026-11-08T10:20:00Z" };
   const functions = [{ updateTime: "2026-11-08T10:10:00Z", serviceConfig: { environmentVariables: { CMS_ADMIN_BUILD_REVISION: deployed } } }];
+  const requested = [];
   const baseline = async (runs, rows = functions) => {
     for (const [name, value] of Object.entries(repositoryFixture)) vi.stubEnv(name, value);
     vi.stubEnv("GITHUB_REPOSITORY", repositoryFixture.CANONICAL_GITHUB_REPOSITORY);
     vi.stubEnv("GITHUB_REPOSITORY_ID", repositoryFixture.CANONICAL_GITHUB_REPOSITORY_ID);
     vi.stubEnv("CMS_DEPLOY_OWNER", "deploy-owner"); vi.stubEnv("GITHUB_TOKEN", "fixture-token");
-    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ workflow_runs: runs })));
+    vi.stubGlobal("fetch", async url => { requested.push(String(url)); return new Response(JSON.stringify({ workflow_runs: runs })); });
     try { return await devCompletedBaseline(deployed, rows, AbortSignal.timeout(5000)); } finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); }
   };
   it("binds the run that deployed the recorded revision, not the run's workflow revision", async () => {
     await expect(baseline([run])).resolves.toEqual({ runId: "7", sourceSha: deployed, completedAt: run.updated_at });
+    expect(new URL(requested.at(-1)).pathname).toMatch(/\/actions\/workflows\/cms-deploy\.yml\/runs$/);
   });
   it("refuses a backend that no successful dispatch window or recorded revision explains", async () => {
     await expect(baseline([{ ...run, updated_at: "2026-11-08T10:05:00Z" }])).rejects.toThrow(CmsPublicContractError);
