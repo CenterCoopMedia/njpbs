@@ -530,9 +530,11 @@ const expectedCmsAnchorEmitters: Readonly<Record<string, number>> = {
   "county-comparison-render.ts": 3,
   "coverage-list.ts": 1,
   "data-table-render.ts": 1,
-  "data-figure-render.ts": 1,
-  // The electricity record links to its checked www.eia.gov source, the card anchor and the fixed Data Hub.
-  "data-hub-electricity.ts": 5,
+  // The source link and the two fixed /api/v1/datasets/ download files.
+  "data-figure-render.ts": 3,
+  // The electricity record links to its checked www.eia.gov source, the card anchor, the fixed Data Hub
+  // and the two fixed /api/v1/datasets/ download files.
+  "data-hub-electricity.ts": 7,
   // The script-free embed 404 links only to the fixed Data Hub destination.
   "data-hub-embed.ts": 1,
   // Three existing constructors (race jumps, source and AP) plus the reviewed
