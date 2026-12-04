@@ -20,7 +20,8 @@ import lifecycleTransition from "../../functions/lifecycle-transition.js";
 import snapshots from "../../functions/lib/publish-snapshot.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
-import { PAGE_WITHDRAWAL_MESSAGE } from "../../functions/lib/build-free-refusal.js";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const PAGE_WITHDRAWAL_REFUSAL = "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.";
 
 const {
   cmsTransitionContent,
@@ -1302,7 +1303,7 @@ describe("cmsTransitionContent", () => {
 
     // A Page last published by the retired full build has no build-free removal.
     expect(response.status).toBe(409);
-    await expect(response.json()).resolves.toEqual({ error: PAGE_WITHDRAWAL_MESSAGE });
+    await expect(response.json()).resolves.toEqual({ error: PAGE_WITHDRAWAL_REFUSAL });
     expect((await db.collection("cmsPages").doc("watch").get()).data()).toEqual(publishedPage());
     expect(await rows(db, "cmsVersionHistory")).toHaveLength(0);
     expect(await rows(db, "admin_logs")).toHaveLength(0);

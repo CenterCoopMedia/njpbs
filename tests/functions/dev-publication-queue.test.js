@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vite
 import admin from "../helpers/firebase-admin.js";
 import { enqueuePublishBuild } from "../../functions/publish.js";
 import deployment from "../../functions/lib/public-deployment.js";
+import fallback from "../../functions/lib/transitional-post-withdrawal.js";
+import ownership from "../../functions/lib/no-build-post-ownership.js";
 import audit from "../../functions/lib/audit.js";
 
 vi.hoisted(() => vi.stubEnv("CMS_PUBLISH_GITHUB_APP_ID", "12345"));
@@ -112,4 +114,76 @@ it("dispatches an accepted dev reservation once and preserves early completion",
   await Promise.all([1, 2].map(() => enqueue({ queueId, queueReserved: true }, { fetchImpl: request })));
   expect(request).toHaveBeenCalledOnce();
   expect((await queue.get()).data().status).toBe("success");
+});
+
+it("settles a retained dev reservation as failed without dispatch when the audit write fails", async () => {
+  const queueId = "C1c2D3d4E5e6F7f8G9g0";
+  await db.doc(`cmsPublishQueue/${queueId}`).set({ status: "reserved", transport: "github", changes: [], triggeredBy: actor.uid,
+    environment: "development", projectId: "njpbs-site-dev", runtime: { owner: "cloudflare", release: sha } });
+  const logAdminActionFn = vi.fn().mockRejectedValue(new Error("audit unavailable"));
+  const getDevAppTokenFn = vi.fn(appDispatch.getDevAppTokenFn);
+  const fetchImpl = vi.fn(appDispatch.fetchImpl);
+
+  await expect(enqueue({ queueId, queueReserved: true }, { logAdminActionFn, getDevAppTokenFn, fetchImpl }))
+    .rejects.toThrow("audit unavailable");
+
+  expect(logAdminActionFn).toHaveBeenCalledOnce();
+  expect(getDevAppTokenFn).not.toHaveBeenCalled();
+  expect(fetchImpl).not.toHaveBeenCalled();
+  const rows = await db.collection("cmsPublishQueue").get();
+  expect(rows.docs.map(row => row.data())).toEqual([expect.objectContaining({
+    transport: "github", status: "failed", error: "audit unavailable",
+    completedAt: expect.any(admin.firestore.Timestamp),
+  })]);
+});
+
+// The rows a development GitHub withdrawal reserved before the serializer
+// queue was retired: the accepted Post removal and its reserved full build.
+async function seedRetainedWithdrawal() {
+  const originalRef = db.collection("cmsPublishQueue").doc();
+  const fullQueueId = db.collection("cmsPublishQueue").doc().id;
+  const change = { collection: "cmsPosts", id: "dev-post", sourceVersion: 8, operation: "withdraw" };
+  const runtime = { owner: "cloudflare", release: sha };
+  const state = { schemaVersion: 1, postId: change.id, rendererSha: sha, servingEnabled: true,
+    generation: 1, operationId: originalRef.id, sourceVersion: 8, slug: "dev-story", visible: false,
+    ownedSlugs: ["dev-story"], runtime };
+  const receipt = { schemaVersion: 1, queueId: fullQueueId, sourceOperationId: originalRef.id, transport: "github",
+    runtime, status: "reserved", reason: "post_withdrawal_safety", reservedAt: admin.firestore.Timestamp.now() };
+  await db.doc(`${ownership.OWNER_COLLECTION}/${change.id}`).set(state);
+  await db.doc(`cmsPublishQueue/${fullQueueId}`).set({ status: "reserved", transport: "github",
+    triggeredBy: actor.uid, triggeredByEmail: null, completedAt: null, error: null, changes: [change],
+    environment: "development", projectId: "njpbs-site-dev", runtime, homeFullBuild: receipt });
+  await originalRef.set({ status: "success", transport: "post-no-build-v1", triggeredBy: actor.uid,
+    noBuildPost: state, backgroundRuntime: runtime, changes: [change], homeAffected: false, homeFullBuild: receipt });
+  const postRef = db.doc(`cmsPosts/${change.id}`);
+  await postRef.set({ id: change.id, version: 9, createdBy: actor.uid, section: "news", publiclyVisible: false,
+    published: { sourceVersion: 8, metadata: { type: "post", slug: "dev-story" }, blocks: [] },
+    publishBuildPending: true, publishBuildQueueId: fullQueueId });
+  return { originalRef, change, runtime, postRef, fullQueueId };
+}
+
+it("promotes a retained dev GitHub withdrawal with its original receipt and Post owner", async () => {
+  const { originalRef, change, runtime, postRef, fullQueueId } = await seedRetainedWithdrawal();
+  const request = vi.fn(async (_url, init) => {
+    expect(JSON.parse(init.body)).toMatchObject({ event_type: "cms_dev_publish", client_payload: { queueId: fullQueueId } });
+    return new Response(null, { status: 204 });
+  });
+  const deps = { ...appDispatch, fetchImpl: request, logAdminActionFn: writeAudit };
+  const receipt = await fallback.enqueuePostWithdrawalBuild({ firestore: db, operationId: originalRef.id }, deps);
+  expect(receipt).toMatchObject({ queueId: fullQueueId, sourceOperationId: originalRef.id, transport: "github",
+    runtime, status: "queued", reason: "post_withdrawal_safety" });
+  await expectPublishAudit(fullQueueId);
+  expect((await db.doc(`cmsPublishQueue/${fullQueueId}`).get()).data()).toMatchObject({
+    status: "publishing", transport: "github", environment: "development", projectId: "njpbs-site-dev", runtime,
+    homeFullBuild: { status: "queued", reason: "post_withdrawal_safety" }, changes: [change],
+  });
+  const original = (await originalRef.get()).data();
+  expect(original.homeFullBuild).toMatchObject({ queueId: fullQueueId, status: "queued", runtime });
+  expect(original).not.toHaveProperty("homeFullBuildError");
+  expect((await postRef.get()).data()).toMatchObject({ publiclyVisible: false, publishBuildQueueId: fullQueueId });
+  expect(request).toHaveBeenCalledOnce();
+  // A repeated drain of the promoted receipt does not dispatch again.
+  expect(await fallback.enqueuePostWithdrawalBuild({ firestore: db, operationId: originalRef.id }, deps))
+    .toMatchObject({ queueId: fullQueueId, status: "queued" });
+  expect(request).toHaveBeenCalledOnce();
 });

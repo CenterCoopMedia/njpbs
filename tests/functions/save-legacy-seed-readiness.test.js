@@ -3,7 +3,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import admin from "../helpers/firebase-admin.js";
 import save from "../../functions/save.js";
 import publish from "../../functions/publish.js";
-import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
+// The staff-facing refusal, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 
 const PROJECT = "demo-njpbs";
 const NOW = "2026-10-08T16:00:00.000Z";
@@ -149,7 +150,7 @@ describe("legacy seed publication readiness", () => {
     const res = await savePage();
 
     expect(res.statusCode).toBe(409);
-    expect(res.body).toEqual({ error: DISABLED_MESSAGE });
+    expect(res.body).toEqual({ error: RETIRED_BUILD_REFUSAL });
     await expectNoSave();
   });
 

@@ -22,13 +22,14 @@ import documentSizePkg from "../../functions/lib/document-size.js";
 import postSlugContract from "../../functions/lib/post-slug-contract.js";
 import pageContract from "../../functions/lib/public-page-contract.js";
 import deploymentPkg from "../../functions/lib/public-deployment.js";
-import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
 import pageOwnershipPkg from "../../functions/lib/no-build-page-ownership.js";
 import postOwnershipPkg from "../../functions/lib/no-build-post-ownership.js";
 import recordCapabilityPkg from "../../functions/lib/no-build-record-capability.js";
 import publishedMediaSafetyPkg from "../../functions/lib/published-media-safety.js";
 import { homeCompositionDefaults } from "../../packages/content-core/src/home-composition";
 import { PUBLIC_PAGES } from "../../packages/content-core/src/public-pages";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 
 const {
   cmsSaveContent,
@@ -5347,7 +5348,7 @@ describe("cmsSaveContent function", () => {
     }), res);
 
     expect(res.statusCode).toBe(409);
-    expect(res.body.error).toBe(DISABLED_MESSAGE);
+    expect(res.body.error).toBe(RETIRED_BUILD_REFUSAL);
     expect((await db.collection("cmsPages").doc("about").get()).data())
       .toEqual(before);
     expect(
@@ -7278,7 +7279,7 @@ describe("cmsSaveContent function", () => {
       // A live legacy page would publish its seed, which has no build-free path.
       await seed();
       expect(res.statusCode).toBe(409);
-      expect(res.body.error).toBe(DISABLED_MESSAGE);
+      expect(res.body.error).toBe(RETIRED_BUILD_REFUSAL);
       expect((await db.collection("cmsPages").doc("watch").get()).exists).toBe(false);
 
       await db.collection("cmsPages").doc("programLanding").set({ ...legacy, status: "draft" });

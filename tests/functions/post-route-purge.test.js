@@ -22,6 +22,18 @@ async function seed(overrides = {}) {
 }
 const success = () => new Response(JSON.stringify({ success: true, errors: [], messages: [], result: { id: "fixture-purge" } }),
   { headers: { "Content-Type": "application/json" } });
+// A queue row accepted before the serializer producer was retired keeps its
+// prepared purge state; the reconcile runner still drains it.
+async function retainedQueue() {
+  await seed();
+  let state;
+  await db.runTransaction(async transaction => {
+    state = await prepareRoutePurgeInTransaction({ firestore: db, transaction, config, changes, now: START });
+  });
+  const ref = db.doc("cmsPublishQueue/purge-queue");
+  await ref.set({ status: "pending", error: null, transport: "serializer", changes, routePurge: state });
+  return ref;
+}
 
 beforeAll(() => {
   if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "") || process.env.GCLOUD_PROJECT !== "demo-njpbs") {
@@ -206,5 +218,42 @@ describe("dev route tag purge", () => {
     await ref.update({ routePurge: { ...state, phase: "processing", attempts: 6, nextAttemptAt: START, claim: "last-interruption" } });
     expect(await retryPostRoutePurges({ firestore: db, config, purger, now: () => START })).toBe(0);
     expect((await ref.get()).data()).toMatchObject({ status: "success", routePurge: { phase: "failed", error: "purge_retry_refused" } });
+  });
+});
+
+describe("retained route purge rows", () => {
+  it("records a retained row's transient failure and retries it with backoff through the existing background runner", async () => {
+    const ref = await retainedQueue();
+    let time = START;
+    const fetchImpl = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 })).mockImplementation(success);
+    const purger = adapter(fetchImpl);
+    expect(await attemptPostRoutePurge({ firestore: db, queueId: ref.id, config, purger, now: () => time, log: log() })).toBe(true);
+    expect((await ref.get()).data()).toMatchObject({ status: "pending", error: null,
+      routePurge: { phase: "retry", attempts: 1, nextAttemptAt: START + 60_000, error: "purge_http_503" } });
+    const run = createPublishQueueReconcileRunner({ firestore: db, now: () => time, log: log(),
+      getHealthchecksUrl: () => "https://example.test/health", fetchImpl: async () => ({ ok: true }),
+      routePurge: { config, purger, now: () => time, log: log() } });
+    await run();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    time += 60_000;
+    await run();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect((await ref.get()).data()).toMatchObject({ status: "pending", routePurge: { phase: "success", attempts: 2 } });
+    await run();
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+  it.each([400, 401, 403])("records a retained row's permanent HTTP %i failure without rollback or token logging", async status => {
+    const ref = await retainedQueue();
+    const logger = log();
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ errors: [{ message: token }] }), { status }));
+    expect(await attemptPostRoutePurge({ firestore: db, queueId: ref.id, config, purger: adapter(fetchImpl),
+      now: () => START, log: logger })).toBe(true);
+    const row = (await ref.get()).data();
+    expect(row.status).toBe("pending");
+    expect(row.routePurge).toMatchObject({ phase: "failed", attempts: 1, error: `purge_http_${status}`, nextAttemptAt: null });
+    expect(JSON.stringify(row)).not.toContain(token);
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(token);
+    expect(await retryPostRoutePurges({ firestore: db, config, purger: adapter(fetchImpl), now: () => START + 99_000 })).toBe(0);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

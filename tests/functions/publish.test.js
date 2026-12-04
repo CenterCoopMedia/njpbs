@@ -20,7 +20,8 @@ import {
 } from "firebase/auth";
 import publish from "../../functions/publish.js";
 import runtimePublication from "../../functions/lib/public-runtime-publication.js";
-import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
+// The staff-facing refusal, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 
 const {
   createCmsPublishHandler,
@@ -282,7 +283,7 @@ describe("cms publish function", () => {
     const res = await callFn("cmsPublish", user.token, { changes: [] });
 
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe(DISABLED_MESSAGE);
+    expect((await res.json()).error).toBe(RETIRED_BUILD_REFUSAL);
     expect(await queueDocs()).toHaveLength(0);
   });
 
@@ -1051,7 +1052,7 @@ describe("section-scoped publish", () => {
     });
 
     expect(build.status).toBe(409);
-    expect((await build.json()).error).toBe(DISABLED_MESSAGE);
+    expect((await build.json()).error).toBe(RETIRED_BUILD_REFUSAL);
     expect(await queueDocs()).toHaveLength(0);
   });
 
@@ -1088,7 +1089,7 @@ describe("section-scoped publish", () => {
     });
 
     expect(build.status).toBe(409);
-    expect((await build.json()).error).toBe(DISABLED_MESSAGE);
+    expect((await build.json()).error).toBe(RETIRED_BUILD_REFUSAL);
     expect(await queueDocs()).toHaveLength(0);
   });
 });

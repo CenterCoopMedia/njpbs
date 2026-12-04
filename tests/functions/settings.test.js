@@ -4,8 +4,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import adminPkg from "../helpers/firebase-admin.js";
 import settingsPkg from "../../functions/settings.js";
-import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings";
+// The staff-facing refusal, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 
 const admin = adminPkg;
 const require = createRequire(import.meta.url);
@@ -527,7 +528,7 @@ describe("cmsGetPublishedSettings", () => {
       { id: "newsroom-home", baseVersion: 1 },
     );
     expect(published.statusCode).toBe(409);
-    expect(published.body.error).toBe(DISABLED_MESSAGE);
+    expect(published.body.error).toBe(RETIRED_BUILD_REFUSAL);
 
     const read = await call(
       createCmsGetPublishedSettingsHandler({
@@ -899,7 +900,7 @@ describe("cmsPublishSettings", () => {
     const res = await call(handler, { id: "site-brand", baseVersion: 1 });
 
     expect(res.statusCode).toBe(409);
-    expect(res.body.error).toBe(DISABLED_MESSAGE);
+    expect(res.body.error).toBe(RETIRED_BUILD_REFUSAL);
     expect((await db.collection("cmsSettings").doc("site-brand").get()).data()).toEqual(before);
     expect((await db.doc("cmsSettings/site-brand/mediaUsage/published").get()).exists).toBe(false);
     expect(await docsIn("admin_logs")).toHaveLength(0);
@@ -964,7 +965,7 @@ describe("cmsPublishSettings", () => {
 
     const blocked = await call(handler, { id: "site-brand", baseVersion: 4 });
     expect(blocked.statusCode).toBe(409);
-    expect(blocked.body.error).toBe(DISABLED_MESSAGE);
+    expect(blocked.body.error).toBe(RETIRED_BUILD_REFUSAL);
     expect((await db.collection("cmsSettings").doc("site-brand").get()).data())
       .not.toHaveProperty("published");
   });

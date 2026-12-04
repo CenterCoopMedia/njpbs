@@ -4,7 +4,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { createHash } from "node:crypto";
 import bulk from "../../functions/bulk-archive.js";
 import fallback from "../../functions/lib/transitional-post-withdrawal.js";
-import { DISABLED_MESSAGE, buildFreeRefusalMessage } from "../../functions/lib/build-free-refusal.js";
 import "../../functions/lib/firebase.js";
 import save from "../../functions/save.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
@@ -18,6 +17,10 @@ import publisher from "../../functions/publish.js";
 import videoWithdrawal from "../../functions/lib/public-video-withdrawal.js";
 import { createNoBuildPostWorker } from "../../workers/src/no-build-post-worker";
 import { readPublicContentStatus } from "../../admin/src/lib/public-content-status";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const POST_REFUSAL = "This Post has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
+// The staff-facing refusal, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 const db = isolatedFirestore("no-build-multi-post-integration.test.js");
 
 const sha = "a".repeat(40);
@@ -161,7 +164,7 @@ describe("multi-Post admission and retained ownership", () => {
     const before = await snapshot();
     const result = await publish("first", 1, {}, serving);
     expect(result.code, JSON.stringify(result.body)).toBe(409);
-    expect(result.body.error).toBe(buildFreeRefusalMessage({ collection: "cmsPosts", document: document("first") }));
+    expect(result.body.error).toBe(POST_REFUSAL);
     expect(await snapshot()).toEqual(before);
     expect(await owner("first")).toBeNull();
   });
@@ -221,7 +224,7 @@ describe("multi-Post admission and retained ownership", () => {
       servingEnabled: true, generation: 0, operationId: null, sourceVersion: null, slug: null, visible: false, ownedSlugs: [] });
     const legacy = await publish("first");
     expect(legacy.code).toBe(409);
-    expect(legacy.body.error).toBe(DISABLED_MESSAGE);
+    expect(legacy.body.error).toBe(RETIRED_BUILD_REFUSAL);
     expect(await owner("first")).toMatchObject({ operationId: null, sourceVersion: null, visible: false });
     expect((await publish("second")).code).toBe(200);
     expect((await owner("second")).runtime.owner).toBe("cloudflare");

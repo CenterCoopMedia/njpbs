@@ -5,10 +5,17 @@ import { publicationTarget } from "../../functions/lib/publication-target.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import { createHash } from "node:crypto";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import coordinator from "../../functions/lib/public-deployment-coordinator.js";
+import artifactOwner from "../../functions/lib/cms-publish-artifact.js";
+import writeback from "../../functions/lib/cms-public-deployment-writeback.js";
+import staticReturn from "../../functions/lib/no-build-post-static-return.js";
+import { createPublicArtifactInventoryReceipt } from "../../site/src/lib/public-artifact-inventory";
+import { preparePublicWorkerArtifact } from "../../site/src/lib/public-worker-artifact";
+import { prepareStaticPostProof } from "../../site/scripts/upload-public-worker-candidate";
+import { restorePublicWorkerPredecessor } from "../../site/scripts/reconcile-public-worker-deployment";
 import candidateStore from "../../functions/lib/public-worker-candidate-store.js";
 import candidateContract from "../../functions/lib/public-worker-candidate.js";
 import manifestContract from "../../functions/lib/public-media-manifest.js";
@@ -54,8 +61,11 @@ import homeAdmission from "../../functions/lib/home-source-selection-admission.j
 import homeOwner from "../../functions/lib/no-build-home-ownership.js";
 import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import withdrawal from "../../functions/lib/no-build-post-withdrawal.js";
-const { HOME_OUTPUT_WITHDRAWAL_WARNING } = withdrawal;
-import { DISABLED_MESSAGE, fullBuildRetiredRefusal } from "../../functions/lib/build-free-refusal.js";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
+// The staff-facing Home warning, copied from what production shows; never import it.
+const HOME_OUTPUT_WITHDRAWAL_WARNING_TEXT = "Home removal is not confirmed. The previous card can remain visible until the Home update succeeds.";
+import { fullBuildRetiredRefusal } from "../../functions/lib/build-free-refusal.js";
 const LEGACY_HOME_CARD_REASON = "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again.";
 
 const purgeConfig = { zoneId: "f".repeat(32), token: "fixture-purge-token" };
@@ -731,7 +741,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       published: { ...before.published, sourceVersion: before.version + 1 } };
     await expect(db.runTransaction(transaction => publication.prepareNoBuildPostPublication({ firestore: db, transaction,
       collection: "cmsPosts", documentId: config.postId, nextDocument: next,
-      queueRef: db.collection("cmsPublishQueue").doc(), actor, config }))).rejects.toThrow(DISABLED_MESSAGE);
+      queueRef: db.collection("cmsPublishQueue").doc(), actor, config }))).rejects.toThrow(RETIRED_BUILD_REFUSAL);
     expect(await current()).toEqual(before);
   });
   it.each(["ready", "paused", "starting"])("publishes a cloud Post with serializer disabled and primary %s", async phase => {
@@ -1101,7 +1111,7 @@ describe("one-Post acceptance, ownership and public receipt contracts", () => {
       .toEqual(["Station reports", "Home hero"]);
     expect(withdrawal.body.publication.warnings).toEqual([
       "Home will lose a card in: Station reports, Home hero. Review those sections.",
-      HOME_OUTPUT_WITHDRAWAL_WARNING,
+      HOME_OUTPUT_WITHDRAWAL_WARNING_TEXT,
     ]);
     expect(withdrawal.body.publication.homeFullBuildQueueId).toBeNull();
     expect((await current()).publishBuildQueueId).toBe(withdrawal.body.publication.queueId);
@@ -1844,6 +1854,253 @@ async function confirmDynamicPublication() {
   } }) });
   expect((await current()).publishBuildPending).toBe(false);
 }
+// The serializer producer and claim are retired; a baseline queue it accepted
+// and claimed before that cutoff remains, so seed the persisted claimed row.
+async function seedRetainedBaselineQueue({ queueId, commitSha, returnPostId }) {
+  const intent = returnPostId === undefined ? null : await db.runTransaction(transaction =>
+    staticReturn.staticReturnIntentInTransaction({ firestore: db, transaction, postId: returnPostId }));
+  const claimToken = "22222222-2222-4222-8222-222222222222";
+  await db.doc(`cmsPublishQueue/${queueId}`).create({ status: "publishing", transport: "serializer",
+    triggeredBy: "system:publication-baseline", triggeredByEmail: null, triggeredAt: Timestamp.now(),
+    completedAt: null, error: null, changes: [], commitSha, ...(intent ? { noBuildStaticReturn: intent } : {}),
+    serializerClaim: { schemaVersion: 1, serializerId: "fixture-serializer", buildBatchId: `cms-${queueId}`, commitSha,
+      tokenDigest: createHash("sha256").update("cms-publication-serializer-v1\0").update(claimToken).digest("hex"),
+      claimedAt: Timestamp.now() } });
+}
+async function prepareStaticReturn({ queueId = "11111111111111111111", returnPostId = config.postId, commitSha = "b".repeat(40), enqueue = true,
+  ordinary = false, workerVersionId = "33333333-3333-4333-8333-333333333333" } = {}) {
+  const buildBatchId = `cms-${queueId}`;
+  if (enqueue) await seedRetainedBaselineQueue({ queueId, commitSha, returnPostId: ordinary ? undefined : returnPostId });
+  await artifactOwner.reserveCmsPublishArtifact({ firestore: db, queueId, buildBatchId, commitSha });
+  const batchRef = db.doc(`system/publicDeployment/buildBatches/${buildBatchId}`);
+  const batch = (await batchRef.get()).data();
+  const document = await current();
+  const inventory = createPublicArtifactInventoryReceipt({ reservation: batch, pages: [], programs: [], authors: [], settings: [],
+    posts: document.publiclyVisible ? [{ kind: "post", documentId: config.postId, sourceVersion: document.published.sourceVersion,
+      canonicalPath: `/posts/${document.published.metadata.slug}/`, aliases: (document.published.metadata.previousSlugs ?? []).map(slug => `/posts/${slug}/`),
+      publishedSnapshot: document.published }] : [] });
+  const directory = await mkdtemp(path.join(tmpdir(), "njpbs-static-return-"));
+  returnDirectories.push(directory);
+  const files = { "/": "<html>Current complete Home after removal</html>",
+    "/posts/": "<html>Current complete listing</html>", "/feeds/news.xml": "<feed>Current complete feed</feed>",
+    "/api/v1/content.json": "[]", "/pagefind/pagefind.js": "export const current = true;",
+    "/search/meaning-index.json": "[]", "/sitemap.xml": "<urlset>Current sitemap</urlset>" };
+  if (document.publiclyVisible) files[`/posts/${document.published.metadata.slug}/`] = "<!doctype html><html><body>Current static Post</body></html>";
+  const contentKey = createHash("sha256").update(`cmsPosts/${config.postId}`).digest("hex");
+  files["/_content-status.json"] = JSON.stringify({ schemaVersion: 1, buildBatchId, generation: batch.generation, commitSha,
+    collections: ["cmsPages", "cmsPosts"], routes: document.publiclyVisible ? [{ path: `/posts/${document.published.metadata.slug}/`,
+      source: "cms", contentKey, sourceVersion: document.published.sourceVersion }] : [] });
+  for (const [route, bytes] of Object.entries(files)) {
+    const target = path.join(directory, route.endsWith("/") ? `${route.slice(1)}index.html` : route.slice(1));
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, bytes);
+  }
+  const prepared = await preparePublicWorkerArtifact({ artifactReceipt: inventory, distDirectory: directory, outputPath: `${directory}.json` });
+  await rm(`${directory}.json`);
+  const proof = batch.noBuildStaticInput ? await prepareStaticPostProof({ input: batch.noBuildStaticInput, artifact: inventory, prepared, distDirectory: directory }) : null;
+  files["/_publication.json"] = await readFile(path.join(directory, "_publication.json"), "utf8");
+  const manifest = manifestContract.createPublicMediaManifest({ reservation: batch,
+    artifactInventory: inventory.families.map(family => ({ collection: family.collection, complete: true,
+      documentIds: family.artifacts.map(artifact => artifact.documentId) })), owners: inventory.owners });
+  await manifestStore.stagePublicMediaManifest({ firestore: db, manifest });
+  await manifestStore.markPublicMediaManifestReady({ firestore: db, manifest });
+  const candidate = { schemaVersion: 1, ...prepared, workerName: "njpbs-production",
+    workerVersionId, workerVersionTag: candidateContract.publicWorkerCandidateTag(prepared),
+    versionCreatedOn: "2026-10-09T04:00:00.000Z", wranglerVersion: "4.123.0",
+    noBuildPost: { schemaVersion: 1, rendererSha: commitSha, postId: config.postId, enabled: !proof, authoritative: true },
+    ...(proof ? { noBuildStatic: proof } : {}) };
+  delete candidate.digestAlgorithm;
+  await candidateStore.recordPublicWorkerCandidate({ firestore: db, candidate });
+  await writeback.recordCmsPublishArtifactInclusion({ firestore: db, queueId, artifactReceipt: inventory });
+  let beforeAssetRead;
+  const handler = createNoBuildPostWorker({ rendererSha: commitSha, cache: { async match() {}, async put() {} },
+    render: async () => {
+      if (!ordinary) throw new Error("Static serving must use sealed Assets");
+      return "<!doctype html><html><body>Independent public fixture</body></html>";
+    },
+    getDecision: (path, method, probe) => publication.readNoBuildPostDecision({ firestore: db, path, rendererSha: commitSha, probe }),
+    fetchAsset: async request => { const route = new URL(request.url).pathname;
+      if (beforeAssetRead) await beforeAssetRead(route);
+      return new Response(files[route] ?? "Old bytes must never leak", { status: files[route] === undefined ? 404 : 200,
+        headers: { "content-type": route.endsWith(".json") ? "application/json" : "text/html" } }); },
+  });
+  const settle = lease => outcomeStore.settlePublicDeploymentOutcome({ firestore: db, lease,
+    evidence: { action: "activate", buildBatchId, deploymentId: "44444444-4444-4444-8444-444444444444",
+      versionId: candidate.workerVersionId, commitSha } });
+  return { queueId, batch, batchRef, inventory, candidate, handler, files, directory, prepared, settle,
+    onAssetRead: callback => { beforeAssetRead = callback; },
+    acquire: () => coordinator.acquirePublicDeploymentLease({ firestore: db, buildBatchId, commitSha }) };
+}
+
+async function staleReturnWithPredecessor({ stale = true, ordinary = false } = {}) {
+  const predecessor = await prepareStaticReturn({ queueId: "22222222222222222222", commitSha: sha, ordinary: true,
+    workerVersionId: "66666666-6666-4666-8666-666666666666" });
+  const previousLease = await predecessor.acquire();
+  await predecessor.settle(previousLease.lease);
+  await writeback.settleCmsPublishQueueFromPublicDeployment({ firestore: db, queueId: predecessor.queueId });
+  expect((await publish()).code).toBe(200);
+  await confirmDynamicPublication();
+  const pending = await prepareStaticReturn({ ordinary });
+  const acquired = await pending.acquire();
+  if (stale) {
+    await db.runTransaction(async transaction => {
+      context.bumpPublicContextRevision(transaction, db);
+    });
+    if (!ordinary) await expect(pending.settle(acquired.lease)).rejects.toMatchObject({ status: 409 });
+  }
+  await outcomeStore.settlePublicDeploymentOutcome({ firestore: db, lease: acquired.lease, evidence: { action: "reconcile" } });
+  return { predecessor, pending, lease: acquired.lease };
+}
+function restoreNetwork({ predecessor, pending, onPost, beforeRequest }) {
+  let activeVersion = pending.candidate.workerVersionId;
+  let deploymentId = "77777777-7777-4777-8777-777777777777";
+  const input = { firestore: db, cloudflareApiToken: "t".repeat(40), buildBatchId: pending.batch.buildBatchId,
+    predecessorBuildBatchId: predecessor.batch.buildBatchId,
+    requestPublication: async url => {
+      expect(new URL(url).searchParams.get("cms-context")).toBe("code");
+      return predecessor.files["/_publication.json"];
+    },
+    requestJson: async request => {
+      if (beforeRequest) await beforeRequest(request);
+      const route = new URL(request.url).pathname;
+      if (route.endsWith("/workers/scripts")) return { success: true, result: [{ id: "njpbs-production", tag: "d".repeat(32) }] };
+      if (route.endsWith("/triggers")) return { success: true, result: [{ trigger_uuid: "11111111-1111-4111-8111-111111111111",
+        external_script_id: "d".repeat(32), deploy_command: "npx wrangler versions upload --config workers/wrangler.jsonc",
+        root_directory: "/", branch_includes: ["production"], branch_excludes: [] }] };
+      if (!route.endsWith("/deployments")) throw new Error("Unexpected provider request");
+      if (request.method === "POST") {
+        expect(request.body).toEqual({ strategy: "percentage", versions: [{ version_id: predecessor.candidate.workerVersionId, percentage: 100 }] });
+        activeVersion = predecessor.candidate.workerVersionId;
+        deploymentId = "88888888-8888-4888-8888-888888888888";
+        if (onPost) await onPost();
+        throw new Error("Lost deployment response");
+      }
+      return { success: true, result: { deployments: [{ id: deploymentId, source: "api", strategy: "percentage",
+        annotations: { "workers/triggered_by": "deployment" }, versions: [{ version_id: activeVersion, percentage: 100 }],
+        created_on: "2026-10-09T05:00:00.000Z" }] } };
+    } };
+  return input;
+}
+
+describe("retained static candidate predecessor restore", () => {
+  it("restores a cloud-owned predecessor through retries and rejects another owner", async () => {
+    const fixture = await staleReturnWithPredecessor();
+    const runtime = { owner: "cloudflare", release: fixture.pending.batch.commitSha };
+    // Model a retained cloud lease at the persisted boundary. All three owners
+    // must agree before any provider traffic or terminal write is allowed.
+    await db.doc("system/publicDeployment").update({ runtime });
+    await fixture.pending.batchRef.update({ runtime });
+    await fixture.pending.batchRef.collection("candidates").doc("worker").update({ runtime });
+    const input = { ...restoreNetwork(fixture), runtime };
+    const denied = vi.fn(async () => { throw new Error("Unexpected provider request"); });
+    for (const wrongRuntime of [undefined, { owner: "node-compute", release: runtime.release },
+      { owner: "cloudflare", release: "f".repeat(40) }]) {
+      await expect(restorePublicWorkerPredecessor({ ...input, runtime: wrongRuntime,
+        requestJson: denied })).rejects.toThrow("Another publication runtime");
+    }
+    expect(denied).not.toHaveBeenCalled();
+    const ambiguous = await restorePublicWorkerPredecessor({ ...input, requestPublication: async () => "{}" });
+    expect(ambiguous.outcome).toBe("reconciling");
+    expect((await db.doc("system/publicDeployment").get()).data().runtime).toEqual(runtime);
+    const restored = await restorePublicWorkerPredecessor(input);
+    expect(restored.outcome).toBe("failed");
+    expect(restored.receipt.restoredPredecessor.buildBatchId).toBe(fixture.predecessor.batch.buildBatchId);
+    expect((await db.doc("system/publicDeployment").get()).data()).toMatchObject({ state: "idle", activeGeneration: 2 });
+    const retry = await restorePublicWorkerPredecessor({ ...input, requestJson: denied, requestPublication: denied });
+    expect(retry.idempotent).toBe(true);
+    expect(retry.receipt).toEqual(restored.receipt);
+    expect(denied).not.toHaveBeenCalled();
+  });
+
+  it("restores the exact predecessor after context movement and recovers dropped responses before fresh intent", async () => {
+    const fixture = await staleReturnWithPredecessor();
+    const owned = await state();
+    const input = restoreNetwork(fixture);
+    const restored = await restorePublicWorkerPredecessor(input);
+    expect(restored.outcome).toBe("failed");
+    expect(restored.receipt.restoredPredecessor).toMatchObject({ deploymentId: "88888888-8888-4888-8888-888888888888",
+      versionId: fixture.predecessor.candidate.workerVersionId, generation: 2 });
+    expect(await state()).toEqual(owned);
+    const pointer = (await db.doc("system/publicDeployment").get()).data();
+    expect(pointer).toMatchObject({ state: "idle", activeGeneration: 2, activeDeploymentId: "88888888-8888-4888-8888-888888888888",
+      lastReservedGeneration: 3, newestEligibleGeneration: 2, newestEligibleBuildBatchId: fixture.predecessor.batch.buildBatchId });
+    expect((await db.doc(`cmsPublishQueue/${fixture.pending.queueId}`).get()).data().status).toBe("failed");
+    const retry = await restorePublicWorkerPredecessor({ ...input, requestJson: async () => { throw new Error("Unexpected retry network"); },
+      requestPublication: async () => { throw new Error("Unexpected retry probe"); } });
+    expect(retry.idempotent).toBe(true);
+    expect(retry.receipt).toEqual(restored.receipt);
+    const reorderedReceipt = Object.fromEntries(Object.entries(restored.receipt.restoredPredecessor).reverse());
+    const reorderedReplay = await outcomeStore.settlePublicDeploymentOutcome({ firestore: db, lease: fixture.lease,
+      evidence: { action: "restore-predecessor", buildBatchId: fixture.pending.batch.buildBatchId, predecessor: reorderedReceipt } });
+    expect(reorderedReplay.idempotent).toBe(true);
+    expect(reorderedReplay.receipt).toEqual(restored.receipt);
+  });
+  it.each([
+    { ordinary: false, message: "not eligible" },
+    { ordinary: true, message: "Only a stale static candidate" },
+  ])("refuses predecessor restore for current or ordinary input (ordinary=$ordinary)", async ({ ordinary, message }) => {
+    const fixture = await staleReturnWithPredecessor({ stale: false, ordinary });
+    const deny = vi.fn(async () => { throw new Error("Unexpected provider request"); });
+    await expect(restorePublicWorkerPredecessor({ ...restoreNetwork(fixture), requestJson: deny,
+      requestPublication: deny })).rejects.toThrow(message);
+    expect(deny).not.toHaveBeenCalled();
+    expect((await db.doc("system/publicDeployment").get()).data().state).toBe("reconciling");
+  });
+  it("refuses wrong predecessor evidence and a lease that moves before restore traffic", async () => {
+    const fixture = await staleReturnWithPredecessor();
+    const deny = async () => { throw new Error("Unexpected provider request"); };
+    const input = restoreNetwork(fixture);
+    await expect(restorePublicWorkerPredecessor({ ...input, predecessorBuildBatchId: "wrong-predecessor", requestJson: deny })).rejects.toThrow("incomplete");
+    const previousRef = db.doc(`system/publicDeployment/buildBatches/${fixture.predecessor.batch.buildBatchId}/candidates/worker`);
+    const original = (await previousRef.get()).data();
+    await previousRef.update({ workerVersionId: "99999999-9999-4999-8999-999999999999" });
+    await expect(restorePublicWorkerPredecessor({ ...input, requestJson: deny })).rejects.toThrow("preserve");
+    await previousRef.set(original);
+    const missingGuard = { ...original }; delete missingGuard.noBuildPost;
+    await previousRef.set(missingGuard);
+    await expect(restorePublicWorkerPredecessor({ ...input, requestJson: deny })).rejects.toThrow("preserve");
+    await previousRef.set(original);
+    const manifestRef = manifestStore.publicMediaManifestRef(db, fixture.predecessor.batch.buildBatchId);
+    const manifest = (await manifestRef.get()).data();
+    await manifestRef.update({ mediaManifestDigest: "f".repeat(64) });
+    await expect(restorePublicWorkerPredecessor({ ...input, requestJson: deny })).rejects.toThrow("completion");
+    await manifestRef.set(manifest);
+    await expect(outcomeStore.readPublicDeploymentPredecessorRestore({ firestore: db, buildBatchId: fixture.pending.batch.buildBatchId,
+      predecessorBuildBatchId: fixture.predecessor.batch.buildBatchId })).resolves.toHaveProperty("predecessor");
+    let moved = false; let posts = 0;
+    const racing = restoreNetwork({ ...fixture, beforeRequest: async request => {
+      if (request.method === "POST") posts++;
+      if (!moved && request.url.endsWith("/triggers")) {
+        moved = true;
+        await db.runTransaction(async transaction => {
+          transaction.update(db.doc("system/publicDeployment"), { leaseToken: "another-lease" });
+          transaction.update(fixture.pending.batchRef, { leaseToken: "another-lease" });
+        });
+      }
+    } });
+    await expect(restorePublicWorkerPredecessor(racing)).rejects.toThrow();
+    expect(posts).toBe(0);
+    expect((await db.doc("system/publicDeployment").get()).data().state).toBe("reconciling");
+  });
+  it("retains reconciliation on wrong restored bytes and keeps withdrawal absent during predecessor restore", async () => {
+    const fixture = await staleReturnWithPredecessor();
+    const input = restoreNetwork(fixture);
+    const ambiguous = await restorePublicWorkerPredecessor({ ...input, requestPublication: async () => "{}" });
+    expect(ambiguous.outcome).toBe("reconciling");
+    expect((await db.doc("system/publicDeployment").get()).data().state).toBe("reconciling");
+    const transition = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor,
+      noBuildConfig: config, now: () => "2026-10-09T05:00:00.000Z", log: quiet });
+    expect((await invoke(transition, { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" })).code).toBe(200);
+    expect((await fixture.pending.handler.fetch(new Request("https://njpbs.org/posts/pilot-story/"))).status).toBe(410);
+    const withdrawn = await state();
+    await db.doc(`cmsPublishQueue/${fixture.pending.queueId}`).update({ status: "failed" });
+    const restored = await restorePublicWorkerPredecessor(input);
+    expect(restored.outcome).toBe("failed");
+    expect(await state()).toEqual(withdrawn);
+    expect((await db.doc(`cmsPublishQueue/${fixture.pending.queueId}`).get()).data().status).toBe("failed");
+    expect((await worker().fetch(new Request("https://njpbs.org/posts/pilot-story/"))).status).toBe(410);
+  });
+});
 describe("operator runtime admission", () => {
   function runtimeSave() {
     return save.createCmsSaveHandler({ firestore: db, requirePrincipalFn: async () => actor,
@@ -1936,7 +2193,7 @@ describe("operator runtime admission", () => {
     const response = await invoke(handler, { collection: "cmsPosts", id: "second-post", baseVersion: 1,
       publish: true, document: {} });
     expect(response.code, JSON.stringify(response.body)).toBe(409);
-    expect(response.body.error).toBe(DISABLED_MESSAGE);
+    expect(response.body.error).toBe(RETIRED_BUILD_REFUSAL);
     expect(await current()).toEqual(beforeDocument);
     expect((await db.doc("cmsPosts/second-post").get()).data()).toEqual(second);
     expect(await state()).toEqual(beforeState);

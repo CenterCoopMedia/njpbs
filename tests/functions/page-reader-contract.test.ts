@@ -14,8 +14,9 @@ import { completeReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
 import { execFileSync } from "node:child_process";
 import queueOwner from "../../functions/lib/publish-build-state.js";
 import scheduler from "../../functions/scheduled-publish.js";
-import { buildFreeRefusalMessage } from "../../functions/lib/build-free-refusal.js";
 import { trackQualificationTransactionReads } from "../../site/scripts/public-release-pair-qualification-source";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
 
 if (!/^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "")) throw new Error("Isolated emulator required");
 const app = initializeApp({ projectId: "njpbs-site-dev" }, "page-reader-contract-sdk");
@@ -110,7 +111,7 @@ it("fails a legacy scheduled Page with the build-free refusal instead of a full 
     reconcileStaleFn: async () => {} })();
   const stored = (await db.doc("cmsPages/contact").get()).data();
   expect(stored).toMatchObject({ status: "draft", version: 2, scheduledPublishFailure: {
-    failedBy: "system:scheduler", reason: buildFreeRefusalMessage({ collection: "cmsPages" }) } });
+    failedBy: "system:scheduler", reason: PAGE_REFUSAL } });
   expect(stored?.published).toBeUndefined();
   expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
 });

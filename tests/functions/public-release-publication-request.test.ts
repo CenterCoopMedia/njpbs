@@ -11,8 +11,9 @@ import media from "../../functions/lib/media-contract.js";
 import legacyRecords from "../../functions/lib/no-build-record-publication.js";
 import pointer from "../../functions/lib/public-deployment-pointer.js";
 import bulk from "../../functions/bulk-archive.js";
-import { DISABLED_MESSAGE } from "../../functions/lib/build-free-refusal.js";
 import { recordDocument, asset } from "../../site/tests/fixtures/published-records/fixtures";
+// The staff-facing refusal, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 const db = isolatedFirestore("public-release-publication-request.test.ts");
 const firestore = new Proxy(db, { get(target, key) { if (key === "projectId") return "njpbs-site-dev";
   const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
@@ -123,7 +124,7 @@ it("refuses a canonical Page created from a published legacy source", async () =
     seedFromLegacyPage: { id: "programLanding", version: 7 }, document: { template: "programLanding", blocks: legacy.blocks } };
   const result = await invoke(saveHandler(), body);
   expect(result.code, JSON.stringify(result.body)).toBe(409);
-  expect(result.body).toEqual({ error: DISABLED_MESSAGE });
+  expect(result.body).toEqual({ error: RETIRED_BUILD_REFUSAL });
   expect((await db.doc("cmsPages/watch").get()).exists).toBe(false);
   expect((await db.collection(`${a.ADMISSIONS}/operations`).get()).empty).toBe(true);
 });

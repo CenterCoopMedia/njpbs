@@ -18,10 +18,12 @@ import pagePublication from "../../functions/lib/no-build-page-publication.js";
 import ownership from "../../functions/lib/no-build-page-ownership.js";
 import admission from "../../functions/lib/no-build-family-admission.js";
 import reconcile from "../../functions/lib/publish-reconcile.js";
-import { PAGE_WITHDRAWAL_MESSAGE, buildFreeRefusalMessage } from "../../functions/lib/build-free-refusal.js";
 import reporting from "../../functions/lib/data-hub-reporting.js";
 import contextRevision from "../../functions/lib/public-context-revision.js";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings.ts";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const PAGE_WITHDRAWAL_REFUSAL = "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.";
+const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
 const db = isolatedFirestore("no-build-page-publication.test.js");
 
 const project = process.env.GCLOUD_PROJECT ?? "demo-njpbs";
@@ -285,7 +287,7 @@ it.each(["paused", "unavailable", "legacy_snapshot"])("refuses to remove a selec
     now: () => instant, log: quiet });
   const result = await invoke(handler, { collection: "cmsPages", id: "contact", baseVersion: 1, action: "unpublish" });
   expect(result.code, JSON.stringify(result.body)).toBe(409);
-  expect(result.body.error).toBe(PAGE_WITHDRAWAL_MESSAGE);
+  expect(result.body.error).toBe(PAGE_WITHDRAWAL_REFUSAL);
   expect(await current()).toEqual(before);
   expect((await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).get()).exists).toBe(false);
   expect((await db.collection(ownership.PAGE_ROUTE_COLLECTION).get()).size).toBe(0);
@@ -505,7 +507,7 @@ it("refuses a legacy Page schedule without a build-free owner at save and at its
   await db.doc("system/cmsPublicationRuntime").update({ phase: "ready" });
   const legacy = { assertPublishReadyFn: async () => ({ transport: "github" }),
     assertPublishedMediaSafeFn: async () => {}, enqueuePublishFn: vi.fn(async () => ({ queueId: "L".repeat(20) })) };
-  const refusal = buildFreeRefusalMessage({ collection: "cmsPages" });
+  const refusal = PAGE_REFUSAL;
   const refused = await invoke(saveHandler(pageActor, legacy), { collection: "cmsPages", id, baseVersion: 1,
     scheduleAt: due, document: {} });
   expect(refused.code, JSON.stringify(refused.body)).toBe(409);

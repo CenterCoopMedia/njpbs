@@ -427,6 +427,87 @@ describe("scheduled publish snapshot", () => {
     expect((await db.collection("admin_logs").get()).docs).toHaveLength(total);
   }, 20_000);
 
+  it("audits a due build-free Page publication with its action and target", async () => {
+    await db.collection("cmsPages").doc("contact").set({
+      id: "contact",
+      title: "Scheduled contact",
+      description: "The scheduled revision.",
+      template: "genericPage",
+      status: "scheduled",
+      publishAt: "2026-07-15T11:00:00.000Z",
+      blocks: [divider()],
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-07-14T00:00:00.000Z",
+      updatedBy: "editor-1",
+      version: 3,
+    });
+    await db.collection("cmsPosts").doc("future-post").set({
+      id: "future-post",
+      type: "post",
+      title: "Tomorrow",
+      date: "2026-07-16",
+      tags: [],
+      slug: "tomorrow",
+      previousSlugs: [],
+      locale: "en",
+      status: "scheduled",
+      publishAt: "2026-07-16T11:00:00.000Z",
+      blocks: [],
+      version: 1,
+    });
+    const enqueuePublishFn = vi.fn();
+    const run = createScheduledPublishRunner({
+      firestore: db,
+      assertPublishReadyFn: vi.fn(),
+      enqueuePublishFn,
+      now: () => NOW,
+    });
+
+    await expect(run()).resolves.toMatchObject({
+      publishedCount: 1,
+      queueId: null,
+      changes: [
+        { collection: "cmsPages", id: "contact", sourceVersion: 4 },
+      ],
+    });
+    expect(enqueuePublishFn).not.toHaveBeenCalled();
+
+    const page = (await db.collection("cmsPages").doc("contact").get()).data();
+    expect(page).toMatchObject({
+      status: "published",
+      publishAt: "2026-07-15T11:00:00.000Z",
+      updatedAt: NOW,
+      updatedBy: "system:scheduler",
+      version: 4,
+      published: {
+        metadata: {
+          title: "Scheduled contact",
+          description: "The scheduled revision.",
+        },
+        publishedAt: NOW,
+        publishedBy: "system:scheduler",
+        sourceVersion: 4,
+      },
+    });
+    expect(
+      (await db.collection("cmsPosts").doc("future-post").get()).data().status,
+    ).toBe("scheduled");
+    const versions = await db.collection("cmsVersionHistory").get();
+    expect(versions.docs).toHaveLength(1);
+    expect(versions.docs[0].data()).toMatchObject({
+      action: "publish",
+      collection: "cmsPages",
+      documentId: "contact",
+    });
+    const logs = await db.collection("admin_logs").get();
+    expect(logs.docs).toHaveLength(1);
+    expect(logs.docs[0].data()).toMatchObject({
+      actorUid: "system:scheduler",
+      action: "cms.schedule-publish",
+      target: "cmsPages/contact",
+    });
+  });
+
   it("validates media and replaces working and published usage", async () => {
     await Promise.all([
       seedMediaAsset("visible-image"),

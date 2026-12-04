@@ -10,7 +10,9 @@ import publication from "../../functions/lib/no-build-post-publication.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
 import buildState from "../../functions/lib/publish-build-state.js";
 import documentSize from "../../functions/lib/document-size.js";
-import { buildFreeRefusalMessage } from "../../functions/lib/build-free-refusal.js";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const POST_REFUSAL = "This Post has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
+const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
 const LEGACY_HOME_CARD_REASON = "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again.";
 const db = isolatedFirestore("no-build-post-scheduling.test.js");
 
@@ -195,7 +197,7 @@ describe("build-free scheduled Post acceptance", () => {
     const response = await schedule("first", {}, legacy);
     expect(response.code, JSON.stringify(response.body)).toBe(409);
     expect(response.body.error).toBe(kind === "unsupported" ? LEGACY_HOME_CARD_REASON
-      : buildFreeRefusalMessage({ collection: "cmsPosts", document: before }));
+      : POST_REFUSAL);
     expect((await db.doc("cmsPosts/first").get()).data()).toEqual(before);
     expect(legacy.assertPublishReadyFn).not.toHaveBeenCalled();
     expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
@@ -379,7 +381,7 @@ describe("build-free scheduled Post acceptance", () => {
     await db.doc("cmsPages/home").set({ title: "Home", template: "home", blocks: [], status: "scheduled", version: 1, publishAt: due });
     expect((await run()).publishedCount).toBe(1);
     expect((await db.doc("cmsPages/home").get()).data()).toMatchObject({ status: "draft",
-      scheduledPublishFailure: { reason: buildFreeRefusalMessage({ collection: "cmsPages" }) } });
+      scheduledPublishFailure: { reason: PAGE_REFUSAL } });
     expect((await db.doc("cmsPosts/first").get()).data().status).toBe("published");
     const queues = await db.collection("cmsPublishQueue").get();
     expect(queues.size).toBe(1);
