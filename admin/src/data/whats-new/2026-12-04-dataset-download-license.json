@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "kind": "new",
+  "title": "Datasets have a license field",
+  "body": "A dataset release now has a Public download license field under Reuse permission. Enter the terms on which the public may reuse the data, for example \"Public domain (U.S. government work)\". The Data Hub electricity CSV and JSON downloads include the license.",
+  "prs": []
+}

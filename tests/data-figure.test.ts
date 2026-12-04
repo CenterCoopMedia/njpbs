@@ -167,6 +167,12 @@ describe("data figure renderer", () => {
     };
     privateEvidence.release.reuse.evidence = "private workflow evidence";
     expect(renderDataFigure("figure-a", data, privateEvidence)).toContain("unavailable");
+
+    const licensed = projection();
+    licensed.release.reuse.license = "CC BY 4.0";
+    expect(renderDataFigure("figure-a", data, licensed)).not.toContain("unavailable");
+    licensed.release.reuse.license = "x".repeat(301);
+    expect(renderDataFigure("figure-a", data, licensed)).toContain("unavailable");
   });
 
   it("splits a line at missing data and does not invent a one-point trend", () => {

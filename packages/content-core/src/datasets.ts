@@ -21,7 +21,7 @@ export interface DatasetRelease {
   points: DatasetPoint[]; chartText: string; methodNote: string; comparators: DatasetComparator[];
   source: DatasetSource; releasedOn: string; verifiedOn: string; nextReviewOn?: string;
   changeKind: "new_release" | "correction"; changeNote: string;
-  reuse: { display: typeof DATASET_RIGHTS[number]; exports: typeof DATASET_RIGHTS[number]; evidence: string; note: string };
+  reuse: { display: typeof DATASET_RIGHTS[number]; exports: typeof DATASET_RIGHTS[number]; evidence: string; note: string; license?: string };
 }
 export interface DatasetRecord {
   id: string; title: string; ownerUid: string; version: number; archived: boolean;
@@ -127,10 +127,11 @@ export function validateDatasetRelease(value: unknown, { complete = false }: { c
       comparisonPeriod.start !== primaryPeriod.start || comparisonPeriod.end !== primaryPeriod.end;
     text(comparator.comparisonNote, 2000, `${path}.comparisonNote`, complete && mismatch);
   }
-  fields(value.reuse, ["display", "exports", "evidence", "note"], "reuse");
+  fields(value.reuse, ["display", "exports", "evidence", "note", "license"], "reuse");
   choice(value.reuse.display, DATASET_RIGHTS, "reuse.display"); choice(value.reuse.exports, DATASET_RIGHTS, "reuse.exports");
   text(value.reuse.evidence, 2000, "reuse.evidence", value.reuse.display === "allowed" || value.reuse.exports === "allowed");
   text(value.reuse.note, 2000, "reuse.note", false);
+  if (value.reuse.license !== undefined) text(value.reuse.license, 300, "reuse.license", false);
   if (complete && value.reuse.display !== "allowed") fail("reuse.display", "Clear display rights before approval.");
 }
 export function emptyDatasetRelease(): DatasetRelease {
@@ -138,5 +139,5 @@ export function emptyDatasetRelease(): DatasetRelease {
     geography: { level: "state", code: "NJ", label: "New Jersey" }, adjustment: "not_applicable",
     points: [], chartText: "", methodNote: "", comparators: [], source: { publisher: "", title: "", url: "" },
     releasedOn: "", verifiedOn: "", changeKind: "new_release", changeNote: "",
-    reuse: { display: "unknown", exports: "unknown", evidence: "", note: "" } };
+    reuse: { display: "unknown", exports: "unknown", evidence: "", note: "", license: "" } };
 }

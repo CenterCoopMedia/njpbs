@@ -29,6 +29,8 @@ describe("dataset release trust boundary", () => {
     ["credential URL", release => { release.source.url = "https://user:synthetic@example.test/data"; }],
     ["unapproved rights", release => { release.reuse.display = "unknown"; }],
     ["missing rights evidence", release => { release.reuse.evidence = ""; }],
+    ["license over 300 characters", release => { release.reuse.license = "x".repeat(301); }],
+    ["license that is not text", release => { release.reuse.license = 1; }],
     ["unexplained correction", release => { release.changeKind = "correction"; }],
     ["missing chart text", release => { release.chartText = ""; }],
     ["unrecognized geography", release => { release.geography.level = "unknown"; }],
@@ -36,6 +38,11 @@ describe("dataset release trust boundary", () => {
     const release: any = datasetRelease();
     change(release);
     expect(() => validateDatasetRelease(release, { complete: true })).toThrow();
+  });
+  it("keeps the license optional", () => {
+    const release = datasetRelease();
+    expect(() => validateDatasetRelease(release, { complete: true })).not.toThrow();
+    expect(() => validateDatasetRelease({ ...release, reuse: { ...release.reuse, license: "CC BY 4.0" } }, { complete: true })).not.toThrow();
   });
   it("requires compatible units and reviewed differences in comparison context", () => {
     const release = datasetRelease();

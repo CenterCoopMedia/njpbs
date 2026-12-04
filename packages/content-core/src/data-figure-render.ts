@@ -130,10 +130,10 @@ function isPublicRelease(value: unknown): value is PublicDatasetRelease {
     !isText(value.changeNote, 2_000, value.changeKind === "correction") ||
     !Array.isArray(value.points) || value.points.length < 1 || value.points.length > 240 ||
     !Array.isArray(value.comparators) || value.comparators.length > 3 ||
-    !isObject(value.reuse) || !hasOnlyFields(value.reuse, ["display", "exports", "note"]) ||
+    !isObject(value.reuse) || !hasOnlyFields(value.reuse, ["display", "exports", "note", "license"]) ||
     value.reuse.display !== "allowed" || typeof value.reuse.exports !== "string" ||
     !["unknown", "allowed", "denied"].includes(value.reuse.exports) ||
-    !isText(value.reuse.note, 2_000, false)) return false;
+    !isText(value.reuse.note, 2_000, false) || (value.reuse.license !== undefined && !isText(value.reuse.license, 300, false))) return false;
 
   let previousPeriod = "";
   for (const point of value.points) {
