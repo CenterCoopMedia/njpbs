@@ -204,6 +204,45 @@ describe("video upload panel", () => {
       .toMatchObject({ requestId: failed?.requestId, collectionId: sharedId });
   });
 
+  it.each(["resume", "cancel"])("can %s after a lost start and a revoked collection", async action => {
+    const collectionId = "a".repeat(64);
+    const message = "This upload destination is unavailable. Choose another collection or upload without one.";
+    const unavailable = new HttpError(404, message, { code: "upload_collection_unavailable" });
+    vi.mocked(listMediaCollections).mockImplementation(async (_token, query) => ({
+      success: true,
+      collections: query.scope === "private"
+        ? [{ scope: "private", id: collectionId, name: "Field reports" } as MediaCollectionSummary] : [],
+      nextCursor: null, hasMore: false,
+    }));
+    vi.mocked(startVideoUpload).mockRejectedValueOnce(new Error("Connection lost")).mockRejectedValueOnce(unavailable);
+    vi.mocked(findVideoUploadSession).mockRejectedValueOnce(unavailable);
+
+    render(<VideoUploadPanel {...props} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Upload media" })).toBeEnabled());
+    act(() => routeChosenFiles([new File(["data"], "report.mp4", { type: "video/mp4", lastModified: 42 })]));
+    const details = within(await screen.findByRole("group", { name: "Details before upload: report.mp4" }));
+    await details.findByRole("option", { name: "Field reports" });
+    fireEvent.change(details.getByRole("combobox", { name: "Collection" }), { target: { value: collectionId } });
+    fireEvent.click(screen.getByRole("button", { name: "Start upload report.mp4" }));
+    await screen.findByText("Connection lost");
+
+    if (action === "cancel") {
+      fireEvent.click(screen.getByRole("button", { name: "Cancel report.mp4" }));
+      await waitFor(() => expect(screen.queryByText("report.mp4")).not.toBeInTheDocument());
+      expect(cancelVideoUpload).not.toHaveBeenCalled();
+      return;
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Resume report.mp4" }));
+    await screen.findByText(message);
+    const destination = within(screen.getByRole("group", { name: "Details before upload: report.mp4" }))
+      .getByRole("combobox", { name: "Collection" });
+    expect(destination).toBeEnabled();
+    fireEvent.change(destination, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start upload report.mp4" }));
+    await waitFor(() => expect(transferVideo).toHaveBeenCalledOnce());
+    expect(vi.mocked(startVideoUpload).mock.calls[2][4]?.collectionId).toBeUndefined();
+  });
+
   it("keeps defaults guarded without reporting an active transfer after a batch finishes", async () => {
     const onActiveChange = vi.fn();
     const onDefaultsDirtyChange = vi.fn();

@@ -194,8 +194,8 @@ function storedCollectionOrThrow(snapshot) {
   return collection;
 }
 
-async function readAuthorizedCollection(firestore, actor, collectionId, required) {
-  const snapshot = await collectionReference(firestore, collectionId).get();
+async function readAuthorizedCollection(firestore, actor, collectionId, required, read = (ref) => ref.get()) {
+  const snapshot = await read(collectionReference(firestore, collectionId));
   return assertCollectionAccess(actor, storedCollectionOrThrow(snapshot), required);
 }
 
@@ -206,8 +206,8 @@ function assertActiveCollection(collection) {
   return collection;
 }
 
-async function requireActiveUploadCollection(firestore, actor, collectionId) {
-  return assertActiveCollection(await readAuthorizedCollection(firestore, actor, collectionId, "organize"));
+async function requireActiveUploadCollection(firestore, actor, collectionId, read = (ref) => ref.get()) {
+  return assertActiveCollection(await readAuthorizedCollection(firestore, actor, collectionId, "organize", read));
 }
 
 function sameRef(left, right) {

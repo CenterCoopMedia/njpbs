@@ -249,9 +249,6 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
     </div></header>
     <input ref={input} type="file" disabled={!ownsQueue || isClearing} accept={universalUploadAccept()} multiple hidden onChange={event => { if (reselect.current) choose(event.target.files); else routeChosenFiles(event.target.files ?? []); event.target.value = ""; }} />
     <p>{presentation === "sheet" ? "Choose images, PDFs, WAV audio, or videos. Each file goes to the matching library." : "Drop images, PDFs, WAV audio, or videos. Each file goes to the matching library."} After reopening Boardwalk, select the original video to resume a transfer.</p>
-    {!ownsQueue ? <p role="status">{ownershipUnavailable
-      ? "Uploads are unavailable in this browser. You can still view and download videos."
-      : "Video transfers are open in another Boardwalk tab. Clear queue, Resume, Cancel, and Upload media are disabled here. Controls activate here automatically when that tab closes, or when it finishes its transfers and leaves Videos."}</p> : null}
     {presentation === "sheet" && rejectedFiles?.length ? <InlineMessage tone="error" title="Some files were not added">
       <ul>{rejectedFiles.map((name, index) => <li key={`${name}-${index}`}><strong>{name}</strong>: {UNSUPPORTED_UPLOAD_MESSAGE}</li>)}</ul>
       <Button onClick={clearRejectedUploads}>Dismiss</Button>
@@ -350,5 +347,8 @@ export function VideoUploadPanel({ sourceId, userId, getIdToken, onUploaded, onA
       />,
       trayTarget,
     ) : null}
+    {!ownsQueue ? <p role="status">{ownershipUnavailable
+      ? "Uploads are unavailable in this browser. You can still view and download videos."
+      : "Video transfers are open in another Boardwalk tab. Clear queue, Resume, Cancel, and Upload media are disabled here. Controls activate here automatically when that tab closes, or when it finishes its transfers and leaves Videos."}</p> : null}
   </section>;
 }

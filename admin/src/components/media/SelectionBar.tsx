@@ -99,7 +99,7 @@ export function SelectionBar({
 
   return (
     <div className="media-selection-dock" ref={dock}>
-      <div aria-label={label} className="media-selection-bar" data-presentation={presentation} role="group"
+      <div aria-label={label} className="media-selection-bar" data-presentation={presentation} data-dense-actions={promoted.length >= 3 || undefined} role="group"
         onFocusCapture={event => {
           const port = event.currentTarget;
           const target = event.target.closest<HTMLElement>(".ui-checkbox") ?? event.target;

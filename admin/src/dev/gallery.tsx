@@ -2164,6 +2164,8 @@ function MediaLibraryGallery({
   initialUploadState?: MediaUploadInitialState;
   principal?: Principal;
 }) {
+  const fixtureToken = useGalleryMediaTransport();
+  const throttled = new URLSearchParams(window.location.search).has("delay");
   // Each shot is its own fixture under one gallery user, so a list cached by
   // one shot must not answer the next.
   useState(clearMediaSessionCache);
@@ -2176,7 +2178,7 @@ function MediaLibraryGallery({
             <MediaLibrarySurface
               principal={principal}
               userId="gallery"
-              getIdToken={async () => "local-gallery-fixture"}
+              getIdToken={throttled ? fixtureToken : async () => "local-gallery-fixture"}
               categories={GALLERY_MEDIA_CATEGORIES}
               deleteMedia={deleteGalleryMedia}
               loadMedia={loadMedia}

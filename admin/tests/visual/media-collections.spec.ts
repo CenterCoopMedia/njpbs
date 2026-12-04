@@ -207,7 +207,7 @@ test("Image picker restores the card action or falls back to the card after addi
   await expect(directAction).toBeFocused();
 
   await image.press("Space");
-  const trigger = page.getByRole("group", { name: "Image selection" })
+  const trigger = page.getByRole("group", { name: "Media selection" })
     .getByRole("button", { name: "Add to collection", exact: true });
   await trigger.press("Enter");
   const personal = picker.getByRole("radio", { name: /Personal selects/ });

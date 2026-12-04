@@ -541,6 +541,16 @@ function replayStartedUpload(session, actor, request) {
   return { upload: publicUpload(session) };
 }
 
+async function assertUploadDestination(firestore, actor, collectionId, transaction) {
+  try {
+    await requireActiveUploadCollection(firestore, actor, collectionId, ref => transaction.get(ref));
+  } catch (error) {
+    if (!(error instanceof MediaCollectionRejection)) throw error;
+    throw new SourceUploadError(404, "This upload destination is unavailable. Choose another collection or upload without one.",
+      { code: "upload_collection_unavailable" });
+  }
+}
+
 async function startUpload({ actor, firestore, nowFn, request, source, uploader, uuidFn }) {
   // Upload authorization already grants read access to this same shared source.
   if (request.parentSource) {
@@ -554,21 +564,17 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
   }
   const id = request.requestId ?? uuidFn();
   const sessionRef = firestore.collection(COLLECTION).doc(id);
-  if (request.requestId) {
-    const existing = await sessionRef.get();
-    if (existing.exists) {
-      const session = validSession(existing.id, existing.data());
-      if (!session) throw new SourceUploadError(409, "Upload request is unavailable");
-      return replayStartedUpload(session, actor, request);
-    }
-  }
-  if (request.collectionId) {
-    try {
-      await requireActiveUploadCollection(firestore, actor, request.collectionId);
-    } catch (error) {
-      if (!(error instanceof MediaCollectionRejection)) throw error;
-      throw new SourceUploadError(404, "This upload destination is unavailable. Choose another collection or upload without one.");
-    }
+  const existing = request.collectionId
+    ? await firestore.runTransaction(async transaction => {
+      const snapshot = await transaction.get(sessionRef);
+      if (!snapshot.exists) await assertUploadDestination(firestore, actor, request.collectionId, transaction);
+      return snapshot;
+    })
+    : request.requestId ? await sessionRef.get() : null;
+  if (existing?.exists) {
+    const session = validSession(existing.id, existing.data());
+    if (!session) throw new SourceUploadError(409, "Upload request is unavailable");
+    return replayStartedUpload(session, actor, request);
   }
   const assetId = request.replacement?.assetId ?? uuidFn();
   const { now } = currentTime(nowFn);
@@ -601,33 +607,40 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
     // Fail before creating multipart storage state; the reservation transaction
     // repeats this check to cover content edits during the external call.
     const publicRecord = (await firestore.doc(`cmsPublicVideos/${assetId}`).get()).data();
-    await require("./lib/source-video-replacement").requirePublicationPermission({ firestore, actor, assetId, publicRecord });
+    await require("./lib/source-video-replacement").requirePublicationPermission({ firestore, transaction: null, actor, assetId, publicRecord });
 
   }
   const started = await uploader.start(source, session);
-  session.s3UploadId = started.uploadId;
+  const startedSession = { ...session, s3UploadId: started.uploadId };
   try {
     if (request.replacement) {
       await firestore.runTransaction(async transaction => {
         // Session and lock commit together. A lost response is replayed below.
         if ((await transaction.get(sessionRef)).exists) throw new SourceUploadError(409, "Upload request is already in use");
         await require("./lib/source-video-replacement").reserveReplacement({
-          firestore, transaction, session, actor, source, now });
-        transaction.create(sessionRef, session);
+          firestore, transaction, session: startedSession, actor, source, now });
+        transaction.create(sessionRef, startedSession);
       });
-    } else await sessionRef.create(session);
+    } else if (request.collectionId) {
+      await firestore.runTransaction(async transaction => {
+        // Keep access in the same read set as creation, including when a start is replayed.
+        if ((await transaction.get(sessionRef)).exists) throw new SourceUploadError(409, "Upload request is already in use");
+        await assertUploadDestination(firestore, actor, request.collectionId, transaction);
+        transaction.create(sessionRef, startedSession);
+      });
+    } else await sessionRef.create(startedSession);
   } catch (error) {
     // A failed create response can still mean Firestore committed the session.
     // Read it before deciding whether this S3 upload is safe to abort.
     const stored = await sessionRef.get();
     const persisted = stored.exists ? validSession(stored.id, stored.data()) : null;
-    if (persisted?.s3UploadId !== session.s3UploadId) {
-      await uploader.cancel(source, session).catch(() => undefined);
+    if (persisted?.s3UploadId !== startedSession.s3UploadId) {
+      await uploader.cancel(source, startedSession).catch(() => undefined);
     }
     if (!persisted) throw error;
     return replayStartedUpload(persisted, actor, request);
   }
-  return { upload: publicUpload(session) };
+  return { upload: publicUpload(startedSession) };
 }
 
 async function signUploadParts({

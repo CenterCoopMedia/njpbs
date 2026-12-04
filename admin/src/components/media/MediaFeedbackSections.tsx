@@ -183,6 +183,7 @@ export function MediaFeedbackSections({
   locked = false,
   onCommentDirtyChange,
   reviewSaveMode,
+  defaultOpen = true,
   timing,
 }: {
   /** A mounted desktop side pane that receives the existing comments panel. */
@@ -192,6 +193,7 @@ export function MediaFeedbackSections({
   locked?: boolean;
   onCommentDirtyChange: (dirty: boolean) => void;
   reviewSaveMode: "combined" | "separate";
+  defaultOpen?: boolean;
   timing?: CommentTiming;
 }) {
   const composerId = useId();
@@ -489,7 +491,7 @@ export function MediaFeedbackSections({
     ? feedback.comments.mutationError
     : null;
 
-  const reviewPanel = <InspectorSection id="review" title="Your review">
+  const reviewPanel = <InspectorSection id="review" title="Your review" defaultOpen={defaultOpen}>
       <p className="media-feedback-help">Only you can see this.</p>
       {feedback.review.loading ? <p className="media-feedback-status" role="status">Loading your review</p> : null}
       {feedback.review.ready ? <>
@@ -515,7 +517,7 @@ export function MediaFeedbackSections({
       </> : null}
       {reviewError}
     </InspectorSection>;
-  const commentsPanel = <InspectorSection id="staff-comments" title="Staff comments" openRequest={(timing?.composerRequest ?? 0) + (timing?.navigationRequest ?? 0)}
+  const commentsPanel = <InspectorSection id="staff-comments" title="Staff comments" defaultOpen={defaultOpen} openRequest={(timing?.composerRequest ?? 0) + (timing?.navigationRequest ?? 0)}
       onOpenRequestHandled={context ? honorContextRequest : () => document.getElementById(composerId)?.focus()}>
       <p className="media-feedback-help">Visible to staff with access.</p>
       {feedback.comments.loading ? <p className="media-feedback-status" role="status">Loading staff comments</p> : null}

@@ -221,6 +221,9 @@ describe("tier readers through real Auth and Firestore", () => {
   });
   it.each([null, "invalid"])("invalid tier %s cannot pass an account-only media admission gate", async (tier) => {
     await setTier(tier);
+    expect((await call(media.createCmsListMediaHandler(), {
+      profilePhotoScope: "self", categories: ["staff-profile"], kinds: ["image"],
+    })).statusCode).toBe(403);
     expect((await call(favorites.createCmsListMediaFavoritesHandler(), {})).statusCode).toBe(403);
   });
 });

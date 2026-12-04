@@ -241,7 +241,7 @@ export function MediaGridKeyboardSpecimen({ initialLayout = "grid" }: { initialL
           actions={mediaBarActions(mediaSelectionActions({ surface: "images", count, canEdit: false }))}
           count={count}
           info="Selection carries across image pages and filters."
-          label="Collection selection"
+          label="Image selection"
           offPage={offPageCount(selection.items, visible)}
           onAction={onSelectionAction}
           onClear={clear}
@@ -279,7 +279,7 @@ export function MediaSelectionBarSpecimen() {
           actions={images(5)}
           count={5}
           info="Selection carries across image pages and filters."
-          label="Collection selection"
+          label="Image selection"
           offPage={2}
           onAction={noop}
           onClear={noop}
@@ -305,7 +305,7 @@ export function MediaSelectionBarSpecimen() {
           actions={images(31)}
           count={31}
           info="Selection carries across image pages and filters."
-          label="Collection selection"
+          label="Image selection"
           offPage={26}
           onAction={noop}
           onClear={noop}
@@ -318,7 +318,7 @@ export function MediaSelectionBarSpecimen() {
           actions={images(5)}
           count={5}
           info="Selection carries across image pages and filters."
-          label="Collection selection"
+          label="Image selection"
           offPage={2}
           onAction={noop}
           onClear={noop}

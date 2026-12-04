@@ -1009,7 +1009,7 @@ export function MediaFavoritesLibrary({
         const record = viewerOrder.find(item => sameFavoriteRef(item.ref, context.item.ref));
         if (!record || !isS3Favorite(record)) return null;
         const source = sourceState.status === "ready" ? sourceState.sources.get(record.ref.sourceId) : undefined;
-        return <VideoViewerBody key={mediaFavoriteKey(record.ref)} principal={principal} asset={record.asset}
+        return <VideoViewerBody collapseFeedback key={mediaFavoriteKey(record.ref)} principal={principal} asset={record.asset}
           getIdToken={getIdToken} canEditMetadata={source?.canEditMetadata === true && !pending.has(mediaFavoriteKey(record.ref))}
           canReplace={source?.canReplace === true}
           canRequestProduction={source?.canRequestProduction === true && !pending.has(mediaFavoriteKey(record.ref))}

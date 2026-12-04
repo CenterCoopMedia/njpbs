@@ -1681,7 +1681,7 @@ export function MediaLibrarySurface({
             clearDisabled={selectionBusy}
             count={collectionAssets.length}
             info="Selection carries across media pages and filters."
-            label="Image selection"
+            label="Media selection"
             offPage={offPageCount(collectionAssets, pageAssets)}
             onAction={selectionAction}
             onClear={clearCollectionSelection}

@@ -102,6 +102,7 @@ export function VideoDetailsInspector({
   disabled = false,
   favoriteControl,
   feedback: sharedFeedback,
+  collapseFeedback,
   footerTarget,
   getIdToken,
   hasOtherDirty = false,
@@ -135,6 +136,7 @@ export function VideoDetailsInspector({
   favoriteControl?: ReactNode;
   /** Feedback loaded by the viewer, so the player timeline and this list share one state. */
   feedback?: MediaFeedback;
+  collapseFeedback?: boolean;
   /** Stable full-viewer action slot; the media frame places it in the header. */
   footerTarget?: HTMLElement | null;
   getIdToken: () => Promise<string>;
@@ -420,7 +422,7 @@ export function VideoDetailsInspector({
         }}>Delete from library</Button>}
       </InspectorSection> : null}
   </>;
-  const feedbackSections = <MediaFeedbackSections feedback={feedback} locked={disabled || saving || deleting}
+  const feedbackSections = <MediaFeedbackSections feedback={feedback} defaultOpen={!collapseFeedback} locked={disabled || saving || deleting}
         context={contextual ? { view: contextView, id: contextId } : undefined}
         commentsTarget={commentsTarget}
         onCommentDirtyChange={setCommentDirty} reviewSaveMode="separate" timing={commentTiming} />;

@@ -774,7 +774,7 @@ export function MediaCollectionsLibrary({
                 ? "Only you can see this collection. Each file keeps its existing access."
                 : collection.scope === "all_staff"
                   ? "All active staff can organize this collection. Each file keeps its existing access."
-                  : `You can ${collection.access === "manage_sharing" ? "organize and share" : collection.canEdit ? "organize" : "view"} this collection. Each file keeps its existing access.`}</p></div></div>
+                  : `You can ${collection.access === "manage_sharing" ? "organize and share" : collection.canEdit ? "organize" : "view"} this collection. File access stays the same.`}</p></div></div>
               <div className="media-collection-heading-actions">
                 <CopyMediaLink key={collection.id} path={mediaPermalink(mediaCollectionsPath(collection.id))} />
                 <StatusBadge tone="neutral">{ownerOnly ? "Private" : collection.shared ? "Shared" : "All staff"}</StatusBadge>

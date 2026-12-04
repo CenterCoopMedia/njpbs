@@ -15,6 +15,10 @@ import { connectVideoTransfers, uploadWorkChanged } from "./upload-batch-store";
 // Queue rows persist in localStorage; file bytes stay in this tab's memory, so a reload or
 // sign-out still ends a transfer, and upload-batch-store's warnings count them.
 
+function destinationUnavailable(error: unknown) {
+  return error instanceof HttpError && error.status === 404 && error.data.code === "upload_collection_unavailable";
+}
+
 export interface TransferDraft {
   name: string;
   description: string;
@@ -466,9 +470,9 @@ export class VideoTransferQueue {
         this.view?.onUploaded?.(asset);
       }
     } catch (error) {
-      if (!session && firstStart && (error instanceof RequestNotDispatchedError ||
-          error instanceof VideoUploadValidationError ||
-          (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))) {
+      if (!session && (destinationUnavailable(error) || (firstStart &&
+          (error instanceof RequestNotDispatchedError || error instanceof VideoUploadValidationError ||
+           (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))))) {
         this.store(this.rows.map(item => item.id === row.id
           ? { ...item, queued: false, startRequested: false }
           : item));
@@ -590,10 +594,14 @@ export class VideoTransferQueue {
       }
       if (!session && row.startRequested) {
         const collectionId = row.draft?.collection?.id;
-        session = (await findVideoUploadSession(this.getIdToken, this.sourceId, row,
-          metadataFor(row),
-          { requestId: row.id, ...(collectionId ? { collectionId } : {}) })).upload;
-        this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+        try {
+          session = (await findVideoUploadSession(this.getIdToken, this.sourceId, row,
+            metadataFor(row),
+            { requestId: row.id, ...(collectionId ? { collectionId } : {}) })).upload;
+          this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+        } catch (error) {
+          if (!destinationUnavailable(error)) throw error;
+        }
       }
       if (session) {
         try { await cancelVideoUpload(this.getIdToken, this.sourceId, session); }

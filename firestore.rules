@@ -846,16 +846,6 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Personal favorites stay behind the CMS API. The server derives this user
-    // path from the verified principal; a browser cannot select another owner.
-    match /mediaFavorites/{userId} {
-      allow read, write: if false;
-    }
-
-    match /mediaFavorites/{userId}/items/{favoriteId} {
-      allow read, write: if false;
-    }
-
     // Private reviews and shared comments stay behind the CMS API. The server
     // derives review ownership and verifies current media access for both types.
     match /mediaReviews/{userId} {

@@ -31,7 +31,7 @@ const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
   "guide-unsaved-changes": { role: "button", name: "Save and leave" },
   "media-collections": { role: "button", name: "New collection" },
   "media-collections-list": { role: "button", name: "Filter, 2 applied" },
-  "media-collections-filter": { role: "button", name: "Filter" },
+  "media-collections-filter": { role: "button", name: "Status" },
   "media-collections-detail": { role: "button", name: "Pin Statehouse reporting package" },
   "media-collection-picker": { role: "button", name: "Cancel" },
   "media-collection-upload": { role: "combobox", name: "Collection" },

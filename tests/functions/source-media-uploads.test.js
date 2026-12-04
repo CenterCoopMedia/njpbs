@@ -456,6 +456,30 @@ describe("source media multipart sessions", () => {
     expect([...firestore.records.keys()].filter(key => key.startsWith(`${collectionKey}/items/`))).toEqual([]);
   });
 
+  it("keeps an upload replayable after archiving and discards a multipart start that lost access before commit", async () => {
+    const firestore = fakeFirestore({ [collectionKey]: collection });
+    const request = parseStartUploadRequest({ ...startRequest(12, "first-request"), collectionId });
+    const editor = { ...actor(), principal: { id: "staff-1", grants: [{ role: "editor" }] } };
+    const uploader = { start: vi.fn(async () => ({ uploadId: "multipart" })), cancel: vi.fn(async () => {}) };
+    const args = { actor: editor, firestore, nowFn: () => "2026-09-14T16:00:00.000Z",
+      request, source: source(), uploader, uuidFn: () => "asset-1" };
+    const first = await startUpload(args);
+    uploader.start.mockImplementationOnce(async () => {
+      firestore.records.set(collectionKey, { ...collection, lifecycle: "archived" });
+      return { uploadId: "interrupted" };
+    });
+
+    const retry = { ...args, request: { ...request, requestId: "second-request" } };
+    const rejection = { status: 404, details: { code: "upload_collection_unavailable" } };
+    await expect(startUpload(retry)).rejects.toMatchObject(rejection);
+    expect(uploader.cancel).toHaveBeenCalledOnce();
+    expect(uploader.cancel.mock.calls[0][1].s3UploadId).toBe("interrupted");
+    expect(firestore.records.has("mediaSourceUploads/second-request")).toBe(false);
+    await expect(startUpload(retry)).rejects.toMatchObject(rejection);
+    await expect(startUpload(args)).resolves.toEqual(first);
+    expect(uploader.start).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects a reused request id for another actor or changed file and metadata", async () => {
     const firestore = fakeFirestore();
     const uploader = { start: vi.fn(async () => ({ uploadId: "s3-first" })), cancel: vi.fn() };

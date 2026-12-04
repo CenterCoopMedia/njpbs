@@ -639,7 +639,7 @@ export function MediaCollectionItems({
         }
         if (!isS3Item(record)) return null;
         const source = sourceState.status === "ready" ? sourceState.sources.get(record.ref.sourceId) : undefined;
-        return <><VideoViewerBody key={mediaFullViewerKey(record.ref)} principal={principal} asset={record.asset}
+        return <><VideoViewerBody collapseFeedback key={mediaFullViewerKey(record.ref)} principal={principal} asset={record.asset}
           sourceLabel={source?.label} getIdToken={getIdToken}
           canEditMetadata={source?.canEditMetadata === true}
           canReplace={source?.canReplace === true}

@@ -177,6 +177,7 @@ export interface VideoPreviewProps {
 }
 
 export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingOrder" | "onStep" | "onClose"> {
+  collapseFeedback?: boolean;
   closePrompt?: ReactNode;
   deleteConfirmationId: string;
   headerTarget: HTMLDivElement | null;
@@ -218,6 +219,7 @@ export function VideoViewerBody({
   closePrompt,
   deleteConfirmationId,
   headerTarget, factsTarget, footerTarget, sourceLabel,
+  collapseFeedback,
 }: VideoViewerBodyProps) {
   const [workspaceView, setWorkspaceView] = useState<"watch" | "transcript" | "comments">(initialConfirmDelete || initialClipRange || initialSeek > 0 || asset.viewingCopy?.state !== "ready" ? "watch" : "transcript");
   const [correctionReturnTarget, setCorrectionReturnTarget] = useState<HTMLDivElement | null>(null);
@@ -686,11 +688,14 @@ export function VideoViewerBody({
       production.seekPlayback(seconds);
       requestAnimationFrame(() => player.current?.focus());
     }} /> : null;
+  const previewReady = access && accessIdentity.current === `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}`;
+  const previewLoading = !previewReady && !previewError && !renewing;
   const preview = <>
       {closePrompt}
       {canPlayInBrowser(asset) ? <>
         <div className="source-video-review" onKeyDown={onPlayerKeyDown}>
-        {access && accessIdentity.current === `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}` ? <div className="source-video-surface" style={{ width: hasTranscriptPane ? undefined : `min(100%, ${60 * playerAspectRatio}dvh)` }}><video ref={player} className="source-video-player" src={access.url} controls controlsList="nodownload" onContextMenu={event => event.preventDefault()} playsInline preload="metadata" style={{ aspectRatio: playerAspectRatio }}
+        {previewReady || previewLoading ? <div className="source-video-surface" style={{ width: hasTranscriptPane ? undefined : `min(100%, ${60 * playerAspectRatio}dvh)` }}>
+          {previewReady ? <video ref={player} className="source-video-player" src={access?.url} controls controlsList="nodownload" onContextMenu={event => event.preventDefault()} playsInline preload="metadata" style={{ aspectRatio: playerAspectRatio }}
           aria-label={`Preview ${asset.name}`} onTimeUpdate={() => { position.current = player.current?.currentTime ?? 0; production.onTimeUpdate(); }}
           onLoadedMetadata={() => {
             if (!player.current) return;
@@ -712,25 +717,26 @@ export function VideoViewerBody({
             resumePlayback.current = false;
           }}
           onError={() => { setCanRefreshPreview(true); setPreviewError("Playback stopped. Refresh the preview to renew access, or download the original file."); }} />
-          {commentTiming ? <VideoReviewSeek currentSeconds={production.playbackSeconds} durationMs={durationMs} disabled={!access}
+          : <div className="source-video-player source-video-loading" style={{ aspectRatio: playerAspectRatio }}><LoadingIndicator label="Opening private preview" /></div>}
+          {commentTiming ? <VideoReviewSeek currentSeconds={production.playbackSeconds} durationMs={durationMs} disabled={!previewReady}
             onSeek={production.seekPlayback}>
             <MediaCommentTimeline comments={timelineComments} durationMs={durationMs}
               activeId={activeCommentId} onOpen={openComment} />
           </VideoReviewSeek> : null}
-          </div>
-          : !previewError && !renewing ? <div className="source-video-loading"><LoadingIndicator label="Opening private preview" /></div> : null}
+          </div> : null}
         {commentTiming ? <>
           <p className="source-video-shortcuts">With the player or comment markers focused: C comments at this {commentRate ? "frame" : "time"}, I and O set a range, [ and ] go to the previous or next comment.</p>
         </> : null}
         </div>
-        {access && viewingCopy?.state === "ready" ? <p className="source-video-ready">Preview ready to watch in your browser.</p>
-          : access && viewingCopy ? <p className="source-video-ready">Playing the browser-compatible original while the web copy is not ready.</p> : null}
+        {viewingCopy && (previewReady || previewLoading) ? <p className="source-video-ready" data-pending={previewLoading || undefined}>
+          {viewingCopy.state === "ready" ? "Preview ready to watch in your browser." : "Playing the browser-compatible original while the web copy is not ready."}
+        </p> : null}
       </> : <EmptyState title={emptyPreview.title} description={emptyPreview.description} />}
       {asset.sourceId === "video-library" ? null
         : <p className="source-video-private"><Icon name="lock" /> Only authorized Boardwalk staff can open this video.</p>}
       {navigationBlocked ? <LeaveGuardDialog onConfirm={onDiscardNavigation} onCancel={onKeepNavigation} /> : null}
   </>;
-  const details = <VideoDetailsInspector contextual={hasTranscriptPane} contextId={contextId} contextView={contextView}
+  const details = <VideoDetailsInspector collapseFeedback={collapseFeedback} contextual={hasTranscriptPane} contextId={contextId} contextView={contextView}
       commentsTarget={hasTranscriptPane && sideBySide && workspaceView === "comments" ? commentsTarget : undefined}
       onContextViewChange={hasTranscriptPane ? selectContextView : undefined}
       onDetailsRequested={hasTranscriptPane ? () => selectContextView("details") : undefined}
