@@ -51,7 +51,7 @@ async function answer(page: Page, delay = 0) {
   const icon = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
     <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#f06400"/></linearGradient></defs>
     <rect width="256" height="256" rx="56" fill="url(#g)"/><path d="M142 36 76 144h46l-12 76 70-112h-48z" fill="#fff"/></svg>`)).png().toBuffer();
-  const state = { sourceOnly: false, updateUnavailable: false };
+  const state = { sourceOnly: false, updateUnavailable: false, emptyDatasets: false };
   const plugins = PLUGINS.map((item) => ({ ...item }));
   const iconData = { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") };
   const preview = { pluginId: "coastal-figures", repository: REPOSITORY, repositoryId: 77, commit: COMMIT, installed: false,
@@ -135,7 +135,7 @@ async function answer(page: Page, delay = 0) {
     return route.fulfill({ json: { success: true, plugins, nextCursor: null } });
   });
   await page.route("**/cmsDatasets", async (route) => { await wait(delay); return route.fulfill({ json: { success: true, nextCursor: null,
-    datasets: [{ id: "nj-electricity", title: "New Jersey electricity" }, { id: "nj-outages", title: "New Jersey outages" }] } }); });
+    datasets: state.emptyDatasets ? [] : [{ id: "nj-electricity", title: "New Jersey electricity" }, { id: "nj-outages", title: "New Jersey outages" }] } }); });
   return state;
 }
 
@@ -359,6 +359,30 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
 }
 
 for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`no layout shift in the plugin dataset setup at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.addInitScript(RECORD_SHIFTS);
+    const response = await answer(page, 650);
+    response.emptyDatasets = true;
+    await page.goto("/gallery.html?embed=shell-plugins-publisher");
+    await page.getByRole("link", { name: /NJ electricity/ }).click();
+    const connected = page.getByRole("article", { name: "NJ electricity" });
+    await expect(connected.getByText(/Select Approve to confirm the first feed/)).toBeVisible();
+    const approval = await measureShift(page);
+    await connected.getByRole("link", { name: "All plugins" }).click();
+    await page.getByRole("link", { name: /Tide gauges/ }).click();
+
+    const detail = page.getByRole("article", { name: "Tide gauges" });
+    const setup = detail.getByRole("listitem").filter({ hasText: "Residential electricity rates" });
+    await expect(setup.getByRole("link", { name: /^Open datasets for / }))
+      .toHaveAttribute("href", "/content/library?panel=datasets");
+    await expect(setup.getByRole("combobox", { name: "Boardwalk dataset" })).toHaveText("No approved datasets");
+    const connection = await measureShift(page);
+    await setup.screenshot({ path: testInfo.outputPath(`plugin-dataset-setup-${width}.png`) });
+    console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify({ approval, connection })}`);
+    expect({ approval, connection }).toEqual({ approval: 0, connection: 0 });
+  });
+
   test(`no layout shift when a publisher asks an admin at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const cdp = await page.context().newCDPSession(page);

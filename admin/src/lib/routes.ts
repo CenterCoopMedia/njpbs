@@ -197,6 +197,10 @@ export function contentLibraryPath(query?: ContentQuery): string {
   return encoded ? `${path}?${encoded}` : path;
 }
 
+export function datasetLibraryPath(): string {
+  return `${contentLibraryPath()}?panel=datasets`;
+}
+
 // Browse one structured record collection. This is the intentionally small list surface that
 // makes saved records reopenable (#540/#566); the combined library's search, saved views, status
 // counts, and paging remain at /content/library (#593).
