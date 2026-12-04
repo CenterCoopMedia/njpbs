@@ -39,7 +39,7 @@ export function reportingIdentity(value: unknown, pin = false): asserts value is
   if (pin && value && typeof value === "object" && Object.hasOwn(value, "note")) keys.push("note");
   if (value && typeof value === "object" && Object.hasOwn(value, "canonicalHref")) keys.push("canonicalHref");
   object(value, keys);
-  if (!["posts", "spotlight"].includes(String(value.source))) fail();
+  if (value.source !== "posts" && value.source !== "spotlight") fail();
   if (typeof value.id !== "string" || (value.source === "posts" ? !/^[A-Za-z0-9_-]{1,128}$/.test(value.id) : !/^[1-9]\d{0,14}$/.test(value.id))) fail();
   if (value.note !== undefined) text(value.note, 500);
   if (value.canonicalHref !== undefined && reportingStoryUrl(value.canonicalHref) === null) fail();

@@ -1,5 +1,6 @@
 // Property tests for the parsers that read stored or third-party JSON: the plugin manifest and
-// feed (packages/content-core/src/plugins.ts) and the page block parser (parseBlocks). Random and
+// feed (packages/content-core/src/plugins.ts), the page block parser (parseBlocks) and the stored
+// Data Hub, election, Home, NJ Decides and dataset readers at the end of this file. Random and
 // mutated inputs must never escape the validator with another error, never come back accepted in
 // an invalid shape, and never get past the byte limits.
 import { readFileSync } from "node:fs";
@@ -15,7 +16,20 @@ import {
   PluginError, checkPluginNudgeClaims, readPluginFeed, readPluginManifest, validatePluginNudge,
   type PluginManifest, type PluginNudgeClaims,
 } from "../../packages/content-core/src/plugins";
+import { parseDataHubSources } from "../../packages/content-core/src/data-hub-reporting-sources";
+import { parseReportingMapping } from "../../packages/content-core/src/data-hub-reporting";
+import { DatasetError, validateDatasetRelease } from "../../packages/content-core/src/datasets";
+import { ElectionSourceError, normalizeApResults, normalizeSheetGridResults, parseElectionRoster,
+  type ElectionSourceContext } from "../../packages/content-core/src/election-result-sources";
+import { electionRaceError } from "../../packages/content-core/src/election-results";
+import { adaptLatestHomeNewscast, HOME_NEWSCAST_ASSETS_URL } from "../../packages/content-core/src/home-newscast-source";
+import { readPublishedHomeNewscast } from "../../packages/content-core/src/home-newscast-published";
+import { readHomeEditorialCatalog } from "../../packages/content-core/src/home-source-catalog";
+import { resolveNjDecidesImage } from "../../packages/content-core/src/nj-decides-brand";
 import { createBlock } from "../../admin/src/lib/block-factory";
+import { datasetRelease } from "../../tests/fixtures/dataset-release";
+import homeSelections from "./fixtures/home-v2-selections.json";
+import newscastFixture from "./fixtures/home-sources/newscast-documented-schema.json";
 
 type Json = ReturnType<typeof JSON.parse>;
 const fixture = (name: string): Json =>
@@ -251,4 +265,92 @@ describe("parseBlocks under random input", () => {
       }
     }), RUNS);
   });
+});
+
+// Stored JSON can carry a "toString" key, so String(value) on an unchecked stored object throws a
+// TypeError. Each reader below must refuse such a value in its own way: its own error, a refusal
+// string, or undefined. The sites are the ones #1188 lists; the property mutates the same seeds.
+const toStringTrap = fc.jsonValue({ maxDepth: 1 }).map(value => ({ toString: value }));
+const trapEdits = fc.array(fc.record({ pick: fc.nat(), op: fc.constant<Mutation["op"]>("replace"), value: toStringTrap,
+  key: fc.constant("") }), { minLength: 1, maxLength: 2 });
+type Verdict = "accepted" | "refused";
+function verdict(read: () => unknown, own: (error: Error) => boolean): Verdict {
+  try { read(); return "accepted"; } catch (error) {
+    if (error instanceof Error && !(error instanceof TypeError) && own(error)) return "refused";
+    throw error;
+  }
+}
+const plainError = (pattern: RegExp) => (error: Error) => error.constructor === Error && pattern.test(error.message);
+const setAt = (doc: Json, at: (string | number)[], value: Json) => {
+  at.slice(0, -1).reduce((node, part) => node[part], doc)[at[at.length - 1]] = value;
+  return doc;
+};
+const electionFixture = (name: string): Json =>
+  JSON.parse(readFileSync(path.resolve(__dirname, `../../tests/fixtures/election-sources/${name}.json`), "utf8"));
+const roster = parseElectionRoster(electionFixture("roster"));
+const electionContext = (): ElectionSourceContext => ({ roster, raceIds: ["us-senate", "us-house-01"], now: "2026-11-04T01:01:00Z" });
+const apMapping = Object.fromEntries(roster.races.slice(0, 2).map((race, i) => [String(100 + i), {
+  raceId: race.id, candidateIds: Object.fromEntries(race.candidateIds.map((cid, j) => [String(i * 10 + j), cid])) }]));
+const newscastCutoff = "2026-10-11T15:00:00Z";
+const reportingStory = { source: "posts", id: "story-1", href: "https://njpbs.org/posts/story-1/", title: "Story",
+  publishedAt: "2026-10-01T00:00:00.000Z", tags: [], categories: [] };
+
+const STORED_READERS: { name: string; seed: () => Json; read: (value: Json) => Verdict; sites: (string | number)[][] }[] = [
+  { name: "parseReportingMapping", sites: [["pins", 0, "source"], ["hidden", 0, "source"], ["spotlight", "tags", 0, "slug"]],
+    seed: () => ({ posts: { tags: ["news"], categories: [] }, spotlight: { tags: [{ id: 1, slug: "news", label: "News" }], categories: [] },
+      pins: [{ source: "posts", id: "story-1" }], hidden: [{ source: "spotlight", id: "2" }] }),
+    read: value => verdict(() => parseReportingMapping(value), plainError(/^Check the Data Hub reporting/)) },
+  { name: "parseDataHubSources", sites: [["cutoffAt"], ["posts", 0, "href"], ["posts", 0, "source"]],
+    seed: () => ({ cutoffAt: "2026-11-01T00:00:00.000Z", posts: [structuredClone(reportingStory)] }),
+    read: value => verdict(() => parseDataHubSources(value, Date.parse("2026-12-01T00:00:00Z")),
+      plainError(/^(Invalid retained Data Hub reporting|Check the Data Hub reporting)/)) },
+  { name: "electionRaceError", sites: [["sourceKind"], ["status"], ["candidates", 0, "id"]],
+    seed: () => electionFixture("golden").races[0],
+    read: value => {
+      const error = electionRaceError(value, true);
+      expect(error === null || typeof error === "string").toBe(true);
+      return error === null ? "accepted" : "refused";
+    } },
+  { name: "normalizeApResults", sites: [["races", 0, "raceID"], ["races", 0, "resultsType"], ["races", 0, "officeID"],
+    ["races", 0, "reportingUnits", 0, "candidates", 0, "candidateID"], ["races", 0, "reportingUnits", 0, "candidates", 0, "winner"]],
+    seed: () => electionFixture("ap-v3-live-b"),
+    read: value => verdict(() => normalizeApResults(value, apMapping, { ...electionContext(), now: "2026-11-04T03:00:00Z" }),
+      error => error instanceof ElectionSourceError) },
+  { name: "normalizeSheetGridResults", sites: [["sheets", 0, "data", 0, "rowData", 0, "values", 0, "effectiveValue", "stringValue"]],
+    seed: () => {
+      const rows = readFileSync(path.resolve(__dirname, "../../tests/fixtures/election-sources/results.csv"), "utf8")
+        .trimEnd().split(/\r?\n/).map(row => row.split(","));
+      return { sheets: [{ data: [{ rowData: rows.map(row => ({ values: row.map(cell => ({
+        effectiveValue: cell === "" ? {} : /^\d+(\.\d+)?$/.test(cell) ? { numberValue: Number(cell) } : { stringValue: cell },
+        effectiveFormat: { numberFormat: { type: "NUMBER" } } })) })) }] }] };
+    },
+    read: value => verdict(() => normalizeSheetGridResults(value, {}, electionContext()), error => error instanceof ElectionSourceError) },
+  { name: "readPublishedHomeNewscast", sites: [["cutoffAt"], ["checkedAt"], ["episode", "title"]],
+    seed: () => JSON.parse(JSON.stringify(adaptLatestHomeNewscast({ status: "ready", source: "pbs_media_manager",
+      requestUrl: HOME_NEWSCAST_ASSETS_URL, checkedAt: newscastCutoff, complete: true, response: newscastFixture }, newscastCutoff))),
+    read: value => verdict(() => readPublishedHomeNewscast(value), plainError(/^The published newscast source is invalid\.$/)) },
+  { name: "readHomeEditorialCatalog", sites: [["cutoffAt"], ["sources", "home-posts", "checkedAt"]],
+    seed: () => structuredClone(homeSelections.editorial.catalog),
+    read: value => verdict(() => readHomeEditorialCatalog(value), plainError(/^Home (source|service)/)) },
+  { name: "resolveNjDecidesImage", sites: [["mimeType"], ["url"]],
+    seed: () => ({ url: "/media/nj-decides.png", mimeType: "image/png", width: 10, height: 10 }),
+    read: value => resolveNjDecidesImage(value) ? "accepted" : "refused" },
+  { name: "validateDatasetRelease", sites: [["period", "start"], ["period", "end"], ["geography", "level"], ["geography", "code"],
+    ["releasedOn"], ["verifiedOn"], ["points", 0, "period"]],
+    seed: () => datasetRelease(),
+    read: value => verdict(() => validateDatasetRelease(value, { complete: true }), error => error instanceof DatasetError) },
+];
+
+describe("content-core readers with a stored toString field", () => {
+  for (const reader of STORED_READERS) {
+    it(`${reader.name} starts from a seed it accepts and refuses a trap at each reported field`, () => {
+      expect(reader.read(reader.seed())).toBe("accepted");
+      for (const site of reader.sites) {
+        expect(reader.read(setAt(reader.seed(), site, { toString: 1 })), site.join(".")).toBe("refused");
+      }
+    });
+    it(`${reader.name} refuses mutated input only in its own way`, () => {
+      fc.assert(fc.property(fc.oneof(edits, trapEdits), list => { reader.read(mutate(reader.seed(), list)); }), RUNS);
+    });
+  }
 });

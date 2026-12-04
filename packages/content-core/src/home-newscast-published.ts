@@ -19,7 +19,7 @@ export function readPublishedHomeNewscast(value: unknown): HomeNewscastSource {
   if (!closed(value, ["source", "showId", "showTitle", "programHref", "pastNewscastsHref", "liveHref", "cutoffAt", "checkedAt", "episode", "emptyReason"]) ||
       value.source !== "pbs_media_manager" || value.showId !== HOME_NEWSCAST_SHOW_ID || value.showTitle !== "NJ PBS News with Rob Nelson" ||
       value.programHref !== HOME_NEWSCAST_PROGRAM_HREF || value.pastNewscastsHref !== HOME_NEWSCAST_PROGRAM_HREF || value.liveHref !== "/live/") refuse();
-  const cutoff = homeSourceInstant(value.cutoffAt), day = stationCalendarDay(String(value.cutoffAt));
+  const cutoff = homeSourceInstant(value.cutoffAt), day = typeof value.cutoffAt === "string" ? stationCalendarDay(value.cutoffAt) : null;
   const checked = value.checkedAt === null ? null : homeSourceInstant(value.checkedAt);
   if (cutoff === null || day === null || value.checkedAt !== null && (checked === null || checked > cutoff) ||
       !emptyReasons.includes(value.emptyReason) ||
