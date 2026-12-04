@@ -1,12 +1,10 @@
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import {
   afterAll,
-  afterEach,
   beforeAll,
-  beforeEach,
   describe,
   expect,
-  it,
+  it as baseTest,
   vi,
 } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
@@ -33,9 +31,8 @@ const FIRESTORE_HOST =
   process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8080";
 const NOW = "2026-07-15T12:00:00.000Z";
 
-let db;
-let emulatorDb;
 const BUILD_FREE_SHA = "a".repeat(40);
+const WINDOW_LIMITS = { candidateLimit: 6, changeLimit: 3 };
 
 const divider = (id = "divider") => ({
   id,
@@ -54,6 +51,7 @@ const image = (id, assetId, { order = 0, visible = true } = {}) => ({
 });
 
 async function seedMediaAsset(
+  db,
   assetId,
   { lifecycle = "active", source = "site_seed" } = {},
 ) {
@@ -80,43 +78,46 @@ async function seedMediaAsset(
 
 beforeAll(() => {
   if (!admin.apps.length) admin.initializeApp({ projectId: PROJECT });
-  emulatorDb = isolatedFirestore("scheduled-publish.test.js");
-  // Due content fires through the build-free owners production uses. Only the
-  // publication target hint is development; every SDK call stays on the emulator.
-  db = new Proxy(emulatorDb, { get(target, key) {
-    if (key === "projectId") return "njpbs-site-dev";
-    const value = Reflect.get(target, key);
-    return typeof value === "function" ? value.bind(target) : value;
-  } });
-});
-
-beforeEach(async () => {
   vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
-  await clearEmulatorFirestore(
-    `http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
-    { method: "DELETE" }, emulatorDb,
-  );
-  await Promise.all([
-    db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
-      families: { posts: { mode: "all" }, pages: { mode: "all" }, programs: { mode: "all" } },
-      backgroundBucket: "njpbs-dev-public-artifacts" }),
-    db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
-      activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: BUILD_FREE_SHA,
-      lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true }),
-    db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 }),
-    db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: BUILD_FREE_SHA,
-      serializerId: "cloudflare-dev-publisher", cloud: { phase: "ready", commitSha: BUILD_FREE_SHA, serializerId: "cloudflare-dev-publisher" } }),
-    db.doc(postOwnership.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1 }),
-    db.doc(pageOwnership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1,
-      terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: BUILD_FREE_SHA } }),
-    db.doc(recordCapability.CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1,
-      families: ["programs"], terminalOwner: { schemaVersion: 1, rendererSha: BUILD_FREE_SHA, transport: "public-context-no-build-v1" } }),
-  ]);
 });
 
-afterEach(() => vi.unstubAllEnvs());
+const it = baseTest.extend({
+  db: async ({ task }, use) => {
+    // A timed-out test can still finish its transaction. Give each test a
+    // separate project so that a late write cannot reach the next fixture.
+    const emulatorDb = isolatedFirestore(`scheduled-publish.test.js:${task.id}`);
+    await clearEmulatorFirestore(
+      `http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
+      { method: "DELETE" }, emulatorDb,
+    );
+    // Run the build-free owners against the emulator with the dev target hint.
+    const db = new Proxy(emulatorDb, { get(target, key) {
+      if (key === "projectId") return "njpbs-site-dev";
+      const value = Reflect.get(target, key);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+    await Promise.all([
+      db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
+        families: { posts: { mode: "all" }, pages: { mode: "all" }, programs: { mode: "all" } },
+        backgroundBucket: "njpbs-dev-public-artifacts" }),
+      db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
+        activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: BUILD_FREE_SHA,
+        lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true }),
+      db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 }),
+      db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: BUILD_FREE_SHA,
+        serializerId: "cloudflare-dev-publisher", cloud: { phase: "ready", commitSha: BUILD_FREE_SHA, serializerId: "cloudflare-dev-publisher" } }),
+      db.doc(postOwnership.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1 }),
+      db.doc(pageOwnership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1,
+        terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: BUILD_FREE_SHA } }),
+      db.doc(recordCapability.CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1,
+        families: ["programs"], terminalOwner: { schemaVersion: 1, rendererSha: BUILD_FREE_SHA, transport: "public-context-no-build-v1" } }),
+    ]);
+    await use(db);
+  },
+});
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
   await Promise.all(admin.apps.map((app) => app.delete()));
 });
 
@@ -156,7 +157,7 @@ describe("scheduled publish snapshot", () => {
     ).toBe(false);
   });
 
-  it("selects an abbreviated instant due in the current second", async () => {
+  it("selects an abbreviated instant due in the current second", async ({ db }) => {
     await db.collection("cmsPages").doc("faq").set({
       id: "faq",
       section: "support",
@@ -181,7 +182,7 @@ describe("scheduled publish snapshot", () => {
     });
   });
 
-  it("returns a due Spanish edition to draft without queuing a public snapshot", async () => {
+  it("returns a due Spanish edition to draft without queuing a public snapshot", async ({ db }) => {
     const edition = db.doc("cmsPosts/spanish-edition");
     await edition.set({
       editionOf: "english-original", locale: "es", type: "post", title: "Noticias",
@@ -202,7 +203,7 @@ describe("scheduled publish snapshot", () => {
     expect(saved).not.toHaveProperty("publishAt");
   });
 
-  it("does not publish a fractional instant later in the current second", async () => {
+  it("does not publish a fractional instant later in the current second", async ({ db }) => {
     await db.collection("cmsPages").doc("home").set({
       id: "home",
       title: "Due in one millisecond",
@@ -229,7 +230,7 @@ describe("scheduled publish snapshot", () => {
       .toBe("scheduled");
   });
 
-  it("does not let later fractional rows hide a due abbreviated instant", async () => {
+  it("does not let later fractional rows hide a due abbreviated instant", async ({ db }) => {
     await Promise.all([
       ...Array.from(
         { length: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN },
@@ -283,7 +284,7 @@ describe("scheduled publish snapshot", () => {
     ).toMatchObject({ size: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN });
   }, 20_000);
 
-  it("selects every abbreviated form due at a nonzero fractional boundary", async () => {
+  it("selects every abbreviated form due at a nonzero fractional boundary", async ({ db }) => {
     const rows = [
       ["due-bare", "2026-07-15T12:00:00Z"],
       ["due-tenth", "2026-07-15T12:00:00.5Z"],
@@ -351,10 +352,78 @@ describe("scheduled publish snapshot", () => {
     });
   });
 
-  it("bounds one scheduler run and drains the remainder on the next tick", async () => {
+  it("reads exactly the first 200 due rows from a collection by default", async ({ db }) => {
+    const batch = db.batch();
+    for (let index = 0; index < 201; index += 1) {
+      const id = `post-${String(index).padStart(3, "0")}`;
+      batch.set(db.collection("cmsPosts").doc(id), {
+        id,
+        type: "post",
+        title: id,
+        date: "2026-07-15",
+        tags: [],
+        slug: id,
+        previousSlugs: [],
+        locale: "en",
+        status: "scheduled",
+        publishAt: "2026-07-15T11:00:00.000Z",
+        deleted: index < 199,
+        blocks: [],
+        version: 1,
+      });
+    }
+    await batch.commit();
+    const run = createScheduledPublishRunner({ firestore: db, now: () => NOW });
+
+    await expect(run()).resolves.toMatchObject({
+      publishedCount: 1,
+      changes: [{ collection: "cmsPosts", id: "post-199", sourceVersion: 2 }],
+    });
+    expect((await db.doc("cmsPosts/post-200").get()).data().status).toBe("scheduled");
+  });
+
+  it("caps candidate transactions at 200 and accepted changes at 100 by default", async ({ db }) => {
+    const batch = db.batch();
+    for (const collection of ["cmsPages", "cmsPosts"]) {
+      for (let index = 0; index < 101; index += 1) {
+        batch.set(db.collection(collection).doc(`candidate-${index}`), {
+          status: "scheduled",
+          publishAt: "2026-07-15T11:00:00.000Z",
+        });
+      }
+    }
+    await batch.commit();
+
+    // Use real query results, then model the outcome of each atomic write.
+    // The small-window cases exercise the transaction bodies and audit records.
+    const runTransaction = vi.fn().mockResolvedValue(null);
+    const firestore = new Proxy(db, { get(target, key) {
+      return key === "runTransaction" ? runTransaction : Reflect.get(target, key);
+    } });
+    const run = createScheduledPublishRunner({
+      firestore,
+      now: () => NOW,
+      reconcileStaleFn: async () => {},
+      log: { info: () => {} },
+    });
+    await expect(run()).resolves.toMatchObject({ publishedCount: 0, changes: [] });
+    expect(runTransaction).toHaveBeenCalledTimes(200);
+
+    runTransaction.mockReset();
+    runTransaction.mockImplementation(async () => {
+      const change = { collection: "cmsPages", id: `candidate-${runTransaction.mock.calls.length}`, sourceVersion: 2 };
+      return { change, newlyPublished: true, publication: { ...change, transport: "page-no-build-v1" } };
+    });
+    const result = await run();
+    expect(result.publishedCount).toBe(100);
+    expect(result.changes).toHaveLength(100);
+    expect(runTransaction).toHaveBeenCalledTimes(100);
+  });
+
+  it("bounds one scheduler run and drains the remainder on the next tick", async ({ db }) => {
     expect(MAX_SCHEDULED_CHANGES_PER_RUN).toBe(100);
     expect(MAX_SCHEDULED_CANDIDATE_READS_PER_RUN).toBe(200);
-    const total = MAX_SCHEDULED_CHANGES_PER_RUN + 1;
+    const total = WINDOW_LIMITS.changeLimit + 1;
     await Promise.all(
       Array.from({ length: total }, (_, index) => {
         const id = `post-${String(index).padStart(3, "0")}`;
@@ -388,6 +457,7 @@ describe("scheduled publish snapshot", () => {
       return { queueId: `queue-${queueNumber}` };
     });
     const run = createScheduledPublishRunner({
+      ...WINDOW_LIMITS,
       firestore: db,
       assertPublishReadyFn: vi.fn(),
       enqueuePublishFn,
@@ -397,15 +467,15 @@ describe("scheduled publish snapshot", () => {
     const first = await run();
 
     expect(first).toMatchObject({
-      publishedCount: MAX_SCHEDULED_CHANGES_PER_RUN,
+      publishedCount: WINDOW_LIMITS.changeLimit,
       queueId: null,
     });
-    expect(first.changes).toHaveLength(MAX_SCHEDULED_CHANGES_PER_RUN);
+    expect(first.changes).toHaveLength(WINDOW_LIMITS.changeLimit);
     expect(
       (
         await db.collection("cmsPosts").where("status", "==", "scheduled").get()
       ).docs.map((document) => document.id),
-    ).toEqual(["post-100"]);
+    ).toEqual(["post-003"]);
 
     const second = await run();
 
@@ -413,9 +483,9 @@ describe("scheduled publish snapshot", () => {
       publishedCount: 1,
       queueId: null,
       changes: [
-        { collection: "cmsPosts", id: "post-100", sourceVersion: 2 },
+        { collection: "cmsPosts", id: "post-003", sourceVersion: 2 },
       ],
-      publications: [expect.objectContaining({ collection: "cmsPosts", id: "post-100", sourceVersion: 2,
+      publications: [expect.objectContaining({ collection: "cmsPosts", id: "post-003", sourceVersion: 2,
         transport: "post-no-build-v1" })],
     });
     expect(
@@ -427,7 +497,7 @@ describe("scheduled publish snapshot", () => {
     expect((await db.collection("admin_logs").get()).docs).toHaveLength(total);
   }, 20_000);
 
-  it("audits a due build-free Page publication with its action and target", async () => {
+  it("audits a due build-free Page publication with its action and target", async ({ db }) => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       title: "Scheduled contact",
@@ -508,11 +578,11 @@ describe("scheduled publish snapshot", () => {
     });
   });
 
-  it("validates media and replaces working and published usage", async () => {
+  it("validates media and replaces working and published usage", async ({ db }) => {
     await Promise.all([
-      seedMediaAsset("visible-image"),
-      seedMediaAsset("hidden-image"),
-      seedMediaAsset("social-image"),
+      seedMediaAsset(db, "visible-image"),
+      seedMediaAsset(db, "hidden-image"),
+      seedMediaAsset(db, "social-image"),
       db.collection("cmsPages").doc("about").set({
         id: "about",
         title: "Scheduled about page",
@@ -551,9 +621,9 @@ describe("scheduled publish snapshot", () => {
       });
   });
 
-  it("skips an unavailable media reference without blocking later due content", async () => {
+  it("skips an unavailable media reference without blocking later due content", async ({ db }) => {
     await Promise.all([
-      seedMediaAsset("retired-image", { lifecycle: "tombstoned" }),
+      seedMediaAsset(db, "retired-image", { lifecycle: "tombstoned" }),
       db.collection("cmsPages").doc("contact").set({
         id: "contact",
         title: "Blocked contact",
@@ -618,9 +688,9 @@ describe("scheduled publish snapshot", () => {
     ]);
   });
 
-  it("publishes uploaded media while a release is in flight (#1001)", async () => {
+  it("publishes uploaded media while a release is in flight (#1001)", async ({ db }) => {
     await Promise.all([
-      seedMediaAsset("uploaded-image", { source: "upload" }),
+      seedMediaAsset(db, "uploaded-image", { source: "upload" }),
       db.doc("system/publicDeployment").set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle",
         activeGeneration: 7, activeDeploymentId: "44444444-4444-4444-8444-444444444444", activeCommitSha: BUILD_FREE_SHA,
         lastReservedGeneration: 8, newestEligibleGeneration: 7, newestEligibleBuildBatchId: "cms-active" }),
@@ -651,7 +721,7 @@ describe("scheduled publish snapshot", () => {
     expect(errors).toEqual([]);
   });
 
-  it("measures version history at the auto-generated document path it writes", async () => {
+  it("measures version history at the auto-generated document path it writes", async ({ db }) => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       title: "Scheduled contact",
@@ -683,7 +753,7 @@ describe("scheduled publish snapshot", () => {
     expect(measuredHistoryPaths).toEqual([history.ref.path]);
   });
 
-  it("does not preflight or enqueue when nothing is due", async () => {
+  it("does not preflight or enqueue when nothing is due", async ({ db }) => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       title: "Later",
@@ -714,7 +784,7 @@ describe("scheduled publish snapshot", () => {
   // clock again for every candidate. Reusing the instant the run started with dates
   // a post published at 12:05 a.m. to the day before, which is a day the newsroom
   // never published on and the wrong day on the page (#1041).
-  it("stamps each candidate with the instant its own publish completed", async () => {
+  it("stamps each candidate with the instant its own publish completed", async ({ db }) => {
     const rows = [
       ["before-midnight", "2026-07-15T12:00:00.000Z"],
       ["after-midnight", "2026-07-15T12:00:00.000Z"],
@@ -771,8 +841,8 @@ describe("scheduled publish snapshot", () => {
     }
   });
 
-  it("freezes a due post's routing and discovery metadata with its blocks", async () => {
-    await seedMediaAsset("station-update-lead");
+  it("freezes a due post's routing and discovery metadata with its blocks", async ({ db }) => {
+    await seedMediaAsset(db, "station-update-lead");
     await db.collection("cmsPosts").doc("station-update").set({
       id: "station-update",
       type: "post",
@@ -841,9 +911,9 @@ describe("scheduled publish snapshot", () => {
     });
   });
 
-  it("does not publish a lead image that is described and marked decorative", async () => {
+  it("does not publish a lead image that is described and marked decorative", async ({ db }) => {
     await Promise.all([
-      seedMediaAsset("legacy-lead"),
+      seedMediaAsset(db, "legacy-lead"),
       db.collection("cmsPosts").doc("legacy-post").set({
         id: "legacy-post",
         type: "post",
@@ -912,7 +982,7 @@ describe("scheduled publish snapshot", () => {
     ]);
   });
 
-  it("normalizes a legacy post instant before scheduled publish snapshots it", async () => {
+  it("normalizes a legacy post instant before scheduled publish snapshots it", async ({ db }) => {
     await db.collection("cmsPosts").doc("legacy-station-update").set({
       id: "legacy-station-update",
       type: "post",
@@ -948,7 +1018,7 @@ describe("scheduled publish snapshot", () => {
     expect(history.after.date).toBe("2026-07-24");
   });
 
-  it("moves an invalid document to visible failure and still publishes another due document", async () => {
+  it("moves an invalid document to visible failure and still publishes another due document", async ({ db }) => {
     await Promise.all([
       db.collection("cmsPages").doc("contact").set({
         id: "contact",
@@ -1026,7 +1096,7 @@ describe("scheduled publish snapshot", () => {
     );
   });
 
-  it("records a visible failure for an incomplete scheduled Interactive/Data Lab Post", async () => {
+  it("records a visible failure for an incomplete scheduled Interactive/Data Lab Post", async ({ db }) => {
     await db.collection("cmsPosts").doc("interactive-post").set({
       id: "interactive-post",
       type: "post",
@@ -1081,7 +1151,7 @@ describe("scheduled publish snapshot", () => {
     ]);
   });
 
-  it("records a visible failure when a page violates its editor template", async () => {
+  it("records a visible failure when a page violates its editor template", async ({ db }) => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       title: "Off-brand contact",
@@ -1131,7 +1201,7 @@ describe("scheduled publish snapshot", () => {
     expect((await db.collection("admin_logs").get()).size).toBe(1);
   });
 
-  it("refuses a scheduled page the publish snapshot would push over the size limit", async () => {
+  it("refuses a scheduled page the publish snapshot would push over the size limit", async ({ db }) => {
     // The unattended half of #531. The stored draft is inside the limit; the
     // snapshot this runner composes is what doubles it. Left unguarded the write
     // fails with Firestore's opaque INVALID_ARGUMENT in a scheduler log, on
@@ -1207,9 +1277,9 @@ describe("scheduled publish snapshot", () => {
     expect(errors[0].detail).toMatch(/over the/);
   });
 
-  it("scans past a full window of oversized rows to publish later due content", async () => {
+  it("scans past a full window of oversized rows to publish later due content", async ({ db }) => {
     const blocked = Array.from(
-      { length: MAX_SCHEDULED_CHANGES_PER_RUN },
+      { length: WINDOW_LIMITS.changeLimit },
       (_unused, index) => `blocked-${String(index).padStart(3, "0")}`,
     );
     await Promise.all(
@@ -1236,6 +1306,7 @@ describe("scheduled publish snapshot", () => {
         : null,
     );
     const run = createScheduledPublishRunner({
+      ...WINDOW_LIMITS,
       firestore: db,
       assertPublishReadyFn: vi.fn(),
       enqueuePublishFn: vi.fn(async () => ({ queueId: "queue-1" })),
@@ -1257,12 +1328,12 @@ describe("scheduled publish snapshot", () => {
     ).toMatchObject({ size: 0 });
     expect(
       await db.collection("cmsPosts").where("status", "==", "draft").get(),
-    ).toMatchObject({ size: MAX_SCHEDULED_CHANGES_PER_RUN });
+    ).toMatchObject({ size: WINDOW_LIMITS.changeLimit });
   });
 
-  it("moves a blocked read window to audited failure so later due content publishes next tick", async () => {
+  it("moves a blocked read window to audited failure so later due content publishes next tick", async ({ db }) => {
     const blocked = Array.from(
-      { length: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN },
+      { length: WINDOW_LIMITS.candidateLimit },
       (_unused, index) => `blocked-${String(index).padStart(3, "0")}`,
     );
     await Promise.all(
@@ -1290,6 +1361,7 @@ describe("scheduled publish snapshot", () => {
     );
     const enqueuePublishFn = vi.fn();
     const run = createScheduledPublishRunner({
+      ...WINDOW_LIMITS,
       firestore: db,
       assertPublishReadyFn: vi.fn(),
       enqueuePublishFn,
@@ -1304,7 +1376,7 @@ describe("scheduled publish snapshot", () => {
       changes: [],
     });
     expect(documentSizeErrorFn).toHaveBeenCalledTimes(
-      MAX_SCHEDULED_CANDIDATE_READS_PER_RUN,
+      WINDOW_LIMITS.candidateLimit,
     );
     expect(enqueuePublishFn).not.toHaveBeenCalled();
     // #2761: scheduling is not approval; blockers return to draft and clear the time.
@@ -1326,10 +1398,10 @@ describe("scheduled publish snapshot", () => {
         .get(),
     ).toMatchObject({ size: 1 });
     expect(await db.collection("cmsVersionHistory").get()).toMatchObject({
-      size: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN,
+      size: WINDOW_LIMITS.candidateLimit,
     });
     expect(await db.collection("admin_logs").get()).toMatchObject({
-      size: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN,
+      size: WINDOW_LIMITS.candidateLimit,
     });
 
     enqueuePublishFn.mockResolvedValue({ queueId: "queue-2" });
@@ -1343,9 +1415,9 @@ describe("scheduled publish snapshot", () => {
     ).toMatchObject({ status: "published", publiclyVisible: true, version: 2 });
   });
 
-  it("dispositions a full malformed publishAt window before a later due record", async () => {
+  it("dispositions a full malformed publishAt window before a later due record", async ({ db }) => {
     const malformed = Array.from(
-      { length: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN },
+      { length: WINDOW_LIMITS.candidateLimit },
       (_unused, index) => `malformed-${String(index).padStart(3, "0")}`,
     );
     await Promise.all([
@@ -1384,6 +1456,7 @@ describe("scheduled publish snapshot", () => {
     ]);
     const enqueuePublishFn = vi.fn();
     const run = createScheduledPublishRunner({
+      ...WINDOW_LIMITS,
       firestore: db,
       assertPublishReadyFn: vi.fn(),
       enqueuePublishFn,
@@ -1399,7 +1472,7 @@ describe("scheduled publish snapshot", () => {
     expect(enqueuePublishFn).not.toHaveBeenCalled();
     expect(
       await db.collection("cmsPosts").where("status", "==", "draft").get(),
-    ).toMatchObject({ size: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN });
+    ).toMatchObject({ size: WINDOW_LIMITS.candidateLimit });
     // #2761: scheduling is not approval; blockers return to draft and clear the time.
     const failedDocument = (await db.collection("cmsPosts").doc("malformed-000").get()).data();
     expect(failedDocument).not.toHaveProperty("publishAt");
@@ -1414,7 +1487,7 @@ describe("scheduled publish snapshot", () => {
     });
     const failureHistory = await db.collection("cmsVersionHistory").get();
     expect(failureHistory).toMatchObject({
-      size: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN,
+      size: WINDOW_LIMITS.candidateLimit,
     });
     expect(
       failureHistory.docs.every((document) => document.data().restorable === false),
@@ -1431,7 +1504,7 @@ describe("scheduled publish snapshot", () => {
     ).toMatchObject({ status: "published", publiclyVisible: true, version: 2 });
   }, 20_000);
 
-  it("does not let Timestamp schedules occupy the string due-query window", async () => {
+  it("does not let Timestamp schedules occupy the string due-query window", async ({ db }) => {
     const legacyTimestamp = admin.firestore.Timestamp.fromDate(
       new Date("2026-07-15T10:00:00.000Z"),
     );
@@ -1488,7 +1561,7 @@ describe("scheduled publish snapshot", () => {
     ).toMatchObject({ size: MAX_SCHEDULED_CANDIDATE_READS_PER_RUN });
   });
 
-  it("infers and backfills the registry template for a legacy scheduled page", async () => {
+  it("infers and backfills the registry template for a legacy scheduled page", async ({ db }) => {
     await db.collection("cmsPages").doc("faq").set({
       id: "faq",
       section: "support",
@@ -1521,7 +1594,7 @@ describe("scheduled publish snapshot", () => {
     });
   });
 
-  it("publishes a due scheduled program into its /programs/ snapshot", async () => {
+  it("publishes a due scheduled program into its /programs/ snapshot", async ({ db }) => {
     // Program is the first non-post record kind the scheduler can complete
     // (#923). It has no block layout, so the runner must neither refuse it for a
     // missing blocks array nor invent one on the stored document.
@@ -1574,7 +1647,7 @@ describe("scheduled publish snapshot", () => {
     expect(stored.scheduledPublishFailure).toBeUndefined();
   });
 
-  it("moves a scheduled library-only record to failure without aborting the batch", async () => {
+  it("moves a scheduled library-only record to failure without aborting the batch", async ({ db }) => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       title: "Valid page",
@@ -1632,7 +1705,7 @@ describe("scheduled publish snapshot", () => {
     });
   });
 
-  it("keeps the empty-tick fallback until the dedicated scheduler is enabled", async () => {
+  it("keeps the empty-tick fallback until the dedicated scheduler is enabled", async ({ db }) => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       title: "Later",
@@ -1663,7 +1736,7 @@ describe("scheduled publish snapshot", () => {
     expect(enqueuePublishFn).not.toHaveBeenCalled();
   });
 
-  it("keeps reconciling when the only due page moves to failure", async () => {
+  it("keeps reconciling when the only due page moves to failure", async ({ db }) => {
     // A rejected page must not prevent stale build reconciliation during the
     // same tick that records its visible failure.
     const fat = "x".repeat(40000);
