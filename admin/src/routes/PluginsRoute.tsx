@@ -87,6 +87,17 @@ interface Confirmation {
   run: () => Promise<void>;
 }
 
+/** When a dialog's step changes, its focused button is gone; the new step's heading takes focus and is read out. */
+function useStepFocus(step: unknown) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    heading.current?.focus();
+  }, [step]);
+  return heading;
+}
+
 function useModal(open: boolean) {
   const dialog = useRef<HTMLDialogElement | null>(null);
   useEffect(() => {
@@ -193,6 +204,7 @@ function InstallDialog({ open, onClose, preview, install }: {
   const [repository, setRepository] = useState("");
   const [commit, setCommit] = useState("");
   const [review, setReview] = useState<PluginPreview | null>(null);
+  const reviewHeading = useStepFocus(review);
   const [audience, setAudience] = useState<AccessTier>("admin");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -233,7 +245,7 @@ function InstallDialog({ open, onClose, preview, install }: {
   const hasScreens = review?.manifest.permissions.includes("screens") ?? false;
   return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-install-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
-    <h2 id="plugins-install-title">{review ? "Install this plugin?" : "Install a plugin"}</h2>
+    <h2 id="plugins-install-title" ref={reviewHeading} tabIndex={-1}>{review ? "Install this plugin?" : "Install a plugin"}</h2>
     {review ? <>
       <PreviewFacts preview={review} />
       <label>Who sees its screens
@@ -287,6 +299,7 @@ function AskDialog({ subject, onClose, ask }: {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const sentHeading = useStepFocus(sent);
   useEffect(() => { setNote(""); setError(""); setSent(false); }, [subject]);
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -307,8 +320,8 @@ function AskDialog({ subject, onClose, ask }: {
   return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-ask-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     {subject && sent ? <>
-      <h2 id="plugins-ask-title">Request sent</h2>
-      <p>Admins see your request on the Plugins page.</p>
+      <h2 id="plugins-ask-title" ref={sentHeading} tabIndex={-1}>Request sent</h2>
+      <p role="status">Admins see your request on the Plugins page.</p>
       <div className="plugins-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
     </> : subject ? <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate>
       <h2 id="plugins-ask-title">{subject.id ? `Ask an admin about ${subject.name}` : "Ask an admin for a plugin"}</h2>

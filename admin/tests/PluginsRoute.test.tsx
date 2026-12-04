@@ -103,7 +103,8 @@ describe("plugin library", () => {
     fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
     // The preview reads the commit first; every permission shows in plain words before install.
-    expect(await within(dialog).findByRole("heading", { name: "Install this plugin?" })).toBeInTheDocument();
+    // The preview's heading takes focus, since the button that asked for it is gone.
+    await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Install this plugin?" })).toHaveFocus());
     expect(calls("preview")[0][2]).toEqual({ action: "preview", repository: "owner/data-hub", commit: COMMIT });
     expect(within(dialog).getByRole("link", { name: /aaaaaaaa/ })).toHaveAttribute("href", `https://github.com/owner/data-hub/commit/${COMMIT}`);
     expect(within(dialog).getByText("Sends data updates to the datasets it is connected to")).toBeInTheDocument();
@@ -245,6 +246,9 @@ describe("install preview and staff requests", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
     expect(await within(dialog).findByText(/A plugin with the id data-hub is installed/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Install" })).toBeDisabled();
+    // Back returns to the form, and its heading takes focus.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+    expect(within(dialog).getByRole("heading", { name: "Install a plugin" })).toHaveFocus();
   });
 
   it("lets a publisher ask an admin for a new plugin or to turn one on", async () => {
@@ -257,7 +261,8 @@ describe("install preview and staff requests", () => {
     expect(within(dialog).getByText("Say what you need.")).toBeInTheDocument();
     fireEvent.change(within(dialog).getByLabelText("What do you need?"), { target: { value: " A tide gauge plugin. " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
-    expect(await within(dialog).findByText("Admins see your request on the Plugins page.")).toBeInTheDocument();
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("Admins see your request on the Plugins page.");
+    expect(within(dialog).getByRole("heading", { name: "Request sent" })).toHaveFocus();
     expect(calls("request")[0][2]).toEqual({ action: "request", subject: null, note: "A tide gauge plugin." });
     expect(calls("requests")).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
