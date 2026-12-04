@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "fixed",
+  "title": "Retry finishes a Post removal whose site updates could not start",
+  "body": "When you unpublish a Post and the updates to the homepage, lists, feeds and search cannot start, the Post still shows that public updates are pending. Retry now starts those updates for the same removal.",
+  "prs": []
+}

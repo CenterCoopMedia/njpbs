@@ -127,6 +127,27 @@ async function readPostWithdrawalOutputs({ firestore, postId, sourceVersion }) {
   }, { readOnly: true });
 }
 
+// A failed preparation left only its admission row, so no family task exists to
+// retry. Recreate them under the same operation; the background owner refuses
+// a state row of another schema or owner and a previous task with a live claim.
+async function prepareAdmissionRepair({ firestore, transaction, accepted, document, runtime, admission }) {
+  const { BackgroundContractError } = require("./post-background-outputs");
+  const { MediaUsageError } = require("./media-usage");
+  let write;
+  try {
+    write = await require("./no-build-post-publication").prepareBackground(firestore, accepted.state.postId, runtime)
+      .prepareRepairInTransaction({ transaction, queueId: accepted.state.operationId, postId: accepted.state.postId,
+        nextDocument: document, homePlacementPaths: accepted.queue.homeAffected === true ? ["/"] : [] });
+  } catch (error) {
+    if (!(error instanceof BackgroundContractError || error instanceof MediaUsageError)) throw error;
+    refuse("The public output records for this removal cannot be repaired automatically. Ask an administrator.");
+  }
+  return () => {
+    write();
+    transaction.update(admission.ref, { status: "superseded" });
+  };
+}
+
 // The caller has read the accepted detail queue and composes all writes after
 // this preparation. Never replace its operation or its frozen input reservation.
 async function prepareWithdrawalOutputRetry({ firestore, transaction, postId, sourceVersion, actor, baseVersion }) {
@@ -172,7 +193,11 @@ async function prepareWithdrawalOutputRetry({ firestore, transaction, postId, so
     addressed.length > 0 && ownsPublication(preparation, runtime);
   const writeHome = outputs.pending.some(row => row.id === "home")
     ? preparePageHomeWithdrawalRetry({ transaction, home: outputs.pageHome }) : () => {};
+  const admission = await transaction.get(accepted.queueRef.collection("backgroundOutputs").doc("_admission"));
+  const writeRepair = accepted.queue.backgroundAdmissionFailed === true && admission.data()?.status === "failed"
+    ? await prepareAdmissionRepair({ firestore, transaction, accepted, document, runtime, admission }) : () => {};
   return () => {
+    writeRepair();
     writeHome();
     for (const row of retry) {
       transaction.update(row.ref, { status: "pending", attempts: 0, claim: null, nextAttemptAt: 0, error: null });

@@ -320,11 +320,12 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   const withdrawalRevision = removalContext && removalContext.withdrawalRevision + 1;
   if (!operation.visible && (!Number.isSafeInteger(withdrawalRevision) || withdrawalRevision < 1)) refuse();
   const cloudWithdrawal = !operation.visible && provider === "cloudflare";
-  const buildFreeWithdrawal = cloudWithdrawal && !writeBackground.preparationFailed;
   if (cloudWithdrawal) {
     await require("./no-build-post-withdrawal").assertWithdrawalReady({ firestore, transaction });
   }
-  if (!operation.visible && !buildFreeWithdrawal) {
+  // A cloud withdrawal whose background preparation failed keeps its failed
+  // admission row; the staff retry repairs it under this same operation.
+  if (!operation.visible && !cloudWithdrawal) {
     const { WITHDRAWAL_REPAIR_MESSAGE } = require("./transitional-post-withdrawal");
     throw fullBuildRetiredRefusal(WITHDRAWAL_REPAIR_MESSAGE);
   }
@@ -698,7 +699,8 @@ async function assertNoBuildScheduleInTransaction({ firestore, transaction, coll
 module.exports = { preparePairPostPublication: options => require("./public-release-family-admission").preparePairContentPublication({
   ...options, collection: "cmsPosts", kind: "post", family: "posts" }),
   assertNoBuildScheduleInTransaction, STATE_PATH, TRANSPORT, noBuildPostStateRef, validateState, supportedSnapshot, unsupportedSnapshotReason,
-  prepareNoBuildPostPublication, RESPONSE_SIZE_REASON, postReaderMaxBytes, widestPostReceipt, readNoBuildPostDecision, readNoBuildPostDecisionInTransaction, candidateNoBuildContract,
+  prepareBackground, prepareNoBuildPostPublication, RESPONSE_SIZE_REASON, postReaderMaxBytes, widestPostReceipt,
+  readNoBuildPostDecision, readNoBuildPostDecisionInTransaction, candidateNoBuildContract,
   assertNoBuildCandidateInTransaction, writeNoBuildCandidateActivation, digest,
   readNoBuildPostStateInTransaction: require("./no-build-post-ownership").readNoBuildPostStateInTransaction,
   listNoBuildPostStatesInTransaction: require("./no-build-post-ownership").listNoBuildPostStatesInTransaction };

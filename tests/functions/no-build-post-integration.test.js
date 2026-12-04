@@ -657,15 +657,64 @@ describe("cloud Post withdrawal reservation cutoff", () => {
         contextDigest: nextContext } });
     expect((await withdrawalStatus()).publicUpdatePending).toBe(false);
   });
-  it("refuses cloud safety work with the repair reason without committing any removal writes", async () => {
+  const retryRemoval = async () => invoke(publishEndpoint.createCmsPublishHandler({ firestore: db,
+    requirePrincipalFn: async () => actor, log: quiet }), { retry: true, baseVersion: (await current()).version,
+    changes: [{ collection: "cmsPosts", id: config.postId, sourceVersion: 2, operation: "withdraw" }] });
+  const buildQueues = async () => (await db.collection("cmsPublishQueue").where("transport", "in", ["serializer", "github"]).get()).size;
+  async function admissionOnlyRemoval() {
     await setup();
-    await db.doc("cmsBackgroundOutputs/listings").update({ schemaVersion: 2 });
-    const before = await snapshot();
+    // The retained listings row names a task that no longer exists.
+    await db.doc((await db.doc("cmsBackgroundOutputs/listings").get()).data().taskPath).delete();
     const removal = await remove();
-    expect(removal.code, JSON.stringify(removal.body)).toBe(409);
-    expect(removal.body.error).toBe(retainedWithdrawal.WITHDRAWAL_REPAIR_MESSAGE);
+    expect(removal.code, JSON.stringify(removal.body)).toBe(200);
+    expect(removal.body.publication.homeFullBuildQueueId).toBeNull();
+    const id = removal.body.publication.queueId;
+    expect((await db.collection(`cmsPublishQueue/${id}/backgroundOutputs`).get()).docs.map(row => row.id)).toEqual(["_admission"]);
+    expect((await db.doc(`cmsPublishQueue/${id}`).get()).data()).toMatchObject({ backgroundAdmissionFailed: true });
+    expect((await db.doc(`cmsPublishQueue/${id}`).get()).data().homeFullBuild).toBeUndefined();
+    await buildState.settleBuildQueue(db, { queueId: id, status: "success", queueUpdate: { status: "success" } });
+    return id;
+  }
+  it("repairs a cloud admission-only withdrawal under the same operation", async () => {
+    const pointerBefore = (await db.doc("system/publicDeployment").get()).data();
+    const id = await admissionOnlyRemoval();
+    expect(await state()).toMatchObject({ operationId: id, visible: false, sourceVersion: 2 });
+    expect(await withdrawalStatus()).toMatchObject({ publicUpdatePending: true, queueStatus: "failed", publicBuildQueueId: id });
+    const retried = await retryRemoval();
+    expect(retried.code, JSON.stringify(retried.body)).toBe(200);
+    expect(retried.body.queueId).toBe(id);
+    const rows = await db.collection(`cmsPublishQueue/${id}/backgroundOutputs`).get();
+    expect(rows.docs.map(row => row.id).sort()).toEqual(["_admission", "authors", "contentApi", "feed", "listings", "search", "sitemap"]);
+    expect((await db.doc(`cmsPublishQueue/${id}/backgroundOutputs/_admission`).get()).data().status).toBe("superseded");
+    expect((await db.doc("cmsBackgroundOutputs/listings").get()).data()).toMatchObject({ status: "pending",
+      taskPath: `cmsPublishQueue/${id}/backgroundOutputs/listings` });
+    expect(await withdrawalStatus()).toMatchObject({ publicUpdatePending: true, queueStatus: "pending" });
+    // A second retry finds the recreated tasks and does not replace them.
+    expect((await retryRemoval()).code).toBe(200);
+    expect((await db.collection(`cmsPublishQueue/${id}/backgroundOutputs`).get()).size).toBe(7);
+    await verifyWithdrawalFamilies(id, ["_admission", "search"]);
+    expect((await withdrawalStatus()).publicUpdatePending).toBe(true);
+    await verifyWithdrawalFamilies(id, ["_admission"]);
+    expect((await withdrawalStatus()).publicUpdatePending).toBe(false);
+    expect(await state()).toMatchObject({ operationId: id, visible: false });
+    expect(await buildQueues()).toBe(0);
+    expect((await db.doc("system/publicDeployment").get()).data().lastReservedGeneration).toBe(pointerBefore.lastReservedGeneration);
+  });
+  it.each(["another schema", "an uncertain claim"])("refuses to repair a withdrawal whose retained output has %s", async fault => {
+    const id = await admissionOnlyRemoval();
+    const stateRef = db.doc("cmsBackgroundOutputs/authors");
+    if (fault === "another schema") await stateRef.update({ schemaVersion: 2 });
+    else await db.doc((await stateRef.get()).data().taskPath).update({ status: "pending", claim: "uncertain" });
+    const before = await snapshot();
+    const outputs = (await db.collection("cmsBackgroundOutputs").get()).docs.map(row => row.data());
+    const retried = await retryRemoval();
+    expect(retried.code).toBe(409);
+    expect(retried.body.error).toBe("The public output records for this removal cannot be repaired automatically. Ask an administrator.");
     expect(await snapshot()).toEqual(before);
-    expect((await db.collection("cmsPublishQueue").where("transport", "==", "serializer").get()).empty).toBe(true);
+    expect((await db.collection("cmsBackgroundOutputs").get()).docs.map(row => row.data())).toEqual(outputs);
+    expect((await db.doc(`cmsPublishQueue/${id}/backgroundOutputs/_admission`).get()).data().status).toBe("failed");
+    expect(await withdrawalStatus()).toMatchObject({ publicUpdatePending: true, queueStatus: "failed" });
+    expect(await buildQueues()).toBe(0);
   });
   it("tracks catalog-only Home work without warning about a card that was never placed", async () => {
     await setup();

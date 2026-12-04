@@ -5,7 +5,7 @@ const { preparePublicReleaseProducerInTransaction, publicContentChange } = requi
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { assertPublicDeploymentPointer } = require("./public-deployment");
-const { PUBLIC_PAGE_DEFINITIONS, isCustomPageId, publicPageDefinition, publicPagePath } = require("./public-page-contract");
+const { PUBLIC_PAGE_DEFINITIONS, isAvailablePageSlug, isCustomPageId, publicPageDefinition, publicPagePath } = require("./public-page-contract");
 const { readNoBuildFamilyAdmission, selectsNoBuildPage } = require("./no-build-family-admission");
 const { validateNoBuildPageSnapshot } = require("./no-build-page-contract");
 const { publiclyVisible } = require("./public-video-references");
@@ -34,11 +34,20 @@ function pagePaths(pageId, plan, state, snapshot) {
   const definition = Object.hasOwn(PUBLIC_PAGE_DEFINITIONS, pageId) ? publicPageDefinition(pageId) : null;
   if (definition && pageId !== "home") {
     paths.push(definition.path, ...(definition.aliases ?? []));
-    if (snapshot.metadata.slug) paths.push(`/${snapshot.metadata.slug}/`);
+    if (snapshot.metadata?.slug) paths.push(`/${snapshot.metadata.slug}/`);
   }
   const ownedPaths = [...new Set([...(state?.ownedPaths ?? []), ...paths])];
   if (ownedPaths.length > maxOwnedPagePaths(pageId)) refuse("This Page has too many retained routes.");
   return ownedPaths;
+}
+// A removal serves no content, only its routes. The full build accepted
+// snapshot formats that the Page contract no longer reads.
+function pageWithdrawalPlan(pageId, snapshot) {
+  const path = publicPagePath(pageId, snapshot?.metadata);
+  const previousSlugs = snapshot?.metadata?.previousSlugs ?? [];
+  if (!path || !Array.isArray(previousSlugs) || previousSlugs.length > 100 ||
+      previousSlugs.some(slug => !isAvailablePageSlug(pageId, slug))) refuse("The retained Page routes are invalid.");
+  return { path, previousSlugs };
 }
 
 // Ownership, admission and runtime fences decide the transport before any
@@ -48,14 +57,15 @@ async function readPagePublicationAuthority({ firestore, transaction, documentId
   config ??= await readNoBuildFamilyAdmission({ firestore, transaction });
   const owned = Boolean(owner.state);
   const visible = publiclyVisible(nextDocument);
-  const withdrawal = owned && !visible;
+  // The retired full build left live Pages that no owner accepted. Their
+  // removal takes ownership of the routes, so it needs no prior publication.
+  const withdrawal = !visible && (owned || Number.isSafeInteger(nextDocument.published?.sourceVersion));
   const selected = selectsPagePublication(config, documentId);
-  if (documentId === "home" && !visible && (owned || selected)) {
+  if (documentId === "home" && !visible && (owned || selected || withdrawal)) {
     refuse("The homepage can't be unpublished. Edit, hide or reorder its sections instead.");
   }
-  // Selection admits future publications. A removal before first acceptance
-  // belongs to the existing publisher, including legacy snapshot formats.
-  if (!owned && (!selected || !visible)) {
+  // Selection admits future publications.
+  if (!owned && !withdrawal && (!selected || !visible)) {
     const path = publicPagePath(documentId, nextDocument.published?.metadata);
     const aliases = Array.isArray(nextDocument.published?.metadata?.previousSlugs) ? nextDocument.published.metadata.previousSlugs : [];
     for (const candidatePath of [path, ...aliases.map(slug => `/${slug}/`)].filter(Boolean)) {
@@ -146,10 +156,10 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       defer("The site update in progress cannot show this Page yet. Keep your draft and publish again when the update finishes, in a few minutes.");
     }
   }
-  const plan = validateNoBuildPageSnapshot({ pageId: documentId, snapshot });
+  const plan = visible ? validateNoBuildPageSnapshot({ pageId: documentId, snapshot }) : pageWithdrawalPlan(documentId, snapshot);
   if (visible && !dependencyRefresh && !electionResultsRefresh && !videoReplacementRefresh && snapshot.sourceVersion !== nextDocument.version) refuse("The published Page source does not match its saved version.");
   const snapshotDigest = digest(snapshot);
-  if (withdrawal && (snapshotDigest !== owner.state.snapshotDigest || snapshot.sourceVersion !== owner.state.sourceVersion)) {
+  if (owner.state && withdrawal && (snapshotDigest !== owner.state.snapshotDigest || snapshot.sourceVersion !== owner.state.sourceVersion)) {
     refuse("The retained Page snapshot changed before removal.");
   }
   if (visible) {
@@ -200,7 +210,7 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       queueId: contextWork.queueId, contextRevision: contextWork.contextRevision,
       contextDigest: contextWork.contextDigest, outputs: contextWork.outputs,
     }, nextAttemptAt: 0, attempts: 0, claim: null };
-  const listing = await pageListingInTransaction({ firestore, transaction, documentId, metadata: snapshot.metadata,
+  const listing = await pageListingInTransaction({ firestore, transaction, documentId, metadata: snapshot.metadata ?? {},
     state: owner.state, previouslyPublished: Boolean(previousDocument?.published) });
   const removalContext = visible || listing.everListed ? null : await readPublicBackgroundContextInTransaction(transaction, firestore);
   const nextOwner = { ...owner.state, ...operation, ...listing, servingEnabled: capability.servingEnabled, runtime,

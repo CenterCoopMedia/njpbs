@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "fixed",
+  "title": "You can unpublish a Page last published by the old site build",
+  "body": "Unpublish no longer asks you to publish such a Page once first. Its address and its former addresses now show that the Page was removed. The homepage still cannot be unpublished.",
+  "prs": []
+}
