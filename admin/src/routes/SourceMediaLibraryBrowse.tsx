@@ -88,6 +88,9 @@ export function SourceMediaLibraryBrowse({
   setUploadTrayTarget,
   upload,
 }: SourceMediaLibraryBrowseProps) {
+  const resultSummary = page && !loading && !error
+    ? `${page.total === null ? `${page.records.length} videos on this page` : `${page.total} videos`}${resultQualifier}`
+    : undefined;
   return <>
     <header className="surface-intro"><div><h2 id="video-library-title" tabIndex={-1}>{label}</h2><p>{description}</p></div></header>
     <div className="source-media-library-layout">
@@ -110,7 +113,8 @@ export function SourceMediaLibraryBrowse({
         </InlineMessage> : null}
         <p className="sr-only" role="status">{selectionStatus}</p>
         <p className="sr-only" role="status">{viewerAnnouncement}</p>
-        {page && !loading && !error ? <p className="source-video-result-summary" ref={resultSummaryRef} role="status" tabIndex={-1}>{page.total === null ? `${page.records.length} videos on this page` : `${page.total} videos`}{resultQualifier}</p> : null}
+        <p className="source-video-result-summary" ref={resultSummary ? resultSummaryRef : undefined}
+          role="status" tabIndex={resultSummary ? -1 : undefined}>{resultSummary}</p>
         <DropOverlay {...drop}>
           <div className="source-video-results" data-bulk-open={bulkOpen || undefined}>
             {loading ? <LoadingIndicator label="Loading videos" /> : error ? <InlineMessage tone="error" title="Video library unavailable">{error}<Button onClick={onRetry}>{retryLabel}</Button></InlineMessage>

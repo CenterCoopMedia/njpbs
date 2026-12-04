@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { errors } from "playwright";
 import { freezeGallery, GALLERY_PATH, routeGalleryFixtures } from "../visual/capture";
+import { routeVideoLibraryFixture } from "../visual/video-library-fixtures";
 import { galleryShotIds, readBaseline, SHIFT_WIDTHS, type ShiftResult } from "./shift-results.ts";
 
 // Boardwalk layout shift on a slow connection (#1036). Every specimen in the gallery
@@ -86,6 +87,9 @@ for (const id of ids) {
       page.on("requestfailed", () => touch(-1));
 
       const pageStatusFixture = await routeGalleryFixtures(page, id, { delay: DATA_DELAY_MS });
+      if (id === "video-library" || id === "shell-video-library") {
+        await routeVideoLibraryFixture(page, DATA_DELAY_MS);
+      }
       if (id === "custom-shelves") {
         // The shelf loads gallery artwork through the same throttled preview server.
         await page.route("https://image.pbs.org/contentchannels/*.jpg", (route) =>
