@@ -15,6 +15,7 @@ const TRACKED = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, enc
 export const RELEASE_ENTRIES = [
   ".github/workflows/cms-dev-deploy.yml",
   ".github/workflows/cms-dev-publish.yml",
+  ".github/workflows/cms-deploy.yml",
   ".github/workflows/cms-staging-deploy.yml",
   ".github/workflows/promote.yml",
   ".github/workflows/publisher-image.yml",
@@ -103,13 +104,15 @@ export const CODE_CONSTRUCTS = [
   ["setTimeout", /\bsetTimeout\s*\(/],
   ["setInterval", /\bsetInterval\s*\(/],
   ["timers/promises", /["']node:timers\/promises["']|["']timers\/promises["']/],
+  // A local pause helper called with a number or a named constant.
+  ["sleep call", /\b(?:sleep|delay|pause|wait)\s*\(\s*(?:\d|[A-Z][A-Z0-9_]*\b)/],
   ["AbortSignal.timeout", /AbortSignal\.timeout\s*\(/],
   ["timeoutSeconds", /\btimeoutSeconds\b/],
   ["timeout option", /\btimeout(?:Ms|MS|Millis|Seconds|Minutes)?\s*[:=]\s*[\d(]/],
   // Not wait limits: lock leases, credential, cache and session expiry, clock
   // skew, retention and media lengths. Their names say which.
   ["duration constant", /\b(?![A-Z0-9_]*(?:LEASE|TTL|SKEW|RETENTION|LIFETIME|SESSION|DURATION|TIMESTAMP|PASSAGE|AUDIO_SECONDS|_AGE))[A-Z][A-Z0-9_]*(?:_MS|_SECONDS|_MINUTES|TIMEOUT|DEADLINE|STALL|BUDGET|BACKSTOP)\b[A-Z0-9_]*\s*=/],
-  ["attempt cap", /\b[A-Z][A-Z0-9_]*(?:ATTEMPTS|RETRIES|ROUNDS|POLLS|ATTEMPT_LIMIT|RETRY_LIMIT)\b[A-Z0-9_]*\s*=\s*[\d(]|\bmax(?:Attempts|Retries|Rounds|Polls)\b|\b(?:attempts|failures|retries)\s*(?:>=|>|===)\s*[2-9]/],
+  ["attempt cap", /\b[A-Z][A-Z0-9_]*(?:ATTEMPTS|RETRIES|ROUNDS|POLLS|ATTEMPT_LIMIT|RETRY_LIMIT)\b[A-Z0-9_]*\s*=\s*[\d(]|\bmax(?:Attempts|Retries|Rounds|Polls)\b|\b(?:attempts?|failures|retries|tries|rounds|polls)\s*(?:>=|>|===|<=|<)\s*[2-9]/],
   // "deadline-exceeded" is a gRPC status name, not a limit.
   ["deadline", /\bdeadline\b(?!-exceeded)/i],
 ];

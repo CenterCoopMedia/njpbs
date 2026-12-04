@@ -3,7 +3,10 @@
 // stands for. This test keeps new ones out and counts the rest.
 // Each change that removes sites runs
 //   node tests/scripts/release-path-files.mjs --write-remaining
-// so the remaining counts only go down. Delete this test, release-path-files.mjs
+// so the remaining counts only go down. The test counts sites per file, not
+// per line: a key by line or line text fails on every edit near a counted line
+// and is rewritten by the same command, so it would not stop a swap either.
+// Delete this test, release-path-files.mjs
 // and the remaining file when the remaining file is {}:
 // https://github.com/CenterCoopMedia/njpbs/issues/651
 import assert from "node:assert/strict";
