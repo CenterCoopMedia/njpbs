@@ -213,8 +213,8 @@ async function acquireDevDeploymentLease(db, identity) {
   return acquirePublicDeploymentLease({ firestore: db, buildBatchId: identity.buildBatchId, commitSha: identity.commitSha,
     runtime: current.runtime, target: PUBLICATION_TARGET });
 }
-// A fresh lease is recorded unsent; the development write marks it sent before the POST, so no later attempt
-// on this lease sends the write again (#1055).
+// A lease is recorded unsent when it is taken; the development write marks it sent before the POST, so a retry
+// sends a write that was never sent and no attempt sends it twice (#1055).
 async function claimDevDeploymentWrite(db, lease) {
   return claimPublicDeploymentWrite({ firestore: db, lease });
 }
