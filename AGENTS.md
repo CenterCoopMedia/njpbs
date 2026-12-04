@@ -22,8 +22,10 @@
   data): on njpbs-site-dev only, the rehearsal refresh may restore seed-written
   records that dev changed and remove seed-written records that production
   withdrew, limited to the paths, documents and receipt hashes bound in the
-  dry-run plan stored in the same run record. Records the seed did not write
-  stay refused. Production retention controls are unchanged.
+  dry-run plan stored in the same run record. It may also set the image
+  credit on a page seed record the CMS deploy backfill made (source
+  `site_seed`), limited to the ids and document hashes in the same plan.
+  Other records the seed did not write stay refused. Production retention controls are unchanged.
 - Remove test Posts and Pages through Boardwalk or the CMS API (unpublish, then
   Delete to Recycle bin), never by direct Firestore deletes. A direct delete
   skips the publication owners that every release checks.
