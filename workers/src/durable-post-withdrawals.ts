@@ -21,7 +21,7 @@ export type WithdrawalManifest = {
   withdrawalRevision: number;
   withdrawals: Withdrawal[];
 };
-export type WithdrawnSlugs = { slugs: ReadonlySet<string>; withdrawalRevision: number };
+export type WithdrawnSlugs = { slugs: ReadonlySet<string>; postIds: ReadonlySet<string>; withdrawalRevision: number };
 export type WithdrawalObject = {
   etag: string;
   size: number;
@@ -129,14 +129,15 @@ export async function readDurablePostWithdrawal(store: WithdrawalReader | undefi
   });
 }
 
-/** Every slug of a withdrawn Post. Unreadable storage rejects, as above. */
+/** The stable ID and every slug of a withdrawn Post. Unreadable storage rejects, as above. */
 export async function readDurableWithdrawnSlugs(store: WithdrawalReader | undefined, workerName: string): Promise<WithdrawnSlugs> {
   return await readKnownDurableWithdrawal(store, async (reader, signal) => {
     const object = await reader.get(withdrawalManifestKey(workerName));
     if (!object) return null;
     const { withdrawalRevision, withdrawals } = await readWithdrawalObject(object, workerName, signal);
-    return { withdrawalRevision, slugs: new Set(withdrawals.flatMap(entry => entry.ownedSlugs)) };
-  }) ?? { withdrawalRevision: 0, slugs: new Set() };
+    return { withdrawalRevision, postIds: new Set(withdrawals.map(entry => entry.postId)),
+      slugs: new Set(withdrawals.flatMap(entry => entry.ownedSlugs)) };
+  }) ?? { withdrawalRevision: 0, postIds: new Set(), slugs: new Set() };
 }
 
 /** Every public withdrawal reader shares this 500 ms bound. Unreadable storage

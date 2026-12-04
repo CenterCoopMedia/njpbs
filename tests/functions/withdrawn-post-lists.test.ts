@@ -31,7 +31,7 @@ function list(copy: BodyInit, options: {
       },
     },
     readWithdrawal: async () => null,
-    readWithdrawnSlugs: options.catalog ?? (async () => ({ withdrawalRevision: 0, slugs: new Set(options.slugs ?? []) })),
+    readWithdrawnSlugs: options.catalog ?? (async () => ({ withdrawalRevision: 0, postIds: new Set(), slugs: new Set(options.slugs ?? []) })),
     readAbsence: async path => { asked.push(path); return (options.absent ?? (async () => true))(); },
     getDecision: async (_path: string, _method: string, parameters?: NoBuildPostReadOptions) => {
       requests.push(parameters);
@@ -46,6 +46,7 @@ function list(copy: BodyInit, options: {
 }
 
 describe("withdrawal coverage for the last verified background list", () => {
+  const covered = (withdrawalRevision = 2) => ({ withdrawalRevision, postIds: new Set(["withdrawn-a"]), slugs: new Set([aclu]) });
   const body = saved("posts.html") + '<li><article><a href="/posts/newer-story/">New story</a></article></li>' +
     '<section class="posts-browse" data-posts-browse><a href="#posts-topic-news"><img src="/withdrawn-cover.jpg"></a></section>';
   const reply: NoBuildPostReply = { kind: "background", status: 200, bytes: Buffer.from(body).toString("base64"), headers: {
@@ -55,17 +56,13 @@ describe("withdrawal coverage for the last verified background list", () => {
 
   it("fences a card with a custom link because the catalog cannot identify its Post", async () => {
     const bytes = Buffer.from('<li><article><a href="https://example.org/story">Partner story</a></article></li>').toString("base64");
-    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => ({
-      withdrawalRevision: 2, slugs: new Set([aclu]),
-    }) });
+    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered() });
     expect((await worker.read("/posts/")).status).toBe(503);
     expect(worker.assetReads()).toBe(0);
   });
 
   it.each([1, 2])("uses the last verified list only with a catalog at revision %i", async revision => {
-    const worker = list("release copy", { reply, catalog: async () => ({
-      withdrawalRevision: revision, slugs: new Set([aclu]),
-    }) });
+    const worker = list("release copy", { reply, catalog: async () => covered(revision) });
     const get = await worker.read("/posts/");
     const head = await worker.read("/posts/", { method: "HEAD" });
     expect([get.status, head.status]).toEqual(revision < 2 ? [503, 503] : [200, 200]);
@@ -81,7 +78,8 @@ describe("withdrawal coverage for the last verified background list", () => {
   });
 
   const program = { type: "program", url: "https://njpbs.org/programs/kept/" };
-  const story = { type: "post", url: "https://njpbs.org/posts/newer-story/", image: { url: "https://example.org/image.jpg" },
+  const story = { type: "post", id: "urn:njpbs:content:post:live-b", url: "https://njpbs.org/posts/newer-story/",
+    image: { url: "https://example.org/image.jpg" },
     authors: [{ url: "https://njpbs.org/authors/reporter/" }] };
   it.each([
     ["/api/v1/content.json", JSON.stringify({ pages: [{ url: "/api/v1/content/1.json" }] })],
@@ -90,18 +88,36 @@ describe("withdrawal coverage for the last verified background list", () => {
     ["/feeds/news.xml", '<item><link>https://njpbs.org/programs/kept/</link><guid isPermaLink="false">urn:njpbs:content:program:kept</guid></item>'],
   ])("does not mistake the other URLs on %s for a Post's custom link", async (path, copy) => {
     const bytes = Buffer.from(copy).toString("base64");
-    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => ({
-      withdrawalRevision: 2, slugs: new Set([aclu]),
-    }) });
+    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered() });
     expect(await (await worker.read(path)).text()).toBe(copy);
+    expect(worker.assetReads()).toBe(0);
+  });
+
+  it("keeps the existing RSS GUID of a live Post when a withdrawn Post links to it", async () => {
+    const item = (guid: string, title: string) => `<item><title>${title}</title><link>${story.url}</link><guid isPermaLink="false">${guid}</guid></item>`;
+    const kept = item(story.id, "Live Post");
+    const bytes = Buffer.from(item("urn:njpbs:content:post:withdrawn-a", "Withdrawn Post") + kept).toString("base64");
+    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered() });
+    const response = await worker.read("/feeds/news.xml");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(kept);
+    expect(worker.assetReads()).toBe(0);
+  });
+
+  const withdrawn = { ...story, id: "urn:njpbs:content:post:withdrawn-a" };
+  it.each([
+    ["/api/v1/content/1.json", { items: [withdrawn, story] }],
+    ["/feeds/_catalog.json", { entries: [{ item: withdrawn }, { item: story }] }],
+  ])("refuses retained %s when the withdrawn Post links to another local Post", async (path, copy) => {
+    const bytes = Buffer.from(JSON.stringify(copy)).toString("base64");
+    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered() });
+    expect((await worker.read(path)).status).toBe(503);
     expect(worker.assetReads()).toBe(0);
   });
 
   it.each(["/_astro/previous.js", "/pagefind/pagefind.js", "/sitemap-index.xml"])("serves retained %s with the same catalog proof", async path => {
     const bytes = Buffer.from("retained dependency").toString("base64");
-    const worker = list("release copy", { reply: { ...reply, bytes }, assetStatus: 404, catalog: async () => ({
-      withdrawalRevision: 2, slugs: new Set([aclu]),
-    }) });
+    const worker = list("release copy", { reply: { ...reply, bytes }, assetStatus: 404, catalog: async () => covered() });
     expect(await (await worker.read(path)).text()).toBe("retained dependency");
     expect(worker.requests).toContainEqual({ withdrawalCatalog: true });
   });

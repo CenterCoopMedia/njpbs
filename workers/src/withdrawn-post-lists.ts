@@ -18,7 +18,9 @@ const SITEMAP: Format = { address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g")
 const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [] };
 
 const POST_BROWSE = /<section\b[^>]*\bdata-posts-browse(?:="[^"]*")?(?:\s[^>]*)?>[\s\S]*?<\/section>|<details\b[^>]*\bdata-post-index-section="bylines"[^>]*>[\s\S]*?<\/details>/g;
-const NON_POST_GUID = /<guid(?: [^>]*)?>urn:njpbs:(?:content:program|video):[^<]+<\/guid>/;
+const POST_GUID = /^urn:njpbs:content:post:([A-Za-z0-9_-]{1,128})$/;
+const RSS_GUID = /<guid(?: [^>]*)?>([^<]+)<\/guid>/;
+const NON_POST_GUID = /^urn:njpbs:(?:content:program|video):.+$/;
 
 function formatFor(path: string): Format {
   if (/^\/(?:posts|authors)(?:\/|$)/.test(path)) return HTML;
@@ -33,20 +35,27 @@ function namedSlugs(text: string, { address }: Format): string[] {
   return [...text.matchAll(address)].flatMap(match => localPostSlug(match[1]) ?? []);
 }
 
-function contentFeedPostSlugs(path: string, text: string): string[] | null {
-  type Entry = Pick<PublicFeedItem, "type" | "url">;
+function contentFeedPath(path: string): boolean {
+  return path === "/api/v1/content.json" || path.startsWith("/api/v1/content/") || path === "/feeds/_catalog.json";
+}
+
+function contentFeedIsSafe(path: string, text: string, withdrawn: ReadonlySet<string>): boolean {
+  type Entry = Pick<PublicFeedItem, "type" | "id">;
   const feed = JSON.parse(text) as { items?: Entry[]; entries?: { item: Entry }[]; pages?: unknown[] };
-  if (path === "/api/v1/content.json") return Array.isArray(feed.pages) ? [] : null;
+  if (path === "/api/v1/content.json") return Array.isArray(feed.pages);
   const items = path === "/feeds/_catalog.json" ? feed.entries?.map(entry => entry.item) : feed.items;
-  if (!Array.isArray(items)) return null;
-  const slugs = [];
-  for (const item of items) {
-    if (item.type === "program" || item.type === "video") continue;
-    const slug = item.type === "post" && typeof item.url === "string" ? localPostSlug(item.url) : undefined;
-    if (!slug) return null;
-    slugs.push(slug);
-  }
-  return slugs;
+  return Array.isArray(items) && items.every(item => {
+    if (item.type === "program" || item.type === "video") return true;
+    const id = item.type === "post" && POST_GUID.exec(item.id)?.[1];
+    return Boolean(id && !withdrawn.has(id));
+  });
+}
+
+function filterRss(text: string, withdrawn: ReadonlySet<string>): string | null {
+  const [items] = FEED.entries;
+  const guid = (item: string) => RSS_GUID.exec(item)?.[1] ?? "";
+  if ([...text.matchAll(items)].some(([item]) => !POST_GUID.test(guid(item)) && !NON_POST_GUID.test(guid(item)))) return null;
+  return text.replace(items, item => withdrawn.has(POST_GUID.exec(guid(item))?.[1] ?? "") ? "" : item);
 }
 
 async function textOf(bytes: ArrayBuffer): Promise<string> {
@@ -58,9 +67,8 @@ async function textOf(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** A list copy without its withdrawn Posts. Null when the catalog cannot prove
- * coverage or a withdrawn Post cannot be removed from this format. A republished Post stays
- * in the durable catalog, so its current owner decides; an unreadable owner
- * keeps the withdrawal. */
+ * coverage or a withdrawn Post cannot be removed from this format. When only
+ * slugs are available, current ownership can show that a Post was republished. */
 export async function withoutWithdrawnPosts(path: string, response: Response,
   readWithdrawnSlugs: () => Promise<WithdrawnSlugs>, readAbsence?: ReadAbsence, requiredRevision = 0): Promise<Response | null> {
   if (response.status !== 200 || !response.body) return response;
@@ -68,16 +76,22 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   if (catalog.withdrawalRevision < requiredRevision) return null;
   const text = await textOf(bytes);
   const format = formatFor(path);
+  const useIds = requiredRevision > 0 && (format === FEED || contentFeedPath(path));
+  let identifiedText = text;
+  if (useIds) {
+    if (format === FEED) {
+      const filtered = filterRss(text, catalog.postIds);
+      if (filtered === null) return null;
+      identifiedText = filtered;
+    } else if (!contentFeedIsSafe(path, text, catalog.postIds)) return null;
+  }
   // Browse tiles and facets use Post data without linking back to the Post.
-  const identifiedText = requiredRevision && format === HTML ? text.replace(POST_BROWSE, "") : text;
+  if (requiredRevision && format === HTML) identifiedText = text.replace(POST_BROWSE, "");
   // Some generated entries use a custom destination instead of their Post
   // address. A slug catalog cannot prove that such an entry survived a withdrawal.
-  if (requiredRevision && (format === HTML || format === FEED) && format.entries.some(pattern =>
-    [...identifiedText.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length &&
-      !(format === FEED && NON_POST_GUID.test(entry))))) return null;
-  const identities = requiredRevision && (path.startsWith("/api/v1/content") || path === "/feeds/_catalog.json")
-    ? contentFeedPostSlugs(path, identifiedText) : namedSlugs(identifiedText, format);
-  if (!identities) return null;
+  if (requiredRevision && format === HTML && format.entries.some(pattern =>
+    [...identifiedText.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length))) return null;
+  const identities = useIds ? [] : namedSlugs(identifiedText, format);
   const named = [...new Set(identities)].filter(slug => catalog.slugs.has(slug));
   const absent = await Promise.all(named.map(slug => readAbsence
     ? Promise.resolve().then(() => readAbsence(postPublicPath(slug))).catch(() => true) : true));
