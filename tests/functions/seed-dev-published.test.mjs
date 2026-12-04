@@ -351,9 +351,16 @@ describe('isolated published-content seed', () => {
     await expect(backfillPageSeedMedia({ firestore: dev, nowIso: when })).resolves.toEqual({ created: PAGE_SEED_MEDIA.length, verified: 0 });
     const backfilled = await Promise.all(PAGE_SEED_MEDIA.map(seed => dev.doc(`media_assets/${seed.id}`).get().then(doc => doc.data())));
     await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow('Dev lacks or differs on 1 page seed media record(s) (first: media_assets_public/launch-watch)');
-    expect(await importPublished({ firestore: dev, manifest, copy, apply: true })).toMatchObject({ changed: 0,
-      credited: [{ id: 'launch-watch', before: null, after: 'NJ PBS / Staff' }] });
-    expect(await importPublished({ firestore: dev, manifest, copy, apply: true })).toMatchObject({ changed: 0, credited: [] });
+    // The credit change is bound to the dry run: apply without that plan, or after a dev edit, refuses it.
+    await expect(importPublished({ firestore: dev, manifest, copy, apply: true })).rejects.toThrow('Page seed credit change: media_assets/launch-watch');
+    const creditPlan = JSON.parse(JSON.stringify(await importPublished({ firestore: dev, manifest, copy })));
+    expect(creditPlan.credited).toEqual([{ id: 'launch-watch', document: expect.stringMatching(/^[a-f0-9]{64}$/), before: null, after: 'NJ PBS / Staff' }]);
+    await dev.doc('media_assets/launch-watch').update({ credit: 'Dev edit' });
+    await expect(importPublished({ firestore: dev, manifest, copy, plan: creditPlan, apply: true })).rejects.toThrow('Page seed credit change');
+    await dev.doc('media_assets/launch-watch').update({ credit: null });
+    expect(await importPublished({ firestore: dev, manifest, copy, plan: creditPlan, apply: true })).toMatchObject({ changed: 0,
+      credited: creditPlan.credited, plan: { matched: true, notApplied: [] } });
+    expect(await refresh({ firestore: dev, manifest, copy })).toMatchObject({ changed: 0, credited: [] });
     await expect(backfillPageSeedMedia({ firestore: dev, nowIso: when })).resolves.toEqual({ created: 0, verified: PAGE_SEED_MEDIA.length });
     for (const [index, seed] of PAGE_SEED_MEDIA.entries()) {
       const stored = (await dev.doc(`media_assets/${seed.id}`).get()).data();

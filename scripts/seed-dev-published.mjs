@@ -632,11 +632,17 @@ const PUBLIC_RECORD = /^(cmsPosts|cmsPages|cmsSettings|cmsAuthorProfilesPublic|m
 // both still match; anything else is refused or retained as without a plan.
 const HASH_OR_NULL = value => value === null || SHA.test(value);
 function planScope(manifest, plan) {
-  if (!plan) return { restored: new Map(), removed: new Map() };
+  if (!plan) return { restored: new Map(), removed: new Map(), credited: new Map() };
   const list = value => Array.isArray(value) && value.every(entry => canonical(Object.keys(entry ?? {}).sort()) === canonical(['document', 'path', 'receipt']) &&
     typeof entry.path === 'string' && HASH_OR_NULL(entry.document) && SHA.test(entry.receipt));
-  if (plan.applied !== false || plan.manifestHash !== manifest.hash || !list(plan.restored) || !list(plan.removed)) fail('The plan must be a dry run of this manifest');
-  return { restored: new Map(plan.restored.map(entry => [entry.path, entry])), removed: new Map(plan.removed.map(entry => [entry.path, entry])) };
+  const credit = value => value === null || typeof value === 'string';
+  const credits = value => Array.isArray(value) && value.every(entry => canonical(Object.keys(entry ?? {}).sort()) === canonical(['after', 'before', 'document', 'id']) &&
+    PAGE_SEED_IDS.has(entry.id) && SHA.test(entry.document) && credit(entry.before) && credit(entry.after));
+  if (plan.applied !== false || plan.manifestHash !== manifest.hash || !list(plan.restored) || !list(plan.removed) || !credits(plan.credited)) {
+    fail('The plan must be a dry run of this manifest');
+  }
+  return { restored: new Map(plan.restored.map(entry => [entry.path, entry])), removed: new Map(plan.removed.map(entry => [entry.path, entry])),
+    credited: new Map(plan.credited.map(entry => [entry.id, entry])) };
 }
 // The observed state of a seed-written row: its document (null when deleted) and its receipt.
 const observed = (path, current, prior) => ({ path, document: current.exists ? digest(current.data()) : null, receipt: digest(prior.data()) });
@@ -711,19 +717,25 @@ export async function importPublished({ firestore, manifest, copy, plan, source 
       removed.push({ ref, priorRef, seen });
     }
     // A page seed record the backfill has not made yet is left to it; verify reports it.
+    // Apply changes a credit only on the backfill's own record, as the dry run saw it.
     const credits = [];
     const seedSnapshots = seeds.length ? await transaction.getAll(...seeds.map(record => firestore.doc(`media_assets/${record.id}`))) : [];
     seeds.forEach((record, index) => {
       const stored = seedSnapshots[index].exists ? seedSnapshots[index].data() : null;
       const credit = record.projection.credit ?? null;
       if (!stored || (stored.credit ?? null) === credit) return;
+      if (stored.source !== 'site_seed' || stored.storageKey !== null) fail(`Page seed media is not the CMS deploy backfill's record: media_assets/${record.id}`);
       // The run record keeps the credit it replaces, so a dev edit stays recoverable.
-      credits.push({ id: record.id, before: stored.credit ?? null, after: credit, data: mediaDiscovery.withMediaDiscovery(record.id,
+      const seen = { id: record.id, document: digest(stored), before: stored.credit ?? null, after: credit };
+      if (enforce && canonical(scope.credited.get(record.id) ?? null) !== canonical(seen)) {
+        fail(`Page seed credit change: media_assets/${record.id}; it is not in the plan or changed after the dry run`);
+      }
+      credits.push({ seen, data: mediaDiscovery.withMediaDiscovery(record.id,
         { ...stored, credit, version: stored.version + 1, updatedAt: new Date().toISOString(), updatedBy: ACTOR }) });
     });
     // The preflight checks the whole plan, so a refused refresh writes nothing.
     const touched = [...changes.map(({ record }) => record.path), ...removed.map(({ seen }) => seen.path),
-      ...credits.flatMap(({ id }) => [`media_assets/${id}`, `media_assets_public/${id}`])];
+      ...credits.flatMap(({ seen }) => [`media_assets/${seen.id}`, `media_assets_public/${seen.id}`])];
     if (touched.some(path => PUBLIC_RECORD.test(path))) {
       const enrollment = await transaction.get(firestore.doc('system/publicReleaseChangeLog'));
       if (enrollment.exists && enrollment.data()?.enabled !== false) fail('Published seeding refuses an enrolled public change log; use its publication owners');
@@ -734,9 +746,9 @@ export async function importPublished({ firestore, manifest, copy, plan, source 
         transaction.set(priorRef, { path: record.path, recordHash: digest(data), seedHash, manifestHash: manifest.hash, refreshId });
       }
       for (const { ref, priorRef } of removed) { transaction.delete(ref); transaction.delete(priorRef); }
-      for (const { id, data } of credits) {
-        transaction.set(firestore.doc(`media_assets/${id}`), data);
-        transaction.set(firestore.doc(`media_assets_public/${id}`), mediaContract.mediaProjection(data));
+      for (const { seen, data } of credits) {
+        transaction.set(firestore.doc(`media_assets/${seen.id}`), data);
+        transaction.set(firestore.doc(`media_assets_public/${seen.id}`), mediaContract.mediaProjection(data));
       }
       // Seeded rows bypass their publication owners. Advance the public context as
       // they do, so aggregate receipts and the withdrawal fence see the change.
@@ -756,7 +768,7 @@ export async function importPublished({ firestore, manifest, copy, plan, source 
         transaction.create(markerRef, { schemaVersion: 1, firstManifestHash: manifest.hash, actor: ACTOR });
       }
     }
-    return { applied: write, changed: changes.length, unchanged, deleted: removed.length, credited: credits.map(({ id, before, after }) => ({ id, before, after })), restored,
+    return { applied: write, changed: changes.length, unchanged, deleted: removed.length, credited: credits.map(({ seen }) => seen), restored,
       removed: removed.map(({ seen }) => seen), retained, manifestHash: manifest.hash };
   }, write ? {} : { readOnly: true });
   const { removals, unresolved } = await firestore.runTransaction(transaction => trackedRemovals(transaction, firestore, manifest, records), { readOnly: true });
@@ -789,8 +801,8 @@ export async function importPublished({ firestore, manifest, copy, plan, source 
   for (let offset = 0; offset < Math.max(1, items.length); offset += 100) await applyGroup(items.slice(offset, offset + 100));
   // Compare what apply did with the plan it was given. Planned rows already at the
   // source (a resumed refresh) are notApplied; retained rows still fail verify.
-  const done = new Set([...result.restored, ...result.removed].map(({ path }) => path));
-  const planned = [...scope.restored.keys(), ...scope.removed.keys()];
+  const done = new Set([...result.restored, ...result.removed].map(({ path }) => path).concat(result.credited.map(({ id }) => `media_assets/${id}`)));
+  const planned = [...scope.restored.keys(), ...scope.removed.keys(), ...[...scope.credited.keys()].map(id => `media_assets/${id}`)];
   result.plan = { matched: result.retained.length === 0 && planned.every(path => done.has(path)),
     notApplied: planned.filter(path => !done.has(path)).sort() };
   return result;
