@@ -370,7 +370,7 @@ describe("external released-content feeds", () => {
       tags: [" Programming ", "Local news", "local news", "format:multimedia"],
       heroImageCaption: "Inside the NJ PBS studio",
       blocks: [
-        { id: "video", type: "embed", order: 0, visible: true, data: { url: "https://www.youtube.com/watch?v=R1y3n7rpgSM", caption: "Evening newscast" } },
+        { id: "video", type: "embed", order: 0, visible: true, data: { url: "https://www.youtube.com/watch?v=R1y3n7rpgSM&t=4m18s", caption: "Evening newscast" } },
         { id: "summary", type: "prose", order: 1, visible: true, data: { content: { type: "doc", content: [
           { type: "paragraph", content: [{ type: "text", text: "A roundup of tonight's news." }] },
           { type: "paragraph", content: [{ type: "text", text: "The rest of the published story." }] },
@@ -387,7 +387,8 @@ describe("external released-content feeds", () => {
     expect(rss.match(/<category>[^<]*<\/category>/g)).toEqual([
       "<category>programming</category>", "<category>Local news</category>",
     ]);
-    expect(rss).toContain('<media:player url="https://www.youtube.com/watch?v=R1y3n7rpgSM"/>');
+    expect(rss).toContain('<media:player url="https://www.youtube.com/watch?v=R1y3n7rpgSM&amp;t=258s"/>');
+    expect(rss).toContain('<a href="https://www.youtube.com/watch?v=R1y3n7rpgSM&amp;t=258s">');
     expect(rss).toContain('<media:thumbnail url="https://media.njpbs.org/cms-media/image-1/photo.webp"/>');
     expect(rss).not.toContain("i.ytimg.com");
   });

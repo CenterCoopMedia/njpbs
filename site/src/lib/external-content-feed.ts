@@ -206,8 +206,9 @@ function embedVideo(url: string, title: string): ExternalContentVideo | null {
   const player = embedPlayer(url, false);
   if (!player) return null;
   const youtubeId = youtubeVideoId(player.src);
+  const start = youtubeId ? new URL(player.src).searchParams.get("start") : null;
   return {
-    url: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}` : player.src,
+    url: youtubeId ? `https://www.youtube.com/watch?v=${youtubeId}${start ? `&t=${start}s` : ""}` : player.src,
     kind: "player",
     title: title.trim() || player.title,
   };
