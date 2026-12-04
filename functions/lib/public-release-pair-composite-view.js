@@ -10,13 +10,13 @@ const same = (a, b) => protocol.publicReleaseDigest(a) === protocol.publicReleas
 function refuse() { throw new work.PairExecutionError("byte-mismatch"); }
 function publicReleasePairCompositeAuxiliaryKind(path) {
   if (authors.isPublicReleasePairAuthorPath(path)) return "author";
-  return ({ "/api/v1/content.json": "feed-index", "/feeds/news.xml": "rss", "/search/meaning-index.json": "semantic",
+  return ({ "/api/v1/content.json": "feed-index", "/feeds/news.xml": "rss", "/feeds/_catalog.json": "rss-catalog", "/search/meaning-index.json": "semantic",
     "/_publication.json": "publication", "/_content-status.json": "content-status", "/_schedule-sources.json": "schedule-json",
     "/schedule/downloads/nj-pbs-schedule.pdf": "schedule-pdf" })[path] ?? (/^\/sitemap(?:-[A-Za-z0-9_-]+)?\.xml$/.test(path) ? "sitemap" : null);
 }
 function publicReleasePairCompositeAuxiliaryMime(kind) {
   return kind === "author" ? "text/html; charset=utf-8" : kind === "rss" ? "application/rss+xml; charset=utf-8" : kind === "sitemap" ? "application/xml; charset=utf-8" :
-    kind === "schedule-pdf" ? "application/pdf" : ["feed-index", "semantic", "publication", "content-status", "schedule-json"].includes(kind) ? "application/json; charset=utf-8" : null;
+    kind === "schedule-pdf" ? "application/pdf" : ["feed-index", "rss-catalog", "semantic", "publication", "content-status", "schedule-json"].includes(kind) ? "application/json; charset=utf-8" : null;
 }
 function parseAuthority(value, pair) {
   const optional = value && Object.hasOwn(value, "staticTargetDigest") ? ["staticTargetDigest"] : [];

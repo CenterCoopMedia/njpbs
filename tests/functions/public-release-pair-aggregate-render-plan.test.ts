@@ -5,6 +5,8 @@ import { releasePair } from "../helpers/private-public-release-pair.js";
 import { parsePublicReleasePairRenderPlan } from "../../site/scripts/public-release-pair-render-plan";
 import { openPublicReleasePairRenderPlans } from "../../site/scripts/public-release-pair-render-plans";
 import { parsePublicReleasePairAggregateRenderPlan } from "../../site/scripts/public-release-pair-aggregate-render-plan";
+import { derivePublicReleasePairContentFeeds } from "../../site/scripts/public-release-pair-aggregate-outputs";
+import { externalRssProvider } from "../../site/src/lib/external-rss-provider";
 function fixture() {
   const captured = capturedPairInput(releasePair());
   const raw = { schemaVersion: 1, pairDigest: captured.root.pairDigest, snapshotDigest: captured.scope.snapshotDigest,
@@ -59,4 +61,12 @@ it("rejects an overlapping route whose source plans disagree on output status", 
   const bytes = value.seal();
   await expect(openPublicReleasePairRenderPlans(value.root, async name => name === "render-plan.json"
     ? new TextEncoder().encode(JSON.stringify(value.ordinary)) : bytes)).rejects.toThrow();
+});
+
+it("adds the RSS catalog only when the feed catalog provider was opened", () => {
+  const documents = new Map(), now = new Date("2026-12-03T00:00:00Z"), origin = "https://njpbs.org";
+  const legacy = derivePublicReleasePairContentFeeds(documents, now, origin);
+  const current = derivePublicReleasePairContentFeeds(documents, now, origin, externalRssProvider({}, now));
+  expect(legacy.map(file => file.path)).toEqual(["/api/v1/content.json", "/feeds/news.xml"]);
+  expect(current.map(file => file.path)).toEqual(["/api/v1/content.json", "/feeds/news.xml", "/feeds/_catalog.json"]);
 });

@@ -22,6 +22,40 @@ function exact(value: unknown, names: string[]): asserts value is Record<string,
 }
 const packets = new Map([["/schedule/downloads/nj-pbs-schedule.pdf", "schedule-packet/pdf"],
   ["/_schedule-sources.json", "schedule-packet/json"]]);
+
+/** Open retained provider JSON with the same chunk and byte checks as the
+ * schedule outputs. The source roster may predate the launch catalog. */
+export async function readFrozenRssProvider(context: {
+  root: PairInputRoot;
+  readFile(name: string): Promise<Uint8Array>;
+}): Promise<{ newscast?: unknown; videoCatalog?: unknown }> {
+  const read = async (fileName: string) => {
+    const file = context.root.files.find(file => file.name === fileName);
+    if (!file) refuse();
+    const bytes = await context.readFile(fileName);
+    if (bytes.length !== file.bytes || createHash("sha256").update(bytes).digest("hex") !== file.digest) refuse();
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  };
+  if (!context.root.files.some(file => file.name === "provider-inputs.json")) return {};
+  const provider = await read("provider-inputs.json");
+  exact(provider, ["schemaVersion", "externalInputs", "retainedHome", "files"]);
+  if (provider.schemaVersion !== 1 || !Array.isArray(provider.files)) refuse();
+  const launch = provider.files.find(file => file?.name === "launch-media-manager.json");
+  if (!launch) return {};
+  exact(launch, ["name", "key", "digest", "bytes", "contentType", "chunkFiles"]);
+  if (!Number.isSafeInteger(launch.bytes) || launch.bytes < 1 || launch.bytes > views.BODY_BYTES_LIMIT ||
+      !Array.isArray(launch.chunkFiles) || launch.chunkFiles.length !== Math.ceil(launch.bytes / CHUNK_BYTES)) refuse();
+  const chunks = [];
+  for (const name of launch.chunkFiles) {
+    const packed = await read(name);
+    exact(packed, ["bodyBase64"]);
+    if (typeof packed.bodyBase64 !== "string") refuse();
+    chunks.push(Buffer.from(packed.bodyBase64, "base64"));
+  }
+  const body = Buffer.concat(chunks);
+  if (body.length !== launch.bytes || createHash("sha256").update(body).digest("hex") !== launch.digest) refuse();
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+}
 /** Production copy adapter: derive only the two exact accepted packet exports
  * from H's real provider roster. No synthetic producer descriptor is required. */
 export async function derivePublicReleasePairFrozenSchedule(context: {

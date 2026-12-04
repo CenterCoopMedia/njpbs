@@ -6,6 +6,9 @@ import { projectJoinedRecords } from "../src/lib/published-post-shadow";
 import joined from "../../functions/lib/joined-records.js";
 import { assertPostRouteUniqueness } from "../src/lib/cms-posts-projection";
 import { createExternalContentManifest, createExternalContentStaticFeed, renderExternalContentRss } from "../src/lib/external-content-feed";
+import { createExternalRssCatalog } from "../src/lib/external-rss-catalog";
+import { RSS_CATALOG_PATH } from "../../packages/content-core/src/rss-feed-packet";
+import type { ExternalRssProvider } from "../src/lib/external-rss-provider";
 import { htmlDeclaresNoindex } from "../src/lib/sitemap-noindex";
 import work from "../../functions/lib/public-release-pair-work.js";
 import views from "../../functions/lib/public-release-pair-view.js";
@@ -31,7 +34,7 @@ export function publicReleasePairRequiredBaselineMembers(pack: PairCodePack, own
 }
 /** Existing public projections and feed serializers, over current frozen raw
  * documents only. Draft values are never substituted for published snapshots. */
-export function derivePublicReleasePairContentFeeds(documents: ReadonlyMap<string, any>, now: Date, origin: string): PairAggregateFile[] {
+export function derivePublicReleasePairContentFeeds(documents: ReadonlyMap<string, any>, now: Date, origin: string, rssProvider?: ExternalRssProvider): PairAggregateFile[] {
   const assets = new Map([...documents].filter(([path]) => path.startsWith("media_assets_public/")).map(([path, value]) =>
     [path.split("/").at(-1)!, { ...value, id: path.split("/").at(-1)! }]));
   const history = [...documents].filter(([path]) => path.startsWith("cmsVersionHistory/")).map(([, value]) => value);
@@ -46,11 +49,13 @@ export function derivePublicReleasePairContentFeeds(documents: ReadonlyMap<strin
   const joinedRecords = records.flatMap(record => { const value = joined.shapeJoinedRecord(record.id, record,
     history.filter(row => row.collection === "cmsPosts" && row.documentId === record.id)); return value ? [value] : []; });
   const projected = projectJoinedRecords(joinedRecords, assets, now);
-  const manifest = createExternalContentManifest({ site: origin, posts, contentLinks: publishedContentLinkRecords(documents, now), programs: projected.programs, authors, recordCards: projected.recordCards });
+  const manifest = createExternalContentManifest({ site: origin, posts, contentLinks: publishedContentLinkRecords(documents, now), programs: projected.programs, authors, recordCards: projected.recordCards, rssProvider });
   const feed = createExternalContentStaticFeed(manifest), encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) + "\n");
-  return [{ path: "/api/v1/content.json", mime: "application/json; charset=utf-8", bytes: encode(feed.index) },
+  const files = [{ path: "/api/v1/content.json", mime: "application/json; charset=utf-8", bytes: encode(feed.index) },
     ...feed.pages.map(page => ({ path: `/api/v1/content/${page.page}.json`, mime: "application/json; charset=utf-8", bytes: encode(page) })),
     { path: "/feeds/news.xml", mime: "application/rss+xml; charset=utf-8", bytes: new TextEncoder().encode(renderExternalContentRss(manifest)) }];
+  if (rssProvider) files.push({ path: RSS_CATALOG_PATH, mime: "application/json; charset=utf-8", bytes: encode(createExternalRssCatalog(manifest)) });
+  return files;
 }
 /** Same public filter, ordering and sitemap package as the existing Astro
  * integration. A changed number/name of sitemap files has no wildcard grant. */

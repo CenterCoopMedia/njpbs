@@ -6,13 +6,15 @@ import type { PairInputRoot } from "../../functions/lib/public-release-pair-inpu
 import type { PairReplayTargetReceipt } from "./public-release-pair-replay";
 import { parsePublicReleasePairCodePack } from "./public-release-pair-code-pack";
 import { openPublicReleasePairSourceDocuments } from "./public-release-pair-source-documents";
-import { derivePublicReleasePairFrozenSchedule } from "./public-release-pair-frozen-output";
+import { derivePublicReleasePairFrozenSchedule, readFrozenRssProvider } from "./public-release-pair-frozen-output";
+import { externalRssProvider } from "../src/lib/external-rss-provider";
 import { derivePublicReleasePairContentFeeds, buildPublicReleasePairSitemaps, type PairAggregateFile } from "./public-release-pair-aggregate-outputs";
 import { derivePublicReleasePairPublicReceipts } from "./public-release-pair-public-receipts";
 import { buildPublicReleasePairPagefind } from "./public-release-pair-pagefind";
 import { buildPublicReleasePairSemanticIndex } from "./public-release-pair-semantic";
 import views from "../../functions/lib/public-release-pair-view.js";
 import work from "../../functions/lib/public-release-pair-work.js";
+import { RSS_CATALOG_PATH } from "../../packages/content-core/src/rss-feed-packet";
 /** Runs only in the sealed offline child. Its readers can open original H or
  * exact baseline G members materialized read-only by their verified owner. */
 export async function renderPublicReleasePairAggregates(options: { pair: PublicReleasePair; root: PairInputRoot; renderedAt: string;
@@ -23,7 +25,12 @@ export async function renderPublicReleasePairAggregates(options: { pair: PublicR
   const baseline = parsePublicReleasePairCodePack(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await options.readFrozenFile("code-pack.json"))), options.pair);
   const { documents } = await openPublicReleasePairSourceDocuments(options.root, options.readFrozenFile);
   const origin = options.pair.environment === "development" ? "https://dev-public.example.org" : "https://njpbs.org";
-  const files: PairAggregateFile[] = derivePublicReleasePairContentFeeds(documents, new Date(options.renderedAt), origin);
+  const baselineHasRssCatalog = baseline.members.some(member => member.path === RSS_CATALOG_PATH);
+  const now = new Date(options.renderedAt);
+  const rssProvider = baselineHasRssCatalog ? externalRssProvider(await readFrozenRssProvider({
+    root: options.root, readFile: options.readFrozenFile,
+  }), now) : undefined;
+  const files: PairAggregateFile[] = derivePublicReleasePairContentFeeds(documents, now, origin, rssProvider);
   files.push(...await derivePublicReleasePairFrozenSchedule({ root: options.root, baseline, readFile: options.readFrozenFile }));
   const contentLinks = contentLinkSearchRecords(documents, new Date(options.renderedAt));
   const pagefind = await buildPublicReleasePairPagefind(options.html(), "/pair/pagefind", contentLinks); files.push(...pagefind.files);

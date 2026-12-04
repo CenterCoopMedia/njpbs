@@ -6,7 +6,7 @@ import { DEFAULT_LOCALE, hreflangAlternates } from "../lib/hreflang";
 import "../styles/design-tokens.css";
 import { readerTextSizeEnabled } from "../lib/reader-text-size-policy";
 import { CSP_VIOLATION_SCRIPT } from "../../../packages/content-core/src/csp-violation-script";
-import { NEWS_RSS_PATH, NEWS_RSS_TITLE, RSS_CONTENT_TYPE } from "../../../packages/content-core/src/rss-feed-paths";
+import { NEWS_RSS_PATH, NEWS_RSS_TITLE, RSS_CONTENT_TYPE, programRssPath } from "../../../packages/content-core/src/rss-feed-paths";
 
 interface Props {
   title: string;
@@ -51,6 +51,7 @@ const {
 } = Astro.props;
 
 const canonical = new URL(canonicalPath ?? Astro.url.pathname, Astro.site);
+const programFeed = noindex ? null : programRssPath(canonical.pathname);
 // Pagefind does not honor robots or canonical tags. Exclude the whole document
 // so a nested body marker cannot make a preview or alias searchable.
 const excludeFromSearch = noindex ||
@@ -150,6 +151,7 @@ const alternates = editionPaths ? [
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
     <link rel="alternate" type={RSS_CONTENT_TYPE} title={NEWS_RSS_TITLE} href={new URL(NEWS_RSS_PATH, canonical)} />
+    {programFeed && <link rel="alternate" type={RSS_CONTENT_TYPE} title={title} href={new URL(programFeed, canonical)} />}
     {alternates.map((alt) => (
       <link rel="alternate" hreflang={alt.hreflang} href={alt.href} />
     ))}

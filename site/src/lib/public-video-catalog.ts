@@ -40,6 +40,7 @@ export interface PublicVideo {
   seasonNumber: number | null;
   episodeNumber: number | null;
   premieredOn: string | null;
+  durationSeconds?: number;
   playerSrc: string;
   hasCaptions: boolean;
   captionLanguages: string[];
@@ -203,6 +204,7 @@ export function readPublicVideoCatalog(value: unknown, now?: Date): PublicVideoC
           (episode.kind !== "episode" && episode.kind !== "special") ||
           (episode.seasonTitle !== null && !text(episode.seasonTitle)) || !ordinal(episode.seasonNumber) ||
           !ordinal(episode.episodeNumber) || (episode.premieredOn !== null && !catalogDate(episode.premieredOn)) ||
+          (episode.durationSeconds !== undefined && (!Number.isSafeInteger(episode.durationSeconds) || Number(episode.durationSeconds) < 1)) ||
           typeof episode.playerSrc !== "string" || extractPartnerPlayerSrc(episode.playerSrc) !== episode.playerSrc ||
           typeof episode.hasCaptions !== "boolean" || !Array.isArray(episode.captionLanguages) ||
           episode.captionLanguages.length > 20 || !episode.captionLanguages.every(catalogCaptionLanguage) ||
