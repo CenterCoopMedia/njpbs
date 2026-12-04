@@ -79,9 +79,15 @@ describe("48-owner Post catalog during reconciliation", () => {
     expect((await cache.readPublicDecisionValidator(db)).cacheable).toBe(false);
   });
 
-  it("refuses the whole catalog when any owner snapshot is inconsistent", async () => {
+  // #1053: the active release leaves out one damaged Post, as it does with no lease or a
+  // deploying one; the candidate still refuses until every owner qualifies.
+  it("leaves one inconsistent owner out for the active renderer and refuses for the candidate", async () => {
     await db.doc("cmsPosts/post-47").update({ "published.sourceVersion": 2 });
-    await expect(publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: sha })).rejects.toThrow();
+    const active = await publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: sha, log: { warn() {} } });
+    expect(active.kind).toBe("partial-receipts");
+    expect(active.catalog.posts.map(post => post.postId)).toEqual(ids.slice(0, 47));
+    expect(active.catalog.refusedPosts).toEqual([{ postId: "post-47", ownedSlugs: ["post-47"] }]);
+    await expect(publication.readNoBuildPostDecision({ firestore: db, path: "/_publication.json", rendererSha: candidateSha })).rejects.toThrow();
   });
 
   it("reuses a catalog while reconciling until a publication or the candidate changes", async () => {
