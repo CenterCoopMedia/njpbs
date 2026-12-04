@@ -1,5 +1,6 @@
 ---
 import ReaderTextSize from "./ReaderTextSize.astro";
+import { postHasReadingCopy } from "../lib/reader-text-size-policy";
 import { storyCtaComposition } from "../lib/story-ctas";
 import { createPageImageLoading } from "../../../packages/content-core/src/image-loading";
 import "../../../packages/content-core/src/component-blocks.css";
@@ -94,6 +95,8 @@ const hideSidebar = post.postSidebar?.enabled === false;
 const sidebarBlocks = hideSidebar ? [] : authoredSidebar;
 const composition = storyCtaComposition(authoredBody, settings, { liveBlog: Boolean(post.liveBlog), optOut: archive || post.disableStoryCtas });
 const bodyBlocks = composition.body;
+const reserveReaderTextSize = (post.liveBlog?.updates.length ?? 0) > 0
+  || postHasReadingCopy([...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
 const underwriting = await postUnderwriting(Astro.locals, post);
 const underwritingRail = underwriting.rail.length > 0;
 const printVideoUrls = postPrintVideoUrls(post.leadMedia, [...bodyBlocks, ...sidebarBlocks, ...composition.afterUpdates]);
@@ -184,7 +187,7 @@ const sidebarGroups = groupLinkCardDirectories(renderGroups(sidebarBlocks).filte
     </div>
   </header>
 
-  <ReaderTextSize />
+  <ReaderTextSize reserveSpace={reserveReaderTextSize} />
 
   <UnderwritingSlot placements={underwriting.banner} variant="banner" />
 

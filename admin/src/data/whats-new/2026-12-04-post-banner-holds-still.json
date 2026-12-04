@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "kind": "fixed",
+  "title": "Underwriting banners stay in place on Posts",
+  "body": "Published Posts reserve space for the text size controls as the page starts to load. Those controls can appear without moving the underwriting banner on a slow connection.",
+  "prs": []
+}
