@@ -264,7 +264,9 @@ describe("embed publication admission (#4994)", () => {
     // The served body is { kind, receipt, published }; the public limit applies to all of it.
     const served = async () => {
       const body = await decision("/posts/pilot-story/");
-      const { contentLinks, ...published } = body.published;
+      // The address directory has its own budget, outside the content limit.
+      const published = { ...body.published };
+      delete published.contentLinks;
       const alone = Buffer.byteLength(JSON.stringify(published));
       return { alone, envelope: Buffer.byteLength(JSON.stringify({ ...body, published })) - alone };
     };
