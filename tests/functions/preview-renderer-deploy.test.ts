@@ -1,6 +1,6 @@
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import type { Firestore } from "firebase-admin/firestore";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { deployPreviewRenderer } from "../../scripts/lib/preview-renderer-deploy.mjs";
 
 const NAME = "example-renderer";
@@ -125,21 +125,5 @@ describe("preview renderer deploy", () => {
     await control().set({ ...READY, phase: "paused" });
     await expect(run(cloudflare(), { deploy: async () => { throw new Error("refused"); } })).rejects.toThrow("refused");
     expect((await read())?.phase).not.toBe("ready");
-  });
-
-  it("stops waiting for admitted previews at the limit, and keeps previews open (#1211)", async () => {
-    let clock = 0;
-    const drained = vi.fn(async () => false);
-    await expect(run(cloudflare(), { now: () => clock, sleep: async (seconds: number) => { clock += seconds * 1000; }, drained }))
-      .rejects.toThrow("Preview renderer: admitted previews still open after 20 min; stopped waiting");
-    expect((await read())?.phase).toBe("ready");
-  });
-
-  it("stops waiting for the new container at the limit, and names the rollout state (#1211)", async () => {
-    let clock = 0;
-    const provider = cloudflare();
-    await expect(run(provider, { now: () => clock, sleep: async (seconds: number) => { clock += seconds * 1000; },
-      deploy: async () => { provider.uploadWorker(); provider.rollOut(); } }))
-      .rejects.toThrow("Preview renderer: control starting, rollout progressing after 20 min; stopped waiting");
   });
 });

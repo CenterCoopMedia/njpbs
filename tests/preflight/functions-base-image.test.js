@@ -109,20 +109,6 @@ describe("on-deploy base image updates after a Functions deploy", () => {
     expect(live[0].state).toBe("ACTIVE");
   });
 
-  it("stops waiting for a function that stays DEPLOYING, and names it (#1211)", async () => {
-    let clock = 0;
-    const api = fakeApi([fn("pinned", { onDeployUpdatePolicy: {} }, "DEPLOYING")]);
-    const request = async (options) => {
-      const answer = await api.request(options);
-      if (options.url.endsWith("/functions")) for (const value of answer.data.functions) value.state = "DEPLOYING";
-      return answer;
-    };
-    await expect(pinOnDeployBaseImage({ names: ["pinned"], parent, request, now: () => clock,
-      wait: async (ms) => { clock += ms; } }))
-      .rejects.toThrow("Functions base image: still DEPLOYING pinned after 20 min; stopped waiting");
-    expect(clock).toBeLessThanOrEqual(20 * 60_000);
-  });
-
   it("sends the policy again to exactly the functions a rebuild left without it", async () => {
     const api = fakeApi(functions, { dropsPolicyOnce: ["unset"] });
     const live = await pinOnDeployBaseImage({ names, parent, request: api.request, wait: api.wait });

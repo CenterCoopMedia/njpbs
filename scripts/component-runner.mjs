@@ -28,8 +28,7 @@ export async function runComponentOperation(component, operation, argv = [], loa
 export function componentFailureDiagnostic(error) {
   // Only deliberate adapter refusals are safe to display. Native parse, SDK
   // and subprocess errors can contain credentials or secret-derived inputs.
-  // A WaitExpired message holds fixed words and resource names only (wait-deadline.mjs).
-  return error instanceof ComponentReceiptError || ["CmsSmokeError", "FunctionsDeployInventoryError", "FunctionsConfigurationError", "WaitExpired"].includes(error?.name)
+  return error instanceof ComponentReceiptError || ["CmsSmokeError", "FunctionsDeployInventoryError", "FunctionsConfigurationError"].includes(error?.name)
     ? failureText(error) : "Component operation did not complete";
 }
 

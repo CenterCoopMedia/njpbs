@@ -1,17 +1,12 @@
 // Puts one preview renderer version live: image first, then the pause, the Worker and the container.
 import { isDeepStrictEqual } from "node:util";
 import { PREVIEW_RUNTIME_DOCUMENT, parsePreviewRuntimeControl, previewRuntimeDrained } from "../../site/scripts/cms-preview-cloud-control.ts";
-import { waitDeadline } from "./wait-deadline.mjs";
-
-// Each wait below ends at this limit: admitted previews to finish, then the new container to report ready.
-export const PREVIEW_WAIT_LIMIT_MS = 20 * 60_000;
 
 /**
  * `api(path, init)` answers a Cloudflare result, or null for an absent resource.
  * `pushImage()` and `deploy()` run Wrangler; `deploy` uploads the Worker and names the pushed image.
  */
-export async function deployPreviewRenderer({ firestore, sha, name, api, pushImage, deploy, sleep, log = console.log,
-  drained, now = Date.now }) {
+export async function deployPreviewRenderer({ firestore, sha, name, api, pushImage, deploy, sleep, log = console.log }) {
   const ref = firestore.doc(PREVIEW_RUNTIME_DOCUMENT);
   const deployments = `/workers/scripts/${name}/deployments`;
   const starting = { schemaVersion: 1, phase: "starting", rendererSha: sha, serializerId: "cloudflare-preview" };
@@ -67,7 +62,8 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
       if (!previous || !isDeepStrictEqual(current, { ...previous, phase: "paused" })) previous = current;
       transaction.set(ref, { ...current, phase: "paused" });
     });
-    await waitForDrain({ firestore, drained, sleep, log, now });
+    // The release operator can stop a run if admitted previews never finish (#1211).
+    while (!await previewRuntimeDrained(firestore)) { log("Waiting for admitted previews"); await sleep(10); }
     await ref.set(starting);
     await deploy();
   } catch (error) {
@@ -76,7 +72,8 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
     log(`${error.message}\nThe new container rolls out; previews return when it reports ready`);
   }
 
-  const rolling = waitDeadline("Preview renderer", PREVIEW_WAIT_LIMIT_MS, now);
+  // The rollout or runtime state ends the wait. The release operator can stop
+  // a rollout that Cloudflare leaves in progress (#1211).
   for (let last = ""; ;) {
     const control = (await ref.get()).data();
     if (control?.rendererSha !== sha) throw new Error("Another renderer took over the release");
@@ -89,17 +86,7 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
       await restore();
       throw new Error(`Container rollout reverted: ${errors}`);
     }
-    rolling.check(`control ${control.phase}, rollout ${now.rollout?.status ?? "none"}`, 10_000);
     await sleep(10);
   }
   if (failure) throw failure;
-}
-
-async function waitForDrain({ firestore, drained = previewRuntimeDrained, sleep, log, now }) {
-  const deadline = waitDeadline("Preview renderer", PREVIEW_WAIT_LIMIT_MS, now);
-  while (!await drained(firestore)) {
-    deadline.check("admitted previews still open", 10_000);
-    log("Waiting for admitted previews");
-    await sleep(10);
-  }
 }

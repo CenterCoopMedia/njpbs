@@ -10,11 +10,8 @@ import { assertNoFunctionDeletions, loadFunctionDeployManifest, readFunctionsDep
 import { cmsTarget } from "./lib/cms-target.mjs";
 import { emptyScheduleUrls, lastProviderLine, permanentFailure, permanentFailureLine } from "./lib/provider-call.mjs";
 import { assertOnDeployBaseImage, pinOnDeployBaseImage } from "./lib/functions-base-image.mjs";
-import { waitDeadline } from "./lib/wait-deadline.mjs";
 
 const PROJECT = cmsTarget().projectId;
-// The same Functions failing for this long is a provider outage or a fault a person must read.
-export const FUNCTION_DEPLOY_LIMIT_MS = 60 * 60_000;
 const REGION = "us-central1";
 export { REGION as FUNCTION_DEPLOY_REGION };
 
@@ -204,21 +201,20 @@ function runFunctionDeploy(names, launch, project) {
 // quota needs a person (Joe, Nov. 24, 2026: fix it as a principle). It has no
 // attempt count: each retry deploys only the functions that failed, paced from
 // 60 s doubling to 5 min, and prints what it waits for, until Firebase confirms
-// "Deploy complete!", answers a permanent failure, or the failures last
-// FUNCTION_DEPLOY_LIMIT_MS (#1211), which names the functions still failing.
-// Unknown and provider-side failures (any 5xx, "Authentication backend unavailable", a reset connection, a
+// "Deploy complete!" or answers a permanent failure. Unknown and provider-side
+// failures (any 5xx, "Authentication backend unavailable", a reset connection, a
 // timeout, an exit without "Deploy complete!") are retried. A retry is safe because
 // the deploy is idempotent: `firebase deploy --only <targets> --force` sets each
 // named function to this exact source and configuration, so repeating it after a
 // partial attempt reaches the same state, and the inventory check before every
 // attempt still refuses any deletion.
-export async function deployFunctionTargets(names, launch = spawn, project = PROJECT, { manifest, request, wait = pause, now = Date.now } = {}) {
+// The release operator can stop a run that the provider cannot complete (#1211).
+export async function deployFunctionTargets(names, launch = spawn, project = PROJECT, { manifest, request, wait = pause } = {}) {
   if (!Array.isArray(names) || !names.length || !Array.isArray(manifest) ||
       names.some(name => !manifest.some(fn => fn.name === name))) throw new ComponentReceiptError("Function targets differ from the exact manifest");
   let pending = names;
   // A function's empty schedule URL is retried once in a deploy.
   const retriedSchedules = new Set();
-  let deadline;
   for (let attempt = 1, delay = 60_000; ; attempt++, delay = Math.min(delay * 2, 300_000)) {
     assertNoFunctionDeletions(manifest, await readFunctionsDeployInventory(project, request), { projectId: project, codebase: cmsTarget().codebase, only: pending });
     const { code, output } = await runFunctionDeploy(pending, launch, project);
@@ -232,8 +228,6 @@ export async function deployFunctionTargets(names, launch = spawn, project = PRO
     }
     for (const name of emptyScheduleUrls(output)) retriedSchedules.add(name);
     if (failed.length) pending = failed;
-    deadline ??= waitDeadline("Functions deploy", FUNCTION_DEPLOY_LIMIT_MS, now);
-    deadline.check(`still failing ${pending.join(", ")}`, delay);
     console.log(`Waiting ${delay / 1000} s for the provider, then deploying again (attempt ${attempt + 1}): ${pending.join(", ")}; ` +
       `last provider line: ${lastProviderLine(output)}`);
     await wait(delay);

@@ -1307,7 +1307,6 @@ jobs:
             scripts/lib/cms-firebase-deploy.mjs
             scripts/lib/firebase-provider-limit.mjs
             scripts/lib/network-fault.mjs
-            scripts/lib/wait-deadline.mjs
             scripts/lib/provider-call.mjs
           persist-credentials: false
       - name: Isolate trusted release-gate checkout

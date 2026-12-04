@@ -172,16 +172,3 @@ describe("CMS Firebase deploy", () => {
     expect([...files].filter(file => !sparse.includes(file))).toEqual([]);
   });
 });
-
-describe("CMS Firebase deploy limit (#1211)", () => {
-  it("stops repeating a provider limit that never clears, and names it", async () => {
-    let clock = 0;
-    const waits = [];
-    await expect(deployFirebase({ project: "njpbs-site", config: "firebase.json", codebase: "default", exported: ["cmsSaveContent"],
-      selected: ["cmsSaveContent"], rules: [], changed: async () => [], dev: false, say: () => {}, now: () => clock,
-      wait: async ms => { waits.push(ms); clock += ms; },
-      deploy: async () => ({ ok: false, log: quota, error: new Error("exited 1") }) }))
-      .rejects.toThrow("Firebase functions:cmsSaveContent: the provider limit did not clear after 30 min; stopped waiting");
-    expect(waits).toEqual(Array(30).fill(60_000));
-  });
-});

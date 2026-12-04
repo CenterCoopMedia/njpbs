@@ -482,22 +482,3 @@ describe("save warmer scheduler verification", () => {
     expect(() => assertSchedulesReady([name], invalid ? [invalid] : [], functions)).toThrow();
   });
 });
-
-describe("CMS function deploy limit (#1211)", () => {
-  const recording = readFileSync(new URL("./fixtures/function-build-expiry/attempt-2.txt", import.meta.url), "utf8");
-  it("stops at the limit when the same functions keep failing, and names them", async () => {
-    let clock = 0;
-    const names = ["health", "exampleFunctionB", "exampleFunctionC", "exampleFunctionD"];
-    const launch = vi.fn(() => {
-      const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
-      queueMicrotask(() => { child.stderr.emit("data", Buffer.from(recording)); child.emit("close", 1); });
-      return child;
-    });
-    await expect(deployFunctionTargets(names, launch, "njpbs-site", {
-      manifest: names.map(name => ({ name, region: "us-central1", platform: "gcfv2" })), request: async () => ({}),
-      wait: async ms => { clock += ms; }, now: () => clock,
-    })).rejects.toThrow("Functions deploy: still failing exampleFunctionB, exampleFunctionC, exampleFunctionD after 60 min; stopped waiting");
-    expect(clock).toBeLessThanOrEqual(60 * 60_000);
-    expect(launch.mock.calls.length).toBeGreaterThan(5);
-  });
-});

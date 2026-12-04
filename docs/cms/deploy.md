@@ -7,6 +7,10 @@ On development every step runs, also after a failed one, except `functions-retir
 successful `functions-build`, `firebase`, `cms-api`, `admin-build` and `admin-deploy` steps in the same run. On production a step that depends on a failed one is not run; the smoke always runs. Each prints its name and seconds. The run ends with the list of
 failed steps and the provider's error, and exits 1 when the list is not empty.
 
+If a network fault or HTTP 503 persists through five attempts, the script prints a command to rerun
+after the provider recovers. A failed step that requires earlier steps in the same run prints the
+command for the full deploy.
+
 | Step | What it does |
 | --- | --- |
 | install | `npm ci` at the root and in `site` |

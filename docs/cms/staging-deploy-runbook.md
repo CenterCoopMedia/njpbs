@@ -212,13 +212,12 @@ permission to restart under another identity.
 
 Within one run, the Functions deploy step redeploys only the functions that
 failed, with no attempt count, waiting 60 s and doubling to 5 min, until
-Firebase confirms `Deploy complete!`, the retries have run for 60 min
-(`FUNCTION_DEPLOY_LIMIT_MS`, which names them), or Firebase reports a final failure (build,
+Firebase confirms `Deploy complete!` or reports a final failure (build,
 configuration, permission, a request refusal, or a daily or per-project count
 quota). A Cloud Run regional CPU or memory quota and unknown quota wording are
 retried, and each wait prints the pending functions and the provider's last line.
-In the workflow each Functions deploy step also has its own `timeout-minutes`,
-the outer ceiling: a step that passes it fails, so the failure and recovery
+In the workflow each Functions deploy step has its own `timeout-minutes`, which is
+the retry's only ceiling: a step that passes it fails, so the failure and recovery
 steps still run.
 
 Automatic Functions abandonment is limited to attempt one, both deployment
