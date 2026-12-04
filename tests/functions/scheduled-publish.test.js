@@ -1,6 +1,7 @@
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -10,8 +11,10 @@ import {
 } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
 import scheduledPublish from "../../functions/scheduled-publish.js";
-import runtimePublication from "../../functions/lib/public-runtime-publication.js";
 import deployment from "../../functions/lib/public-deployment.js";
+import postOwnership from "../../functions/lib/no-build-post-ownership.js";
+import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
+import recordCapability from "../../functions/lib/no-build-record-capability.js";
 import { parsePublishInstant } from "../../packages/content-core/src/publish-instant";
 
 const {
@@ -24,7 +27,6 @@ const {
   onScheduledPublish,
   samePublishAtValue,
 } = scheduledPublish;
-const { settleRuntimePublication } = runtimePublication;
 const admin = adminPkg;
 const PROJECT = "demo-njpbs";
 const FIRESTORE_HOST =
@@ -32,6 +34,8 @@ const FIRESTORE_HOST =
 const NOW = "2026-07-15T12:00:00.000Z";
 
 let db;
+let emulatorDb;
+const BUILD_FREE_SHA = "a".repeat(40);
 
 const divider = (id = "divider") => ({
   id,
@@ -76,15 +80,41 @@ async function seedMediaAsset(
 
 beforeAll(() => {
   if (!admin.apps.length) admin.initializeApp({ projectId: PROJECT });
-  db = isolatedFirestore("scheduled-publish.test.js");
+  emulatorDb = isolatedFirestore("scheduled-publish.test.js");
+  // Due content fires through the build-free owners production uses. Only the
+  // publication target hint is development; every SDK call stays on the emulator.
+  db = new Proxy(emulatorDb, { get(target, key) {
+    if (key === "projectId") return "njpbs-site-dev";
+    const value = Reflect.get(target, key);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
 });
 
 beforeEach(async () => {
+  vi.stubEnv("CMS_DEPLOYMENT_ENVIRONMENT", "development");
   await clearEmulatorFirestore(
     `http://${FIRESTORE_HOST}/emulator/v1/projects/${PROJECT}/databases/(default)/documents`,
-    { method: "DELETE" }, db,
+    { method: "DELETE" }, emulatorDb,
   );
+  await Promise.all([
+    db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
+      families: { posts: { mode: "all" }, pages: { mode: "all" }, programs: { mode: "all" } },
+      backgroundBucket: "njpbs-dev-public-artifacts" }),
+    db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
+      activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: BUILD_FREE_SHA,
+      lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true }),
+    db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 }),
+    db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: BUILD_FREE_SHA,
+      serializerId: "cloudflare-dev-publisher", cloud: { phase: "ready", commitSha: BUILD_FREE_SHA, serializerId: "cloudflare-dev-publisher" } }),
+    db.doc(postOwnership.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1 }),
+    db.doc(pageOwnership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1,
+      terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: BUILD_FREE_SHA } }),
+    db.doc(recordCapability.CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: BUILD_FREE_SHA, servingEnabled: true, generation: 1,
+      families: ["programs"], terminalOwner: { schemaVersion: 1, rendererSha: BUILD_FREE_SHA, transport: "public-context-no-build-v1" } }),
+  ]);
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 afterAll(async () => {
   await Promise.all(admin.apps.map((app) => app.delete()));
@@ -127,8 +157,10 @@ describe("scheduled publish snapshot", () => {
   });
 
   it("selects an abbreviated instant due in the current second", async () => {
-    await db.collection("cmsPages").doc("home").set({
-      id: "home",
+    await db.collection("cmsPages").doc("faq").set({
+      id: "faq",
+      section: "support",
+      slug: "faq",
       title: "Due now",
       status: "scheduled",
       publishAt: "2026-07-15T12:00:00Z",
@@ -144,8 +176,8 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-1",
-      changes: [{ collection: "cmsPages", id: "home", sourceVersion: 2 }],
+      queueId: null,
+      changes: [{ collection: "cmsPages", id: "faq", sourceVersion: 2 }],
     });
   });
 
@@ -243,7 +275,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-1",
+      queueId: null,
       changes: [{ collection: "cmsPosts", id: "due-now", sourceVersion: 2 }],
     });
     expect(
@@ -287,7 +319,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 3,
-      queueId: "queue-1",
+      queueId: null,
     });
     expect(
       (await db.collection("cmsPosts").where("status", "==", "published").get())
@@ -366,7 +398,7 @@ describe("scheduled publish snapshot", () => {
 
     expect(first).toMatchObject({
       publishedCount: MAX_SCHEDULED_CHANGES_PER_RUN,
-      queueId: "queue-1",
+      queueId: null,
     });
     expect(first.changes).toHaveLength(MAX_SCHEDULED_CHANGES_PER_RUN);
     expect(
@@ -379,10 +411,12 @@ describe("scheduled publish snapshot", () => {
 
     expect(second).toEqual({
       publishedCount: 1,
-      queueId: "queue-2",
+      queueId: null,
       changes: [
         { collection: "cmsPosts", id: "post-100", sourceVersion: 2 },
       ],
+      publications: [expect.objectContaining({ collection: "cmsPosts", id: "post-100", sourceVersion: 2,
+        transport: "post-no-build-v1" })],
     });
     expect(
       await db.collection("cmsPosts").where("status", "==", "scheduled").get(),
@@ -393,7 +427,7 @@ describe("scheduled publish snapshot", () => {
     expect((await db.collection("admin_logs").get()).docs).toHaveLength(total);
   }, 20_000);
 
-  it("snapshots every due document before it enqueues one static build", async () => {
+  it("audits a due build-free Page publication with its action and target", async () => {
     await db.collection("cmsPages").doc("contact").set({
       id: "contact",
       title: "Scheduled contact",
@@ -421,45 +455,26 @@ describe("scheduled publish snapshot", () => {
       blocks: [],
       version: 1,
     });
-
-    const events = [];
-    const assertPublishReadyFn = vi.fn(async () => {
-      events.push("preflight");
-    });
-    const enqueuePublishFn = vi.fn(async ({ changes }) => {
-      events.push("enqueue");
-      const stored = (
-        await db.collection("cmsPages").doc("contact").get()
-      ).data();
-      expect(stored.status).toBe("published");
-      expect(stored.published.blocks).toEqual(stored.blocks);
-      return { queueId: "queue-1" };
-    });
+    const enqueuePublishFn = vi.fn();
     const run = createScheduledPublishRunner({
       firestore: db,
-      assertPublishReadyFn,
+      assertPublishReadyFn: vi.fn(),
       enqueuePublishFn,
       now: () => NOW,
     });
 
-    const result = await run();
-
-    expect(result).toEqual({
+    await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-1",
+      queueId: null,
       changes: [
         { collection: "cmsPages", id: "contact", sourceVersion: 4 },
       ],
     });
-    expect(events).toEqual(["preflight", "enqueue"]);
-    expect(assertPublishReadyFn).toHaveBeenCalledOnce();
-    expect(enqueuePublishFn).toHaveBeenCalledOnce();
+    expect(enqueuePublishFn).not.toHaveBeenCalled();
 
     const page = (await db.collection("cmsPages").doc("contact").get()).data();
     expect(page).toMatchObject({
       status: "published",
-      publishBuildPending: true,
-      publishBuildQueueId: expect.any(String),
       publishAt: "2026-07-15T11:00:00.000Z",
       updatedAt: NOW,
       updatedBy: "system:scheduler",
@@ -487,6 +502,7 @@ describe("scheduled publish snapshot", () => {
     const logs = await db.collection("admin_logs").get();
     expect(logs.docs).toHaveLength(1);
     expect(logs.docs[0].data()).toMatchObject({
+      actorUid: "system:scheduler",
       action: "cms.schedule-publish",
       target: "cmsPages/contact",
     });
@@ -547,10 +563,12 @@ describe("scheduled publish snapshot", () => {
         blocks: [image("retired", "retired-image")],
         version: 1,
       }),
-      db.collection("cmsPages").doc("home").set({
-        id: "home",
-        title: "Valid home",
-        template: "home",
+      db.collection("cmsPages").doc("faq").set({
+        id: "faq",
+        section: "support",
+        slug: "faq",
+        title: "Valid FAQ",
+        template: "genericPage",
         status: "scheduled",
         publishAt: "2026-07-15T10:30:00.000Z",
         blocks: [],
@@ -572,7 +590,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      changes: [{ collection: "cmsPages", id: "home", sourceVersion: 2 }],
+      changes: [{ collection: "cmsPages", id: "faq", sourceVersion: 2 }],
     });
     // #2761: scheduling is not approval; blockers return to draft and clear the time.
     const failedDocument = (await db.collection("cmsPages").doc("contact").get()).data();
@@ -583,10 +601,10 @@ describe("scheduled publish snapshot", () => {
       scheduledPublishFailure: {
         failedAt: NOW,
         failedBy: SCHEDULER_ACTOR,
-        reason: "A media file is missing or is not ready to publish.",
+        reason: "Media asset retired-image on published Page cannot enter public content until public deployment coordination is active.",
       },
     });
-    expect((await db.collection("cmsPages").doc("home").get()).data())
+    expect((await db.collection("cmsPages").doc("faq").get()).data())
       .toMatchObject({ status: "published", version: 2 });
     expect(errors).toEqual([
       expect.objectContaining({
@@ -594,81 +612,7 @@ describe("scheduled publish snapshot", () => {
         metadata: expect.objectContaining({
           collection: "cmsPages",
           documentId: "contact",
-          detail: expect.stringMatching(/not available/i),
-        }),
-      }),
-    ]);
-  });
-
-  it("blocks uploaded media without starving later due content", async () => {
-    await Promise.all([
-      seedMediaAsset("uploaded-image", { source: "upload" }),
-      db.collection("cmsPages").doc("contact").set({
-        id: "contact",
-        title: "Blocked contact",
-        template: "genericPage",
-        status: "scheduled",
-        publishAt: "2026-07-15T10:00:00.000Z",
-        blocks: [image("uploaded", "uploaded-image")],
-        version: 1,
-      }),
-      db.collection("cmsPages").doc("home").set({
-        id: "home",
-        title: "Valid home",
-        template: "home",
-        status: "scheduled",
-        publishAt: "2026-07-15T10:30:00.000Z",
-        blocks: [],
-        version: 1,
-      }),
-    ]);
-    const errors = [];
-    const enqueuePublishFn = vi.fn(async () => ({ queueId: "queue-1" }));
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(),
-      enqueuePublishFn,
-      now: () => NOW,
-      log: {
-        info: () => {},
-        warn: () => {},
-        error: (message, metadata) => errors.push({ message, metadata }),
-      },
-    });
-
-    await expect(run()).resolves.toEqual({
-      publishedCount: 1,
-      queueId: "queue-1",
-      changes: [{ collection: "cmsPages", id: "home", sourceVersion: 2 }],
-    });
-    expect(enqueuePublishFn).toHaveBeenCalledWith(expect.objectContaining({
-      changes: [{ collection: "cmsPages", id: "home", sourceVersion: 2 }],
-    }));
-    // #2761: scheduling is not approval; blockers return to draft and clear the time.
-    const failedDocument = (await db.collection("cmsPages").doc("contact").get()).data();
-    expect(failedDocument).not.toHaveProperty("publishAt");
-    expect(failedDocument).toMatchObject({
-      status: "draft",
-      version: 2,
-      scheduledPublishFailure: {
-        reason: "A media file is missing or is not ready to publish.",
-      },
-    });
-    expect(
-      (
-        await db
-          .collection("cmsPages/contact/mediaUsage")
-          .doc("published")
-          .get()
-      ).exists,
-    ).toBe(false);
-    expect(errors).toEqual([
-      expect.objectContaining({
-        message: "scheduled publish moved a blocked document to failure",
-        metadata: expect.objectContaining({
-          collection: "cmsPages",
-          documentId: "contact",
-          detail: expect.stringMatching(/public deployment coordination/i),
+          detail: "Media asset retired-image on published Page cannot enter public content until public deployment coordination is active.",
         }),
       }),
     ]);
@@ -678,7 +622,7 @@ describe("scheduled publish snapshot", () => {
     await Promise.all([
       seedMediaAsset("uploaded-image", { source: "upload" }),
       db.doc("system/publicDeployment").set({ schemaVersion: 1, mediaLifecycleReady: true, state: "idle",
-        activeGeneration: 7, activeDeploymentId: "44444444-4444-4444-8444-444444444444", activeCommitSha: "b".repeat(40),
+        activeGeneration: 7, activeDeploymentId: "44444444-4444-4444-8444-444444444444", activeCommitSha: BUILD_FREE_SHA,
         lastReservedGeneration: 8, newestEligibleGeneration: 7, newestEligibleBuildBatchId: "cms-active" }),
       db.doc("system/publicDeployment/buildBatches/cms-8").set({ buildBatchId: "cms-8", generation: 8, status: "reserved" }),
       db.collection("cmsPages").doc("contact").set({
@@ -764,40 +708,6 @@ describe("scheduled publish snapshot", () => {
     });
     expect(assertPublishReadyFn).not.toHaveBeenCalled();
     expect(enqueuePublishFn).not.toHaveBeenCalled();
-  });
-
-  it("runs the global published-media preflight before freezing due content", async () => {
-    await db.collection("cmsPages").doc("contact").set({
-      id: "contact",
-      title: "Keep scheduled",
-      template: "genericPage",
-      status: "scheduled",
-      publishAt: "2026-07-15T11:00:00.000Z",
-      blocks: [divider()],
-      version: 2,
-    });
-    const assertPublishedMediaSafeFn = vi
-      .fn()
-      .mockRejectedValue(new Error("Legacy public media is blocked"));
-    const enqueuePublishFn = vi.fn();
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(async () => ({ token: "configured" })),
-      assertPublishedMediaSafeFn,
-      enqueuePublishFn,
-      now: () => NOW,
-    });
-
-    await expect(run()).rejects.toThrow("Legacy public media is blocked");
-
-    expect(assertPublishedMediaSafeFn).toHaveBeenCalledExactlyOnceWith({
-      firestore: db,
-    });
-    expect(enqueuePublishFn).not.toHaveBeenCalled();
-    expect((await db.collection("cmsPages").doc("contact").get()).data())
-      .toMatchObject({ status: "scheduled", version: 2 });
-    expect((await db.collection("cmsVersionHistory").get()).empty).toBe(true);
-    expect((await db.collection("admin_logs").get()).empty).toBe(true);
   });
 
   // A run stamps when each post actually published, so a slow run has to read the
@@ -892,7 +802,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "post-queue",
+      queueId: null,
     });
     const post = (
       await db.collection("cmsPosts").doc("station-update").get()
@@ -951,10 +861,12 @@ describe("scheduled publish snapshot", () => {
         blocks: [],
         version: 1,
       }),
-      db.collection("cmsPages").doc("home").set({
-        id: "home",
-        title: "Valid home",
-        template: "home",
+      db.collection("cmsPages").doc("faq").set({
+        id: "faq",
+        section: "support",
+        slug: "faq",
+        title: "Valid FAQ",
+        template: "genericPage",
         status: "scheduled",
         publishAt: "2026-07-15T10:30:00.000Z",
         blocks: [],
@@ -976,7 +888,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      changes: [{ collection: "cmsPages", id: "home", sourceVersion: 2 }],
+      changes: [{ collection: "cmsPages", id: "faq", sourceVersion: 2 }],
     });
     // #2761: scheduling is not approval; blockers return to draft and clear the time.
     const failedDocument = (await db.collection("cmsPosts").doc("legacy-post").get()).data();
@@ -1024,7 +936,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "legacy-post-queue",
+      queueId: null,
     });
     const post = (
       await db.collection("cmsPosts").doc("legacy-station-update").get()
@@ -1034,458 +946,6 @@ describe("scheduled publish snapshot", () => {
     const history = (await db.collection("cmsVersionHistory").get()).docs[0].data();
     expect(history.before.date).toBe("2026-07-24 23:30:00-04:00");
     expect(history.after.date).toBe("2026-07-24");
-  });
-
-  it("retires the reserved batch of a scheduled publish whose enqueue fails (#583)", async () => {
-    await db.collection("cmsPages").doc("contact").set({
-      id: "contact", title: "Retire me", template: "genericPage", status: "scheduled",
-      publishAt: "2026-07-15T11:00:00.000Z", blocks: [divider()], version: 2,
-    });
-    const reservedAt = admin.firestore.Timestamp.fromMillis(Date.parse(NOW));
-    let batchId;
-    const enqueuePublishFn = vi.fn(async ({ queueId }) => {
-      // The batch is reserved before the dispatch that then fails.
-      batchId = `cms-${queueId}`;
-      await db.doc(`system/publicDeployment/buildBatches/${batchId}`).set({
-        schemaVersion: 1, buildBatchId: batchId, generation: 345, status: "reserved", commitSha: "a".repeat(40),
-        reservedAgainstGeneration: 344, reservedAgainstDeploymentId: "deployment-344",
-        reservedAgainstCommitSha: "b".repeat(40), cutoffAt: reservedAt, reservedAt,
-      });
-      throw new Error("GitHub unavailable");
-    });
-    const run = createScheduledPublishRunner({
-      firestore: db, assertPublishReadyFn: vi.fn(async () => ({ token: "configured" })), enqueuePublishFn, now: () => NOW,
-    });
-
-    await expect(run()).rejects.toThrow(/GitHub unavailable/);
-    const batch = (await db.doc(`system/publicDeployment/buildBatches/${batchId}`).get()).data();
-    expect(batch).toMatchObject({ status: "retired", retirementReceipt: {
-      reason: "publish_failed_before_lease", queueId: batchId.slice(4), queueStatus: "failed" } });
-    expect(() => deployment.assertPublicDeploymentFailedPublishRetiredBatch(batch, batchId)).not.toThrow();
-  });
-
-  it("retries an already-frozen snapshot when enqueue fails", async () => {
-    await seedMediaAsset("retry-image");
-    await db.collection("cmsPages").doc("contact").set({
-      id: "contact",
-      title: "Retry me",
-      template: "genericPage",
-      status: "scheduled",
-      publishAt: "2026-07-15T11:00:00.000Z",
-      blocks: [image("retry-image-block", "retry-image")],
-      version: 2,
-    });
-    const enqueuePublishFn = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("GitHub unavailable"))
-      .mockResolvedValueOnce({ queueId: "retry-queue" });
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(async () => ({ token: "configured" })),
-      enqueuePublishFn,
-      now: () => NOW,
-    });
-
-    await expect(run()).rejects.toThrow(/GitHub unavailable/);
-    const frozen = (
-      await db.collection("cmsPages").doc("contact").get()
-    ).data();
-    expect(frozen).toMatchObject({
-      status: "published",
-      publishBuildPending: true,
-      version: 3,
-      published: { sourceVersion: 3 },
-    });
-    await db
-      .collection("cmsPages/contact/mediaUsage")
-      .doc("published")
-      .delete();
-
-    await expect(run()).resolves.toEqual({
-      publishedCount: 0,
-      queueId: "retry-queue",
-      changes: [
-        { collection: "cmsPages", id: "contact", sourceVersion: 3 },
-      ],
-    });
-    const retried = (
-      await db.collection("cmsPages").doc("contact").get()
-    ).data();
-    expect(retried).toMatchObject({
-      status: "published",
-      publishBuildPending: true,
-      publishBuildQueueId: expect.any(String),
-      version: 3,
-      published: { sourceVersion: 3 },
-    });
-    expect(enqueuePublishFn).toHaveBeenCalledTimes(2);
-    expect(
-      (
-        await db
-          .collection("cmsPages/contact/mediaUsage")
-          .doc("published")
-          .get()
-      ).data(),
-    ).toEqual({
-      state: "published",
-      sourceVersion: 3,
-      assetIds: ["retry-image"],
-      occurrenceCount: 1,
-    });
-    expect((await db.collection("cmsVersionHistory").get()).docs).toHaveLength(
-      1,
-    );
-    expect((await db.collection("admin_logs").get()).docs).toHaveLength(1);
-  });
-
-  it.each([
-    ["private asset", "media_assets", /not available/i],
-    ["public projection", "media_assets_public", /not ready/i],
-  ])(
-    "blocks an already-frozen retry when its %s was removed",
-    async (_label, removedCollection, expectedDetail) => {
-      await seedMediaAsset("blocked-retry-image");
-      await db.collection("cmsPages").doc("contact").set({
-        id: "contact",
-        title: "Blocked retry",
-        template: "genericPage",
-        status: "published",
-        publishBuildPending: true,
-        publishBuildQueueId: null,
-        published: {
-          blocks: [image("retry-image-block", "blocked-retry-image")],
-          metadata: { title: "Blocked retry" },
-          publishedAt: NOW,
-          publishedBy: "system:scheduler",
-          sourceVersion: 3,
-        },
-        blocks: [image("retry-image-block", "blocked-retry-image")],
-        version: 3,
-      });
-      await db
-        .collection(removedCollection)
-        .doc("blocked-retry-image")
-        .delete();
-      const errors = [];
-      const enqueuePublishFn = vi.fn(async () => ({ queueId: "unsafe-queue" }));
-      const run = createScheduledPublishRunner({
-        firestore: db,
-        assertPublishReadyFn: vi.fn(async () => ({ token: "configured" })),
-        reconcileStaleFn: vi.fn(),
-        enqueuePublishFn,
-        now: () => NOW,
-        log: {
-          info: () => {},
-          warn: () => {},
-          error: (message, metadata) => errors.push({ message, metadata }),
-        },
-      });
-
-      await expect(run()).resolves.toEqual({
-        publishedCount: 0,
-        queueId: null,
-        changes: [],
-      });
-      expect(enqueuePublishFn).not.toHaveBeenCalled();
-      expect(errors).toEqual([
-        {
-          message: "scheduled publish skipped a blocked document",
-          metadata: {
-            collection: "cmsPages",
-            documentId: "contact",
-            detail: expect.stringMatching(expectedDetail),
-          },
-        },
-      ]);
-      expect((await db.collection("cmsPages").doc("contact").get()).data())
-        .toMatchObject({
-          status: "published",
-          publishBuildPending: true,
-          publishBuildQueueId: null,
-          version: 3,
-          published: { sourceVersion: 3 },
-        });
-      expect(
-        (
-          await db
-            .collection("cmsPages/contact/mediaUsage")
-            .doc("published")
-            .get()
-        ).exists,
-      ).toBe(false);
-    },
-  );
-
-  it("blocks a frozen build retry that references uploaded media", async () => {
-    await seedMediaAsset("uploaded-retry-image", { source: "upload" });
-    const before = {
-      id: "contact",
-      title: "Blocked retry",
-      template: "genericPage",
-      status: "published",
-      publishBuildPending: true,
-      publishBuildQueueId: null,
-      published: {
-        blocks: [image("retry-image-block", "uploaded-retry-image")],
-        metadata: { title: "Blocked retry" },
-        publishedAt: NOW,
-        publishedBy: "system:scheduler",
-        sourceVersion: 3,
-      },
-      blocks: [image("retry-image-block", "uploaded-retry-image")],
-      version: 3,
-    };
-    await db.collection("cmsPages").doc("contact").set(before);
-    const errors = [];
-    const enqueuePublishFn = vi.fn(async () => ({ queueId: "unsafe-queue" }));
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(async () => ({ token: "configured" })),
-      reconcileStaleFn: vi.fn(),
-      enqueuePublishFn,
-      now: () => NOW,
-      log: {
-        info: () => {},
-        warn: () => {},
-        error: (message, metadata) => errors.push({ message, metadata }),
-      },
-    });
-
-    await expect(run()).resolves.toEqual({
-      publishedCount: 0,
-      queueId: null,
-      changes: [],
-    });
-    expect(enqueuePublishFn).not.toHaveBeenCalled();
-    expect((await db.collection("cmsPages").doc("contact").get()).data())
-      .toEqual(before);
-    expect(errors).toEqual([
-      {
-        message: "scheduled publish skipped a blocked document",
-        metadata: {
-          collection: "cmsPages",
-          documentId: "contact",
-          detail: expect.stringMatching(/public deployment coordination/i),
-        },
-      },
-    ]);
-    expect((await db.collection("cmsVersionHistory").get()).empty).toBe(true);
-    expect((await db.collection("admin_logs").get()).empty).toBe(true);
-  });
-
-  it("blocks a frozen post retry when its published image is described and marked decorative", async () => {
-    await Promise.all([
-      seedMediaAsset("legacy-retry-lead"),
-      db.collection("cmsPosts").doc("legacy-retry").set({
-        id: "legacy-retry",
-        type: "post",
-        title: "Legacy frozen post",
-        date: "2026-07-15",
-        tags: [],
-        heroImage: "legacy-retry-lead",
-        slug: "legacy-retry",
-        previousSlugs: [],
-        locale: "en",
-        status: "published",
-        publishBuildPending: true,
-        publishBuildQueueId: null,
-        blocks: [],
-        version: 3,
-        published: {
-          blocks: [],
-          metadata: {
-            type: "post",
-            title: "Legacy frozen post",
-            date: "2026-07-15",
-            tags: [],
-            heroImage: "legacy-retry-lead",
-            heroImageAlt: "A reporter in the NJ PBS newsroom.",
-            heroImageDecorative: true,
-            slug: "legacy-retry",
-            previousSlugs: [],
-            locale: "en",
-          },
-          publishedAt: NOW,
-          publishedBy: "system:scheduler",
-          sourceVersion: 3,
-        },
-      }),
-    ]);
-    const errors = [];
-    const enqueuePublishFn = vi.fn(async () => ({ queueId: "unsafe-queue" }));
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(async () => ({ token: "configured" })),
-      reconcileStaleFn: vi.fn(),
-      enqueuePublishFn,
-      now: () => NOW,
-      log: {
-        info: () => {},
-        warn: () => {},
-        error: (message, metadata) => errors.push({ message, metadata }),
-      },
-    });
-
-    await expect(run()).resolves.toEqual({
-      publishedCount: 0,
-      queueId: null,
-      changes: [],
-    });
-    expect(enqueuePublishFn).not.toHaveBeenCalled();
-    expect(errors).toEqual([
-      {
-        message: "scheduled publish skipped a blocked document",
-        metadata: {
-          collection: "cmsPosts",
-          documentId: "legacy-retry",
-          detail: "heroImageAlt must be empty when heroImageDecorative is true",
-        },
-      },
-    ]);
-    expect((await db.collection("cmsPosts").doc("legacy-retry").get()).data())
-      .toMatchObject({
-        status: "published",
-        publishBuildPending: true,
-        publishBuildQueueId: null,
-        version: 3,
-        published: { sourceVersion: 3 },
-      });
-  });
-
-  it("does not retry a snapshot already claimed by an in-flight build", async () => {
-    await db.collection("cmsPages").doc("contact").set({
-      id: "contact",
-      title: "Already queued",
-      template: "genericPage",
-      status: "published",
-      publishBuildPending: true,
-      publishBuildQueueId: "queue-in-flight",
-      published: {
-        blocks: [divider()],
-        metadata: { title: "Already queued" },
-        publishedAt: NOW,
-        publishedBy: "editor-1",
-        sourceVersion: 3,
-      },
-      blocks: [divider()],
-      version: 3,
-    });
-    const assertPublishReadyFn = vi.fn();
-    const enqueuePublishFn = vi.fn();
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn,
-      enqueuePublishFn,
-      now: () => NOW,
-    });
-
-    await expect(run()).resolves.toEqual({
-      publishedCount: 0,
-      queueId: null,
-      changes: [],
-    });
-    expect(assertPublishReadyFn).not.toHaveBeenCalled();
-    expect(enqueuePublishFn).not.toHaveBeenCalled();
-  });
-
-  it("claims a due revision before runtime settlement can clear it", async () => {
-    const contactRef = db.collection("cmsPages").doc("contact");
-    await contactRef.set({
-      id: "contact",
-      title: "Scheduled contact",
-      description: "The scheduled revision.",
-      template: "genericPage",
-      status: "scheduled",
-      publishAt: "2026-07-15T11:00:00.000Z",
-      blocks: [divider()],
-      version: 3,
-    });
-
-    let continueEnqueue;
-    let enqueueStarted;
-    const started = new Promise((resolve) => {
-      enqueueStarted = resolve;
-    });
-    const enqueuePublishFn = vi.fn(({ queueId }) => {
-      enqueueStarted(queueId);
-      return new Promise((resolve) => {
-        continueEnqueue = () => resolve({ queueId });
-      });
-    });
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(),
-      enqueuePublishFn,
-      now: () => NOW,
-    });
-
-    const runPromise = run();
-    const queueId = await started;
-    const settlement = await settleRuntimePublication({
-      firestore: db,
-      actor: { uid: "editor-1", email: "editor@example.com" },
-      change: { collection: "cmsPages", id: "contact", sourceVersion: 4 },
-      surface: { label: "Contact" },
-    });
-
-    expect(settlement).toEqual({ status: "claimed", queueId });
-    expect((await contactRef.get()).data()).toMatchObject({
-      publishBuildPending: true,
-      publishBuildQueueId: queueId,
-      published: { sourceVersion: 4 },
-    });
-    expect(
-      (await db.collection("cmsPublishQueue").doc(queueId).get()).data(),
-    ).toMatchObject({
-      status: "reserved",
-      changes: [
-        { collection: "cmsPages", id: "contact", sourceVersion: 4 },
-      ],
-    });
-    expect(
-      (await db.collection("cmsPublishQueue")
-        .where("status", "==", "pending")
-        .where("transport", "==", "serializer")
-        .get()).size,
-    ).toBe(0);
-    continueEnqueue();
-    await expect(runPromise).resolves.toMatchObject({ queueId });
-  });
-
-  it("does not freeze a due snapshot while admission is paused", async () => {
-    const contactRef = db.collection("cmsPages").doc("contact");
-    const before = {
-      id: "contact",
-      title: "Scheduled contact",
-      description: "The scheduled revision.",
-      template: "genericPage",
-      status: "scheduled",
-      publishAt: "2026-07-15T11:00:00.000Z",
-      blocks: [divider()],
-      version: 3,
-    };
-    await Promise.all([
-      contactRef.set(before),
-      db.collection("system").doc("cmsPublicationRuntime").set({
-        schemaVersion: 1,
-        phase: "paused",
-        commitSha: "a".repeat(40),
-        serializerId: "cloud-publication-primary",
-      }),
-    ]);
-    const enqueuePublishFn = vi.fn();
-    const run = createScheduledPublishRunner({
-      firestore: db,
-      assertPublishReadyFn: vi.fn(async () => ({ transport: "serializer" })),
-      assertPublishedMediaSafeFn: vi.fn(async () => {}),
-      enqueuePublishFn,
-      now: () => NOW,
-    });
-
-    await expect(run()).rejects.toThrow(/paused for a serializer handoff/i);
-    expect((await contactRef.get()).data()).toEqual(before);
-    expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
-    expect(enqueuePublishFn).not.toHaveBeenCalled();
   });
 
   it("moves an invalid document to visible failure and still publishes another due document", async () => {
@@ -1520,7 +980,7 @@ describe("scheduled publish snapshot", () => {
       publishedCount: 1,
       changes: [{ collection: "cmsPages", id: "contact", sourceVersion: 2 }],
     });
-    expect(enqueuePublishFn).toHaveBeenCalledOnce();
+    expect(enqueuePublishFn).not.toHaveBeenCalled();
     expect(
       (await db.collection("cmsPages").doc("contact").get()).data().status,
     ).toBe("published");
@@ -1701,10 +1161,12 @@ describe("scheduled publish snapshot", () => {
     });
     // A second, ordinary page due in the same tick. The oversized one must move
     // to visible failure without taking down the valid publication.
-    await db.collection("cmsPages").doc("home").set({
-      id: "home",
-      title: "Ordinary home",
-      template: "home",
+    await db.collection("cmsPages").doc("faq").set({
+      id: "faq",
+      section: "support",
+      slug: "faq",
+      title: "Ordinary FAQ",
+      template: "genericPage",
       status: "scheduled",
       publishAt: "2026-07-15T10:00:00.000Z",
       blocks: [divider()],
@@ -1737,7 +1199,7 @@ describe("scheduled publish snapshot", () => {
     });
     // The ordinary one published in the same tick.
     expect(
-      (await db.collection("cmsPages").doc("home").get()).data(),
+      (await db.collection("cmsPages").doc("faq").get()).data(),
     ).toMatchObject({ status: "published", publiclyVisible: true, version: 5 });
     // The failure is logged and names the document.
     expect(errors).toHaveLength(1);
@@ -1784,7 +1246,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-1",
+      queueId: null,
       changes: [{ collection: "cmsPosts", id: "z-valid", sourceVersion: 2 }],
     });
     expect(
@@ -1873,7 +1335,7 @@ describe("scheduled publish snapshot", () => {
     enqueuePublishFn.mockResolvedValue({ queueId: "queue-2" });
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-2",
+      queueId: null,
       changes: [{ collection: "cmsPosts", id: "z-valid", sourceVersion: 2 }],
     });
     expect(
@@ -1961,7 +1423,7 @@ describe("scheduled publish snapshot", () => {
     enqueuePublishFn.mockResolvedValue({ queueId: "queue-2" });
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-2",
+      queueId: null,
       changes: [{ collection: "cmsPosts", id: "z-valid", sourceVersion: 2 }],
     });
     expect(
@@ -2018,7 +1480,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-1",
+      queueId: null,
       changes: [{ collection: "cmsPosts", id: "z-valid", sourceVersion: 2 }],
     });
     expect(
@@ -2027,14 +1489,16 @@ describe("scheduled publish snapshot", () => {
   });
 
   it("infers and backfills the registry template for a legacy scheduled page", async () => {
-    await db.collection("cmsPages").doc("home").set({
-      id: "home",
-      title: "Legacy scheduled home",
+    await db.collection("cmsPages").doc("faq").set({
+      id: "faq",
+      section: "support",
+      slug: "faq",
+      title: "Legacy scheduled FAQ",
       status: "scheduled",
       publishAt: "2026-07-15T10:00:00.000Z",
       blocks: [divider()],
       version: 4,
-      // Older home documents predate the separate stored template field.
+      // Older page documents predate the separate stored template field.
     });
     const run = createScheduledPublishRunner({
       firestore: db,
@@ -2045,12 +1509,12 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "legacy-queue",
+      queueId: null,
     });
     expect(
-      (await db.collection("cmsPages").doc("home").get()).data(),
+      (await db.collection("cmsPages").doc("faq").get()).data(),
     ).toMatchObject({
-      template: "home",
+      template: "genericPage",
       status: "published",
       version: 5,
       published: { sourceVersion: 5 },
@@ -2092,7 +1556,7 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-1",
+      queueId: null,
       changes: [{ collection: "cmsPosts", id: "due-process", sourceVersion: 3 }],
     });
     const stored = (await db.collection("cmsPosts").doc("due-process").get()).data();
@@ -2142,10 +1606,10 @@ describe("scheduled publish snapshot", () => {
 
     await expect(run()).resolves.toMatchObject({
       publishedCount: 1,
-      queueId: "queue-1",
+      queueId: null,
       changes: [{ collection: "cmsPages", id: "contact", sourceVersion: 2 }],
     });
-    expect(enqueuePublishFn).toHaveBeenCalledOnce();
+    expect(enqueuePublishFn).not.toHaveBeenCalled();
     // #2761: scheduling is not approval; blockers return to draft and clear the time.
     const failedDocument = (await db.collection("cmsPosts").doc("open-house").get()).data();
     expect(failedDocument).not.toHaveProperty("publishAt");
@@ -2155,7 +1619,7 @@ describe("scheduled publish snapshot", () => {
       scheduledPublishFailure: {
         failedAt: NOW,
         failedBy: SCHEDULER_ACTOR,
-        reason: "This content type cannot be published on a schedule.",
+        reason: "Use Approve to publish this Sponsor card. It has no detail page and cannot be scheduled.",
       },
     });
     expect(
@@ -2163,8 +1627,8 @@ describe("scheduled publish snapshot", () => {
         .docs[0]
         .data().after,
     ).toMatchObject({
-      reason: "This content type cannot be published on a schedule.",
-      detail: "Unsupported scheduled record type sponsor in cmsPosts",
+      reason: "Use Approve to publish this Sponsor card. It has no detail page and cannot be scheduled.",
+      detail: "Use Approve to publish this Sponsor card. It has no detail page and cannot be scheduled.",
     });
   });
 

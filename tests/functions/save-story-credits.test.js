@@ -17,6 +17,9 @@ import {
 import adminPkg from "../helpers/firebase-admin.js";
 import save from "../../functions/save.js";
 import contract from "../../functions/lib/author-profile-contract.js";
+import deployment from "../../functions/lib/public-deployment.js";
+import ownership from "../../functions/lib/no-build-post-ownership.js";
+import admission from "../../functions/lib/no-build-post-admission.js";
 
 const { createCmsSaveHandler } = save;
 const { AUTHOR_PROFILE_COLLECTIONS, mintAuthorId } = contract;
@@ -463,6 +466,17 @@ describe("story credits at the publish boundary", () => {
       slug: "ada-reporter",
     });
     await seedAuthor(BEN, "ben", "Ben Producer");
+    // Publication runs on the build-free Post owner production uses.
+    const sha = "a".repeat(40);
+    await db.doc(admission.ADMISSION_PATH).set({ schemaVersion: 2, revision: 1, enabled: true,
+      families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });
+    await db.doc(ownership.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: sha, servingEnabled: true, generation: 1 });
+    await db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
+      activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: sha,
+      lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true });
+    await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
+      serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-publisher" } });
   });
 
   afterAll(async () => {

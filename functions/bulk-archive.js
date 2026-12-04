@@ -1,8 +1,6 @@
 "use strict";
 
-const { preparePublicReleaseProducerInTransaction, publicContentChange, publicReleaseProducerOperation } = require("./lib/public-release-producer");
 
-const { bumpPublicContextRevision } = require("./lib/public-context-revision");
 const { prepareDatasetUsageWrites } = require("./lib/dataset-usage");
 
 const { contentVersion } = require("./lib/content-version");
@@ -40,16 +38,11 @@ const {
 } = require("./lib/audit");
 const { CONTENT_LIBRARY_PAGE_SIZE, RECORD_KINDS } = require("./lib/content-library");
 const { mediaUsageDocument } = require("./lib/media-usage");
-const { enqueuePublishBuild } = require("./publish");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const { routePurgeSecretNames } = require("./lib/post-route-purge");
 const { addressedPublishChanges } = require("./lib/publish-build-state");
-const {
-  assertSerializerPublicationAdmissionInTransaction,
-  CmsPublicationRuntimeControlError,
-} = require("./lib/cms-publication-runtime-control");
-const { buildFreeRefusalInTransaction } = require("./lib/build-free-refusal");
-const { DISABLED_MESSAGE } = require("./lib/serializer-publication-control");
+const { CmsPublicationRuntimeControlError } = require("./lib/cms-publication-runtime-control");
+const { DISABLED_MESSAGE, buildFreeRefusalMessage } = require("./lib/build-free-refusal");
 const { WITHDRAWAL_REPAIR_MESSAGE } = require("./lib/transitional-post-withdrawal");
 
 const PUBLICATION_REFUSAL_CODES = new Set([
@@ -154,7 +147,6 @@ function createCmsBulkArchiveHandler(deps = {}) {
     versionHistoryEntryFn = versionHistoryEntry,
     adminLogEntryFn = adminLogEntry,
     now = () => new Date().toISOString(),
-    enqueuePublishBuildFn = enqueuePublishBuild,
     log = logger,
   } = deps;
 
@@ -175,7 +167,6 @@ function createCmsBulkArchiveHandler(deps = {}) {
 
       const source = getClientIp(req);
       const outcomes = [];
-      const withdrawals = [];
       const actorRef = firestore.collection("users").doc(user.uid);
 
       // Deliberately independent and sequential. Independent transactions preserve partial
@@ -268,21 +259,13 @@ function createCmsBulkArchiveHandler(deps = {}) {
               nextDocument: archived, queueRef: firestore.collection("cmsPublishQueue").doc(),
               actor: user, source, config: deps.noBuildConfig, fallback: noBuildFallback,
             }) : null;
-            // Keep legacy admission per item; cloud Post preparation checks its own runtime.
             if (withdrawalVersion && noBuildPublication?.requiresPrimaryAdmission !== false) {
-              const refusal = await buildFreeRefusalInTransaction({ firestore, transaction: tx, collection: "cmsPosts",
-                document: archived, fallbackReason: noBuildFallback.reason, withdrawal: true });
-              if (refusal) throw new BulkArchivePublicationRefusal(refusal);
-              await assertSerializerPublicationAdmissionInTransaction({ firestore, transaction: tx });
+              throw new BulkArchivePublicationRefusal(buildFreeRefusalMessage({ collection: "cmsPosts",
+                document: archived, fallbackReason: noBuildFallback.reason, withdrawal: true }));
             }
             const writeDatasetUsage = await prepareDatasetUsageWrites({ firestore, transaction: tx,
               collection: "cmsPosts", documentId: item.id, snapshot: archived.published,
               previousSnapshot: stored.published, visible: false });
-            const writeReleaseChange = !cardPublication && !noBuildPublication && withdrawalVersion
-              ? await preparePublicReleaseProducerInTransaction({ firestore, transaction: tx,
-                  operationId: publicReleaseProducerOperation("cmsPosts", item.id, archived.version, { action: "archive", snapshot: stored.published }),
-                  changes: [publicContentChange("cmsPosts", item.id, stored, false)] }) : () => {};
-            writeReleaseChange();
             if (cardPublication) {
               publication = cardPublication.publication;
               cardPublication.write();
@@ -292,7 +275,7 @@ function createCmsBulkArchiveHandler(deps = {}) {
                 affectedHomeSections: noBuildPublication.affectedHomeSections, warnings: noBuildPublication.warnings,
                 homeFullBuildQueueId: noBuildPublication.homeFullBuildQueueId };
               noBuildPublication.write();
-            } else if (withdrawalVersion) bumpPublicContextRevision(tx, firestore, { withdrawal: true });
+            }
             writeDatasetUsage();
             tx.set(ref, archived);
             tx.set(
@@ -331,22 +314,10 @@ function createCmsBulkArchiveHandler(deps = {}) {
               }),
             );
 
-            return { id: item.id, status: "archived", version: archived.version, withdrawalVersion: noBuildPublication ? null : withdrawalVersion,
+            return { id: item.id, status: "archived", version: archived.version,
               ...(publication ? { publication } : {}) };
           });
-          const { withdrawalVersion, ...publicOutcome } = outcome;
-          if (publicOutcome.publication?.homeFullBuildQueueId) {
-            try { await require("./lib/transitional-post-withdrawal").enqueuePostWithdrawalBuild({ firestore, operationId: publicOutcome.publication.queueId }); }
-            catch {
-              log.error("Post bulk withdrawal full build could not start");
-              publicOutcome.publication = { ...publicOutcome.publication, status: "failed",
-                queueId: publicOutcome.publication.homeFullBuildQueueId };
-            }
-          }
-          outcomes.push(publicOutcome);
-          if (withdrawalVersion) withdrawals.push({
-            collection: "cmsPosts", id: item.id, sourceVersion: withdrawalVersion, operation: "withdraw",
-          });
+          outcomes.push(outcome);
         } catch (error) {
           const message = archiveRefusalMessage(error);
           log.error("cmsBulkArchiveContent item failed", {
@@ -355,20 +326,6 @@ function createCmsBulkArchiveHandler(deps = {}) {
             causes: confirmationErrorCauses(error),
           });
           outcomes.push({ id: item.id, status: "failed", ...(message ? { message } : {}) });
-        }
-      }
-
-      if (withdrawals.length) {
-        let publication;
-        try {
-          const queued = await enqueuePublishBuildFn({ actor: user, changes: withdrawals, source }, { ...deps, firestore });
-          publication = { status: "queued", queueId: queued.queueId };
-        } catch (error) {
-          log.error("Bulk public withdrawal was not queued", error);
-          publication = { status: "failed", queueId: null };
-        }
-        for (const outcome of outcomes) {
-          if (withdrawals.some((change) => change.id === outcome.id)) outcome.publication = publication;
         }
       }
 

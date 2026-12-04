@@ -85,17 +85,14 @@ const { cmsOnRequest } = require("./lib/cms-edge");
 const { automationWriteRefusal, readAutomationAccount } = require("./lib/automation-accounts");
 const { withCmsSaveWarmup } = require("./lib/cms-save-warmup");
 const { readFrozenLibraryPublicationMessage } = require("./lib/frozen-library-publication");
-const { buildFreeRefusalInTransaction } = require("./lib/build-free-refusal");
+const { buildFreeRefusalMessage, fullBuildRetiredRefusal } = require("./lib/build-free-refusal");
 const { publishSecretBindings } = require("./lib/cms-publish-credentials");
 const logger = require("firebase-functions/logger");
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
-const {
-  assertSerializerPublicationAdmissionInTransaction,
-} = require("./lib/cms-publication-runtime-control");
 const { db } = require("./lib/firebase");
-const { routePurgeConfig, routePurgeSecretNames, prepareRoutePurgeInTransaction,
+const { routePurgeConfig, routePurgeSecretNames,
   attemptPostRoutePurge } = require("./lib/post-route-purge");
 const {
   requireCurrentPrincipalInTransaction,
@@ -2658,12 +2655,7 @@ function createCmsSaveHandler(deps = {}) {
             if (resourceError) throw new SaveRejection(400, resourceError);
             composed.blocks = parsedForPublish.blocks;
           }
-          if (publishesSnapshot && !mayUseNoBuild) {
-            await assertSerializerPublicationAdmissionInTransaction({
-              firestore,
-              transaction: tx,
-            });
-          }
+          if (publishesSnapshot && !mayUseNoBuild) throw fullBuildRetiredRefusal();
           // Publishing is one document transaction, not "save, then copy": the
           // snapshot sees the canonical block ids minted above and the exact
           // metadata/version being committed. Manual publish means go live now;
@@ -3054,12 +3046,8 @@ function createCmsSaveHandler(deps = {}) {
           if (!scheduledTransport) {
             // A schedule with no build-free owner can only fire through the
             // retired full build. Refuse now, with the cause, not at fire time.
-            const refusal = await buildFreeRefusalInTransaction({ firestore, transaction: tx, collection,
-              document: { ...composed, published: scheduledPublishedSnapshot } });
-            if (refusal) throw new SaveRejection(409, refusal);
-          }
-          if (!scheduledTransport && !publicationReadinessChecked && assertPublishReadyFn) {
-            throw new PublicationReadinessRequired();
+            throw new SaveRejection(409, buildFreeRefusalMessage({ collection,
+              document: { ...composed, published: scheduledPublishedSnapshot } }));
           }
         }
         const noBuildFallback = {};
@@ -3074,22 +3062,13 @@ function createCmsSaveHandler(deps = {}) {
           throw new SaveRejection(409, "Publication admission changed. Retry this save.");
         }
         if (publishesSnapshot && mayUseNoBuild && !noBuildPublication) {
-          const refusal = await buildFreeRefusalInTransaction({ firestore, transaction: tx, collection,
-            document: composed, fallbackReason: noBuildFallback.reason });
-          if (refusal) throw new SaveRejection(409, refusal);
-          if (!publicationReadinessChecked) throw new PublicationReadinessRequired();
-          if (publishReadiness?.transport !== "serializer") {
-            throw new SaveRejection(409, "This content requires the existing publication serializer.");
-          }
-          await assertSerializerPublicationAdmissionInTransaction({ firestore, transaction: tx });
+          throw new SaveRejection(409, buildFreeRefusalMessage({ collection,
+            document: composed, fallbackReason: noBuildFallback.reason }));
         }
         const datasetUsageWrite = publishesSnapshot ? await prepareDatasetUsageWrites({ firestore, transaction: tx,
           collection, documentId: docId, snapshot: composed.published, previousSnapshot: stored?.published,
           operationId: noBuildPublication?.operation.operationId, visible: true }) : () => {};
-        const publicationTransport = noBuildPublication?.transport ?? "serializer";
-        const purgeState = publishQueueRef && !noBuildPublication ? await prepareRoutePurgeInTransaction({ firestore, transaction: tx,
-          changes: [{ collection, id: docId, sourceVersion: composed.published.sourceVersion }], config: purgeConfig,
-          publishedSnapshots: [composed.published], now: (routePurge.now ?? Date.now)() }) : undefined;
+        const publicationTransport = noBuildPublication?.transport;
 
         const writeReleaseChange = !noBuildPublication && publishesSnapshot
           ? await preparePublicReleaseProducerInTransaction({ firestore, transaction: tx,
@@ -3126,18 +3105,7 @@ function createCmsSaveHandler(deps = {}) {
             id: docId,
             sourceVersion: composed.published.sourceVersion,
           }];
-          if (noBuildPublication) noBuildPublication.write();
-          else tx.create(publishQueueRef, {
-            status: "pending",
-            transport: publicationTransport,
-            triggeredBy: user.uid,
-            triggeredByEmail: user.email ?? null,
-            triggeredAt: FieldValue.serverTimestamp(),
-            completedAt: null,
-            error: null,
-            changes,
-            ...(purgeState === undefined ? {} : { routePurge: purgeState }),
-          });
+          noBuildPublication.write();
           tx.create(
             publishQueueAuditRef,
             withAutomationAudit(adminLogEntryFn({

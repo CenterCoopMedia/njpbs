@@ -10,6 +10,10 @@ import publication from "../../functions/lib/no-build-post-publication.js";
 import lifecycle from "../../functions/lifecycle-transition.js";
 import buildState from "../../functions/lib/publish-build-state.js";
 import documentSize from "../../functions/lib/document-size.js";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const POST_REFUSAL = "This Post has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
+const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
+const LEGACY_HOME_CARD_REASON = "This Post is copied into a legacy Home card. Change that Home card to a Home source selection, then publish this Post again.";
 const db = isolatedFirestore("no-build-post-scheduling.test.js");
 
 const sha = "a".repeat(40);
@@ -55,6 +59,12 @@ beforeEach(async () => {
 });
 
 describe("build-free scheduled Post acceptance", () => {
+  it("accepts the exact month-end schedule ceiling for a Post", async () => {
+    const scheduleAt = "2026-02-28T15:30:00.000Z";
+    const res = await schedule("first", { scheduleAt, nowAt: "2026-01-31T15:30:00.000Z" });
+    expect(res.code, JSON.stringify(res.body)).toBe(200);
+    expect((await db.doc("cmsPosts/first").get()).data()).toMatchObject({ status: "scheduled", publishAt: scheduleAt, version: 2 });
+  });
   const legacyDependencies = () => ({ assertPublishReadyFn: vi.fn(async () => ({ transport: "github" })),
     assertPublishedMediaSafeFn: vi.fn(async () => {}), enqueuePublishFn: vi.fn(async input => ({ queueId: input.queueId })) });
   // A copied legacy Home card is the remaining reason a Post has no build-free
@@ -79,17 +89,6 @@ describe("build-free scheduled Post acceptance", () => {
     }) };
   }
 
-  it("defers malformed serializer controls without unscheduling a fallback or starving cloud work", async () => {
-    await db.doc("system/publicDeployment/controls/serializer").set({ schemaVersion: 2, enabled: false });
-    const before = { ...post("first"), status: "scheduled", publishAt: due };
-    await legacyHomeCard();
-    await db.doc("cmsPosts/first").set(before);
-    await db.doc("cmsPosts/second").set({ ...post("second"), status: "scheduled", publishAt: due });
-    expect((await run()).publishedCount).toBe(1);
-    expect((await db.doc("cmsPosts/first").get()).data()).toEqual(before);
-    expect((await db.collection("cmsVersionHistory").where("documentId", "==", "first").get()).size).toBe(0);
-    expect((await db.doc("cmsPosts/second").get()).data().status).toBe("published");
-  });
   it("keeps disabled pending serializer rows out of the cloud scheduler cap", async () => {
     await db.doc("system/publicDeployment/controls/serializer").set({ schemaVersion: 1, enabled: false });
     const batch = db.batch();
@@ -132,24 +131,17 @@ describe("build-free scheduled Post acceptance", () => {
     expect(first.scheduledPublishFailure.reason).toContain("The full-site build was retired on October 13, 2026.");
     expect((await db.doc("cmsPosts/second").get()).data()).toMatchObject({ status: "published" });
   });
-  it("runs fallback schedule readiness with the content transaction released", async () => {
+  it("refuses a schedule copied into a legacy Home card before any readiness or write", async () => {
     await legacyHomeCard();
     const readiness = reconcilingReadiness("first");
+    const before = (await db.doc("cmsPosts/first").get()).data();
     const response = await schedule("first", {}, readiness);
-    expect(response.code, JSON.stringify(response.body)).toBe(200);
-    expect(readiness.assertPublishReadyFn).toHaveBeenCalledOnce();
-    expect((await db.collection("cmsVersionHistory").get()).size).toBe(1);
+    expect(response.code, JSON.stringify(response.body)).toBe(409);
+    expect(response.body.error).toBe(LEGACY_HOME_CARD_REASON);
+    expect(readiness.assertPublishReadyFn).not.toHaveBeenCalled();
+    expect((await db.doc("cmsPosts/first").get()).data()).toEqual(before);
+    expect((await db.collection("cmsVersionHistory").get()).size).toBe(0);
     expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
-  });
-
-  it("runs fallback fire readiness with the content transaction released", async () => {
-    await legacyHomeCard();
-    await db.doc("cmsPosts/first").update({ status: "scheduled", publishAt: due });
-    const readiness = reconcilingReadiness("first");
-    expect((await run({ ...legacyDependencies(), ...readiness })).publishedCount).toBe(1);
-    expect(readiness.assertPublishReadyFn).toHaveBeenCalledOnce();
-    expect((await db.collection("cmsVersionHistory").get()).size).toBe(1);
-    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   });
 
   it("fires a due Post behind a full scan of failed fast confirmations", async () => {
@@ -177,7 +169,7 @@ describe("build-free scheduled Post acceptance", () => {
     expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
   });
 
-  it("preserves bounded history when rescheduling clears a large legacy failure", async () => {
+  it("preserves bounded history when rescheduling clears a large earlier failure", async () => {
     const before = { ...post("first"), blocks: [
       { id: "divider", type: "divider", order: 0, visible: true, data: {} },
     ], scheduledPublishFailure: { failedAt: "2026-10-10T12:00:00.000Z", failedBy: "system:scheduler", reason: "x".repeat(1010000) } };
@@ -185,54 +177,45 @@ describe("build-free scheduled Post acceptance", () => {
     expect(bytes).toBeGreaterThan(documentSize.DOCUMENT_SIZE_BUDGET_BYTES);
     expect(bytes).toBeLessThan(documentSize.MAX_DOCUMENT_BYTES);
     await db.doc("cmsPosts/first").set(before);
-    await legacyHomeCard();
-    const response = await schedule("first", {}, legacyDependencies());
+    const response = await schedule("first");
     expect(response.code, JSON.stringify(response.body)).toBe(200);
     const history = (await db.collection("cmsVersionHistory").get()).docs[0].data();
     expect(history).toMatchObject({ beforeTruncated: true, beforeEstimatedBytes: bytes,
       before: { id: "first", status: "draft", version: 1 }, after: { status: "scheduled" } });
     expect(history.before.blocks).toBeUndefined();
-    expect(history.after.scheduledPublicationTransport).toBeUndefined();
+    expect(history.after.scheduledPublicationTransport).toBe("post-no-build-v1");
     expect(documentSize.firestoreDocumentBytes(history, "cmsVersionHistory/fixture")).toBeLessThan(documentSize.DOCUMENT_SIZE_BUDGET_BYTES);
     const audit = (await db.collection("admin_logs").get()).docs[0].data();
     expect(audit.before).toMatchObject({ beforeTruncated: true, beforeEstimatedBytes: bytes });
   });
 
-  it.each(["unsupported", "paused"])("keeps the existing schedule transport before first fast acceptance when %s", async kind => {
+  it.each(["unsupported", "paused"])("refuses a schedule before first fast acceptance when %s", async kind => {
     if (kind === "unsupported") await legacyHomeCard();
     else await db.doc(admission.ADMISSION_PATH).update({ enabled: false, revision: 2 });
     const legacy = legacyDependencies();
+    const before = (await db.doc("cmsPosts/first").get()).data();
     const response = await schedule("first", {}, legacy);
-    expect(response.code, JSON.stringify(response.body)).toBe(200);
-    const document = (await db.doc("cmsPosts/first").get()).data();
-    expect(document.status).toBe("scheduled");
-    expect(document.scheduledPublicationTransport).toBeUndefined();
-    expect(legacy.assertPublishReadyFn).toHaveBeenCalledOnce();
+    expect(response.code, JSON.stringify(response.body)).toBe(409);
+    expect(response.body.error).toBe(kind === "unsupported" ? LEGACY_HOME_CARD_REASON
+      : POST_REFUSAL);
+    expect((await db.doc("cmsPosts/first").get()).data()).toEqual(before);
+    expect(legacy.assertPublishReadyFn).not.toHaveBeenCalled();
     expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
-    expect((await db.collection("cmsVersionHistory").get()).docs[0].data().after.scheduledPublicationTransport).toBeUndefined();
-    const result = await run(legacy);
-    expect(result.publishedCount, JSON.stringify(failures)).toBe(1);
-    expect(result.publications).toBeUndefined();
-    const queues = await db.collection("cmsPublishQueue").get();
-    expect(queues.size).toBe(1);
-    expect(queues.docs[0].data().transport).not.toBe("post-no-build-v1");
-    expect(legacy.assertPublishedMediaSafeFn).toHaveBeenCalledOnce();
-    expect(legacy.enqueuePublishFn).toHaveBeenCalledWith(expect.objectContaining({ queueReserved: true, queueId: result.queueId }));
+    expect((await db.collection("cmsVersionHistory").get()).empty).toBe(true);
   });
 
-  it.each(["program", "event"])("keeps %s scheduling outside paused Post admission", async type => {
+  it.each(["program", "event"])("refuses %s scheduling while Post admission is paused", async type => {
     await db.doc("cmsPosts/first").set({ ...post("first"), type,
       ...(type === "event" ? { startsAt: "2026-10-14T12:00:00.000Z" } : {}),
       description: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Fixture description." }] }] } });
     await db.doc(admission.ADMISSION_PATH).update({ enabled: false, revision: 2 });
     const legacy = legacyDependencies();
     const response = await schedule("first", {}, legacy);
-    expect(response.code, JSON.stringify(response.body)).toBe(200);
-    const result = await run(legacy);
-    expect(result.publishedCount, JSON.stringify(failures)).toBe(1);
-    expect(result.publications).toBeUndefined();
-    expect((await db.doc("cmsPosts/first").get()).data().published.metadata.type).toBe(type);
-    expect(legacy.enqueuePublishFn).toHaveBeenCalledOnce();
+    expect(response.code, JSON.stringify(response.body)).toBe(409);
+    const label = type === "program" ? "Program" : "Event";
+    expect(response.body.error).toBe(`${label} records cannot publish or unpublish since the full-site build was retired on October 13, 2026. Live ${type} pages stay as they are. Ask an administrator.`);
+    expect((await db.doc("cmsPosts/first").get()).data().status).toBe("draft");
+    expect(legacy.enqueuePublishFn).not.toHaveBeenCalled();
   });
 
   it.each(["unsupported", "removed admission"])("records a visible failure for an owned schedule with %s", async kind => {
@@ -393,11 +376,13 @@ describe("build-free scheduled Post acceptance", () => {
     expect((await db.doc(`cmsPublishQueue/${queueId}`).get()).data().status).toBe("failed");
   });
 
-  it("keeps independent fast publication when a mixed legacy build is unavailable", async () => {
+  it("keeps independent fast publication when a mixed legacy Page has no build-free path", async () => {
     expect((await schedule("first")).code).toBe(200);
     await db.doc("cmsPages/home").set({ title: "Home", template: "home", blocks: [], status: "scheduled", version: 1, publishAt: due });
     expect((await run()).publishedCount).toBe(1);
-    expect((await db.doc("cmsPages/home").get()).data().status).toBe("scheduled");
+    expect((await db.doc("cmsPages/home").get()).data()).toMatchObject({ status: "draft",
+      scheduledPublishFailure: { reason: PAGE_REFUSAL } });
+    expect((await db.doc("cmsPosts/first").get()).data().status).toBe("published");
     const queues = await db.collection("cmsPublishQueue").get();
     expect(queues.size).toBe(1);
     expect(queues.docs[0].data().transport).toBe("post-no-build-v1");

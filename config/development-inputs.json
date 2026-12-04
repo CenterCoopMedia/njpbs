@@ -9,7 +9,6 @@
         "functions/lib/publication-runtime-owner.d.ts",
         "functions/lib/editorial-preview-projection.d.ts",
         "functions/lib/cms-public-deployment-writeback.js",
-        "functions/lib/cms-publication-serializer.js",
         "functions/lib/cms-publish-artifact.js",
         "functions/lib/public-deployment.js",
         "functions/lib/public-deployment-coordinator.js",

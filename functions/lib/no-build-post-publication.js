@@ -21,8 +21,8 @@ const { bumpPublicContextRevision, readPublicContextInTransaction, readPublicBac
 const { readNoBuildFamilyAdmission, selectsNoBuildPost } = require("./no-build-family-admission");
 const { validateState, readNoBuildPostOwner, listNoBuildPostOwners, readNoBuildPostCapability, effectiveNoBuildPostState, candidateNoBuildContract, candidateSupportsPost, findNoBuildPostOwnersForSlug, CAPABILITY_PATH } = require("./no-build-post-ownership");
 const { publicationTarget, assertPublicationTarget } = require("./publication-target");
-const { readCmsPublicationRuntimeControlInTransaction, assertCmsPublicationCloudAdmission, assertSerializerPublicationAdmissionInTransaction } = require("./cms-publication-runtime-control");
-const { readSerializerPublicationControlInTransaction } = require("./serializer-publication-control");
+const { readCmsPublicationRuntimeControlInTransaction, assertCmsPublicationCloudAdmission } = require("./cms-publication-runtime-control");
+const { fullBuildRetiredRefusal } = require("./build-free-refusal");
 const { instantBlockAllowed, unsupportedPostBlockReason, joinedRecordIds } = require("./joined-records");
 const { digest: canonicalDigest } = require("./no-build-page-ownership");
 
@@ -79,13 +79,10 @@ function unsupportedSnapshotReason(document) {
 function supportedSnapshot(document) {
   return unsupportedSnapshotReason(document) === null;
 }
-/** An owned route refuses at once. A first admission may still fall back to the
- * serializer while that transport is enabled; once it is off, the reason is the
- * answer staff see instead of a generic unavailability message. */
-async function refuseUnlessSerializerFallback({ firestore, transaction, owned, fallback, reason }) {
-  if (owned) throw refusal(reason);
-  if (fallback) fallback.reason = reason;
-  if (!(await readSerializerPublicationControlInTransaction({ firestore, transaction })).enabled) throw refusal(reason);
+/** The reason is the answer staff see instead of a generic unavailability message. */
+function refuseWithReason({ owned, fallback, reason }) {
+  if (!owned && fallback) fallback.reason = reason;
+  throw refusal(reason);
 }
 async function supportsPostMediaInTransaction(transaction, firestore, document, { accepting = false } = {}) {
   const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: document.published });
@@ -201,8 +198,7 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
     const reason = unsupportedSnapshotReason(nextDocument) ??
       (await supportsPostMediaInTransaction(transaction, firestore, nextDocument, { accepting: true }) ? null : MEDIA_LIMIT_REASON);
     if (reason) {
-      await refuseUnlessSerializerFallback({ firestore, transaction, owned, fallback, reason });
-      return null;
+      refuseWithReason({ owned, fallback, reason });
     }
   }
   const pointerRef = firestore.doc("system/publicDeployment");
@@ -254,8 +250,7 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   // A copied legacy Home card has no build-free refresh. An owned route cannot
   // silently switch transports or leave those copies stale.
   if (affectedHomeSections.some(section => !section.refreshable)) {
-    await refuseUnlessSerializerFallback({ firestore, transaction, owned, fallback, reason: LEGACY_HOME_CARD_REASON });
-    return null;
+    refuseWithReason({ owned, fallback, reason: LEGACY_HOME_CARD_REASON });
   }
   // An initialized complete context is a release prerequisite, not a constant
   // synthesized by the pilot. Every relevant producer advances it atomically.
@@ -283,7 +278,7 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
       throw Object.assign(new Error("The active Post renderer changed. Try this removal again shortly."), { code: "failed-precondition" });
     }
   } else {
-    await assertSerializerPublicationAdmissionInTransaction({ firestore, transaction });
+    throw fullBuildRetiredRefusal();
   }
   for (const slug of slugs) {
     const claims = await listNoBuildPostOwners({ firestore, transaction, slug });
@@ -315,19 +310,19 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   if (cloudWithdrawal) {
     await require("./no-build-post-withdrawal").assertWithdrawalReady({ firestore, transaction });
   }
-  const homeBuild = !operation.visible && !buildFreeWithdrawal ?
-    await require("./transitional-post-withdrawal").preparePostWithdrawalBuild({ firestore, actor, change, operationId: queueRef.id, runtime, transaction,
-      homeAffected: affectedHomeSections.length > 0 }) : null;
+  if (!operation.visible && !buildFreeWithdrawal) {
+    const { WITHDRAWAL_REPAIR_MESSAGE } = require("./transitional-post-withdrawal");
+    throw fullBuildRetiredRefusal(WITHDRAWAL_REPAIR_MESSAGE);
+  }
   const queue = { backgroundRuntime: runtime, status: "pending", transport: TRANSPORT, triggeredBy: actor.uid,
     triggeredByEmail: actor.email ?? null, triggeredAt: FieldValue.serverTimestamp(), completedAt: null,
     error: null, changes: [change], noBuildPost: operation, affectedHomeSections, homeAffected: affectedHomeSections.length > 0,
     ...(!operation.visible ? { withdrawalRevision } : {}),
     ...(cloudWithdrawal && writeBackground.preparationFailed ? { backgroundAdmissionFailed: true } : {}),
-    ...(homeBuild ? { homeFullBuild: homeBuild.receipt } : {}), nextAttemptAt: 0, attempts: 0, claim: null };
+    nextAttemptAt: 0, attempts: 0, claim: null };
   const warnings = !operation.visible && affectedHomeSections.length
     ? [`Home will lose a card in: ${affectedHomeSections.map(section => section.title).join(", ")}. Review those sections.`,
-      homeBuild ? require("./no-build-home-withdrawal").HOME_WITHDRAWAL_WARNING
-        : require("./no-build-post-withdrawal").HOME_OUTPUT_WITHDRAWAL_WARNING] : [];
+      require("./no-build-post-withdrawal").HOME_OUTPUT_WITHDRAWAL_WARNING] : [];
   // Every listing output excludes noindex Posts, but the feed and Content API write a custom link's
   // destination into Posts that link to it. An owner without this field predates it and counts as listed.
   const everListed = (owner.state ? owner.state.everListed !== false : Boolean(previousDocument?.published)) ||
@@ -338,9 +333,9 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
   if (!operation.snapshotDigest) delete nextOwner.snapshotDigest;
   const writeReleaseChange = validationOnly ? () => {} : await preparePublicReleaseProducerInTransaction({ firestore, transaction,
     operationId: queueRef.id, changes: [publicContentChange(collection, documentId, nextDocument, operation.visible, { path: owner.ref.path, data: nextOwner })] });
-  return { transport: TRANSPORT, operation, requiresPrimaryAdmission: provider !== "cloudflare" || Boolean(homeBuild),
-    queueId: queueRef.id, contentQueueId: homeBuild?.queueRef.id ?? queueRef.id,
-    homeFullBuildQueueId: homeBuild?.queueRef.id ?? null, affectedHomeSections, warnings, write() {
+  return { transport: TRANSPORT, operation, requiresPrimaryAdmission: false,
+    queueId: queueRef.id, contentQueueId: queueRef.id,
+    homeFullBuildQueueId: null, affectedHomeSections, warnings, write() {
     writeReleaseChange();
     const cancelPrevious = previousQueue && !["success", "cancelled"].includes(previousQueue.status);
     if (cancelPrevious || supersedePreviousHome) {
@@ -357,10 +352,6 @@ async function prepareNoBuildPostPublication({ firestore, transaction, collectio
       transaction.update(previousHomeRef, { status: "superseded", completedAt: FieldValue.serverTimestamp() });
     }
     transaction.create(queueRef, queue);
-    if (homeBuild) {
-      transaction.create(homeBuild.queueRef, homeBuild.queue);
-      transaction.create(homeBuild.auditRef, homeBuild.audit);
-    }
     transaction.set(owner.ref, nextOwner);
     bumpPublicContextRevision(transaction, firestore, { withdrawal: !operation.visible,
       ...(removalContext && !everListed ? { unlistedWithdrawal: { revision: withdrawalRevision,

@@ -5,12 +5,7 @@ const { adminLogEntry, AUDIT_COLLECTIONS } = require("./audit");
 const { can, canEditContent } = require("./rbac");
 const { contentResourceSection } = require("./content-authorization");
 const { addressedPublishChanges } = require("./publish-build-state");
-const { newDevGithubQueueFields } = require("./dev-publication-queue");
-const { assertSerializerPublicationEnabledInTransaction } = require("./serializer-publication-control");
-const {
-  assertCmsPublicationAdmission,
-  readCmsPublicationRuntimeControlInTransaction,
-} = require("./cms-publication-runtime-control");
+const { fullBuildRetiredRefusal } = require("./build-free-refusal");
 
 function reject(status, message) {
   const error = new Error(message);
@@ -53,11 +48,6 @@ async function reservePublicationRetry({ firestore, actor, changes, baseVersion,
       ? await authorizeInTransactionFn({ firestore, transaction })
       : actor.principal;
     const snapshot = await transaction.get(contentRef);
-    const runtimeControl =
-      await readCmsPublicationRuntimeControlInTransaction({
-        firestore,
-        transaction,
-      });
     const stored = snapshot.exists ? snapshot.data() : null;
     const resource = {
       ownerId: stored?.createdBy,
@@ -86,7 +76,8 @@ async function reservePublicationRetry({ firestore, actor, changes, baseVersion,
           const matching = addressedPublishChanges(queue.changes).some((entry) =>
             entry.collection === change.collection && entry.id === change.id &&
             entry.sourceVersion === change.sourceVersion && entry.operation === change.operation);
-          if (!matching || !["github", "serializer"].includes(queue.transport) ||
+          if (queue.transport === "serializer") throw fullBuildRetiredRefusal();
+          if (!matching || queue.transport !== "github" ||
               typeof queue.triggeredBy !== "string" || !queue.triggeredBy) {
             reject(409, "The existing publication does not match this version. Contact an administrator.");
           }
@@ -101,17 +92,7 @@ async function reservePublicationRetry({ firestore, actor, changes, baseVersion,
         }
       }
     }
-    await assertSerializerPublicationEnabledInTransaction({ firestore, transaction });
-    assertCmsPublicationAdmission(runtimeControl);
-    Object.assign(reservation.queue, await newDevGithubQueueFields({ firestore, transaction,
-      control: runtimeControl, transport }));
-    if (writeRetry) writeRetry();
-    transaction.update(contentRef, {
-      publishBuildPending: true, publishBuildQueueId: reservation.queueRef.id,
-    });
-    transaction.create(reservation.queueRef, reservation.queue);
-    transaction.create(reservation.auditRef, reservation.audit);
-    return { queueId: reservation.queueRef.id, reserved: true, transport, existing: false };
+    throw fullBuildRetiredRefusal();
   });
 }
 

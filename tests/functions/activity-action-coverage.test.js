@@ -194,21 +194,6 @@ const COMPOSED_CODES = {
     "public-deployment.fail",
     "public-deployment.reconcile",
   ],
-  "cms-publication-baseline-retirement.js": [
-    "cms-publication-baseline.retire",
-  ],
-  "cms-publication-baseline-claimed-cancellation.js": [
-    "cms-publication-baseline.cancel-claimed",
-  ],
-  "cms-publication-baseline-unclaimed-cancellation.js": [
-    "cms-publication-baseline.cancel-unclaimed",
-  ],
-  "cms-publication-content-claimed-cancellation.js": [
-    "cms-publication-content.cancel-claimed",
-  ],
-  "cms-content-unpublished-withdrawal-settlement.js": [
-    "cms-content.settle-unpublished-withdrawal",
-  ],
 };
 
 function collectWrittenActions(files = sourceFiles()) {

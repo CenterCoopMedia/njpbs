@@ -41,18 +41,6 @@ const wrappers = [
       [6, "cloudflare-route-read-token"],
     ],
   },
-  {
-    command: "cancel-unclaimed:cms-publication-baseline",
-    path: "../../scripts/cancel-unclaimed-cms-publication-baseline.sh",
-    operator: "cancel-unclaimed-cms-publication-baseline.ts",
-    descriptors: [[3, "firebase-service-account"]],
-  },
-  {
-    command: "cancel-claimed:cms-publication-baseline",
-    path: "../../scripts/cancel-claimed-cms-publication-baseline.sh",
-    operator: "cancel-claimed-cms-publication-baseline.ts",
-    descriptors: [[3, "firebase-service-account"]],
-  },
 ] as const;
 
 describe("CMS publication operator wrappers", () => {

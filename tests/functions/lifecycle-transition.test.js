@@ -17,6 +17,11 @@ import {
   signOut,
 } from "firebase/auth";
 import lifecycleTransition from "../../functions/lifecycle-transition.js";
+import snapshots from "../../functions/lib/publish-snapshot.js";
+import deployment from "../../functions/lib/public-deployment.js";
+import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const PAGE_WITHDRAWAL_REFUSAL = "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.";
 
 const {
   cmsTransitionContent,
@@ -95,6 +100,9 @@ function publishedPage(overrides = {}) {
   };
 }
 
+// A record whose earlier public removal is confirmed, so archiving it needs no publication.
+const withdrawn = { publiclyVisible: false, publicSourceVersion: null, publishBuildPending: false, publishBuildQueueId: null };
+
 function publishedRecord(overrides = {}) {
   return {
     id: "record-1",
@@ -152,6 +160,49 @@ const liveMediaUsage = (sourceVersion) => ({
   assetIds: ["live-image"],
   occurrenceCount: 1,
 });
+
+// Page withdrawal runs on the build-free Page owner production uses. Only the
+// target hint is development; every SDK method stays on the local emulator.
+function developmentTarget(db) {
+  return new Proxy(db, { get(target, key) {
+    if (key === "projectId") return "njpbs-site-dev";
+    const value = Reflect.get(target, key);
+    return typeof value === "function" ? value.bind(target) : value;
+  } });
+}
+
+// Store the Page with a real published snapshot and an accepted build-free owner.
+async function ownPage(db, page) {
+  const sha = "a".repeat(40);
+  const operationId = "A".repeat(20);
+  const published = snapshots.createPublishedSnapshot({ collection: "cmsPages",
+    document: { id: page.id, version: page.published.sourceVersion, title: page.published.title, blocks: [] },
+    publishedAt: "2026-08-10T12:00:00.000Z", publishedBy: "author-1" });
+  const stored = { ...page, published };
+  const path = `/${page.id}/`;
+  const state = { schemaVersion: 1, pageId: page.id, operationId, rendererSha: sha,
+    sourceVersion: page.published.sourceVersion, generation: 1, path, ownedPaths: [path], visible: true,
+    snapshotDigest: pageOwnership.digest(published), servingEnabled: true, admissionRevision: 6,
+    runtime: { owner: "cloudflare", release: sha } };
+  await Promise.all([
+    db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 7, enabled: true,
+      families: { pages: { mode: "ids", ids: [page.id] } }, backgroundBucket: "njpbs-dev-public-artifacts" }),
+    db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
+      activeCommitSha: sha, activeDeploymentId: "11111111-1111-4111-8111-111111111111", lastReservedGeneration: 1,
+      newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true }),
+    db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 7 }),
+    db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
+      serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-dev-publisher" } }),
+    db.doc(pageOwnership.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: sha, servingEnabled: true, generation: 1,
+      terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: sha } }),
+    db.doc(`cmsPages/${page.id}`).set(stored),
+    db.doc(`${pageOwnership.PAGE_OWNER_COLLECTION}/${page.id}`).set(state),
+    db.doc(`cmsPublishQueue/${operationId}`).set({ status: "success", transport: "page-no-build-v1",
+      noBuildPage: state, backgroundRuntime: state.runtime }),
+    pageOwnership.pageRouteRef(db, path).set({ schemaVersion: 1, pageId: page.id, path }),
+  ]);
+  return stored;
+}
 
 async function transition(db, body, deps = {}) {
   const handler = createCmsTransitionContentHandler({
@@ -487,7 +538,7 @@ describe("cmsTransitionContent", () => {
     await db
       .collection("cmsPosts")
       .doc("record-1")
-      .set(storedArticle({ status: "published" }));
+      .set(storedArticle({ status: "published", ...withdrawn }));
 
     const res = await transition(
       db,
@@ -720,14 +771,10 @@ describe("cmsTransitionContent", () => {
   );
 
   it("unpublishes a page and commits complete history plus compact audit evidence", async () => {
-    const before = publishedPage();
-    await Promise.all([
-      db.collection("cmsPages").doc("watch").set(before),
-      db.collection("cmsPages/watch/mediaUsage").doc("published")
-        .set(liveMediaUsage(4)),
-    ]);
+    const before = await ownPage(db, publishedPage());
+    await db.collection("cmsPages/watch/mediaUsage").doc("published").set(liveMediaUsage(4));
 
-    const res = await transition(db, {
+    const res = await transition(developmentTarget(db), {
       collection: "cmsPages",
       id: "watch",
       baseVersion: 4,
@@ -786,28 +833,6 @@ describe("cmsTransitionContent", () => {
       });
   });
 
-  it("requests an exact withdrawal and preserves recovery when dispatch fails", async () => {
-    await db.collection("cmsPages").doc("watch").set(publishedPage());
-    const enqueuePublishBuildFn = vi.fn(async () => { throw new Error("Dispatch unavailable"); });
-    const log = { error: vi.fn(), warn: vi.fn() };
-    const res = await transition(db, {
-      collection: "cmsPages", id: "watch", baseVersion: 4, action: "unpublish",
-    }, { enqueuePublishBuildFn, log });
-    expect(res.statusCode).toBe(200);
-    expect(res.body.publication).toEqual({ status: "failed", queueId: null,
-      errorId: expect.stringMatching(/^[0-9a-f-]{36}$/) });
-    expect(log.error.mock.calls).toEqual([
-      ["Public withdrawal was not queued", { errorId: res.body.publication.errorId,
-        errorType: "Error", errorCode: null }],
-    ]);
-    expect(enqueuePublishBuildFn).toHaveBeenCalledWith(expect.objectContaining({
-      changes: [{ collection: "cmsPages", id: "watch", sourceVersion: 4, operation: "withdraw" }],
-    }), expect.any(Object));
-    const stored = (await db.collection("cmsPages").doc("watch").get()).data();
-    expect(stored).toMatchObject({ publiclyVisible: false, publishBuildPending: true, publishBuildQueueId: null });
-    expect(stored.published).toEqual(publishedPage().published);
-  });
-
   it.each([
     [{}, 500, "Error", null],
     [{ code: "failed-precondition" }, 503, "Error", "failed-precondition"],
@@ -833,11 +858,10 @@ describe("cmsTransitionContent", () => {
   });
 
   it.each(["draft", "approved", "scheduled"])("withdraws an older public snapshot from working %s", async (status) => {
-    const before = publishedPage({ status, publiclyVisible: true, title: "New working title",
+    const before = await ownPage(db, publishedPage({ status, publiclyVisible: true, title: "New working title",
       ...(status === "scheduled" ? { publishAt: "2030-01-01T00:00:00.000Z" } : {}),
-    });
-    await db.collection("cmsPages").doc("watch").set(before);
-    const res = await transition(db, { collection: "cmsPages", id: "watch", baseVersion: 4, action: "unpublish" });
+    }));
+    const res = await transition(developmentTarget(db), { collection: "cmsPages", id: "watch", baseVersion: 4, action: "unpublish" });
     expect(res.statusCode).toBe(200);
     expect(res.body.document).toMatchObject({ status: status === "scheduled" ? "draft" : status, publiclyVisible: false,
       version: 5, title: "New working title", published: before.published });
@@ -845,30 +869,27 @@ describe("cmsTransitionContent", () => {
     expect(res.body.publication.status).toBe("queued");
   });
 
-  it.each([
-    ["cmsPages", "watch", publishedPage()],
-    ["cmsPosts", "record-1", publishedRecord()],
-  ])("unpublishes scheduled %s content to draft without implying approval", async (collection, id, current) => {
+  it("unpublishes scheduled content to draft without implying approval", async () => {
     // #2761: a scheduled working version may never have been approved.
-    const before = {
-      ...current,
+    const collection = "cmsPages";
+    const id = "watch";
+    const before = await ownPage(db, {
+      ...publishedPage(),
       status: "scheduled",
       publiclyVisible: true,
       publishAt: "2030-01-01T00:00:00.000Z",
       version: 4,
-    };
-    await db.collection(collection).doc(id).set(before);
-    const enqueuePublishBuildFn = vi.fn(async () => ({ queueId: "withdrawal-queue" }));
+    });
 
-    const res = await transition(db, {
+    const res = await transition(developmentTarget(db), {
       collection, id, baseVersion: 4, action: "unpublish",
-    }, { enqueuePublishBuildFn });
+    });
 
     expect(res.statusCode).toBe(200);
     expect(res.body).toMatchObject({
       fromStatus: "scheduled", toStatus: "draft", version: 5,
       document: { status: "draft", publiclyVisible: false, version: 5, published: before.published },
-      publication: { status: "queued", queueId: "withdrawal-queue" },
+      publication: { status: "queued", transport: "page-no-build-v1" },
     });
     expect(res.body.document).not.toHaveProperty("publishAt");
     const stored = (await db.collection(collection).doc(id).get()).data();
@@ -888,16 +909,14 @@ describe("cmsTransitionContent", () => {
         after: { status: "draft", version: 5 },
       }),
     ]);
-    expect(enqueuePublishBuildFn).toHaveBeenCalledWith(expect.objectContaining({
-      changes: [{ collection, id, sourceVersion: before.published.sourceVersion, operation: "withdraw" }],
-    }), expect.any(Object));
+    expect((await db.doc(`cmsPublishQueue/${res.body.publication.queueId}`).get()).data().changes)
+      .toEqual([{ collection, id, sourceVersion: before.published.sourceVersion, operation: "withdraw" }]);
   });
 
   it("keeps a safe bounded receipt when complete lifecycle history would be too large", async () => {
-    const before = publishedPage({ legacyPayload: "x".repeat(600_000) });
-    await db.collection("cmsPages").doc("watch").set(before);
+    const before = await ownPage(db, publishedPage({ legacyPayload: "x".repeat(600_000) }));
 
-    const res = await transition(db, {
+    const res = await transition(developmentTarget(db), {
       collection: "cmsPages",
       id: "watch",
       baseVersion: 4,
@@ -925,7 +944,7 @@ describe("cmsTransitionContent", () => {
   it.each(["draft", "approved"])(
     "archives saved %s content",
     async (status) => {
-      await db.collection("cmsPosts").doc("record-1").set(publishedRecord({ status }));
+      await db.collection("cmsPosts").doc("record-1").set(publishedRecord({ status, ...withdrawn }));
 
       const archived = await transition(db, {
         collection: "cmsPosts",
@@ -1022,79 +1041,10 @@ describe("cmsTransitionContent", () => {
     },
   );
 
-  it.each([
-    {
-      label: "an unrelated active queue",
-      status: "pending",
-      changes: [{
-        collection: "cmsPosts",
-        id: "another-record",
-        sourceVersion: 3,
-        operation: "withdraw",
-      }],
-    },
-    {
-      label: "a terminal queue",
-      status: "failed",
-      changes: [{
-        collection: "cmsPosts",
-        id: "record-1",
-        sourceVersion: 3,
-        operation: "withdraw",
-      }],
-    },
-  ])("queues a new public withdrawal after $label", async ({ status, changes }) => {
-    const record = publishedRecord({
-      status: "draft",
-      publiclyVisible: false,
-      publicSourceVersion: 3,
-      publishBuildPending: true,
-      publishBuildQueueId: "existing-removal",
-    });
-    await Promise.all([
-      db.collection("cmsPosts").doc("record-1").set(record),
-      db.collection("cmsPublishQueue").doc("existing-removal").set({
-        status,
-        changes,
-      }),
-    ]);
-    const enqueuePublishBuildFn = vi.fn(async () => ({ queueId: "new-removal" }));
-
-    const archived = await transition(db, {
-      collection: "cmsPosts",
-      id: "record-1",
-      baseVersion: 3,
-      action: "archive",
-    }, { requirePrincipalFn: adminUser, enqueuePublishBuildFn });
-
-    expect(archived.statusCode).toBe(200);
-    expect(enqueuePublishBuildFn).toHaveBeenCalledOnce();
-    expect(enqueuePublishBuildFn).toHaveBeenCalledWith(expect.objectContaining({
-      changes: [{
-        collection: "cmsPosts",
-        id: "record-1",
-        sourceVersion: 3,
-        operation: "withdraw",
-      }],
-    }), expect.any(Object));
-    expect(archived.body.publication).toEqual({
-      status: "queued",
-      queueId: "new-removal",
-    });
-    expect(archived.body.document).toMatchObject({
-      status: "archived",
-      version: 4,
-      publiclyVisible: false,
-      publicSourceVersion: 3,
-      publishBuildPending: true,
-      publishBuildQueueId: "new-removal",
-      published: record.published,
-    });
-  });
-
   it("archives scheduled content without restoring its schedule metadata", async () => {
     await db.collection("cmsPosts").doc("record-1").set(publishedRecord({
       status: "scheduled",
+      ...withdrawn,
       scheduledPublishFailure: {
         failedAt: "2026-08-13T18:30:00.000Z",
         failedBy: "system:scheduler",
@@ -1127,9 +1077,9 @@ describe("cmsTransitionContent", () => {
     expect(restored.body.document.scheduledPublishFailure).toBeUndefined();
   });
 
-  it("archives a published record and restores the archived record to draft", async () => {
+  it("archives a withdrawn record and restores the archived record to draft", async () => {
     await Promise.all([
-      db.collection("cmsPosts").doc("record-1").set(publishedRecord()),
+      db.collection("cmsPosts").doc("record-1").set(publishedRecord(withdrawn)),
       db.collection("cmsPosts/record-1/mediaUsage").doc("published")
         .set(liveMediaUsage(3)),
     ]);
@@ -1243,7 +1193,7 @@ describe("cmsTransitionContent", () => {
     // resource stated no desk to match. It can now transition the pages in its own area
     // and still nothing else -- and a page id nobody may reach answers the same way
     // whether or not it exists, so the endpoint stays a non-oracle.
-    await db.collection("cmsPages").doc("watch").set(publishedPage());
+    await ownPage(db, publishedPage());
     await db
       .collection("cmsPages")
       .doc("support")
@@ -1275,7 +1225,7 @@ describe("cmsTransitionContent", () => {
     expect(await rows(db, "cmsVersionHistory")).toHaveLength(0);
     expect(await rows(db, "admin_logs")).toHaveLength(0);
 
-    const inArea = await transition(db, {
+    const inArea = await transition(developmentTarget(db), {
       collection: "cmsPages",
       id: "watch",
       baseVersion: 4,
@@ -1316,7 +1266,7 @@ describe("cmsTransitionContent", () => {
     expect(await rows(db, "cmsVersionHistory")).toHaveLength(0);
   });
 
-  it("serves the exported endpoint through real auth and Firestore wiring", async () => {
+  it("serves the exported endpoint refusal through real auth and Firestore wiring", async () => {
     // Finish account creation before password sign-in: refreshing a signup token
     // retains auth_time, which can precede the emulator's validSince.
     await admin.auth().createUser({
@@ -1351,21 +1301,13 @@ describe("cmsTransitionContent", () => {
       }),
     });
 
-    expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toMatchObject({
-      success: true,
-      action: "unpublish",
-      document: { status: "draft", updatedBy: uid, version: 5 },
-    });
-    expect(await rows(db, "cmsVersionHistory")).toHaveLength(1);
-    expect((await rows(db, "admin_logs")).map((entry) => entry.action).sort()).toEqual([
-      "cms.publish", "cms.unpublish",
-    ]);
-    expect(await rows(db, "cmsPublishQueue")).toEqual([
-      expect.objectContaining({ changes: [
-        { collection: "cmsPages", id: "watch", sourceVersion: 4, operation: "withdraw" },
-      ] }),
-    ]);
+    // A Page last published by the retired full build has no build-free removal.
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ error: PAGE_WITHDRAWAL_REFUSAL });
+    expect((await db.collection("cmsPages").doc("watch").get()).data()).toEqual(publishedPage());
+    expect(await rows(db, "cmsVersionHistory")).toHaveLength(0);
+    expect(await rows(db, "admin_logs")).toHaveLength(0);
+    expect(await rows(db, "cmsPublishQueue")).toHaveLength(0);
   }, 20_000);
 
   it("rejects an unauthenticated exported request without changing content", async () => {

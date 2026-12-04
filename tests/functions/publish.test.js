@@ -20,10 +20,11 @@ import {
 } from "firebase/auth";
 import publish from "../../functions/publish.js";
 import runtimePublication from "../../functions/lib/public-runtime-publication.js";
+// The staff-facing refusal, copied from what production shows; never import it.
+const RETIRED_BUILD_REFUSAL = "The full-site build was retired on October 13, 2026. This change has no build-free publication path yet. Ask an administrator.";
 
 const {
   createCmsPublishHandler,
-  enqueuePublishBuild,
   INVALID_PUBLISH_TRANSPORT_ERROR,
   PUBLISH_TRANSPORT,
 } = publish;
@@ -272,7 +273,7 @@ describe("cms publish function", () => {
     expect(await queueDocs()).toHaveLength(0);
   });
 
-  it("lets a Publisher enqueue a build", async () => {
+  it("admits a Publisher to the build request and refuses it without a build-free path", async () => {
     const user = await signInAs("editor@example.com");
     await seedUser(user.uid, {
       email: user.email,
@@ -281,96 +282,9 @@ describe("cms publish function", () => {
 
     const res = await callFn("cmsPublish", user.token, { changes: [] });
 
-    expect(res.status).toBe(200);
-    expect(await queueDocs()).toHaveLength(1);
-  });
-
-  it("allows an admin to enqueue serializer work without GitHub credentials", async () => {
-    const adminUser = await signInAs("admin@example.com");
-    await seedUser(adminUser.uid, { email: adminUser.email, accessTier: "admin" });
-
-    const res = await callFn("cmsPublish", adminUser.token, {
-      changes: [{ id: "home" }],
-    });
-    const body = await res.json();
-
-    expect(res.status).toBe(200);
-    expect(body).toMatchObject({ dispatched: false, status: "pending", transport: "serializer" });
-    const docs = await queueDocs();
-    expect(docs).toHaveLength(1);
-    expect(docs[0]).toMatchObject({
-      status: "pending",
-      triggeredBy: adminUser.uid,
-    });
-    expect(docs[0].changes).toHaveLength(1);
-    const logs = await adminLogs();
-    expect(logs).toHaveLength(1);
-    expect(logs[0].action).toBe("cms.publish");
-  });
-
-  it("retries a working draft through the endpoint without saving it", async () => {
-    const principal = { id: "retry-editor", grants: [{ role: "admin" }] };
-    const ref = db.collection("cmsPosts").doc("post-one");
-    await ref.set({ type: "post", version: 7, status: "draft", title: "Unsaved elsewhere",
-      publiclyVisible: true, published: { sourceVersion: 4 }, createdBy: principal.id });
-    const enqueuePublishBuildFn = vi.fn(async (fields) => ({
-      success: true, queueId: fields.queueId, status: "pending", dispatched: false,
-    }));
-    const handler = createCmsPublishHandler({ firestore: db,
-      requirePrincipalFn: async () => ({ uid: principal.id, principal }),
-      assertPublishReadyFn: async () => ({ transport: "serializer" }),
-      assertPublishedMediaSafeFn: async () => {}, enqueuePublishBuildFn });
-    const request = { retry: true, baseVersion: 7,
-      changes: [{ collection: "cmsPosts", id: ref.id, sourceVersion: 4 }] };
-    const res = makeRes();
-    await handler(makeReq({ body: request }), res);
-    expect(res.statusCode).toBe(200);
-    expect(enqueuePublishBuildFn).toHaveBeenCalledWith(expect.objectContaining({
-      queueReserved: true, changes: request.changes,
-    }), expect.any(Object));
-    expect((await ref.get()).data()).toMatchObject({ version: 7, status: "draft", title: "Unsaved elsewhere", published: { sourceVersion: 4 } });
-    const stale = makeRes();
-    await handler(makeReq({ body: { ...request, baseVersion: 6 } }), stale);
-    expect(stale.statusCode).toBe(409);
-    expect(enqueuePublishBuildFn).toHaveBeenCalledOnce();
-  });
-
-  it("uses the queue reserved by scheduled publication", async () => {
-    const queueId = "scheduled-queue";
-    const changes = [
-      { collection: "cmsPages", id: "contact", sourceVersion: 4 },
-    ];
-    await db.collection("cmsPublishQueue").doc(queueId).set({
-      status: "reserved",
-      transport: "serializer",
-      triggeredBy: "system:scheduler",
-      triggeredByEmail: null,
-      triggeredAt: admin.firestore.FieldValue.serverTimestamp(),
-      completedAt: null,
-      error: null,
-      changes,
-    });
-
-    await expect(
-      enqueuePublishBuild(
-        {
-          actor: { uid: "system:scheduler", email: null },
-          changes,
-          source: "scheduler",
-          readiness: { transport: "serializer" },
-          queueId,
-          queueReserved: true,
-        },
-        {
-          firestore: db,
-          assertPublishedMediaSafeFn: vi.fn(),
-          logAdminActionFn: vi.fn(),
-        },
-      ),
-    ).resolves.toMatchObject({ queueId, status: "pending" });
-    expect(await queueDocs()).toMatchObject([
-      { id: queueId, status: "pending", changes },
-    ]);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(RETIRED_BUILD_REFUSAL);
+    expect(await queueDocs()).toHaveLength(0);
   });
 
   it("settles an exact runtime receipt without a queue or scheduled retry", async () => {
@@ -703,138 +617,6 @@ describe("cms publish function", () => {
     expect(enqueuePublishBuildFn).toHaveBeenCalledOnce();
   });
 
-  it("atomically queues serializer work with its audit and revision claim", async () => {
-    const contentRef = db.collection("cmsPages").doc("home");
-    await contentRef.set({
-      status: "published",
-      publishBuildPending: true,
-      publishBuildQueueId: null,
-      published: { sourceVersion: 4 },
-    });
-    const getDevCredentials = vi.fn(() => {
-      throw new Error("The serializer must not read development credentials");
-    });
-    const fetchImpl = vi.fn();
-    const handler = createCmsPublishHandler({
-      firestore: db,
-      requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      getTransport: () => "serializer",
-      getDevCredentials,
-      isWritebackConfigured: false,
-      fetchImpl,
-    });
-    const res = makeRes();
-
-    await handler(
-      makeReq({
-        body: {
-          changes: [
-            { collection: "cmsPages", id: "home", sourceVersion: 4 },
-          ],
-        },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({
-      dispatched: false,
-      status: "pending",
-      transport: "serializer",
-    });
-    expect(getDevCredentials).not.toHaveBeenCalled();
-    expect(fetchImpl).not.toHaveBeenCalled();
-    const docs = await queueDocs();
-    expect(docs).toHaveLength(1);
-    expect(docs[0]).toMatchObject({
-      status: "pending",
-      transport: "serializer",
-      triggeredBy: "u1",
-    });
-    expect((await contentRef.get()).data()).toMatchObject({
-      publishBuildPending: true,
-      publishBuildQueueId: docs[0].id,
-      published: { sourceVersion: 4 },
-    });
-    const logs = await adminLogs();
-    expect(logs).toHaveLength(1);
-    expect(logs[0]).toMatchObject({
-      action: "cms.publish",
-      target: docs[0].id,
-      after: {
-        status: "pending",
-        transport: "serializer",
-        changesCount: 1,
-      },
-    });
-  });
-
-  it("refuses a new serializer queue while publication admission is paused", async () => {
-      await db.collection("system").doc("cmsPublicationRuntime").set({
-        schemaVersion: 1,
-        phase: "paused",
-        commitSha: "a".repeat(40),
-        serializerId: "cloud-publication-primary",
-      });
-
-      await expect(enqueuePublishBuild({
-        actor: { uid: "u1", email: "u1@x" },
-        changes: [],
-        readiness: { transport: "serializer" },
-      }, {
-        firestore: db,
-        assertPublishedMediaSafeFn: vi.fn(async () => {}),
-      })).rejects.toThrow("paused for a serializer handoff");
-      expect(await queueDocs()).toHaveLength(0);
-      expect(await adminLogs()).toHaveLength(0);
-  });
-
-  it("opens an admitted reserved serializer queue after a later pause without GitHub configuration", async () => {
-    const queueId = "11111111111111111111";
-    const changes = [
-      { collection: "cmsPages", id: "home", sourceVersion: 4 },
-    ];
-    await Promise.all([
-      db.collection("system").doc("cmsPublicationRuntime").set({
-        schemaVersion: 1,
-        phase: "paused",
-        commitSha: "a".repeat(40),
-        serializerId: "cloud-publication-primary",
-      }),
-      db.collection("cmsPages").doc("home").set({
-        status: "published",
-        publishBuildPending: true,
-        publishBuildQueueId: queueId,
-        published: { sourceVersion: 4 },
-      }),
-      db.collection("cmsPublishQueue").doc(queueId).set({
-        status: "reserved",
-        transport: "serializer",
-        triggeredBy: "u1",
-        triggeredByEmail: "u1@x",
-        triggeredAt: admin.firestore.Timestamp.fromMillis(1_787_000_000_000),
-        completedAt: null,
-        error: null,
-        changes,
-      }),
-    ]);
-
-    await withPublishEnv({ CMS_PUBLISH_GITHUB_REPOSITORY: "" }, async isolatedPublish => {
-    await expect(isolatedPublish.enqueuePublishBuild({
-      actor: { uid: "u1", email: "u1@x" },
-      changes,
-      readiness: { transport: "serializer" },
-      queueId,
-      queueReserved: true,
-    }, {
-      firestore: db,
-      assertPublishedMediaSafeFn: vi.fn(async () => {}),
-    })).resolves.toMatchObject({ queueId, status: "pending" });
-    });
-    expect((await db.collection("cmsPublishQueue").doc(queueId).get()).data())
-      .toMatchObject({ status: "pending", changes });
-  });
-
   it.each(["unknown", "github"])("refuses production transport %s before credential access or queue mutation", async transport => {
     const getDevCredentials = vi.fn();
     const fetchImpl = vi.fn();
@@ -855,90 +637,6 @@ describe("cms publish function", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(await queueDocs()).toHaveLength(0);
     expect(await adminLogs()).toHaveLength(0);
-  });
-
-  it("leaves no serializer queue or revision claim when audit creation fails", async () => {
-    const contentRef = db.collection("cmsPages").doc("home");
-    await contentRef.set({
-      status: "published",
-      publishBuildPending: true,
-      publishBuildQueueId: null,
-      published: { sourceVersion: 4 },
-    });
-    const handler = createCmsPublishHandler({
-      firestore: db,
-      requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      getTransport: () => "serializer",
-      adminLogEntryFn: () => {
-        throw new Error("audit unavailable");
-      },
-    });
-    const res = makeRes();
-
-    await handler(
-      makeReq({
-        body: {
-          changes: [
-            { collection: "cmsPages", id: "home", sourceVersion: 4 },
-          ],
-        },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(500);
-    expect(res.body.error).toBe("audit unavailable");
-    expect(await queueDocs()).toHaveLength(0);
-    expect(await adminLogs()).toHaveLength(0);
-    expect((await contentRef.get()).data()).toMatchObject({
-      publishBuildPending: true,
-      publishBuildQueueId: null,
-    });
-  });
-
-  it("marks only the exact published revision in flight when the serializer accepts it", async () => {
-    const currentRef = db.collection("cmsPages").doc("home");
-    const newerRef = db.collection("cmsPages").doc("contact");
-    await Promise.all([
-      currentRef.set({
-        status: "published",
-        publishBuildPending: true,
-        published: { sourceVersion: 4 },
-      }),
-      newerRef.set({
-        status: "published",
-        publishBuildPending: true,
-        published: { sourceVersion: 6 },
-      }),
-    ]);
-    const handler = createCmsPublishHandler({
-      firestore: db,
-      requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      fetchImpl: vi.fn().mockResolvedValue({ ok: true, status: 204 }),
-    });
-    const res = makeRes();
-
-    await handler(
-      makeReq({
-        body: {
-          changes: [
-            { collection: "cmsPages", id: "home", sourceVersion: 4 },
-            { collection: "cmsPages", id: "contact", sourceVersion: 5 },
-          ],
-        },
-      }),
-      res,
-    );
-
-    expect(res.statusCode).toBe(200);
-    const queue = (await queueDocs())[0];
-    expect((await currentRef.get()).data()).toMatchObject({
-      publishBuildPending: true,
-      publishBuildQueueId: queue.id,
-    });
-    const newer = (await newerRef.get()).data();
-    expect(newer.publishBuildPending).toBe(true);
-    expect(newer.publishBuildQueueId).toBeUndefined();
   });
 
   it("keeps inline reconciliation until the scheduled replacement is enabled", async () => {
@@ -1142,38 +840,6 @@ describe("cms publish function", () => {
     expect(await queueDocs()).toHaveLength(0);
   });
 
-  it("queues serializer work when every admitted snapshot uses site seed media", async () => {
-    await Promise.all([
-      db
-        .collection("cmsPages")
-        .doc("home")
-        .set(publishedPageWithAsset("launch-home")),
-      db
-        .collection("media_assets")
-        .doc("launch-home")
-        .set(privateSiteSeedImage("launch-home")),
-      db
-        .collection("media_assets_public")
-        .doc("launch-home")
-        .set(publicSiteSeedImage("launch-home")),
-    ]);
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 204 });
-    const handler = createCmsPublishHandler({
-      firestore: db,
-      requireAdminFn: async () => ({ uid: "u1", email: "u1@x" }),
-      fetchImpl: fetchMock,
-      now: () => Date.parse("2026-08-14T20:00:00.000Z"),
-    });
-    const res = makeRes();
-
-    await handler(makeReq({ body: { changes: [] } }), res);
-
-    expect(res.statusCode).toBe(200);
-    expect(res.body).toMatchObject({ dispatched: false, status: "pending", transport: "serializer" });
-    expect(fetchMock).not.toHaveBeenCalled();
-    expect(await queueDocs()).toHaveLength(1);
-  });
-
   it("refuses to publish when the billing kill switch is engaged", async () => {
     const fetchMock = vi.fn();
     const handler = createCmsPublishHandler({
@@ -1201,8 +867,9 @@ describe("cms publish function", () => {
 // The save path authorizes a publish against the record's own desk, so a scoped editor can
 // commit a published snapshot. The transport used to ask the unsectioned question, which
 // refused them right after that snapshot committed: the content was live in Firestore and
-// no build was ever dispatched. These cases pin both directions -- in scope succeeds all
-// the way to a queue row, out of scope fails before anything moves.
+// no build was ever dispatched. These cases pin the refusal direction: out of scope fails
+// before anything moves. An in-scope publish reaches its build-free queue row in
+// no-build-multi-post-integration.test.js.
 describe("section-scoped publish", () => {
   const POST = "scoped-record-1";
 
@@ -1278,46 +945,6 @@ describe("section-scoped publish", () => {
     });
     return user;
   }
-
-  it("carries a Publisher's publish from the save through to a queued build", async () => {
-    const user = await publisher("watch-editor@example.com");
-    await seedApprovedRecord("watch", "somebody-else");
-
-    // The Content tab uses the publication receipt when the save queues the build.
-    const saved = await callFn("cmsSaveContent", user.token, {
-      collection: "cmsPosts",
-      id: POST,
-      baseVersion: 1,
-      publish: true,
-      document: {},
-    });
-    expect(saved.status).toBe(200);
-    const savedBody = await saved.json();
-    expect(savedBody.publication).toMatchObject({
-      queueId: expect.any(String),
-      dispatched: false,
-      status: "pending",
-      transport: "serializer",
-    });
-    const { queueId } = savedBody.publication;
-    const stored = (await db.collection("cmsPosts").doc(POST).get()).data();
-    expect(stored).toMatchObject({
-      status: "published",
-      version: 2,
-      published: { sourceVersion: 2 },
-      publishBuildPending: true,
-      publishBuildQueueId: queueId,
-    });
-    expect(await queueDocs()).toEqual([
-      expect.objectContaining({
-        id: queueId,
-        status: "pending",
-        transport: "serializer",
-        triggeredBy: user.uid,
-        changes: [{ collection: "cmsPosts", id: POST, sourceVersion: 2 }],
-      }),
-    ]);
-  });
 
   it("refuses an out-of-scope publish before the save commits anything", async () => {
     const user = await scopedEditor("station-outsider@example.com", ["watch"]);
@@ -1405,7 +1032,7 @@ describe("section-scoped publish", () => {
     expect(await adminLogs()).toHaveLength(0);
   });
 
-  it("lets a Publisher publish a canonical page", async () => {
+  it("authorizes a Publisher for a canonical page and refuses the retired build", async () => {
     const user = await publisher("watch-pages@example.com");
     await db.collection("cmsPages").doc("schedule").set({
       id: "schedule",
@@ -1424,8 +1051,9 @@ describe("section-scoped publish", () => {
       changes: [{ collection: "cmsPages", id: "schedule", sourceVersion: 2 }],
     });
 
-    expect(build.status).toBe(200);
-    expect(await queueDocs()).toHaveLength(1);
+    expect(build.status).toBe(409);
+    expect((await build.json()).error).toBe(RETIRED_BUILD_REFUSAL);
+    expect(await queueDocs()).toHaveLength(0);
   });
 
   it("refuses a scoped editor a canonical page in another public area", async () => {
@@ -1460,7 +1088,8 @@ describe("section-scoped publish", () => {
       changes: [{ collection: "cmsPosts", id: "not-even-stored", sourceVersion: 9 }],
     });
 
-    expect(build.status).toBe(200);
-    expect(await queueDocs()).toHaveLength(1);
+    expect(build.status).toBe(409);
+    expect((await build.json()).error).toBe(RETIRED_BUILD_REFUSAL);
+    expect(await queueDocs()).toHaveLength(0);
   });
 });

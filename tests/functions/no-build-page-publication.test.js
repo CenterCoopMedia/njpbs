@@ -21,6 +21,9 @@ import reconcile from "../../functions/lib/publish-reconcile.js";
 import reporting from "../../functions/lib/data-hub-reporting.js";
 import contextRevision from "../../functions/lib/public-context-revision.js";
 import { DEFAULT_SITE_NAVIGATION } from "../../packages/content-core/src/cms-settings.ts";
+// Staff-facing refusal text, copied from what production shows; never import it.
+const PAGE_WITHDRAWAL_REFUSAL = "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.";
+const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
 const db = isolatedFirestore("no-build-page-publication.test.js");
 
 const project = process.env.GCLOUD_PROJECT ?? "demo-njpbs";
@@ -271,7 +274,7 @@ it("withdraws an owned Page through the authenticated lifecycle while the serial
   expect((await current()).publishBuildQueueId).toBe(result.body.publication.queueId);
   expect((await current()).publiclyVisible).toBe(false);
 });
-it.each(["paused", "unavailable", "legacy_snapshot"])("removes a selected Page before ownership through its existing owner when %s", async mode => {
+it.each(["paused", "unavailable", "legacy_snapshot"])("refuses to remove a selected Page before ownership when %s", async mode => {
   await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).delete();
   await db.doc(`cmsPublishQueue/${oldQueueId}`).delete();
   for (const path of ["/contact/", "/former/"]) await ownership.pageRouteRef(db, path).delete();
@@ -279,15 +282,13 @@ it.each(["paused", "unavailable", "legacy_snapshot"])("removes a selected Page b
   if (mode === "paused") await db.doc("system/noBuildPostAdmission").set(config(false));
   if (mode === "unavailable") await db.doc(ownership.PAGE_CAPABILITY_PATH).delete();
   if (mode === "legacy_snapshot") await db.doc("cmsPages/contact").update({ "published.metadata.template": "legacy-page" });
-  const enqueue = vi.fn(async () => ({ queueId: "L".repeat(20) }));
+  const before = await current();
   const handler = lifecycle.createCmsTransitionContentHandler({ firestore, requirePrincipalFn: async () => pageActor,
-    now: () => instant, log: quiet, enqueuePublishBuildFn: enqueue });
+    now: () => instant, log: quiet });
   const result = await invoke(handler, { collection: "cmsPages", id: "contact", baseVersion: 1, action: "unpublish" });
-  expect(result.code, JSON.stringify(result.body)).toBe(200);
-  expect(result.body.publication).toEqual({ status: "queued", queueId: "L".repeat(20) });
-  expect(enqueue).toHaveBeenCalledOnce();
-  expect(enqueue.mock.calls[0][0].changes).toEqual([{ collection: "cmsPages", id: "contact", sourceVersion: 1, operation: "withdraw" }]);
-  expect((await current()).publiclyVisible).toBe(false);
+  expect(result.code, JSON.stringify(result.body)).toBe(409);
+  expect(result.body.error).toBe(PAGE_WITHDRAWAL_REFUSAL);
+  expect(await current()).toEqual(before);
   expect((await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).get()).exists).toBe(false);
   expect((await db.collection(ownership.PAGE_ROUTE_COLLECTION).get()).size).toBe(0);
   expect((await db.collection("cmsPublishQueue").get()).size).toBe(0);
@@ -499,27 +500,44 @@ function runScheduler(deps = {}) {
     assertPublishReadyFn: offlineBuild, assertPublishedMediaSafeFn: offlineBuild,
     enqueuePublishFn: offlineBuild, reconcileStaleFn: async () => {}, ...deps })();
 }
-it("retains a legacy Page schedule selected during a pause until build-free admission resumes", async () => {
+it("refuses a legacy Page schedule without a build-free owner at save and at its due time", async () => {
   const id = "faq";
   await db.doc(`cmsPages/${id}`).set({ id, version: 1, title: "FAQ", template: "genericPage", section: "support",
     slug: id, blocks: [], status: "draft", createdBy: actor.uid });
   await db.doc("system/cmsPublicationRuntime").update({ phase: "ready" });
   const legacy = { assertPublishReadyFn: async () => ({ transport: "github" }),
     assertPublishedMediaSafeFn: async () => {}, enqueuePublishFn: vi.fn(async () => ({ queueId: "L".repeat(20) })) };
-  const scheduled = await invoke(saveHandler(pageActor, legacy), { collection: "cmsPages", id, baseVersion: 1,
+  const refusal = PAGE_REFUSAL;
+  const refused = await invoke(saveHandler(pageActor, legacy), { collection: "cmsPages", id, baseVersion: 1,
     scheduleAt: due, document: {} });
-  expect(scheduled.code, JSON.stringify(scheduled.body)).toBe(200);
-  expect(scheduled.body.document.scheduledPublicationTransport).toBeUndefined();
+  expect(refused.code, JSON.stringify(refused.body)).toBe(409);
+  expect(refused.body.error).toBe(refusal);
+  // A schedule saved before the full build retired fails with the same cause.
+  await db.doc(`cmsPages/${id}`).update({ version: 2, status: "scheduled", publishAt: due });
   await db.doc("system/noBuildPostAdmission").set({ ...config(false), families: { pages: { mode: "all" } } });
   expect((await runScheduler(legacy)).publishedCount).toBe(0);
-  const deferred = (await db.doc(`cmsPages/${id}`).get()).data();
-  expect(deferred).toMatchObject({ status: "scheduled", version: 2, publishAt: due });
-  expect(deferred.scheduledPublishFailure).toBeUndefined();
+  expect((await db.doc(`cmsPages/${id}`).get()).data()).toMatchObject({ status: "draft", version: 3,
+    scheduledPublishFailure: { reason: refusal } });
   expect((await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/${id}`).get()).exists).toBe(false);
   expect((await db.doc("system/publicDeployment/contexts/public").get()).data().revision).toBe(7);
   expect(legacy.enqueuePublishFn).not.toHaveBeenCalled();
+});
+it("accepts the exact month-end ceiling and records only a scheduled version", async () => {
+  const id = "faq", scheduleAt = "2026-02-28T15:30:00.000Z";
+  await db.doc(`cmsPages/${id}`).set({ id, version: 4, title: "FAQ", template: "genericPage", section: "support",
+    slug: id, blocks: [], status: "approved", createdBy: actor.uid });
   await db.doc("system/noBuildPostAdmission").set({ ...config(true), families: { pages: { mode: "all" } } });
-  expect((await runScheduler(legacy)).publications[0]).toMatchObject({ id, sourceVersion: 3, transport: "page-no-build-v1" });
+  const queued = (await db.collection("cmsPublishQueue").get()).size;
+  const handler = save.createCmsSaveHandler({ firestore, requirePrincipalFn: async () => pageActor,
+    now: () => "2026-01-31T15:30:00.000Z", enablePublishSnapshot: true, assertPublishReadyFn: offlineBuild, log: quiet });
+  const res = await invoke(handler, { collection: "cmsPages", id, baseVersion: 4, scheduleAt, document: {} });
+  expect(res.body.error).toBeUndefined();
+  expect(res.code).toBe(200);
+  const stored = (await db.doc(`cmsPages/${id}`).get()).data();
+  expect(stored).toMatchObject({ status: "scheduled", version: 5, publishAt: scheduleAt });
+  expect(stored.published).toBeUndefined();
+  expect((await db.collection("cmsPublishQueue").get()).size).toBe(queued);
+  expect((await db.collection("admin_logs").get()).docs.some(row => row.data().action === "cms.schedule")).toBe(true);
 });
 it("schedules a future Page without an operation, then accepts its exact due version build-free", async () => {
   offlineBuild.mockClear();
