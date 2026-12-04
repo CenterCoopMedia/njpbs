@@ -103,7 +103,7 @@ export function electionRaceError(value: unknown, complete = false): string | nu
   }
   const candidates = value.candidates as ElectionCandidate[];
   if (candidates.reduce((sum, candidate) => sum + (candidate.share ?? 0), 0) > 100.1) return "Candidate shares cannot total more than 100% (apart from rounding).";
-  if (!["official", "ap"].includes(String(value.sourceKind)) || !text(value.sourceLabel, 160, complete) || !source(value.sourceUrl, complete)) return "Name the source and use a credential-free HTTPS source link.";
+  if (value.sourceKind !== "official" && value.sourceKind !== "ap" || !text(value.sourceLabel, 160, complete) || !source(value.sourceUrl, complete)) return "Name the source and use a credential-free HTTPS source link.";
   if (!(value.asOf === "" && !complete) && !isElectionInstant(value.asOf)) return "Use a real as-of date and time with a time zone.";
   if (!share(value.reportingShare)) return "Reporting share must be between 0 and 100, or blank when unknown.";
   if (Object.hasOwn(value, "expectedVoteShare") && (typeof value.expectedVoteShare !== "number" ||

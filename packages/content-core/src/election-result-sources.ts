@@ -51,6 +51,8 @@ function fields(value: ObjectValue, required: string[], optional: string[] = [])
 function text(value: unknown, max = 160): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value);
 }
+/** AP sends identifiers as strings. A number keeps its decimal form; any other value matches no mapping. */
+function apIdentifier(value: unknown): string { return typeof value === "string" || typeof value === "number" ? String(value) : ""; }
 function id(value: unknown): value is string { return typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value); }
 function array(value: unknown, max: number): asserts value is unknown[] {
   if (!Array.isArray(value) || value.length > max) fail("shape", "The source exceeds its row or race limit.");
@@ -211,8 +213,8 @@ export function normalizeSheetGridResults(input: unknown, mapping: ElectionSheet
   const mappedPositions = new Set(headerCells.flatMap((cell, index) => {
     if (!cell || typeof cell !== "object" || Array.isArray(cell)) return [];
     const value = (cell as ObjectValue).effectiveValue;
-    return value && typeof value === "object" && !Array.isArray(value) &&
-      mappedNames.has(String((value as ObjectValue).stringValue)) ? [index] : [];
+    const name = value && typeof value === "object" && !Array.isArray(value) ? (value as ObjectValue).stringValue : undefined;
+    return typeof name === "string" && mappedNames.has(name) ? [index] : [];
   }));
   const values = grid.rowData.map((row, rowIndex) => {
     object(row); const cells = row.values ?? []; array(cells, 40);
@@ -318,24 +320,25 @@ export function normalizeApResults(input: unknown, mapping: Record<string, Elect
   const seen: string[] = [];
   for (const value of raw) {
     object(value);
-    if (!id(String(value.raceID)) || !Object.hasOwn(mapping, String(value.raceID))) fail("roster", "An AP race is not mapped to the roster.");
-    const bind = mapping[String(value.raceID)];
+    const raceID = apIdentifier(value.raceID);
+    if (!id(raceID) || !Object.hasOwn(mapping, raceID)) fail("roster", "An AP race is not mapped to the roster.");
+    const bind = mapping[raceID];
     seen.push(bind.raceId);
     if (value.test !== undefined && typeof value.test !== "boolean") fail("ap", "AP returned an invalid test marker.");
     const supportedType = replay ? value.resultsType === "test" && value.test !== false
-      : ["live", "certified"].includes(String(value.resultsType)) && value.test !== true;
+      : (value.resultsType === "live" || value.resultsType === "certified") && value.test !== true;
     if (!supportedType || value.raceTypeID !== "G" ||
-        !["S", "H"].includes(String(value.officeID))) fail("ap", "AP test or unsupported race data cannot publish.");
+        value.officeID !== "S" && value.officeID !== "H") fail("ap", "AP test or unsupported race data cannot publish.");
     array(value.reportingUnits, 1);
     const unit = value.reportingUnits[0]; object(unit);
     if (unit.statePostal !== "NJ" || unit.reportingunitLevel !== "1" && unit.reportingunitLevel !== 1) fail("ap", "Use AP New Jersey state totals only.");
     array(unit.candidates, 24);
     const reported = unit.candidates.map(candidate => {
       object(candidate);
-      const cid = String(candidate.candidateID);
+      const cid = apIdentifier(candidate.candidateID);
       if (!Object.hasOwn(bind.candidateIds, cid)) fail("roster", "An AP candidate is not mapped to the roster.");
       if (!Number.isSafeInteger(candidate.voteCount) || Number(candidate.voteCount) < 0) fail("contract", "AP votes must be nonnegative whole numbers.");
-      if (candidate.winner !== undefined && !["X", "N", "R", ""].includes(String(candidate.winner))) fail("ap", "AP returned an unknown winner marker.");
+      if (candidate.winner !== undefined && !(["X", "N", "R", ""] as unknown[]).includes(candidate.winner)) fail("ap", "AP returned an unknown winner marker.");
       if (candidate.winner === "R") fail("ap", "A runoff requires a separately supported race contract.");
       return { id: bind.candidateIds[cid], votes: candidate.voteCount as number, winner: candidate.winner };
     });

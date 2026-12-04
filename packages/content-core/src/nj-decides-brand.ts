@@ -42,7 +42,7 @@ export function resolveNjDecidesBrand(value?: unknown, assets: NjDecidesAssets =
 
 export function resolveNjDecidesImage(value: unknown): (NjDecidesImageAsset & { width: number; height: number }) | undefined {
   if (!object(value) || typeof value.url !== "string" ||
-      !["image/png", "image/jpeg", "image/webp"].includes(String(value.mimeType)) ||
+      !(["image/png", "image/jpeg", "image/webp"] as unknown[]).includes(value.mimeType) ||
       !Number.isSafeInteger(value.width) || Number(value.width) < 1 ||
       !Number.isSafeInteger(value.height) || Number(value.height) < 1 ||
       Number(value.width) * Number(value.height) > 100_000_000) return undefined;
