@@ -1,5 +1,8 @@
 name: CMS dev deploy
 
+# This workflow installs no CMS readers; the tracked development configuration keeps them
+# off (CMS_READER_BRIDGE_ENABLED=false in functions/.env.njpbs-site-dev).
+
 on:
   workflow_dispatch:
     inputs:

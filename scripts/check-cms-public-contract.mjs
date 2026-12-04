@@ -314,6 +314,8 @@ async function nativeDevelopmentPlan({ state, target, candidateSha, cwd, signal 
     apiMutated: false, rulesMutated: false, indexesMutated: false, rendererMutated: false, functionDeployTargets: "" };
 }
 
+// A development deploy updates only changed Functions, but this baseline needs one run to have updated
+// every Function. Issue #665 owns that gap; the check runs only once CMS_DEV_PUBLISH_ENABLED is true.
 export async function devCompletedBaseline(priorAdminSha, functions, signal) {
   const repository = process.env.GITHUB_REPOSITORY;
   const owner = process.env.CMS_DEPLOY_OWNER;
