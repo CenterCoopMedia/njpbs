@@ -602,7 +602,6 @@ environment or silently replace a failed block.
 
 | Boundary | Existing command/arguments | Credential/session and recovery |
 | --- | --- | --- |
-| Prepare publisher | `node scripts/prepare-private-pair-publisher.mjs --input <absolute intent> --output <new absolute receipt>` | Offline exact-source preparation; no provider effect. |
 | Publisher install | `node scripts/install-private-pair-publisher.mjs --packet "$PACKET" --packet-digest "$DIGEST"` plus explicit `--upload`, `--complete`, `--apply` or `--readback` | Provider stdin, matching SDK fd 3 when required; source/packet before credentials; original attempts only. |
 | Slot plan | `node scripts/prepare-private-public-release-slots.mjs --template "$TEMPLATE" --old-upload "$OLD_UPLOAD" --new-upload "$NEW_UPLOAD" --output "$PLAN"` | Actual assigned publisher UUIDs; no predicted slot identity. |
 | Access plan | `node scripts/install-private-pair-access.mjs --packet "$ACCESS_PACKET" --packet-digest "$ACCESS_PACKET_SHA256"` | Plan offline; apply consumes provider stdin + SDK fd 3, 240s bound; readback 120s. |
@@ -619,7 +618,6 @@ environment or silently replace a failed block.
 | Installed development | `node scripts/rehearse-public-release-pairs.mjs installed-development "$INSTALLED_PLAN" "$INSTALLED_PLAN_SHA256" "$REHEARSAL_EVIDENCE"` | Exact byte-bound native launcher plan, actual installed session/transports and all private prerequisites; no invented fixture proof. |
 | Installed recovery | `node scripts/rehearse-public-release-pairs.mjs recover-installed-development "$INSTALLED_PLAN" "$INSTALLED_PLAN_SHA256" "$REHEARSAL_EVIDENCE"` | Same original plan, byte digest and evidence directory. Recover original accepted effects; observation window remains failed. |
 | Publication timing | `node --import ./site/node_modules/tsx/dist/loader.mjs site/scripts/measure-public-release-pair-publication.ts plan` | Offline plan is not installed timing. |
-| Executor check | `node scripts/check-public-release-pair-executor.mjs` | Credential-free local graph/runtime check; `--reconcile-static` is the separate focused mode. |
 
 `timeout --signal=TERM --kill-after=5s` bounds attended Access/bridge/reader apply
 at 240s and readback at 120s as above. Timeout/signal is not proof remote effects
@@ -724,18 +722,6 @@ continuous publishing through switch/return. Routing measurements retain real
 units/sampling and both cold/warm limits; source-level test timings are not
 performance acceptance. Include actual reads/compute/storage cost of enabled
 recovery and private qualification, including idle minute wake queries.
-
-The separate routing observer uses
-`site/scripts/create-private-routing-measurement.ts --measurement-id "$M28_ID" --source-digest "$M28_SOURCE_DIGEST"`
-through the direct Node loader, dry-run before separately authorized `--apply`.
-`scripts/prepare-public-release-routing-measurement.mjs --source <receipt> --cases <cases> --out <new-config>`
-creates disabled config first; explicit `--enable-development` is separately
-qualified. Private credential/session provisioning and provider installs remain
-private steps. Observe with `node scripts/measure-public-release-routing.mjs --url "$M28_URL" --measurement-id "$M28_ID" --version "$M28_VERSION" --mix "$M28_MIX" --seconds 10 --rate 1 --out <new-smoke>`;
-the retained observation uses `--seconds 600 --rate 1.25` and a new output.
-Its private measurement credential is stdin, never argv or a packet. Retain both
-router/direct lane results and original version; no public authority comes from
-this measurement.
 
 Pre-enrollment historical retirement keeps
 `env -i PATH="$PATH" HOME="$HOME" node scripts/retire-pre-enrollment-history.mjs --packet "$HISTORY_LIST_PACKET" --packet-digest "$HISTORY_LIST_PACKET_DIGEST"`
