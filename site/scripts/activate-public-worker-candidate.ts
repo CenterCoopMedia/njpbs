@@ -1,5 +1,6 @@
 import { CloudflareConfigurationError, cloudflareAccount } from "./cloudflare-account.mjs";
 import { verifyDevPublicWorkerPrivate } from "../../scripts/lib/dev-private-worker.mjs";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -33,7 +34,7 @@ const bootstrapOperatorModule = requireModule(
 };
 const { verifyNoBuildPostPublicRoute } = requireModule("../../functions/lib/no-build-post-recovery.js") as {
   verifyNoBuildPostPublicRoute(input: { firestore: Firestore; candidate: PublicWorkerCandidate; target?: PublicationTarget;
-    headers?: Record<string, string> }): Promise<void> };
+    headers?: Record<string, string>; deadline?: AbortSignal }): Promise<void> };
 type PublicationRuntime = { owner: "node-compute" | "cloudflare"; release: string };
 const coordinatorModule = requireModule(
   "../../functions/lib/public-deployment-coordinator.js",
@@ -156,6 +157,9 @@ interface CloudflareRequest {
   method: "GET" | "POST";
   token: string;
   body?: unknown;
+  // A write sent before the deployment write took no lasting effect if it
+  // ends unanswered, so it shares the read deadline.
+  withinReadDeadline?: boolean;
 }
 
 type RequestJson = (request: CloudflareRequest) => Promise<unknown>;
@@ -341,8 +345,24 @@ export class UnansweredRequestError extends Error {}
 /** The provider refused the request at its rate limit: it took no effect. */
 export class RefusedRequestError extends UnansweredRequestError {}
 
+/** No read outlives its deadline: one still unanswered then is inconclusive
+ * and is never asked again. Its caller keeps the lease reconciling and names
+ * the rerun command (#1030). */
+export class DeadlineReachedError extends Error {}
+
 const ASK_AGAIN_MS = 1_000;
 const LONGEST_ATTEMPT_MS = 30 * 60_000;
+/** A read's deadline when no run set one. */
+export const READ_DEADLINE_MS = 10 * 60_000;
+// The release runner sets one deadline for every read below it, including
+// injected and future callers of the read helpers.
+const runDeadline = new AsyncLocalStorage<number>();
+export const withReadDeadline = <T>(deadline: number, work: () => Promise<T>): Promise<T> => runDeadline.run(deadline, work);
+const readDeadline = (): number => runDeadline.getStore() ?? Date.now() + READ_DEADLINE_MS;
+/** One operation shares one deadline: the run's, or a new one. */
+export const withinRunDeadline = <T>(work: () => Promise<T>): Promise<T> => withReadDeadline(readDeadline(), work);
+/** Aborts at the deadline, for reads that take a signal. */
+export const readDeadlineSignal = (): AbortSignal => AbortSignal.timeout(Math.max(0, readDeadline() - Date.now()));
 
 // Only a lost or late answer is asked again. Every other fetch error (a refused
 // redirect, an invalid header) repeats forever, and its message can carry a
@@ -367,27 +387,33 @@ async function answered<T>(label: string, work: () => Promise<T>): Promise<T> {
   }
 }
 
-// A read ends on its answer. Each repeat gets twice the time, so a slow answer
-// is waited for and every unanswered attempt is named in the log.
+// A read ends on its answer or its deadline. Each repeat gets twice the time,
+// so a slow answer is waited for and every unanswered attempt is named in the log.
 async function readUntilAnswered<T>(firstAttemptMs: number, read: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const deadline = readDeadline();
   for (let attempt = 0; ; attempt += 1) {
+    const left = deadline - Date.now();
+    if (left <= 0) throw new DeadlineReachedError(`No answer after ${attempt} attempts before the read deadline`);
     try {
-      return await read(AbortSignal.timeout(Math.min(firstAttemptMs * 2 ** attempt, LONGEST_ATTEMPT_MS)));
+      return await read(AbortSignal.timeout(Math.min(firstAttemptMs * 2 ** attempt, LONGEST_ATTEMPT_MS, left)));
     } catch (error) {
       if (!(error instanceof UnansweredRequestError)) throw error;
       reportActivationFault(`asking again after attempt ${attempt + 1}`, error);
-      await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
+      await new Promise(resolve => setTimeout(resolve, Math.min(ASK_AGAIN_MS, Math.max(0, deadline - Date.now()))));
     }
   }
 }
 
-/** A read is asked again until Cloudflare answers. A write is sent once and
- * waits for its answer; its caller reads the resulting state. */
+/** A read is asked again until Cloudflare answers or its deadline passes. A
+ * write is sent once and waits for its answer; its caller reads the resulting
+ * state. The deadline does not apply to a write: a refused write took no
+ * effect and is asked again, and a write cut short could still land. */
 export async function requestCloudflareJson(
   request: CloudflareRequest,
 ): Promise<unknown> {
   const attempt = (signal: AbortSignal) => sendCloudflareRequest(request, signal);
-  return request.method === "GET" ? readUntilAnswered(15_000, attempt) : attempt(AbortSignal.timeout(LONGEST_ATTEMPT_MS));
+  if (request.method === "GET") return readUntilAnswered(15_000, attempt);
+  return attempt(request.withinReadDeadline ? readDeadlineSignal() : AbortSignal.timeout(LONGEST_ATTEMPT_MS));
 }
 
 async function sendCloudflareRequest(request: CloudflareRequest, signal: AbortSignal): Promise<unknown> {
@@ -506,7 +532,14 @@ async function settleWithFallback({
   }
 }
 
-export async function runPublicWorkerActivationOperator({
+/** Every read in one activation shares one deadline (#1030). */
+export function runPublicWorkerActivationOperator(
+  input: Parameters<typeof activateOnce>[0],
+): Promise<ActivationResult> {
+  return withinRunDeadline(() => activateOnce(input));
+}
+
+async function activateOnce({
   firestore,
   cloudflareApiToken,
   preparedArtifact,
@@ -656,6 +689,7 @@ export async function runPublicWorkerActivationOperator({
         method: "POST",
         token: cloudflareApiToken,
         body: { enabled: false, previews_enabled: false },
+        withinReadDeadline: true,
       });
       assertProductionWorkerSubdomainDisabled(subdomainResponse);
       await assertDevelopmentWorkerPrivate(selected, requestJson, cloudflareApiToken);
@@ -694,7 +728,11 @@ export async function runPublicWorkerActivationOperator({
         // The response is ambiguous. The authoritative active-deployment read
         // below decides whether the exact version is live or must reconcile.
         // Only a refused write is sent again: a lost one can still take effect,
-        // also after a later release.
+        // also after a later release. A refused write is asked again with no
+        // deadline, the one such loop on this path (coordinator, Dec. 3, 2026):
+        // it took no effect, and ending it would leave the write record sent
+        // with nothing sent. A failed lease read after a refusal leaves that
+        // same record, unchanged from before; #1055 owns the write record.
         reportActivationFault("deployment write", error);
         refused = error instanceof RefusedRequestError;
         if (refused) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
@@ -721,7 +759,7 @@ export async function runPublicWorkerActivationOperator({
         reportActivationFault("public receipt", new Error("The public publication receipt names another artifact"));
         evidence = { action: "reconcile" };
       } else {
-        await verifyNoBuildPostPublicRoute({ firestore, candidate,
+        await verifyNoBuildPostPublicRoute({ firestore, candidate, deadline: readDeadlineSignal(),
           ...(target ? { target: selected, headers: publicationReadHeaders(access) } : {}) });
       }
     } catch (error) {
@@ -854,7 +892,10 @@ export const RUNNER_RECONCILE_BOUND_MS = 10 * 60_000;
 /** The release runner owns its lease until it settles: no publisher can
  * reconcile it before the control names NEW (#1013). Each activation
  * retries this batch's own held lease and never writes the deployment
- * twice. A busy lease belongs to another batch; the runner never settles it. */
+ * twice. A busy lease belongs to another batch; the runner never settles it.
+ * The bound covers the whole run: every read in it shares one deadline, so
+ * the run ends by the bound with its last lease state, or the last attempt's
+ * error when that attempt failed, and the rerun command (#1030). */
 export async function runRunnerActivation({ activate, sleep = ms => new Promise(resolve => setTimeout(resolve, ms)),
   now = Date.now, intervalMs = RUNNER_RECONCILE_INTERVAL_MS, boundMs = RUNNER_RECONCILE_BOUND_MS,
   log = line => process.stderr.write(`${line}\n`) }: {
@@ -862,8 +903,10 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
   sleep?: (ms: number) => Promise<unknown>; now?: () => number; intervalMs?: number; boundMs?: number;
   log?: (line: string) => void;
 }): Promise<ActivationResult> {
-  let result = await activate();
   const deadline = now() + boundMs;
+  const attempt = () => withReadDeadline(deadline, activate);
+  let result = await attempt();
+  let failed: unknown;
   // A lease refused while the publisher's journal holds a release job is
   // asked again; that job ends on its own (#1047).
   const waiting = () => result.outcome === "reconciling" || result.outcome === "busy" && journalJob(result) !== null;
@@ -876,12 +919,15 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
     }
     await sleep(intervalMs);
     try {
-      result = await activate();
+      result = await attempt();
+      failed = undefined;
     } catch (error) {
-      // A failed read leaves the lease reconciling; only the bound ends the wait.
-      if (now() + intervalMs > deadline) throw error;
+      // A failed attempt may have changed the lease; only the bound ends the wait.
+      reportActivationFault("runner re-run", error);
+      failed = error;
     }
   }
+  if (failed !== undefined) throw failed;
   return result;
 }
 
@@ -905,13 +951,17 @@ export function parsePublicationAccess(raw: string): PublicationAccess {
   return { clientId: value.clientId, clientSecret: value.clientSecret };
 }
 
+// The printed rerun command must survive a copy into a shell.
+const rerunArguments = (args: string[]): string =>
+  args.map(arg => /^[\w./:=@-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
+
 function reportActivation(result: { outcome: string; receipt?: Record<string, unknown>; journal?: unknown }, runner: boolean, args: string[]): void {
   process.stdout.write(`${JSON.stringify(projectActivationOperatorResult(result))}\n`);
   if (runner && (result.outcome === "reconciling" || result.outcome === "busy")) {
     const job = plainObject(result.journal) ? result.journal as JournalJob : null;
     process.stderr.write((job ? `Nothing was leased: the publisher's journal still holds job ${job.queueId ?? "?"} of ${job.commitSha ?? "?"}. `
       : `The public deployment lease is still ${result.outcome}. `) +
-      `Run the same command again: activate-public-worker-candidate.sh ${args.join(" ")}\n`);
+      `Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
   }
   if (result.outcome !== "deployed" && !(result.outcome === "failed" && result.receipt?.restoredPredecessor)) process.exitCode = 2;
 }
@@ -951,6 +1001,9 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     reportActivation(result, runtime !== undefined, args);
   } catch (error) {
     process.stderr.write(`Activation refused: ${controlledErrorMessage(error)}\n`);
+    if (args.includes("--cloudflare")) {
+      process.stderr.write(`Run the same command again from the repository root: bash scripts/activate-public-worker-candidate.sh ${rerunArguments(args)}\n`);
+    }
     process.exitCode = 1;
   } finally {
     if (app) {
