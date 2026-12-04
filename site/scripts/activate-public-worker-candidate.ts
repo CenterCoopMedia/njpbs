@@ -739,7 +739,17 @@ async function activateOnce({
         refused = error instanceof RefusedRequestError && Date.now() < readDeadline();
         if (refused) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
         else if (unsent && !sentOnce) {
-          try { await releaseWriteFn({ firestore, lease }); } catch (released) { reportActivationFault("deployment write release", released); }
+          // A record left sent keeps the lease reconciling until a person acts,
+          // so a failed release is asked again a few times.
+          for (let attempt = 1; attempt <= 3; attempt += 1) {
+            try {
+              await releaseWriteFn({ firestore, lease });
+              break;
+            } catch (released) {
+              reportActivationFault(`deployment write release, attempt ${attempt} of 3`, released);
+              if (attempt < 3) await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_MS));
+            }
+          }
         }
       }
     }

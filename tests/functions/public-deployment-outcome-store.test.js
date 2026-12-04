@@ -1071,8 +1071,9 @@ describe("a lease's deployment write is recorded before it is sent (#1020)", () 
     const answer = input.requestJson;
     let refusals = 0;
     input.requestJson = async request => {
-      if (request.method !== "POST") return answer(request);
+      if (request.method !== "POST" || !request.url.endsWith("/deployments")) return answer(request);
       refusals += 1;
+      expect((await marker().get()).data()).toMatchObject({ sent: true });
       throw new RefusedRequestError("HTTP 429");
     };
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
