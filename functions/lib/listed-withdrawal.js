@@ -8,11 +8,14 @@ function listedWithdrawalRevision(state) {
     unlisted.listedRevision >= 0 && unlisted.listedRevision < revision ? unlisted.listedRevision : revision;
 }
 
-function postWithdrawalsCover(context, receipt) {
+function withdrawalsCover(context, receipt, counter) {
   const current = context.withdrawalRevision ?? 0, before = receipt.withdrawalRevision ?? 0;
-  const currentPosts = context.postWithdrawalRevision ?? 0, beforePosts = receipt.postWithdrawalRevision ?? 0;
-  return [current, before, currentPosts, beforePosts].every(value => Number.isSafeInteger(value) && value >= 0) &&
-    currentPosts <= current && beforePosts <= before && current > before && current - before === currentPosts - beforePosts;
+  const currentCount = context[counter] ?? 0, beforeCount = receipt[counter] ?? 0;
+  return [current, before, currentCount, beforeCount].every(value => Number.isSafeInteger(value) && value >= 0) &&
+    currentCount <= current && beforeCount <= before && current > before && current - before === currentCount - beforeCount;
 }
 
-module.exports = { listedWithdrawalRevision, postWithdrawalsCover };
+const postWithdrawalsCover = (context, receipt) => withdrawalsCover(context, receipt, "postWithdrawalRevision");
+const recordWithdrawalsCover = (context, receipt) => withdrawalsCover(context, receipt, "recordWithdrawalRevision");
+
+module.exports = { listedWithdrawalRevision, postWithdrawalsCover, recordWithdrawalsCover };

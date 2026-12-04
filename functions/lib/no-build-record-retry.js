@@ -41,7 +41,7 @@ async function prepareRecordPublicationRetry({ firestore, transaction, accepted,
         ...(accepted.queue.status === "success" ? {} : { status: "cancelled",
           error: "record_regeneration_superseded", completedAt: FieldValue.serverTimestamp() }) });
       transaction.update(firestore.doc(`cmsPublishQueue/${identity.originalOperationId}`), { successorOperationId: identity.operationId });
-      if (deferred) bumpPublicContextRevision(transaction, firestore, { withdrawal: true });
+      if (deferred) bumpPublicContextRevision(transaction, firestore, { withdrawal: true, recordWithdrawal: true });
     } };
   }
   // Recovery never resets an exhausted attempt budget at the same context.

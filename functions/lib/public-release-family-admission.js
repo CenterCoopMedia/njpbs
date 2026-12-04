@@ -207,6 +207,7 @@ async function preparePairContentPublication({ firestore, transaction, collectio
     bumpPublicContextRevision(transaction, firestore, {
       withdrawal: !visible,
       postWithdrawal: kind === "post",
+      recordWithdrawal: kind === "record",
       homePublication: kind === "page" && documentId === "home",
     });
   }, selector);

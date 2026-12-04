@@ -118,7 +118,7 @@ async function prepareNoBuildRecordPublication({ firestore, transaction, collect
         { recordConfirmationPendingAt: FieldValue.delete() });
       transaction.set(queueRef, { recordPublication: operation, recordConfirmationPendingAt: FieldValue.serverTimestamp(), triggeredBy: actor.uid,
         triggeredByEmail: actor.email ?? null, triggeredAt: FieldValue.serverTimestamp() }, { merge: true });
-      if (!regenerationPaused) bumpPublicContextRevision(transaction, firestore, { withdrawal });
+      if (!regenerationPaused) bumpPublicContextRevision(transaction, firestore, { withdrawal, recordWithdrawal: true });
     } };
 }
 
