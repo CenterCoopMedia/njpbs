@@ -74,3 +74,11 @@ export function pluginActivation(version: PluginVersionState, install: PluginIns
   if (install.requireVersionApproval) return { activate: false, reason: "Waits for an admin: each version needs approval." };
   return { activate: true };
 }
+
+/**
+ * Whether an admin may activate a version by hand. The admin decides the access increase and the
+ * per-version switch; the plugin being on, the build checks and a passing review still apply.
+ */
+export function manualPluginActivation(version: PluginVersionState, install: Pick<PluginInstallState, "enabled">): PluginActivation {
+  return pluginActivation({ ...version, accessIncrease: [] }, { enabled: install.enabled, requireVersionApproval: false });
+}

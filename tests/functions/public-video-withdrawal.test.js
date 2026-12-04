@@ -10,6 +10,9 @@ import publicVideo from "../../functions/lib/public-video.js";
 import renditionModule from "../../functions/lib/source-media-rendition.js";
 import scheduledPublish from "../../functions/scheduled-publish.js";
 import buildState from "../../functions/lib/publish-build-state.js";
+import deployment from "../../functions/lib/public-deployment.js";
+import ownership from "../../functions/lib/no-build-post-ownership.js";
+import admission from "../../functions/lib/no-build-post-admission.js";
 import firebaseConfig from "../../firebase.json";
 import { resolveFirebaseEmulatorConfig } from "../../scripts/firebase-emulator-config.mjs";
 
@@ -317,6 +320,17 @@ beforeEach(async () => {
     .doc(assetId)
     .set({ schemaVersion: 1, sourceId: "video-library", assetId, media });
   await firestore.collection("cmsPosts").doc("one").set(record());
+  // Due schedules fire through the build-free Post owner production uses.
+  const sha = "a".repeat(40);
+  await firestore.doc(admission.ADMISSION_PATH).set({ schemaVersion: 2, revision: 1, enabled: true,
+    families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });
+  await firestore.doc(ownership.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: sha, servingEnabled: true, generation: 1 });
+  await firestore.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
+    activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: sha,
+    lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true });
+  await firestore.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
+  await firestore.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
+    serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-publisher" } });
 });
 afterAll(async () => {
   await deleteApp(app);
@@ -726,9 +740,10 @@ describe("withdrawn public video HTTP reachability", () => {
         scheduledRecord([], {
           ...record(),
           id: "one",
+          slug: "one-video",
           status: "scheduled",
           blocks: [],
-          published: { sourceVersion: 1, blocks: [block(sameVersion)] },
+          published: { sourceVersion: 1, metadata: { type: "post", slug: "one-video" }, blocks: [block(sameVersion)] },
         }),
       );
       const handler = consumer(stores);
@@ -743,7 +758,7 @@ describe("withdrawn public video HTTP reachability", () => {
         });
         expect(
           await buildState.settleBuildQueue(firestore, {
-            queueId: result.queueId,
+            queueId: result.publications[0].queueId,
             status: "success",
             queueUpdate: { status: "success" },
           }),
@@ -877,8 +892,10 @@ describe("withdrawn public video HTTP reachability", () => {
     const stores = providers();
     const handler = consumer(stores);
     const ref = firestore.collection("cmsPosts").doc("one");
+    const prior = record();
     await ref.set(
-      scheduledRecord([], { ...record(), status: "scheduled", blocks: [] }),
+      scheduledRecord([], { ...prior, status: "scheduled", blocks: [],
+        published: { ...prior.published, metadata: { type: "post", slug: "due-video" } } }),
     );
     const before = await ref.get();
     expect((await runScheduler()).publishedCount).toBe(1);

@@ -6,9 +6,6 @@ import recovery from "../../functions/lib/publication-recovery.js";
 import publish from "../../functions/publish.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import context from "../../functions/lib/public-context-publication.js";
-import scheduler from "../../functions/scheduled-publish.js";
-import snapshots from "../../functions/lib/publish-snapshot.js";
-import baseline from "../../functions/lib/cms-publication-baseline.js";
 const db = isolatedFirestore("public-release-legacy-queue-admission.test.ts");
 const actor = { uid: "retry-editor", email: null, principal: { id: "retry-editor", grants: [{ role: "admin" }] } };
 const change = { collection: "cmsPosts", id: "post-one", sourceVersion: 4 };
@@ -29,30 +26,6 @@ beforeEach(async () => {
   await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: "a".repeat(40), serializerId: "node-compute" });
   await db.doc("cmsPosts/post-one").set(original);
   await db.doc(`cmsPublishQueue/${failedQueue}`).set({ status: "failed", transport: "serializer", changes: [change], error: "retained-original-failure" });
-});
-it.each(["absent", "open"])("preserves legacy retry acceptance when the bootstrap fence is %s", async mode => {
-  if (mode === "open") await db.doc(bootstrap.BOOTSTRAP_ADMISSION_FENCE_PATH).set({ ...fence, status: "open", resumeReceiptDigest: "b".repeat(64) });
-  const accepted = await retry();
-  expect(accepted).toMatchObject({ reserved: true, existing: false, transport: "serializer" });
-  expect(await state(`cmsPublishQueue/${accepted.queueId}`)).toMatchObject({ status: "reserved", changes: [change] });
-});
-it.each(["absent", "open", "closed"])("serializes fresh baseline reservation with a %s bootstrap fence", async mode => {
-  await db.doc("cmsPosts/post-one").delete();
-  if (mode !== "absent") await db.doc(bootstrap.BOOTSTRAP_ADMISSION_FENCE_PATH).set(mode === "closed"
-    ? fence : { ...fence, status: "open", resumeReceiptDigest: "b".repeat(64) });
-  const input = { firestore: db, queueId: "B".repeat(20), commitSha: "c".repeat(40) };
-  if (mode === "closed") {
-    await expect(baseline.reserveBaselineQueue(input)).rejects.toMatchObject({ code: "public_release_bootstrap_admission_paused" });
-    // A static-return request reaches the same guard before creating a queue
-    // or preparing its later cutover intent.
-    await expect(baseline.reserveBaselineQueue({ ...input, returnPostId: "post-one" })).rejects.toMatchObject({ code: "public_release_bootstrap_admission_paused" });
-    expect((await db.doc(`cmsPublishQueue/${input.queueId}`).get()).exists).toBe(false);
-    expect((await db.collection("cmsPublishQueue").where("status", "==", "reserved").get()).empty).toBe(true);
-  } else {
-    await expect(baseline.reserveBaselineQueue(input)).resolves.toEqual({ existing: null });
-    expect(await state(`cmsPublishQueue/${input.queueId}`)).toMatchObject({ status: "reserved", transport: "serializer", changes: [] });
-  }
-  expect((await state(`cmsPublishQueue/${failedQueue}`))?.error).toBe("retained-original-failure");
 });
 it.each(["closed", "pair"])("refuses a retry with a named error under %s authority without altering failed history", async mode => {
   if (mode === "closed") await db.doc(bootstrap.BOOTSTRAP_ADMISSION_FENCE_PATH).set(fence);
@@ -107,63 +80,4 @@ it.each(["enqueue", "retry"])("refuses shared public-context %s before reviving 
       reason: "settings", contextRevision: 1 }))).rejects.toMatchObject({ status: 409, code: "public_release_bootstrap_admission_paused" });
   expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
   expect((await db.doc(context.CURRENT_PATH).get()).exists).toBe(false);
-});
-it.each(["absent", "closed"])("places scheduled legacy source acceptance before queue promotion with a %s fence", async mode => {
-  const document = { id: "scheduled-legacy", type: "post", title: "Scheduled legacy story", section: "news",
-    slug: "scheduled-legacy-story", previousSlugs: [], date: "2026-10-27", locale: "en", version: 1,
-    createdBy: actor.uid, tags: [], categories: [], credits: [], blocks: [] };
-  const instant = "2026-10-28T12:00:00.000Z";
-  const before = { ...document, status: "scheduled", publishAt: instant, publiclyVisible: false,
-    publishBuildPending: false, publishBuildQueueId: null };
-  await db.doc("cmsPosts/post-one").delete(); await db.doc(`cmsPosts/${document.id}`).set(before);
-  await db.doc("sections/news").set({ label: "News" });
-  if (mode === "closed") await db.doc(bootstrap.BOOTSTRAP_ADMISSION_FENCE_PATH).set(fence);
-  const run = scheduler.createScheduledPublishRunner({ firestore: db, now: () => instant, log: { info() {}, warn() {}, error() {} },
-    reconcileStaleFn: async () => {}, assertPublishReadyFn: async () => ({ transport: "serializer" }),
-    assertPublishedMediaSafeFn: async () => {}, enqueuePublishFn: (fields: any) => publish.enqueuePublishBuild(fields,
-      { firestore: db, assertPublishedMediaSafeFn: async () => {} }) });
-  const result = await run();
-  if (mode === "closed") {
-    expect(result.publishedCount).toBe(0);
-    expect(await state(`cmsPosts/${document.id}`)).toEqual(before);
-    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
-    expect((await db.collection("cmsVersionHistory").get()).empty).toBe(true);
-  } else {
-    expect(result.publishedCount).toBe(1);
-    expect(await state(`cmsPosts/${document.id}`)).toMatchObject({ status: "published", publishBuildPending: true });
-    expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
-  }
-});
-it.each(["absent", "open", "closed"])("retries an original frozen scheduled snapshot on the same tick with a %s fence", async mode => {
-  const instant = "2026-10-28T12:00:00.000Z";
-  const document = { type: "post", title: "Frozen scheduled story", section: "news", slug: "frozen-scheduled-story",
-    previousSlugs: [], date: "2026-10-27", locale: "en", version: 4, tags: [], categories: [], credits: [], blocks: [] };
-  const published = snapshots.createPublishedSnapshot({ collection: "cmsPosts", document, sourceVersion: 4,
-    publishedAt: instant, publishedBy: actor.uid });
-  const before = { ...document, version: 7, title: "Private working title", status: "published", published,
-    publiclyVisible: true, publishBuildPending: true, publishBuildQueueId: null };
-  await db.doc("cmsPosts/post-one").set(before);
-  await db.doc("sections/news").set({ label: "News" });
-  if (mode !== "absent") await db.doc(bootstrap.BOOTSTRAP_ADMISSION_FENCE_PATH).set(mode === "closed"
-    ? fence : { ...fence, status: "open", resumeReceiptDigest: "b".repeat(64) });
-  const run = scheduler.createScheduledPublishRunner({ firestore: db, now: () => instant,
-    log: { info() {}, warn() {}, error() {} }, reconcileStaleFn: async () => {},
-    assertPublishReadyFn: async () => ({ transport: "serializer" }), assertPublishedMediaSafeFn: async () => {},
-    enqueuePublishFn: (fields: any) => publish.enqueuePublishBuild(fields,
-      { firestore: db, assertPublishedMediaSafeFn: async () => {} }) });
-  const result = await run();
-  expect(result.publishedCount).toBe(0); // This retry never creates another publication snapshot.
-  if (mode === "closed") {
-    await run(); // Each following tick defers without creating another failed queue.
-    expect(await state("cmsPosts/post-one")).toEqual(before);
-    expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
-  } else {
-    const after = await state("cmsPosts/post-one");
-    expect(after).toMatchObject({ version: 7, title: "Private working title", published, publishBuildPending: true });
-    expect(after?.publishBuildQueueId).toEqual(expect.any(String));
-    expect((await db.collection("cmsPublishQueue").get()).size).toBe(2);
-    expect(await state(`cmsPublishQueue/${after?.publishBuildQueueId}`)).toMatchObject({ status: "pending", changes: [change] });
-  }
-  expect((await state(`cmsPublishQueue/${failedQueue}`))?.error).toBe("retained-original-failure");
-  expect((await db.collection("cmsVersionHistory").get()).empty).toBe(true);
 });

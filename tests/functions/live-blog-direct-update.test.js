@@ -82,6 +82,12 @@ describe("direct live blog updates on a published live blog Post", () => {
       lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true });
     await db.doc("system/publicDeployment/noBuildPosts/capability").set({ schemaVersion: 2, rendererSha: sha,
       servingEnabled: true, generation: 1, liveBlogVersion: 1 });
+    // Publication runs on the build-free Post owner production uses.
+    await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
+      families: { posts: { mode: "all" } }, backgroundBucket: "fixture-bucket" });
+    await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
+    await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
+      serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-publisher" } });
   });
   afterAll(async () => { await Promise.all(admin.apps.map(app => app.delete())); });
   afterEach(() => vi.unstubAllEnvs());
@@ -181,7 +187,7 @@ describe("direct live blog updates on a published live blog Post", () => {
     const before = await current();
     const res = await directUpdate(manager, withNewEntry(before));
     ok(res);
-    expect(res.body.publication).toMatchObject({ status: "pending", transport: "serializer" });
+    expect(res.body.publication).toMatchObject({ status: "pending", transport: "post-no-build-v1" });
     const after = await current();
     expect(after).toMatchObject({ status: "published", publiclyVisible: true, version: before.version + 1,
       contentVersion: before.contentVersion + 1, updatedBy: "manager" });

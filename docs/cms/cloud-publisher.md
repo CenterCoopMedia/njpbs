@@ -266,20 +266,13 @@ instead of creating another. Acceptance still requires six-output and ordinary
 route proof. Preview projection recovery remains independently sealed under
 the [preview contract](cloud-preview-renderer.md#public-and-editorial-context).
 
-## Retained serializer and host retirement
+## Full-site build and host retirement
 
-Serializer admission control has exactly schema 1 and `enabled: false` when
-disabled. Missing retains paired legacy behavior; malformed control refuses.
-It changes no accepted queue's identity. Scheduled work keeps requested time
-and defers. Only server operators may write it.
-
-Before disabling/stopping an old owner, verify cloud withdrawal and all six
-dependent outputs, drain accepted work, then disable admission and stop it.
-Development precedes production. Existing accepted reservations keep original
-recovery; a stopped owner never receives a new replacement queue. The
-[control writer](../../scripts/serializer-publishing-control.mjs) defaults to
-read, with `--project` and separately authorized `--apply`, approved account on
-stdin. Runtime pin names alone cannot prove a host is still a serving owner.
+The full-site build was retired on October 13, 2026. A publication, withdrawal,
+schedule or settings change that no build-free owner accepts is refused with the
+cause in staff words. No producer writes a `serializer` row to `cmsPublishQueue`,
+and no runtime claims one; existing rows are history. Preview queues keep their
+own `serializer` transport under the [preview contract](cloud-preview-renderer.md).
 
 The private operator step for host retirement inventories services/timers,
 locks, owner-only journals, queues, retained owners/outputs/preparations/batches
@@ -289,38 +282,14 @@ files. Unknown reads, retained work or a missing journal without terminal proof
 stop retirement. Public source cannot establish that private host cleanup ran.
 Never restart a retired owner as a recovery shortcut.
 
-| Retained recovery | Exact eligibility and order |
-| --- | --- |
-| Unclaimed no-change baseline | Exact pending queue with no claim/artifact/candidate/media/deploy evidence, matching owner journal and lock; idle media-disabled predecessor. Cancel queue and audit, then clear only its exact journal token and verify receipt. |
-| Claimed baseline | Exact publishing claim, generation, reservation, nanosecond cutoff and optional exact inclusion; no candidate/media/verification/lease/deploy. Cancel queue and batch without changing counters/predecessor, then exact journal cleanup. |
-| Claimed content | Exact reviewed descendant operator source, queue/batch/source/owner/journal and idle reserved-against predecessor; no candidate/media/activation. Cancel queue/batch and release only matching revision pointers; preserve snapshots and pending removal/publication. |
-| Never-public withdrawal | Fresh exact record/source, canceled original-publication queue and receipt, unchanged idle predecessor and last reservation; no pending work or successful/unconfirmed original publication in retained history. Clear only three pending/public-version fields, retain snapshot and write one typed receipt/audit. |
-
-These operations require the private reviewed transient-service session, exact
-CLI arguments and shared lock; both primary/fallback owners must be disabled
-and inactive before running them. Credential fd 3 and lock fd 5 remain scoped
-to the consumer. Tokens stay only in the owner journal, never arguments or
-receipts. Database commit precedes exact token cleanup. Exact retries finish
-cleanup/return the retained receipt; conflicting identities refuse.
-
-An absent public-version marker alone cannot prove content never appeared.
-Possible unconfirmed exposure requires verified withdrawal, not never-public
-settlement. Later reservation/deployment invalidates first settlement
-eligibility; investigate history instead of modifying expectations. Retained
-receipt validators and cloud recovery do not authorize a legacy owner restart.
-
 ## Retained command arguments
 
 These existing wrappers run only inside their private reviewed credential/lock
-session, after the eligibility checks above. Placeholders denote freshly verified
-identities, not defaults. Preserve exact argument order:
+session. Placeholders denote freshly verified identities, not defaults. Preserve
+exact argument order:
 
 | Boundary | Command after the private session is established |
 | --- | --- |
-| Unclaimed baseline | `scripts/cancel-unclaimed-cms-publication-baseline.sh --apply <operator-commit> <queue-id> <queue-commit> <serializer-id>` |
-| Claimed baseline | `scripts/cancel-claimed-cms-publication-baseline.sh --apply <operator-commit> <queue-id> <generation> <queue-commit> <serializer-id>` |
-| Claimed content | `scripts/cancel-claimed-cms-publication-content.sh --apply <operator-commit> <queue-id> <batch-id> <serializer-id> <queue-commit> <absolute-journal-path>` |
-| Never-public withdrawal | `scripts/settle-unpublished-cms-content-withdrawal.sh --apply <operator-commit> <collection> <record-id> <published-source-version> <cancelled-queue-id> <active-generation> <active-batch-id>` |
 | Retained content baseline | `bash scripts/seed-public-content-baseline.sh --target production --dist <absolute-retained-dist> --prepared <absolute-retained-prepared-worker.json>` |
 | Exhausted release, never uploaded | `scripts/stage-cms-publication-cloud-release.sh --supersede-upload-exhausted <operation-id> <commit-sha> [--apply]` |
 | Exhausted release, uploaded, never leased | `scripts/stage-cms-publication-cloud-release.sh --end-exhausted <operation-id> <commit-sha> [--apply]` |

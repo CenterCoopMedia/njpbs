@@ -110,7 +110,7 @@ export async function replayNamespaceFixture(
   const claimDigest = protocol.publicReleaseDigest(claim.token);
   const manifest: ExternalContentManifest = {
     apiVersion: 1,
-    title: "NJ PBS released content",
+    title: "NJ PBS stories and programs",
     homeUrl: "https://njpbs.org/",
     feedUrl: "https://njpbs.org/api/v1/content.json",
     rssUrl: "https://njpbs.org/feeds/news.xml",

@@ -209,6 +209,24 @@ it("records an expired final claim once without receipt or storage work", async 
   expect(await owner()()).toBe(false); expect(receiptReads).toBe(0); expect(puts).toBe(0);
 });
 
+it("retains during a release lease with the normal backoff, and again for the settled generation", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await db.doc("system/publicDeployment").update({ state: "deploying" });
+  publication = { ...publication, generation: 2 };
+  expect(await owner()()).toBe(true);
+  expect(await preview()).toMatchObject({ status: "failed", attempts: 1, nextAttemptAt: clock + 60_000, diagnostic: "selector" });
+  expect(await owner()()).toBe(false);
+  await db.doc("system/publicDeployment").update({ state: "idle", activeGeneration: 2 });
+  expect(await owner()()).toBe(true);
+  expect(await preview()).toMatchObject({ status: "verified", publicationGeneration: 2 });
+});
+
+it("retains during a release lease from the predecessor receipt", async () => {
+  await db.doc("system/publicDeployment").update({ state: "reconciling" });
+  expect(await owner()()).toBe(true);
+  expect(await preview()).toMatchObject({ status: "verified", publicationGeneration: 1 });
+});
+
 it("global pause refuses a new claim and any CODE request", async () => {
   await db.doc("system/cmsPublicationRuntime").update({ phase: "paused" });
   expect(await owner()()).toBe(false); expect(receiptReads).toBe(0); expect(await preview()).toBeUndefined();

@@ -18,8 +18,7 @@ const suppliers = {
   CMS_MEDIA_BUCKET: "CMS_DEV_MEDIA_BUCKET", CMS_PREVIEW_BUCKET: "CMS_DEV_PREVIEW_BUCKET",
   CMS_ADMIN_ORIGIN: "CMS_DEV_ADMIN_ORIGIN", CMS_API_ORIGIN: "CMS_DEV_API_ORIGIN",
   CMS_PREVIEW_ORIGIN: "CMS_DEV_PREVIEW_ORIGIN", CMS_SITE_ORIGIN: "CMS_DEV_PUBLIC_ORIGIN",
-  CMS_MEDIA_ORIGIN: "CMS_DEV_MEDIA_ORIGIN", VITE_FUNCTIONS_BASE_URL: "CMS_DEV_API_ORIGIN",
-  VITE_PUBLIC_SITE_ORIGIN: "CMS_DEV_PUBLIC_ORIGIN",
+  CMS_MEDIA_ORIGIN: "CMS_DEV_MEDIA_ORIGIN",
   CLOUDFLARE_DEV_PUBLIC_WORKER: "CLOUDFLARE_DEV_PUBLIC_WORKER",
   CMS_DEV_PUBLIC_ORIGIN: "CMS_DEV_PUBLIC_ORIGIN", CMS_DEV_PREVIEW_BUCKET: "CMS_DEV_PREVIEW_BUCKET",
 };
@@ -34,7 +33,6 @@ test("development deployment inputs come from named repository variables without
     }
   }
   assert.deepEqual([...seen].sort(), Object.keys(suppliers).sort());
-  assert.ok(read("cms-dev-deploy.yml").includes('--project-name="$CMS_ADMIN_PAGES"'));
 });
 
 test("the production origin pin refuses missing or wrong configuration at the shell boundary", () => {

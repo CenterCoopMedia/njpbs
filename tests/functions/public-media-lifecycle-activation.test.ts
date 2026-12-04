@@ -14,7 +14,6 @@ import candidateStoreModule from
 import candidateModule from "../../functions/lib/public-worker-candidate.js";
 import outcomeModule from
   "../../functions/lib/public-deployment-outcome-store.js";
-import recoveryModule from "../../functions/lib/cms-publication-baseline-recovery.js";
 import { createPublicArtifactInventoryReceipt } from
   "../../site/src/lib/public-artifact-inventory";
 
@@ -142,6 +141,19 @@ async function deployCoordinatedBaseline(buildBatchId = BUILD_BATCH_ID) {
 }
 
 const RECOVERY_QUEUE = "RecoveryMedia0000001";
+// The state an accepted baseline recovery retains: media mutation closed, one
+// commit-bound no-change queue and its exact recovery receipt.
+async function retainedRecovery(pointer: Record<string, unknown> | undefined, expected: Record<string, unknown>) {
+  const queueRef = db.doc(`cmsPublishQueue/${RECOVERY_QUEUE}`);
+  const timestamp = admin.firestore.FieldValue.serverTimestamp();
+  const batch = db.batch();
+  batch.set(db.doc("system/publicDeployment"), { ...pointer, mediaLifecycleReady: false, updatedAt: timestamp });
+  batch.create(queueRef, { status: "pending", transport: "serializer", triggeredBy: "system:publication-baseline",
+    triggeredByEmail: null, triggeredAt: timestamp, completedAt: null, error: null, changes: [], commitSha: COMMIT_SHA });
+  batch.create(queueRef.collection("recovery").doc("baseline"), { queueId: RECOVERY_QUEUE, commitSha: COMMIT_SHA, expected,
+    buildBatchId: `cms-${RECOVERY_QUEUE}`, createdAt: timestamp });
+  await batch.commit();
+}
 async function completedRecovery() {
   const original = await deployCoordinatedBaseline();
   await activatePublicMediaLifecycle({ firestore: db, proof: original });
@@ -152,7 +164,7 @@ async function completedRecovery() {
   const pointer = (await db.doc("system/publicDeployment").get()).data();
   const expected = Object.fromEntries(["activeGeneration", "activeDeploymentId", "activeCommitSha", "lastReservedGeneration"]
     .map(key => [key, pointer[key]]));
-  await recoveryModule.recoverCmsPublicationBaseline({ firestore: db, queueId: RECOVERY_QUEUE, commitSha: COMMIT_SHA, expected });
+  await retainedRecovery(pointer, expected);
   const proof = await deployCoordinatedBaseline(`cms-${RECOVERY_QUEUE}`);
   const batchRef = db.doc(`system/publicDeployment/buildBatches/${proof.buildBatchId}`);
   const batch = (await batchRef.get()).data();

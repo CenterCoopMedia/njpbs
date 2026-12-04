@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { hubElectricityProblem } from "../packages/content-core/src/data-hub-electricity";
 import {
-  PluginError, checkPluginNudgeClaims, pluginAccessIncrease, readPluginFeed, readPluginManifest, validatePluginNudge,
-  type PluginManifest, type PluginNudgeClaims,
+  GITHUB_LINK_HINT, PluginError, checkPluginNudgeClaims, githubTagLink, parseGitHubPluginLink, pluginAccessIncrease, readPluginFeed,
+  readPluginManifest, validGitRefName, validatePluginNudge, type PluginManifest, type PluginNudgeClaims,
 } from "../packages/content-core/src/plugins";
 
 // Both fixtures are the examples in docs/plugins/author-guide.md, copied unchanged.
@@ -171,5 +171,56 @@ describe("data nudge", () => {
     expect(() => validatePluginNudge(body)).not.toThrow();
     expect(refusal(() => validatePluginNudge({ ...body, commit: "a".repeat(7) })).message).toMatch(/^commit:/);
     expect(refusal(() => validatePluginNudge({ ...body, ref: "main" })).message).toMatch(/^nudge\.ref:/);
+  });
+});
+
+describe("plugin GitHub link", () => {
+  it.each<[string, { repository: string; tag: string | null }]>([
+    ["example-org/data-hub", { repository: "example-org/data-hub", tag: null }],
+    ["  example-org/data-hub/  ", { repository: "example-org/data-hub", tag: null }],
+    ["https://github.com/example-org/data-hub", { repository: "example-org/data-hub", tag: null }],
+    ["HTTPS://GitHub.com/Example-Org/Data.Hub_2/?tab=readme#install", { repository: "Example-Org/Data.Hub_2", tag: null }],
+    ["https://github.com/example-org/data-hub/releases/tag/v1.2.0", { repository: "example-org/data-hub", tag: "v1.2.0" }],
+    ["https://github.com/example-org/data-hub/releases/tag/v1.2.0/", { repository: "example-org/data-hub", tag: "v1.2.0" }],
+    ["https://github.com/example-org/data-hub/tree/v2.0.0-rc.1?x=1", { repository: "example-org/data-hub", tag: "v2.0.0-rc.1" }],
+    ["https://github.com/example-org/data-hub/releases/tag/release/2026.12", { repository: "example-org/data-hub", tag: "release/2026.12" }],
+    ["https://github.com/example-org/data-hub/releases/tag/release%2F2026.12", { repository: "example-org/data-hub", tag: "release/2026.12" }],
+    ["https://github.com/example-org/data-hub/tree/v1%2B1", { repository: "example-org/data-hub", tag: "v1+1" }],
+  ])("reads %s", (input, expected) => {
+    expect(parseGitHubPluginLink(input)).toEqual(expected);
+  });
+
+  it.each([
+    "", "   ", "data-hub", "example-org/data-hub/extra", "example-org/..", "-bad/data-hub", "example-org/data hub",
+    "http://github.com/example-org/data-hub", "https://www.github.com/example-org/data-hub", "https://gist.github.com/example-org/data-hub",
+    "https://github.com.example.org/example-org/data-hub", "https://github.com:443/example-org/data-hub",
+    "https://user@github.com/example-org/data-hub", "https://user:secret@github.com/example-org/data-hub", "//github.com/example-org/data-hub",
+    "https://github.com", "https://github.com/example-org", "https://github.com/example-org//data-hub",
+    "https://github.com/example-org/data-hub/blob/main/README.md", "https://github.com/example-org/data-hub/commit/" + "a".repeat(40),
+    "https://github.com/example-org/data-hub/releases", "https://github.com/example-org/data-hub/releases/latest",
+    "https://github.com/example-org/data-hub/releases/tag/", "https://github.com/example-org/data-hub/tree/",
+    "https://github.com/example-org/data-hub/tree/../../other/repo", "https://github.com/example-org/data-hub/tree/v1/../main",
+    "https://github.com/example-org/data-hub/tree/%2e%2e/x", "https://github.com/example-org/data-hub/tree/v1%00",
+    "https://github.com/example-org/data-hub/tree/v1%zz", "https://github.com/example-org/data-hub/tree/v1.lock",
+    "https://github.com/example-org/data-hub/tree/.hidden", "https://github.com/example-org/data-hub/tree/a@%7B1%7D",
+    "https://github.com/example-org/data-hub/tree/v1%20beta", "https://github.com/example-org/data-hub/tree/v1~1",
+    "https://github.com/example-org/data-hub/tree/v1\\x", "https://github.com/example-org/data-hub/tree/v1\nx",
+    `https://github.com/example-org/data-hub/tree/${"v".repeat(256)}`, `https://github.com/example-org/${"d".repeat(990)}`,
+  ])("refuses %j with one plain sentence", (input) => {
+    expect(refusal(() => parseGitHubPluginLink(input))).toEqual({ reason: "invalid", message: GITHUB_LINK_HINT });
+  });
+
+  it("refuses a value that is not text, and keeps the hint to one sentence", () => {
+    expect(refusal(() => parseGitHubPluginLink(42)).message).toBe(GITHUB_LINK_HINT);
+    expect(GITHUB_LINK_HINT.match(/\./g)).toHaveLength(1);
+  });
+
+  it("builds a tag link that reads back to the same tag", () => {
+    for (const tag of ["v1.2.0", "release/2026.12", "v1+1", "build#7"]) {
+      expect(parseGitHubPluginLink(githubTagLink("example-org/data-hub", tag))).toEqual({ repository: "example-org/data-hub", tag });
+    }
+    expect(validGitRefName("main")).toBe(true);
+    expect(validGitRefName("feature/a.b")).toBe(true);
+    for (const ref of ["", "@", "a/", "/a", "a//b", "a..b", "a.", "a.lock/b", "a:b", "a?b", "a*b", "a[b"]) expect(validGitRefName(ref)).toBe(false);
   });
 });

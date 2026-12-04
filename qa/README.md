@@ -38,6 +38,17 @@ npm ci
 - `axe_scan.py` scans every emitted HTML route with the repository's pinned
   axe rules. Run `python3 qa/axe_scan.py --base http://127.0.0.1:4321 --mode
   full --dist site/dist`.
+- Site CI measures layout shift on the built public templates at 1440 and 390
+  CSS pixels with sandboxed system Chrome, 400 ms latency, 400 kbps and no cache.
+  Synthetic published records exercise Posts, Programs and underwriting. The
+  preview catalog supplies a video episode. The check measures initial load,
+  the first scroll and one main action per page. It compares each phase to the
+  route and width's baseline in `qa/public-cls-scenarios.mjs` before rounding
+  values for display.
+  The run summary reports each phase and the trace artifact records the source
+  rectangles and recent-input flag. The episode check also compares the poster
+  and player boxes because CLS excludes input-adjacent shifts. External
+  requests stay blocked during the check.
 
 `axe_scan.py` writes `qa/axe-findings.json`, which is ignored by Git. Its exit
 code is nonzero for accessibility findings, navigation or scan errors, or a

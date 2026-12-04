@@ -272,9 +272,9 @@ describe("deployed Functions secret IAM", () => {
     const directory = mkdtempSync(join(tmpdir(), "cms-iam-dev-"));
     try {
       mkdirSync(join(directory, "functions"));
-      writeFileSync(join(directory, "functions/package.json"), JSON.stringify({ main: "dev-index.js" }));
+      writeFileSync(join(directory, "functions/package.json"), JSON.stringify({ main: "index.js" }));
       writeFileSync(join(directory, "firebase.dev.json"), JSON.stringify({ functions: { source: "functions", codebase: "dev" } }));
-      writeFileSync(join(directory, "functions/dev-index.js"), `exports.onDatasetRefresh = { __endpoint: {
+      writeFileSync(join(directory, "functions/index.js"), `exports.onDatasetRefresh = { __endpoint: {
         platform: "gcfv2", eventTrigger: { eventType: "google.cloud.firestore.document.v1.written" }
       } };`);
       const git = (...args) => execFileSync("git", args, { cwd: directory, encoding: "utf8" }).trim();

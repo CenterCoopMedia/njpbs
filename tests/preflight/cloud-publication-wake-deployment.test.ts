@@ -55,18 +55,6 @@ it("rewrites an enabled decision and then disables it without a live write", asy
   expect(readCloudPublicationWakeDeployment({ path, env: { GCLOUD_PROJECT: "njpbs-site" } }).enabled).toBe(false);
   expect(readCloudPublicationWakeDeployment({ path: join(directory, "missing.json"), env: { GCLOUD_PROJECT: "njpbs-site" } }).enabled).toBe(false);
 });
-it("includes dev wake handlers only for an enabled development decision", () => {
-  const { devFunctionManifest, DEV_FUNCTIONS } = createRequire(import.meta.url)("../../functions/dev-manifest.js");
-  const absent = devFunctionManifest({ enabled: false, environment: "development" });
-  const wrongTarget = devFunctionManifest({ enabled: true, environment: "production" });
-  const enabled = devFunctionManifest({ enabled: true, environment: "development" });
-  expect(Object.keys(absent)).toEqual(Object.keys(DEV_FUNCTIONS));
-  expect(Object.keys(wrongTarget)).toEqual(Object.keys(DEV_FUNCTIONS));
-  for (const name of CLOUD_WAKE_FUNCTIONS) {
-    expect(Object.keys(DEV_FUNCTIONS)).not.toContain(name);
-    expect(enabled[name]).toBe("./no-build-cloud-wake");
-  }
-});
 it("binds wake handlers to the named secret and min zero max two", () => {
   const wake = createRequire(import.meta.url)("../../functions/no-build-cloud-wake.js");
   for (const name of CLOUD_WAKE_FUNCTIONS) {

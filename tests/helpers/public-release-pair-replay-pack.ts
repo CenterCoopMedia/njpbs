@@ -98,7 +98,8 @@ export function replayCodePackFixture(sourceInputs?: SourceInputs, emptyFeed = f
     new TextEncoder().encode(
       JSON.stringify({
         apiVersion: 1,
-        title: "NJ PBS released content",
+        title: "NJ PBS stories and programs",
+        description: "Public stories and programs.",
         homeUrl,
         feedUrl,
         rssUrl: homeUrl + "feeds/news.xml",
@@ -113,7 +114,8 @@ export function replayCodePackFixture(sourceInputs?: SourceInputs, emptyFeed = f
     new TextEncoder().encode(
       JSON.stringify({
         apiVersion: 1,
-        title: "NJ PBS released content",
+        title: "NJ PBS stories and programs",
+        description: "Public stories and programs.",
         indexUrl: feedUrl,
         selfUrl: pageUrl,
         previousUrl: null,

@@ -361,7 +361,7 @@ export function requireConfigurationSource(env) {
   try {
     if (!/^[a-f0-9]{40}$/.test(env.DEPLOY_SHA ?? "") || realpathSync(".") !== realpathSync(new URL("../", import.meta.url)) ||
         execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim() !== env.DEPLOY_SHA) throw new Error("checkout is not at DEPLOY_SHA");
-    // A dev run writes its runtime parameters over the tracked dev-index template.
+    // A dev run writes its runtime parameters over the tracked functions/.env file.
     assertDevelopmentSource(process.cwd(), env,
       { allowedChanges: target.environment === "development" ? [`functions/.env.${project}`] : [] });
   } catch (error) { fail("Functions configuration requires a clean source checkout at DEPLOY_SHA", faultCause(error)); }

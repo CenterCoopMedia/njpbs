@@ -2,13 +2,14 @@
 
 const { visibleLayoutBlocks } = require("./content-layout");
 const { instantBlockAllowed, unsupportedPostBlockReason } = require("./joined-records");
-const { readSerializerPublicationControlInTransaction } = require("./serializer-publication-control");
+const { operatorRefusal } = require("./operator-refusal");
 
 // The full build is gone for good (October 13, 2026). A publication that the
 // build-free owners did not accept has no other path, so the refusal must name
 // the cause in words staff can act on instead of "not available yet".
 const RETIRED = "The full-site build was retired on October 13, 2026.";
 const ASK = "Ask an administrator.";
+const DISABLED_MESSAGE = `${RETIRED} This change has no build-free publication path yet. ${ASK}`;
 const PAGE_WITHDRAWAL_MESSAGE = "This Page was last published by the retired full-site build, so the new publisher does not own its address yet. Publish it once, then unpublish it.";
 
 // The draft blocks are what a publish or schedule would copy into the snapshot;
@@ -23,7 +24,10 @@ function unsupportedBlockTypes(document) {
   return [...new Set(types)];
 }
 
-/** The reason a publication has no build-free path, in words staff can act on. */
+/**
+ * The reason a publication has no build-free path, in words staff can act on.
+ * @param {{ collection: string, document: any, fallbackReason?: string, withdrawal?: boolean }} input
+ */
 function buildFreeRefusalMessage({ collection, document, fallbackReason, withdrawal = false }) {
   if (fallbackReason) return fallbackReason;
   if (collection === "cmsPages") {
@@ -37,10 +41,10 @@ function buildFreeRefusalMessage({ collection, document, fallbackReason, withdra
   return `This Post has no build-free publication path. ${RETIRED} ${ASK}`;
 }
 
-/** Null while the legacy full build is still admitted; otherwise the refusal text. */
-async function buildFreeRefusalInTransaction({ firestore, transaction, ...input }) {
-  const control = await readSerializerPublicationControlInTransaction({ firestore, transaction });
-  return control.enabled ? null : buildFreeRefusalMessage(input);
+/** The operator refusal for any request that only the full-site build could serve. */
+function fullBuildRetiredRefusal(message = DISABLED_MESSAGE) {
+  return operatorRefusal(Object.assign(new Error(message), { status: 409, code: "serializer_publication_unavailable" }));
 }
 
-module.exports = { PAGE_WITHDRAWAL_MESSAGE, buildFreeRefusalMessage, buildFreeRefusalInTransaction, unsupportedBlockTypes };
+module.exports = { DISABLED_MESSAGE, PAGE_WITHDRAWAL_MESSAGE, buildFreeRefusalMessage, fullBuildRetiredRefusal,
+  unsupportedBlockTypes };

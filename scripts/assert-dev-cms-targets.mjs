@@ -1,7 +1,6 @@
 import { repositoryMatches } from "./lib/repository-identity.mjs";
 import { pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
-import devReaders from "../functions/lib/dev-reader-deployment.js";
 
 export const DEV_TARGETS = Object.freeze({
   FIREBASE_PROJECT_ID: "njpbs-site-dev",
@@ -64,8 +63,8 @@ export function assertDevConfigs(root = new URL("../", import.meta.url), deploym
   const appended = Object.keys(identity).filter(key => Object.hasOwn(functionVars, key));
   const identityRefused = appended.length !== 0 && (appended.length !== Object.keys(identity).length ||
     appended.some(key => functionVars[key] !== identity[key]));
-  const readerVars = deploymentEnv.CMS_READER_BRIDGE_ENABLED === "true" && deploymentEnv.CMS_DEV_INSTALL_READER_BRIDGE !== "true"
-    ? devReaders.devReaderUpdateDeployment(deploymentEnv) : devReaders.devReaderDeployment(deploymentEnv);
+  // The tracked dev configuration keeps the readers off.
+  const readerVars = { CMS_READER_BRIDGE_ENABLED: "false", PUBLIC_RELEASE_READERS_ENABLED: "false", PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: "false" };
   for (const key of ["CMS_READER_BRIDGE_ENABLED", "CMS_READER_BRIDGE_OPERATION_ID",
     "CMS_READER_BRIDGE_FUNCTIONS_CANDIDATE", "CMS_READER_BRIDGE_CMS_API_CANDIDATE"]) {
     if ((functionVars[key] ?? "") !== (readerVars[key] ?? "") || (api.vars?.[key] ?? "") !== (readerVars[key] ?? "")) {
@@ -115,9 +114,7 @@ export function assertDevConfigs(root = new URL("../", import.meta.url), deploym
       functionVars.CMS_DEPLOYMENT_ENVIRONMENT !== "development" ||
       functionVars.CMS_DEV_REPORT_INTAKE_MODE !== "stored-only" ||
       functionVars.CMS_WRITEBACK_CONFIGURED !== "true" ||
-      !((functionVars.CMS_PREVIEW_SERIALIZER_READY === "false" && functionVars.CMS_PREVIEW_RENDERER_SHA === "") ||
-        (functionVars.CMS_PREVIEW_SERIALIZER_READY === "true" && /^[a-f0-9]{40}$/.test(deploymentEnv.CMS_DEV_RENDERER_SOURCE_SHA ?? "") &&
-          functionVars.CMS_PREVIEW_RENDERER_SHA === deploymentEnv.CMS_DEV_RENDERER_SOURCE_SHA)) ||
+      functionVars.CMS_PREVIEW_SERIALIZER_READY !== "false" || functionVars.CMS_PREVIEW_RENDERER_SHA !== "" ||
       functionVars.CMS_MEDIA_R2_BUCKET !== DEV_TARGETS.CMS_MEDIA_BUCKET ||
       functionVars.CMS_MEDIA_PUBLIC_ORIGIN !== DEV_TARGETS.CMS_MEDIA_ORIGIN ||
       identityRefused ||

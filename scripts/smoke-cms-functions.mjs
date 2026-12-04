@@ -1,5 +1,4 @@
 import { appendFileSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,40 +23,21 @@ export function cmsSmokeTarget(environment = "production") {
   return SMOKE_TARGETS[environment];
 }
 
-export function declaredDevFunctionNames(root = new URL("../", import.meta.url)) {
-  const require = createRequire(new URL("package.json", root));
-  const { devFunctionManifest } = require("./functions/dev-manifest.js");
-  return Object.keys(devFunctionManifest({ schemaVersion: 1, environment: "development", enabled: false })).sort();
-}
-
-export async function readVerifiedDevManifest(root = new URL("../", import.meta.url)) {
-  const wake = JSON.parse(readFileSync(new URL("functions/cloud-publication-wake.generated.json", root), "utf8"));
-  if (Object.keys(wake).sort().join() !== "enabled,environment,schemaVersion" ||
-      wake.schemaVersion !== 1 || wake.environment !== "development" || wake.enabled !== false) {
-    throw new Error("Dev smoke requires the exact default-off development wake artifact");
-  }
-  const names = declaredDevFunctionNames(root);
-  if (READER_TRANSITION_FUNCTION_NAMES.some(name => !names.includes(name))) throw new Error("Dev smoke requires the complete reader family");
-  // Firebase SDK discovery verifies the actual dev entry and every endpoint.
-  const { loadFunctionDeployManifest } = await import("./lib/functions-deploy-inventory.mjs");
-  loadFunctionDeployManifest(names, "njpbs-site-dev", root);
-  return names;
-}
-
-export async function runDevCmsFunctionSmoke({ deployedFunctionNames, request = fetch, wait } = {}) {
-  if (!Array.isArray(deployedFunctionNames) ||
-      [...deployedFunctionNames].sort().join() !== declaredDevFunctionNames().join()) {
-    throw new Error("Dev smoke requires the verified complete dev manifest");
-  }
-  const target = cmsSmokeTarget("development");
-  const result = await runFunctionSmoke({ ...target, deployedFunctionNames, request, wait });
-  const { checkDevAnonymousRefusal } = await import("./check-dev-anonymous-refusal.mjs");
-  let adminChecks = 0;
-  await checkDevAnonymousRefusal({ hosts: [new URL(target.adminOrigin).hostname], fetchImpl: (...args) => {
-    adminChecks += 1; return request(...args);
-  } });
-  return { checked: result.checked + adminChecks };
-}
+// Dev deploys the production entry, and its API serves every endpoint except DEV_WITHHELD_ENDPOINTS in
+// cms-api/src/dev-endpoints.ts. The development smoke probes this subset of those endpoints.
+export const DEVELOPMENT_SMOKE_FUNCTION_NAMES = Object.freeze([
+  "cmsAssignContent", "cmsCollectBoardwalkUsage", "cmsDatasets", "cmsElectionResultsSources",
+  "cmsGetAuthorProfile", "cmsGetBoardwalkUsage", "cmsGetContent", "cmsGetCoverageLabels",
+  "cmsGetNewsroomBanner", "cmsGetPublicPage", "cmsGetRevision", "cmsGetSettings", "cmsListAudit",
+  "cmsListBylineAuthors", "cmsListContent", "cmsListMedia", "cmsListMediaCategories", "cmsListMediaUsage",
+  "cmsListRevisions", "cmsPluginIntake", "cmsPluginNudge", "cmsPlugins", "cmsPostTemplates", "cmsPreview",
+  "cmsPreviewStatus", "cmsPublish", "cmsPublishSettings", "cmsReadPairCurrentCodeV2", "cmsReaderV1",
+  "cmsReaderV2", "cmsRecheckPublication", "cmsReportClientError", "cmsRestoreRevision", "cmsSaveContent",
+  "cmsSaveSettings", "cmsSubmitBugReport", "cmsTransitionContent", "cmsValidateSiteAccess", "deactivateStaff",
+  "donationHealth", "getStaffAccessStatus", "health", "onDatasetRefresh", "onElectionResultsSourcePoll",
+  "onNoBuildPostConfirmation", "onNoBuildPostConfirmationRecovery", "onPluginFeedSweep", "onScheduledPublish",
+  "registerStaffProfile", "setStaffAccessLevel",
+]);
 
 export const AUTHENTICATED_POST_FUNCTION_NAMES = Object.freeze([
   "cmsCuezStatus",
@@ -376,7 +356,7 @@ export async function runCmsFunctionSmoke({ environment = "production", request 
   if (baseUrl !== target.baseUrl || functionsOrigin !== target.functionsOrigin || adminOrigin !== target.adminOrigin) {
     throw new Error(`CMS smoke requires the exact ${environment} target tuple`);
   }
-  const deployedFunctionNames = environment === "production" ? DEPLOYED_FUNCTION_NAMES : declaredDevFunctionNames();
+  const deployedFunctionNames = environment === "production" ? DEPLOYED_FUNCTION_NAMES : DEVELOPMENT_SMOKE_FUNCTION_NAMES;
   const result = await runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deployedFunctionNames, request, wait });
   await expectStatus({ request, wait, url: adminOrigin, init: { redirect: "manual" }, expected: 200,
     label: "public Admin authentication shell" });
@@ -384,15 +364,15 @@ export async function runCmsFunctionSmoke({ environment = "production", request 
 }
 
 // A cms-staging-deploy development run deploys the production entry into the
-// dev project, but the dev API gateway serves only the dev manifest's
-// endpoints. Its live-smoke job proves the dev Admin's anonymous refusal in
-// place of the production authentication shell.
+// dev project and probes DEVELOPMENT_SMOKE_FUNCTION_NAMES. Its live-smoke job
+// proves the dev Admin's anonymous refusal in place of the production
+// authentication shell.
 export async function runTargetDevCmsFunctionSmoke({ baseUrl, target, request = fetch, wait } = {}) {
   if (target?.environment !== "development" || baseUrl !== target.apiOrigin) {
     throw new CmsSmokeError("Development smoke requires the dev API origin");
   }
   return runFunctionSmoke({ baseUrl, functionsOrigin: target.functionsOrigin,
-    adminOrigin: target.adminOrigin, deployedFunctionNames: declaredDevFunctionNames(), request, wait });
+    adminOrigin: target.adminOrigin, deployedFunctionNames: DEVELOPMENT_SMOKE_FUNCTION_NAMES, request, wait });
 }
 
 async function runFunctionSmoke({ baseUrl, functionsOrigin, adminOrigin, deployedFunctionNames, request, wait }) {

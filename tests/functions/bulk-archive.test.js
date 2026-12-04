@@ -135,30 +135,21 @@ describe("cmsBulkArchiveContent", () => {
     expect(requireAdminFn).not.toHaveBeenCalled();
   });
 
-  it("queues one removal batch and reports dispatch failure without undoing archive", async () => {
-    for (const id of ["first", "second"]) {
-      await db.collection("cmsPosts").doc(id).set({ type: "post", status: "draft", version: 7,
-        publiclyVisible: true, title: "New draft", published: { sourceVersion: 4 } });
-    }
-    const enqueuePublishBuildFn = vi.fn(async () => { throw new Error("Dispatch unavailable"); });
+  it("refuses each live Post that has no build-free removal and leaves it public", async () => {
+    const record = { type: "post", status: "draft", version: 7, publiclyVisible: true, title: "New draft",
+      published: { sourceVersion: 4 } };
+    for (const id of ["first", "second"]) await db.collection("cmsPosts").doc(id).set(record);
     const handler = createCmsBulkArchiveHandler({ firestore: db,
-      requireAdminFn: async () => ({ uid: "admin-1" }), enqueuePublishBuildFn,
-      log: { error: vi.fn() } });
+      requireAdminFn: async () => ({ uid: "admin-1" }), log: { error: vi.fn() } });
     const res = makeRes();
     await handler(makeReq({ body: { items: ["first", "second"].map((id) => ({ id, baseVersion: 7 })) } }), res);
     expect(res.statusCode).toBe(200);
-    expect(res.body.counts.archived).toBe(2);
-    expect(enqueuePublishBuildFn).toHaveBeenCalledOnce();
-    expect(enqueuePublishBuildFn).toHaveBeenCalledWith(expect.objectContaining({
-      changes: ["first", "second"].map((id) => ({ collection: "cmsPosts", id, sourceVersion: 4, operation: "withdraw" })),
-    }), expect.any(Object));
-    for (const outcome of res.body.outcomes) {
-      expect(outcome.publication).toEqual({ status: "failed", queueId: null });
-      expect((await db.collection("cmsPosts").doc(outcome.id).get()).data()).toMatchObject({
-        status: "archived", publiclyVisible: false, version: 8, title: "New draft",
-        published: { sourceVersion: 4 }, publishBuildPending: true, publishBuildQueueId: null,
-      });
+    expect(res.body.outcomes).toEqual(["first", "second"].map((id) => ({ id, status: "failed",
+      message: "This Post's public removal has no build-free path. The full-site build was retired on October 13, 2026. Ask an administrator." })));
+    for (const id of ["first", "second"]) {
+      expect((await db.collection("cmsPosts").doc(id).get()).data()).toEqual(record);
     }
+    expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
   });
 
   it("returns the safe publication refusal for one item while another archives", async () => {
@@ -176,7 +167,7 @@ describe("cmsBulkArchiveContent", () => {
 
     expect(res.statusCode).toBe(200);
     expect(res.body.outcomes).toEqual([
-      { id: "live", status: "failed", message: "CMS publication is paused for a serializer handoff" },
+      { id: "live", status: "failed", message: "This Post's public removal has no build-free path. The full-site build was retired on October 13, 2026. Ask an administrator." },
       { id: "draft", status: "archived", version: 3 },
     ]);
     expect(res.body.counts).toMatchObject({ failed: 1, archived: 1 });
@@ -185,7 +176,6 @@ describe("cmsBulkArchiveContent", () => {
   });
 
   it("returns a controlled build-free 409 refusal without changing the live item", async () => {
-    await db.doc("system/publicDeployment/controls/serializer").set({ schemaVersion: 1, enabled: false });
     await db.doc("cmsPosts/live").set({ type: "post", title: "Live story", status: "published", version: 7,
       publiclyVisible: true, published: { sourceVersion: 7 } });
     const handler = createCmsBulkArchiveHandler({ firestore: db,
@@ -292,19 +282,21 @@ describe("cmsBulkArchiveContent", () => {
     if (pending) await db.collection("cmsPublishQueue").doc("existing-removal").set({
       status: state, changes: [{ collection: "cmsPosts", id: "removed", sourceVersion: 4, operation: "withdraw" }],
     });
-    const enqueuePublishBuildFn = vi.fn(async () => ({ queueId: "new-removal" }));
     const handler = createCmsBulkArchiveHandler({ firestore: db,
-      requireAdminFn: async () => ({ uid: "admin-1" }), enqueuePublishBuildFn,
-      log: { error: vi.fn() } });
+      requireAdminFn: async () => ({ uid: "admin-1" }), log: { error: vi.fn() } });
     const res = makeRes();
     await handler(makeReq({ body: { items: [{ id: "removed", baseVersion: 7 }] } }), res);
     expect(res.statusCode).toBe(200);
-    expect(enqueuePublishBuildFn).toHaveBeenCalledTimes(state === "failed" ? 1 : 0);
     const stored = (await db.collection("cmsPosts").doc("removed").get()).data();
+    if (state === "failed") {
+      // A failed removal has no build-free owner to take it over.
+      expect(res.body.outcomes).toEqual([{ id: "removed", status: "failed", message: "This Post's public removal has no build-free path. The full-site build was retired on October 13, 2026. Ask an administrator." }]);
+      expect(stored).toEqual(record);
+      return;
+    }
     expect(stored).toMatchObject({ status: "archived", version: 8, publiclyVisible: false, published: record.published,
-      publishBuildQueueId: state === "failed" ? null : record.publishBuildQueueId });
-    if (pending) expect(res.body.outcomes[0].publication).toEqual({ status: "queued",
-      queueId: state === "failed" ? "new-removal" : "existing-removal" });
+      publishBuildQueueId: record.publishBuildQueueId });
+    if (pending) expect(res.body.outcomes[0].publication).toEqual({ status: "queued", queueId: "existing-removal" });
     else expect(res.body.outcomes[0].publication).toBeUndefined();
   });
 

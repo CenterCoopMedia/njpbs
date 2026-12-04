@@ -5,6 +5,7 @@
 import { createHash, createHmac, createSign } from "node:crypto";
 import contentLibrary from "../../functions/lib/content-library.js";
 import fixtureConfig from "../../functions/lib/preview-smoke-fixture.js";
+import { liveRulesSource } from "./cms-firebase-deploy.mjs";
 import { CLOUD_WAKE_FUNCTIONS } from "./cms-release-plan.mjs";
 
 const CF = "https://api.cloudflare.com/client/v4";
@@ -108,17 +109,6 @@ async function snippetContentSha256(r, token, zone, name) {
   const file = [...form.values()].find(value => typeof value === "object");
   if (!file) unread("snippet content: no file part");
   return createHash("sha256").update(Buffer.from(await file.arrayBuffer())).digest("hex");
-}
-
-/**
- * The source of the live Firestore or Storage rules release, or null when there is none.
- * get(label, url) reads one Firebase Rules API answer as JSON. deploy-cms.mjs uses it to skip unchanged rules.
- */
-export async function liveRulesSource(get, projectId, kind) {
-  const releases = (await get("rules releases", `https://firebaserules.googleapis.com/v1/projects/${projectId}/releases?pageSize=100`)).releases ?? [];
-  const found = releases.find(item => kind === "firestore" ? item.name.endsWith("/releases/cloud.firestore") : /\/releases\/firebase\.storage\//.test(item.name));
-  if (!found) return null;
-  return (await get("ruleset", `https://firebaserules.googleapis.com/v1/${found.rulesetName}`)).source?.files?.[0]?.content ?? "";
 }
 
 /**

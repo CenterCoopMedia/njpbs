@@ -1,5 +1,8 @@
 import { NEWS_RSS_PATH, RSS_CONTENT_TYPE, newsRssAlias } from "../../packages/content-core/src/rss-feed-paths";
-import { RSS_CATALOG_PATH, renderRssChannel, type RssCatalog } from "../../packages/content-core/src/rss-feed-packet";
+import {
+  PUBLIC_FEED_LIST_PATH, RSS_CATALOG_PATH, renderJsonFeed, renderPublicFeedList, renderRssChannel, rssPathForJsonFeed,
+  type RssCatalog,
+} from "../../packages/content-core/src/rss-feed-packet";
 import { escapeHtml } from "../../packages/content-core/src/safe-href";
 
 type ReadPublic = (request: Request) => Promise<Response>;
@@ -48,6 +51,19 @@ async function serveDerivedFeed(request: Request, url: URL, read: ReadPublic): P
   return catalogUnavailable();
 }
 
+/** The feed list, or the JSON twin of a derived RSS feed with the same entries in the same order. */
+async function serveJsonFeed(request: Request, url: URL, rssPath: string | null, read: ReadPublic): Promise<Response> {
+  const catalog = await readCatalog(url, read).catch(() => null);
+  if (!catalog) return catalogUnavailable();
+  const headers = { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" };
+  const feed = rssPath ? catalog.feeds.find(value => value.path === rssPath) : null;
+  if (rssPath && !feed) return new Response(null, { status: 404, headers });
+  const value = feed
+    ? renderJsonFeed(feed, catalog.origin, feed.entries.flatMap(index => catalog.entries[index] ?? []))
+    : renderPublicFeedList(catalog);
+  return new Response(request.method === "HEAD" ? null : `${JSON.stringify(value)}\n`, { headers });
+}
+
 /** The feed family publishes one exact catalog. Its membership defines all
  * derived routes, so removing a label also removes its feed on the next publish. */
 export async function servePublicRssRoutes(request: Request, read: ReadPublic): Promise<Response> {
@@ -57,6 +73,8 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
   if (newsRssAlias(path)) return Response.redirect(new URL(NEWS_RSS_PATH, url), 301);
   if (path === NEWS_RSS_PATH) return normalizeNewsFeed(await read(request));
   if (derivedFeedPath.test(path)) return serveDerivedFeed(request, url, read);
+  const jsonFeedRssPath = rssPathForJsonFeed(path);
+  if (jsonFeedRssPath || path === PUBLIC_FEED_LIST_PATH) return serveJsonFeed(request, url, jsonFeedRssPath, read);
 
   const category = url.searchParams.get("category");
   const topic = url.searchParams.get("tag");

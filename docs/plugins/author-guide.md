@@ -1,6 +1,6 @@
 # Boardwalk plugin author guide
 
-**Status: draft, Dec. 3, 2026.** On the host side, install, the data path and intake with version review and approval are built; the Boardwalk `/plugins` page, sealed staff screens and embeds are not. The host contract and its reasons are in [docs/cms/plugins.md](../cms/plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. The host assigns two values, `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
+**Status: Dec. 4, 2026.** Boardwalk has a Plugins page, a data connection path, and host intake with version review and approval. Sealed staff screens and embeds remain in development. The host contract and its reasons are in [docs/cms/plugins.md](../cms/plugins.md). Names, message calls and addresses can change until Boardwalk ships host API `2026-12`. The host assigns two values, `NUDGE_URL` and `NUDGE_AUDIENCE` (section 9). Everything else you need to build and test a plugin is in this guide.
 
 This guide is for people and coding agents who build a plugin for Boardwalk, the NJ PBS staff CMS (content management system) at admin.njpbs.org. You can follow it without access to the Boardwalk source code.
 
@@ -389,7 +389,12 @@ const price = datasets["electricity-price"]; // { data, approvedOn, revision }
 
 ### The first install
 
-The first install skips the build and the review. An admin installs your repository at one full 40-character commit SHA, and Boardwalk reads two kinds of files from the repository at that commit: `boardwalk-plugin.json` at the root and each dataset's `schema` file at its manifest path. It reads the source tree, not `dist/plugin/`, so those paths must exist in both. Install fails if the manifest is invalid or a schema does not compile in strict mode. Use a commit on your default branch: every nudge must come from `data.yml` on that branch. After the install, each new version goes through the steps below.
+1. On GitHub, publish a release for the plugin. Use a tag such as `v1.0.0` and select the default branch as the target for a new tag. Copy the repository or release link.
+2. In Boardwalk, open **Plugins**, select **Install a plugin**, paste the link, and select **Review install**. You can also paste `owner/name` or a tag link. If you paste the repository link, Boardwalk selects the newest published release. If there is no release, Boardwalk says that it uses the newest copy on the default branch.
+3. Review the selected release, the plugin's permissions and its datasets. Choose who can see its staff screens and select **Install**.
+4. Boardwalk opens the installed plugin. Select **Turn on** and confirm. For a data plugin, connect its datasets and ask a publisher to approve the first feed. To show the data on a public page, publish a figure that uses that Boardwalk dataset.
+
+Boardwalk records the exact commit from the review. For the first install it reads the root `boardwalk-plugin.json`, the schema files and any icon at that commit. Keep those files at the same paths in the repository and in `dist/plugin/`. Install checks the files without running a build. For later versions, follow the intake steps below.
 
 ### A version
 
@@ -404,12 +409,14 @@ Your repository must meet this build contract:
 
 To publish:
 
-1. Raise `version` in the manifest and merge.
-2. Tag the merge commit `v<version>` and push the tag.
-3. NJ PBS agents or an admin start Boardwalk's intake for the tagged commit.
-4. The host build and the mechanical checks run. The plugin page shows the result.
-5. The code review starts after the build. It is not instant: the plugin page shows "waiting for review" until the result arrives.
-6. When the build record and a passing review name the same commit and the same built files, and the version asks for no more access, it becomes active. If not, the plugin page shows the reason, and the old version stays active.
+1. Raise `version` in the manifest and merge into the default branch. Include the installed version in the new release's Git history.
+2. Publish a GitHub release with a tag such as `v<version>`.
+3. NJ PBS agents or an admin start Boardwalk's intake for the exact commit. Admins can open the plugin in Boardwalk to check for and review a newer release.
+4. The host builds the version and checks its files.
+5. The code review starts after the build. The update review shows whether staff can install the update.
+6. When the build and code review pass, Boardwalk activates the version if the plugin is on and the version needs no admin approval. Otherwise Boardwalk keeps the current version. To apply the update, turn on the plugin if needed, then open **Review update** and confirm.
+
+Boardwalk checks the newest stable release first for updates. If it offers no update, Boardwalk can show a more recent prerelease. An update's Git history must include the installed version and at least one new commit.
 
 ### A data update
 
@@ -493,7 +500,7 @@ A move to another repository is a new install. Removing a permission, a dataset,
 - [ ] `permissions` lists only what the code uses.
 - [ ] Every dataset is `public`. No staff-only or personal data anywhere in the repository or the data branch.
 - [ ] Each dataset has a strict schema and a sample feed whose `data` passes it.
-- [ ] The manifest and each schema are in the source tree at the install commit, on the default branch.
+- [ ] The manifest and each schema are in the source tree for the release. The data workflow is on the default branch.
 - [ ] `npm ci --ignore-scripts && npm run build:plugin` makes `dist/plugin/` with no secret and no network.
 - [ ] Screens use only the message API. No forms, network, storage, cookies or navigation.
 - [ ] Screens hide controls that `allowed` does not list.

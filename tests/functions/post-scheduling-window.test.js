@@ -51,24 +51,12 @@ async function requestSchedule({ scheduleAt, now = "2026-01-31T15:30:00.000Z", s
 }
 
 describe("publication schedule save boundary", () => {
-  it.each([
-    ["2026-02-28T15:30:00.000Z", 200],
-    ["2026-02-28T15:30:00.001Z", 400],
-  ])("enforces the same boundary for a Post: %s", async (scheduleAt, statusCode) => {
-    const { res, rows, original } = await requestSchedule({ kind: "post", scheduleAt });
-    expect(res.statusCode, JSON.stringify(res.body)).toBe(statusCode);
-    if (statusCode === 200) expect(rows.get("cmsPosts/contact")).toMatchObject({ status: "scheduled", publishAt: scheduleAt, version: 5 });
-    else expect([...rows]).toEqual([["cmsPosts/contact", original]]);
-  });
-
-  it("accepts the exact month-end ceiling and records only a scheduled version", async () => {
-    const { res, rows } = await requestSchedule({ scheduleAt: "2026-02-28T15:30:00.000Z" });
-    expect(res.body.error).toBeUndefined();
-    expect(res.statusCode).toBe(200);
-    expect(rows.get("cmsPages/contact")).toMatchObject({ status: "scheduled", version: 5, publishAt: "2026-02-28T15:30:00.000Z" });
-    expect(rows.get("cmsPages/contact").published).toBeUndefined();
-    expect([...rows.keys()].some(key => key.startsWith("cmsPublishQueue/"))).toBe(false);
-    expect([...rows.values()].some(value => value.action === "cms.schedule")).toBe(true);
+  // The accepted month-end ceiling for both families runs on the build-free
+  // owners in no-build-post-scheduling.test.js and no-build-page-publication.test.js.
+  it("enforces the same boundary for a Post: 2026-02-28T15:30:00.001Z", async () => {
+    const { res, rows, original } = await requestSchedule({ kind: "post", scheduleAt: "2026-02-28T15:30:00.001Z" });
+    expect(res.statusCode, JSON.stringify(res.body)).toBe(400);
+    expect([...rows]).toEqual([["cmsPosts/contact", original]]);
   });
 
   it.each([

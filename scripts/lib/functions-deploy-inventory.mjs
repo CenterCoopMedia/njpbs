@@ -85,10 +85,9 @@ export function loadFunctionSource(projectId, root = new URL("../../", import.me
   if (!PROJECTS.has(projectId)) throw new FunctionsDeployInventoryError("Invalid Functions source project");
   const development = projectId === "njpbs-site-dev";
   const pkg = JSON.parse(readFileSync(new URL("functions/package.json", root), "utf8"));
-  // The dev project runs the production entry (cms-staging-deploy) or dev-index.js (cms-dev-deploy).
   const entry = pkg.main;
   const config = JSON.parse(readFileSync(new URL(development ? "firebase.dev.json" : "firebase.json", root), "utf8"));
-  if (!(development ? ["index.js", "dev-index.js"] : ["index.js"]).includes(entry) || config.functions?.source !== "functions" ||
+  if (entry !== "index.js" || config.functions?.source !== "functions" ||
       config.functions?.codebase !== (development ? "dev" : "default")) {
     throw new FunctionsDeployInventoryError("Functions source entry point or codebase differs");
   }

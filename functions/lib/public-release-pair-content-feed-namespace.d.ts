@@ -9,9 +9,9 @@ export type PairContentFeedNamespaceManifest = Readonly<{ schemaVersion: 1; kind
   namespace: "/api/v1/content/"; pairDigest: string; inputManifestDigest: string; cursor: PairViewCursor;
   index: PairSearchNamespaceMember & Readonly<{ path: "/api/v1/content.json"; pageCount: number }>;
   members: readonly PairSearchNamespaceMember[] }>;
-export type PairContentFeedIndex = Readonly<{ apiVersion: 1; title: "NJ PBS released content"; homeUrl: string; feedUrl: string; rssUrl: string;
+export type PairContentFeedIndex = Readonly<{ apiVersion: 1; title: "NJ PBS stories and programs"; description: string; homeUrl: string; feedUrl: string; rssUrl: string;
   pageSize: number; totalItems: number; pages: readonly Readonly<{ page: number; url: string; itemCount: number }>[] }>;
-export type PairContentFeedPage = Readonly<{ apiVersion: 1; title: "NJ PBS released content"; indexUrl: string; selfUrl: string;
+export type PairContentFeedPage = Readonly<{ apiVersion: 1; title: "NJ PBS stories and programs"; description: string; indexUrl: string; selfUrl: string;
   previousUrl: string | null; nextUrl: string | null; page: number; pageSize: number; totalItems: number; totalPages: number; items: readonly unknown[] }>;
 export function isPublicReleasePairContentFeedPagePath(value: unknown): value is string;
 export function parsePublicReleasePairContentFeedNamespace(value: unknown, pair: PublicReleasePair, identity: PairTaskIdentity, cursor?: PairViewCursor): PairContentFeedNamespaceManifest;

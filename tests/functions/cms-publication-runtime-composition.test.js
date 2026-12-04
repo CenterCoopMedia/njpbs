@@ -3,8 +3,6 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import artifactModule from "../../functions/lib/cms-publish-artifact.js";
-import serializerModule from
-  "../../functions/lib/cms-publication-serializer.js";
 import writebackModule from
   "../../functions/lib/cms-public-deployment-writeback.js";
 import coordinatorModule from
@@ -36,7 +34,6 @@ const ARTIFACT_DIGEST = "b".repeat(64);
 const PUBLICATION_RECEIPT_DIGEST = "c".repeat(64);
 
 const { reserveCmsPublishArtifact } = artifactModule;
-const { claimCmsPublishQueue } = serializerModule;
 const {
   recordCmsPublishArtifactInclusion,
   settleCmsPublishQueueFromPublicDeployment,
@@ -98,23 +95,23 @@ describe("CMS publication Firebase runtime composition", () => {
       siteFirestoreModule.FieldValue,
     );
 
+    // A retained claimed serializer queue, as its original owner left it.
     await db.collection("cmsPublishQueue").doc(QUEUE_ID).set({
-      status: "pending",
+      status: "publishing",
       transport: "serializer",
       triggeredAt: firebaseAdminRuntime.Timestamp.fromMillis(1_787_000_000_000),
       completedAt: null,
       error: null,
       changes: [],
       commitSha: COMMIT_SHA,
-    });
-
-    await claimCmsPublishQueue({
-      firestore: db,
-      queueId: QUEUE_ID,
-      buildBatchId: BUILD_BATCH_ID,
-      commitSha: COMMIT_SHA,
-      serializerId: SERIALIZER_ID,
-      claimToken: CLAIM_TOKEN,
+      serializerClaim: {
+        schemaVersion: 1,
+        serializerId: SERIALIZER_ID,
+        buildBatchId: BUILD_BATCH_ID,
+        commitSha: COMMIT_SHA,
+        tokenDigest: createHash("sha256").update("cms-publication-serializer-v1\0").update(CLAIM_TOKEN).digest("hex"),
+        claimedAt: firebaseAdminRuntime.Timestamp.fromMillis(1_787_000_001_000),
+      },
     });
     const artifactBuild = await reserveCmsPublishArtifact({
       firestore: db,

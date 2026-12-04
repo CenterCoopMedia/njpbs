@@ -607,31 +607,32 @@ const legalLinks: LayoutLink[] = [
   </script>
 
   <style is:global>
-    /* PBS Sans — official brand typeface (web kit, WOFF2). */
+    /* Use PBS Sans when it is ready for first paint. Keep the first painted
+       font for the rest of the visit when a cold connection needs more time. */
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Light.woff2") format("woff2");
-      font-weight: 300; font-style: normal; font-display: swap;
+      font-weight: 300; font-style: normal; font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans.woff2") format("woff2");
-      font-weight: 400; font-style: normal; font-display: swap;
+      font-weight: 400; font-style: normal; font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Medium.woff2") format("woff2");
-      font-weight: 500; font-style: normal; font-display: swap;
+      font-weight: 500; font-style: normal; font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Bold.woff2") format("woff2");
-      font-weight: 700; font-style: normal; font-display: swap;
+      font-weight: 700; font-style: normal; font-display: optional;
     }
     @font-face {
       font-family: "PBS Sans";
       src: url("/brand/fonts/PBSSans-Black.woff2") format("woff2");
-      font-weight: 900; font-style: normal; font-display: swap;
+      font-weight: 900; font-style: normal; font-display: optional;
     }
 
     html {

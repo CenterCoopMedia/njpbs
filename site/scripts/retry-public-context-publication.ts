@@ -7,7 +7,7 @@ import type { App } from "firebase-admin/app";
 import type { Firestore } from "firebase-admin/firestore";
 import { firebaseAdminRuntime } from "./firebase-admin-runtime";
 import { assertCmsPublicationSourceCheckout } from "./cms-publication-runtime-guard";
-import { assertProductionFirestoreRouting } from "./enqueue-cms-publication-baseline";
+import { assertProductionFirestoreRouting } from "./cms-publication-inputs";
 
 const require = createRequire(import.meta.url);
 const { parseFirebaseServiceAccount } = require("../../scripts/bootstrap-public-deployment.cjs");

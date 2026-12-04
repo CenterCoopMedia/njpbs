@@ -8,7 +8,6 @@ import deployment from "../../functions/lib/public-deployment.js";
 import postOwnership from "../../functions/lib/no-build-post-ownership.js";
 import pageOwnership from "../../functions/lib/no-build-page-ownership.js";
 import admission from "../../functions/lib/no-build-post-admission.js";
-import control from "../../functions/lib/serializer-publication-control.js";
 const db = isolatedFirestore("build-free-refusal-integration.test.js");
 
 // The full build is retired, so every refusal here must name its cause and
@@ -63,7 +62,6 @@ beforeEach(async () => {
   await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
   await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
     serializerId: "node-compute-primary", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-publisher" } });
-  await db.doc(control.SERIALIZER_CONTROL_PATH).set({ schemaVersion: 1, enabled: false });
   await db.doc("sections/news").set({ label: "News" });
 });
 
@@ -111,27 +109,4 @@ it.each(["program", "event"])("refuses a %s unpublish by naming the kind and wha
   expect(result.body.error).toBe(
     `${label} records cannot publish or unpublish since the full-site build was retired on October 13, 2026. Live ${type} pages stay as they are. Ask an administrator.`);
   await untouched(`cmsPosts/${type}`, document);
-});
-it("retains frozen-kind withdrawal when the serializer is enabled with a cloud primary", async () => {
-  await db.doc(control.SERIALIZER_CONTROL_PATH).set({ schemaVersion: 1, enabled: true });
-  await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: sha,
-    serializerId: "cloudflare-publisher" });
-  // This record is outside Post admission, as in the serializer-owned main path.
-  await db.doc(admission.ADMISSION_PATH).update({ families: { posts: { mode: "ids", ids: ["first"] } } });
-  await db.doc("cmsPosts/program").set({ id: "program", type: "program", title: "Existing program", version: 1,
-    status: "published", publiclyVisible: true, deleted: false, createdBy: actor.uid,
-    published: { sourceVersion: 1, publishedAt: "2026-10-01T12:00:00.000Z",
-      metadata: { type: "program", title: "Existing program" }, blocks: [] } });
-  const handler = lifecycle.createCmsTransitionContentHandler({ firestore: db, requirePrincipalFn: async () => actor,
-    now: () => now, log: quiet, enqueuePublishBuildFn: async ({ changes }) => {
-      const queueId = "frozen-withdrawal";
-      await db.doc(`cmsPublishQueue/${queueId}`).set({ transport: "serializer", changes });
-      return { queueId };
-    } });
-  const result = await invoke(handler, { collection: "cmsPosts", id: "program", baseVersion: 1, action: "unpublish" });
-  expect(result.code, JSON.stringify(result.body)).toBe(200);
-  expect((await db.doc("cmsPosts/program").get()).data()).toMatchObject({ status: "draft", publiclyVisible: false, version: 2 });
-  const queue = (await db.collection("cmsPublishQueue").get()).docs;
-  expect(queue).toHaveLength(1);
-  expect(queue[0].data().changes).toEqual([{ collection: "cmsPosts", id: "program", sourceVersion: 1, operation: "withdraw" }]);
 });

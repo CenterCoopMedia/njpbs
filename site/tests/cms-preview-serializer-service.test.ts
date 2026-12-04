@@ -1,10 +1,11 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from "vitest";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { startCmsPreviewSerializerService } from "../scripts/cms-preview-serializer-service";
-import { openCmsPublicationTokenJournal } from "../scripts/cms-publication-token-journal";
+import type { CmsPublicationJournalJob, CmsPublicationTokenJournal } from "../scripts/cms-publication-token-journal";
 
 const directories: string[] = [];
 const queueId = "11111111111111111111";
@@ -14,15 +15,41 @@ afterEach(async () => {
   await Promise.all(directories.splice(0).map(directory => rm(directory, { recursive: true, force: true })));
 });
 
+/** The cloud journal contract over one retained job, without Firestore. */
+function memoryJournal(): CmsPublicationTokenJournal {
+  let job: CmsPublicationJournalJob | null = null;
+  return {
+    journalPath: `memory:${serializerId}`,
+    read: async () => job && { ...job },
+    reserve: async input => {
+      if (job) {
+        if (job.queueId !== input.queueId || job.buildBatchId !== input.buildBatchId || job.commitSha !== input.commitSha) {
+          throw new Error("Another preview claim remains active");
+        }
+        return { idempotent: true, job: { ...job } };
+      }
+      job = { ...input, claimToken: randomUUID(), createdAt: new Date(0).toISOString() };
+      return { idempotent: false, job: { ...job } };
+    },
+    clear: async ({ queueId: clearedQueueId, claimToken }) => {
+      if (!job) return { idempotent: true };
+      if (job.queueId !== clearedQueueId || job.claimToken !== claimToken) throw new Error("Journal token conflicts");
+      job = null;
+      return { idempotent: false };
+    },
+  };
+}
+
 async function fixture() {
   const stateDirectory = await mkdtemp(path.join(tmpdir(), "njpbs-preview-service-"));
   directories.push(stateDirectory);
-  const journal = await openCmsPublicationTokenJournal({ stateDirectory, serializerId });
+  const journal = memoryJournal();
   const queue = { status: "pending", transport: "serializer", rendererSha };
   const firestore = { collection: () => ({ doc: () => ({ get: async () => ({ data: () => queue }) }) }) };
   const listeners: Array<{ processQueue: (queueId: string) => Promise<void> }> = [];
   const process = vi.fn(async (_input: Parameters<typeof import("../scripts/process-cms-preview").processCmsPreview>[0]) => ({ status: "ready" }));
-  const dependencies = { assertSource: vi.fn(async () => {}), process,
+  const openJournal = vi.fn<(input: { firestore: unknown; serializerId: string }) => Promise<typeof journal>>(async () => journal);
+  const dependencies = { assertSource: vi.fn(async () => {}), process, openJournal,
     startListener: vi.fn(async listener => { listeners.push(listener); return { stop: vi.fn() }; }) };
   const options = { firestore: firestore as never, serializerId, rendererSha, stateDirectory,
     publisherStateDirectory: "/private/publisher", accessKeyId: "synthetic-id", secretAccessKey: "synthetic-secret", dependencies };
@@ -40,6 +67,7 @@ it("reserves a durable token before processing and clears it only after confirme
   });
   await test.start();
   await test.listeners[0].processQueue(queueId);
+  expect(test.dependencies.openJournal).toHaveBeenCalledWith({ firestore: test.options.firestore, serializerId });
   expect(test.process).toHaveBeenCalledOnce();
   expect(await test.journal.read()).toBeNull();
 });

@@ -1,0 +1,150 @@
+/* global Element: readonly, Node: readonly, window: readonly */
+// Playwright runs the observer and page callbacks in Chrome's browser context.
+import { writeFile } from "node:fs/promises";
+import { chromium } from "../site/node_modules/playwright/index.mjs";
+import { scenarios, viewports } from "./public-cls-scenarios.mjs";
+
+function installObserver() {
+  const shifts = [];
+  const rect = ({ x, y, width, height }) => [x, y, width, height].map(Math.round);
+  const describe = (node) => {
+    const parts = [];
+    const textNode = node?.nodeType === Node.TEXT_NODE;
+    for (let element = textNode ? node.parentElement : node; element instanceof Element && parts.length < 4; element = element.parentElement) {
+      const classes = [...element.classList].filter(name => !name.startsWith("astro-")).slice(0, 2);
+      parts.unshift(element.localName + (element.id ? `#${element.id}` : "") + classes.map(name => `.${name}`).join(""));
+    }
+    if (textNode) parts.push("#text");
+    return parts.join(" > ") || node?.nodeName;
+  };
+  const record = entries => {
+    for (const entry of entries) shifts.push({
+      at: entry.startTime, score: entry.value, input: entry.hadRecentInput,
+      sources: entry.sources.map(source => ({ node: describe(source.node),
+        from: rect(source.previousRect), to: rect(source.currentRect) })),
+    });
+  };
+  const observer = new PerformanceObserver(list => record(list.getEntries()));
+  observer.observe({ type: "layout-shift", buffered: true });
+  window.publicLayoutShifts = () => {
+    record(observer.takeRecords());
+    return shifts;
+  };
+}
+
+function cls(entries) {
+  let start = -Infinity;
+  let previous = -Infinity;
+  let windowScore = 0;
+  let maximum = 0;
+  for (const { at, score, input } of entries) {
+    if (input) continue;
+    if (at - previous >= 1000 || at - start >= 5000) {
+      start = at;
+      windowScore = 0;
+    }
+    previous = at;
+    windowScore += score;
+    maximum = Math.max(maximum, windowScore);
+  }
+  return maximum;
+}
+
+const base = process.env.PUBLIC_CLS_URL ?? "http://127.0.0.1:4618";
+const origin = new URL(base).origin;
+const settle = (page, milliseconds) => page.waitForTimeout(milliseconds);
+const documentBox = element => element.evaluate(node => {
+  const { x, y, width, height } = node.getBoundingClientRect();
+  return [x + window.scrollX, y + window.scrollY, width, height];
+});
+
+async function measure(browser, viewport, scenario) {
+  const isMobile = viewport.width === 390;
+  const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+  try {
+    await context.addInitScript(installObserver);
+    // The lab covers public markup, the site's own resources and player placement.
+    // Unrelated third-party uptime does not decide the result of a source check.
+    await context.route(url => url.origin !== origin, route => route.abort());
+    const page = await context.newPage();
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await cdp.send("Network.emulateNetworkConditions", {
+      offline: false, latency: 400, downloadThroughput: 50_000, uploadThroughput: 50_000,
+    });
+    const response = await page.goto(new URL(scenario.path, base).href, { waitUntil: "load", timeout: 35_000 });
+    if (!response?.ok()) throw new Error(`HTTP ${response?.status()}`);
+    if (scenario.booking) await page.locator(".underwriting--banner").first().waitFor({ state: "visible" });
+    await settle(page, 2600);
+    const read = () => page.evaluate(() => window.publicLayoutShifts());
+    const load = await read();
+    const initialScroll = await page.evaluate(() => window.scrollY);
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    await page.mouse.wheel(0, Math.round(viewport.height * 0.75));
+    await settle(page, 1200);
+    if (await page.evaluate(() => window.scrollY) <= initialScroll) throw new Error("First scroll did not move the page");
+    let previous = await read();
+    const scroll = previous.slice(load.length);
+    const click = [];
+    let clickBoxes;
+    for (const [selector, destination, ready] of scenario.steps) {
+      const target = page.locator(selector).first();
+      const before = scenario.preserveClickBox ? await documentBox(target) : undefined;
+      if (destination) {
+        const [navigation] = await Promise.all([
+          page.waitForNavigation({ waitUntil: "load", timeout: 35_000 }), target.click({ timeout: 10_000 }),
+        ]);
+        if (!navigation?.ok() || page.url() !== new URL(destination, base).href) throw new Error(`Expected ${destination}`);
+      } else {
+        await target.click({ timeout: 10_000 });
+      }
+      if (ready) await page.locator(ready).waitFor({ state: "visible", timeout: 10_000 });
+      await settle(page, 2000);
+      if (before) {
+        // CLS excludes the synchronous poster swap because it follows input.
+        const after = await documentBox(page.locator(ready));
+        clickBoxes = { before, after };
+        if (before.some((value, index) => value !== after[index])) {
+          throw new Error(`Click changed the player box from [${before}] to [${after}]`);
+        }
+      }
+      const entries = await read();
+      click.push(entries.slice(destination ? 0 : previous.length));
+      previous = entries;
+    }
+    return { path: scenario.path, width: viewport.width, load, scroll, click, clickBoxes,
+      scores: { load: cls(load), scroll: cls(scroll), click: Math.max(...click.map(cls)) } };
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  const endpoint = process.env.PW_TEST_CONNECT_WS_ENDPOINT;
+  const browser = endpoint ? await chromium.connect(endpoint) : await chromium.launch({ channel: "chrome", chromiumSandbox: true });
+  const results = [];
+  let errors = 0;
+  try {
+    for (const viewport of viewports) {
+      for (const scenario of scenarios) {
+        if (process.argv[3] && scenario.path !== process.argv[3]) continue;
+        try {
+          const result = await measure(browser, viewport, scenario);
+          results.push(result);
+          await writeFile(process.argv[2], `${JSON.stringify(results, null, 2)}\n`);
+          console.log(result.width, result.path, ...Object.values(result.scores).map(value => value.toFixed(5)));
+        } catch (error) {
+          errors += 1;
+          console.error(`${viewport.width} ${scenario.path} ${String(error).split("\n").slice(0, 3).join(" ")}`);
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  await writeFile(process.argv[2], `${JSON.stringify(results, null, 2)}\n`);
+  if (errors) process.exitCode = 1;
+}
+
+await main();

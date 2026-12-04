@@ -177,6 +177,31 @@
   min-width: 0;
 }
 
+/* The update check answers after the page shows. Its row in the header is always there at a fixed
+   height that fits its longest line and its button, so nothing moves when the answer arrives. */
+.plugins-update {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: var(--cms-space-2) var(--cms-space-3);
+  min-height: max(2.75rem, 2lh);
+  padding-top: var(--cms-space-3);
+  border-top: var(--cms-border-width) solid var(--cms-boundary-decorative);
+}
+
+.plugins-update-hidden {
+  visibility: hidden;
+}
+
+.plugins-update p {
+  flex: 1 1 16rem;
+  min-width: 0;
+  block-size: 3lh;
+  overflow: auto;
+}
+
 .plugins-detail-body {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
@@ -413,6 +438,15 @@
 .plugins-dialog h3 {
   margin: 0 0 var(--cms-space-2);
   font-size: 1rem;
+}
+
+.plugins-link-status {
+  block-size: 3lh;
+  overflow: auto;
+}
+
+.plugins-source-error {
+  color: var(--cms-danger);
 }
 
 .plugins-install-status {

@@ -1,6 +1,5 @@
 import { generateKeyPairSync } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readPublicationWork } from "./pending-work";
 
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const ACCOUNT = JSON.stringify({
@@ -27,52 +26,7 @@ const json = (body: unknown) =>
   });
 const token = () =>
   json({ access_token: "synthetic-token", token_type: "Bearer" });
-const runtime = (overrides: Record<string, unknown> = {}) =>
-  json({
-    fields: {
-      schemaVersion: { integerValue: "1" },
-      phase: { stringValue: "ready" },
-      commitSha: { stringValue: COMMIT_SHA },
-      serializerId: { stringValue: SERIALIZER_ID },
-      ...overrides,
-    },
-  });
 const absent = () => new Response(null, { status: 404 });
-const journal = (commitSha = COMMIT_SHA) =>
-  json({
-    fields: {
-      job: {
-        mapValue: {
-          fields: {
-            queueId: { stringValue: QUEUE_ID },
-            commitSha: { stringValue: commitSha },
-          },
-        },
-      },
-    },
-  });
-const queue = (triggeredAt: string) =>
-  json([
-    {
-      document: {
-        name: `projects/njpbs-site/databases/(default)/documents/cmsPublishQueue/${QUEUE_ID}`,
-        fields: { triggeredAt: { timestampValue: triggeredAt } },
-      },
-    },
-  ]);
-const coordinator = (
-  state: "idle" | "deploying" | "reconciling" = "idle",
-  leaseAcquiredAt?: string,
-) =>
-  json({
-    fields: {
-      state: { stringValue: state },
-      ...(leaseAcquiredAt
-        ? { leaseAcquiredAt: { timestampValue: leaseAcquiredAt } }
-        : {}),
-    },
-  });
-
 function responses(...values: Response[]) {
   return vi.fn<typeof fetch>(async () => {
     const response = values.shift();
@@ -80,144 +34,6 @@ function responses(...values: Response[]) {
     return response;
   });
 }
-
-describe("cloud publisher pending work", () => {
-  it("accepts matching runtime and journal sources and reads only bounded identities", async () => {
-    const request = responses(
-      token(),
-      runtime(),
-      journal(),
-      json([]),
-      coordinator(),
-    );
-
-    await expect(readPublicationWork(options, request)).resolves.toEqual({
-      needsRuntime: true,
-      healthy: true,
-    });
-
-    const runtimeUrl = new URL(String(request.mock.calls[1][0]));
-    expect(runtimeUrl.searchParams.getAll("mask.fieldPaths")).toEqual([
-      "schemaVersion",
-      "phase",
-      "commitSha",
-      "serializerId",
-    ]);
-    const journalUrl = new URL(String(request.mock.calls[2][0]));
-    expect(
-      journalUrl.pathname.endsWith(
-        `/cmsPublicationSerializerJournals/${SERIALIZER_ID}`,
-      ),
-    ).toBe(true);
-    expect(journalUrl.searchParams.getAll("mask.fieldPaths")).toEqual([
-      "job.queueId",
-      "job.commitSha",
-    ]);
-    const requested = request.mock.calls
-      .map(([url, init]) => `${String(url)} ${String(init?.body ?? "")}`)
-      .join("\n");
-    expect(requested).not.toMatch(/claimToken|snapshot|cmsPosts/);
-  });
-
-  it("refuses a runtime control or journal owned by another source", async () => {
-    const wrongControl = responses(
-      token(),
-      runtime({ commitSha: { stringValue: "b".repeat(40) } }),
-    );
-    await expect(readPublicationWork(options, wrongControl)).rejects.toThrow(
-      "runtime control is invalid",
-    );
-    expect(wrongControl).toHaveBeenCalledTimes(2);
-
-    const wrongJournal = responses(token(), runtime(), journal("b".repeat(40)));
-    await expect(readPublicationWork(options, wrongJournal)).rejects.toThrow(
-      "journal requires its original publisher",
-    );
-    expect(wrongJournal).toHaveBeenCalledTimes(3);
-  });
-
-  it("queries pending and publishing work and marks the oldest overdue item unhealthy", async () => {
-    vi.spyOn(Date, "now").mockReturnValue(NOW);
-    const request = responses(
-      token(),
-      runtime(),
-      absent(),
-      queue(new Date(NOW - 16 * 60_000).toISOString()),
-      coordinator(),
-    );
-
-    await expect(readPublicationWork(options, request)).resolves.toEqual({
-      needsRuntime: true,
-      healthy: false,
-    });
-
-    const [, queryInit] = request.mock.calls[3];
-    const query = JSON.parse(String(queryInit?.body)).structuredQuery;
-    expect(query.limit).toBe(1);
-    expect(query.orderBy).toEqual([
-      {
-        field: { fieldPath: "triggeredAt" },
-        direction: "ASCENDING",
-      },
-    ]);
-    expect(
-      query.where.compositeFilter.filters[0].fieldFilter.value.arrayValue
-        .values,
-    ).toEqual([{ stringValue: "pending" }, { stringValue: "publishing" }]);
-    expect(query.where.compositeFilter.filters[1]).toEqual({
-      fieldFilter: {
-        field: { fieldPath: "transport" },
-        op: "EQUAL",
-        value: { stringValue: "serializer" },
-      },
-    });
-  });
-
-  it.each(["deploying", "reconciling"] as const)(
-    "requires runtime recovery while the coordinator is %s",
-    async (state) => {
-      vi.spyOn(Date, "now").mockReturnValue(NOW);
-      const current = responses(
-        token(),
-        runtime(),
-        absent(),
-        json([]),
-        coordinator(state, new Date(NOW - 60_000).toISOString()),
-      );
-      await expect(readPublicationWork(options, current)).resolves.toEqual({
-        needsRuntime: true,
-        healthy: true,
-      });
-
-      const stuck = responses(
-        token(),
-        runtime(),
-        absent(),
-        json([]),
-        coordinator(state, new Date(NOW - 16 * 60_000).toISOString()),
-      );
-      await expect(readPublicationWork(options, stuck)).resolves.toEqual({
-        needsRuntime: true,
-        healthy: false,
-      });
-    },
-  );
-
-  it("keeps an idle ready publisher healthy without requesting runtime work", async () => {
-    const request = responses(
-      token(),
-      runtime(),
-      absent(),
-      json([]),
-      coordinator(),
-    );
-
-    await expect(readPublicationWork(options, request)).resolves.toEqual({
-      needsRuntime: false,
-      healthy: true,
-    });
-  });
-});
 
 import { readNoBuildPublicationWork, readDuePreparations, readReservedHomeBuilds } from "./pending-work";
 import { documents, dueQueries, runtime as cloudRuntime, taskPath, preparationPath, digest } from "../tests/no-build-cloud-contract";

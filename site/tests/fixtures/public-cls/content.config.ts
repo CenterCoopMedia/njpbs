@@ -1,0 +1,43 @@
+import { defineCollection } from "astro:content";
+import { collections as production } from "../../../src/content.config";
+import type { UnderwritingBuildData } from "../../../src/lib/underwriting-settings";
+import { staticFixtureContent } from "../published-pages/fixtures";
+
+const fixture = staticFixtureContent();
+const post = fixture.posts[0];
+const artwork = "/brand/spotlight/energy-environment.jpg";
+const creative = (width: number, height: number) => ({ url: artwork, mimeType: "image/jpeg" as const, width, height });
+const underwriting: UnderwritingBuildData = {
+  settingId: "public-underwriting", sourceVersion: 1, publishedAt: "2020-01-01T00:00:00.000Z",
+  label: "Underwriting", labelHref: "/sponsorship/",
+  items: [{
+    id: "fixture-booking", advertiser: "Fixture sponsor", href: "https://example.org/",
+    spots: ["banner", "rail"], sites: ["njpbs"], paused: false,
+    startsAt: "2020-01-01T00:00:00.000Z", endsAt: "2099-01-01T00:00:00.000Z", excludedTags: [],
+    creatives: { billboard: { assetId: "banner", alt: "Fixture sponsor" },
+      mobile: { assetId: "phone", alt: "Fixture sponsor" }, rectangle: { assetId: "rail", alt: "Fixture sponsor" } },
+  }],
+  assets: { banner: creative(970, 250), phone: creative(320, 100), rail: creative(300, 250) },
+};
+
+function collection(name: string, rows: { id: string; data: object }[]) {
+  return defineCollection({ loader: { name: `public-cls-${name}`, async load({ store }) {
+    store.clear();
+    for (const { id, data } of rows) store.set({ id, data: { ...data } });
+  } } });
+}
+
+const posts = [
+  { ...post, categories: ["News"], tags: ["Education"], credits: [{ name: "NJ PBS staff" }] },
+  { ...post, postId: "cls-second-post", slug: "more-community-reporting", previousSlugs: [],
+    path: "/posts/more-community-reporting/", title: "More community reporting", categories: ["Culture"], tags: ["Community"] },
+];
+
+export const collections = {
+  ...production,
+  cmsPosts: collection("posts", posts.map(data => ({ id: data.postId, data }))),
+  cmsPrograms: collection("programs", fixture.programs.map(data => ({
+    id: data.programId, data: { ...data, keyArt: { ...data.keyArt, url: artwork }, watchUrl: "/watch/" },
+  }))),
+  cmsPublicSiteChrome: collection("underwriting", [{ id: underwriting.settingId, data: underwriting }]),
+};

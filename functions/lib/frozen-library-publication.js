@@ -1,11 +1,7 @@
 "use strict";
-const { operatorRefusal } = require("./operator-refusal");
 
-const { readCmsPublicationRuntimeControlInTransaction } = require("./cms-publication-runtime-control");
 const { addressedPublishChanges } = require("./publish-build-state");
-const { readSerializerPublicationControlInTransaction } = require("./serializer-publication-control");
 const FROZEN_TYPES = new Set(["program", "event", "sponsor", "newsletter"]);
-const CLOUD_SERIALIZERS = new Set(["cloudflare-publisher", "cloudflare-dev-publisher"]);
 const KIND_LABELS = { program: "Program", event: "Event", sponsor: "Sponsor", newsletter: "Newsletter" };
 const RETIRED = "since the full-site build was retired on October 13, 2026";
 
@@ -17,13 +13,6 @@ function frozenKindMessage(type) {
     return `Use Approve to publish this ${label} card. It has no detail page and cannot be scheduled.`;
   }
   return `${label} records cannot publish or unpublish ${RETIRED}. Live ${type} pages stay as they are. Ask an administrator.`;
-}
-
-function frozenLibraryPublicationMessage(collection, document, control) {
-  if (collection !== "cmsPosts" || !FROZEN_TYPES.has(document?.type)) return null;
-  const cloudOnly = CLOUD_SERIALIZERS.has(control?.serializerId) ||
-    control?.cloud && control.phase !== "ready";
-  return cloudOnly ? frozenKindMessage(document.type) : null;
 }
 
 async function recordPublicationReady({ firestore, transaction, documentId, document, withdrawal }) {
@@ -41,9 +30,7 @@ async function recordPublicationReady({ firestore, transaction, documentId, docu
 async function readFrozenLibraryPublicationMessage({ firestore, transaction, collection, documentId, document, withdrawal = false }) {
   if (collection !== "cmsPosts" || !FROZEN_TYPES.has(document?.type)) return null;
   if (await recordPublicationReady({ firestore, transaction, documentId, document, withdrawal })) return null;
-  if (!(await readSerializerPublicationControlInTransaction({ firestore, transaction })).enabled) return frozenKindMessage(document.type);
-  const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
-  return frozenLibraryPublicationMessage(collection, document, control);
+  return frozenKindMessage(document.type);
 }
 
 async function assertRequestedLibraryPublicationAvailable({ firestore, transaction, changes }) {
@@ -52,15 +39,7 @@ async function assertRequestedLibraryPublicationAvailable({ firestore, transacti
   const rows = await transaction.getAll(...selected.map(change => firestore.doc(`cmsPosts/${change.id}`)));
   const frozen = rows.filter(row => FROZEN_TYPES.has(row.data()?.type));
   if (!frozen.length) return;
-  if (!(await readSerializerPublicationControlInTransaction({ firestore, transaction })).enabled) {
-    throw Object.assign(new Error(frozenKindMessage(frozen[0].data().type)), { status: 409, code: "library_publication_unavailable" });
-  }
-  const control = await readCmsPublicationRuntimeControlInTransaction({ firestore, transaction });
-  for (const row of frozen) {
-    const message = frozenLibraryPublicationMessage("cmsPosts", row.data(), control);
-    if (message) throw operatorRefusal(Object.assign(new Error(message), { status: 409, code: "library_publication_unavailable" }));
-  }
+  throw Object.assign(new Error(frozenKindMessage(frozen[0].data().type)), { status: 409, code: "library_publication_unavailable" });
 }
 
-module.exports = { frozenLibraryPublicationMessage, readFrozenLibraryPublicationMessage,
-  assertRequestedLibraryPublicationAvailable };
+module.exports = { readFrozenLibraryPublicationMessage, assertRequestedLibraryPublicationAvailable };
