@@ -315,6 +315,35 @@ describe("install preview and staff requests", () => {
     expect(within(requests).queryByText("Stale older page.")).toBeNull();
   });
 
+  it("waits for a request list read in progress before it reads an older page", async () => {
+    serve([status(false, [])]);
+    let answerFirst: (value: unknown) => void = () => undefined;
+    let hold = false;
+    const base = mocks.postFunction.getMockImplementation()!;
+    mocks.postFunction.mockImplementation((endpoint: string, token: string, body: { action: string; after?: unknown }, ...rest: unknown[]) =>
+      endpoint === "cmsPlugins" && body.action === "requests" && !body.after && hold
+        ? new Promise((resolve) => { answerFirst = resolve; }) : base(endpoint, token, body, ...rest));
+    renderAt();
+    const requests = await screen.findByRole("region", { name: "Requests from staff" });
+    hold = true;
+    fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
+    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
+    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
+    // While the new first page is on its way, the old cursor cannot be used.
+    await waitFor(() => expect(within(requests).getByRole("button", { name: "Show older requests" })).toBeDisabled());
+    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
+    expect(calls("requests").filter(([, , body]) => body.after)).toHaveLength(0);
+    answerFirst({ next: { at: "2026-12-03T10:00:00Z", id: "data-hub:staff-9" }, requests: [{ id: "data-hub:staff-9", subject: "data-hub",
+      pluginName: "Data Hub", note: "A newer request.", requestedByName: null, requestedAt: "2026-12-03T10:00:00Z" }] });
+    expect(await within(requests).findByText("A newer request.")).toBeInTheDocument();
+    fireEvent.click(within(requests).getByRole("button", { name: "Show older requests" }));
+    await waitFor(() => expect(calls("requests").filter(([, , body]) => body.after)).toHaveLength(1));
+    expect(calls("requests").filter(([, , body]) => body.after)[0][2].after).toEqual({ at: "2026-12-03T10:00:00Z", id: "data-hub:staff-9" });
+  });
+
   it("says when the staff requests could not be read and reads them again on request", async () => {
     mocks.requestFailures = 1;
     serve([status(false, [])]);
@@ -334,8 +363,10 @@ describe("install preview and staff requests", () => {
     fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
     expect(await within(requests).findByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeInTheDocument();
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
+    expect(within(requests).queryByRole("button", { name: "Show older requests" })).toBeNull();
     fireEvent.click(within(requests).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(within(requests).queryByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeNull());
+    expect(within(requests).getByRole("button", { name: "Show older requests" })).toBeEnabled();
   });
 
   it("shows a plain value for a plugin record with no screen audience", async () => {

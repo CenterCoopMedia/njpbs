@@ -327,39 +327,48 @@ function AskDialog({ subject, onClose, ask }: {
  */
 function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boolean; revision: number }) {
   const [requests, setRequests] = useState<PluginRequest[] | null>(null);
-  const [next, setNext] = useState<PluginRequestCursor | null>(null);
+  // The cursor keeps the read it came from, so it is used only with the list that read produced.
+  const [next, setNext] = useState<{ cursor: PluginRequestCursor; generation: number } | null>(null);
+  const [reading, setReading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [cleared, setCleared] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
-  // Each first-page read starts a new list; an older page asked for under an earlier list is dropped.
+  // Each first-page read starts a new list. Older pages wait while it runs, and one asked for under
+  // an earlier list is dropped.
   const generation = useRef(0);
   useEffect(() => {
     // Only admins read the requests.
     if (!admin) return undefined;
-    generation.current += 1;
+    const mine = ++generation.current;
     let active = true;
     setLoadError(false);
+    setReading(true);
     api.requests(null).then((page) => {
       if (!active) return;
       setRequests(page.requests);
-      setNext(page.next);
+      setNext(page.next ? { cursor: page.next, generation: mine } : null);
       setCleared({});
-    }, () => { if (active) setLoadError(true); });
+    }, () => {
+      if (!active) return;
+      // The old cursor belongs to a list this read replaced; older pages come back with Try again.
+      setLoadError(true);
+      setNext(null);
+    }).finally(() => { if (active) setReading(false); });
     return () => { active = false; };
   }, [api, admin, revision, attempt]);
   async function loadMore() {
-    if (!next) return;
-    const asked = generation.current;
+    if (!next || next.generation !== generation.current) return;
+    const asked = next.generation;
     setLoadingMore(true);
     setError("");
     try {
-      const page = await api.requests(next);
+      const page = await api.requests(next.cursor);
       if (asked !== generation.current) return;
       setRequests((current) => [...(current ?? []), ...page.requests]);
-      setNext(page.next);
+      setNext(page.next ? { cursor: page.next, generation: asked } : null);
     } catch (cause) {
       if (asked === generation.current) setError(errorText(cause));
     } finally {
@@ -400,7 +409,7 @@ function PluginRequests({ api, admin, revision }: { api: PluginApi; admin: boole
     </ul>
     {error ? <InlineMessage tone="error" title="Requests not updated">{error}</InlineMessage> : null}
     {failure}
-    {next ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading older requests" : "Show older requests"}</Button> : null}
+    {next ? <Button disabled={loadingMore || reading} onClick={() => void loadMore()}>{loadingMore ? "Loading older requests" : "Show older requests"}</Button> : null}
   </Panel>;
 }
 
