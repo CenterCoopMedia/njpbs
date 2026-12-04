@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { servePublicRequest } from "../workers/src/public-worker";
+import { servePublicRssRoutes } from "../workers/src/public-rss-routes";
 
 describe("public RSS delivery", () => {
   it.each(["/rss.xml", "/feed", "/rss"])("redirects %s to the main feed", async path => {
@@ -22,5 +23,27 @@ describe("public RSS delivery", () => {
     expect(response.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8");
     expect(response.headers.get("etag")).toBe('"rss-fixture"');
     expect(await response.text()).toBe(method === "GET" ? "<rss/>" : "");
+  });
+
+  it("uses the published feed catalog for GET and HEAD and drops a removed feed", async () => {
+    const row = { kind: "section", label: "Weather", title: "Weather | NJ PBS", summary: "Weather stories.",
+      path: "/feeds/weather.xml", page: "/posts/?category=Weather", entries: [0] };
+    let feeds = [row];
+    const publish = vi.fn(async (request: Request) => {
+      expect(new URL(request.url).pathname).toBe("/feeds/_catalog.json");
+      expect(request.method).toBe("GET");
+      return Response.json({ origin: "https://njpbs.org/", feeds, entries: [{
+        xml: "<item><title>Storm warning</title></item>", url: "https://njpbs.org/posts/storm/", modifiedAt: "2026-12-16T12:00:00.000Z",
+      }] });
+    });
+    const response = await servePublicRssRoutes(new Request("https://njpbs.org/feeds/weather.xml"), publish);
+    expect(response.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8");
+    expect(await response.text()).toContain("Storm warning");
+    const head = await servePublicRssRoutes(new Request("https://njpbs.org/feeds/weather.xml", { method: "HEAD" }), publish);
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    feeds = [];
+    const removed = await servePublicRssRoutes(new Request("https://njpbs.org/feeds/weather.xml"), publish);
+    expect(removed.status).toBe(404);
   });
 });

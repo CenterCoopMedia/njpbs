@@ -213,7 +213,10 @@ dynamic routes may replace baseline ownership. `/pagefind/` and numbered
 `/api/v1/content/` have sealed complete-replacement namespace semantics. Feed
 index `/api/v1/content.json` is an exact path from that same producing view and
 must enumerate exactly all positive contiguous pages, including zero-page case.
-`/feeds/news.xml` stays exact-path. Every prior name absent at selected cursor,
+`/feeds/news.xml` and `/feeds/_catalog.json` use exact-path ownership in the
+feed family. The catalog carries the released entries and the membership of
+the section, topic and program feeds. The reader renders those RSS routes from
+the selected catalog. Every prior name absent at selected cursor,
 even one added/removed between baseline and head, needs typed namespace absence.
 Missing objects/descriptors, timeouts or transport errors cannot prove absence.
 

@@ -150,8 +150,10 @@ function addPublicAsset(sources: Map<string, CatalogSource>, asset: Resource, no
   const assetRecord = { ...asset, attributes: attributes as AssetAttributes };
   const seasonTitle = text(season?.attributes.title) ?? null;
   const seasonNumber = Number(season?.attributes.ordinal) || null;
+  const durationSeconds = attributes.duration;
   source.videos.set(parent.id, { kind: parent.type, seasonTitle, seasonNumber: positiveOrdinal(seasonNumber),
     image: catalogImage(attributes, /^asset-mezzanine-16x9$/),
+    ...(typeof durationSeconds === "number" && Number.isSafeInteger(durationSeconds) && durationSeconds > 0 ? { durationSeconds } : {}),
     window: { start: (window.start ?? null) as string | null, end: (window.end ?? null) as string | null } });
   if (!episode) {
     source.raw.specials!.push({ special: edition, assets: [assetRecord] });

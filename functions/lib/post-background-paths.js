@@ -6,7 +6,7 @@ function outputForPath(path) {
   if (path === "/" || path === "/index.html" || path === "/_home-sources.json") return "home";
   if (/^\/posts(?:\/index\.html|\/)?$/.test(path) || /^\/posts\/page(?:\/|$)/.test(path)) return "listings";
   if (/^\/authors(?:\/|$)/.test(path)) return "authors";
-  if (path === "/feeds/news.xml") return "feed";
+  if (path === "/feeds/news.xml" || path === "/feeds/_catalog.json") return "feed";
   if (path === "/api/v1/content.json" || /^\/api\/v1\/content(?:\/|$)/.test(path)) return "contentApi";
   if (/^\/sitemap(?:-index|-\d+)?\.xml$/.test(path)) return "sitemap";
   if (/^\/pagefind(?:\/|$)/.test(path) || path === "/search/meaning-index.json") return "search";

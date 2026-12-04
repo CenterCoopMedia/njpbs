@@ -336,7 +336,7 @@ function catalogHeaders(reply: NoBuildPostReply, dependencies: AuthoritativeDepe
 
 function isBackgroundPath(path: string): boolean {
   return path === "/" || path === "/_home-sources.json" || /^\/posts\/?$/.test(path) || /^\/posts\/page(?:\/|$)/.test(path) ||
-    /^\/authors(?:\/|$)/.test(path) || path === "/feeds/news.xml" ||
+    /^\/authors(?:\/|$)/.test(path) || path === "/feeds/news.xml" || path === "/feeds/_catalog.json" ||
     path === "/api/v1/content.json" || /^\/api\/v1\/content(?:\/|$)/.test(path) ||
     /^\/sitemap(?:-index|-\d+)?\.xml$/.test(path) || /^\/pagefind(?:\/|$)/.test(path) ||
     path === "/search/meaning-index.json" || isVideoCatalogPath(path) || publicRecordFamily(path) !== null;

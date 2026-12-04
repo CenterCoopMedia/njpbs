@@ -3,6 +3,8 @@ import type { CmsPostBuildData } from "../src/lib/cms-posts-loader";
 import type { CmsProgramBuildData } from "../src/lib/cms-programs-loader";
 import { projectCmsPost } from "../src/lib/cms-posts-projection";
 import publishedPost from "./fixtures/shadow-posts/post.json";
+import { createExternalRssCatalog } from "../src/lib/external-rss-catalog";
+import { renderRssChannel } from "../../packages/content-core/src/rss-feed-packet";
 import {
   EXTERNAL_CONTENT_PAGE_SIZE,
   EXTERNAL_NEWS_FEED_ITEM_LIMIT,
@@ -391,6 +393,39 @@ describe("external released-content feeds", () => {
     expect(rss).toContain('<a href="https://www.youtube.com/watch?v=R1y3n7rpgSM&amp;t=258s">');
     expect(rss).toContain('<media:thumbnail url="https://media.njpbs.org/cms-media/image-1/photo.webp"/>');
     expect(rss).not.toContain("i.ytimg.com");
+  });
+
+  it("derives subscription feeds only from released Posts and the admitted program roster", () => {
+    const catalog = (posts: CmsPostBuildData[]) => createExternalRssCatalog(createExternalContentManifest({
+      site: "https://njpbs.org/", posts, programs: [program], authors: [],
+      rssProvider: {
+        newscast: null,
+        videoCatalog: { checkedAt: "2026-09-02T12:00:00.000Z", programs: [{
+          slug: program.slug, title: program.title, description: "A public program.", genre: null,
+          episodes: [{
+            slug: "fall-episode", title: "Fall episode", description: "A public episode.", kind: "episode",
+            seasonTitle: null, seasonNumber: null, episodeNumber: null,
+            premieredOn: "2026-09-01", playerSrc: "https://player.pbs.org/partnerplayer/example/",
+            image: "https://image.pbs.org/video-assets/example.jpg", durationSeconds: 1800,
+            hasCaptions: false, captionLanguages: [], window: { start: null, end: null },
+          }],
+        }] },
+      },
+    }));
+    const active = catalog([{ ...post, tags: [program.title, program.title.toLowerCase()] }]);
+    expect(active.feeds.map(feed => feed.path)).toEqual([
+      "/feeds/programs/garden-state-weekly.xml",
+      "/feeds/topics/garden-state-weekly.xml",
+      "/feeds/station-news.xml",
+    ]);
+    const show = active.feeds.find(feed => feed.kind === "program")!;
+    const rss = renderRssChannel(show, active.origin, show.entries.map(index => active.entries[index]));
+    expect(rss).toContain('href="https://njpbs.org/feeds/programs/garden-state-weekly.xml" rel="self"');
+    expect(rss).toContain('<media:content medium="video" duration="1800">');
+    expect(rss).toContain("https://njpbs.org/watch/programs/garden-state-weekly/fall-episode/");
+    const withdrawn = catalog([{ ...post, noindex: true }]);
+    expect(withdrawn.feeds.map(feed => feed.kind)).toEqual(["program"]);
+    expect(withdrawn.entries.some(entry => entry.url.endsWith("/safe-story/"))).toBe(false);
   });
 
   it("refuses an unsafe site origin or invalid publication instant", () => {

@@ -11,6 +11,7 @@ import { serveRetainedPairCodeAsset } from "./public-release-code-assets";
 import { readCommittedPairRecovery, recordCommittedPairRecovery, servePreviousVerifiedPairRecovery, type RoutingWriteStore } from "./public-release-recovery";
 import { publicationTarget } from "../../functions/lib/publication-target";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
+import { servePublicRssRoutes } from "./public-rss-routes";
 
 const donationHealth = {
   production: createDonationHealthReader(publicationTarget("production").projectId),
@@ -111,7 +112,8 @@ export default { async fetch(request: Request, env: PublicReleaseIngressEnvironm
         if (asset) return asset;
       } catch { /* Refused retained bytes still allow fresh selected serving. */ }
     }
-    return await serveDonationDocument(request, document => publicReleaseIngress(env).fetch(document, deadline),
+    return await serveDonationDocument(request, document => servePublicRssRoutes(document,
+      routed => publicReleaseIngress(env).fetch(routed, deadline)),
       donationHealth[pairs[0].environment], ctx);
     });
   }
