@@ -200,10 +200,11 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     [pointer, runtime] = await withGoogle(go => Promise.all(["system/publicDeployment", "system/cmsPublicationRuntime"].map(path => documentOf(go, target.projectId, path))));
     facts.schemaVersion = pointer.schemaVersion ?? null;
     const problems = [];
-    // A lease reconciling past its deadline is readback_unconfirmed: this release supersedes it (#1072).
+    // Before a release, a lease reconciling past its deadline is readback_unconfirmed: this release
+    // supersedes it (#1072). After a release it is still unsettled.
     const reconcilingAt = pointer.state === "reconciling" ? Date.parse(pointer.reconcilingAt ?? "") : NaN;
     // Its generations are ahead of the active one; the lease step checks them.
-    const unconfirmed = now() - reconcilingAt >= publicDeployment.RECONCILING_DEADLINE_MS;
+    const unconfirmed = !after && now() - reconcilingAt >= publicDeployment.RECONCILING_DEADLINE_MS;
     if (unconfirmed) {
       facts.readbackUnconfirmed = { buildBatchId: pointer.candidateBuildBatchId, generation: pointer.candidateGeneration,
         commitSha: pointer.candidateCommitSha, reconcilingAt: pointer.reconcilingAt };

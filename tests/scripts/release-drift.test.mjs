@@ -213,4 +213,7 @@ test("a lease reconciling past its deadline is named and does not stop the relea
   assert.equal(line(late.lines, "check 3"), "ok   check 3 publication idle");
   assert.equal(line(late.lines, "readback_unconfirmed"),
     `info readback_unconfirmed: this release supersedes cms-held (generation 346, ${main.slice(0, 12)}), reconciling since 2026-12-03T18:00:00.000Z`);
+  const after = await run(provider({ pointer }), { now: at(60), after: true });
+  assert.match(line(after.lines, "check 3"), /^FAIL check 3 publication idle: the public pointer is reconciling/);
+  assert.equal(after.failed, true);
 });
