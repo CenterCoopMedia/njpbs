@@ -87,6 +87,7 @@ and the staff member's own capability, both.
 | `datasets:read` | Screens read approved revisions of the plugin's own datasets, never drafts | Editorial read (`functions/datasets.js:40`) |
 | `datasets:draft` | Save a draft, request review | `content.create`, owner or `content.edit.any` (`datasets.js:88-89`) |
 | `datasets:connect` | Automatic data updates after approve-once | Approval needs `datasets.approve` (`datasets.js:91`) |
+| `content:read` | Screens read published public Posts and Programs through `content.list`, from the public content API only, never drafts, member-only or staff data | None: the data is already public |
 | `screens` | Staff screens in Boardwalk | The role level the admin picked at install |
 | `embeds` | Sealed public embeds | None at view time |
 | `embeds:scripted` | Embeds that run scripts in their frame | None at view time |
@@ -287,7 +288,8 @@ follow:
 
 - The message API returns only data inside the plugin's granted read
   permissions. In version 1 that is the approved revisions of the plugin's own
-  datasets. It never returns drafts or staff identity.
+  datasets and, with `content:read`, published public content. It never
+  returns drafts or staff identity.
 - The admin approval screen states that fact.
 - A read permission increase waits for an admin.
 
@@ -300,6 +302,15 @@ follow:
 - `datasets.saveDraft`, `datasets.requestReview`: Boardwalk sends the existing
   `cmsDatasets` actions `save` and `review` (`functions/datasets.js:49-50`).
 - `connection.get`: connection state, last good time, hold reason.
+- `content.list`: published public Posts and Programs, newest first, with
+  `content:read`. The reply builder is `pluginContentList` in
+  `packages/content-core/src/plugin-content.ts`. It reads only the public
+  content API (`/api/v1/content.json` and the pages it lists), copies a fixed list of public fields, drops member-only and
+  future-dated items, reads at most 5 pages per call and allows 30 calls a
+  minute per plugin. It never reads Firestore. The bridge serves it once
+  sealed screens (build order step 7) land. The public site sends no CORS
+  header to Boardwalk's origin for these files, so the bridge reads them
+  same-origin through the CMS API Worker.
 - `ui.openDraft`, `ui.openApproval`, `ui.openConnection`: open Boardwalk's own
   dialog.
 - `ui.resize`, `ui.notify`, `ui.navigate`.

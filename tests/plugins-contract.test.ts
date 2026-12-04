@@ -24,6 +24,10 @@ describe("plugin manifest", () => {
   it("accepts the Data Hub manifest from the author guide", () => {
     expect(() => manifestOf(manifest())).not.toThrow();
   });
+  it("accepts a screen that reads public content and owns no dataset", () => {
+    const value: Parsed = { ...manifest(), permissions: ["content:read", "screens"], datasets: [], embeds: [] };
+    expect(manifestOf(value).permissions).toEqual(["content:read", "screens"]);
+  });
   it("accepts the optional branding a library card and detail view show", () => {
     const value: Parsed = { ...manifest(), summary: "Electricity prices for New Jersey, monthly.", publisher: "NJ Spotlight News",
       features: Array.from({ length: 6 }, (_, i) => `Feature ${i + 1}`), icon: "assets/icon.png", description: "d".repeat(1000) };

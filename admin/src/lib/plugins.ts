@@ -225,6 +225,7 @@ export const PERMISSION_WORDS: Record<PluginPermission, string> = {
   "datasets:read": "Reads approved Boardwalk datasets",
   "datasets:draft": "Drafts dataset changes for staff to review",
   "datasets:connect": "Sends data updates to the datasets it is connected to",
+  "content:read": "Reads stories and programs already public on njpbs.org, never drafts or staff data",
   screens: "Adds its own staff screens",
   embeds: "Provides embeds for posts and pages",
   "embeds:scripted": "Runs scripts inside its embeds",
