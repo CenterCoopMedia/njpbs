@@ -5,7 +5,7 @@ import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
   awaitsApproval, connectionState, HOLD_KIND_HELP, PERMISSION_WORDS, pluginApi, pluginState,
-  type PluginApi, type PluginBuildState, type PluginConnection, type PluginFileProblem, type PluginInstallReview, type PluginPreview, type PluginRelease,
+  type PluginApi, type PluginBuildState, type PluginConnection, type PluginFileProblem, type PluginIntakeRun, type PluginInstallReview, type PluginPreview, type PluginRelease,
   type PluginRequest, type PluginSelection, type PluginStatus, type PluginUpdateCheck, type PluginUpdateReview,
 } from "../lib/plugins";
 import { githubTagLink, parseGitHubPluginLink, type PluginPermission } from "../../../packages/content-core/src/plugins";
@@ -367,7 +367,7 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
 interface UpdateTarget { pluginId: string; name: string; release: PluginRelease; commit: string }
 
 /** Why a release with no applicable build waits, in plain words. */
-const BUILD_WAIT_WORDS: Record<Exclude<PluginBuildState["state"], "ready">, string> = {
+const BUILD_WAIT_WORDS: Record<Exclude<PluginBuildState["state"], "ready" | "active">, string> = {
   none: "Boardwalk has no build of this release yet.",
   failed: "The build of this release failed Boardwalk's checks.",
   reviewing: "The build of this release passed Boardwalk's checks and waits for its code review.",
@@ -375,22 +375,33 @@ const BUILD_WAIT_WORDS: Record<Exclude<PluginBuildState["state"], "ready">, stri
   stale: "This release was built against another version, so it needs a new build.",
 };
 
+const INTAKE_RUN_WORDS: Record<PluginIntakeRun["state"], string> = {
+  requested: "Boardwalk requested the build from GitHub.",
+  running: "GitHub is building this release.",
+  sent: "GitHub sent the build to Boardwalk.",
+  failed: "GitHub could not finish this build.",
+  refused: "GitHub refused the build request.",
+  unknown: "Boardwalk could not confirm the build. Check its status again.",
+  notFound: "Boardwalk found no recent run for this request. You can start the build again.",
+};
+
 /**
  * The review of the one release the check announced. A build that passed Boardwalk's checks and
  * review shows the files Boardwalk stored and can be installed by its digest; otherwise the GitHub
  * source shows for reading only, and the update waits for a build that passes.
  */
-function UpdateDialog({ target, onClose, reviewUpdate, applyUpdate }: {
+function UpdateDialog({ target, onClose, reviewUpdate, startUpdateBuild, applyUpdate }: {
   target: UpdateTarget | null;
-  onClose: () => void;
+  onClose: (active?: boolean) => void;
   reviewUpdate: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginUpdateReview>;
+  startUpdateBuild: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginIntakeRun>;
   applyUpdate: (input: { pluginId: string; versionId: string; digest: string; baseVersion: number }) => Promise<void>;
 }) {
   const dialog = useModal(Boolean(target));
   const [result, setResult] = useState<{ target: UpdateTarget; review: PluginUpdateReview } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const reviewHeading = useStepFocus(Boolean(result));
+  const [checkingBuild, setCheckingBuild] = useState(false);
   useEffect(() => {
     setResult(null);
     setError("");
@@ -405,7 +416,30 @@ function UpdateDialog({ target, onClose, reviewUpdate, applyUpdate }: {
   // Only the review of this target, at the commit the check announced, can be installed.
   const shown = result?.target === target ? result?.review ?? null : null;
   const review = shown && shown.update.commit === target?.commit ? shown.review : null;
+  const activeVersion = review?.build.state === "active";
+  const reviewHeading = useStepFocus(review?.build.state === "ready" || activeVersion ? "complete" : Boolean(review));
   const ready = review?.source === "build" && review.build.state === "ready" && !review.build.reason && Boolean(review.digest);
+  async function checkBuild(start = false) {
+    if (!target || !shown) return;
+    setBusy(true);
+    setCheckingBuild(true);
+    setError("");
+    const input = { pluginId: target.pluginId, tag: target.release.tag, commit: target.commit };
+    try {
+      if (start) {
+        const run = await startUpdateBuild(input);
+        const next = { ...shown, review: { ...shown.review, run, canStartBuild: run.state === "refused" } };
+        setResult({ target, review: next });
+      } else {
+        setResult({ target, review: await reviewUpdate(input) });
+      }
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+      setCheckingBuild(false);
+    }
+  }
   async function confirm() {
     if (!target || !review || !ready || !review.digest) return;
     setBusy(true);
@@ -420,29 +454,44 @@ function UpdateDialog({ target, onClose, reviewUpdate, applyUpdate }: {
     }
   }
   return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-update-title"
-    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(activeVersion); }}>
     {target ? <>
       <h2 id="plugins-update-title" ref={reviewHeading} tabIndex={-1}>Update {target.name} to {target.release.tag}?</h2>
       {target.release.prerelease ? <p>This release is a prerelease.</p> : null}
       <p className="plugins-install-status plugins-muted" role="status">{!review && !error ? "Reading this release" : ""}</p>
       {review ? <>
-        {review.source === "build"
+        {review.build.state === "active"
+          ? <p role="status">This release is active.</p>
+          : review.source === "build"
           ? <p>Boardwalk built this release, checked it and passed its code review. These are the files Boardwalk stored from that build.</p>
           : <InlineMessage tone="warning" title="Not ready to install">
-            {BUILD_WAIT_WORDS[review.build.state as Exclude<PluginBuildState["state"], "ready">] ?? BUILD_WAIT_WORDS.none}{" "}
+            {BUILD_WAIT_WORDS[review.build.state as keyof typeof BUILD_WAIT_WORDS] ?? BUILD_WAIT_WORDS.none}{" "}
             This is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks before the update can be installed.
           </InlineMessage>}
+        <PreviewFacts preview={review.preview} />
+        {review.build.state !== "ready" && !activeVersion ? <section aria-labelledby="plugins-intake-status">
+          <h3 id="plugins-intake-status">Trusted build</h3>
+          <p className="plugins-intake-status" role="status">{checkingBuild ? "Checking the trusted build" : review.run
+            ? INTAKE_RUN_WORDS[review.run.state] : review.canStartBuild ? "Boardwalk will build the exact release shown here."
+            : review.build.state === "none" ? "Ask the Boardwalk release owner to set up trusted builds." : ""}</p>
+          <div className="plugins-build-controls">
+            <Button disabled={busy || !review.canStartBuild} onClick={() => void checkBuild(true)}>Start trusted build</Button>
+            <Button disabled={busy} onClick={() => void checkBuild()}>Check build status</Button>
+          </div>
+          <p className="plugins-build-link">
+            {review.run?.url ? <a href={review.run.url} target="_blank" rel="noreferrer">View the GitHub build</a> : null}
+          </p>
+        </section> : null}
         {review.accessIncrease.length ? <InlineMessage tone="warning" title="More access">
           Review the new access before you install this update.
           <ul className="plugins-permissions">{review.accessIncrease.map((item) => <li key={item}>{accessIncreaseLabel(item)}</li>)}</ul>
         </InlineMessage> : null}
-        <PreviewFacts preview={review.preview} />
         {review.source === "build" && review.build.reason ? <InlineMessage tone="warning" title="Cannot install yet">{review.build.reason}</InlineMessage> : null}
         {ready ? <p>Installing makes this the active version now. The current version stays available to roll back to.</p> : null}
       </> : null}
-      {error ? <InlineMessage tone="error" title={review ? "Not updated" : "Release not read"}>{error}</InlineMessage> : null}
+      {error ? <InlineMessage tone="error" title={review ? "Action did not finish" : "Release not read"}>{error}</InlineMessage> : null}
       <div className="plugins-actions">
-        <Button disabled={busy} onClick={onClose}>{ready ? "Cancel" : "Close"}</Button>
+        <Button disabled={busy} onClick={() => onClose(activeVersion)}>{ready ? "Cancel" : "Close"}</Button>
         {ready ? <Button variant="primary" disabled={busy} onClick={() => void confirm()}>{busy ? "Installing update" : "Install update"}</Button> : null}
       </div>
     </> : null}
@@ -1047,6 +1096,13 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   async function askAdmin(input: { subject: string | null; note: string }) {
     await api.ask(input);
   }
+  function closeUpdate(active?: boolean) {
+    if (active) {
+      checkForUpdates();
+      focusAfterUpdate.current = true;
+    }
+    setUpdating(null);
+  }
   async function applyUpdate(input: { pluginId: string; versionId: string; digest: string; baseVersion: number }) {
     await api.applyUpdate(input);
     checkForUpdates();
@@ -1092,7 +1148,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
         {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
       </section>}
     <InstallDialog open={installing} onClose={() => setInstalling(false)} reviewInstall={api.reviewInstall} install={install} />
-    <UpdateDialog target={updating} onClose={() => setUpdating(null)} reviewUpdate={api.reviewUpdate} applyUpdate={applyUpdate} />
+    <UpdateDialog target={updating} onClose={closeUpdate} reviewUpdate={api.reviewUpdate} startUpdateBuild={api.startUpdateBuild} applyUpdate={applyUpdate} />
     <AskDialog subject={asking} onClose={() => setAsking(null)} ask={askAdmin} />
     <ConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
   </div>;

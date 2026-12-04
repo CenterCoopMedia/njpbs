@@ -850,6 +850,7 @@ jobs:
         run: node scripts/component-runner.mjs functions verify-config
       - name: Verify selected event trigger IAM before mutation
         env:
+          PLUGIN_INTAKE_DISPATCH_ENABLED: ${{ inputs.target == 'development' && vars.CMS_DEV_PLUGIN_INTAKE_DISPATCH_ENABLED || inputs.target != 'development' && vars.PLUGIN_INTAKE_DISPATCH_ENABLED || 'false' }}
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
           FIREBASE_DEPLOY_SERVICE_ACCOUNT: ${{ vars.FIREBASE_DEPLOY_SERVICE_ACCOUNT }}
           CLOUD_PUBLICATION_WAKE_ENVIRONMENT: ${{ env.CMS_TARGET }}

@@ -453,6 +453,21 @@
   min-height: 1lh;
 }
 
+.plugins-intake-status {
+  min-block-size: 2lh;
+}
+
+.plugins-build-link {
+  min-block-size: 1lh;
+}
+
+.plugins-build-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-2);
+}
+
 .plugins-preview-head {
   display: flex;
   align-items: center;

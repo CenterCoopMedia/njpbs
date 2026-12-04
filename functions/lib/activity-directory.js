@@ -99,6 +99,7 @@ const ACTIVITY_ACTION_LABELS = Object.freeze({
   "plugin.request": "Asked an admin about a plugin",
   "plugin.request.dismiss": "Plugin request cleared",
   "plugin.version.build": "Plugin build received",
+  "plugin.version.build.request": "Plugin build requested",
   "plugin.version.review": "Plugin code review answered",
   "plugin.version.activate": "Plugin version activated",
   "plugin.version.rollback": "Plugin rolled back to the earlier version",

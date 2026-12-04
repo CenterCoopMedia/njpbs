@@ -111,8 +111,13 @@ export interface PluginUpdateCheck {
 
 /** Where intake stands with the release's commit; only `ready` with no reason can be applied. */
 export interface PluginBuildState {
-  state: "none" | "failed" | "reviewing" | "rejected" | "stale" | "ready";
+  state: "none" | "failed" | "reviewing" | "rejected" | "stale" | "ready" | "active";
   reason: string | null;
+}
+
+export interface PluginIntakeRun {
+  state: "requested" | "running" | "sent" | "failed" | "refused" | "unknown" | "notFound";
+  url: string | null;
 }
 
 export interface PluginUpdateReview {
@@ -121,6 +126,8 @@ export interface PluginUpdateReview {
     /** `build`: the archive Boardwalk checked and stored. `github`: the source at the commit, for reading only. */
     source: "build" | "github";
     build: PluginBuildState;
+    run: PluginIntakeRun | null;
+    canStartBuild: boolean;
     versionId: string;
     digest: string | null;
     baseVersion: number;
@@ -181,6 +188,7 @@ export interface PluginApi {
   install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
   checkUpdate(pluginId: string): Promise<PluginUpdateCheck>;
   reviewUpdate(input: { pluginId: string; tag: string; commit: string }): Promise<PluginUpdateReview>;
+  startUpdateBuild(input: { pluginId: string; tag: string; commit: string }): Promise<PluginIntakeRun>;
   applyUpdate(input: { pluginId: string; versionId: string; digest: string; baseVersion: number }): Promise<PluginRecord>;
   ask(input: { subject: string | null; note: string }): Promise<PluginRequest>;
   requests(): Promise<PluginRequestList>;
@@ -203,6 +211,7 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
     checkUpdate: pluginId => request<{ update: PluginUpdateCheck }>({ action: "checkUpdate", pluginId }).then(result => result.update),
     reviewUpdate: input => request<PluginUpdateReview>({ action: "reviewUpdate", ...input }),
+    startUpdateBuild: input => request<{ run: PluginIntakeRun }>({ action: "startUpdateBuild", ...input }, true).then(result => result.run),
     applyUpdate: input => request<{ plugin: PluginRecord }>({ action: "applyUpdate", ...input }, true).then(result => result.plugin),
     ask: input => request<{ request: PluginRequest }>({ action: "request", ...input }, true).then(result => result.request),
     requests: () => request<PluginRequestList>({ action: "requests" }),

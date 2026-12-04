@@ -3,8 +3,11 @@
 # receives and accepts only a token from this workflow on main, so editing a plugin repository's own
 # workflows cannot pass a check. Started by the fleet watch or an admin.
 name: Plugin intake
+run-name: ${{ github.event_name == 'repository_dispatch' && format('Boardwalk intake {0}', github.event.client_payload.request) || 'Plugin intake' }}
 
 on:
+  repository_dispatch:
+    types: [plugin-intake]
   workflow_dispatch:
     inputs:
       target:
@@ -30,12 +33,13 @@ on:
 permissions: {}
 
 concurrency:
-  group: plugin-intake-${{ inputs.target }}-${{ inputs.plugin }}
+  group: plugin-intake-${{ inputs.target || github.event.client_payload.target }}-${{ inputs.plugin || github.event.client_payload.plugin }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build plugin
+    if: github.event_name == 'workflow_dispatch' || github.actor == vars.CMS_DEV_DISPATCH_ACTOR
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     # The only job that runs plugin code. It gets no secrets and no id-token, and checkout keeps no credential.
@@ -44,18 +48,24 @@ jobs:
     steps:
       - name: Check inputs
         env:
-          PLUGIN: ${{ inputs.plugin }}
-          REPOSITORY: ${{ inputs.repository }}
-          COMMIT: ${{ inputs.commit }}
+          TARGET: ${{ inputs.target || github.event.client_payload.target }}
+          BOARDWALK_REQUEST: ${{ github.event.client_payload.request }}
+          PLUGIN: ${{ inputs.plugin || github.event.client_payload.plugin }}
+          REPOSITORY: ${{ inputs.repository || github.event.client_payload.repository }}
+          COMMIT: ${{ inputs.commit || github.event.client_payload.commit }}
         run: |
-          [[ "$PLUGIN" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || { echo "Use the installed plugin id."; exit 1; }
-          [[ "$REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ ]] || { echo "Use owner/name."; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == repository_dispatch ]]; then
+            [[ "$BOARDWALK_REQUEST" =~ ^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$ ]] || { echo "Use a Boardwalk build request id."; exit 1; }
+          fi
+          [[ "$TARGET" == production || "$TARGET" == development ]] || { echo "Choose production or development."; exit 1; }
+          [[ "$PLUGIN" =~ ^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$ ]] || { echo "Use the installed plugin id."; exit 1; }
+          [[ "$REPOSITORY" =~ ^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$ && "$REPOSITORY" != */. && "$REPOSITORY" != */.. ]] || { echo "Use owner/name."; exit 1; }
           [[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "Use a full commit SHA."; exit 1; }
       - name: Check out the plugin commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          repository: ${{ inputs.repository }}
-          ref: ${{ inputs.commit }}
+          repository: ${{ inputs.repository || github.event.client_payload.repository }}
+          ref: ${{ inputs.commit || github.event.client_payload.commit }}
           path: plugin
           persist-credentials: false
       - name: Build
@@ -96,10 +106,11 @@ jobs:
           name: plugin-archive
       - name: Send to Boardwalk
         env:
-          TARGET: ${{ inputs.target }}
-          PLUGIN: ${{ inputs.plugin }}
-          REPOSITORY: ${{ inputs.repository }}
-          COMMIT: ${{ inputs.commit }}
+          TARGET: ${{ inputs.target || github.event.client_payload.target }}
+          BOARDWALK_REQUEST: ${{ github.event.client_payload.request }}
+          PLUGIN: ${{ inputs.plugin || github.event.client_payload.plugin }}
+          REPOSITORY: ${{ inputs.repository || github.event.client_payload.repository }}
+          COMMIT: ${{ inputs.commit || github.event.client_payload.commit }}
           PLUGIN_INTAKE_URL: ${{ vars.PLUGIN_INTAKE_URL }}
           CMS_DEV_PLUGIN_INTAKE_URL: ${{ vars.CMS_DEV_PLUGIN_INTAKE_URL }}
         run: |
@@ -120,8 +131,9 @@ jobs:
           echo "::add-mask::$TOKEN"
           base64 -w0 plugin.tgz > archive.b64
           jq -n --arg plugin "$PLUGIN" --arg repository "$REPOSITORY" --arg commit "$COMMIT" \
-            --arg digest "$(sha256sum plugin.tgz | cut -d' ' -f1)" --rawfile archive archive.b64 \
-            '{plugin: $plugin, repository: $repository, commit: $commit, digest: $digest, archive: $archive}' > body.json
+            --arg request "$BOARDWALK_REQUEST" --arg digest "$(sha256sum plugin.tgz | cut -d' ' -f1)" --rawfile archive archive.b64 \
+            '{plugin: $plugin, repository: $repository, commit: $commit, digest: $digest, archive: $archive}
+             + (if $request == "" then {} else {request: $request} end)' > body.json
           CODE=$(curl -sS --retry 3 -o reply.json -w '%{http_code}' -X POST \
             -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
             --data-binary @body.json "$INTAKE_URL")

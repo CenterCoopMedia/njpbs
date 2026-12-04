@@ -1,6 +1,7 @@
 "use strict";
 // cmsPlugins: staff actions for Boardwalk plugins (#879, docs/cms/plugins.md). Install pins a
 // plugin to one commit of its repository; connections bind its datasets to Boardwalk datasets.
+const { randomUUID } = require("node:crypto");
 const { db } = require("./lib/firebase");
 const { cmsOnRequest } = require("./lib/cms-edge");
 const { requirePrincipal } = require("./lib/auth");
@@ -10,13 +11,15 @@ const { fingerprint } = require("./lib/dataset-release-approval");
 const { GITHUB_LINK_HINT, PluginError: ContractError, parseGitHubPluginLink,
   validGitRefName } = require("./lib/plugins");
 const { PluginError: ReviewError, acceptPluginReviewResult, validatePluginReviewResult } = require("./lib/plugin-review");
-const { PLUGIN_REVIEW_JOBS, defaultArchiveStore, readArchive, reviewPrincipal, moveActivePointer,
+const { PLUGIN_REVIEW_JOBS, intakeRequestPath, defaultArchiveStore, readArchive, reviewPrincipal, moveActivePointer,
   versionActivation, manualVersionActivation } = require("./lib/plugin-intake");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
   mutatePluginConnection } = require("./lib/plugin-connections");
 const { pluginIconPath } = require("./lib/plugin-icon");
 const { readPluginSource } = require("./lib/plugin-source-readiness");
 const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } = require("./lib/plugin-releases");
+const { intakeDispatchAvailable, prepareIntakeDispatch, readIntakeRun, pluginDispatchSecrets } =
+  require("./lib/plugin-intake-dispatch");
 const { isAccessTier } = require("./lib/rbac");
 
 const fail = (message, status = 400) => { throw new PluginError(message, status); };
@@ -37,6 +40,7 @@ const REQUEST_FIELDS = Object.freeze({
   // Older open Boardwalk tabs still call reviewInstall and require a preview or an HTTP error.
   // checkInstall also returns the files that need work. The update actions use a separate review.
   reviewInstall: ["link"], checkInstall: ["link"], checkUpdate: ["pluginId"], reviewUpdate: ["pluginId", "tag", "commit"],
+  startUpdateBuild: ["pluginId", "tag", "commit"],
   applyUpdate: ["pluginId", "versionId", "digest", "baseVersion"],
   request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
@@ -331,18 +335,62 @@ function buildState(version, plugin) {
  * what Boardwalk stored (manifest, schemas, icon) and can be applied by its digest; otherwise staff see
  * the GitHub source at that commit, and the update waits for a build that passes Boardwalk's checks.
  */
-async function reviewUpdate({ firestore, actor, request, fetchImpl }) {
+async function updateRelease({ firestore, actor, request, fetchImpl }) {
   const { plugin, active } = await installedPlugin({ firestore, actor, request });
   const latest = await latestRelease({ plugin, active, fetchImpl });
-  if (latest.state !== "available" || latest.release.tag !== request.tag || latest.commit !== request.commit) {
+  if (!latest.release || latest.release.tag !== request.tag || latest.commit !== request.commit ||
+      !["available", "current"].includes(latest.state)) {
     fail("The newest release changed since the check. Check for updates again.", 409);
   }
+  return { plugin, active, latest };
+}
+
+async function startUpdateBuild(context) {
+  const { firestore, actor, fetchImpl, intakeDispatch } = context;
+  const { plugin, latest } = await updateRelease(context);
+  const versionId = `${plugin.id}-${latest.commit}`;
+  if (latest.state !== "available" || versionId === plugin.previousVersionId) fail("This version is already installed.", 409);
+  const ref = firestore.doc(intakeRequestPath(plugin.id, latest.commit));
+  const candidate = firestore.doc(`${PLUGIN_VERSIONS}/${versionId}`);
+  const selected = (await ref.get()).data();
+  const prior = await readIntakeRun(selected, fetchImpl);
+  if (prior && !["failed", "refused", "sent", "notFound"].includes(prior.state)) fail("Boardwalk already requested this build. Check its status.", 409);
+
+  const id = randomUUID();
+  const dispatch = await intakeDispatch.prepare({ plugin, commit: latest.commit, request: id, fetchImpl });
+  await firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const { plugin: current } = await readInstall({ firestore, transaction, pluginId: plugin.id });
+    if (!current || current.activeVersionId !== plugin.activeVersionId || current.repositoryId !== plugin.repositoryId ||
+        current.previousVersionId === versionId) fail("This plugin changed. Reload it before continuing.", 409);
+    const [requestRow, version] = (await Promise.all([transaction.get(ref), transaction.get(candidate)])).map(row => row.data());
+    const state = buildState(version, current).state;
+    if (requestRow?.id !== selected?.id || !["none", "failed", "stale"].includes(state) ||
+        (prior?.state === "sent" && state === "none")) {
+      fail("This build changed. Check its status.", 409);
+    }
+    transaction.set(ref, { id, state: "requested" });
+    transaction.create(firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc(), adminLogEntry({
+      actorUid: actor.uid, action: "plugin.version.build.request", target: candidate.path, after: { commit: latest.commit, request: id },
+    }));
+  });
+  const state = await dispatch();
+  if (state !== "requested") await firestore.runTransaction(async transaction => {
+    if ((await transaction.get(ref)).data()?.id === id) transaction.update(ref, { state });
+  });
+  return { run: { state, url: null } };
+}
+
+async function reviewUpdate(context) {
+  const { firestore, actor, fetchImpl, intakeDispatch } = context;
+  const { plugin, latest } = await updateRelease(context);
   const versionId = `${plugin.id}-${latest.commit}`;
   const stored = await firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
-    const [current, version, icon] = (await Promise.all([`${PLUGINS}/${plugin.id}`, `${PLUGIN_VERSIONS}/${versionId}`, pluginIconPath(versionId)]
+    const [current, version, icon, dispatchRequest] = (await Promise.all([`${PLUGINS}/${plugin.id}`, `${PLUGIN_VERSIONS}/${versionId}`, pluginIconPath(versionId),
+      intakeRequestPath(plugin.id, latest.commit)]
       .map(path => transaction.get(firestore.doc(path))))).map(row => row.data());
-    return { current, version, icon };
+    return { current, version, icon, dispatchRequest };
   });
   const { current } = stored;
   if (!current || current.activeVersionId !== plugin.activeVersionId || current.repositoryId !== plugin.repositoryId) {
@@ -350,16 +398,19 @@ async function reviewUpdate({ firestore, actor, request, fetchImpl }) {
   }
   const version = stored.version?.pluginId === plugin.id && stored.version.commit === latest.commit &&
     stored.version.repositoryId === plugin.repositoryId ? stored.version : null;
-  const build = buildState(version, current);
+  const build = latest.state === "current" ? { state: "active", reason: null } : buildState(version, current);
+  const run = ["none", "failed", "stale"].includes(build.state) ? await readIntakeRun(stored.dispatchRequest, fetchImpl) : null;
+  const canStartBuild = intakeDispatch.available() && ["none", "failed", "stale"].includes(build.state) &&
+    (!run || ["failed", "refused", "notFound"].includes(run.state) || (run.state === "sent" && build.state !== "none"));
   const update = { state: latest.state, release: latest.release, commit: latest.commit, versionId };
   const facts = { repository: current.repository, repositoryId: current.repositoryId, commit: latest.commit, installed: true };
-  if (build.state === "ready") {
-    return { update, review: { source: "build", build, versionId, digest: version.build.digest, baseVersion: current.version,
+  if (build.state === "ready" || build.state === "active" && version?.build) {
+    return { update, review: { source: "build", build, run, canStartBuild, versionId, digest: version.build.digest, baseVersion: current.version,
       accessIncrease: version.build.accessIncrease ?? [],
       preview: previewView({ ...facts, manifest: version.manifest, schemas: version.schemas, icon: stored.icon ?? null }) } };
   }
   const source = await readSource({ repository: current.repository, commit: latest.commit, fetchImpl });
-  return { update, review: { source: "github", build, versionId, digest: null, baseVersion: current.version, accessIncrease: [],
+  return { update, review: { source: "github", build, run, canStartBuild, versionId, digest: null, baseVersion: current.version, accessIncrease: [],
     preview: previewView({ ...facts, ...source }) } };
 }
 
@@ -485,9 +536,10 @@ async function dismissRequest({ firestore, actor, request }) {
 }
 
 const ACTIONS = { list, status, icon, preview, reviewInstall, checkInstall: reviewInstall, install, request: askAdmin, requests, dismissRequest, enable: setEnabled, disable: setEnabled,
-  activate, applyUpdate: activate, checkUpdate, reviewUpdate, rollback, reviewJobs, reviewArchive, reviewResult };
+  activate, applyUpdate: activate, checkUpdate, reviewUpdate, startUpdateBuild, rollback, reviewJobs, reviewArchive, reviewResult };
 
-function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(), fetchImpl = fetch } = {}) {
+function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(), fetchImpl = fetch,
+  intakeDispatch = { available: intakeDispatchAvailable, prepare: prepareIntakeDispatch } } = {}) {
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
@@ -495,7 +547,7 @@ function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), n
       validateBoundedJsonRequest(req, 16 * 1024);
       const actor = await requirePrincipal(req, { cacheRevocation: false });
       const request = parseRequest(req.body);
-      const context = { firestore, actor, request, now: now(), fetchImpl, store };
+      const context = { firestore, actor, request, now: now(), fetchImpl, store, intakeDispatch };
       let result;
       if (Object.hasOwn(ACTIONS, request.action)) result = await ACTIONS[request.action](context);
       else {
@@ -513,4 +565,4 @@ function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), n
 }
 
 module.exports = { parseRequest, createPluginsHandler,
-  cmsPlugins: cmsOnRequest({ cors: true, timeoutSeconds: 60 }, createPluginsHandler()) };
+  cmsPlugins: cmsOnRequest({ cors: true, timeoutSeconds: 60, secrets: pluginDispatchSecrets }, createPluginsHandler()) };
