@@ -1,8 +1,9 @@
 import inputManifest from "../../config/development-inputs.json" with { type: "json" };
+import fixtureConfig from "../../functions/lib/preview-smoke-fixture.js";
 import { CmsTargetError, devName, devOrigin } from "./cms-target.mjs";
 
 // The signed-in smoke opens this path on the target's own Admin.
-export const editorPath = /^\/content\/(?:pages|post)\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\/edit$/;
+export const { editorPath } = fixtureConfig;
 
 // One check before a development deploy: every value that a production value
 // could replace. It names the failing settings and never prints a value.
@@ -22,9 +23,8 @@ export function assertDevelopmentSettings(env, variables) {
     expect(env[dev]?.trim() && env[key]?.trim() === env[dev].trim(), `${key} must equal ${dev}`);
   }
   if (env.CMS_PREVIEW_SMOKE_TARGET) {
-    let editor;
-    try { ({ editor } = JSON.parse(env.CMS_PREVIEW_SMOKE_TARGET)); } catch { /* reported below */ }
-    expect(typeof editor === "string" && editorPath.test(editor), "CMS_PREVIEW_SMOKE_TARGET must hold an editor path only");
+    expect(fixtureConfig.previewSmokeFixture(env.CMS_PREVIEW_SMOKE_TARGET),
+      "CMS_PREVIEW_SMOKE_TARGET must hold an editor path only");
   }
   for (const key of ["AUTHOR_PAGES_LIVE", "VITE_VIDEO_REPLACEMENT_ENABLED"]) {
     // config-input: AUTHOR_PAGES_LIVE, VITE_VIDEO_REPLACEMENT_ENABLED

@@ -425,6 +425,47 @@ describe("content-library server domain", () => {
 });
 
 describe("cmsListContent handler", () => {
+  it("excludes the preview smoke Post before counting staff results", async () => {
+    vi.stubEnv("CMS_PREVIEW_SMOKE_TARGET", JSON.stringify({ editor: "/content/post/fixture/edit" }));
+    try {
+      const stored = { kind: "post", status: "draft", section: "news" };
+      const handler = createCmsListContentHandler({
+        requirePrincipalFn: async () => scoped("editor"),
+        readRecordsFn: async () => [
+          { ...stored, id: "fixture", title: "Preview test" },
+          { ...stored, id: "editorial-post", title: "Editorial Post" },
+        ],
+      });
+      const res = makeRes();
+      await handler(makeReq({ body: { query: "v=1", unpaged: true } }), res);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.records.map(record => record.id)).toEqual(["editorial-post"]);
+      expect(res.body.allCount).toBe(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("excludes the preview smoke Page from the staff directory", async () => {
+    const id = `page-${"d".repeat(32)}`;
+    const editorialPage = `page-${"e".repeat(32)}`;
+    vi.stubEnv("CMS_PREVIEW_SMOKE_TARGET", JSON.stringify({ editor: `/content/pages/${id}/edit` }));
+    try {
+      const docs = [id, editorialPage].map(documentId => ({
+        id: documentId,
+        data: () => ({ title: "Community draft", slug: "community-draft", section: "news", status: "draft" }),
+      }));
+      const firestore = { collection: () => ({ select: () => ({ get: async () => ({ docs }) }) }) };
+      const handler = createCmsListContentHandler({ firestore, requirePrincipalFn: async () => scoped("editor") });
+      const res = makeRes();
+      await handler(makeReq({ body: { view: "pages" } }), res);
+      expect(res.statusCode).toBe(200);
+      expect(res.body.pages.map(page => page.id)).toEqual([editorialPage]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("lists only authorized page metadata and keeps draft URLs separate from published URLs", async () => {
     const customId = `page-${"a".repeat(32)}`;
     const hiddenId = `page-${"b".repeat(32)}`;

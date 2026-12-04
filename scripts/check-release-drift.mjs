@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Read-only drift check of the checked-out commit against one CMS target: docs/release/drift-check.md.
-//   node scripts/check-release-drift.mjs <development|production> [--source <sha>] [--after] [--compare <facts.json>] [--facts <out.json>]
+// Drift check of the checked-out commit against one CMS target: docs/release/drift-check.md.
+//   node scripts/check-release-drift.mjs <development|production> [--source <sha>] [--after] [--seed-preview-fixture] [--compare <facts.json>] [--facts <out.json>]
 // The checker and the live-part list come from this checkout; the source commit is read through git only, never run.
 // Exit 1 when a stopping check fails (with --after, also when a live part differs from this commit).
 import { execFileSync } from "node:child_process";
@@ -16,10 +16,11 @@ import { checkReleaseDrift, registryExports } from "./lib/release-drift.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  after: { type: "boolean", default: false }, source: { type: "string" }, compare: { type: "string" }, facts: { type: "string" } } });
+  after: { type: "boolean", default: false }, "seed-preview-fixture": { type: "boolean" },
+  source: { type: "string" }, compare: { type: "string" }, facts: { type: "string" } } });
 const [environment] = positionals;
 if (!["development", "production"].includes(environment) || positionals.length !== 1) {
-  console.error("Usage: check-release-drift.mjs <development|production> [--source <sha>] [--after] [--compare <facts.json>] [--facts <out.json>]");
+  console.error("Usage: check-release-drift.mjs <development|production> [--source <sha>] [--after] [--seed-preview-fixture] [--compare <facts.json>] [--facts <out.json>]");
   process.exit(64);
 }
 
@@ -81,8 +82,16 @@ if (!source.exported) {
   console.log(`FAIL the source ${sha} predates config/release-surfaces.json; compare a commit from Nov. 14, 2026 or later`);
   process.exit(1);
 }
+const seedFixture = values["seed-preview-fixture"] ? async (fixture) => {
+  const { seedPreviewSmokeFixture } = await import("./seed-preview-smoke-fixture.mjs");
+  return seedPreviewSmokeFixture({
+    projectId: target.projectId,
+    fixture,
+    serviceAccount: JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT ?? ""),
+  });
+} : undefined;
 const { lines, failed, facts } = await checkReleaseDrift({ target, registry, source, env: process.env,
-  http: fetch, after: values.after, compare });
+  http: fetch, after: values.after, compare, seedFixture });
 for (const line of lines) console.log(line);
 if (values.facts) writeFileSync(values.facts, JSON.stringify(facts));
 console.log(failed ? "Release drift: FAILED" : "Release drift: passed");

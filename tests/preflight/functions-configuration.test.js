@@ -133,6 +133,7 @@ describe("Functions configuration contract", () => {
     const values = input();
     values.CMS_STAFF_EMAIL_FROM = "Fixture's \"Desk\" <sender@example.org>";
     values.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP = JSON.stringify({ "123": "fixture # user's" }, null, 2);
+    values.CMS_PREVIEW_SMOKE_TARGET = JSON.stringify({ editor: "/content/post/fixture/edit", heading: "Fixture's heading" }, null, 2);
     const parameters = runtimeParameters(values, discovery());
     for (const key of ["CMS_MEDIA_R2_ENDPOINT", "CMS_PRIVATE_VIDEO_R2_ENDPOINT", "CMS_VOICEOVER_R2_ENDPOINT"]) {
       expect(parameters[key]).toBe(`https://${"a".repeat(32)}.r2.cloudflarestorage.com`);
@@ -143,6 +144,7 @@ describe("Functions configuration contract", () => {
     expect(parameters).not.toHaveProperty("NO_BUILD_POST_ENABLED");
     expect(functionsEnv.parseStrict(runtimeDotenv(parameters))).toEqual(parameters);
     expect(JSON.parse(parameters.CMS_BUG_REPORT_TELEGRAM_ADMIN_MAP)).toEqual({ "123": "fixture # user's" });
+    expect(JSON.parse(parameters.CMS_PREVIEW_SMOKE_TARGET)).toEqual({ editor: "/content/post/fixture/edit" });
     expect(runtimeDotenv(parameters)).toContain(`CMS_ADMIN_BUILD_REVISION=${"a".repeat(40)}\n`);
     expect(parameters.CMS_DEPLOYMENT_ENVIRONMENT).toBe("production");
     values.NO_BUILD_POST_ENABLED = "false"; values.NO_BUILD_POST_ID = "fixture-post"; values.NO_BUILD_POST_BACKGROUND_BUCKET = "fixture-background";

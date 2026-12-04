@@ -1,20 +1,23 @@
 # Release drift check
 
 `scripts/check-release-drift.mjs` reads one CMS target and compares it with a
-source commit on main. It writes nothing. The checker and the live-part list come
+source commit on main. The checker and the live-part list come
 from the checkout it runs in (main in the workflow); the source commit is read
 through git only, so an older source needs no checker of its own. The source
 must carry `config/release-surfaces.json` (main since Nov. 14, 2026); the
 workflow refuses an older one, because no release goes back before it. `.github/workflows/release-drift.yml` runs
-it with the target environment's own secrets: by dispatch (the release runs it
-before its first write and, with `after`, after its last) and every night against
-main on production.
+it with the target environment's own secrets. The pre-release dispatch can
+restore the preview fixture before it reads the fixture's state. Nightly,
+diagnostic, and post-release checks read the state without running the seed.
 
 ```sh
-node scripts/check-release-drift.mjs <production|development> [--source <sha>] [--after] [--compare <facts.json>] [--facts <out.json>]
+node scripts/check-release-drift.mjs <production|development> [--source <sha>] [--after] [--seed-preview-fixture] [--compare <facts.json>] [--facts <out.json>]
 ```
 
 The output is one line per check. Exit 1 when a stopping check fails.
+The pre-release workflow supplies `--seed-preview-fixture` and uses the selected
+target's deploy account. The fixture read determines the check result even
+if the seed reports an error.
 
 ## Stopping checks
 
@@ -25,9 +28,11 @@ Each check names the failure it stops.
    non-interactive deploy stops (production run 1, Nov. 25, 2026). Names each
    Function. A Function with its own registry row (`live`, provider `function`)
    is not a leftover.
-2. Smoke fixture: the record in `CMS_PREVIEW_SMOKE_TARGET` is missing or not a
-   draft. The preview smoke then waits for a control that never comes (run 2,
-   31 minutes). Prints the state, not the record ID.
+2. Smoke fixture: the pre-release dispatch runs the same fixture seed as CMS
+   deploy. The seed restores an archived fixture to draft and records the
+   restore in history and audit. Drift reads the fixture afterward. A missing
+   or deleted record, a retired type, and any remaining non-draft state stop
+   the release. The output gives the state and omits the record ID.
 3. Publication idle: the public pointer is not idle, its active, eligible and
    reserved generations differ, or the runtime phase is not `ready`. A release
    must not start on top of an unfinished one (njpbs #676).

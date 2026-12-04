@@ -5,6 +5,7 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { checkReleaseDrift } from "../../scripts/lib/release-drift.mjs";
+import { restorePreviewSmokeFixture } from "../../scripts/seed-preview-smoke-fixture.mjs";
 
 const fixtures = new URL("./fixtures/release-drift/", import.meta.url);
 const recorded = JSON.parse(readFileSync(new URL("recorded-states.json", fixtures), "utf8"));
@@ -68,7 +69,8 @@ function provider({ functions = recorded.functions, fixture = recorded.fixtureAr
   return { http, calls };
 }
 const run = (fake, options = {}) => checkReleaseDrift({ target: { environment: "production", projectId: "njpbs-site", publicOrigin: "https://njpbs.org" },
-  registry, source: source(options.snippetSha256, options.staleFunctions), env, http: fake.http, after: options.after ?? false });
+  registry, source: source(options.snippetSha256, options.staleFunctions), env, http: fake.http, after: options.after ?? false,
+  seedFixture: options.seedFixture });
 const line = (lines, start) => lines.find(text => text.includes(start)) ?? "";
 
 test("the Nov. 25-26 production states stop the release and name each cause", async () => {
@@ -85,6 +87,75 @@ test("the Nov. 25-26 production states stop the release and name each cause", as
   assert.equal(line(lines, "Public site"), "info Public site: equal ec7f48a199b5");
   assert.ok(fake.calls.every(call => call.startsWith("GET ") || call.includes(":testIamPermissions") || call.startsWith("POST https://oauth2.")),
     "the check makes no write");
+});
+
+test("pre-release drift seeds the configured fixture before reading it", async () => {
+  const fixture = structuredClone(recorded.fixtureArchived);
+  const fake = provider({ fixture });
+  const { lines, facts } = await run(fake, { seedFixture: async (target) => {
+    const { editor } = JSON.parse(env.CMS_PREVIEW_SMOKE_TARGET);
+    assert.equal(editor, ["/content/post", target.id, "edit"].join("/"));
+    assert.equal(target.collection, "cmsPosts");
+    assert.equal(fake.calls.some(call => call.includes("/cmsPosts/")), false);
+    const writes = [];
+    const result = await restorePreviewSmokeFixture({
+      fixture: target,
+      firestore: {
+        collection: name => ({ doc: id => ({ path: [name, id ?? "receipt"].join("/") }) }),
+        runTransaction: async callback => callback({
+          get: async () => ({ exists: true, data: () => ({ type: "post", status: "archived", version: 3 }) }),
+          set: (ref, value) => writes.push([ref.path, value]),
+        }),
+      },
+    });
+    assert.equal(writes[0][1].version, 4);
+    assert.equal(writes[1][1].action, "restore");
+    assert.equal(writes[2][1].action, "cms.restore");
+    fixture.fields.status.stringValue = writes[0][1].status;
+    return result;
+  } });
+  assert.equal(line(lines, "check 2"), "ok   check 2 smoke fixture");
+  assert.equal(facts.fixture, "draft");
+  assert.equal(line(lines, "fixture restore"), "info smoke fixture restore: archived fixture restored to draft");
+});
+
+test("the preview seed leaves absent, deleted, and retired records alone", async () => {
+  for (const [record, state] of [
+    [null, "missing"],
+    [{ status: "archived", deleted: true }, "deleted"],
+    [{ status: "archived", type: "article" }, "retired type"],
+  ]) {
+    const result = await restorePreviewSmokeFixture({
+      fixture: { collection: "cmsPosts", id: "fixture" },
+      firestore: {
+        collection: name => ({ doc: id => ({ path: [name, id].join("/") }) }),
+        runTransaction: async callback => callback({
+          get: async () => ({ exists: record !== null, data: () => record }),
+          set: () => assert.fail("The seed wrote an unrecoverable fixture"),
+        }),
+      },
+    });
+    assert.equal(result, state);
+  }
+});
+
+test("post-release drift reads the fixture without calling its seed", async () => {
+  let seeded = false;
+  const { lines } = await run(provider(), { after: true, seedFixture: async () => { seeded = true; } });
+  assert.equal(seeded, false);
+  assert.equal(line(lines, "check 2"), "FAIL check 2 smoke fixture: the fixture is archived, not draft");
+});
+
+test("drift checks the stored fixture after a seed error", async () => {
+  const seedError = Object.assign(new Error("Fixture seed unavailable"), { code: 14 });
+  const seedFixture = async () => { throw seedError; };
+  const draft = structuredClone(recorded.fixtureArchived);
+  draft.fields.status.stringValue = "draft";
+  const { lines } = await run(provider({ fixture: draft }), { seedFixture });
+  assert.equal(line(lines, "fixture restore"), "info smoke fixture restore: seed failed (Firestore status 14)");
+  assert.equal(line(lines, "check 2"), "ok   check 2 smoke fixture");
+  const archived = await run(provider(), { seedFixture });
+  assert.equal(line(archived.lines, "check 2"), "FAIL check 2 smoke fixture: the fixture is archived, not draft");
 });
 
 test("a missing export fails after a release, except the cloud wake Functions", async () => {

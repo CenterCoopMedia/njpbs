@@ -91,6 +91,9 @@ function developmentInputs(env, variables) {
     CMS_MEDIA_R2_BUCKET: bucket,
     CMS_ANALYTICS_MAILCHIMP_AUDIENCE_ID: "0000000000",
     CMS_PREVIEW_SERIALIZER_READY: "true",
+    // The deploy workflow passes the selected GitHub Environment's smoke
+    // target in the variables object, as it does for the seed.
+    CMS_PREVIEW_SMOKE_TARGET: env.CMS_PREVIEW_SMOKE_TARGET ?? variables.CMS_PREVIEW_SMOKE_TARGET,
     CMS_STAFF_EMAIL_ADMIN_ORIGIN: target.adminOrigin,
     CMS_BUG_REPORT_ADMIN_ORIGIN: target.adminOrigin,
   };
@@ -121,7 +124,7 @@ export function configurationInputs(env) {
     // config-input: CMS_MEDIA_TRANSCRIPT_ALIGNMENT_MODEL_REVISION, CMS_MEDIA_TRANSCRIPT_AUDIO_ARTIFACT_SHA256, CMS_MEDIA_TRANSCRIPT_AUDIO_ENABLED, CMS_MEDIA_TRANSCRIPT_AUDIO_FUNCTION_ARN, CMS_MEDIA_TRANSCRIPT_BYOK_DATA_ROLE_ARN
     // config-input: CMS_MEDIA_TRANSCRIPT_BYOK_ENABLED, CMS_MEDIA_TRANSCRIPT_CONTROL_ROLE_ARN, CMS_MEDIA_TRANSCRIPT_DATA_ROLE_ARN, CMS_MEDIA_TRANSCRIPT_FALLBACK_ENABLED, CMS_MEDIA_TRANSCRIPT_LOCAL_ENABLED
     // config-input: CMS_MEDIA_TRANSCRIPT_PROCESSING_ENABLED, CMS_PREVIEW_RENDERER_SHA, CMS_PREVIEW_SERIALIZER_READY, CMS_PREVIEW_TRANSPORT, CMS_PRIVATE_VIDEO_ENABLED
-    // config-input: CMS_PRIVATE_VIDEO_R2_BUCKET, CMS_PUBLISH_GITHUB_APP_ID, CMS_PUBLISH_GITHUB_INSTALLATION_ID, CMS_PUBLISH_GITHUB_REPOSITORY, CMS_PUBLISH_GITHUB_TRUSTED_ACTORS
+    // config-input: CMS_PREVIEW_SMOKE_TARGET, CMS_PRIVATE_VIDEO_R2_BUCKET, CMS_PUBLISH_GITHUB_APP_ID, CMS_PUBLISH_GITHUB_INSTALLATION_ID, CMS_PUBLISH_GITHUB_REPOSITORY, CMS_PUBLISH_GITHUB_TRUSTED_ACTORS
     // config-input: CMS_PUBLISH_TRANSPORT, CMS_STAFF_EMAIL_ADMIN_ORIGIN, CMS_STAFF_EMAIL_FROM, CMS_STAFF_EMAIL_REPLY_TO, CMS_TRANSCRIPTION_CREDENTIAL_KEY_VERSION
     // config-input: CMS_VIDEO_REPLACEMENT_CLEANUP_ROLE_ARN, CMS_VIDEO_REPLACEMENT_CLEANUP_DRY_RUN, CMS_VIDEO_REPLACEMENT_REPLICA_BUCKET
     // config-input: CMS_VOICEOVER_R2_BUCKET, CMS_WRITEBACK_CONFIGURED, COST_LEDGER_AWS_PULL, COST_LEDGER_CLOUDFLARE_ACCOUNT_ID, COST_LEDGER_CLOUDFLARE_PULL
@@ -174,10 +177,20 @@ export function runtimeParameters(input, discovery = {}, target = cmsTarget()) {
   catch (error) { configurationFailure(`Studio preset configuration is unavailable (${error.name})`); }
   if (Object.keys(discovery).some(key => RUNTIME_PARAMETERS[key]?.format !== "discovery") ||
       Object.values(discovery).some(value => typeof value !== "string" || /[\r\n\0]/.test(value))) configurationFailure("Invalid discovery parameters");
+  let fixtureEditor;
+  try {
+    fixtureEditor = JSON.parse(values.CMS_PREVIEW_SMOKE_TARGET)?.editor;
+  } catch {
+    // An unset fixture leaves the staff lists unfiltered.
+  }
+  const fixtureConfigForLists = typeof fixtureEditor === "string"
+    ? JSON.stringify({ editor: fixtureEditor }).replaceAll("'", "\\u0027")
+    : "";
   return Object.fromEntries(Object.entries(RUNTIME_PARAMETERS).filter(([, row]) => row.group !== "instant" || instant).map(([key, row]) => {
     const value = row.format === "studio" ? titles : row.format === "admin-map" ? adminMap :
       row.format === "r2" ? `https://${values[row.input]}.r2.cloudflarestorage.com` :
-      row.format === "discovery" ? discovery[key] : row.input ? values[row.input]
+      row.format === "discovery" ? discovery[key] :
+      key === "CMS_PREVIEW_SMOKE_TARGET" ? fixtureConfigForLists : row.input ? values[row.input]
       : key === "CMS_MEDIA_PUBLIC_ORIGIN" ? target.mediaOrigin : row.value;
     if (typeof value !== "string") configurationFailure(`Missing discovery parameter: ${key}`);
     return [key, row.encoding === "firebase-list" ? firebaseListText(value) : value];

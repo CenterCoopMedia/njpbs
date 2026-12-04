@@ -13,6 +13,7 @@ const { FieldPath } = require("firebase-admin/firestore");
 const { readPublishedVocabulary } = require("./lib/read-published-vocabulary");
 const { requirePrincipal } = require("./lib/auth");
 const { publicPageDefinition, publicPagePath } = require("./lib/public-page-contract");
+const { previewSmokeFixture } = require("./lib/preview-smoke-fixture");
 const { hasCapability } = require("./lib/rbac");
 const {
   authorizeContentRead,
@@ -229,6 +230,7 @@ function summarizeContentDocument(document) {
 async function readAddressedContentSummaries(firestore, _parsedQuery, {
   unpaged = false,
   principal = null,
+  hiddenPostId = "",
 } = {}) {
   // Do not apply list filters here. allCount, mine, and assignment totals are
   // derived from the authorized set after this read.
@@ -258,7 +260,7 @@ async function readAddressedContentSummaries(firestore, _parsedQuery, {
     }
     for (const document of page.docs) {
       const record = summarizeContentDocument(document);
-      if (record && visibleContentSummaries(principal, [record]).length > 0) {
+      if (record && visibleContentSummaries(principal, [record], hiddenPostId).length > 0) {
         authorized.push(record);
         if (authorized.length > MAX_UNPAGED_RECORDS) break;
       }
@@ -269,15 +271,16 @@ async function readAddressedContentSummaries(firestore, _parsedQuery, {
   return authorized;
 }
 
-async function readPageSummaries(firestore, principal) {
+async function readPageSummaries(firestore, principal, hiddenPageId) {
   let pageQuery = firestore.collection("cmsPages")
     .select("contentLinkMode", "contentLinkUrl", "contentLinkNewTab", "title", "slug", "section", "status", "publishAt", "createdBy", "deleted", "version", "contentVersion", "publiclyVisible", "publishBuildPending", "publishBuildQueueId", "publicSourceVersion", "published.metadata.slug", "published.metadata.title", "published.sourceVersion", "published.contentVersion",
       "publishBuildSettlement.status", "publishBuildSettlement.operation", "publishBuildSettlement.sourceVersion", "publishBuildSettlement.pageReceipt", ...THUMBNAIL_FIELDS);
   if (typeof pageQuery.limit === "function") {
-    pageQuery = pageQuery.limit(MAX_UNPAGED_RECORDS + 1);
+    pageQuery = pageQuery.limit(MAX_UNPAGED_RECORDS + (hiddenPageId ? 2 : 1));
   }
   const snapshot = await pageQuery.get();
   const pages = snapshot.docs.flatMap(document => {
+    if (document.id === hiddenPageId) return [];
     const stored = document.data();
     if (!publicPageDefinition(document.id) || stored.deleted) return [];
     const decision = authorizeContentRead(principal, { exists: true,
@@ -342,10 +345,11 @@ class ListRejection extends Error {
   }
 }
 
-function visibleContentSummaries(principal, storedRecords) {
+function visibleContentSummaries(principal, storedRecords, hiddenPostId) {
   return storedRecords.flatMap((storedRecord) => {
     if (!storedRecord || typeof storedRecord !== "object") return [];
     const { createdBy, section, unassignedDraft, ...summary } = storedRecord;
+    if (hiddenPostId && summary.id === hiddenPostId) return [];
     // Every row is decided against the record's own desk (#845). A scoped grant keeps
     // the rows in its sections and drops the rest, including every record stored before
     // the registry existed: those carry no desk, and rbac.js denies an unstated one.
@@ -445,9 +449,11 @@ function createCmsListContentHandler(deps = {}) {
         return;
       }
 
+      const fixture = previewSmokeFixture(process.env.CMS_PREVIEW_SMOKE_TARGET);
       if (view === "pages") {
         if (!mayReachContentRead(user.principal)) throw new ListRejection(403, FORBIDDEN_MESSAGE);
-        const pageSummaries = await readPageSummaries(firestore, user.principal);
+        const pageSummaries = await readPageSummaries(firestore, user.principal,
+          fixture?.collection === "cmsPages" ? fixture.id : undefined);
         const pages = await attachThumbnailUrls(
           firestore,
           user.principal,
@@ -525,13 +531,15 @@ function createCmsListContentHandler(deps = {}) {
         assignmentMode: ownerQuery.assignmentMode === "me" ? "specific" : ownerQuery.assignmentMode,
       };
       const boundedScan = legacyUnpaged || Boolean(resolvedQuery.q);
+      const hiddenPostId = fixture?.collection === "cmsPosts" ? fixture.id : undefined;
       const storedRecords = readRecordsFn
         ? await readRecordsFn(firestore)
         : await readAddressedRecordsFn(firestore, resolvedQuery, {
           unpaged: boundedScan,
           principal: user.principal,
+          hiddenPostId,
         });
-      const records = visibleContentSummaries(user.principal, storedRecords);
+      const records = visibleContentSummaries(user.principal, storedRecords, hiddenPostId);
       if (boundedScan && records.length > MAX_UNPAGED_RECORDS) {
         res.status(413).json({ error: UNPAGED_LIMIT_MESSAGE });
         return;

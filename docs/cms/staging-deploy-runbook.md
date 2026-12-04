@@ -78,6 +78,8 @@ Development also needs `adminAccess` and `previewAccess` objects containing the
 `CF-Access-Client-Id` and `CF-Access-Client-Secret` for their respective origins.
 Use a fixture nobody edits during the check and grant its account only the
 access needed to open it in the editor and request a preview.
+The configured record is omitted from staff content lists. The smoke opens
+its configured editor route directly.
 
 Before using the production probe, retain an authorized ordinary dev run that
 passes both the existing CMS boundary checks and `signed_in_private_preview`.

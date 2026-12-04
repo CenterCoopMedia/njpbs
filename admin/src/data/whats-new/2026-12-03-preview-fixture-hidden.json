@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "fixed",
+  "title": "Release test records stay out of Boardwalk lists",
+  "body": "Boardwalk hides the dedicated preview test record from the newsroom and Library so it stays out of editorial cleanup.",
+  "prs": []
+}

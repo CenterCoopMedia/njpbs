@@ -1,8 +1,10 @@
-// Read-only drift check of one CMS target: docs/release/drift-check.md.
+// Drift check of one CMS target: docs/release/drift-check.md.
 // Every check runs. A stopping check that fails ends the run with exit 1; a report line never does,
 // except with `after`, where a part that differs from the source fails too.
-// All provider calls go through `http` (fetch); nothing here writes.
+// The release may supply its existing fixture seed before the fixture read.
 import { createHash, createHmac, createSign } from "node:crypto";
+import contentLibrary from "../../functions/lib/content-library.js";
+import fixtureConfig from "../../functions/lib/preview-smoke-fixture.js";
 import { CLOUD_WAKE_FUNCTIONS } from "./cms-release-plan.mjs";
 
 const CF = "https://api.cloudflare.com/client/v4";
@@ -129,7 +131,7 @@ export async function liveRulesSource(get, projectId, kind) {
  * - compare: facts of the other target (development), or null
  * Returns { lines, failed, facts }.
  */
-export async function checkReleaseDrift({ target, registry, source, env, http, after = false, compare = null }) {
+export async function checkReleaseDrift({ target, registry, source, env, http, after = false, compare = null, seedFixture }) {
   const r = createReader(http), lines = [], facts = { environment: target.environment };
   const production = target.environment === "production";
   let failed = false;
@@ -170,13 +172,23 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
 
   // 2. The smoke fixture is missing or not a draft. The smoke then waits for a Preview button that never comes (run 2, 31 min).
   try {
-    let editor;
-    try { ({ editor } = JSON.parse(env.CMS_PREVIEW_SMOKE_TARGET ?? "")); } catch { unread("CMS_PREVIEW_SMOKE_TARGET is not set"); }
-    const match = /^\/content\/(post|pages)\/([A-Za-z0-9][A-Za-z0-9_-]{0,127})\/edit$/.exec(editor ?? "");
-    if (!match) unread("CMS_PREVIEW_SMOKE_TARGET names no editor path");
-    const record = await withGoogle(go => documentOf(go, target.projectId, `${match[1] === "post" ? "cmsPosts" : "cmsPages"}/${match[2]}`))
+    if (!env.CMS_PREVIEW_SMOKE_TARGET) unread("CMS_PREVIEW_SMOKE_TARGET is not set");
+    const fixture = fixtureConfig.previewSmokeFixture(env.CMS_PREVIEW_SMOKE_TARGET);
+    if (!fixture) unread("CMS_PREVIEW_SMOKE_TARGET names no editor path");
+    if (seedFixture && !after) {
+      try {
+        if (await seedFixture(fixture) === "restored") {
+          lines.push("info smoke fixture restore: archived fixture restored to draft");
+        }
+      } catch (error) {
+        const code = Number.isInteger(error?.code) ? ` (Firestore status ${error.code})` : "";
+        lines.push(`info smoke fixture restore: seed failed${code}`);
+      }
+    }
+    const record = await withGoogle(go => documentOf(go, target.projectId, `${fixture.collection}/${fixture.id}`))
       .catch(error => { if (error instanceof Unread && / HTTP 404$/.test(error.message)) return null; throw error; });
-    const state = !record ? "missing" : record.deleted === true ? "deleted" : record.status ?? "no status";
+    const state = !record ? "missing" : record.deleted === true ? "deleted"
+      : contentLibrary.isRetiredRecordKind(record.type) ? "retired type" : record.status ?? "no status";
     facts.fixture = state;
     stop(2, "smoke fixture", state === "draft" ? [] : [`the fixture is ${state}, not draft`]);
   } catch (error) { if (!(error instanceof Unread)) throw error; stop(2, "smoke fixture", [`not read: ${error.message}`]); }

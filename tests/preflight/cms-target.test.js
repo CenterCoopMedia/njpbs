@@ -160,7 +160,14 @@ describe("development Functions inputs", () => {
       variables[row.variable] = `production-${key}`;
       if (row.development.startsWith("CMS_DEV_")) variables[row.development] = `dev-${key}`;
     }
-    const input = configurationInputs({ ...devEnv, CMS_DEV_MEDIA_BUCKET: "njpbs-dev-media", CMS_DEPLOYMENT_VARIABLES_JSON: JSON.stringify(variables) });
+    const fixture = JSON.stringify({ editor: "/content/post/dev-fixture/edit" });
+    variables.CMS_PREVIEW_SMOKE_TARGET = fixture;
+    const input = configurationInputs({
+      ...devEnv,
+      CMS_DEV_MEDIA_BUCKET: "njpbs-dev-media",
+      CMS_DEPLOYMENT_VARIABLES_JSON: JSON.stringify(variables),
+    });
+    expect(input.CMS_PREVIEW_SMOKE_TARGET).toBe(fixture);
     for (const [key, row] of rows) {
       if (row.development === "target") {
         // developmentInputs computes it: neither the table default nor the production variable.
