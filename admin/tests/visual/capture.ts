@@ -2,6 +2,8 @@ import { expect, type BrowserContext, type Locator, type Page } from "@playwrigh
 import { createHash } from "node:crypto";
 import type { VisualSpecimenPair } from "../../src/lib/visual-specimens";
 import { visualSpecimenUrl } from "../../src/lib/visual-specimens";
+import { answerMediaFrame, type MediaFrameState } from "./media-frame-fixtures";
+import { answerPlugins } from "./plugin-fixtures";
 
 export const GALLERY_PATH = "/gallery.html";
 
@@ -73,11 +75,11 @@ export async function normalizeIds(page: Page): Promise<number> {
 export async function openSpecimen(
   page: Page,
   pair: VisualSpecimenPair,
-  { normalizeGeneratedIds = true, readyRegion, readyLocator }: {
-    normalizeGeneratedIds?: boolean; readyRegion?: string; readyLocator?: Locator;
+  { normalizeGeneratedIds = true, readyRegion, readyLocator, mediaFrame }: {
+    normalizeGeneratedIds?: boolean; readyRegion?: string; readyLocator?: Locator; mediaFrame?: MediaFrameState;
   } = {},
 ): Promise<void> {
-  const pageStatusFixture = await routeGalleryFixtures(page, pair.id);
+  const pageStatusFixture = await routeGalleryFixtures(page, pair.id, { mediaFrame });
   await freezeGallery(page, pair.id);
   await page.setViewportSize({ width: pair.width, height: pair.width >= 1024 ? 900 : 800 });
   if (pair.id === "media-favorites-list") {
@@ -141,10 +143,13 @@ export async function openSpecimen(
 }
 
 /**
- * Serve the public-site and Functions requests a specimen makes from fixtures. Returns true
- * when the specimen also needs `&pageStatusFixture=1` in its URL.
+ * Serve the public-site and Functions requests a specimen makes from fixtures. `delay` holds
+ * back the Functions answers, as a slow network does; `mediaFrame` lets a test set and read
+ * the media frame's state. Returns true when the specimen also needs `&pageStatusFixture=1`
+ * in its URL.
  */
-export async function routeGalleryFixtures(page: Page, id: string): Promise<boolean> {
+export async function routeGalleryFixtures(page: Page, id: string,
+  { delay = 0, mediaFrame }: { delay?: number; mediaFrame?: MediaFrameState } = {}): Promise<boolean> {
   // Gallery records are fixtures, not production records. Keep their public
   // evidence fixed too, so a live deployment cannot change visual assertions.
   const pageStatusFixture = id === "study-reference-page" || id === "home-editor-recovery";
@@ -176,7 +181,9 @@ export async function routeGalleryFixtures(page: Page, id: string): Promise<bool
   await page.route("https://njpbs.org/contact/?*", route => route.fulfill({
     body: "", headers: { "x-njpbs-content-source": "committed-fallback" },
   }));
-  if (id !== "media-refinement-frame") {
+  if (id.startsWith("shell-plugins")) await answerPlugins(page, delay);
+  if (id === "media-refinement-frame") await answerMediaFrame(page, mediaFrame, delay);
+  else {
     await page.route("**/cmsSourceMediaOriginal", route => route.fulfill({ json: {
       success: true, notices: [],
       original: { state: "available", archiveTier: null, checkedAt: "2026-08-20T19:00:00.000Z" },

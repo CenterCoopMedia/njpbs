@@ -151,7 +151,7 @@
   "media-full-viewer-image": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "media-full-viewer-document": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "media-full-viewer-video": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
-  "media-refinement-frame": {"390":{"load":0.38,"click":0},"1280":{"load":0.3,"click":0}},
+  "media-refinement-frame": {"390":{"load":0.01,"click":0},"1280":{"load":0.01,"click":0}},
   "media-inspector": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "media-inspector-bulk": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},
   "media-token-suggestions": {"390":{"load":0,"click":0},"1280":{"load":0,"click":0}},

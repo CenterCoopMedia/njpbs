@@ -85,7 +85,7 @@ for (const id of ids) {
       page.on("requestfinished", () => touch(-1));
       page.on("requestfailed", () => touch(-1));
 
-      const pageStatusFixture = await routeGalleryFixtures(page, id);
+      const pageStatusFixture = await routeGalleryFixtures(page, id, { delay: DATA_DELAY_MS });
       await freezeGallery(page, id);
       await page.addInitScript(() => {
         const state = { entries: [] as ShiftEntry[], last: performance.now() };
