@@ -1,11 +1,14 @@
 import { createRequire } from "node:module";
 import { stripVTControlCharacters } from "node:util";
 import { repeatAfterProviderLimit } from "./firebase-provider-limit.mjs";
+import { readBackWrite } from "./provider-call.mjs";
 
 /**
  * The Firebase part of a CMS release: rules and indexes, then Functions.
  *
  * `rules` names the rules parts to deploy; deploy-cms.mjs leaves out each one whose file equals the live release.
+ * `changed(parts)` answers the parts whose live release differs from the file, live indexes the file no longer names allowed; the deploy completes the rules
+ * only when it reads each one back equal (readBackWrite).
  *
  * With `selected` (names), only those Functions deploy, each by name; an empty list deploys none.
  * Without it, Functions deploy as the whole codebase first. Firebase skips them only when no file of the
@@ -29,10 +32,11 @@ export function rulesTargets(dev) {
   return dev ? ["firestore:rules", "firestore:indexes"] : ["firestore:rules", "firestore:indexes", "storage"];
 }
 
-// Whether the live indexes and field overrides already equal the indexes file by the rules `firebase deploy` applies
+// Whether the live indexes and field overrides already equal the indexes file by the rules `firebase deploy` applies.
+// With `retained`, live entries the file no longer names may stay: a deploy without --force keeps them
 // itself (firebase-tools FirestoreApi): nothing to create, update or delete. `indexes` and `fields` are what the
 // Firestore Admin API lists, read as the CLI reads them.
-export function indexesUnchanged({ file, indexes, fields, edition = "STANDARD" }) {
+export function indexesUnchanged({ file, indexes, fields, edition = "STANDARD", retained = false }) {
   const require = createRequire(import.meta.url);
   const { FirestoreApi } = require("firebase-tools/lib/firestore/api.js");
   const { parseFieldName } = require("firebase-tools/lib/firestore/util.js");
@@ -43,10 +47,27 @@ export function indexesUnchanged({ file, indexes, fields, edition = "STANDARD" }
     const name = parseFieldName(field.name);
     return name.collectionGroupId === row.collectionGroup && name.fieldPath === row.fieldPath;
   };
-  return spec.indexes.every(row => indexes.some(index => api.indexMatchesSpec(index, row, edition)))
-    && indexes.every(index => spec.indexes.some(row => api.indexMatchesSpec(index, row, edition)))
-    && spec.fieldOverrides.every(row => fields.some(field => api.fieldMatchesSpec(field, row)))
-    && fields.every(field => spec.fieldOverrides.some(row => named(field, row)));
+  const deployed = spec.indexes.every(row => indexes.some(index => api.indexMatchesSpec(index, row, edition)))
+    && spec.fieldOverrides.every(row => fields.some(field => api.fieldMatchesSpec(field, row)));
+  return deployed && (retained || indexes.every(index => spec.indexes.some(row => api.indexMatchesSpec(index, row, edition)))
+    && fields.every(field => spec.fieldOverrides.some(row => named(field, row))));
+}
+
+// Every live index and field override, as the Firestore Admin API lists them across pages. `read(path)` answers one
+// response of the database path.
+export async function readIndexInventory(read) {
+  const all = async (path, key) => {
+    const rows = [];
+    for (let page = ""; page !== undefined;) {
+      const answer = await read(`${path}${page ? `${path.includes("?") ? "&" : "?"}pageToken=${encodeURIComponent(page)}` : ""}`);
+      rows.push(...(answer[key] ?? []));
+      page = answer.nextPageToken || undefined;
+    }
+    return rows;
+  };
+  const overrides = encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*");
+  return { indexes: await all("/collectionGroups/-/indexes", "indexes"),
+    fields: (await all(`/collectionGroups/-/fields?filter=${overrides}`, "fields")).filter(field => !field.name.includes("__default__")) };
 }
 
 export function functionTargets(names, codebase) {
@@ -56,9 +77,13 @@ export function functionTargets(names, codebase) {
 
 const askedToDelete = /found in your project but do not exist in your local source code:((?:\r?\n[ \t]+\S+\([\w-]+\))+)/;
 
-export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), deploy, wait,
-  say = console.log }) {
-  if (rules.length) await repeating(rules.join(","));
+export async function deployFirebase({ project, config, dev, codebase, exported, selected = null, rules = rulesTargets(dev), changed, deploy,
+  wait, say = console.log }) {
+  if (rules.length) {
+    await repeating(rules.join(","));
+    await readBackWrite(`Firebase ${rules.join(", ")}`, async () => (await changed(rules)).length ? undefined : true, { wait });
+    say(`Read back the live ${rules.join(", ")}: each equals its file`);
+  }
   // A selection (functions-deploy-selection.mjs) deploys by name, so Firebase considers only those Functions.
   if (selected) {
     if (selected.length) await repeating(functionTargets(selected, codebase));

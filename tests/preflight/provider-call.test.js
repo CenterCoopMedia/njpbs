@@ -3,7 +3,7 @@ import { request as httpRequest } from "node:http";
 import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
-import { ABSENT_EXIT, CALLER_REFUSED, failureText, faultCause, faultKind, faultLine, kindCause, httpFault, main, permanentFailure, providerCall, providerCallSync, providerGcloud, providerJson } from "../../scripts/lib/provider-call.mjs";
+import { ABSENT_EXIT, CALLER_REFUSED, failureText, faultCause, faultKind, faultLine, kindCause, httpFault, main, permanentFailure, providerCall, providerCallSync, providerGcloud, providerJson, providerWrite, readBackWrite, WriteNotReadBack } from "../../scripts/lib/provider-call.mjs";
 
 const options = () => ({ wait: vi.fn().mockResolvedValue(), log: vi.fn() });
 const http = (status, headers = {}) => httpFault(new Response(null, { status, headers }));
@@ -74,6 +74,47 @@ describe("provider call rule", () => {
     const last = { ...options(), readBack: vi.fn().mockResolvedValue(undefined) };
     await expect(providerCall("write", write, last)).rejects.toThrow("HTTP 502");
     expect(last.readBack).toHaveBeenCalledTimes(5);
+  });
+
+  it("completes a write only when its result reads back", async () => {
+    const o = options();
+    const write = vi.fn().mockResolvedValue({ id: "p" });
+    const read = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValueOnce(undefined).mockResolvedValue("shown");
+    expect(await providerWrite("grant", write, read, o)).toBe("shown");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(o.wait.mock.calls).toEqual([[5_000], [5_000]]);
+  });
+
+  it("fails an accepted write that never reads back, by name, at its deadline", async () => {
+    const o = options();
+    const read = vi.fn().mockResolvedValue(undefined);
+    const failure = providerWrite("run.invoker on svc", vi.fn().mockResolvedValue({}), read, { ...o, deadlineMs: 20_000 });
+    await expect(failure).rejects.toThrow(WriteNotReadBack);
+    await expect(failure).rejects.toThrow("run.invoker on svc: the write was sent but the provider did not show it within 20 s");
+    expect(read).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not send a write again when its lost answer reads back", async () => {
+    const write = vi.fn().mockRejectedValue(http(502));
+    expect(await providerWrite("policy", write, vi.fn().mockResolvedValue("shown"), options())).toBe("shown");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers a lost answer through its landed read and still waits for the full result", async () => {
+    const write = vi.fn().mockRejectedValueOnce(http(502)).mockResolvedValue({});
+    const landed = vi.fn().mockResolvedValue({ id: "p" });
+    const read = vi.fn().mockResolvedValueOnce(undefined).mockResolvedValue("complete");
+    expect(await providerWrite("policy", write, read, { ...options(), landed })).toBe("complete");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(landed).toHaveBeenCalledTimes(1);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a transient read fault and stops on a permanent one", async () => {
+    const read = vi.fn().mockRejectedValueOnce(http(503)).mockResolvedValue("shown");
+    expect(await readBackWrite("rules", read, options())).toBe("shown");
+    await expect(readBackWrite("rules", vi.fn().mockRejectedValue(http(403)), options())).rejects.toThrow("HTTP 403");
   });
 
   it("keeps response bodies, headers and command output out of the final line", async () => {

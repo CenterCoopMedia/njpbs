@@ -16,6 +16,8 @@ test("a lost connection is repeated and each repeat is printed", async () => {
   const failures = [Object.assign(new Error("containers push exited 1"), { output: push }),
     Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) }),
     new DOMException("The operation was aborted due to timeout", "TimeoutError"), new Error("Cloudflare HTTP 503: null"),
+    // The answers that providerCall also retries (provider-call.mjs).
+    new Error("HTTP 408"), new Error("HTTP 425"),
     new Error("failed to copy: unexpected EOF"), new Error("net/http: TLS handshake timeout"),
     // A Google client (Firestore, gRPC) names a dropped or slow service by its status.
     new Error("Media discovery backfill failed: 14 UNAVAILABLE: No connection established"),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deployFirebase, indexesUnchanged } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
@@ -7,9 +7,9 @@ const asked = "\u001b[1m\u001b[31mError:\u001b[39m\u001b[22m The following funct
   "\tcmsGetBroadcastSchedule(us-central1)\n\tcmsGetPublishedSettings(us-central1)\n\nAborting because deletion cannot proceed in non-interactive mode.";
 const targets = { development: ["njpbs-site-dev", "firebase.dev.json", "dev"], production: ["njpbs-site", "firebase.json", "default"] };
 
-async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined) {
+async function release(target, attempts = [], exported = ["health", "cmsSaveContent"], selected = null, rules = undefined, changed = async () => []) {
   const [project, config, codebase] = targets[target], calls = [], waits = [], said = [];
-  await deployFirebase({ project, config, codebase, exported, selected, rules, dev: target === "development", say: text => said.push(text),
+  await deployFirebase({ project, config, codebase, exported, selected, rules, changed, dev: target === "development", say: text => said.push(text),
     wait: async ms => { waits.push(ms); }, deploy: async args => { calls.push(args); return attempts.shift() ?? { ok: true }; } });
   return { calls, waits, said, only: calls.map(args => args[7]) };
 }
@@ -18,6 +18,39 @@ describe("CMS Firebase deploy", () => {
   it("deploys only the rules parts that differ from the live release, and none when all are live", async () => {
     expect((await release("production", [], undefined, null, ["storage"])).only).toEqual(["storage", "functions"]);
     expect((await release("production", [], undefined, null, [])).only).toEqual(["functions"]);
+  });
+
+  it("completes the rules only when each deployed part reads back equal to its file", async () => {
+    const reads = [];
+    const settling = async parts => { reads.push(parts); return reads.length < 3 ? ["firestore:indexes"] : []; };
+    const run = await release("production", [], undefined, null, ["firestore:rules", "firestore:indexes"], settling);
+    expect(reads).toEqual(Array(3).fill(["firestore:rules", "firestore:indexes"]));
+    expect(run.waits).toEqual([5_000, 5_000]);
+    expect(run.said).toContain("Read back the live firestore:rules, firestore:indexes: each equals its file");
+    expect((await release("production", [], undefined, null, [], async () => { throw new Error("no read"); })).only).toEqual(["functions"]);
+  });
+
+  it("stops before Functions when a deployed rules part never reads back", async () => {
+    const calls = [];
+    await expect(deployFirebase({ project: "njpbs-site", config: "firebase.json", codebase: "default", exported: ["health"], rules: ["storage"],
+      changed: async () => ["storage"], wait: async () => {}, say: () => {}, deploy: async args => { calls.push(args[7]); return { ok: true }; } }))
+      .rejects.toThrow("Firebase storage: the write was sent but the provider did not show it within 120 s");
+    expect(calls).toEqual(["storage"]);
+  });
+
+  it("reads every page of the live indexes and field overrides", async () => {
+    const group = "projects/p/databases/(default)/collectionGroups";
+    const pages = {
+      "/collectionGroups/-/indexes": { indexes: [{ name: "a" }], nextPageToken: "n 2" },
+      "/collectionGroups/-/indexes?pageToken=n%202": { indexes: [{ name: "b" }] },
+      [`/collectionGroups/-/fields?filter=${encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*")}`]:
+        { fields: [{ name: `${group}/__default__/fields/*` }], nextPageToken: "f2" },
+      [`/collectionGroups/-/fields?filter=${encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*")}&pageToken=f2`]:
+        { fields: [{ name: `${group}/events/fields/purgeAt` }] },
+    };
+    const read = async path => { if (!pages[path]) throw new Error(`unexpected ${path}`); return pages[path]; };
+    expect(await readIndexInventory(read)).toEqual({ indexes: [{ name: "a" }, { name: "b" }],
+      fields: [{ name: `${group}/events/fields/purgeAt` }] });
   });
 
   it("finds the indexes unchanged by the rules firebase deploy applies, and changed when one differs", () => {
@@ -33,6 +66,10 @@ describe("CMS Firebase deploy", () => {
     expect(indexesUnchanged({ file, indexes: [], fields })).toBe(false);
     expect(indexesUnchanged({ file: { ...file, fieldOverrides: [] }, indexes, fields })).toBe(false);
     expect(indexesUnchanged({ file: { ...file, indexes: [] }, indexes, fields })).toBe(false);
+    // After a deploy without --force, entries the file no longer names stay live; every file entry must be live.
+    expect(indexesUnchanged({ file: { indexes: [], fieldOverrides: [] }, indexes, fields, retained: true })).toBe(true);
+    expect(indexesUnchanged({ file, indexes: [], fields, retained: true })).toBe(false);
+    expect(indexesUnchanged({ file, indexes, fields: [], retained: true })).toBe(false);
   });
 
   it.each([
@@ -61,7 +98,8 @@ describe("CMS Firebase deploy", () => {
   ])("names each export on %s when Firebase would delete a live Function, and deletes nothing", async (target, named) => {
     const { calls, only, said } = await release(target, [{ ok: true }, { ok: false, log: asked, error: new Error("exited 1") }]);
     expect(only.slice(1)).toEqual(["functions", named]);
-    expect(said).toEqual(["Live Functions that the source does not export: cmsGetBroadcastSchedule, cmsGetPublishedSettings. They stay; each export is deployed by name."]);
+    expect(said).toEqual(["Read back the live firestore:rules, firestore:indexes" + (target === "production" ? ", storage" : "") + ": each equals its file",
+      "Live Functions that the source does not export: cmsGetBroadcastSchedule, cmsGetPublishedSettings. They stay; each export is deployed by name."]);
     expect(calls.flat()).not.toContain("--force");
     expect(calls.flat().join(" ")).not.toContain("functions:delete");
   });

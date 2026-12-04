@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { isDevelopmentName } from "./lib/cms-target.mjs";
+import { readBackWrite } from "./lib/provider-call.mjs";
 
 const expected = process.env.DEPLOY_SHA;
 if (!/^[0-9a-f]{40}$/.test(expected ?? "")) {
@@ -43,17 +44,16 @@ async function readRevision() {
 }
 
 let lastError = "Admin status was not read";
-for (let attempt = 1; attempt <= 12; attempt += 1) {
-  try {
-    const { revision, error } = await readRevision();
-    if (revision === expected) {
-      process.stdout.write(`live Admin revision ${revision}\n`);
-      process.exit(0);
-    }
+try {
+  await readBackWrite("Admin Pages revision", async () => {
+    // A failed read is one more poll in the window, as an answer with another revision is.
+    const { revision, error } = await readRevision().catch(failure => ({
+      error: failure instanceof Error ? failure.message : "Admin status could not be read" }));
+    if (revision === expected) return revision;
     lastError = error ?? `live Admin revision ${revision || "missing"} != ${expected}`;
-  } catch (error) {
-    lastError = error instanceof Error ? error.message : "Admin status could not be read";
-  }
-  if (attempt < 12) await new Promise((resolve) => setTimeout(resolve, 5000));
+    return undefined;
+  }, { deadlineMs: 60_000 });
+  process.stdout.write(`live Admin revision ${expected}\n`);
+} catch (error) {
+  throw new Error(`${error.message}; last read: ${lastError}`);
 }
-throw new Error(lastError);
