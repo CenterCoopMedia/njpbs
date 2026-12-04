@@ -31,7 +31,7 @@ function list(copy: BodyInit, options: {
       },
     },
     readWithdrawal: async () => null,
-    readWithdrawnSlugs: options.catalog ?? (async () => ({ withdrawalRevision: 0, postIds: new Set(), slugs: new Set(options.slugs ?? []) })),
+    readWithdrawnSlugs: options.catalog ?? (async () => ({ withdrawalRevision: 0, postSlugsById: new Map(), slugs: new Set(options.slugs ?? []) })),
     readAbsence: async path => { asked.push(path); return (options.absent ?? (async () => true))(); },
     getDecision: async (_path: string, _method: string, parameters?: NoBuildPostReadOptions) => {
       requests.push(parameters);
@@ -46,7 +46,7 @@ function list(copy: BodyInit, options: {
 }
 
 describe("withdrawal coverage for the last verified background list", () => {
-  const covered = (withdrawalRevision = 2) => ({ withdrawalRevision, postIds: new Set(["withdrawn-a"]), slugs: new Set([aclu]) });
+  const covered = (withdrawalRevision = 2) => ({ withdrawalRevision, postSlugsById: new Map([["withdrawn-a", aclu]]), slugs: new Set([aclu]) });
   const body = saved("posts.html") + '<li><article><a href="/posts/newer-story/">New story</a></article></li>' +
     '<section class="posts-browse" data-posts-browse><a href="#posts-topic-news"><img src="/withdrawn-cover.jpg"></a></section>';
   const reply: NoBuildPostReply = { kind: "background", status: 200, bytes: Buffer.from(body).toString("base64"), headers: {
@@ -93,14 +93,16 @@ describe("withdrawal coverage for the last verified background list", () => {
     expect(worker.assetReads()).toBe(0);
   });
 
-  it("keeps the existing RSS GUID of a live Post when a withdrawn Post links to it", async () => {
+  it.each([true, false])("uses the Post's own current owner for a custom RSS link (absent: %s)", async absent => {
     const item = (guid: string, title: string) => `<item><title>${title}</title><link>${story.url}</link><guid isPermaLink="false">${guid}</guid></item>`;
     const kept = item(story.id, "Live Post");
-    const bytes = Buffer.from(item("urn:njpbs:content:post:withdrawn-a", "Withdrawn Post") + kept).toString("base64");
-    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered() });
+    const copy = item("urn:njpbs:content:post:withdrawn-a", "Earlier Post") + kept;
+    const bytes = Buffer.from(copy).toString("base64");
+    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered(), absent: async () => absent });
     const response = await worker.read("/feeds/news.xml");
     expect(response.status).toBe(200);
-    expect(await response.text()).toBe(kept);
+    expect(await response.text()).toBe(absent ? kept : copy);
+    expect(worker.asked).toEqual([`/posts/${aclu}/`]);
     expect(worker.assetReads()).toBe(0);
   });
 
@@ -108,11 +110,17 @@ describe("withdrawal coverage for the last verified background list", () => {
   it.each([
     ["/api/v1/content/1.json", { items: [withdrawn, story] }],
     ["/feeds/_catalog.json", { entries: [{ item: withdrawn }, { item: story }] }],
-  ])("refuses retained %s when the withdrawn Post links to another local Post", async (path, copy) => {
-    const bytes = Buffer.from(JSON.stringify(copy)).toString("base64");
-    const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered() });
-    expect((await worker.read(path)).status).toBe(503);
-    expect(worker.assetReads()).toBe(0);
+  ])("checks the matched Post's current owner before returning retained %s", async (path, copy) => {
+    const body = JSON.stringify(copy);
+    const bytes = Buffer.from(body).toString("base64");
+    for (const absent of [true, false]) {
+      const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered(), absent: async () => absent });
+      const response = await worker.read(path);
+      expect(response.status).toBe(absent ? 503 : 200);
+      if (!absent) expect(await response.text()).toBe(body);
+      expect(worker.asked).toEqual([`/posts/${aclu}/`]);
+      expect(worker.assetReads()).toBe(0);
+    }
   });
 
   it.each(["/_astro/previous.js", "/pagefind/pagefind.js", "/sitemap-index.xml"])("serves retained %s with the same catalog proof", async path => {

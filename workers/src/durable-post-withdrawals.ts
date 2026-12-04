@@ -21,7 +21,7 @@ export type WithdrawalManifest = {
   withdrawalRevision: number;
   withdrawals: Withdrawal[];
 };
-export type WithdrawnSlugs = { slugs: ReadonlySet<string>; postIds: ReadonlySet<string>; withdrawalRevision: number };
+export type WithdrawnSlugs = { slugs: ReadonlySet<string>; postSlugsById: ReadonlyMap<string, string>; withdrawalRevision: number };
 export type WithdrawalObject = {
   etag: string;
   size: number;
@@ -135,9 +135,9 @@ export async function readDurableWithdrawnSlugs(store: WithdrawalReader | undefi
     const object = await reader.get(withdrawalManifestKey(workerName));
     if (!object) return null;
     const { withdrawalRevision, withdrawals } = await readWithdrawalObject(object, workerName, signal);
-    return { withdrawalRevision, postIds: new Set(withdrawals.map(entry => entry.postId)),
+    return { withdrawalRevision, postSlugsById: new Map(withdrawals.map(entry => [entry.postId, entry.ownedSlugs[0]])),
       slugs: new Set(withdrawals.flatMap(entry => entry.ownedSlugs)) };
-  }) ?? { withdrawalRevision: 0, postIds: new Set(), slugs: new Set() };
+  }) ?? { withdrawalRevision: 0, postSlugsById: new Map(), slugs: new Set() };
 }
 
 /** Every public withdrawal reader shares this 500 ms bound. Unreadable storage

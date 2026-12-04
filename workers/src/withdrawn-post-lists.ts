@@ -39,22 +39,47 @@ function contentFeedPath(path: string): boolean {
   return path === "/api/v1/content.json" || path.startsWith("/api/v1/content/") || path === "/feeds/_catalog.json";
 }
 
-function contentFeedIsSafe(path: string, text: string, withdrawn: ReadonlySet<string>): boolean {
+function contentFeedPostIds(path: string, text: string): string[] | null {
   type Entry = Pick<PublicFeedItem, "type" | "id">;
   const feed = JSON.parse(text) as { items?: Entry[]; entries?: { item: Entry }[]; pages?: unknown[] };
-  if (path === "/api/v1/content.json") return Array.isArray(feed.pages);
+  if (path === "/api/v1/content.json") return Array.isArray(feed.pages) ? [] : null;
   const items = path === "/feeds/_catalog.json" ? feed.entries?.map(entry => entry.item) : feed.items;
-  return Array.isArray(items) && items.every(item => {
-    if (item.type === "program" || item.type === "video") return true;
+  if (!Array.isArray(items)) return null;
+  const ids = [];
+  for (const item of items) {
+    if (item.type === "program" || item.type === "video") continue;
     const id = item.type === "post" && POST_GUID.exec(item.id)?.[1];
-    return Boolean(id && !withdrawn.has(id));
-  });
+    if (!id) return null;
+    ids.push(id);
+  }
+  return ids;
 }
 
-function filterRss(text: string, withdrawn: ReadonlySet<string>): string | null {
+function ownerAbsent(slug: string, readAbsence?: ReadAbsence): Promise<boolean> {
+  return readAbsence ? Promise.resolve().then(() => readAbsence(postPublicPath(slug))).catch(() => true) : Promise.resolve(true);
+}
+
+async function currentlyWithdrawnIds(ids: string[], catalog: WithdrawnSlugs, readAbsence?: ReadAbsence): Promise<Set<string>> {
+  const candidates = [...new Set(ids)].flatMap(id => {
+    const slug = catalog.postSlugsById.get(id);
+    return slug ? [{ id, slug }] : [];
+  });
+  const absent = await Promise.all(candidates.map(({ slug }) => ownerAbsent(slug, readAbsence)));
+  return new Set(candidates.flatMap(({ id }, index) => absent[index] ? [id] : []));
+}
+
+async function filterRss(text: string, catalog: WithdrawnSlugs, readAbsence?: ReadAbsence): Promise<string | null> {
   const [items] = FEED.entries;
   const guid = (item: string) => RSS_GUID.exec(item)?.[1] ?? "";
-  if ([...text.matchAll(items)].some(([item]) => !POST_GUID.test(guid(item)) && !NON_POST_GUID.test(guid(item)))) return null;
+  const ids = [];
+  for (const [item] of text.matchAll(items)) {
+    const value = guid(item);
+    if (NON_POST_GUID.test(value)) continue;
+    const id = POST_GUID.exec(value)?.[1];
+    if (!id) return null;
+    ids.push(id);
+  }
+  const withdrawn = await currentlyWithdrawnIds(ids, catalog, readAbsence);
   return text.replace(items, item => withdrawn.has(POST_GUID.exec(guid(item))?.[1] ?? "") ? "" : item);
 }
 
@@ -67,8 +92,8 @@ async function textOf(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** A list copy without its withdrawn Posts. Null when the catalog cannot prove
- * coverage or a withdrawn Post cannot be removed from this format. When only
- * slugs are available, current ownership can show that a Post was republished. */
+ * coverage or a withdrawn Post cannot be removed from this format. A current
+ * owner can show that a Post was republished after the catalog entry. */
 export async function withoutWithdrawnPosts(path: string, response: Response,
   readWithdrawnSlugs: () => Promise<WithdrawnSlugs>, readAbsence?: ReadAbsence, requiredRevision = 0): Promise<Response | null> {
   if (response.status !== 200 || !response.body) return response;
@@ -80,10 +105,13 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   let identifiedText = text;
   if (useIds) {
     if (format === FEED) {
-      const filtered = filterRss(text, catalog.postIds);
+      const filtered = await filterRss(text, catalog, readAbsence);
       if (filtered === null) return null;
       identifiedText = filtered;
-    } else if (!contentFeedIsSafe(path, text, catalog.postIds)) return null;
+    } else {
+      const ids = contentFeedPostIds(path, text);
+      if (!ids || (await currentlyWithdrawnIds(ids, catalog, readAbsence)).size) return null;
+    }
   }
   // Browse tiles and facets use Post data without linking back to the Post.
   if (requiredRevision && format === HTML) identifiedText = text.replace(POST_BROWSE, "");
@@ -93,8 +121,7 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
     [...identifiedText.matchAll(pattern)].some(([entry]) => !namedSlugs(entry, format).length))) return null;
   const identities = useIds ? [] : namedSlugs(identifiedText, format);
   const named = [...new Set(identities)].filter(slug => catalog.slugs.has(slug));
-  const absent = await Promise.all(named.map(slug => readAbsence
-    ? Promise.resolve().then(() => readAbsence(postPublicPath(slug))).catch(() => true) : true));
+  const absent = await Promise.all(named.map(slug => ownerAbsent(slug, readAbsence)));
   const withdrawn = new Set(named.filter((_, index) => absent[index]));
   if (!withdrawn.size && identifiedText === text) return new Response(bytes, response);
   const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug));
