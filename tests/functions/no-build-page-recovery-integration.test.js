@@ -1165,6 +1165,12 @@ it("leaves a proof that its wake's budget ended pending, with no attempt spent",
     currentCodeRequest: scheduleFixture.request, now: () => time, deadline, log: { warn: vi.fn(), error: vi.fn() },
     fetchPublic: (url, options) => { time = deadline; return publicFetch(url, options); } })).toEqual({ confirmed: false });
   expect((await proofRef.get()).data()).toMatchObject({ status: "waiting", attempts: 0, nextAttemptAt: null });
+
+  // A public read that failed counts, also when the deadline passed after it.
+  expect((await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    currentCodeRequest: scheduleFixture.request, now: () => time, deadline: (time = Date.now()) + 45_000, log: { warn: vi.fn(), error: vi.fn() },
+    fetchPublic: async () => { time += 46_000; return new Response("Unavailable", { status: 503 }); } })).confirmed).toBe(false);
+  expect((await proofRef.get()).data()).toMatchObject({ status: "failed", attempts: 1 });
 });
 
 it("does not spend the Page proof budget on wakes with too little shared deadline left", async () => {
