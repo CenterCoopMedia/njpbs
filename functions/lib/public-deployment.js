@@ -606,7 +606,7 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deployme
         reconcilingBuildBatchId: pointer.candidateBuildBatchId,
       });
     }
-    return Object.freeze({ action: "busy" });
+    return Object.freeze({ action: "busy", reconcilingWrite: undefined, reconcilingBuildBatchId: undefined });
   }
   return Object.freeze({ action: "acquire" });
 }
