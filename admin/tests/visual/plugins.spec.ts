@@ -124,8 +124,8 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Network.enable");
     await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-    await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 150, downloadThroughput: 5 * 1024 * 1024, uploadThroughput: 1024 * 1024 });
     await page.addInitScript(RECORD_SHIFTS);
+    // Delay the app's data and icons while Vite serves the gallery modules at normal speed.
     await answer(page, 1200);
     const shifts: Record<string, number> = {};
     await page.goto("/gallery.html?embed=shell-plugins");

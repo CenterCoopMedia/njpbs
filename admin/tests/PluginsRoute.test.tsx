@@ -107,11 +107,11 @@ describe("plugin library", () => {
     expect(calls("enable")[0][2]).toEqual({ action: "enable", pluginId: "data-hub", baseVersion: 4 });
   });
 
-  it("lets a publisher approve, see a hold, retry a failed pause in place and change a connection's dataset at its version", async () => {
+  it("lets a publisher approve, pause a held connection and change a connection's dataset at its version", async () => {
     mocks.admin = false;
     mocks.failPause = true;
-    serve([status(true, [connection({}),
-      connection({ datasetKey: "gas", pendingCommit: null, lastHoldReason: "The source is not answering.", holdKind: "source", version: 7 })])]);
+    const dropped = connection({ datasetKey: "gas", pendingCommit: null, lastHoldReason: "The source is not answering.", holdKind: "source", version: 7 });
+    serve([status(true, [connection({}), dropped])]);
     renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     expect(within(detail).queryByRole("button", { name: /Turn (on|off)/ })).toBeNull();
@@ -142,6 +142,14 @@ describe("plugin library", () => {
     fireEvent.click(within(screen.getByRole("dialog", { name: "Change the dataset for Electricity rates?" })).getByRole("button", { name: "Change dataset" }));
     await waitFor(() => expect(calls("connect")).toHaveLength(1));
     expect(calls("connect")[0][2]).toEqual({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: "outages", baseVersion: 3 });
+
+    mocks.failPause = false;
+    serve([], status(true, [connection({}), { ...dropped, paused: true }]));
+    fireEvent.click(within(gas).getByRole("button", { name: "Pause" }));
+    expect(await within(gas).findByText("Paused")).toBeInTheDocument();
+    expect(within(gas).queryByText(/Pause the connection to free its place/)).toBeNull();
+    expect(within(gas).queryByText(/The source is not answering/)).toBeNull();
+    expect(within(detail).getByText("Needs approval")).toBeInTheDocument();
   });
 
   it("moves focus into a plugin and back to its card, and reads its status again on request", async () => {

@@ -304,7 +304,9 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
     <div className="plugins-connection-head">
       <div>
         <strong>{title}</strong>
-        {removed ? <p className="plugins-muted">This version no longer offers this dataset. Pause the connection to free its place.</p> : null}
+        {removed ? <p className="plugins-muted">
+          This version no longer offers this dataset.{state === "Paused" ? "" : " Pause the connection to free its place."}
+        </p> : null}
       </div>
       <StatusBadge tone={CONNECTION_TONES[state]}>{state}</StatusBadge>
     </div>
@@ -322,7 +324,7 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
         </details>
       </dd></div> : null}
     </dl> : null}
-    {connection?.lastHoldReason ? <InlineMessage tone="warning" title="Held">
+    {connection?.lastHoldReason && state === "Held" ? <InlineMessage tone="warning" title="Held">
       {connection.lastHoldReason}{connection.holdKind ? ` ${HOLD_KIND_HELP[connection.holdKind]}` : ""}
     </InlineMessage> : null}
     {connection?.feedFailure ? <InlineMessage tone="warning" title="Last feed failed">

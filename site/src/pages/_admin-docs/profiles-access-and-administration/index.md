@@ -394,7 +394,7 @@ The plugin library shows a card for each installed plugin: its icon, name, publi
 
 To install a plugin, an admin selects **Install a plugin**, enters the repository as owner/name and a full 40-character commit, then selects **Review install**. The next screen shows the repository and the full commit again, and what the plugin can read. Boardwalk keeps the plugin's manifest, schemas and icon from that commit. A new plugin is off, so installing changes nothing on the site until an admin opens it and selects **Turn on**.
 
-Each dataset the plugin offers is listed under **Data connections**. A publisher chooses a Boardwalk dataset and selects **Connect**. The first feed then waits for a publisher to select **Approve**, which publishes it at once. Later feeds publish on their own. **Pause** stops new feeds for one connection; **Resume** lets them through again. **Change dataset** points a connection at another Boardwalk dataset; the next feed then waits for approval again. A dataset that a newer version of the plugin no longer offers stays listed until someone pauses it.
+Each dataset the plugin offers is listed under **Data connections**. A publisher chooses a Boardwalk dataset and selects **Connect**. The first feed then waits for a publisher to select **Approve**, which publishes it at once. Later feeds publish on their own. **Pause** stops new feeds for one connection; **Resume** lets them through again. **Change dataset** points a connection at another Boardwalk dataset; the next feed then waits for approval again. The list keeps connections to datasets that the current plugin version no longer offers. Pause an active connection to free its place.
 
 A connection can show these states:
 

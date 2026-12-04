@@ -124,7 +124,7 @@ export const PERMISSION_WORDS: Record<string, string> = {
 /** The library card's status: on or off, and whether a connection needs a person. */
 export function pluginState(status: PluginStatus): "Off" | "Held" | "Needs approval" | "On" {
   if (!status.plugin.enabled) return "Off";
-  if (status.connections.some((connection) => connection.lastHoldReason)) return "Held";
+  if (status.connections.some((connection) => connectionState(connection) === "Held")) return "Held";
   if (status.connections.some(awaitsApproval)) return "Needs approval";
   return "On";
 }
