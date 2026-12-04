@@ -352,6 +352,74 @@ describe("scheduled publish snapshot", () => {
     });
   });
 
+  it("reads exactly the first 200 due rows from a collection by default", async ({ db }) => {
+    const batch = db.batch();
+    for (let index = 0; index < 201; index += 1) {
+      const id = `post-${String(index).padStart(3, "0")}`;
+      batch.set(db.collection("cmsPosts").doc(id), {
+        id,
+        type: "post",
+        title: id,
+        date: "2026-07-15",
+        tags: [],
+        slug: id,
+        previousSlugs: [],
+        locale: "en",
+        status: "scheduled",
+        publishAt: "2026-07-15T11:00:00.000Z",
+        deleted: index < 199,
+        blocks: [],
+        version: 1,
+      });
+    }
+    await batch.commit();
+    const run = createScheduledPublishRunner({ firestore: db, now: () => NOW });
+
+    await expect(run()).resolves.toMatchObject({
+      publishedCount: 1,
+      changes: [{ collection: "cmsPosts", id: "post-199", sourceVersion: 2 }],
+    });
+    expect((await db.doc("cmsPosts/post-200").get()).data().status).toBe("scheduled");
+  });
+
+  it("caps candidate transactions at 200 and accepted changes at 100 by default", async ({ db }) => {
+    const batch = db.batch();
+    for (const collection of ["cmsPages", "cmsPosts"]) {
+      for (let index = 0; index < 101; index += 1) {
+        batch.set(db.collection(collection).doc(`candidate-${index}`), {
+          status: "scheduled",
+          publishAt: "2026-07-15T11:00:00.000Z",
+        });
+      }
+    }
+    await batch.commit();
+
+    // Use real query results, then model the outcome of each atomic write.
+    // The small-window cases exercise the transaction bodies and audit records.
+    const runTransaction = vi.fn().mockResolvedValue(null);
+    const firestore = new Proxy(db, { get(target, key) {
+      return key === "runTransaction" ? runTransaction : Reflect.get(target, key);
+    } });
+    const run = createScheduledPublishRunner({
+      firestore,
+      now: () => NOW,
+      reconcileStaleFn: async () => {},
+      log: { info: () => {} },
+    });
+    await expect(run()).resolves.toMatchObject({ publishedCount: 0, changes: [] });
+    expect(runTransaction).toHaveBeenCalledTimes(200);
+
+    runTransaction.mockReset();
+    runTransaction.mockImplementation(async () => {
+      const change = { collection: "cmsPages", id: `candidate-${runTransaction.mock.calls.length}`, sourceVersion: 2 };
+      return { change, newlyPublished: true, publication: { ...change, transport: "page-no-build-v1" } };
+    });
+    const result = await run();
+    expect(result.publishedCount).toBe(100);
+    expect(result.changes).toHaveLength(100);
+    expect(runTransaction).toHaveBeenCalledTimes(100);
+  });
+
   it("bounds one scheduler run and drains the remainder on the next tick", async ({ db }) => {
     expect(MAX_SCHEDULED_CHANGES_PER_RUN).toBe(100);
     expect(MAX_SCHEDULED_CANDIDATE_READS_PER_RUN).toBe(200);
