@@ -458,6 +458,18 @@ describe("install preview and staff requests", () => {
   });
 });
 
+it("guides a publisher through dataset setup and the first feed", async () => {
+  serve([status(true, [])]);
+  const view = renderAt("/plugins?plugin=data-hub");
+  expect(await screen.findByRole("link", { name: /^Open datasets for / })).toHaveAttribute("href", "/content/library?panel=datasets");
+  expect(screen.getByText(/Choose an approved Boardwalk dataset that will show Electricity rates/)).toBeVisible();
+  view.unmount();
+
+  serve([status(true, [connection({ lastGoodAt: null, pendingCommit: null, pendingDigest: null, pendingPointCount: null })])]);
+  renderAt("/plugins?plugin=data-hub");
+  expect(await screen.findByText(/Ask the plugin owner to send the first feed/)).toBeVisible();
+});
+
 describe("plugin updates", () => {
   it("checks once on open and on Check for updates, and installs a reviewed build by its digest", async () => {
     mocks.update = available;

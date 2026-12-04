@@ -11,8 +11,8 @@ import {
 import { githubTagLink, parseGitHubPluginLink, type PluginPermission } from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
-import { pluginsPath } from "../lib/routes";
-import { Button, EmptyState, InlineMessage, Panel, Select, StatusBadge, Textarea, TextInput, type StatusTone } from "../components/ui/Primitives";
+import { datasetLibraryPath, pluginsPath } from "../lib/routes";
+import { Button, buttonClassName, EmptyState, InlineMessage, Panel, Select, StatusBadge, Textarea, TextInput, type StatusTone } from "../components/ui/Primitives";
 import { Icon } from "../components/ui/Icon";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { useShell } from "./ShellContext";
@@ -658,9 +658,11 @@ function DatasetSelect({ datasets, value, onChange, label = "Boardwalk dataset" 
   if (datasets.status === "error") return <InlineMessage tone="error" title="Datasets unavailable">
     Boardwalk could not list the approved datasets. <Button onClick={datasets.retry}>Try again</Button>
   </InlineMessage>;
+  const canChoose = datasets.status === "ready" && datasets.items.length > 0;
+  const firstOption = datasets.status === "loading" ? "Loading datasets" : canChoose ? "Choose a dataset" : "No approved datasets";
   return <label>{label}
-    <Select value={value} onChange={(event) => onChange(event.target.value)} disabled={datasets.status !== "ready"}>
-      <option value="">{datasets.status === "ready" ? "Choose a dataset" : "Loading datasets"}</option>
+    <Select value={value} onChange={(event) => onChange(event.target.value)} disabled={!canChoose}>
+      <option value="">{firstOption}</option>
       {datasets.items.map((dataset) => <option key={dataset.id} value={dataset.id}>{dataset.title}</option>)}
     </Select>
   </label>;
@@ -720,6 +722,8 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
     }
   }
   const canConnect = canAct && status.plugin.enabled && !removed;
+  const guideFirstFeed = canConnect && connection && !connection.lastGoodAt &&
+    ["No feed yet", "Waiting for approval"].includes(state);
   return <li className="plugins-connection">
     <div className="plugins-connection-head">
       <div>
@@ -754,6 +758,8 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
     {!connection && canAct && !status.plugin.enabled ? <p className="plugins-muted">{admin
       ? "Turn the plugin on before you connect its datasets." : "An admin turns this plugin on before its datasets can be connected."}</p> : null}
     {canConnect && (!connection || changing) ? <div className="plugins-connect">
+      <p>Choose an approved Boardwalk dataset that will show {title}. If you need one, create it in Datasets. Save the draft, select Request review, then approve the release. Reopen {status.plugin.name} from Plugins to connect it.</p>
+      <Link className={buttonClassName("secondary")} to={datasetLibraryPath()} aria-label={`Open datasets for ${title}`}>Open datasets</Link>
       <DatasetSelect datasets={datasets} value={datasetId} onChange={setDatasetId} />
       <Button variant="primary" disabled={!datasetId} onClick={connect}>{connection ? "Change dataset" : "Connect"}</Button>
       {changing ? <Button onClick={() => { setChanging(false); setDatasetId(""); }}>Cancel</Button> : null}
@@ -776,6 +782,10 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
         : <Button disabled={busy} onClick={() => void pause()}><Icon name="pause" />{busy ? "Pausing" : "Pause"}</Button>}
       {canConnect && !changing ? <Button variant="ghost" onClick={() => setChanging(true)}>Change dataset</Button> : null}
     </div> : null}
+    {guideFirstFeed ? <p className="plugins-muted">
+      {state === "Waiting for approval" ? "Select Approve to confirm the first feed and publish it to the connected dataset."
+        : "Ask the plugin owner to send the first feed. When it arrives, select Approve here to publish it."}
+    </p> : null}
   </li>;
 }
 
