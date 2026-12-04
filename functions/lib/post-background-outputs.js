@@ -209,10 +209,16 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   return { good, current, expiresAt, reason, pendingSince, releaseCompatible, servingBlocked,
     withdrawalBlocked, requiredWithdrawalRevision };
 }
-function selectServingState(state, source, context, now) {
+function selectServingState(state, source, context, now, record) {
   const health = backgroundHealth(state, source, context, now);
   requireValue(health.good?.receipt && Number.isFinite(health.good.receipt.verifiedAt));
-  if (health.withdrawalBlocked || health.requiredWithdrawalRevision !== null && health.servingBlocked) {
+  const receipt = health.good.receipt;
+  // The owner separately verifies this detail and its source. A sibling
+  // withdrawal fences the shared list without discarding the verified detail.
+  const recordCovered = record?.family === state.output && record.rendererSha === receipt.rendererSha &&
+    Number.isSafeInteger(receipt.recordContextRevision) && receipt.recordContextRevision >= record.contextRevision &&
+    (receipt.postWithdrawalRevision ?? 0) === (context.postWithdrawalRevision ?? 0);
+  if ((health.withdrawalBlocked && !recordCovered) || (health.requiredWithdrawalRevision !== null && health.servingBlocked)) {
     throw new BackgroundContractError("background-withdrawal-unverified");
   }
   // Renderer changes require regeneration, not a reader outage. The same
@@ -544,7 +550,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     await Promise.all([recoverFamilies(homeLane), recoverFamilies(listingLane)]);
   }
 
-  async function authorizedState(output, assetPath) {
+  async function authorizedState(output, assetPath, record) {
     const authority = await firestore.runTransaction(async transaction => {
       const state = (await transaction.get(stateRef(output))).data();
       if (!state) return null;
@@ -566,7 +572,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         return { ...prior, expiresAt: Math.min(prior.expiresAt, previous.expiresAt) };
       }
     }
-    return selectServingState(state, source, context, now());
+    return selectServingState(state, source, context, now(), record);
   }
   async function receiptFiles(receipt, output, signal) {
     if (!receipt.fileManifest) return [...receipt.manifest, ...(receipt.assets ?? [])];
@@ -575,7 +581,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     return files;
   }
 
-  async function serve(request, { withdrawalCatalog = false } = {}) {
+  async function serve(request, { withdrawalCatalog = false, recordAuthority } = {}) {
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
     const asset = isBackgroundAssetPath(path);
@@ -603,12 +609,13 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       }
       return failed ?? new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
-    return serveOutput(request, path, output, withdrawalCatalog);
+    const ownedRecord = recordAuthority?.path === path ? recordAuthority : undefined;
+    return serveOutput(request, path, output, withdrawalCatalog, ownedRecord);
   }
 
-  async function serveOutput(request, path, output, withdrawalCatalog) {
+  async function serveOutput(request, path, output, withdrawalCatalog, record) {
     try {
-      let state = await authorizedState(output, isBackgroundAssetPath(path) ? path : null);
+      let state = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
       // Disabling admission never discards an existing fence or tombstone.
       if (!state) return null;
       // The CMS deploys before the Worker switch. An old Worker cannot prove
@@ -624,7 +631,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         if (!file) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
         const bytes = await bounded(() => artifacts.get(file.key, { signal }), signal);
         requireValue(bytes instanceof Uint8Array && bytes.length === file.size && hash(bytes) === file.digest);
-        const current = await authorizedState(output, isBackgroundAssetPath(path) ? path : null);
+        const current = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
         requireValue(current);
         if (!withdrawalCatalog && current.requiredWithdrawalRevision !== null) return unavailable("background-withdrawal-unverified");
         // A successful replacement during this read is a normal handoff.

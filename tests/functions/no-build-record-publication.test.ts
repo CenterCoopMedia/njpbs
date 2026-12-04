@@ -292,7 +292,9 @@ it("keeps sibling routes and cached assets while fencing the changed record's so
   const stored = (await db.doc(`cmsPosts/${id}`).get()).data()!;
   await accept({ ...stored, version: 12, publiclyVisible: false, status: "draft" }, { operationId: "D".repeat(20) });
   expect((await request(first.canonicalPath)).body.status).toBe(410);
-  expect((await request(sibling.canonicalPath)).body.status).toBe(200);
+  expect((await request(sibling.canonicalPath)).body).toMatchObject({ kind: "background", status: 200,
+    headers: { "x-njpbs-record-id": "record-two", "x-njpbs-source-version": "10" } });
+  expect((await request("/programs/")).body).toMatchObject({ kind: "background", status: 503 });
 });
 
 

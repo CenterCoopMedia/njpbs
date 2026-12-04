@@ -273,10 +273,14 @@ function createCmsGetPublicPageHandler(deps = {}) {
             postIds: [], contentApiEnabled: true,
             artifacts: deps.backgroundArtifacts ?? createPostBackgroundStorage(result.backgroundBucket, app),
             readContextInTransaction: transaction => readPublicBackgroundContextInTransaction(transaction, firestore) });
+          const recordAuthority = result.record?.visible ? { path, family: result.record.family,
+            contextRevision: result.record.contextRevision, rendererSha: result.context.rendererSha } : undefined;
           const response = result.record?.visible === false ? new Response(null, { status: 410, headers: { "cache-control": "no-store",
             "x-njpbs-background-renderer-sha": result.context.rendererSha,
             "x-njpbs-background-context-sha256": result.context.contextDigest } })
-            : await owner.serve(new Request(`https://njpbs.org${path}`, { method }), { withdrawalCatalog: withdrawalCatalog === true });
+            : await owner.serve(new Request(`https://njpbs.org${path}`, { method }), {
+              withdrawalCatalog: withdrawalCatalog === true, recordAuthority,
+            });
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
           let live = null;
