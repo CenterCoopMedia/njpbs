@@ -713,17 +713,17 @@ describe("activation operator output and credential boundary", () => {
   });
 });
 
-describe("a release that superseded a readback_unconfirmed lease (#1072)", () => {
+describe("a release that superseded a reconciling lease (#1072)", () => {
   it("names that lease in its result after a later attempt", async () => {
     const superseded = { buildBatchId: "build-one", generation: 1, commitSha: "a".repeat(40),
       reconcilingAt: "2026-12-03T18:00:00.000Z" };
-    const results = [{ outcome: "reconciling", idempotent: false, supersededUnconfirmed: superseded },
+    const results = [{ outcome: "reconciling", idempotent: false, supersededReconciling: superseded },
       { outcome: "deployed", idempotent: true, receipt: { buildBatchId: "build-two" } }];
     let clock = 0;
     const result = await runRunnerActivation({ activate: async () => results.shift() as never,
       sleep: async ms => { clock += ms as number; }, now: () => clock, log: () => {} });
     expect(projectActivationOperatorResult(result)).toEqual({ outcome: "deployed", idempotent: true,
-      buildBatchId: "build-two", supersededUnconfirmed: superseded });
+      buildBatchId: "build-two", supersededReconciling: superseded });
   });
 });
 

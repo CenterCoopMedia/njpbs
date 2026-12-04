@@ -71,7 +71,7 @@ function provider({ functions = recorded.functions, fixture = recorded.fixtureAr
 }
 const run = (fake, options = {}) => checkReleaseDrift({ target: { environment: "production", projectId: "njpbs-site", publicOrigin: "https://njpbs.org" },
   registry, source: source(options.snippetSha256, options.staleFunctions), env, http: fake.http, after: options.after ?? false,
-  seedFixture: options.seedFixture, ...(options.now ? { now: options.now } : {}) });
+  seedFixture: options.seedFixture });
 const line = (lines, start) => lines.find(text => text.includes(start)) ?? "";
 
 test("the Nov. 25-26 production states stop the release and name each cause", async () => {
@@ -199,21 +199,19 @@ test("a Function counts as current when its code at the deploy commit equals the
   assert.match(await read(async () => ({ all: "function_graph_unavailable", stale: [] })), /^FAIL Functions: not read: the function graph/);
 });
 
-test("a lease reconciling past its deadline is named and does not stop the release (#1072)", async () => {
+test("a reconciling lease is named and does not stop the release (#1072)", async () => {
   const fields = recorded.pointer.fields;
   const pointer = { fields: { ...fields, state: { stringValue: "reconciling" }, newestEligibleGeneration: { integerValue: "346" },
     lastReservedGeneration: { integerValue: "346" }, candidateGeneration: { integerValue: "346" },
     candidateBuildBatchId: { stringValue: "cms-held" }, candidateCommitSha: { stringValue: main },
     reconcilingAt: { timestampValue: "2026-12-03T18:00:00.000Z" } } };
-  const at = minutes => () => Date.parse("2026-12-03T18:00:00.000Z") + minutes * 60_000;
-  const early = await run(provider({ pointer }), { now: at(59) });
-  assert.equal(line(early.lines, "check 3"),
-    "FAIL check 3 publication idle: the public pointer is reconciling; active, eligible and reserved generations are 345, 346, 346");
-  const late = await run(provider({ pointer }), { now: at(60) });
-  assert.equal(line(late.lines, "check 3"), "ok   check 3 publication idle");
-  assert.equal(line(late.lines, "readback_unconfirmed"),
-    `info readback_unconfirmed: this release supersedes cms-held (generation 346, ${main.slice(0, 12)}), reconciling since 2026-12-03T18:00:00.000Z`);
-  const after = await run(provider({ pointer }), { now: at(60), after: true });
+  const before = await run(provider({ pointer }));
+  assert.equal(line(before.lines, "check 3"), "ok   check 3 publication idle");
+  assert.equal(line(before.lines, "reconciling_lease"),
+    `info reconciling_lease: this release supersedes cms-held (generation 346, ${main.slice(0, 12)}), reconciling since 2026-12-03T18:00:00.000Z`);
+  const deploying = await run(provider({ pointer: { fields: { ...pointer.fields, state: { stringValue: "deploying" } } } }));
+  assert.match(line(deploying.lines, "check 3"), /^FAIL check 3 publication idle: the public pointer is deploying/);
+  const after = await run(provider({ pointer }), { after: true });
   assert.match(line(after.lines, "check 3"), /^FAIL check 3 publication idle: the public pointer is reconciling/);
   assert.equal(after.failed, true);
 });

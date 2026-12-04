@@ -24,6 +24,7 @@ const { publicWorkerCandidateTag } = candidateModule;
 const {
   PublicDeploymentStateError,
 } = require("../../functions/lib/public-deployment.js");
+const { settlePublicDeploymentOutcome } = require("../../functions/lib/public-deployment-outcome-store.js");
 let db;
 
 async function clearFirestore() {
@@ -711,7 +712,7 @@ describe("acquirePublicDeploymentLease", () => {
     });
   });
 
-  it("supersedes a lease reconciling past its deadline with the next release (#1072)", async () => {
+  it("supersedes a reconciling lease with the next release at once (#1072)", async () => {
     await reserve("build-one", "a".repeat(40));
     await markReady("build-one");
     const first = await acquire("build-one", "a".repeat(40));
@@ -726,11 +727,10 @@ describe("acquirePublicDeploymentLease", () => {
     await markReady("build-two");
     await pointerRef.collection("publisherSwitches").doc("build-one").set({ schemaVersion: 1, commitSha: "a".repeat(40) });
 
+    // A deploying lease still holds the next release.
+    expect(await acquire("build-two", "b".repeat(40))).toEqual({ outcome: "busy", idempotent: false });
     const old = admin.firestore.Timestamp.now();
     await reconcile(old);
-    const acquireAt = (minutes) => acquirePublicDeploymentLease({ firestore: db, buildBatchId: "build-two",
-      commitSha: "b".repeat(40), now: () => old.toMillis() + minutes * 60_000 });
-    expect(await acquireAt(59)).toEqual({ outcome: "busy", idempotent: false });
 
     // The runner's switch intent makes the lease read the publisher's journal.
     await pointerRef.collection("publisherSwitches").doc("build-two").set({ schemaVersion: 1, commitSha: "b".repeat(40) });
@@ -740,19 +740,19 @@ describe("acquirePublicDeploymentLease", () => {
     const requestRef = journalRef.collection("releases").doc("HELDJOB");
     const job = { queueId: "OTHERJOB", buildBatchId: "build-other", commitSha: "a".repeat(40), createdAt: "2026-12-03T18:00:00.000Z" };
     await journalRef.set({ job });
-    expect(await acquireAt(60)).toMatchObject({ outcome: "busy", journal: { queueId: "OTHERJOB" } });
+    expect(await acquire("build-two", "b".repeat(40))).toMatchObject({ outcome: "busy", journal: { queueId: "OTHERJOB" } });
     await journalRef.set({ job: { ...job, queueId: "HELDJOB", buildBatchId: "build-one" } });
     await requestRef.set({ status: "pending", attempts: 1, nextAttemptAt: 1, failureReason: null });
 
     const before = await storedPointer();
-    const newer = await acquireAt(60);
+    const newer = await acquire("build-two", "b".repeat(40));
     expect((await journalRef.get()).data().job).toBeNull();
     expect((await requestRef.get()).data()).toMatchObject({ status: "superseded", nextAttemptAt: null });
 
     expect(newer).toMatchObject({
       outcome: "acquired",
       lease: { buildBatchId: "build-two", predecessorGeneration: before.activeGeneration },
-      supersededUnconfirmed: { buildBatchId: "build-one", generation: 1, commitSha: "a".repeat(40),
+      supersededReconciling: { buildBatchId: "build-one", generation: 1, commitSha: "a".repeat(40),
         reconcilingAt: old.toDate().toISOString() },
     });
     const pointer = await storedPointer();
@@ -761,13 +761,16 @@ describe("acquirePublicDeploymentLease", () => {
     expect(pointer).not.toHaveProperty("reconcilingAt");
     expect(pointer).not.toHaveProperty("cloudflareEvidenceDigest");
     expect(await storedBatch("build-one")).toMatchObject({
-      status: "superseded", supersededReason: "readback_unconfirmed", supersededByGeneration: 2,
+      status: "superseded", supersededReason: "reconciling_lease", supersededByGeneration: 2,
       supersededByBuildBatchId: "build-two", leaseToken: first.lease.leaseToken, reconcilingAt: old,
     });
     expect((await pointerRef.collection("publisherSwitches").doc("build-one").get()).exists).toBe(false);
     expect(await acquire("build-one", "a".repeat(40))).toMatchObject({
-      outcome: "superseded", supersession: { supersededReason: "readback_unconfirmed" },
+      outcome: "superseded", supersession: { supersededReason: "reconciling_lease" },
     });
+    // The superseded run's own settle is refused.
+    await expect(settlePublicDeploymentOutcome({ firestore: db, lease: first.lease, evidence: { action: "reconcile" } }))
+      .rejects.toThrow("A newer release superseded this reconciling lease; nothing was recorded");
   });
 
   it("serializes concurrent acquisitions to one lease", async () => {

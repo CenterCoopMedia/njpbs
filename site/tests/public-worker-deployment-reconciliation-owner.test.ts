@@ -130,9 +130,7 @@ function startFixture({
       idempotent: true,
     }),
   ),
-  // The fixture lease began reconciling now unless a test moves the clock.
-  now = () => timestamp.toMillis(),
-}: { reconcile?: Reconcile; now?: () => number } = {}) {
+}: { reconcile?: Reconcile } = {}) {
   const listener = listenerHarness();
   const timers = timerHarness();
   const owner = startPublicWorkerDeploymentReconciliationOwner({
@@ -142,32 +140,12 @@ function startFixture({
       reconcile,
       scheduleRetry: timers.scheduleRetry,
       cancelRetry: timers.cancelRetry,
-      now,
     },
   });
   return { listener, timers, reconcile, owner };
 }
 
 describe("public Worker deployment reconciliation owner", () => {
-  it("stops asking once the lease is past its reconciling deadline (#1072)", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    let minutes = 59;
-    const fixture = startFixture({ now: () => timestamp.toMillis() + minutes * 60_000 });
-    fixture.listener.emit(activePointer("build-one", 1, "reconciling"));
-    await vi.waitFor(() => expect(fixture.timers.scheduled).toHaveLength(1));
-
-    minutes = 60;
-    fixture.timers.scheduled[0].callback();
-    await vi.waitFor(() => expect(fixture.reconcile).toHaveBeenCalledTimes(2));
-    await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(1));
-    expect(fixture.timers.scheduled).toHaveLength(1);
-    expect(JSON.parse(String(log.mock.calls[0][0]))).toEqual({ event: "public_deployment_readback_unconfirmed",
-      step: "owner_stopped", buildBatchId: "build-one", generation: 1, commitSha: COMMIT_SHA });
-    log.mockRestore();
-    fixture.owner.stop();
-    await fixture.owner.closed;
-  });
-
   it("advances its checkpoint and resolves an older wait on idle", async () => {
     const fixture = startFixture();
     expect(fixture.owner.checkpoint()).toBe(0);

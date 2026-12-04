@@ -5,10 +5,8 @@ import { pathToFileURL } from "node:url";
 
 import timingsModule from "../functions/lib/preview-timings.js";
 import publicDeployment from "../functions/lib/public-deployment-pointer.js";
-import publicDeploymentLease from "../functions/lib/public-deployment.js";
 const { previewTimings, previewStartup } = timingsModule;
 const { isPublicDeploymentIdentifier } = publicDeployment;
-const { RECONCILING_DEADLINE_MS } = publicDeploymentLease;
 
 const TIMEOUT_MS = 10_000;
 // The Worker allows three seconds for its reader, before transport time.
@@ -180,10 +178,9 @@ export async function diagnose({ fetcher = fetch, readGit = gitRevision, reads, 
     await check("publicDeployment", async () => {
       pointer = await reads.deployment();
       const state = required(choice(pointer.state, ["idle", "deploying", "reconciling"]));
-      // A reconciling lease past its deadline is readback_unconfirmed; the next release supersedes it (#1072).
+      // The next release supersedes a reconciling lease (#1072); how long it has reconciled is information only.
       const reconcilingAt = state === "reconciling" ? timestamp(pointer.reconcilingAt) : null;
-      const reconciling = reconcilingAt ? { reconcilingAt,
-        readbackUnconfirmed: Date.parse(checkedAt) - Date.parse(reconcilingAt) >= RECONCILING_DEADLINE_MS } : {};
+      const reconciling = reconcilingAt ? { reconcilingAt } : {};
       return { state,
         activeGeneration: required(Number.isSafeInteger(pointer.activeGeneration) && pointer.activeGeneration >= 0 ? pointer.activeGeneration : null),
         activeCommitSha: sha(pointer.activeCommitSha), updatedAt: timestamp(pointer.updatedAt), ...reconciling };

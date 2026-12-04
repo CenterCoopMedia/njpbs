@@ -126,7 +126,7 @@ type LeaseAcquisition =
       idempotent: boolean;
       lease: PublicDeploymentLease;
       candidate: PublicWorkerCandidate;
-      supersededUnconfirmed?: { buildBatchId: string; generation: number; commitSha: string; reconcilingAt: string };
+      supersededReconciling?: { buildBatchId: string; generation: number; commitSha: string; reconcilingAt: string };
     }
   | {
       outcome: "busy" | "superseded";
@@ -486,6 +486,7 @@ async function settleWithFallback({
   try {
     return await settleOutcomeFn({ firestore, lease, evidence });
   } catch (error) {
+    reportActivationFault("settle", error);
     if (error instanceof PublicDeploymentTerminalEvidenceError) throw error;
     if (evidence.action === "reconcile") {
       operatorError("The public deployment reconciliation was not persisted");
@@ -511,23 +512,23 @@ async function settleWithFallback({
   }
 }
 
-/** A lease that superseded a readback_unconfirmed lease names it in the result (#1072). */
+/** A lease that superseded a reconciling lease names it in the result (#1072). */
 export async function runPublicWorkerActivationOperator(
   input: Parameters<typeof activateOnce>[0],
 ): Promise<ActivationResult> {
   const acquire = input.acquireLeaseFn ?? acquirePublicDeploymentLease;
-  let supersededUnconfirmed: unknown;
+  let supersededReconciling: unknown;
   const acquireLeaseFn: AcquireLease = async request => {
     const acquisition = await acquire(request);
-    if (acquisition.outcome === "acquired" && acquisition.supersededUnconfirmed !== undefined) {
-      supersededUnconfirmed = acquisition.supersededUnconfirmed;
-      console.error(JSON.stringify({ event: "public_deployment_readback_unconfirmed", step: "superseded",
-        supersededBy: request.buildBatchId, ...(acquisition.supersededUnconfirmed as object) }));
+    if (acquisition.outcome === "acquired" && acquisition.supersededReconciling !== undefined) {
+      supersededReconciling = acquisition.supersededReconciling;
+      console.error(JSON.stringify({ event: "public_deployment_reconciling_superseded",
+        supersededBy: request.buildBatchId, ...(acquisition.supersededReconciling as object) }));
     }
     return acquisition;
   };
   const result = await activateOnce({ ...input, acquireLeaseFn });
-  return supersededUnconfirmed === undefined ? result : { ...result, supersededUnconfirmed };
+  return supersededReconciling === undefined ? result : { ...result, supersededReconciling };
 }
 
 async function activateOnce({
@@ -816,9 +817,9 @@ export function projectActivationOperatorResult(
       projected.restoredPredecessor = projectPublicDeploymentRestoreReceipt(value.receipt.restoredPredecessor);
     }
   }
-  const superseded = value.supersededUnconfirmed;
+  const superseded = value.supersededReconciling;
   if (plainObject(superseded)) {
-    projected.supersededUnconfirmed = { buildBatchId: superseded.buildBatchId, generation: superseded.generation,
+    projected.supersededReconciling = { buildBatchId: superseded.buildBatchId, generation: superseded.generation,
       commitSha: superseded.commitSha, reconcilingAt: superseded.reconcilingAt };
   }
   return projected;
@@ -898,10 +899,10 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
 }): Promise<ActivationResult> {
   const deadline = now() + boundMs;
   // A later attempt finds its own lease; the first names what it superseded.
-  let supersededUnconfirmed: unknown;
+  let supersededReconciling: unknown;
   const attempt = async () => {
     const answer = await activate();
-    supersededUnconfirmed ??= answer.supersededUnconfirmed;
+    supersededReconciling ??= answer.supersededReconciling;
     return answer;
   };
   let result = await attempt();
@@ -927,7 +928,7 @@ export async function runRunnerActivation({ activate, sleep = ms => new Promise(
     }
   }
   if (failed !== undefined) throw failed;
-  return supersededUnconfirmed === undefined ? result : { ...result, supersededUnconfirmed };
+  return supersededReconciling === undefined ? result : { ...result, supersededReconciling };
 }
 
 /** The runner names the target as for a prepared release; unset is production. */

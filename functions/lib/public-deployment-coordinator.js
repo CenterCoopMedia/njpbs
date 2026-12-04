@@ -21,7 +21,7 @@ const {
   projectPublicBuildSupersession,
   projectPublicBuildReservation,
   projectPublicDeploymentLease,
-  READBACK_UNCONFIRMED,
+  RECONCILING_LEASE,
 } = require("./public-deployment");
 const {
   assertPublicWorkerCandidateMatchesBatch,
@@ -176,13 +176,31 @@ async function switchJournalJob(firestore, transaction, buildBatchId) {
     held: { journalRef, buildBatchId: job.buildBatchId ?? null } } : null;
 }
 
+// Ends the held reconciling lease's batch, switch intent, journal job and
+// request in the transaction that leases the next release (#1072).
+function supersedeReconcilingLease({ firestore, transaction, reconciling, heldJob, batch, timestamp }) {
+  transaction.set(reconciling.ref, {
+    ...reconciling.batch,
+    status: "superseded",
+    supersededReason: RECONCILING_LEASE,
+    supersededAt: timestamp,
+    supersededByGeneration: batch.generation,
+    supersededByBuildBatchId: batch.buildBatchId,
+  });
+  transaction.delete(publicDeploymentRef(firestore).collection("publisherSwitches").doc(reconciling.batch.buildBatchId));
+  if (!heldJob) return;
+  transaction.update(heldJob.journalRef, { job: null });
+  if (heldJob.request.exists) {
+    transaction.update(heldJob.requestRef, { status: "superseded", nextAttemptAt: null, failureReason: null });
+  }
+}
+
 async function acquirePublicDeploymentLease({
   firestore,
   buildBatchId,
   commitSha,
   runtime,
   target,
-  now = Date.now,
 }) {
   if (!firestore || typeof firestore.runTransaction !== "function") {
     throw operatorRefusal(new PublicDeploymentStateError("firestore is required"));
@@ -234,7 +252,7 @@ async function acquirePublicDeploymentLease({
         batch,
         { target },
       );
-      const plan = planPublicDeploymentLeaseAcquisition(pointer, batch, now());
+      const plan = planPublicDeploymentLeaseAcquisition(pointer, batch);
 
       if (plan.action === "busy") {
         return { action: plan.action, idempotent: false, candidate };
@@ -251,33 +269,33 @@ async function acquirePublicDeploymentLease({
       // Once a lease is held no publisher claims a new job (#1047). An
       // exhausted job never clears: the runner's run-start check stops on it
       // before anything is reserved, and its ten-minute bound names the job.
-      // The publisher's job for the expired lease itself never clears on its
-      // own: the publisher waits for idle. The take-over ends it with the lease.
+      // The publisher's job for the reconciling lease itself never clears on
+      // its own: the publisher waits for idle. The take-over ends it with the lease.
       let heldJob = null;
-      if (plan.action === "acquire" || plan.action === "supersede_unconfirmed") {
+      if (plan.action === "acquire" || plan.action === "supersede_reconciling") {
         const found = await switchJournalJob(firestore, transaction, buildBatchId);
         if (found) {
           const { held, ...journal } = found;
-          if (plan.action !== "supersede_unconfirmed" || held.buildBatchId !== plan.unconfirmedBuildBatchId) {
+          if (plan.action !== "supersede_reconciling" || held.buildBatchId !== plan.reconcilingBuildBatchId) {
             return { action: "busy", idempotent: false, candidate, journal };
           }
           const requestRef = held.journalRef.collection("releases").doc(journal.queueId);
           heldJob = { journalRef: held.journalRef, requestRef, request: await transaction.get(requestRef) };
         }
       }
-      // The held lease is past its reconciling deadline (#1072). Its batch is
-      // superseded with its lease receipt kept, and this lease starts from the
+      // The held lease is reconciling (#1072). Its batch is superseded with
+      // its lease receipt kept, and this lease starts from the
       // pointer's settled active release. No rollback: this release's own write
       // and readback decide what is live.
-      let unconfirmed = null;
-      if (plan.action === "supersede_unconfirmed") {
-        const heldRef = publicBuildBatchRef(firestore, plan.unconfirmedBuildBatchId);
+      let reconciling = null;
+      if (plan.action === "supersede_reconciling") {
+        const heldRef = publicBuildBatchRef(firestore, plan.reconcilingBuildBatchId);
         const held = await transaction.get(heldRef);
         // The held batch must match the pointer's reconciling lease exactly.
         if (!held.exists || planPublicDeploymentLeaseAcquisition(pointer, held.data()).action !== "retry") {
           throw operatorRefusal(new PublicDeploymentStateError("The public deployment lease receipt is invalid"));
         }
-        unconfirmed = { ref: heldRef, batch: held.data() };
+        reconciling = { ref: heldRef, batch: held.data() };
       }
 
       const timestamp = FieldValue.serverTimestamp();
@@ -300,23 +318,7 @@ async function acquirePublicDeploymentLease({
         predecessorDeploymentId: pointer.activeDeploymentId,
         predecessorCommitSha: pointer.activeCommitSha,
       };
-      if (unconfirmed) {
-        transaction.set(unconfirmed.ref, {
-          ...unconfirmed.batch,
-          status: "superseded",
-          supersededReason: READBACK_UNCONFIRMED,
-          supersededAt: timestamp,
-          supersededByGeneration: batch.generation,
-          supersededByBuildBatchId: batch.buildBatchId,
-        });
-        transaction.delete(publicDeploymentRef(firestore).collection("publisherSwitches").doc(unconfirmed.batch.buildBatchId));
-        if (heldJob) {
-          transaction.update(heldJob.journalRef, { job: null });
-          if (heldJob.request.exists) {
-            transaction.update(heldJob.requestRef, { status: "superseded", nextAttemptAt: null, failureReason: null });
-          }
-        }
-      }
+      if (reconciling) supersedeReconcilingLease({ firestore, transaction, reconciling, heldJob, batch, timestamp });
       transaction.set(pointerRef, {
         ...settledPublicDeploymentPointer(pointer),
         state: "deploying",
@@ -344,11 +346,11 @@ async function acquirePublicDeploymentLease({
         action: "acquire",
         idempotent: false,
         candidate,
-        ...(unconfirmed ? { supersededUnconfirmed: {
-          buildBatchId: unconfirmed.batch.buildBatchId,
-          generation: unconfirmed.batch.generation,
-          commitSha: unconfirmed.batch.commitSha,
-          reconcilingAt: unconfirmed.batch.reconcilingAt.toDate().toISOString(),
+        ...(reconciling ? { supersededReconciling: {
+          buildBatchId: reconciling.batch.buildBatchId,
+          generation: reconciling.batch.generation,
+          commitSha: reconciling.batch.commitSha,
+          reconcilingAt: reconciling.batch.reconcilingAt.toDate().toISOString(),
         } } : {}),
       };
     },
@@ -380,7 +382,7 @@ async function acquirePublicDeploymentLease({
     idempotent: transactionResult.idempotent,
     lease: projectPublicDeploymentLease(batch, buildBatchId),
     candidate: transactionResult.candidate,
-    ...(transactionResult.supersededUnconfirmed ? { supersededUnconfirmed: transactionResult.supersededUnconfirmed } : {}),
+    ...(transactionResult.supersededReconciling ? { supersededReconciling: transactionResult.supersededReconciling } : {}),
   };
 }
 

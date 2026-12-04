@@ -17,14 +17,13 @@ const deploymentModule = requireModule(
   "../../functions/lib/public-deployment.js",
 ) as {
   assertPublicDeploymentPointer(value: unknown): PublicDeploymentPointer;
-  publicDeploymentReadbackUnconfirmed(pointer: PublicDeploymentPointer, nowMs: number): boolean;
 };
 const coordinatorModule = requireModule(
   "../../functions/lib/public-deployment-coordinator.js",
 ) as {
   publicDeploymentRef(firestore: Firestore): PublicDeploymentDocumentReference;
 };
-const { assertPublicDeploymentPointer, publicDeploymentReadbackUnconfirmed } = deploymentModule;
+const { assertPublicDeploymentPointer } = deploymentModule;
 const { publicDeploymentRef } = coordinatorModule;
 
 const CLOUDFLARE_TOKEN = /^[A-Za-z0-9_-]{20,80}$/;
@@ -82,7 +81,6 @@ interface ReconciliationOwnerDependencies {
   }): Promise<ReconciliationResult>;
   scheduleRetry(callback: () => void, delayMs: number): unknown;
   cancelRetry(handle: unknown): void;
-  now(): number;
 }
 
 export interface PublicDeploymentReconciliationOwner {
@@ -146,7 +144,6 @@ const defaultDependencies: ReconciliationOwnerDependencies = {
   reconcile: reconcilePublicWorkerDeployment,
   scheduleRetry: (callback, delayMs) => setTimeout(callback, delayMs),
   cancelRetry: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-  now: () => Date.now(),
 };
 
 function resolveDependencies(
@@ -189,7 +186,6 @@ export function startPublicWorkerDeploymentReconciliationOwner({
   let retryHandle: unknown = null;
   let retryIndex = 0;
   let activeKey: string | null = null;
-  let latestPointer: PublicDeploymentPointer | null = null;
   let runRequested = false;
   let working = false;
   let closing = false;
@@ -299,15 +295,7 @@ export function startPublicWorkerDeploymentReconciliationOwner({
         activeKey === leaseKey &&
         result.outcome === "reconciling"
       ) {
-        // Past the reconciling deadline the owner stops asking; the next
-        // release supersedes the lease (#1072).
-        if (latestPointer && publicDeploymentReadbackUnconfirmed(latestPointer, dependencies.now())) {
-          console.error(JSON.stringify({ event: "public_deployment_readback_unconfirmed", step: "owner_stopped",
-            buildBatchId: latestPointer.candidateBuildBatchId, generation: latestPointer.candidateGeneration,
-            commitSha: latestPointer.candidateCommitSha }));
-        } else {
-          scheduleNextRetry(leaseKey);
-        }
+        scheduleNextRetry(leaseKey);
       }
     } catch (error) {
       close(asError(error, "Public deployment reconciliation failed"));
@@ -333,7 +321,6 @@ export function startPublicWorkerDeploymentReconciliationOwner({
         ownerError("The public deployment observation checkpoint is exhausted");
       }
       snapshotVersion += 1;
-      latestPointer = pointer;
       const nextKey = activeLeaseKey(pointer);
       if (nextKey === null) {
         idleVersion = snapshotVersion;
