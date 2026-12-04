@@ -115,15 +115,15 @@ describe("plugin host data path", () => {
       "https://token.actions.githubusercontent.com/.well-known/jwks": { keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), kid: "synthetic", alg: "RS256", use: "sig" }] },
       [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`]: manifest(),
       [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`]: { ...schema, $defs: { number: { $ref: "https://example.test/number.json" } } } };
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 }, contributor)).status).toBe(403);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 }, contributor)).status).toBe(403);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(), hostApi: "2025-01" };
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 })).status).toBe(400);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 })).status).toBe(400);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = manifest();
-    const remote = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
+    const remote = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(remote.status).toBe(400);
     expect(remote.body.error).toMatch(/another file or host/);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = { ...schema, maxLenght: 3 };
-    const loose = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
+    const loose = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(loose.status).toBe(400);
     expect(loose.body.error).toMatch(/strict JSON Schema/);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = schema;
@@ -132,14 +132,14 @@ describe("plugin host data path", () => {
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(),
       summary: "Electricity prices, monthly.", publisher: "Example newsroom", features: ["Monthly prices"], icon: "assets/icon.png" };
     files[iconUrl] = await sharp({ create: { width: 200, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
-    const notSquare = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
+    const notSquare = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(notSquare).toMatchObject({ status: 400, body: { error: "The icon must be square." } });
     files[iconUrl] = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
     // Preview reads and checks the same files as install, for settings managers only, and saves nothing.
     expect((await call({ action: "preview", repository: REPOSITORY, commit: COMMIT }, contributor)).status).toBe(403);
     const previewed = await call({ action: "preview", repository: REPOSITORY, commit: COMMIT });
     expect(previewed.status, previewed.body.error).toBe(200);
-    expect(previewed.body.preview).toMatchObject({ pluginId: "data-hub", repository: REPOSITORY, commit: COMMIT, installed: false,
+    expect(previewed.body.preview).toMatchObject({ pluginId: "data-hub", repository: REPOSITORY, repositoryId: 4242, commit: COMMIT, installed: false,
       manifest: { permissions: ["datasets:connect"], publisher: "Example newsroom" },
       manifestDigest: expect.stringMatching(/^[a-f0-9]{64}$/), schemaDigests: { electricity: expect.stringMatching(/^[a-f0-9]{64}$/) },
       icon: { contentType: "image/png", size: 128, digest: expect.stringMatching(/^[a-f0-9]{64}$/) } });
@@ -150,9 +150,9 @@ describe("plugin host data path", () => {
     expect(await call({ action: "preview", repository: REPOSITORY, commit: COMMIT })).toMatchObject({ status: 400, body: { error: "The icon must be square." } });
     files[iconUrl] = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
     // Install records who sees the plugin's screens, and needs an access level.
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "everyone", baseVersion: 0 })).status).toBe(400);
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 })).status).toBe(400);
-    const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "everyone", baseVersion: 0 })).status).toBe(400);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, baseVersion: 0 })).status).toBe(400);
+    const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
     expect(installed.status, installed.body.error).toBe(200);
     // An installed plugin stays off until an admin turns it on: installing changes nothing live.
     expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: false, version: 1,
@@ -529,5 +529,17 @@ describe("plugin requests", () => {
     // The newest rows come first; the oldest seeded row is the one left out.
     expect(listed.body.requests.some(row => row.id === "+new:capped-000")).toBe(false);
     expect((await call({ action: "requests", after: null })).status).toBe(400);
+  });
+});
+
+describe("install approval", () => {
+  it("refuses an install when the repository at that name changed since the preview", async () => {
+    // The admin approved the repository with id 4242; one replaced at the same name is refused before any check of the install.
+    files[`https://api.github.com/repos/${REPOSITORY}`] = { id: 9999, full_name: REPOSITORY, default_branch: "main" };
+    try {
+      const replaced = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, repositoryId: 4242, screenAudience: "admin", baseVersion: 0 });
+      expect(replaced).toMatchObject({ status: 409, body: { error: "The repository changed since the preview. Review it again." } });
+      expect((await plugin()).repositoryId).toBe(4242);
+    } finally { files[`https://api.github.com/repos/${REPOSITORY}`] = { id: 4242, full_name: REPOSITORY, default_branch: "main" }; }
   });
 });

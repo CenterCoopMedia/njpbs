@@ -187,7 +187,7 @@ function InstallDialog({ open, onClose, preview, install }: {
   open: boolean;
   onClose: () => void;
   preview: (input: { repository: string; commit: string }) => Promise<PluginPreview>;
-  install: (input: { repository: string; commit: string; screenAudience: AccessTier }) => Promise<void>;
+  install: (input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }) => Promise<void>;
 }) {
   const dialog = useModal(open);
   const [repository, setRepository] = useState("");
@@ -220,7 +220,7 @@ function InstallDialog({ open, onClose, preview, install }: {
     setBusy(true);
     setError("");
     try {
-      await install({ repository: review.repository, commit: review.commit, screenAudience: audience });
+      await install({ repository: review.repository, repositoryId: review.repositoryId, commit: review.commit, screenAudience: audience });
       setRepository("");
       setCommit("");
       onClose();
@@ -784,7 +784,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   }, [selectedId, selectedReady, plugins]);
   const datasets = useApprovedDatasets(getIdToken, Boolean(selected) && canAct);
 
-  async function install(input: { repository: string; commit: string; screenAudience: AccessTier }) {
+  async function install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }) {
     const plugin = await api.install(input);
     setNotice({ title: "Plugin installed", text: `${plugin.name} is installed and off. Open it to turn it on.` });
     refresh();

@@ -59,6 +59,8 @@ export interface PluginIcon {
 export interface PluginPreview {
   pluginId: string;
   repository: string;
+  /** GitHub's id for the repository the preview read; install refuses a different one. */
+  repositoryId: number;
   commit: string;
   /** A plugin with this id is already installed; install would refuse it. */
   installed: boolean;
@@ -114,7 +116,7 @@ export interface PluginApi {
   icon(pluginId: string): Promise<PluginIcon | null>;
   status(pluginId: string): Promise<PluginStatus>;
   preview(input: { repository: string; commit: string }): Promise<PluginPreview>;
-  install(input: { repository: string; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
+  install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
   ask(input: { subject: string | null; note: string }): Promise<PluginRequest>;
   requests(): Promise<PluginRequestList>;
   dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;

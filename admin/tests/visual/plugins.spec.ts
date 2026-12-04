@@ -50,7 +50,7 @@ async function answer(page: Page, delay = 0) {
     if (body.action === "icon") return route.fulfill({ json: { success: true, icon: body.pluginId === "electricity"
       ? { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") } : null } });
     if (body.action === "preview") return route.fulfill({ json: { success: true, preview: { pluginId: "data-hub",
-      repository: "sanchezbrent/boardwalk-data-hub", commit: COMMIT, installed: false, manifestDigest: "9b".repeat(32),
+      repository: "sanchezbrent/boardwalk-data-hub", repositoryId: 77, commit: COMMIT, installed: false, manifestDigest: "9b".repeat(32),
       schemaDigests: { figures: "e7".repeat(32) }, icon: { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") },
       manifest: { name: "Data Hub", version: "2.0.0", publisher: "NJ PBS data team",
         description: "New Jersey figures with sources, and embeds that show them in stories.",

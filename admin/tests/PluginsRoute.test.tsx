@@ -46,7 +46,7 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
       ? { contentType: "image/png", size: 128, digest: plugins[0].activeVersion.iconDigest, data: "iVBORw0KGgo=" } : null };
     if (body.action === "preview") {
       const { manifest, manifestDigest, schemaDigests } = status(false, []).activeVersion;
-      return { preview: { pluginId: "data-hub", repository: "owner/data-hub", commit: COMMIT, installed: mocks.installed,
+      return { preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, installed: mocks.installed,
         manifest: { ...manifest, permissions: ["datasets:connect", "screens"] }, manifestDigest, schemaDigests, icon: null } };
     }
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
@@ -117,7 +117,7 @@ describe("plugin library", () => {
     fireEvent.change(audience, { target: { value: "publisher" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
     expect(await screen.findByText("Data Hub is installed and off. Open it to turn it on.")).toBeInTheDocument();
-    expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", commit: COMMIT, screenAudience: "publisher", baseVersion: 0 });
+    expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, screenAudience: "publisher", baseVersion: 0 });
   });
 
   it("opens a detail view with the description, features and version, and asks an admin before turning it on", async () => {

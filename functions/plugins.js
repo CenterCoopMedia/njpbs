@@ -32,7 +32,7 @@ const MAX_REQUEST_NOTE = 500;
 const PLUGIN_REQUEST_LIMIT = 200;
 const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
-  preview: ["repository", "commit"], install: ["repository", "commit", "screenAudience", "baseVersion"],
+  preview: ["repository", "commit"], install: ["repository", "repositoryId", "commit", "screenAudience", "baseVersion"],
   request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
@@ -59,6 +59,7 @@ const FIELD_CHECKS = Object.freeze({
   versionId: [matches(/^[a-z0-9-]{1,64}-[a-f0-9]{40}$/), "Choose a plugin version."],
   jobId: [matches(/^[A-Za-z0-9_-]{20,64}$/), "Choose a review job."],
   screenAudience: [isAccessTier, "Choose who sees the plugin's screens."],
+  repositoryId: [value => Number.isSafeInteger(value) && value > 0, "Review the plugin again before installing it."],
   subject: [value => value === null || validPluginId(value), "Choose a plugin, or ask for a new one."],
   note: [value => typeof value === "string" && value.trim().length > 0 && value.length <= MAX_REQUEST_NOTE,
     `Say what you need in ${MAX_REQUEST_NOTE} characters or fewer.`],
@@ -111,7 +112,7 @@ async function preview({ firestore, actor, request, fetchImpl }) {
   await firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
   const pinned = await readPinned({ repository: request.repository, commit: request.commit, fetchImpl });
   const installed = (await firestore.doc(`${PLUGINS}/${pinned.manifest.id}`).get()).exists;
-  return { preview: { pluginId: pinned.manifest.id, repository: pinned.repository, commit: request.commit, installed,
+  return { preview: { pluginId: pinned.manifest.id, repository: pinned.repository, repositoryId: pinned.repositoryId, commit: request.commit, installed,
     manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest),
     schemaDigests: Object.fromEntries(Object.entries(pinned.schemas).map(([key, item]) => [key, item.digest])),
     icon: pinned.icon ? { contentType: pinned.icon.contentType, size: pinned.icon.size, digest: pinned.icon.digest,
@@ -121,6 +122,8 @@ async function preview({ firestore, actor, request, fetchImpl }) {
 async function install({ firestore, actor, request, now, fetchImpl }) {
   await firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
   const pinned = await readPinned({ repository: request.repository, commit: request.commit, fetchImpl });
+  // The admin approved the repository the preview read; one transferred or replaced at that name since is refused.
+  if (pinned.repositoryId !== request.repositoryId) fail("The repository changed since the preview. Review it again.", 409);
   const pluginId = pinned.manifest.id;
   const ref = firestore.doc(`${PLUGINS}/${pluginId}`);
   const versionRef = firestore.doc(`${PLUGIN_VERSIONS}/${pluginId}-${request.commit}`);
