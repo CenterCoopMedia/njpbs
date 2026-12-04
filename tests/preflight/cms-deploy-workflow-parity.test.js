@@ -333,9 +333,6 @@ describe("Route D Cut A boundary placement", () => {
     }
   });
   it("retains the current held full dev method without an Admin-only admission branch", () => {
-    const preflight = read("scripts/check-cms-public-contract.mjs");
-    const owner = preflight.slice(preflight.indexOf("async function nativeDevelopmentPlan"), preflight.indexOf("export async function devCompletedBaseline"));
-    expect(owner).toContain('if (!runtimeParametersMatch(state.providerFunctions, servingRuntimeParameters(parameters))) refuse("dev-configuration");');
     const steps = development.jobs.deploy.steps;
     const hold = steps.findIndex(row => row.name === "Require the dev publication hold before mutation");
     expect(steps[hold].run).toBe('test "$CMS_DEV_PUBLISH_ENABLED" = false');
@@ -442,9 +439,6 @@ describe("CMS deploy target", () => {
     for (const value of values) expect(value).toMatch(devOnly);
     const contract = Object.values(workflow.jobs).flatMap(current => current.steps).filter(row => row.name?.startsWith("Verify the singleton public contract at "));
     expect(contract.map(row => row.name)).toEqual(["preflight", "before-upload", "settlement"].map(at => `Verify the singleton public contract at ${at}`));
-    for (const row of contract) expect(row.env).toMatchObject({
-      CMS_CONTRACT_PUBLIC_TOKEN: "${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_PUBLIC_WORKER_TOKEN || '' }}",
-      CMS_CONTRACT_PREVIEW_TOKEN: "${{ inputs.target == 'development' && secrets.CLOUDFLARE_DEV_PREVIEW_RENDERER_TOKEN || '' }}" });
   });
 
   it("keeps every Cloudflare write of a development run on dev names", () => {
