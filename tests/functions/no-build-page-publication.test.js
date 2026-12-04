@@ -5,6 +5,7 @@ import pageCandidate from "../../functions/lib/no-build-page-candidate.js";
 import pageServing from "../../functions/lib/no-build-page-serving.js";
 import previewService from "../../functions/preview.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { FieldValue } from "firebase-admin/firestore";
 import "../../functions/lib/firebase.js";
 import homeFixture from "../../site/tests/fixtures/home-composition-v1.json";
 import staffPage from "../fixtures/staff-page-editorial.json";
@@ -279,7 +280,7 @@ async function dropOwner() {
   for (const path of ["/contact/", "/former/"]) await ownership.pageRouteRef(db, path).delete();
   await db.doc("system/cmsPublicationRuntime").update({ phase: "ready" });
 }
-it.each(["selected", "paused", "unselected", "legacy_snapshot"])("takes ownership to remove a live Page no owner accepted when %s", async mode => {
+it.each(["selected", "paused", "unselected", "legacy_snapshot", "metadata_free"])("takes ownership to remove a live Page no owner accepted when %s", async mode => {
   await dropOwner();
   if (mode === "paused") await db.doc("system/noBuildPostAdmission").set(config(false));
   if (mode === "unselected") await db.doc("system/noBuildPostAdmission").update({ families: {} });
@@ -288,6 +289,7 @@ it.each(["selected", "paused", "unselected", "legacy_snapshot"])("takes ownershi
     await db.doc("cmsPages/contact").update({ "published.metadata.template": "legacy-page",
       "published.blocks": [{ id: "legacy", kind: "html", html: "<p>Retired</p>" }] });
   }
+  if (mode === "metadata_free") await db.doc("cmsPages/contact").update({ "published.metadata": FieldValue.delete() });
   const handler = lifecycle.createCmsTransitionContentHandler({ firestore, requirePrincipalFn: async () => pageActor,
     now: () => instant, log: quiet });
   const result = await invoke(handler, { collection: "cmsPages", id: "contact", baseVersion: 1, action: "unpublish" });
@@ -296,11 +298,12 @@ it.each(["selected", "paused", "unselected", "legacy_snapshot"])("takes ownershi
   const page = await current();
   expect(page).toMatchObject({ publiclyVisible: false, publishBuildQueueId: result.body.publication.queueId });
   const owner = (await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).get()).data();
-  expect(owner).toMatchObject({ visible: false, path: "/contact/", ownedPaths: ["/contact/", "/former/"], sourceVersion: 1,
+  const ownedPaths = mode === "metadata_free" ? ["/contact/"] : ["/contact/", "/former/"];
+  expect(owner).toMatchObject({ visible: false, path: "/contact/", ownedPaths, sourceVersion: 1,
     snapshotDigest: ownership.digest(page.published), operationId: result.body.publication.queueId,
-    durableWithdrawal: { pageId: "contact", operationId: result.body.publication.queueId, ownedPaths: ["/contact/", "/former/"] } });
+    durableWithdrawal: { pageId: "contact", operationId: result.body.publication.queueId, ownedPaths } });
   expect((await db.doc("system/publicDeployment").get()).data().lastReservedGeneration).toBe(1);
-  for (const path of ["/contact/", "/former/"]) {
+  for (const path of ownedPaths) {
     expect(await pageServing.readNoBuildPageDecision({ firestore, path, rendererSha: sha }))
       .toMatchObject({ kind: "gone", receipt: { pageId: "contact", visible: false, sourceVersion: 1 } });
   }

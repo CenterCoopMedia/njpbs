@@ -103,7 +103,7 @@ function sourceDocuments(change) {
     data: /^system\/publicDeployment(?:\/|$)/.test(document.path) || document.path === "system/noBuildPostAdmission"
       ? publicReleaseAuthorityDocument(document.path, document.data) : document.data }));
   if (CONTENT.has(kind)) return [{ path: `${kind === "page" ? "cmsPages" : "cmsPosts"}/${id}`, data: {
-    id, type: snapshot.metadata.type ?? "page", version: sourceVersion, status: action === "withdraw" ? "draft" : "published",
+    id, type: snapshot.metadata?.type ?? "page", version: sourceVersion, status: action === "withdraw" ? "draft" : "published",
     publiclyVisible: action !== "withdraw", deleted: false, publishAt: snapshot.publishedAt, published: snapshot,
   } }];
   if (kind === "settings") return [{ path: `cmsSettings/${id}`, data: { published: snapshot, version: sourceVersion } }];
