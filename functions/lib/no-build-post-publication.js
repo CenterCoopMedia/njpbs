@@ -441,10 +441,11 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
   const readHome = () => home ??= transaction.get(firestore.doc("cmsPages/home"));
   const context = { firestore, transaction, pointer, capability, candidate, rendererSha, admission, contextDigest, readHome };
   if (slug) return readOwnedPostDecision({ ...context, owner: owners[0], path, slug });
-  // A held lease changes nothing for the active renderer. The leased candidate must qualify
-  // every owner, and so must every renderer while the switch result is uncertain.
-  const canSkipUnverifiedSnapshot = !candidate && pointer.state !== "reconciling" &&
-    pointer.activeCommitSha === rendererSha && admission.valid;
+  // A held or reconciling lease changes nothing for the active renderer: it leaves out a
+  // damaged Post, which keeps its route claim and answers 503. The leased candidate must
+  // qualify every owner. Settle never takes a catalog as proof; it reads each Post route and
+  // requires the candidate's renderer, and every catalog cache is keyed by renderer (#1053).
+  const canSkipUnverifiedSnapshot = !candidate && pointer.activeCommitSha === rendererSha && admission.valid;
   if (!canSkipUnverifiedSnapshot && malformedOwners.length) refuse("Instant Post ownership is unavailable.");
   const posts = [];
   const refusedPosts = [];
