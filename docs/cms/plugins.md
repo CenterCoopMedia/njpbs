@@ -439,7 +439,8 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
 
   The JSON is the public projection (no permission evidence, no review date)
   with the source, dates and license at the top. The CSV has a row for the
-  headline value, then one row per observation, and each row repeats the release, source, dates and license, so
+  headline value with the start and end of its coverage, then one row per
+  observation, and each row repeats the release, source, dates and license, so
   a CSV shared alone keeps them; text cells that start like a formula begin
   with `'`. Comparison values follow the release's observations, one row each.
   An earlier approved revision stays available after a correction, because a
