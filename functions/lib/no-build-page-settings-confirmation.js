@@ -10,7 +10,7 @@ const { capturePageSchedule, assertPageScheduleCapture } = require("./no-build-p
 const { createHomeProviderCapture } = require("./no-build-home-provider-capture");
 const { capturePageHomeCodeSourcesIfNeeded, readCapturedPageHomeCodeSourcesInTransaction } = require("./no-build-page-home-code-capture");
 const { readPageAuthorityInTransaction } = require("./no-build-page-serving");
-const { PUBLIC_PAGE_HTML_MAX_BYTES, readPublicPageReceipt, recoverNoBuildHomeCatalog } = require("./no-build-page-recovery");
+const { COLD_PAGE_READ_MS, PUBLIC_PAGE_HTML_MAX_BYTES, readPublicPageReceipt, recoverNoBuildHomeCatalog } = require("./no-build-page-recovery");
 const { readNoBuildPageContextDecision } = require("./no-build-page-context-decision");
 const { projectPublishedCmsSettings } = require("./cms-settings-contract");
 const { assertReadbackTarget, publicReadbackHeaders, withinDeadline, verifyPublicHtml, readPublicPostAfterRefresh } = require("./no-build-post-recovery");
@@ -321,8 +321,9 @@ async function provePageConsumers({ firestore, operationId, queue, identity, tar
   const failures = [];
   let results, posts;
   try {
+    // Each owned or context Page may render cold after a release (#1097), so its read is not cut at 10 s.
     results = await readSettingsProofs(proofs, (proof, signal) => proof.read(signal), {
-      deadline, now, onFailure(proof, error) {
+      deadline, now, readMs: COLD_PAGE_READ_MS, onFailure(proof, error) {
         failures.push({ pageId: proof.pageId, error });
         return { kind: "missing" };
       },

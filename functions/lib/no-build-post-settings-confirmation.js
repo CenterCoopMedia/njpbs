@@ -120,13 +120,14 @@ async function readPostSettingsReceipt({ entry, target, headers, fetchPublic, si
 }
 
 /** Bound concurrent public reads and header/body time together. Every batch
- * must finish; a rejected or timed-out detail cannot acknowledge a subset. */
-async function readSettingsProofs(values, read, { deadline, now, onFailure = undefined }) {
+ * must finish; a rejected or timed-out detail cannot acknowledge a subset.
+ * readMs bounds each read; the caller's deadline still bounds the whole proof. */
+async function readSettingsProofs(values, read, { deadline, now, onFailure = undefined, readMs = PROOF_READ_TIMEOUT_MS }) {
   const results = [];
   for (let offset = 0; offset < values.length; offset += PROOF_BATCH_SIZE) {
     if (now() >= deadline) throw new Error("Settings consumer confirmation timed out");
     const batch = await Promise.allSettled(values.slice(offset, offset + PROOF_BATCH_SIZE).map(async value => {
-      try { return await withinDeadline(Math.min(PROOF_READ_TIMEOUT_MS, deadline - now()), signal => read(value, signal)); }
+      try { return await withinDeadline(Math.min(readMs, deadline - now()), signal => read(value, signal)); }
       catch (error) {
         if (!onFailure) throw error;
         return onFailure(value, error);

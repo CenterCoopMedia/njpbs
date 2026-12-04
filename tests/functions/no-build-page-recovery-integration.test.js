@@ -982,6 +982,20 @@ it("refuses repeated stale-context Page sweeps before CODE or public reads", asy
   expect((await firestore.doc(`cmsPublishQueue/${settingsOperationId}`).get()).data().consumerReceipts).toBeUndefined();
 });
 
+it("waits past 10 seconds for a cold Schedule Page read in the page-consumers proof (#1097)", async () => {
+  const { home, settingsOperationId } = await seedFullPageCoverage();
+  const read = settingsPublicFetch(home);
+  let first = true;
+  // After a release the schedule Pages render cold; their first read used to exceed the 10-second limit.
+  const cold = async (url, options) => {
+    if (first && new URL(url).pathname === "/schedule/") { first = false; await new Promise(resolve => setTimeout(resolve, 10_500)); }
+    return read(url, options);
+  };
+  expect(await settingsConfirmation.confirmNoBuildPageSettings({ firestore, operationId: settingsOperationId, target, headers,
+    log: { warn: vi.fn(), error: vi.fn() }, currentCodeRequest: scheduleFixture.request, fetchPublic: cold })).toEqual({ confirmed: true });
+  expect(first).toBe(false);
+}, 45_000);
+
 it("shares a durable Page proof lease, backs off four failures and stops until staff retry", async () => {
   const { home, settingsOperationId } = await seedFullPageCoverage();
   const queueRef = firestore.doc(`cmsPublishQueue/${settingsOperationId}`);
