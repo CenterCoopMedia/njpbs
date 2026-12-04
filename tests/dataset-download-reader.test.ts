@@ -14,13 +14,16 @@ function store(docs: Record<string, unknown>) {
     collection: (name: string) => ({ doc: (id: string) => doc(`${path}/${name}/${id}`) }) });
   return { firestore: { doc }, reads };
 }
-function approved(reuse: Record<string, string>, archived = false) {
-  const release = { ...datasetRelease(), reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "Example agency", ...reuse } };
+function approved(reuse: Record<string, string>, archived = false, earlier: Record<string, string> = reuse) {
+  const at = (rights: Record<string, string>) => ({ ...datasetRelease(), reuse: { display: "allowed", exports: "allowed", evidence: "Synthetic", note: "Example agency", ...rights } });
+  const revision = (n: number, release: ReturnType<typeof at>) => ({ datasetId: "rate", releaseId: "sep", revision: n, digest: digest(release), release,
+    approvedAt: "2026-10-20T14:00:00.000Z" });
+  const first = at(earlier), second = { ...at(reuse), changeKind: "correction", changeNote: "Corrected." };
   return store({
     "cmsDatasets/rate": { approvedReleaseId: "sep", archived },
-    "cmsDatasets/rate/releases/sep": { approvedRevision: 2, approvedDigest: digest(release) },
-    "cmsDatasets/rate/releases/sep/revisions/2": { datasetId: "rate", releaseId: "sep", revision: 2, digest: digest(release), release,
-      approvedAt: "2026-10-20T14:00:00.000Z" },
+    "cmsDatasets/rate/releases/sep": { approvedRevision: 2, approvedDigest: digest(second) },
+    "cmsDatasets/rate/releases/sep/revisions/1": revision(1, first),
+    "cmsDatasets/rate/releases/sep/revisions/2": revision(2, second),
   });
 }
 const request = (releaseId: string | null, revision: number | null = null) => ({ datasetId: "rate", releaseId, revision, format: "csv" });
@@ -36,11 +39,21 @@ describe("dataset download reader", () => {
     expect(new Set(reads).size).toBe(3);
     expect(reads).toHaveLength(3);
   });
-  it("serves a named revision only while it is the approved one", async () => {
-    expect((await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }), request: request("sep", 2) })).kind).toBe("download");
-    expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }), request: request("sep", 1) })).toEqual({ kind: "missing" });
-    expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }), request: request("other") })).toEqual({ kind: "missing" });
+  it("serves an earlier approved revision that published figures still link, in four reads", async () => {
+    const licensed = { license: "CC BY 4.0" };
+    expect((await readDatasetDownload({ ...approved(licensed), request: request("sep", 2) })).projection.revision).toBe(2);
+    const { firestore, reads } = approved(licensed);
+    const earlier = await readDatasetDownload({ firestore, request: request("sep", 1) });
+    expect(earlier.projection).toMatchObject({ releaseId: "sep", revision: 1 });
+    expect(earlier.projection.release.changeKind).toBe("new_release");
+    expect(new Set(reads).size).toBe(4);
+    expect(await readDatasetDownload({ ...approved(licensed), request: request("sep", 3) })).toEqual({ kind: "missing" });
+    expect(await readDatasetDownload({ ...approved(licensed), request: request("other") })).toEqual({ kind: "missing" });
     expect(await readDatasetDownload({ ...store({}), request: request(null) })).toEqual({ kind: "missing" });
+  });
+  it("lets the current revision withdraw every revision, and withdraws a named revision without rights", async () => {
+    expect(await readDatasetDownload({ ...approved({}, false, { license: "CC BY 4.0" }), request: request("sep", 1) })).toEqual({ kind: "gone" });
+    expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }, false, {}), request: request("sep", 1) })).toEqual({ kind: "gone" });
   });
   it("withdraws a file when the dataset is archived or the release lacks export rights or a license", async () => {
     expect(await readDatasetDownload({ ...approved({ license: "CC BY 4.0" }, true), request: request(null) })).toEqual({ kind: "gone" });

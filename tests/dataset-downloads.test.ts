@@ -44,14 +44,22 @@ describe("dataset download files", () => {
     expect(json.endsWith("}\n")).toBe(true);
     expect(datasetDownloadJson(downloadable())).toBe(json);
   });
-  it("writes one CSV row per observation, each with the source, dates and license", () => {
-    const csv = datasetDownloadCsv(downloadable());
-    const lines = csv.split("\r\n");
-    expect(lines[0]).toBe('"period","value","missing_reason","label","unit","geography","dataset_id","release_id","revision","source_publisher","source_title","source_url","released_on","verified_on","license"');
-    expect(lines[1]).toBe('"2026-07-31","4.1","","Synthetic employment rate","percent","New Jersey","synthetic-rate","september-2026","2","Example agency","Synthetic monthly release","https://example.test/data","2026-10-15","2026-10-16","CC BY 4.0"');
-    expect(lines[2]).toContain('"2026-08-31","","Not reported"');
-    expect(lines).toHaveLength(5);
-    expect(lines[4]).toBe("");
+  it("writes one CSV row per observation and per comparison, each with the source, dates, notes and license", () => {
+    const projection = downloadable();
+    projection.release.comparators = [{ label: "U.S.", unit: "percent", value: 3.9, adjustment: "seasonally_adjusted",
+      period: { start: "2026-09-01", end: "2026-09-30", label: "September 2026" }, geography: { level: "nation", code: "US", label: "United States" },
+      source: { publisher: "Example bureau", title: "National release", url: "https://example.test/us" }, comparisonNote: "Same table." }];
+    const lines = datasetDownloadCsv(projection).split("\r\n");
+    expect(lines[0]).toBe('"series","period","value","missing_reason","label","unit","geography","comparison_note","dataset_id","release_id","revision",' +
+      '"source_publisher","source_title","source_url","released_on","verified_on","method_note","credit","license"');
+    const tail = '"2026-10-15","2026-10-16","Synthetic monthly observations. No interpolation across missing data.","Example agency","CC BY 4.0"';
+    expect(lines[1]).toBe('"release","2026-07-31","4.1","","Synthetic employment rate","percent","New Jersey","","synthetic-rate","september-2026","2",' +
+      `"Example agency","Synthetic monthly release","https://example.test/data",${tail}`);
+    expect(lines[2]).toContain('"release","2026-08-31","","Not reported"');
+    expect(lines[4]).toBe('"comparison","2026-09-30","3.9","","U.S.","percent","United States","Same table.","synthetic-rate","september-2026","2",' +
+      `"Example bureau","National release","https://example.test/us",${tail}`);
+    expect(lines).toHaveLength(6);
+    expect(lines[5]).toBe("");
   });
   it("keeps staff text from running as a spreadsheet formula and leaves negative numbers as they are", () => {
     const projection = downloadable();

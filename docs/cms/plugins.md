@@ -441,10 +441,12 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
   with the source, dates and license at the top. The CSV has one row per
   observation, and each row repeats the release, source, dates and license, so
   a CSV shared alone keeps them; text cells that start like a formula begin
-  with `'`. A file answers 410 when the dataset is archived or the release lacks
-  export rights or a license, and 404 for an unknown dataset, release or
-  revision, or a revision that a correction replaced. A release cannot use the
-  ID `latest`.
+  with `'`. Comparison values follow the release's observations, one row each.
+  An earlier approved revision stays available after a correction, because a
+  published figure links it until its refresh republishes the figure. A file
+  answers 410 when the dataset is archived or the release's current revision
+  (or the named one) lacks export rights or a license, and 404 for an unknown
+  dataset, release or revision. A release cannot use the ID `latest`.
 
   The public Worker serves the files from the Cloudflare edge cache
   (`workers/src/public-dataset-download.ts`). A file named by revision is
@@ -452,12 +454,14 @@ retry of the refresh succeeds (`functions/datasets.js:215-216`, `:247`).
   answers included, as `public, max-age=60`. A cache miss makes one call to the
   CMS API Worker, which makes one call to the `cmsGetPublicPage` Function
   (mode `dataset-download-v1`), and that Function reads three Firestore
-  documents: the dataset, the release head and its approved revision
+  documents: the dataset, the release head and its approved revision, plus the
+  named revision when it is an earlier one
   (`functions/lib/dataset-download-reader.js`). The edge cache is per
   location, so each location makes at most one such read per file and cache
-  window. Export rights removed by a later correction take effect at once for
-  `latest` and the current-revision address, within 60 seconds; an edge copy
-  of an earlier revision's file can stay until the edge evicts it.
+  window. Export rights removed by a later correction reach `latest` and the
+  current-revision address within 60 seconds and every other file on its next
+  cache miss; an edge copy of a file named by revision can stay until the edge
+  evicts it.
 - No plugin script on njpbs.org, ever.
 
 ## Secrets

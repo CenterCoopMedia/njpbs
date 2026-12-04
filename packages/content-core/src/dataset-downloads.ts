@@ -70,19 +70,28 @@ export function datasetDownloadJson(projection: DatasetPublicProjection): string
   }, null, 2)}\n`;
 }
 
-export const DATASET_DOWNLOAD_CSV_COLUMNS = ["period", "value", "missing_reason", "label", "unit", "geography", "dataset_id", "release_id",
-  "revision", "source_publisher", "source_title", "source_url", "released_on", "verified_on", "license"] as const;
+export const DATASET_DOWNLOAD_CSV_COLUMNS = ["series", "period", "value", "missing_reason", "label", "unit", "geography", "comparison_note",
+  "dataset_id", "release_id", "revision", "source_publisher", "source_title", "source_url", "released_on", "verified_on", "method_note",
+  "credit", "license"] as const;
 
 // Text must not run as a spreadsheet formula; numbers keep their sign.
 const text = (value: string) => value.replace(/^(?=\s*[=+@-]|[\t\r])/, "'");
 const cell = (value: string | number | null | undefined) =>
   `"${(typeof value === "number" ? String(value) : text(value ?? "")).replace(/"/g, "\"\"")}"`;
 
-/** One row per observation; every row carries the release's source, dates and license, so a shared CSV keeps them. */
+/**
+ * One row per observation of the release ("release"), then one per reviewed comparison ("comparison", dated by the end of
+ * its period). Every row repeats the release, its source, dates, method note, credit and license, so a CSV shared alone keeps them.
+ */
 export function datasetDownloadCsv(projection: DatasetPublicProjection): string {
   const { release } = projection;
-  const rows = release.points.map(point => [point.period, point.value, point.missingReason ?? "", release.label, release.unit,
-    release.geography.label, projection.datasetId, projection.releaseId, projection.revision, release.source.publisher,
-    release.source.title, release.source.url, release.releasedOn, release.verifiedOn, license(projection)]);
+  const shared = [projection.datasetId, projection.releaseId, projection.revision];
+  const notes = [release.methodNote, release.reuse.note, license(projection)];
+  const rows = [
+    ...release.points.map(point => ["release", point.period, point.value, point.missingReason ?? "", release.label, release.unit,
+      release.geography.label, "", ...shared, release.source.publisher, release.source.title, release.source.url, release.releasedOn, release.verifiedOn, ...notes]),
+    ...release.comparators.map(item => ["comparison", item.period.end, item.value, "", item.label, item.unit, item.geography.label, item.comparisonNote,
+      ...shared, item.source.publisher, item.source.title, item.source.url, release.releasedOn, release.verifiedOn, ...notes]),
+  ];
   return [DATASET_DOWNLOAD_CSV_COLUMNS, ...rows].map(row => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }

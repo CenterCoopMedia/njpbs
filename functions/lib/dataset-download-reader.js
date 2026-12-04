@@ -1,12 +1,13 @@
 "use strict";
 const { isDatasetDownloadRequest, datasetReleaseDownloadable } = require("./dataset-downloads");
-const { readApprovedDatasetProjection } = require("./dataset-dependencies");
+const { readApprovedDatasetProjection, approvedRevisionProjection } = require("./dataset-dependencies");
 
 /**
  * The approved projection a public download serves (#1179), or why it serves none.
- * - "missing" (404): no such dataset, release or approved revision, or a revision that is not the current one.
- * - "gone" (410): the dataset is archived, or the release lacks export rights or a license.
- * Reads at most three documents: the dataset, the release head and its approved revision.
+ * - "missing" (404): no such dataset, release or approved revision.
+ * - "gone" (410): the dataset is archived, or the release's current revision or the named one lacks export rights or a license.
+ * An earlier approved revision stays available, because published figures link it until their refresh republishes them.
+ * Reads three documents (the dataset, the release head and its approved revision), and a fourth for an earlier revision.
  */
 async function readDatasetDownload({ firestore, request }) {
   if (!isDatasetDownloadRequest(request)) throw Object.assign(new Error("Invalid dataset download request"), { invalidRequest: true });
@@ -22,14 +23,20 @@ async function readDatasetDownload({ firestore, request }) {
   if (record.archived) return { kind: "gone" };
   const releaseId = request.releaseId ?? record.approvedReleaseId;
   if (typeof releaseId !== "string") return { kind: "missing" };
-  const head = (await transaction.get(datasetRef.collection("releases").doc(releaseId))).data();
+  const releaseRef = datasetRef.collection("releases").doc(releaseId);
+  const head = (await transaction.get(releaseRef)).data();
   if (!Number.isSafeInteger(head?.approvedRevision) || head.approvedRevision < 1) return { kind: "missing" };
-  if (request.revision !== null && request.revision !== head.approvedRevision) return { kind: "missing" };
+  if (request.revision !== null && request.revision > head.approvedRevision) return { kind: "missing" };
   // A revision that fails its digest is a fault (503 from the caller), not a missing file.
-  const projection = await readApprovedDatasetProjection({ firestore, transaction, datasetId: request.datasetId,
+  const current = await readApprovedDatasetProjection({ firestore, transaction, datasetId: request.datasetId,
     version: { mode: "pinned", releaseId } });
-  if (!datasetReleaseDownloadable(projection.release.reuse)) return { kind: "gone" };
-  return { kind: "download", projection };
+  // The current revision decides withdrawal, so a correction that removes rights or the license withdraws every revision.
+  if (!datasetReleaseDownloadable(current.release.reuse)) return { kind: "gone" };
+  if (request.revision === null || request.revision === current.revision) return { kind: "download", projection: current };
+  const stored = (await transaction.get(releaseRef.collection("revisions").doc(String(request.revision)))).data();
+  if (!stored) return { kind: "missing" };
+  const earlier = approvedRevisionProjection(stored, { datasetId: request.datasetId, releaseId, revision: request.revision });
+  return datasetReleaseDownloadable(earlier.release.reuse) ? { kind: "download", projection: earlier } : { kind: "gone" };
 }
 
 module.exports = { readDatasetDownload };
