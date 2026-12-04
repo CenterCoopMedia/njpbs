@@ -4,6 +4,8 @@
 
 This guide is for people and coding agents who build a plugin for Boardwalk, the NJ PBS staff CMS (content management system) at admin.njpbs.org. You can follow it without access to the Boardwalk source code.
 
+To publish one dataset, start with the [Boardwalk data plugin template](https://github.com/CenterCoopMedia/boardwalk-plugin-template). It includes a manifest, schema, sample feed, Boardwalk's validators and a workflow that publishes the feed and sends the nudge.
+
 ## 1. What a plugin is
 
 A plugin is a feature in its own GitHub repository. It connects to Boardwalk through the rules in this guide. Boardwalk is the "host". A plugin can supply three things:

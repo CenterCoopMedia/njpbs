@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-03",
+  "kind": "improved",
+  "title": "Start a data plugin from the Plugins page",
+  "body": "The How plugins work panel links to a GitHub template with a working dataset and instructions for getting its first feed approved in Boardwalk.",
+  "prs": []
+}

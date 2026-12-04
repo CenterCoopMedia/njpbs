@@ -73,7 +73,9 @@ describe("plugin library", () => {
     expect(within(card).getByText("Off")).toBeInTheDocument();
     expect(within(card).getByText("DH")).toBeInTheDocument();
     // One plugin leaves room for the steps that explain plugins.
-    expect(screen.getByRole("region", { name: "How plugins work" })).toBeInTheDocument();
+    const steps = screen.getByRole("region", { name: "How plugins work" });
+    expect(within(steps).getByRole("link", { name: "Boardwalk data plugin template on GitHub (opens in a new tab)" }))
+      .toHaveAttribute("href", "https://github.com/CenterCoopMedia/boardwalk-plugin-template");
 
     fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
     const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
