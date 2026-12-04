@@ -3,6 +3,7 @@
 const { createHash } = require("node:crypto");
 const { outputLimits, SEARCH_FILES_MAX, CHECKPOINT_FAMILIES } = require("./no-build-record-namespace");
 const { backgroundOutputForPath, isBackgroundAssetPath } = require("./post-background-paths");
+const { contentKey } = require("./post-background-storage");
 const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 const cache = new Map();
 // One current and one retained manifest for each reference-backed family.
@@ -45,8 +46,11 @@ async function readRecordManifest({ receipt, output, artifacts, signal, scope })
     requireValue(file && Object.keys(file).length === 5 && typeof file.path === "string" && file.path.length <= 512 &&
       !/[%?#\\\s]/.test(file.path) && file.path.startsWith("/") && !file.path.includes("//") && new URL(file.path, "https://background.invalid").pathname === file.path &&
       (backgroundOutputForPath(file.path) === output || isBackgroundAssetPath(file.path)) && !paths.has(file.path) &&
-      (ref.checkpoint ? file.key === `post-background-v1/preparation/${ref.checkpoint.operationId}/${receipt.contextDigest}/bytes/${file.digest}`
-        : file.key === `post-background-v1/${output}/${claim[2]}/${hash(file.path)}`) && /^[a-f0-9]{64}$/.test(file.digest ?? "") &&
+      /^[a-f0-9]{64}$/.test(file.digest ?? "") && (file.key === contentKey(file.digest) ||
+        // Receipts verified before content-addressed storage keep their job keys
+        // until the next release regenerates every family; then drop this branch.
+        (ref.checkpoint ? file.key === `post-background-v1/preparation/${ref.checkpoint.operationId}/${receipt.contextDigest}/bytes/${file.digest}`
+          : file.key === `post-background-v1/${output}/${claim[2]}/${hash(file.path)}`)) &&
       Number.isSafeInteger(file.size) && file.size >= 0 && file.size <= 16 * 1024 * 1024 &&
       typeof file.contentType === "string" && file.contentType.length <= 128 && !/[\r\n]/.test(file.contentType));
     paths.add(file.path); size += file.size;

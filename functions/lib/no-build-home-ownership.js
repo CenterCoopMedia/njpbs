@@ -113,7 +113,7 @@ function retainedHomeSource(state) {
       !validSha(publication.commitSha) || !Number.isSafeInteger(publication.generation) || publication.generation < 1 ||
       typeof publication.buildBatchId !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(publication.buildBatchId) ||
       !/^[a-f0-9]{64}$/.test(publication.digest ?? "") ||
-      typeof file.key !== "string" || !/^post-background-v1\/home\/[A-Za-z0-9-]+\/[a-f0-9]{64}$/.test(file.key) ||
+      typeof file.key !== "string" || !/^post-background-v1\/(?:bytes|home\/[A-Za-z0-9-]+)\/[a-f0-9]{64}$/.test(file.key) ||
       !/^[a-f0-9]{64}$/.test(file.digest ?? "") || !Number.isSafeInteger(file.size) || file.size < 1 || file.size > 16 * 1024 * 1024 ||
       !["application/json", "application/json; charset=utf-8"].includes(file.contentType)) refuse("The retained Home provider snapshot is unavailable.");
   return { file: { path: file.path, key: file.key, digest: file.digest, size: file.size, contentType: file.contentType },

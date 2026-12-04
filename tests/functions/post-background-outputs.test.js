@@ -36,7 +36,10 @@ const artifacts = {
   async put(key, bytes) {
     const path = join(directory, key);
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, bytes, { flag: "wx" });
+    // Like the storage adapter, identical content under its digest key is reused.
+    if (key.startsWith("post-background-v1/bytes/") && await readFile(path).then(stored => stored.equals(Buffer.from(bytes)), () => false)) return { reused: true };
+    // A concurrent identical write is answered like the adapter's 412: the caller reads back.
+    await writeFile(path, bytes, { flag: "wx" }).catch(error => { if (error.code !== "EEXIST" || !key.startsWith("post-background-v1/bytes/")) throw error; });
   },
   async get(key) {
     if (onRead) await onRead(key);
@@ -111,6 +114,9 @@ beforeAll(async () => {
   directory = await mkdtemp(join(tmpdir(), "background-2792-"));
 });
 beforeEach(async () => {
+  // Storage is content-addressed across jobs, so each test starts with an empty store.
+  await rm(directory, { recursive: true, force: true });
+  await mkdir(directory);
   await Promise.all(["cmsBackgroundOutputs", "cmsPosts", "cmsPublishQueue", "cmsVersionHistory", "cmsHomeSourceCatalogs"].map(name =>
     db.recursiveDelete(db.collection(name))));
   await db.doc("system/publicDeployment").delete();
@@ -1266,7 +1272,9 @@ describe("Post background publication at the database, artifact and HTTP boundar
   it("does not verify a generation whose stored bytes differ from the built bytes", async () => {
     await accept("publish-1", document());
     await owner({ artifacts: { ...artifacts, async get(key) {
-      return key.includes("/feed/") ? Buffer.from("wrong stored bytes") : artifacts.get(key);
+      // Keys name content, not families: select the feed by its stored bytes.
+      const bytes = await artifacts.get(key);
+      return bytes.toString("utf8").startsWith("feed revision") ? Buffer.from("wrong stored bytes") : bytes;
     } } }).recover();
     expect(await task("publish-1", "feed")).toMatchObject({ status: "failed", receipt: null });
     expect((await request("/feeds/news.xml")).status).toBe(503);

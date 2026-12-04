@@ -112,23 +112,25 @@ it("supersedes pending aliases when registration expands the output set at the s
 });
 
 
-it("serves the 846-Program checkpoint without copying its verified objects", async () => {
+// Checkpoints verified before content-addressed storage keep their bytes under the preparation prefix.
+it.each(["content", "preparation"])("serves the 846-Program checkpoint stored by %s key without copying its verified objects", async layout => {
   await enqueue(id, "programs");
   const paths = ["/programs/", "/shows/", ...Array.from({ length: 846 }, (_, i) =>
     [`/programs/legacy-${i}/`, `/shows/legacy-${i}/`]).flat()];
   const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
   const contextDigest = context.publicContextDigest(1), prefix = `post-background-v1/preparation/${id}/${contextDigest}`;
+  const stored = (hash: string) => layout === "content" ? `post-background-v1/bytes/${hash}` : `${prefix}/bytes/${hash}`;
   const objects = new Map<string, Buffer>(), writes: string[] = [];
   const files = paths.map(path => {
     const bytes = Buffer.from(`<!doctype html><html><main>Frozen ${path}</main></html>`), hash = digest(bytes);
-    objects.set(`${prefix}/bytes/${hash}`, bytes);
+    objects.set(stored(hash), bytes);
     return { path, file: `${path.slice(1)}index.html`, outputs: ["programs"], digest: hash, size: bytes.length, contentType: "text/html; charset=utf-8" };
   });
   const entries = files.map(file => ({ path: `files/${file.file}`, digest: file.digest, size: file.size }));
   const receipt = Buffer.from(JSON.stringify({ schemaVersion: 2, contextDigest, routes: [], files }));
-  objects.set(`${prefix}/bytes/${digest(receipt)}`, receipt);
+  objects.set(stored(digest(receipt)), receipt);
   entries.push({ path: "receipt.json", digest: digest(receipt), size: receipt.length });
-  const metadata = Buffer.from("{}"); objects.set(`${prefix}/bytes/${digest(metadata)}`, metadata);
+  const metadata = Buffer.from("{}"); objects.set(stored(digest(metadata)), metadata);
   for (const path of ["artifact-inventory.json", "public-context.json"]) entries.push({ path, digest: digest(metadata), size: metadata.length });
   const identity = { operationId: id, contextDigest, commitSha: runtime.release, owner: "cloudflare", cutoffMillis: 1000, admissionRevision: null };
   const checkpoint = Buffer.from(JSON.stringify({ schemaVersion: 1, identity, files: entries }));
@@ -151,7 +153,7 @@ it("serves the 846-Program checkpoint without copying its verified objects", asy
   expect((await owner.serve(new Request("https://njpbs.org/programs/legacy-845/")))?.status).toBe(200);
   const response = await owner.serve(new Request("https://njpbs.org/shows/legacy-845/"));
   expect(await response!.text()).toBe("<!doctype html><html><main>Frozen /shows/legacy-845/</main></html>");
-  objects.delete(`${prefix}/bytes/${files.at(-1)!.digest}`);
+  objects.delete(stored(files.at(-1)!.digest));
   expect((await owner.serve(new Request("https://njpbs.org/shows/legacy-845/")))?.status).toBe(503);
   await ref.update("receipt.fileManifest.digest", "f".repeat(64));
   expect((await owner.serve(new Request("https://njpbs.org/programs/legacy-845/")))?.status).toBe(503);

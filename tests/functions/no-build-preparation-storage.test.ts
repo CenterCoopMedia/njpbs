@@ -73,6 +73,34 @@ it("batches prepared-file readbacks eight at a time and commits the manifest onl
   expect(await cloud.restore("prepared", directory, digest)).toBe(digest);
   expect(await readFile(path.join(directory, "files/20.html"), "utf8")).toBe("unique files/20.html");
 });
+it("sends only bytes no earlier preparation stored", async () => {
+  const names = [...backgroundOutputFiles, "files/same.html", "files/changed.html"];
+  await mkdir(path.join(directory, "files"));
+  for (const name of names) await writeFile(path.join(directory, name), `first ${name === "files/changed.html" ? "old" : name}`);
+  await cloud.checkpoint("prepared", directory, names);
+  boundary.writes.length = 0;
+  boundary.reads.length = 0;
+  const next = createNoBuildPreparationStorage(bucket, app, { ...identity, operationId: "B".repeat(20) });
+  await writeFile(path.join(directory, "files/changed.html"), "first new");
+  const digest = await next.checkpoint("prepared", directory, names);
+  // One changed file and the new operation's manifest are sent; the rest are reused.
+  expect(boundary.writes).toEqual([`post-background-v1/bytes/${createHash("sha256").update("first new").digest("hex")}`,
+    `post-background-v1/preparation/${"B".repeat(20)}/${identity.contextDigest}/prepared.json`]);
+  await rm(directory, { recursive: true, force: true });
+  expect(await next.restore("prepared", directory, digest)).toBe(digest);
+  expect(await readFile(path.join(directory, "files/same.html"), "utf8")).toBe("first files/same.html");
+});
+it("restores a checkpoint stored before content-addressed storage", async () => {
+  const digest = await cloud.checkpoint("input", directory, backgroundInputFiles);
+  for (const [key, bytes] of [...boundary.objects]) {
+    if (!key.startsWith("post-background-v1/bytes/")) continue;
+    boundary.objects.delete(key);
+    boundary.objects.set(`${prefix}/bytes/${key.slice("post-background-v1/bytes/".length)}`, bytes);
+  }
+  await rm(directory, { recursive: true, force: true });
+  expect(await cloud.restore("input", directory, digest)).toBe(digest);
+  expect(await readFile(path.join(directory, "input.json"), "utf8")).toBe("retained input.json");
+});
 it("keeps a partial upload unrecoverable and completes the same operation on retry", async () => {
   boundary.reject(key => key.endsWith("/input.json"));
   await expect(cloud.checkpoint("input", directory, backgroundInputFiles)).rejects.toThrow();
@@ -91,7 +119,7 @@ it("retains the first complete checkpoint on an immutable retry", async () => {
 it("refuses changed bytes even when the storage CRC matches those changed bytes", async () => {
   await cloud.checkpoint("input", directory, backgroundInputFiles);
   const sha = createHash("sha256").update("retained input.json").digest("hex");
-  boundary.objects.set(`${prefix}/bytes/${sha}`, Buffer.from("changed"));
+  boundary.objects.set(`post-background-v1/bytes/${sha}`, Buffer.from("changed"));
   await expect(cloud.restore("input", directory)).rejects.toThrow("bytes differ");
 });
 it("rejects another cutoff or owner for the same operation", async () => {

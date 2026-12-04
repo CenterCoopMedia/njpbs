@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { createRequire } from "node:module";
@@ -9,6 +10,7 @@ export async function backgroundStorageFixture(bucket: string) {
   const objects = new Map<string, Buffer>();
   const writes: string[] = [];
   const reads: string[] = [];
+  const stats: string[] = [];
   let rejectReads = false;
   let rejectDelete: ((key: string) => boolean) | null = null;
   let beforeRead: ((key: string) => Promise<void>) | null = null;
@@ -51,7 +53,17 @@ export async function backgroundStorageFixture(bucket: string) {
       }
       if (objects.delete(key)) { response.writeHead(204).end(); return; }
     }
-    if (request.method === "GET" && url.pathname.startsWith(prefix)) {
+    if (request.method === "GET" && url.pathname.startsWith(prefix) && url.searchParams.get("alt") !== "media") {
+      // Metadata read, as GCS answers it: no object bytes.
+      const key = decodeURIComponent(url.pathname.slice(prefix.length));
+      stats.push(key);
+      const bytes = objects.get(key);
+      if (bytes) {
+        response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ name: key, bucket,
+          size: String(bytes.length), md5Hash: createHash("md5").update(bytes).digest("base64") }));
+        return;
+      }
+    } else if (request.method === "GET" && url.pathname.startsWith(prefix)) {
       const key = decodeURIComponent(url.pathname.slice(prefix.length));
       reads.push(key);
       await beforeRead?.(key);
@@ -68,7 +80,7 @@ export async function backgroundStorageFixture(bucket: string) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   process.env.STORAGE_EMULATOR_HOST = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  return { objects, writes, reads, onRead: (hook: typeof beforeRead) => { beforeRead = hook; }, refuseReads: (refuse: boolean) => { rejectReads = refuse; }, reject: (predicate: typeof rejectKey) => { rejectKey = predicate; },
+  return { objects, writes, reads, stats, onRead: (hook: typeof beforeRead) => { beforeRead = hook; }, refuseReads: (refuse: boolean) => { rejectReads = refuse; }, reject: (predicate: typeof rejectKey) => { rejectKey = predicate; },
     rejectDelete: (predicate: typeof rejectDelete) => { rejectDelete = predicate; },
     close: async () => {
       if (previousHost === undefined) delete process.env.STORAGE_EMULATOR_HOST;

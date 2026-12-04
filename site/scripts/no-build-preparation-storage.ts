@@ -7,7 +7,7 @@ import type { App } from "firebase-admin/app";
 import { assertRetainedImageCheckpoint, retainedImageManifestFile, MAX_RETAINED_IMAGE_BYTES } from "./retained-public-images";
 
 const require = createRequire(import.meta.url);
-const { createPostBackgroundStorage } = require("../../functions/lib/post-background-storage");
+const { createPostBackgroundStorage, storeContent, contentKey } = require("../../functions/lib/post-background-storage");
 const { CHECKPOINT_FILES_MAX, CHECKPOINT_BYTES_MAX, CHECKPOINT_MANIFEST_BYTES_MAX } = require("../../functions/lib/no-build-record-namespace");
 const digest = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const MAX_BYTES = 16 * 1024 * 1024;
@@ -140,7 +140,10 @@ export function createNoBuildPreparationStorage(bucket: string, app: App, identi
     try {
       await transferEach(manifest.files, transferWidth(stage), async file => {
         signal?.throwIfAborted();
-        const content = await read(`${prefix}/bytes/${file.digest}`, stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES);
+        const limit = stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES;
+        // Checkpoints stored before content-addressed storage keep their bytes under
+        // the preparation prefix; drop that fallback once no such checkpoint can be restored.
+        const content = await read(contentKey(file.digest), limit) ?? await read(`${prefix}/bytes/${file.digest}`, limit);
         if (!content) throw new PreparationIntegrityError("Preparation checkpoint object is missing");
         if (content.length !== file.size || digest(content) !== file.digest) throw new PreparationIntegrityError("Preparation checkpoint bytes differ");
         const target = path.join(staging, file.path);
@@ -182,8 +185,11 @@ export function createNoBuildPreparationStorage(bucket: string, app: App, identi
       await transferEach(files, transferWidth(stage), async file => {
         const bytes = await readFile(path.join(directory, file.path));
         if (bytes.length !== file.size || digest(bytes) !== file.digest) throw new Error("Preparation file changed");
-        const retained = await put(`${prefix}/bytes/${file.digest}`, bytes, stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES);
-        if (!retained.equals(bytes)) throw new Error("Preparation object digest conflict");
+        // Bytes an earlier preparation stored are reused by digest, not sent again.
+        const maxBytes = stage === "input" && file.path.startsWith("images/") ? MAX_RETAINED_IMAGE_BYTES : MAX_BYTES;
+        if (bytes.length > maxBytes) throw new Error("Preparation object exceeds its bound");
+        const stored = await storeContent(storage, bytes, { ...options(), maxBytes });
+        if (stored.digest !== file.digest) throw new Error("Preparation object digest conflict");
       });
       const retained = await put(`${prefix}/${stage}.json`, manifest);
       parseCheckpoint(retained, identity, stage);

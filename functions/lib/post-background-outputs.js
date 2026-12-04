@@ -19,6 +19,7 @@ const { RECORD_FAMILIES, CHECKPOINT_FAMILIES, VIDEO_CATALOG_OUTPUT, outputLimits
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
 const SUPPORTED_OUTPUTS = [...OUTPUTS, ...CHECKPOINT_FAMILIES];
 const { storeRecordManifest, readRecordManifest } = require("./post-background-record-manifest");
+const { storeContent, contentKey } = require("./post-background-storage");
 const OWNER = "post-background-v1";
 const LEASE_MS = 60_000;
 const ATTEMPT_MS = 20_000;
@@ -27,7 +28,6 @@ const WITHDRAWAL_STALE_MS = 60_000;
 const ALERT_AFTER_MS = 5 * 60_000;
 const MAX_BYTES = 16 * 1024 * 1024;
 const hash = value => createHash("sha256").update(value).digest("hex");
-const fileKey = (task, path) => `${OWNER}/${task.output}/${task.claim}/${hash(path)}`;
 const unique = values => [...new Set(values)].sort();
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -124,7 +124,7 @@ function validateGeneration(generation, task) {
   });
   const paths = new Set(files.map(file => file.path));
   requireValue(paths.size === files.length);
-  const manifest = files.map(file => ({ path: file.path, key: fileKey(task, file.path),
+  const manifest = files.map(file => ({ path: file.path, key: contentKey(file.digest),
     digest: file.digest, size: file.size, contentType: file.contentType }));
   // Search and record lists live in the immutable artifact store. Other
   // families retain their original inline representation.
@@ -437,12 +437,12 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         homeSource = generated.homeSource;
         const manifest = prepared?.manifest ?? [];
         stage = "storage";
+        // Files whose bytes an earlier job or the checkpoint already stored are
+        // reused by digest; only changed files are sent.
         async function storeFile(file) {
           signal.throwIfAborted();
-          const key = fileKey(claimed, file.path);
-          await artifacts.put(key, file.bytes, { contentType: file.contentType, signal });
-          const readback = await artifacts.get(key, { signal });
-          requireValue(readback instanceof Uint8Array && hash(readback) === file.digest);
+          const { key, digest: stored } = await storeContent(artifacts, file.bytes, { contentType: file.contentType, signal });
+          requireValue(stored === file.digest);
           return { path: file.path, key, digest: file.digest, size: file.size, contentType: file.contentType };
         }
         // Search and record catalogs have many independent files. Keep one bounded I/O

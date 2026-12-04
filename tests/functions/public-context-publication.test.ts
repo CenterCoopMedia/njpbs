@@ -1161,7 +1161,7 @@ it("closes fixture responses so later transfers cannot reuse an expiring idle so
   const key = "post-background-v1/connection-lifetime";
   boundary.objects.set(key, bytes);
   const read = () => new Promise<{ bytes: Buffer; connection?: string; reused: boolean }>((resolve, reject) => {
-    const request = get(`${process.env.STORAGE_EMULATOR_HOST}/b/fixture-bucket/o/${encodeURIComponent(key)}`, { agent }, response => {
+    const request = get(`${process.env.STORAGE_EMULATOR_HOST}/b/fixture-bucket/o/${encodeURIComponent(key)}?alt=media`, { agent }, response => {
       const chunks: Buffer[] = [];
       response.on("data", chunk => chunks.push(Buffer.from(chunk)));
       response.once("error", reject);
