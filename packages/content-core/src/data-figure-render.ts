@@ -367,6 +367,8 @@ export function renderDataFigure(
   data: DataFigureData,
   projection: DatasetPublicProjection | null | undefined,
   headingLevel = 2,
+  /** The public site origin, for HTML shown on another origin such as the Boardwalk preview. */
+  downloadOrigin = "",
 ): string {
   if (!validDatasetId(blockId) || !isDataFigureData(data, true) ||
     !isDatasetPublicProjection(projection) || !matchesBlock(data, projection)) return FAILURE_MARKUP;
@@ -387,8 +389,8 @@ export function renderDataFigure(
   // The files of the revision this figure shows, so the download matches it byte for byte.
   const downloads = datasetReleaseDownloadable(release.reuse)
     ? `<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ` +
-      `<span class="cms-data-figure__download-links"><a href="${escapeHtml(datasetDownloadHref(projection, "csv"))}" download>CSV</a> ` +
-      `<a href="${escapeHtml(datasetDownloadHref(projection, "json"))}" download>JSON</a></span> ` +
+      `<span class="cms-data-figure__download-links"><a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "csv"))}" download>CSV</a> ` +
+      `<a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "json"))}" download>JSON</a></span> ` +
       `<span>License: ${escapeHtml(release.reuse.license?.trim() ?? "")}</span></p>`
     : "";
 

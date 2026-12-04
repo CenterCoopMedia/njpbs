@@ -183,6 +183,9 @@ describe("data figure renderer", () => {
     expect(html).toContain('<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ' +
       '<span class="cms-data-figure__download-links"><a href="/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2" download>CSV</a> ' +
       '<a href="/api/v1/datasets/synthetic-rate/september-2026.json?revision=2" download>JSON</a></span> <span>License: CC &lt;BY&gt; 4.0</span></p></figcaption>');
+    // The Boardwalk preview runs on another origin, so its links name the public site.
+    expect(renderDataFigure("figure-a", data, licensed, 2, "https://njpbs.org"))
+      .toContain('<a href="https://njpbs.org/api/v1/datasets/synthetic-rate/september-2026.csv?revision=2" download>CSV</a>');
     licensed.release.reuse.exports = "denied";
     expect(renderDataFigure("figure-a", data, licensed)).not.toContain("Download the data");
   });
