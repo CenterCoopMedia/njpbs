@@ -147,7 +147,7 @@ describe("navigation preferences panel", () => {
       "Media library",
     ]);
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Media library moved to position 4 of 14.",
+      "Media library moved to position 4 of 15.",
     );
   });
 
@@ -252,6 +252,7 @@ describe("navigation preferences panel", () => {
         "staff-access",
         "analytics",
         "reports",
+        "plugins",
         "admin-settings",
       ],
       hidden: ["activity"],

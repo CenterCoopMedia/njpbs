@@ -386,6 +386,25 @@ For a disputed or unexpected action:
 
 Do not edit activity records or screenshots to make the sequence appear simpler.
 
+## Manage plugins
+
+A plugin brings data into Boardwalk from its own GitHub repository. Open **Plugins** under Administration. Publishers and admins can open it.
+
+The plugin library shows a card for each installed plugin: its icon, name, publisher, a one-line summary and its status (**On**, **Off**, **Held** or **Needs approval**). Select a card to open the plugin. Its page shows the description, its features, what the plugin can do, the version and commit Boardwalk installed, and its data connections. **All plugins** goes back to the library.
+
+To install a plugin, an admin selects **Install a plugin**, enters the repository as owner/name and a full 40-character commit, then selects **Review install**. The next screen shows the repository and the full commit again, and what the plugin can read. Boardwalk keeps the plugin's manifest, schemas and icon from that commit. A new plugin is off, so installing changes nothing on the site until an admin opens it and selects **Turn on**.
+
+Each dataset the plugin offers is listed under **Data connections**. A publisher chooses a Boardwalk dataset and selects **Connect**. The first feed then waits for a publisher to select **Approve**, which publishes it at once. Later feeds publish on their own. **Pause** stops new feeds for one connection; **Resume** lets them through again. **Change dataset** points a connection at another Boardwalk dataset; the next feed then waits for approval again. The list keeps connections to datasets that the current plugin version no longer offers. Pause an active connection to free its place.
+
+A connection can show these states:
+
+- **Waiting for approval**: a feed is ready and needs a publisher's approval.
+- **Held**: Boardwalk cannot take a feed now. The message says why and what clears it.
+- **Last feed failed**: the newest feed did not pass its checks. The message stays until that feed or a newer one passes.
+- **Paused**, **Publishing** or **No feed yet**.
+
+**Turn off** stops Boardwalk from taking any feed from the plugin at once. Its published data stays on the site. Turning it on again does not replay feeds sent while it was off.
+
 ## Maintain Admin settings
 
 <figure class="admin-docs-video">

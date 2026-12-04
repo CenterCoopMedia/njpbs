@@ -72,6 +72,9 @@ const lazyAuthorProfileRoute: RouteObject["lazy"] = async () => ({
 const lazyAuthorProfilesRoute: RouteObject["lazy"] = async () => ({
   Component: (await adminRouteModules.authorProfiles()).AuthorProfilesRoute,
 });
+const lazyPluginsRoute: RouteObject["lazy"] = async () => ({
+  Component: (await adminRouteModules.plugins()).PluginsRoute,
+});
 const lazyAdminSettingsRoute: RouteObject["lazy"] = async () => ({
   Component: (await adminRouteModules.adminSettings()).AdminSettingsRoute,
 });
@@ -331,6 +334,15 @@ export function buildRoutes(): RouteObject[] {
               handle: {
                 title: "Staff access",
                 description: "Review staff roles and area grants.",
+              } satisfies RouteHandle,
+            },
+            {
+              path: segment(ROUTE_PATHS.plugins),
+              lazy: lazyPluginsRoute,
+              hydrateFallbackElement: <RouteLoading />,
+              handle: {
+                title: "Plugins",
+                description: "Install plugins, connect their data and approve the first feed of each connection.",
               } satisfies RouteHandle,
             },
             {

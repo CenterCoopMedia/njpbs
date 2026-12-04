@@ -15,7 +15,7 @@ export function isSafeNavigationUrl(value: unknown): value is string {
   if (typeof value !== "string" || !value || value.length > MAX_NAVIGATION_URL_LENGTH || /[^\x21-\x7e]|\\/.test(value)) return false;
   if (/%(?:2e|2f|5c)/i.test(value) || /(?:^|\/)\.{1,2}(?:\/|[?#]|$)/.test(value)) return false;
   if (value.startsWith("/")) {
-    return /^\/(?:[?#].*)?$/.test(value) || /^\/(?:content|media|voiceovers|dashboard|activity|analytics|publish-queue|reports|guide|resources|staff-access|staff-profiles|admin|account|post-templates|premiere|live-production|cuez-storydesk)(?:[/?#].*)?$/.test(value);
+    return /^\/(?:[?#].*)?$/.test(value) || /^\/(?:content|media|voiceovers|dashboard|activity|analytics|publish-queue|reports|guide|resources|staff-access|staff-profiles|plugins|admin|account|post-templates|premiere|live-production|cuez-storydesk)(?:[/?#].*)?$/.test(value);
   }
   if (!/^https:\/\/[A-Za-z0-9.-]+(?::[0-9]+)?(?:[/?#].*)?$/.test(value)) return false;
   try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password; } catch { return false; }

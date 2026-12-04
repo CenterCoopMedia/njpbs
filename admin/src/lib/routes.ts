@@ -49,6 +49,7 @@ export const ROUTE_PATHS = {
   liveProductionStudio: "/live-production/studio",
   staffAccess: "/staff-access",
   authorProfiles: "/staff-profiles",
+  plugins: "/plugins",
 } as const;
 
 // A route's category for the performance receipt (#1064): the kind of surface, never its
@@ -83,6 +84,7 @@ export function routeCategoryForPath(pathname: string): RouteCategory {
   if (path === ROUTE_PATHS.adminCosts) return "costs";
   if (path === ROUTE_PATHS.adminSettings) return "admin-settings";
   if (path === ROUTE_PATHS.staffAccess) return "staff-access";
+  if (path === ROUTE_PATHS.plugins) return "plugins";
   return "not-found";
 }
 
@@ -102,6 +104,11 @@ export function accountSettingsPath(): string {
 // account settings, which holds CMS display preferences and nothing public.
 export function accountProfilePath(): string {
   return ROUTE_PATHS.accountProfile;
+}
+
+// Boardwalk plugins: installs, data connections and their approvals (docs/cms/plugins.md).
+export function pluginsPath(): string {
+  return ROUTE_PATHS.plugins;
 }
 
 // The admin roster of author profiles, gated by the staff-account capability.

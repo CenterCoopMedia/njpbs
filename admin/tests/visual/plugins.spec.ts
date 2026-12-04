@@ -1,0 +1,167 @@
+import sharp from "sharp";
+import { expect, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+
+// The plugin library (docs/cms/plugins.md, build-order item 5) in the real shell: cards with an
+// icon or a monogram tile, and a detail view with branding, version and data connections.
+const COMMIT = "4f1c2a9be8d07a63c15e2f90b7d4a8c6e3f21b05";
+const status = (id: string, name: string, enabled: boolean, connections: object[], branding: object, iconDigest: string | null = null) => ({
+  plugin: { id, name, repository: `njpbs/${id}`, enabled, version: 3, activeVersionId: `${id}-${COMMIT}`,
+    installedAt: "2026-12-03T14:00:00Z", updatedAt: "2026-12-03T14:00:00Z" },
+  activeVersion: { id: `${id}-${COMMIT}`, commit: COMMIT, manifestDigest: "9b".repeat(32), iconDigest,
+    schemaDigests: { rates: "e7".repeat(32), outages: "3d".repeat(32) },
+    manifest: { name, version: "1.4.0", permissions: ["datasets:read", "datasets:connect", "embeds"], datasets: [
+      { key: "rates", title: "Residential electricity rates", kind: "dataset-release", schema: "schemas/rates.json" },
+      { key: "outages", title: "Monthly outage minutes", kind: "dataset-release", schema: "schemas/outages.json" },
+    ], ...branding } },
+  connections,
+});
+const connection = (datasetKey: string, patch: object) => ({
+  pluginId: "electricity", datasetKey, config: { datasetId: "nj-electricity" }, version: 2, configRevision: 1, authorizedConfigRevision: null,
+  paused: false, lastCheckAt: "2026-12-03T15:10:00Z", lastSourceSuccessAt: "2026-12-03T15:10:00Z", lastGoodAt: null,
+  lastHoldReason: null, holdKind: null, feedFailure: null, pendingCommit: "8e2d".repeat(10),
+  pendingGeneratedAt: "2026-12-03T14:55:00Z", pendingPointCount: 24, ...patch,
+});
+const PLUGINS = [
+  status("electricity", "NJ electricity", true, [
+    connection("rates", {}),
+    connection("outages", { pendingCommit: null, lastGoodAt: "2026-12-02T09:00:00Z",
+      lastHoldReason: "The Boardwalk dataset has a staff draft open.", holdKind: "dataset" }),
+  ], { publisher: "NJ Spotlight News", summary: "Monthly electricity prices and outages for New Jersey, with sources.",
+    description: "Brings the Board of Public Utilities' monthly residential electricity rates and outage minutes into Boardwalk datasets, so charts and figures in stories stay current without hand edits.",
+    features: ["Monthly residential rates by utility", "Outage minutes by county", "Source and date on every figure", "Updates only after a publisher approves the first feed"] },
+  "ab".repeat(32)),
+  status("data-hub", "Data Hub", false, [], { publisher: "NJ PBS data team", summary: "Figures with sources and embeds for stories.",
+    description: "New Jersey figures with sources and embeds." }),
+  status("tide-gauges", "Tide gauges", true, [], { summary: "Water levels from coastal gauges, every hour.", description: "Coastal water levels." }),
+];
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Answers the plugin and dataset calls; `delay` holds each answer back, as a slow network does. */
+async function answer(page: Page, delay = 0) {
+  const icon = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb400"/><stop offset="1" stop-color="#f06400"/></linearGradient></defs>
+    <rect width="256" height="256" rx="56" fill="url(#g)"/><path d="M142 36 76 144h46l-12 76 70-112h-48z" fill="#fff"/></svg>`)).png().toBuffer();
+  await page.route("**/cmsPlugins", async (route) => {
+    const body = route.request().postDataJSON() as { action: string; pluginId?: string };
+    // Icons come last, so their tiles must already hold their size.
+    await wait(body.action === "icon" ? delay * 2 : delay);
+    if (body.action === "icon") return route.fulfill({ json: { success: true, icon: body.pluginId === "electricity"
+      ? { contentType: "image/png", size: 256, digest: "ab".repeat(32), data: icon.toString("base64") } : null } });
+    if (body.action === "status") return route.fulfill({ json: { success: true, ...PLUGINS.find((item) => item.plugin.id === body.pluginId) } });
+    return route.fulfill({ json: { success: true, plugins: PLUGINS, nextCursor: null } });
+  });
+  await page.route("**/cmsDatasets", async (route) => { await wait(delay); return route.fulfill({ json: { success: true, nextCursor: null,
+    datasets: [{ id: "nj-electricity", title: "New Jersey electricity" }, { id: "nj-outages", title: "New Jersey outages" }] } }); });
+}
+
+// Every layout shift counts, those right after a click included: the target is none at all.
+const RECORD_SHIFTS = `window.__cls = 0; new PerformanceObserver((list) => {
+  for (const entry of list.getEntries()) window.__cls += entry.value;
+}).observe({ type: "layout-shift", buffered: true });`;
+const takeShift = async (page: Page) => page.evaluate(() => {
+  const value = (window as unknown as { __cls: number }).__cls;
+  (window as unknown as { __cls: number }).__cls = 0;
+  return Math.round(value * 1000) / 1000;
+});
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`the plugin library and a plugin's detail view at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await answer(page);
+    await page.goto("/gallery.html?embed=shell-plugins");
+    const card = page.getByRole("link", { name: /NJ electricity/ });
+    await expect(card.locator("img")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Data Hub/ }).getByText("DH")).toBeVisible();
+    await expect(card.getByText("Held")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByRole("region", { name: "How plugins work" })).toBeVisible();
+    // The rail scrolls: its last destination can always be reached.
+    if (width >= 992) {
+      const last = page.getByRole("navigation", { name: "Primary" }).getByRole("link").last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport({ ratio: 1 });
+      await page.getByRole("navigation", { name: "Primary" }).evaluate((nav) => { nav.scrollTop = 0; });
+    }
+    await page.screenshot({ path: testInfo.outputPath(`plugins-library-${width}.png`), fullPage: true });
+
+    await card.click();
+    const detail = page.getByRole("article", { name: "NJ electricity" });
+    await expect(detail.getByText("Outage minutes by county")).toBeVisible();
+    await expect(detail.getByText(/staff draft open\. It clears when the Boardwalk dataset/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`plugins-detail-${width}.png`), fullPage: true });
+
+    await detail.getByRole("link", { name: "All plugins" }).click();
+    await page.getByRole("button", { name: "Install a plugin" }).click();
+    const install = page.getByRole("dialog", { name: "Install a plugin" });
+    await install.getByLabel("Repository").fill("sanchezbrent/boardwalk-data-hub");
+    await install.getByLabel("Commit").fill(COMMIT);
+    await install.getByRole("button", { name: "Review install" }).click();
+    const review = page.getByRole("dialog", { name: "Install this plugin?" });
+    await expect(review.getByText(COMMIT)).toBeVisible();
+    await expect(review.getByRole("button", { name: "Install" })).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: testInfo.outputPath(`plugins-install-${width}.png`) });
+  });
+
+  test(`a publisher sees connections without install or the off switch at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await answer(page);
+    await page.goto("/gallery.html?embed=shell-plugins-publisher");
+    await expect(page.getByRole("button", { name: "Install a plugin" })).toHaveCount(0);
+    await page.getByRole("link", { name: /NJ electricity/ }).click();
+    const detail = page.getByRole("article", { name: "NJ electricity" });
+    await expect(detail.getByRole("button", { name: "Approve" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Turn (on|off)/ })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`plugins-publisher-${width}.png`), fullPage: true });
+  });
+}
+
+for (const [width, height] of [[1280, 900], [390, 844]]) {
+  test(`no layout shift on the plugin library, a plugin, its dialogs and the way back at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Network.enable");
+    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+    await page.addInitScript(RECORD_SHIFTS);
+    // Delay the app's data and icons while Vite serves the gallery modules at normal speed.
+    await answer(page, 1200);
+    const shifts: Record<string, number> = {};
+    await page.goto("/gallery.html?embed=shell-plugins");
+    const card = page.getByRole("link", { name: /NJ electricity/ });
+    await expect(card.locator("img")).toBeVisible({ timeout: 20_000 });
+    await wait(600);
+    shifts.load = await takeShift(page);
+
+    await card.click();
+    const detail = page.getByRole("article", { name: "NJ electricity" });
+    await expect(detail.getByText("Outage minutes by county")).toBeVisible();
+    await page.waitForResponse((response) => response.url().includes("cmsDatasets"));
+    await wait(1500);
+    shifts.openPlugin = await takeShift(page);
+
+    await detail.getByRole("button", { name: "Approve" }).click();
+    const approve = page.getByRole("dialog", { name: /Approve the waiting feed/ });
+    await expect(approve).toBeVisible();
+    await wait(400);
+    shifts.approveDialog = await takeShift(page);
+    await approve.getByRole("button", { name: "Cancel" }).click();
+    await wait(400);
+    await takeShift(page);
+
+    await detail.getByRole("link", { name: "All plugins" }).click();
+    await expect(card).toBeVisible();
+    await wait(800);
+    shifts.back = await takeShift(page);
+
+    await page.getByRole("button", { name: "Install a plugin" }).click();
+    await expect(page.getByRole("dialog", { name: "Install a plugin" })).toBeVisible();
+    await wait(400);
+    shifts.installDialog = await takeShift(page);
+
+    testInfo.annotations.push({ type: "layout-shift", description: JSON.stringify(shifts) });
+    console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify(shifts)}`);
+    for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
+  });
+}

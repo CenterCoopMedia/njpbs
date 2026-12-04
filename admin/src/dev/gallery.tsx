@@ -161,6 +161,7 @@ import {
 } from "../components/EditorWorkspace";
 import { QueueList, type QueueItem } from "../components/QueueList";
 import { AccountSettingsRoute } from "../routes/AccountSettingsRoute";
+import { PluginsSurface } from "../routes/PluginsRoute";
 import { NavigationPreferences } from "../components/NavigationPreferences";
 import { NewsroomHome, type NewsroomRecord } from "../components/NewsroomHome";
 import { RecordList, type RecordListPage } from "../components/RecordList";
@@ -337,6 +338,7 @@ const contributor: Principal = {
   grants: [{ role: "contributor", sections: ["news"], registeredMediaSections: ["news"] }],
 };
 const readOnly: Principal = { id: "ro", grants: [] };
+const publisher: Principal = { id: "pu", grants: [{ role: "editor", tier: "publisher" }] };
 const CONTRIBUTOR_REQUIRED_NAVIGATION = {
   custom: [],
   version: NAVIGATION_PREFERENCES_VERSION,
@@ -1799,6 +1801,11 @@ function ShellSpecimen({
               } satisfies RouteHandle,
             },
             {
+              path: "plugins",
+              element: <PluginsSurface getIdToken={async () => "local-gallery-fixture"} />,
+              handle: { title: "Plugins", description: "Install plugins, connect their data and approve the first feed of each connection." } satisfies RouteHandle,
+            },
+            {
               path: "account/settings",
               element: <AccountSettingsRoute />,
               handle: { title: "Account settings", description: "Arrange your navigation and choose control labels." } satisfies RouteHandle,
@@ -2654,6 +2661,18 @@ export const SHOTS: Shot[] = [
     title: "Video library in the admin shell",
     note: "The real video toolbar and signed-in rail together for mobile navigation checks.",
     render: () => <ShellSpecimen initialEntry="/media/videos" />,
+  },
+  {
+    id: "shell-plugins",
+    title: "Admin shell — plugins",
+    note: "The Plugins page as an admin sees it: install, the off switch, digests and data connections. The visual spec answers cmsPlugins and cmsDatasets.",
+    render: () => <ShellSpecimen initialEntry="/plugins" />,
+  },
+  {
+    id: "shell-plugins-publisher",
+    title: "Admin shell — plugins for a publisher",
+    note: "A publisher approves, pauses and resumes connections but neither installs nor switches a plugin.",
+    render: () => <ShellSpecimen initialEntry="/plugins" principal={publisher} />,
   },
   {
     id: "shell-home",
