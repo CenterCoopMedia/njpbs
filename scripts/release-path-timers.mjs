@@ -1,18 +1,23 @@
-// Lists the files the release path runs and the time constructs in them.
-// tests/scripts/release-path-waits.test.mjs is the only caller. Run this file
-// with --list to print every site.
+// Counts the timers on the release path for #651: the files the release path
+// runs and each place where they stop or pace work by a clock or a count.
+//   node scripts/release-path-timers.mjs          counts by construct and file
+//   node scripts/release-path-timers.mjs --list   every site
+// This is a report, not a gate. It matches text, so it has known limits:
+// - A wait whose duration is a variable, such as sleep(intervalMs), is missed.
+// - A timer in code reached only through configuration or a computed path is
+//   missed unless its file is in RELEASE_ENTRIES.
+// Delete this script when #651 closes.
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
-export const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "../..");
-export const REMAINING = "tests/scripts/release-path-waits-remaining.json";
+const ROOT = resolve(dirname(new URL(import.meta.url).pathname), "..");
 // Tracked files only: build outputs differ between machines.
 const TRACKED = new Set(execFileSync("git", ["ls-files", "-z"], { cwd: ROOT, encoding: "utf8" }).split("\0").filter(Boolean));
 
 // The release run, the candidate build, the publish path, the confirmation and
 // recovery functions, and the dev and production deploy workflows.
-export const RELEASE_ENTRIES = [
+const RELEASE_ENTRIES = [
   ".github/workflows/cms-dev-deploy.yml",
   ".github/workflows/cms-dev-publish.yml",
   ".github/workflows/cms-deploy.yml",
@@ -89,7 +94,7 @@ function namedCode(file, text) {
   return found.filter(path => TRACKED.has(path) && !path.startsWith("tests/"));
 }
 
-export function listReleasePathFiles() {
+function listReleasePathFiles() {
   const seen = new Set(), queue = [...RELEASE_ENTRIES];
   while (queue.length) {
     const file = queue.shift();
@@ -103,7 +108,7 @@ export function listReleasePathFiles() {
 }
 
 // Each construct is a way for code to stop work by a clock or a count.
-export const CODE_CONSTRUCTS = [
+const CODE_CONSTRUCTS = [
   ["setTimeout", /\bsetTimeout\s*\(/],
   ["setInterval", /\bsetInterval\s*\(/],
   ["timers/promises", /["']node:timers\/promises["']|["']timers\/promises["']/],
@@ -116,10 +121,11 @@ export const CODE_CONSTRUCTS = [
   // skew, retention and media lengths. Their names say which.
   ["duration constant", /\b(?![A-Z0-9_]*(?:LEASE|TTL|SKEW|RETENTION|LIFETIME|SESSION|DURATION|TIMESTAMP|PASSAGE|AUDIO_SECONDS|_AGE))[A-Z][A-Z0-9_]*(?:_MS|_SECONDS|_MINUTES|TIMEOUT|DEADLINE|STALL|BUDGET|BACKSTOP)\b[A-Z0-9_]*\s*=/],
   ["attempt cap", /\b[A-Z][A-Z0-9_]*(?:ATTEMPTS|RETRIES|ROUNDS|POLLS|ATTEMPT_LIMIT|RETRY_LIMIT)\b[A-Z0-9_]*\s*=\s*[\d(]|\bmax(?:Attempts|Retries|Rounds|Polls)\b|\b(?:attempts?|failures|retries|tries|rounds|polls)\s*(?:>=|>|===|<=|<)\s*(?:[2-9]|[1-9]\d+)\b/],
-  // "deadline-exceeded" is a gRPC status name, not a limit.
-  ["deadline", /\bdeadline\b(?!-exceeded)/i],
+  // "deadline-exceeded" is a gRPC status name, not a limit. Text in quotes,
+  // such as an editorial tag, is content (see codeOutsideStrings).
+  ["deadline", /\bdeadline\b(?!-exceeded)/i, { outsideStrings: true }],
 ];
-export const SHELL_CONSTRUCTS = [
+const SHELL_CONSTRUCTS = [
   ["timeout-minutes", /\btimeout-minutes\s*:/],
   ["timeout command", /(?:^|[\s;|&(])timeout\s+(?:-\w+\s+)*\d/],
   ["sleep", /(?:^|[\s;|&(])sleep\s+\d/],
@@ -128,31 +134,30 @@ export const SHELL_CONSTRUCTS = [
   ["--timeout flag", /--timeout[=\s]+\d/],
 ];
 
-export function countByFile(sites) {
-  const counts = {};
-  for (const site of sites) counts[site.file] = (counts[site.file] ?? 0) + 1;
-  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+// Quoted text becomes "", so a construct marked outsideStrings ignores content.
+function codeOutsideStrings(line) {
+  return line.replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
 }
 
-export function timeSites(files = listReleasePathFiles()) {
+function timeSites(files) {
   const sites = [];
   for (const file of files) {
     const constructs = CODE.test(file) ? CODE_CONSTRUCTS : SHELL_CONSTRUCTS;
     readFileSync(join(ROOT, file), "utf8").split("\n").forEach((line, index) => {
       if (/^\s*(?:\/\/|\/?\*|#)/.test(line)) return;
-      for (const [name, pattern] of constructs) {
-        if (pattern.test(line)) { sites.push({ file, line: index + 1, construct: name, text: line.trim().slice(0, 160) }); break; }
+      for (const [name, pattern, options] of constructs) {
+        if (pattern.test(options?.outsideStrings ? codeOutsideStrings(line) : line)) {
+          sites.push({ file, line: index + 1, construct: name, text: line.trim().slice(0, 160) });
+          break;
+        }
       }
     });
   }
   return sites;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname)) {
-  const files = listReleasePathFiles(), sites = timeSites(files);
-  const byConstruct = {};
-  for (const site of sites) byConstruct[site.construct] = (byConstruct[site.construct] ?? 0) + 1;
-  console.log(JSON.stringify({ files: files.length, sites: sites.length, byConstruct }, null, 1));
-  if (process.argv.includes("--write-remaining")) writeFileSync(join(ROOT, REMAINING), `${JSON.stringify(countByFile(sites), null, 2)}\n`);
-  if (process.argv.includes("--list")) for (const site of sites) console.log(`${site.file}:${site.line}\t${site.construct}\t${site.text}`);
-}
+const tally = (sites, key) => Object.fromEntries(Object.entries(Object.groupBy(sites, site => site[key]))
+  .map(([name, group]) => [name, group.length]).sort(([, a], [, b]) => b - a));
+const files = listReleasePathFiles(), sites = timeSites(files);
+console.log(JSON.stringify({ files: files.length, sites: sites.length, byConstruct: tally(sites, "construct"), byFile: tally(sites, "file") }, null, 1));
+if (process.argv.includes("--list")) for (const site of sites) console.log(`${site.file}:${site.line}\t${site.construct}\t${site.text}`);

@@ -144,7 +144,6 @@ jobs:
           tests/scripts/ugc-r2-policy.test.mjs
           tests/scripts/write-ugc-consent-config.test.mjs
           tests/scripts/check-lock-delta.test.mjs
-          tests/scripts/release-path-waits.test.mjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         with:
