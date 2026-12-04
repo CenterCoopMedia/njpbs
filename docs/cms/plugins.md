@@ -101,12 +101,33 @@ an admin, the same as any other increase.
 
 The builder does not control the build or the review that Boardwalk trusts.
 
-- The builder tags a commit in the plugin repository. The fleet watch or an
-  admin starts the host intake workflow,
+- The builder tags a commit in the plugin repository. In Boardwalk, an admin
+  reviews the new release, selects **Start trusted build**, then selects
+  **Check build status** to see progress and the result of code review. The
+  fleet watch or an admin can also start the host intake workflow,
   [`.github/workflows/plugin-intake.yml`](../../.github/workflows/plugin-intake.yml),
   with the plugin id, repository and full commit SHA. Production uses the
   `PLUGIN_INTAKE_URL` repository variable. Choose development to send the build
   to `CMS_DEV_PLUGIN_INTAKE_URL`. No scheduled tag scan exists.
+- The Boardwalk request submits the installed repository and exact commit it
+  resolved for the release. The host uses the existing publisher GitHub App
+  with Contents write access to the host repository. The workflow accepts
+  Boardwalk events only from the actor in `CMS_DEV_DISPATCH_ACTOR`. A
+  repository dispatch can record an archive only in the Firebase project
+  that holds the matching build request for that plugin and commit. Each
+  Firebase environment that starts builds needs the existing publisher App
+  identity and credentials in its own Functions configuration. Set
+  `CMS_PUBLISH_GITHUB_REPOSITORY` to the same repository as
+  `PLUGIN_INTAKE_REPOSITORY`, and configure the publisher App and installation
+  IDs and the two existing publisher App secrets. The release owner turns on
+  `CMS_DEV_PLUGIN_INTAKE_DISPATCH_ENABLED` for development or
+  `PLUGIN_INTAKE_DISPATCH_ENABLED` for production after it can bind the key.
+  This avoids a deploy failure when a Firebase project lacks the key.
+  Boardwalk also checks the App configuration before dispatch. Remove the
+  switch once both environments provision the App as part of setup.
+  Use **Check build status**
+  after a request whose response could not be confirmed. The run name
+  identifies the exact request in GitHub.
 - The workflow's `build` job checks out that exact commit and runs
   `npm ci --ignore-scripts` and `npm run build:plugin` in a Node container
   pinned by digest, so plugin code cannot reach the runner's cache token. It then packs
@@ -124,8 +145,8 @@ The builder does not control the build or the review that Boardwalk trusts.
   `repository` and `repository_id` are the configured host repository
   (Functions parameters `PLUGIN_INTAKE_REPOSITORY` and
   `PLUGIN_INTAKE_REPOSITORY_ID`; `CenterCoopMedia/njpbs` in production), its
-  `ref` is `refs/heads/main`, its `event_name` is
-  `workflow_dispatch`, and its `workflow_ref` is
+  `ref` is `refs/heads/main`, its `event_name` is `workflow_dispatch`
+  or `repository_dispatch`, and its `workflow_ref` is
   `CenterCoopMedia/njpbs/.github/workflows/plugin-intake.yml@refs/heads/main`.
   When the token also has `job_workflow_ref`, it must name the same file. A
   token from a plugin repository's own workflow is refused. Boardwalk computes the digest itself and runs checks 2, 3, 4 and 6 on
@@ -501,7 +522,7 @@ once:
 
 Every action writes one entry with the existing helpers
 (`functions/lib/audit.js:15`, `:41`, collection `admin_logs`, `audit.js:7`):
-`plugin.install`, `plugin.version.build` (actor `plugin-intake`, with the
+`plugin.install`, `plugin.version.build.request`, `plugin.version.build` (actor `plugin-intake`, with the
 workflow run id), `plugin.version.review`, `plugin.version.activate`,
 `plugin.version.rollback`,
 `plugin.enable`, `plugin.disable`, `plugin.connection.approve`, `.pause`,

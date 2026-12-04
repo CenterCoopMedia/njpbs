@@ -93,6 +93,7 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
       return { update: mocks.update ?? { state: "current", release: RELEASES[1], commit: COMMIT } };
     }
     if (body.action === "reviewUpdate") return mocks.updateReview ?? updateReview("build");
+    if (body.action === "startUpdateBuild") return { run: { state: "requested", url: null } };
     if (body.action === "applyUpdate") return { plugin: { ...status(true, []).plugin, version: 5 } };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "requests") {
@@ -513,6 +514,27 @@ describe("plugin updates", () => {
     expect(within(dialog).getByText("This release is a prerelease.")).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
     expect(calls("applyUpdate")).toHaveLength(0);
+  });
+
+  it("starts the exact release build and checks its review without leaving Boardwalk", async () => {
+    const unbuilt = updateReview("github");
+    mocks.update = available;
+    mocks.updateReview = { ...unbuilt, review: { ...unbuilt.review, build: { state: "none", reason: null }, canStartBuild: true, run: null } };
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    fireEvent.click(await within(detail).findByRole("button", { name: "Review update" }));
+    const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Start trusted build" }));
+    expect(await within(dialog).findByText("Boardwalk requested the build from GitHub.")).toBeVisible();
+    expect(calls("startUpdateBuild")[0][2]).toEqual({ action: "startUpdateBuild", pluginId: "data-hub", tag: "v1.3.0", commit: NEXT });
+    expect(within(dialog).getByRole("button", { name: "Start trusted build" })).toBeDisabled();
+
+    mocks.updateReview = unbuilt;
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check build status" }));
+    expect(await within(dialog).findByText(/waits for its code review/)).toBeVisible();
+    expect(calls("reviewUpdate")[1][2]).toEqual({ action: "reviewUpdate", pluginId: "data-hub", tag: "v1.3.0", commit: NEXT });
+    expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
   });
 
   it("keeps the page usable when GitHub cannot be checked, and never checks for staff who do not manage plugins", async () => {

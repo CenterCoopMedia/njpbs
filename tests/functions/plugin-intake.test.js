@@ -64,7 +64,7 @@ const stored = new Map();
 const store = { save: async (path, bytes) => { stored.set(path, Buffer.from(bytes)); }, read: async path => stored.get(path) };
 let offset = 0;
 const now = () => new Date(Date.now() + offset).toISOString();
-let servers = [], pluginsOrigin, intakeOrigin, adminAccount, contributor, reviewer, otherAutomation;
+let servers = [], dispatches = [], pluginsOrigin, intakeOrigin, adminAccount, contributor, reviewer, otherAutomation;
 
 async function serve(inner) {
   const handler = withCmsEdge(inner, { readSecret: () => "synthetic-edge" });
@@ -99,8 +99,8 @@ async function post(origin, body, token) {
   return { status: response.status, body: await response.json() };
 }
 const call = (body, actor = adminAccount) => post(pluginsOrigin, body, actor.token);
-async function send(sha, bytes = archive(), { token = intakeToken(), digest = sha256(bytes), origin = intakeOrigin } = {}) {
-  return post(origin, { plugin: PLUGIN, repository: REPOSITORY, commit: sha, digest, archive: bytes.toString("base64") }, token);
+async function send(sha, bytes = archive(), { token = intakeToken(), digest = sha256(bytes), origin = intakeOrigin, request } = {}) {
+  return post(origin, { plugin: PLUGIN, repository: REPOSITORY, commit: sha, digest, archive: bytes.toString("base64"), ...(request ? { request } : {}) }, token);
 }
 const plugin = async () => (await db.doc(`cmsPlugins/${PLUGIN}`).get()).data();
 const version = async sha => (await db.doc(`cmsPluginVersions/${PLUGIN}-${sha}`).get()).data();
@@ -119,7 +119,12 @@ beforeAll(async () => {
   vi.stubEnv("PLUGIN_REVIEW_UID", reviewUid);
   [adminAccount, contributor, reviewer, otherAutomation] = await Promise.all([account({ accessTier: "admin" }), account({ accessTier: "contributor" }),
     account({ accessTier: "contributor" }, { uid: reviewUid, automation: true }), account({ accessTier: "admin" }, { automation: true })]);
-  pluginsOrigin = await serve(plugins.createPluginsHandler({ store, now, fetchImpl: fakeGitHub }));
+  pluginsOrigin = await serve(plugins.createPluginsHandler({ store, now, fetchImpl: fakeGitHub,
+    intakeDispatch: { available: () => true, prepare: async ({ plugin, commit, request }) => async () => {
+      dispatches.push({ plugin: plugin.id, repository: plugin.repository, commit, request });
+      return "requested";
+    } },
+  }));
   intakeOrigin = await serve(pluginIntake.createPluginIntakeHandler({ store, now, fetchImpl: fakeGitHub }));
   await db.doc(`cmsPluginVersions/${PLUGIN}-${BASE}`).set({ schemaVersion: 1, pluginId: PLUGIN, commit: BASE, repositoryId: 4343,
     manifest: manifest(), manifestDigest: "0".repeat(64), schemas: { electricity: { schema, digest: "1".repeat(64) } } });
@@ -137,7 +142,7 @@ describe("plugin host intake", () => {
   it("takes builds only from the host intake workflow on main", async () => {
     const sha = commit();
     const pluginWorkflow = { repository: REPOSITORY, repository_id: "4343", workflow_ref: `${REPOSITORY}/.github/workflows/plugin-intake.yml@refs/heads/main` };
-    for (const claims of [pluginWorkflow, { event_name: "push" }, { ref: "refs/heads/feature" },
+    for (const claims of [pluginWorkflow, { ...pluginWorkflow, event_name: "repository_dispatch" }, { event_name: "push" }, { ref: "refs/heads/feature" },
       { job_workflow_ref: `${REPOSITORY}/.github/workflows/build.yml@refs/heads/main` }]) {
       expect((await send(sha, archive(), { token: intakeToken(claims) })).status).toBe(403);
     }
@@ -407,8 +412,29 @@ describe("plugin updates from releases", () => {
     expect(reviewed.body.review).toMatchObject({ source: "github", build: { state: "none" }, digest: null, preview: { commit: unbuilt, pluginId: PLUGIN } });
     expect((await call({ action: "applyUpdate", pluginId: PLUGIN, versionId: `${PLUGIN}-${unbuilt}`, digest: "f".repeat(64),
       baseVersion: (await plugin()).version })).status).toBe(404);
-    // A build that failed its checks is still not offered for apply.
-    expect((await send(unbuilt, archive({ value: 99 }))).body.passed).toBe(false);
+    const start = { action: "startUpdateBuild", pluginId: PLUGIN, tag: "v1.2.0", commit: unbuilt };
+    expect((await call(start, contributor)).status).toBe(403);
+    expect((await call({ ...start, commit: base })).status).toBe(409);
+    expect(dispatches).toHaveLength(0);
+    const outcomes = await Promise.all([call(start), call(start)]);
+    expect(outcomes.map(outcome => outcome.status).sort()).toEqual([200, 409]);
+    expect(dispatches).toEqual([{ plugin: PLUGIN, repository: REPOSITORY, commit: unbuilt, request: expect.any(String) }]);
+    const runsUrl = `https://api.github.com/repos/${HOST}/actions/workflows/plugin-intake.yml/runs?branch=main&event=repository_dispatch&per_page=30`;
+    github[runsUrl] = { workflow_runs: [
+      { display_title: "Boardwalk intake unrelated", id: 12345, status: "completed", conclusion: "failure" },
+      { display_title: `Boardwalk intake ${dispatches[0].request}`, id: 9001, status: "in_progress" },
+    ] };
+    expect((await call({ ...start, action: "reviewUpdate" })).body.review).toMatchObject({
+      canStartBuild: false, run: { state: "running", url: `https://github.com/${HOST}/actions/runs/9001` },
+    });
+    const bytes = archive({ value: 99 });
+    const token = intakeToken({ event_name: "repository_dispatch" });
+    expect((await send(unbuilt, bytes, { token, request: randomUUID() })).status).toBe(403);
+    expect(await version(unbuilt)).toBeUndefined();
+    // A matching request can record a failed build, but Boardwalk still will not apply it.
+    expect((await send(unbuilt, bytes, { token, request: dispatches[0].request })).body.passed).toBe(false);
+    const anotherRun = intakeToken({ event_name: "repository_dispatch", run_id: "9002" });
+    expect((await send(unbuilt, bytes, { token: anotherRun, request: dispatches[0].request })).status).toBe(403);
     expect((await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.2.0", commit: unbuilt })).body.review)
       .toMatchObject({ source: "github", build: { state: "failed" } });
     expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${base}`);

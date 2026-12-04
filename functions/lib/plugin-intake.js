@@ -31,6 +31,7 @@ const REVIEW_UID = defineString("PLUGIN_REVIEW_UID");
 
 const fail = (message, status = 400) => { throw new PluginError(message, status); };
 const sha256 = bytes => createHash("sha256").update(bytes).digest("hex");
+const intakeRequestPath = (id, commit) => `${PLUGINS}/${id}/intakeRequests/${commit}`;
 const archivePath = (pluginId, digest) => `plugins/${pluginId}/${digest}.tgz`;
 
 /** The repository whose intake workflow may send builds. Nothing is accepted until it is configured. */
@@ -63,24 +64,24 @@ async function readArchive(store, pluginId, digest) {
 }
 
 /**
- * Check 1: the token comes from the host intake workflow on main, started by hand or by the fleet
- * watch. A token from any plugin repository's workflow names another repository and is refused.
+ * Check 1: the token comes from the host intake workflow on main, started by Boardwalk or by hand. A token from any plugin repository's workflow names another repository and is refused.
  */
 function checkIntakeClaims(claims) {
   const host = intakeRepository();
   const workflow = `${host.repository}/${INTAKE_WORKFLOW}@refs/heads/main`;
   const refused = claims.repository !== host.repository || claims.repository_id !== String(host.repositoryId) ||
-    claims.ref !== "refs/heads/main" || claims.event_name !== "workflow_dispatch" || claims.workflow_ref !== workflow ||
+    claims.ref !== "refs/heads/main" || !["workflow_dispatch", "repository_dispatch"].includes(claims.event_name) || claims.workflow_ref !== workflow ||
     (claims.job_workflow_ref !== undefined && claims.job_workflow_ref !== workflow);
   if (refused) fail("Only the Boardwalk plugin intake workflow on main can send a build.", 403);
 }
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 /** The record job's body. The digest is the workflow's; Boardwalk computes its own and compares. */
-function readBuildRequest(body) {
-  const keys = ["plugin", "repository", "commit", "digest", "archive"];
+function readBuildRequest(body, dispatched) {
+  const keys = ["plugin", "repository", "commit", "digest", "archive", ...(dispatched ? ["request"] : [])];
   if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length !== keys.length ||
       keys.some(key => typeof body[key] !== "string")) fail("Send plugin, repository, commit, digest and archive.");
+  if (dispatched && !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(body.request)) fail("Send the Boardwalk build request id.");
   if (!/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/.test(body.plugin)) fail("Use the installed plugin id.");
   if (!/^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/.test(body.repository)) fail("Use owner/name.");
   if (!/^[a-f0-9]{40}$/.test(body.commit)) fail("Use a full commit SHA.");
@@ -92,7 +93,7 @@ function readBuildRequest(body) {
   if (archive.length > MAX_PLUGIN_ARCHIVE_BYTES) fail("The archive is over 5 MB.", 413);
   const digest = sha256(archive);
   if (digest !== body.digest) fail("The archive does not match its digest.");
-  return { pluginId: body.plugin, repository: body.repository, commit: body.commit, digest, archive };
+  return { pluginId: body.plugin, repository: body.repository, commit: body.commit, digest, archive, request: body.request };
 }
 
 /** The same rules a live feed meets (plugin-feed.js), applied to a sample. */
@@ -146,9 +147,20 @@ async function checkRepositoryId(repository, repositoryId, fetchImpl) {
   if (id !== repositoryId) fail("This repository is not the one staff approved for the plugin.", 409);
 }
 
+// The App can send events for both environments. Only the project where an admin
+// requested this exact build can record it. One workflow run can answer that request.
+function checkDispatchRequest(row, request, runId) {
+  if (row?.id !== request || !["requested", "unknown"].includes(row.state) ||
+      !/^[1-9][0-9]*$/.test(runId) || (row.runId && row.runId !== runId)) {
+    fail("This build does not match a Boardwalk request in this environment.", 403);
+  }
+}
+
 async function receiveBuild({ firestore, store, claims, body, now, fetchImpl }) {
   checkIntakeClaims(claims);
-  const build = readBuildRequest(body);
+  const build = readBuildRequest(body, claims.event_name === "repository_dispatch");
+  const requestRef = build.request ? firestore.doc(intakeRequestPath(build.pluginId, build.commit)) : null;
+  if (requestRef) checkDispatchRequest((await requestRef.get()).data(), build.request, claims.run_id);
   const ref = firestore.doc(`${PLUGINS}/${build.pluginId}`);
   const plugin = (await ref.get()).data();
   if (!plugin) fail("No installed plugin has this id.", 404);
@@ -161,7 +173,7 @@ async function receiveBuild({ firestore, store, claims, body, now, fetchImpl }) 
   const checked = await checkIcon(checkBuild(build.archive, build.pluginId, active.manifest));
   await store.save(archivePath(build.pluginId, build.digest), build.archive);
   const jobRef = firestore.collection(PLUGIN_REVIEW_JOBS).doc(randomBytes(24).toString("base64url"));
-  const write = result => writeBuild({ firestore, ref, versionRef, jobRef, plugin, active, build, claims, now, checked: result });
+  const write = result => writeBuild({ firestore, ref, versionRef, requestRef, jobRef, plugin, active, build, claims, now, checked: result });
   try { return await write(checked); }
   catch (error) {
     // Firestore refuses a schema it cannot store (size, depth, nested arrays, field names). The build
@@ -179,13 +191,18 @@ const boundedProblems = problems => problems.slice(0, 50).map(({ check, path, me
 /** A refusal of the record's content: Firestore's INVALID_ARGUMENT, or the SDK's own check before sending. */
 const unstorable = error => error?.code === 3 || /not a valid Firestore (?:document|value)/i.test(error?.message ?? "");
 
-async function writeBuild({ firestore, ref, versionRef, jobRef, plugin, active, build, claims, now, checked }) {
+async function writeBuild({ firestore, ref, versionRef, requestRef, jobRef, plugin, active, build, claims, now, checked }) {
   const passed = checked.problems.length === 0;
   return firestore.runTransaction(async transaction => {
     const [current, earlier] = (await Promise.all([transaction.get(ref), transaction.get(versionRef)])).map(row => row.data());
     // The access difference was measured against this active version, and the rollback version stays as reviewed.
     if (current?.activeVersionId !== plugin.activeVersionId || current.previousVersionId === versionRef.id) {
       fail("The active version changed during intake. Run intake again.", 409);
+    }
+    if (requestRef) {
+      const request = (await transaction.get(requestRef)).data();
+      checkDispatchRequest(request, build.request, claims.run_id);
+      transaction.update(requestRef, { runId: claims.run_id });
     }
     const job = passed ? newPluginReviewJob({ id: jobRef.id, plugin: build.pluginId, baseCommit: active.commit, commit: build.commit,
       digest: build.digest }, new Date(now)) : null;
@@ -250,4 +267,4 @@ function manualVersionActivation(version, plugin) {
 }
 
 module.exports = { PLUGIN_REVIEW_JOBS, PLUGIN_INTAKE_AUDIENCE, archivePath, defaultArchiveStore, readArchive, checkIntakeClaims,
-  receiveBuild, reviewPrincipal, moveActivePointer, versionActivation, manualVersionActivation };
+  intakeRepository, intakeRequestPath, receiveBuild, reviewPrincipal, moveActivePointer, versionActivation, manualVersionActivation };

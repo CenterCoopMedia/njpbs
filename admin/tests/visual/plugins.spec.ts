@@ -121,6 +121,22 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
     await expect(update.getByText("Not ready to install", { exact: true })).toBeVisible();
     await expect(update.getByRole("button", { name: "Install update" })).toHaveCount(0);
     shifts.updateHold = await measureShift(page);
+    const startBuild = update.getByRole("button", { name: "Start trusted build" });
+    const checkBuild = update.getByRole("button", { name: "Check build status" });
+    await startBuild.click();
+    await expect(update.getByText("Boardwalk requested the build from GitHub.")).toBeVisible();
+    await expect(startBuild).toBeDisabled();
+    shifts.requestBuild = await measureShift(page);
+    response.intake = "running";
+    await checkBuild.click();
+    await expect(update.getByText("GitHub is building this release.")).toBeVisible();
+    await expect(update.getByRole("link", { name: "View the GitHub build" })).toHaveAttribute("href", "https://github.com/example-org/boardwalk-host/actions/runs/123");
+    shifts.checkBuild = await measureShift(page);
+    response.intake = "reviewing";
+    await checkBuild.click();
+    await expect(update.getByText(/^The build of this release passed Boardwalk's checks and waits for its code review/)).toBeVisible();
+    shifts.codeReview = await measureShift(page);
+    await update.screenshot({ path: testInfo.outputPath(`plugins-code-review-${width}.png`) });
     await update.getByRole("button", { name: "Close" }).click();
     await measureShift(page);
 
