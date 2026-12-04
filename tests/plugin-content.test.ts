@@ -52,8 +52,8 @@ describe("content.list for plugin screens", () => {
     expect(JSON.stringify(reply)).not.toMatch(/private|someone@|draft|Body 5/);
   });
 
-  it("walks pages until it has enough and stops at the last page", async () => {
-    const reply = await call(["content:read"], { category: "Health", limit: 3 }, pages([post(1), post(2)], [post(3), post(4)], [post(6)]));
+  it("continues through overlapping pages until it has enough distinct matches", async () => {
+    const reply = await call(["content:read"], { category: "Health", limit: 3 }, pages([post(1), post(2)], [post(2), post(4)], [post(6)]));
     expect(reply.ok && reply.result.items.map(item => item.id)).toEqual(["post:2", "post:4", "post:6"]);
   });
 

@@ -112,12 +112,16 @@ export async function pluginContentList(input: {
   const pages = await readItems(PUBLIC_CONTENT_INDEX_PATH, "pages");
   if (!pages) return unavailable;
   const items: PluginContentItem[] = [];
+  const seenIds = new Set<string>();
   for (let page = 1; page <= Math.min(pages.length, CONTENT_LIST_MAX_PAGES) && items.length < params.limit; page += 1) {
     const pageItems = await readItems(PUBLIC_CONTENT_PAGE_PATH(page), "items");
     if (!pageItems) return unavailable;
     for (const raw of pageItems) {
       const item = publicItem(raw, now);
       if (!item || (params.type && item.type !== params.type) || (params.category && !item.categories.includes(params.category))) continue;
+      // A publish between page reads can move an item to the next page.
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
       items.push(item);
       if (items.length === params.limit) break;
     }
