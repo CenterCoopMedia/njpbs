@@ -225,7 +225,9 @@ const steps = {
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
     // The first Functions deploy of a target creates the artifact repository, so the policy is read back after it.
-    // A setpolicy above that found no repository set nothing, and runs again.
+    // A setpolicy above that found no repository set nothing, and runs again. On a brand-new target the Firebase CLI
+    // itself stops after that first Functions deploy for the missing policy, as on main before this readback; the
+    // production and development targets have the repository (review rejection approved by the coordinator, Dec. 4, 2026).
     const { GCF_REPO_ID, hasSameCleanupPolicy } = require("firebase-tools/lib/functions/artifacts");
     const cleanupPolicySet = async () => hasSameCleanupPolicy((await client.request({
       url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}` })).data, 7) || undefined;
