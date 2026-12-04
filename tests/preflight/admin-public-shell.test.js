@@ -131,6 +131,17 @@ describe("Admin public authentication shell", () => {
     expect(fetchFn.mock.calls.filter(([, init]) => init.method === "POST")).toHaveLength(1);
   });
 
+  it("repeats an update whose answer failed while the policy still shows its old fields", async () => {
+    const app = response([{ id: "admin-app", domain: "admin.njpbs.org", type: "self_hosted" }]);
+    const old = { ...shown, decision: "allow" };
+    const fetchFn = vi.fn().mockResolvedValueOnce(app.clone()).mockResolvedValueOnce(response([old]))
+      .mockResolvedValueOnce(response(null, 503)).mockResolvedValueOnce(response([old]))
+      .mockResolvedValueOnce(response({ id: "public-policy" })).mockResolvedValueOnce(response([shown]));
+    await expect(configureAdminPublicShell({ accountId: ACCOUNT_ID, apiToken: TOKEN, fetchFn, wait: async () => {} }))
+      .resolves.toMatchObject({ policyId: "public-policy", operation: "updated" });
+    expect(fetchFn.mock.calls.filter(([, init]) => init.method === "PUT")).toHaveLength(2);
+  });
+
   it("fails a policy write that Access does not show at its deadline", async () => {
     const app = response([{ id: "admin-app", domain: "admin.njpbs.org", type: "self_hosted" }]);
     const stale = { ...shown, decision: "allow" };

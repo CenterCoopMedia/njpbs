@@ -98,7 +98,8 @@ export async function configureAdminPublicShell({
     require: [],
   };
   const method = existing?.id ? "PUT" : "POST";
-  // A lost answer is recovered by the policy name, before its fields show: a repeated POST would add a second policy.
+  // A lost creation is recovered by the policy name, before its fields show: a repeated POST would add a second
+  // policy. An update is repeated until the policy shows its fields.
   const written = await providerWrite(
     `Cloudflare Access ${method} ${POLICY_NAME}`,
     () => cloudflareTransport(fetchFn, apiToken, existing?.id ? `${policiesUrl}/${existing.id}` : policiesUrl,
@@ -109,7 +110,7 @@ export async function configureAdminPublicShell({
         isDeepStrictEqual(policy.include, payload.include) && !policy.exclude?.length && !policy.require?.length
         ? policy : undefined;
     },
-    { wait, landed: namedPolicy },
+    { wait, landed: existing?.id ? undefined : namedPolicy },
   );
 
   return {
