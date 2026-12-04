@@ -33,9 +33,13 @@ Each check names the failure it stops.
    restore in history and audit. Drift reads the fixture afterward. A missing
    or deleted record, a retired type, and any remaining non-draft state stop
    the release. The output gives the state and omits the record ID.
-3. Publication idle: the public pointer is not idle, its active, eligible and
-   reserved generations differ, or the runtime phase is not `ready`. A release
-   must not start on top of an unfinished one (njpbs #676).
+3. Publication idle: the runtime must be `ready`. The public pointer must be
+   idle with matching active, eligible and reserved generations. Before a
+   release, a reconciling pointer may pass if its held write is proven unsent.
+   An idle pointer may also pass if its latest reservation and eligibility
+   refer to the same batch and its terminal receipt proves a provider rejection
+   with the predecessor still active. A sent or unknown write stops the release
+   (njpbs #676).
 5. Release credentials: the deploy account, the Cloudflare deploy token and the
    Admin Access token can each make the read their step needs. The release tool's
    publisher token (`NJPBS_PUBLISHER_CLOUDFLARE_TOKEN`) and publication bucket key

@@ -712,7 +712,37 @@ describe("acquirePublicDeploymentLease", () => {
     });
   });
 
-  it("supersedes a reconciling lease with the next release at once (#1072)", async () => {
+  it("keeps the next release busy when a reconciling write may still land", async () => {
+    await reserve("build-one", "a".repeat(40));
+    await markReady("build-one");
+    const first = await acquire("build-one", "a".repeat(40));
+    const pointerRef = db.collection("system").doc("publicDeployment");
+    const batchRef = pointerRef.collection("buildBatches").doc("build-one");
+    const fields = {
+      reconcilingAt: admin.firestore.Timestamp.now(),
+      cloudflareEvidenceDigest: "c".repeat(64),
+    };
+    await Promise.all([
+      pointerRef.update({ state: "reconciling", ...fields }),
+      batchRef.update({ status: "reconciling", ...fields }),
+      pointerRef.collection("deploymentWrites").doc("build-one").update({ sent: true }),
+    ]);
+    await reserve("build-two", "b".repeat(40));
+    await markReady("build-two");
+    const pointerBefore = await storedPointer();
+    const batchBefore = await storedBatch("build-one");
+
+    expect(await acquire("build-two", "b".repeat(40))).toEqual({
+      outcome: "busy", idempotent: false, reconcilingWrite: "sent", reconcilingBuildBatchId: "build-one",
+    });
+    expect(await storedPointer()).toEqual(pointerBefore);
+    expect(await storedBatch("build-one")).toEqual(batchBefore);
+    expect(await acquire("build-one", "a".repeat(40))).toMatchObject({
+      outcome: "acquired", idempotent: true, lease: first.lease,
+    });
+  });
+
+  it("supersedes a reconciling lease whose deployment write is proven unsent (#1072)", async () => {
     await reserve("build-one", "a".repeat(40));
     await markReady("build-one");
     const first = await acquire("build-one", "a".repeat(40));
@@ -745,6 +775,8 @@ describe("acquirePublicDeploymentLease", () => {
     await requestRef.set({ status: "pending", attempts: 1, nextAttemptAt: 1, failureReason: null });
 
     const before = await storedPointer();
+    expect((await pointerRef.collection("deploymentWrites").doc("build-one").get()).data())
+      .toEqual({ schemaVersion: 1, leaseToken: first.lease.leaseToken, sent: false });
     const newer = await acquire("build-two", "b".repeat(40));
     expect((await journalRef.get()).data().job).toBeNull();
     expect((await requestRef.get()).data()).toMatchObject({ status: "superseded", nextAttemptAt: null });

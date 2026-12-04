@@ -31,6 +31,26 @@ const TERMINAL_FAILURE_OUTCOMES = new Set([
   "cancelled",
   "terminated",
 ]);
+const DEFINITIVE_DEPLOYMENT_REFUSALS = new Set([400, 401, 403]);
+
+class PublicDeploymentRefusal extends Error {}
+
+function checkPublicDeploymentRefusal({ url, method, status, body }) {
+  if (method !== "POST" || !DEFINITIVE_DEPLOYMENT_REFUSALS.has(status)) return;
+  const request = new URL(url);
+  if (request.origin !== "https://api.cloudflare.com" ||
+      !/^\/client\/v4\/accounts\/[^/]+\/workers\/scripts\/[^/]+\/deployments$/.test(request.pathname)) return;
+  // The management API's rejection is terminal for this request. A missing,
+  // malformed or non-API answer says nothing about its effect.
+  if (body?.success === false && body.result == null && Array.isArray(body.errors) &&
+      body.errors.some(error => Number.isSafeInteger(error?.code) && error.code >= 1000)) {
+    throw new PublicDeploymentRefusal(`Cloudflare refused the deployment (HTTP ${status})`);
+  }
+}
+
+function publicDeploymentRefusalEvidence(buildBatchId) {
+  return Object.freeze({ action: "terminal-failure", buildBatchId, outcome: "fail", deploymentRefused: true });
+}
 const LEASE_FIELDS = new Set([
   "schemaVersion",
   "buildBatchId",
@@ -55,6 +75,7 @@ const TERMINAL_FAILURE_FIELDS = new Set([
   "buildBatchId",
   "outcome",
 ]);
+const DEPLOYMENT_REFUSAL_FIELDS = new Set([...TERMINAL_FAILURE_FIELDS, "deploymentRefused"]);
 const RECONCILE_PLAN = Object.freeze({ action: "reconcile" });
 
 class PublicDeploymentCloudflareEvidenceError extends Error {
@@ -410,10 +431,12 @@ function projectPublicDeploymentCloudflareEvidence(
     return Object.freeze({ action: "restore-predecessor", buildBatchId: value.buildBatchId,
       predecessor: projectPublicDeploymentRestoreReceipt(value.predecessor) });
   }
+  const fields = value.deploymentRefused === true && value.outcome === "fail"
+    ? DEPLOYMENT_REFUSAL_FIELDS : TERMINAL_FAILURE_FIELDS;
   if (
     value.action !== "terminal-failure" ||
-    !hasOnlyFields(value, TERMINAL_FAILURE_FIELDS) ||
-    Object.keys(value).length !== TERMINAL_FAILURE_FIELDS.size ||
+    !hasOnlyFields(value, fields) ||
+    Object.keys(value).length !== fields.size ||
     !isPublicDeploymentIdentifier(value.buildBatchId) ||
     (expectedBuildBatchId !== null &&
       value.buildBatchId !== expectedBuildBatchId) ||
@@ -421,6 +444,7 @@ function projectPublicDeploymentCloudflareEvidence(
   ) {
     evidenceError("The Cloudflare evidence plan is invalid");
   }
+  if (fields === DEPLOYMENT_REFUSAL_FIELDS) return publicDeploymentRefusalEvidence(value.buildBatchId);
   return Object.freeze({
     action: "terminal-failure",
     buildBatchId: value.buildBatchId,
@@ -442,6 +466,9 @@ function publicDeploymentCloudflareEvidenceDigest(
 }
 
 module.exports = {
+  PublicDeploymentRefusal,
+  checkPublicDeploymentRefusal,
+  publicDeploymentRefusalEvidence,
   PublicDeploymentCloudflareEvidenceError,
   planPublicDeploymentCloudflareEvidence,
   projectPublicDeploymentCloudflareEvidence,

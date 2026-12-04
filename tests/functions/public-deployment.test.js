@@ -520,6 +520,38 @@ describe("public deployment lease contract", () => {
     ).toEqual({ action: "busy" });
   });
 
+  it("plans reconciling takeover only for the exact lease's proven-unsent write", () => {
+    const pointer = reconcilingPointer({
+      lastReservedGeneration: 9,
+      newestEligibleGeneration: 9,
+      newestEligibleBuildBatchId: "build-nine",
+    });
+    const batch = readyBatch({
+      buildBatchId: "build-nine",
+      generation: 9,
+      commitSha: "d".repeat(40),
+    });
+    for (const [write, reconcilingWrite] of [
+      [undefined, "unknown"],
+      [{ schemaVersion: 1, leaseToken: pointer.leaseToken, sent: true }, "sent"],
+      [{ schemaVersion: 1, leaseToken: "22222222-2222-4222-8222-222222222222", sent: false }, "unknown"],
+      [{ schemaVersion: 2, leaseToken: pointer.leaseToken, sent: false }, "unknown"],
+    ]) {
+      expect(planPublicDeploymentLeaseAcquisition(pointer, batch, write)).toEqual({
+        action: "busy", reconcilingWrite, reconcilingBuildBatchId: "build-eight",
+      });
+    }
+    expect(planPublicDeploymentLeaseAcquisition(pointer, batch, {
+      schemaVersion: 1,
+      leaseToken: pointer.leaseToken,
+      sent: false,
+    })).toEqual({
+      action: "supersede_reconciling",
+      reconcilingGeneration: 8,
+      reconcilingBuildBatchId: "build-eight",
+    });
+  });
+
   it("refuses a ready batch that the readiness boundary did not register", () => {
     expect(() =>
       planPublicDeploymentLeaseAcquisition(

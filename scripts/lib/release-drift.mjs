@@ -5,10 +5,14 @@
 import { createHash, createHmac, createSign } from "node:crypto";
 import contentLibrary from "../../functions/lib/content-library.js";
 import fixtureConfig from "../../functions/lib/preview-smoke-fixture.js";
+import publicDeployment from "../../functions/lib/public-deployment.js";
+import cloudflareEvidence from "../../functions/lib/public-deployment-cloudflare.js";
 import { liveRulesSource } from "./cms-firebase-deploy.mjs";
 import { CLOUD_WAKE_FUNCTIONS } from "./cms-release-plan.mjs";
 
 const CF = "https://api.cloudflare.com/client/v4";
+const { isPublicDeploymentIdentifier, reconcilingDeploymentWriteState } = publicDeployment;
+const { publicDeploymentCloudflareEvidenceDigest, publicDeploymentRefusalEvidence } = cloudflareEvidence;
 
 class Unread extends Error {}
 const unread = why => { throw new Unread(why); };
@@ -89,6 +93,35 @@ async function liveFunctions(g, project) {
 async function documentOf(g, project, path) {
   const reply = await g.get(path, `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)/documents/${path}`);
   return plain({ mapValue: { fields: reply.fields ?? {} } });
+}
+
+async function readOptionalDocument(readDocument, path) {
+  try {
+    return await readDocument(path);
+  } catch (error) {
+    if (error instanceof Unread && / HTTP 404$/.test(error.message)) return undefined;
+    throw error;
+  }
+}
+
+async function readReconcilingWriteState(pointer, readDocument) {
+  if (!isPublicDeploymentIdentifier(pointer.candidateBuildBatchId)) return "unknown";
+  const marker = await readOptionalDocument(readDocument, `system/publicDeployment/deploymentWrites/${pointer.candidateBuildBatchId}`);
+  return reconcilingDeploymentWriteState(pointer, marker);
+}
+
+async function hasSettledDeploymentRefusal(pointer, readDocument) {
+  const batchId = pointer.newestEligibleBuildBatchId;
+  if (pointer.state !== "idle" || !isPublicDeploymentIdentifier(batchId) ||
+      !Number.isSafeInteger(pointer.activeGeneration) || !Number.isSafeInteger(pointer.newestEligibleGeneration) ||
+      pointer.newestEligibleGeneration <= pointer.activeGeneration ||
+      pointer.newestEligibleGeneration !== pointer.lastReservedGeneration) return false;
+  const batch = await readOptionalDocument(readDocument, `system/publicDeployment/buildBatches/${batchId}`);
+  return batch?.status === "failed" && batch.buildBatchId === batchId &&
+    batch.generation === pointer.newestEligibleGeneration && batch.terminalOutcome === "fail" &&
+    batch.predecessorGeneration === pointer.activeGeneration && batch.predecessorDeploymentId === pointer.activeDeploymentId &&
+    batch.predecessorCommitSha === pointer.activeCommitSha &&
+    batch.cloudflareEvidenceDigest === publicDeploymentCloudflareEvidenceDigest(publicDeploymentRefusalEvidence(batchId), batchId);
 }
 
 // The most frequent revision among live Functions that the source exports: the commit of the live Functions.
@@ -189,18 +222,32 @@ export async function checkReleaseDrift({ target, registry, source, env, http, a
     [pointer, runtime] = await withGoogle(go => Promise.all(["system/publicDeployment", "system/cmsPublicationRuntime"].map(path => documentOf(go, target.projectId, path))));
     facts.schemaVersion = pointer.schemaVersion ?? null;
     const problems = [];
-    // Before a release, a reconciling lease does not stop it: this release supersedes it (#1072).
-    // Its generations are ahead of the active one; the lease step checks them. After a release it
-    // is still unsettled.
+    const readDocument = path => withGoogle(go => documentOf(go, target.projectId, path));
+    // The lease transaction checks takeover again. This read stops the release
+    // before it prepares a batch that cannot acquire the lease.
     if (!after && pointer.state === "reconciling") {
-      facts.supersedesReconciling = { buildBatchId: pointer.candidateBuildBatchId, generation: pointer.candidateGeneration,
-        commitSha: pointer.candidateCommitSha, reconcilingAt: pointer.reconcilingAt };
-      report("reconciling_lease", `this release supersedes ${pointer.candidateBuildBatchId} (generation ${pointer.candidateGeneration}, ` +
-        `${short(pointer.candidateCommitSha)}), reconciling since ${pointer.reconcilingAt}`);
+      const batchId = pointer.candidateBuildBatchId;
+      const writeState = await readReconcilingWriteState(pointer, readDocument);
+      if (writeState === "unsent") {
+        facts.supersedesReconciling = { buildBatchId: batchId, generation: pointer.candidateGeneration,
+          commitSha: pointer.candidateCommitSha, reconcilingAt: pointer.reconcilingAt };
+        report("reconciling_lease", `the write for ${batchId} (generation ${pointer.candidateGeneration}, ` +
+          `${short(pointer.candidateCommitSha)}) is proven unsent. Lease acquisition checks it again`);
+      } else {
+        const held = isPublicDeploymentIdentifier(batchId) ? batchId : "unknown batch";
+        problems.push(`the public pointer is reconciling ${held} with a deployment write in state ${writeState}. ` +
+          `Recheck with node scripts/check-release-drift.mjs ${target.environment}`);
+      }
     } else {
       if (pointer.state !== "idle") problems.push(`the public pointer is ${pointer.state}`);
       const generations = [pointer.activeGeneration, pointer.newestEligibleGeneration, pointer.lastReservedGeneration];
-      if (new Set(generations).size !== 1) problems.push(`active, eligible and reserved generations are ${generations.join(", ")}`);
+      if (new Set(generations).size !== 1) {
+        if (!after && await hasSettledDeploymentRefusal(pointer, readDocument)) {
+          report("rejected_deployment", `the latest batch ${pointer.newestEligibleBuildBatchId} ended on a provider rejection`);
+        } else {
+          problems.push(`active, eligible and reserved generations are ${generations.join(", ")}`);
+        }
+      }
     }
     for (const [name, phase] of [["runtime", runtime.phase], ...(runtime.cloud ? [["runtime cloud part", runtime.cloud.phase]] : [])]) {
       if (phase !== "ready") problems.push(`the ${name} phase is ${phase}`);

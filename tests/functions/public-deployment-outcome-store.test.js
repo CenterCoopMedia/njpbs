@@ -538,7 +538,10 @@ describe("public deployment outcome store", () => {
     expect(await stored()).toEqual(before);
   });
 
-  it("completes reconciliation when activation settles during its provider probe", async () => {
+  it.each([
+    ["activates", activateEvidence()],
+    ["records a provider refusal", failureEvidence("fail", { deploymentRefused: true })],
+  ])("completes a provider probe when a concurrent writer %s", async (_decision, evidence) => {
     await seed();
     let enteredProbe;
     const probing = new Promise(resolve => { enteredProbe = resolve; });
@@ -553,7 +556,7 @@ describe("public deployment outcome store", () => {
       },
     });
     await probing;
-    const activation = await settle(activateEvidence());
+    const activation = await settle(evidence);
     const before = await stored();
     finishProbe();
     expect(await reconciliation).toEqual({ ...activation, idempotent: true });
@@ -623,12 +626,18 @@ describe("public deployment outcome store", () => {
     }
   });
 
-  it.each(["fail", "cancelled", "terminated"])(
+  it.each([
+    ["fail", "fail", {}],
+    ["cancelled", "cancelled", {}],
+    ["terminated", "terminated", {}],
+    ["provider refusal", "fail", { deploymentRefused: true }],
+  ])(
     "records exact terminal %s evidence while retaining the predecessor",
-    async (outcome) => {
+    async (_case, outcome, detail) => {
       await seed();
 
-      const result = await settle(failureEvidence(outcome));
+      const evidence = failureEvidence(outcome, detail);
+      const result = await settle(evidence);
       const state = await stored();
 
       expect(result).toMatchObject({
@@ -655,8 +664,9 @@ describe("public deployment outcome store", () => {
       expect(state.batch).toMatchObject({
         status: "failed",
         terminalOutcome: outcome,
-        cloudflareEvidenceDigest: result.receipt.cloudflareEvidenceDigest,
+        cloudflareEvidenceDigest: createHash("sha256").update(JSON.stringify(evidence)).digest("hex"),
       });
+      expect(result.receipt.cloudflareEvidenceDigest).toBe(state.batch.cloudflareEvidenceDigest);
       expect(state.logs).toHaveLength(1);
       expect(state.logs[0]).toMatchObject({
         action: "public-deployment.fail",

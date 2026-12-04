@@ -165,7 +165,7 @@ function requestQueue(responses: unknown[]) {
 
 function successfulSettlement(evidence: { action: string }) {
   return {
-    outcome: evidence.action === "activate" ? "deployed" : "reconciling",
+    outcome: evidence.action === "activate" ? "deployed" : evidence.action === "terminal-failure" ? "failed" : "reconciling",
     idempotent: false,
     receipt: {
       buildBatchId: prepared.buildBatchId,
@@ -509,6 +509,32 @@ describe("public Worker activation operator", () => {
       .resolves.toEqual({ outcome: "deployed", writes: 1 });
     await expect(run([new UnansweredRequestError("lost"), predecessorServes()]))
       .resolves.toEqual({ outcome: "reconciling", writes: 1 });
+  });
+
+  it.each([
+    ["a structured management rejection", { success: false, errors: [{ code: 10000 }] }, "failed", "terminal-failure"],
+    ["a response without rejection evidence", { message: "unavailable" }, "reconciling", "reconcile"],
+    ["a contradictory response", { success: false, errors: [{ code: 10000 }], result: deploymentStatus() }, "reconciling", "reconcile"],
+  ] as const)("projects %s to the appropriate lease outcome", async (_label, body, outcome, action) => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json(body, { status: 403 })));
+    try {
+      const url = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT_ID}/workers/scripts/${WORKER_NAME}/deployments`;
+      const refusal = await requestCloudflareJson({ url, method: "POST", token: TOKEN }).catch(error => error);
+      const fixture = operator({
+        requestJson: requestQueue([workersResponse(), triggersResponse(), triggersResponse(),
+          disabledSubdomainResponse(), disabledSubdomainResponse(), refusal, predecessorServes()]),
+      });
+      await expect(runPublicWorkerActivationOperator(fixture.input)).resolves.toMatchObject({ outcome });
+      expect(fixture.settleOutcomeFn).toHaveBeenCalledTimes(1);
+      expect(fixture.settleOutcomeFn).toHaveBeenCalledWith(expect.objectContaining({
+        lease: acquired().lease,
+        evidence: action === "terminal-failure"
+          ? { action, buildBatchId: prepared.buildBatchId, outcome: "fail", deploymentRefused: true }
+          : { action },
+      }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks a lost read again, sends a write once, and stops on a refusal", async () => {
