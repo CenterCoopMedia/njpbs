@@ -211,13 +211,11 @@ jobs:
           package-manager-cache: false
       - uses: ./.github/actions/npm-cache
       - name: Cache pinned JDK toolcache
-        if: matrix.shard != 'unit'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ${{ runner.tool_cache }}/Java_Temurin-Hotspot_jdk/21.0.13-9.0.LTS
           key: ${{ runner.os }}-${{ runner.arch }}-temurin-jdk-21.0.13-9.0.LTS
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        if: matrix.shard != 'unit'
         with:
           distribution: temurin
           java-version: "21.0.13+9.0.LTS"
@@ -262,7 +260,6 @@ jobs:
             exit 1
           }
       - name: Cache Firebase emulator binaries
-        if: matrix.shard != 'unit'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/firebase/emulators
@@ -278,6 +275,10 @@ jobs:
       - name: Functions unit tests
         if: matrix.shard == 'unit'
         run: npm run test:functions:unit
+      # The few files that need the Functions emulator share the short unit job.
+      - name: Functions emulator tests
+        if: matrix.shard == 'unit'
+        run: npm run test:functions:served
       - name: Build-free publication restore drill
         if: matrix.shard == 1
         run: node scripts/test-build-free-restore.mjs
@@ -334,7 +335,7 @@ jobs:
       - name: Sealed Docker contract acceptance
         env:
           CMS_PUBLIC_CONTRACT_SEALED: "1"
-        run: node scripts/run-firebase-emulators.mjs exec auth,firestore,functions "node scripts/run-functions-tests.mjs tests/functions/cms-public-contract.test.ts"
+        run: node scripts/run-firebase-emulators.mjs exec auth,firestore "node scripts/run-functions-tests.mjs tests/functions/cms-public-contract.test.ts"
       - name: Singleton contract script acceptance
         run: >-
           npx --no-install vitest run tests/scripts/cms-public-contract.test.js

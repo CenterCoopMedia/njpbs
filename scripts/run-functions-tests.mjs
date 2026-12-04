@@ -9,7 +9,7 @@ const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 const vitestEntry = join(repoRoot, "node_modules", "vitest", "vitest.mjs");
 const shard = (process.env.VITEST_SHARD_ARGS ?? "").trim();
 const filters = process.argv.slice(2);
-const group = ["--unit", "--emulator"].includes(filters[0]) ? filters.shift() : null;
+const group = ["--unit", "--emulator", "--functions"].includes(filters[0]) ? filters.shift() : null;
 // Concurrent transactions on one document deadlock in the Firestore emulator.
 // Each deadlock waits for its fixed 2 s lock timeout, and the Admin SDK then
 // backs off up to 2 s, 3 s, ... before a retry. Two or three rounds exceed
@@ -36,28 +36,53 @@ if (filters.some((filter) => !filter.startsWith("tests/functions/") || filter.in
   throw new Error("Functions test filters must be paths under tests/functions/");
 }
 
-if (group) {
-  const unitFiles = JSON.parse(readFileSync(join(repoRoot, "tests/functions/unit-files.json"), "utf8"));
-  const unitPath = /^(?:tests\/functions\/[\w-]+|admin\/tests\/functions)\.test\.[cm]?[jt]sx?$/;
-  if (!Array.isArray(unitFiles) || !unitFiles.length ||
-      unitFiles.some(file => typeof file !== "string" || !unitPath.test(file))) {
-    throw new Error("Functions unit-files.json must list Functions test files");
+function listedFiles(name, files) {
+  const listed = /^(?:tests\/functions\/[\w-]+|admin\/tests\/functions)\.test\.[cm]?[jt]sx?$/;
+  if (!Array.isArray(files) || !files.length || files.some(file => typeof file !== "string" || !listed.test(file))) {
+    throw new Error(`Functions ${name} must list Functions test files`);
   }
-  if (group === "--unit") {
-    if (filters.length) throw new Error("Run the whole Functions unit group without path filters");
-    args.push(...unitFiles);
-  } else {
-    args.push(...unitFiles.flatMap((file) => ["--exclude", file]));
-  }
+  return files;
+}
+const readList = name => JSON.parse(readFileSync(join(repoRoot, "tests/functions", name), "utf8"));
+
+function vitest(extra) {
+  const result = spawnSync(process.execPath, [vitestEntry, ...args, ...extra], {
+    cwd: repoRoot,
+    env: process.env,
+    stdio: "inherit",
+  });
+  if (result.error) throw result.error;
+  if (result.signal) throw new Error(`Functions tests stopped by ${result.signal}`);
+  return result.status ?? 1;
 }
 
-if (group !== "--unit") args.push(...(filters.length ? filters : ["tests/functions"]));
-const result = spawnSync(process.execPath, [vitestEntry, ...args], {
-  cwd: repoRoot,
-  env: process.env,
-  stdio: "inherit",
-});
+if (group && filters.length && group !== "--emulator") {
+  throw new Error(`Run the whole Functions ${group.slice(2)} group without path filters`);
+}
+const unitFiles = group ? listedFiles("unit-files.json", readList("unit-files.json")) : [];
+const functionsList = group ? readList("functions-emulator-files.json") : {};
+const triggerFiles = group ? listedFiles("trigger files", functionsList.triggers) : [];
+const handlerFiles = group ? listedFiles("handler files", functionsList.handlers) : [];
 
-if (result.error) throw result.error;
-if (result.signal) throw new Error(`Functions tests stopped by ${result.signal}`);
-process.exitCode = result.status ?? 1;
+if (group === "--functions") {
+  // The handler files call Functions over HTTP and never read a trigger's
+  // result, so they run with background triggers off. Re-enabling triggers
+  // reloads every Functions definition, so the trigger files run first.
+  const hub = process.env.FIREBASE_EMULATOR_HUB;
+  if (!/^127\.0\.0\.1:\d+$/.test(hub ?? "")) throw new Error("The Functions group requires the local emulator hub");
+  const status = vitest(triggerFiles);
+  const disabled = await fetch(`http://${hub}/functions/disableBackgroundTriggers`, { method: "PUT" });
+  if (!disabled.ok) throw new Error(`Disabling Functions background triggers failed with HTTP ${disabled.status}`);
+  const handlerStatus = vitest(handlerFiles);
+  process.exitCode = status || handlerStatus;
+} else if (group === "--unit") {
+  process.exitCode = vitest(unitFiles);
+} else {
+  // The in-process group runs without the Functions emulator: no Functions
+  // load and no background triggers on its Firestore writes.
+  const excluded = group ? [...unitFiles, ...triggerFiles, ...handlerFiles] : [];
+  process.exitCode = vitest([
+    ...excluded.flatMap(file => ["--exclude", file]),
+    ...(filters.length ? filters : ["tests/functions"]),
+  ]);
+}

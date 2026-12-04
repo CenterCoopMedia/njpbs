@@ -1,0 +1,21 @@
+{
+  "triggers": [
+    "tests/functions/video-search-shards-wiring.test.js"
+  ],
+  "handlers": [
+    "tests/functions/assign-content.test.js",
+    "tests/functions/bug-report-endpoint.test.js",
+    "tests/functions/bulk-archive.test.js",
+    "tests/functions/deactivate-staff-integration.test.js",
+    "tests/functions/health.test.js",
+    "tests/functions/lifecycle-transition.test.js",
+    "tests/functions/list-audit-wiring.test.js",
+    "tests/functions/list-content.test.js",
+    "tests/functions/media-endpoints.test.js",
+    "tests/functions/publish.test.js",
+    "tests/functions/save.test.js",
+    "tests/functions/settings-client-publication.test.js",
+    "tests/functions/settings.test.js",
+    "tests/functions/staff-access.test.js"
+  ]
+}
