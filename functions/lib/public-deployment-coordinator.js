@@ -252,7 +252,10 @@ async function acquirePublicDeploymentLease({
         batch,
         { target },
       );
-      const plan = planPublicDeploymentLeaseAcquisition(pointer, batch);
+      const reconcilingWrite = pointer.state === "reconciling"
+        ? (await transaction.get(publicDeploymentWriteRef(firestore, pointer.candidateBuildBatchId))).data()
+        : undefined;
+      const plan = planPublicDeploymentLeaseAcquisition(pointer, batch, reconcilingWrite);
 
       if (plan.action === "busy") {
         return { action: plan.action, idempotent: false, candidate };
@@ -283,10 +286,9 @@ async function acquirePublicDeploymentLease({
           heldJob = { journalRef: held.journalRef, requestRef, request: await transaction.get(requestRef) };
         }
       }
-      // The held lease is reconciling (#1072). Its batch is superseded with
-      // its lease receipt kept, and this lease starts from the
-      // pointer's settled active release. No rollback: this release's own write
-      // and readback decide what is live.
+      // The held lease is reconciling with its deployment write proven unsent
+      // (#1072). Its batch is superseded with its lease receipt kept, and this
+      // lease starts from the pointer's settled active release.
       let reconciling = null;
       if (plan.action === "supersede_reconciling") {
         const heldRef = publicBuildBatchRef(firestore, plan.reconcilingBuildBatchId);

@@ -1,4 +1,8 @@
 "use strict";
+// A reconciling lease may be superseded only while its exact deployment-write
+// marker proves that no provider write was sent. Cloudflare has no deployment
+// ordering or compare-and-swap fence, so any sent or indeterminate write keeps
+// the single-writer lease until its own reconciliation reaches a conclusion.
 const { operatorRefusal } = require("./operator-refusal");
 
 const { isDeepStrictEqual } = require("node:util");
@@ -110,6 +114,11 @@ const PUBLIC_DEPLOYMENT_LEASE_FIELDS = new Set([
   "predecessorGeneration",
   "predecessorDeploymentId",
   "predecessorCommitSha",
+]);
+const PUBLIC_DEPLOYMENT_WRITE_FIELDS = new Set([
+  "schemaVersion",
+  "leaseToken",
+  "sent",
 ]);
 const TERMINAL_FAILURE_OUTCOMES = new Set([
   "fail",
@@ -460,6 +469,17 @@ function sameTimestamp(left, right) {
   return leftMillis !== null && leftMillis === timestampMillis(right);
 }
 
+function reconcilingWriteProvenUnsent(pointer, value) {
+  return Boolean(
+    plainObject(value) &&
+      Object.keys(value).length === PUBLIC_DEPLOYMENT_WRITE_FIELDS.size &&
+      hasOnlyFields(value, PUBLIC_DEPLOYMENT_WRITE_FIELDS) &&
+      value.schemaVersion === 1 &&
+      value.leaseToken === pointer.leaseToken &&
+      value.sent === false,
+  );
+}
+
 function supersedePlan(pointer) {
   return Object.freeze({
     action: "supersede",
@@ -468,7 +488,7 @@ function supersedePlan(pointer) {
   });
 }
 
-function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue) {
+function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue, deploymentWriteValue) {
   const pointer = assertPublicDeploymentPointer(pointerValue);
   const batch = assertPublicDeploymentLeaseBatch(
     batchValue,
@@ -575,10 +595,13 @@ function planPublicDeploymentLeaseAcquisition(pointerValue, batchValue) {
         "The public deployment lease receipt is invalid",
       ));
     }
-    // A reconciling lease may wait for an answer that never comes. The next
-    // release takes over at once, and its own write and readback decide what
-    // is live (#1072).
-    if (pointer.state === "reconciling") {
+    // Taking over is safe only while the held lease's exact marker still proves
+    // that no provider write was sent. A missing, foreign, malformed, or sent
+    // marker means the old write may still land after the next release (#1072).
+    if (
+      pointer.state === "reconciling" &&
+      reconcilingWriteProvenUnsent(pointer, deploymentWriteValue)
+    ) {
       return Object.freeze({
         action: "supersede_reconciling",
         reconcilingGeneration: pointer.candidateGeneration,
