@@ -9,13 +9,15 @@ const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { jsonGet } = require("./lib/election-source-http");
 const { fingerprint } = require("./lib/dataset-release-approval");
 const { remoteRef, schemaValidator } = require("./lib/plugin-feed");
-const { MAX_PLUGIN_MANIFEST_BYTES, PluginError: ContractError, readPluginManifest } = require("./lib/plugins");
+const { GITHUB_LINK_HINT, MAX_PLUGIN_MANIFEST_BYTES, PluginError: ContractError, parseGitHubPluginLink, readPluginManifest,
+  validGitRefName } = require("./lib/plugins");
 const { PluginError: ReviewError, acceptPluginReviewResult, validatePluginReviewResult } = require("./lib/plugin-review");
 const { PLUGIN_REVIEW_JOBS, defaultArchiveStore, readArchive, reviewPrincipal, moveActivePointer,
-  versionActivation } = require("./lib/plugin-intake");
+  versionActivation, manualVersionActivation } = require("./lib/plugin-intake");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
   mutatePluginConnection } = require("./lib/plugin-connections");
 const { MAX_PLUGIN_ICON_BYTES, PluginIconError, pluginIconPath, readPluginIcon } = require("./lib/plugin-icon");
+const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } = require("./lib/plugin-releases");
 const { isAccessTier } = require("./lib/rbac");
 
 const fail = (message, status = 400) => { throw new PluginError(message, status); };
@@ -33,6 +35,9 @@ const PLUGIN_REQUEST_LIMIT = 200;
 const REQUEST_FIELDS = Object.freeze({
   list: ["cursor"], status: ["pluginId"], icon: ["pluginId"],
   preview: ["repository", "commit"], install: ["repository", "repositoryId", "commit", "screenAudience", "baseVersion"],
+  // Install from a pasted link; the update panel's check, its review of one announced release, and its apply.
+  reviewInstall: ["link"], checkUpdate: ["pluginId"], reviewUpdate: ["pluginId", "tag", "commit"],
+  applyUpdate: ["pluginId", "versionId", "digest", "baseVersion"],
   request: ["subject", "note"], requests: [], dismissRequest: ["requestId", "requestedAt"],
   enable: ["pluginId", "baseVersion"], disable: ["pluginId", "baseVersion"],
   connect: ["pluginId", "datasetKey", "datasetId", "baseVersion"],
@@ -41,9 +46,9 @@ const REQUEST_FIELDS = Object.freeze({
   // The review identity only.
   reviewJobs: [], reviewArchive: ["jobId"], reviewResult: ["result"],
 });
-// Plugin files come from this host only, at a full commit SHA; repository ids from the GitHub API.
+// Plugin files come from this host only, at a full commit SHA; repository ids, releases and refs
+// from the GitHub API (lib/plugin-releases.js).
 const RAW_HOST = "https://raw.githubusercontent.com";
-const API_HOST = "https://api.github.com";
 
 const matches = pattern => value => typeof value === "string" && pattern.test(value);
 // Each request field and the reply when its value is malformed.
@@ -66,6 +71,10 @@ const FIELD_CHECKS = Object.freeze({
     `Say what you need in ${MAX_REQUEST_NOTE} characters or fewer.`],
   requestId: [matches(/^(?:\+new|[a-z0-9-]{1,64}):[^/]{1,128}$/), "Choose a request."],
   requestedAt: [value => typeof value === "string" && !Number.isNaN(Date.parse(value)), "Reload the requests."],
+  // The contract parser reads the link itself; the request body cap bounds its length.
+  link: [value => typeof value === "string", GITHUB_LINK_HINT],
+  tag: [validGitRefName, "Check for updates again."],
+  digest: [matches(/^[a-f0-9]{64}$/), "Review the update again."],
 });
 
 function parseRequest(body) {
@@ -77,14 +86,13 @@ function parseRequest(body) {
   return body;
 }
 
-async function readPinned({ repository, commit, fetchImpl }) {
+/** The manifest, schemas and icon at one full commit SHA, checked as install keeps them. */
+async function readSource({ repository, commit, fetchImpl }) {
   const read = async (url, failure, options) => {
     try { return (await jsonGet(url, { fetchImpl, ...(typeof options === "number" ? { limit: options } : options) })).data; }
     catch (error) { if (error.name === "ElectionSourceError") fail(failure, 409); throw error; }
   };
-  const repo = await read(`${API_HOST}/repos/${repository}`, "GitHub could not read this repository.");
-  if (!Number.isSafeInteger(repo?.id) || repo.full_name?.toLowerCase() !== repository.toLowerCase() ||
-      typeof repo.default_branch !== "string") fail("GitHub could not read this repository.", 409);
+  if (!/^[a-f0-9]{40}$/.test(commit)) fail("Use a full 40-character commit SHA.");
   // The size limit applies to the fetched bytes; the contract reads the same JSON again.
   const manifest = readPluginManifest(JSON.stringify(await read(`${RAW_HOST}/${repository}/${commit}/boardwalk-plugin.json`,
     "The plugin manifest could not be read at this commit. Boardwalk reads boardwalk-plugin.json from the repository root. " +
@@ -105,20 +113,59 @@ async function readPinned({ repository, commit, fetchImpl }) {
     try { icon = await readPluginIcon(bytes); }
     catch (error) { if (error instanceof PluginIconError) fail(error.message); throw error; }
   }
-  // GitHub's spelling of the name and the default branch are what a nudge token carries.
-  return { repository: repo.full_name, repositoryId: repo.id, defaultBranch: repo.default_branch, manifest, schemas, icon };
+  return { manifest, schemas, icon };
 }
+
+async function readPinned({ repository, commit, fetchImpl }) {
+  // GitHub's spelling of the name and the default branch are what a nudge token carries.
+  const repo = await readRepository({ repository, fetchImpl });
+  return { ...repo, ...(await readSource({ repository, commit, fetchImpl })) };
+}
+
+const iconView = icon => icon ? { contentType: icon.contentType, size: icon.size, digest: icon.digest,
+  data: Buffer.from(icon.data).toString("base64") } : null;
+
+/** The facts staff review: what install would keep, or what an update would make active. */
+function previewView({ repository, repositoryId, commit, installed, manifest, schemas, icon }) {
+  return { pluginId: manifest.id, repository, repositoryId, commit, installed, manifest, manifestDigest: fingerprint(manifest),
+    schemaDigests: Object.fromEntries(Object.entries(schemas).map(([key, item]) => [key, item.digest])), icon: iconView(icon) };
+}
+
+const settingsManager = ({ firestore, actor }) =>
+  firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
+const isInstalled = async (firestore, pluginId) => (await firestore.doc(`${PLUGINS}/${pluginId}`).get()).exists;
 
 /** What install would keep, read and checked the same way, with nothing saved. */
 async function preview({ firestore, actor, request, fetchImpl }) {
-  await firestore.runTransaction(transaction => staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" }));
+  await settingsManager({ firestore, actor });
   const pinned = await readPinned({ repository: request.repository, commit: request.commit, fetchImpl });
-  const installed = (await firestore.doc(`${PLUGINS}/${pinned.manifest.id}`).get()).exists;
-  return { preview: { pluginId: pinned.manifest.id, repository: pinned.repository, repositoryId: pinned.repositoryId, commit: request.commit, installed,
-    manifest: pinned.manifest, manifestDigest: fingerprint(pinned.manifest),
-    schemaDigests: Object.fromEntries(Object.entries(pinned.schemas).map(([key, item]) => [key, item.digest])),
-    icon: pinned.icon ? { contentType: pinned.icon.contentType, size: pinned.icon.size, digest: pinned.icon.digest,
-      data: Buffer.from(pinned.icon.data).toString("base64") } : null } };
+  return { preview: previewView({ ...pinned, commit: request.commit, installed: await isInstalled(firestore, pinned.manifest.id) }) };
+}
+
+/**
+ * The install review from a pasted link. The link's tag, else the newest published release, else
+ * the default branch head resolves to one commit here, before any plugin file is read; install then
+ * pins that commit as the admin saw it and never resolves the tag again. `releases` lets staff
+ * choose another release, which is reviewed by calling this again with that tag's link.
+ */
+async function reviewInstall({ firestore, actor, request, fetchImpl }) {
+  await settingsManager({ firestore, actor });
+  const link = parseGitHubPluginLink(request.link);
+  const repo = await readRepository({ repository: link.repository, fetchImpl });
+  const releases = await listReleases({ repository: repo.repository, fetchImpl });
+  const tag = link.tag ?? releases[0]?.tag ?? null;
+  let selection;
+  if (tag !== null) {
+    const release = releases.find(item => item.tag === tag) ?? null;
+    selection = { kind: release ? "release" : "tag", tag, branch: null, release,
+      commit: await resolveTag({ repository: repo.repository, tag, fetchImpl }) };
+  } else {
+    selection = { kind: "branch", tag: null, branch: repo.defaultBranch, release: null,
+      commit: await resolveBranchHead({ repository: repo.repository, branch: repo.defaultBranch, fetchImpl }) };
+  }
+  const source = await readSource({ repository: repo.repository, commit: selection.commit, fetchImpl });
+  return { preview: previewView({ ...repo, ...source, commit: selection.commit, installed: await isInstalled(firestore, source.manifest.id) }),
+    selection, releases };
 }
 
 async function install({ firestore, actor, request, now, fetchImpl }) {
@@ -226,20 +273,114 @@ async function lockedPlugin({ firestore, transaction, request }) {
   return plugin;
 }
 
-/** An admin activates a version that waits for approval: an access increase or the per-version switch. */
+/**
+ * An admin activates a version that waits for approval: an access increase or the per-version switch.
+ * `applyUpdate` comes from the update panel and also names the archive digest the admin reviewed, so a
+ * newer build of the same commit is never activated unseen; `activate` keeps its operator callers.
+ */
 async function activate({ firestore, actor, request, now }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
     const plugin = await lockedPlugin({ firestore, transaction, request });
     const version = (await transaction.get(firestore.doc(`${PLUGIN_VERSIONS}/${request.versionId}`))).data();
     if (!version || version.pluginId !== plugin.id || !version.build) fail("This plugin has no build of that version.", 404);
+    if (request.digest !== undefined && (version.build.digest !== request.digest || version.repositoryId !== plugin.repositoryId)) {
+      fail("The build changed since you reviewed it. Review the update again.", 409);
+    }
     // The admin decides the access increase and the per-version switch; the checks and the review still apply.
-    const decision = versionActivation({ ...version, build: { ...version.build, accessIncrease: [] } }, { ...plugin, requireVersionApproval: false });
+    const decision = manualVersionActivation(version, plugin);
     if (!decision.activate) fail(decision.reason, 409);
     transaction.update(firestore.doc(`${PLUGIN_VERSIONS}/${request.versionId}`), { waitReason: null });
     return { plugin: moveActivePointer({ firestore, transaction, plugin, versionId: request.versionId, actorUid: actor.uid,
       action: "plugin.version.activate", now }) };
   });
+}
+
+// ---- Updates from GitHub releases ----
+
+/** The install and its active version, for a settings manager, read before any GitHub call. */
+async function installedPlugin({ firestore, actor, request }) {
+  return firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const { plugin, version } = await readInstall({ firestore, transaction, pluginId: request.pluginId });
+    if (!plugin || !version) fail("This plugin is not installed.", 404);
+    return { plugin, active: version };
+  });
+}
+
+/** Offer the newest stable release first, with a newer prerelease as the fallback. */
+async function latestRelease({ plugin, active, fetchImpl }) {
+  const repo = await readRepository({ repository: plugin.repository, fetchImpl });
+  if (repo.repositoryId !== plugin.repositoryId) fail("This repository is not the one staff approved for the plugin.", 409);
+  const releases = await listReleases({ repository: repo.repository, fetchImpl });
+  const newest = releases[0];
+  if (!newest) return { state: "no-release", release: null, commit: null };
+  const check = async release => {
+    const commit = await resolveTag({ repository: repo.repository, tag: release.tag, fetchImpl });
+    if (commit === active.commit) return { state: "current", release, commit };
+    const ahead = await isAhead({ repository: repo.repository, base: active.commit, head: commit, fetchImpl });
+    return { state: ahead ? "available" : "not-ahead", release, commit };
+  };
+
+  const preferred = releases.find(release => !release.prerelease) ?? newest;
+  const result = await check(preferred);
+  if (result.state === "available" || preferred === newest) return result;
+  const prerelease = await check(newest);
+  return prerelease.state === "not-ahead" ? result : prerelease;
+}
+
+async function checkUpdate({ firestore, actor, request, fetchImpl }) {
+  const { plugin, active } = await installedPlugin({ firestore, actor, request });
+  return { update: await latestRelease({ plugin, active, fetchImpl }) };
+}
+
+/** Where intake stands with a version: none, failed, reviewing, rejected, stale (built on another base) or ready. */
+function buildState(version, plugin) {
+  if (!version?.build) return { state: "none", reason: null };
+  if (version.build.passed !== true) return { state: "failed", reason: null };
+  if (!version.review) return { state: "reviewing", reason: null };
+  if (version.review.verdict !== "pass") return { state: "rejected", reason: null };
+  if (version.build.baseVersionId !== plugin.activeVersionId) return { state: "stale", reason: null };
+  const decision = manualVersionActivation(version, plugin);
+  return { state: "ready", reason: decision.activate ? null : decision.reason };
+}
+
+/**
+ * The review of the one release the check announced. It is checked again to be the newest release at
+ * the same commit. A build that passed intake and review against the active version is reviewed from
+ * what Boardwalk stored (manifest, schemas, icon) and can be applied by its digest; otherwise staff see
+ * the GitHub source at that commit, and the update waits for a build that passes Boardwalk's checks.
+ */
+async function reviewUpdate({ firestore, actor, request, fetchImpl }) {
+  const { plugin, active } = await installedPlugin({ firestore, actor, request });
+  const latest = await latestRelease({ plugin, active, fetchImpl });
+  if (latest.state !== "available" || latest.release.tag !== request.tag || latest.commit !== request.commit) {
+    fail("The newest release changed since the check. Check for updates again.", 409);
+  }
+  const versionId = `${plugin.id}-${latest.commit}`;
+  const stored = await firestore.runTransaction(async transaction => {
+    await staffPrincipal({ firestore, transaction, actor, capability: "settings.manage" });
+    const [current, version, icon] = (await Promise.all([`${PLUGINS}/${plugin.id}`, `${PLUGIN_VERSIONS}/${versionId}`, pluginIconPath(versionId)]
+      .map(path => transaction.get(firestore.doc(path))))).map(row => row.data());
+    return { current, version, icon };
+  });
+  const { current } = stored;
+  if (!current || current.activeVersionId !== plugin.activeVersionId || current.repositoryId !== plugin.repositoryId) {
+    fail("This plugin changed. Reload it before continuing.", 409);
+  }
+  const version = stored.version?.pluginId === plugin.id && stored.version.commit === latest.commit &&
+    stored.version.repositoryId === plugin.repositoryId ? stored.version : null;
+  const build = buildState(version, current);
+  const update = { state: latest.state, release: latest.release, commit: latest.commit, versionId };
+  const facts = { repository: current.repository, repositoryId: current.repositoryId, commit: latest.commit, installed: true };
+  if (build.state === "ready") {
+    return { update, review: { source: "build", build, versionId, digest: version.build.digest, baseVersion: current.version,
+      accessIncrease: version.build.accessIncrease ?? [],
+      preview: previewView({ ...facts, manifest: version.manifest, schemas: version.schemas, icon: stored.icon ?? null }) } };
+  }
+  const source = await readSource({ repository: current.repository, commit: latest.commit, fetchImpl });
+  return { update, review: { source: "github", build, versionId, digest: null, baseVersion: current.version, accessIncrease: [],
+    preview: previewView({ ...facts, ...source }) } };
 }
 
 /** One click moves the pointer back to the version that was active before. */
@@ -363,7 +504,8 @@ async function dismissRequest({ firestore, actor, request }) {
   });
 }
 
-const ACTIONS = { list, status, icon, preview, install, request: askAdmin, requests, dismissRequest, enable: setEnabled, disable: setEnabled, activate, rollback, reviewJobs, reviewArchive, reviewResult };
+const ACTIONS = { list, status, icon, preview, reviewInstall, install, request: askAdmin, requests, dismissRequest, enable: setEnabled, disable: setEnabled,
+  activate, applyUpdate: activate, checkUpdate, reviewUpdate, rollback, reviewJobs, reviewArchive, reviewResult };
 
 function createPluginsHandler({ firestore = db, store = defaultArchiveStore(), now = () => new Date().toISOString(), fetchImpl = fetch } = {}) {
   return async (req, res) => {

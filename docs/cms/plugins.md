@@ -1,9 +1,8 @@
 # Boardwalk plugin host contract
 
-Status: Dec. 3, 2026. Build-order steps 2 to 4 and 6 are built: the contract,
-the shared connection core, the host data path with its hold kinds, and host
-intake with version review, approval and rollback. Steps 5, 7 and 8 are not:
-the `/plugins` page, sealed staff screens and embeds. The build order is at the
+Status: Dec. 4, 2026. Boardwalk has the plugin contract, the host data path, the
+Plugins page and host intake with version review, approval and rollback.
+Sealed staff screens and embeds remain in development. The build order is at the
 end of this file, and the options not taken are before the open decisions.
 Plugin authors read the [author guide](../plugins/author-guide.md); this file is
 the host side. Code references are `file:line` on main. Statements marked "inferred" were not read
@@ -169,21 +168,32 @@ builder and do not count as checks.
 
 ## Approval and checks
 
-First install: an admin enters the repository and commit, reviews the
-manifest, and approves. The `cmsPlugins` action `preview` (needs
-`settings.manage`) reads and checks the manifest, schemas and icon at that
-commit exactly as `install` does and saves nothing. The approval screen shows
-what it returns before the admin confirms: the name, publisher, icon, each
-permission in plain words, each dataset, the plugin id and the manifest,
-schema and icon digests, and a warning when that plugin id is already
-installed. The approval screen also says in plain words what the plugin can read and
-do, for example: "Screens from this plugin can read the approved data in its
-own datasets. They cannot read drafts. A screen can send what it reads to an
-outside address. It cannot read staff names, emails, sign-ins or other
-Boardwalk content." The admin picks which role levels see the screens. Approval
-binds the plugin `id` to that repository. Install runs once per plugin; every later
-version comes through the intake workflow, whose build must come from the
-repository with the approved GitHub id.
+The author publishes a GitHub release. An admin opens **Plugins**, selects
+**Install a plugin**, pastes the GitHub link, and selects **Review install**.
+Boardwalk accepts a repository, release or tag link, or `owner/name`. A
+repository link selects the newest published release. If there is no release,
+Boardwalk explains that it uses the newest copy from the default branch.
+
+The review shows the release, the plugin name, publisher, icon, permissions,
+datasets, plugin id and file digests. The commit appears as a short link to
+GitHub. The admin chooses who can see the plugin's screens and selects
+**Install**. Boardwalk opens the plugin page with the plugin off. The admin
+selects **Turn on** and confirms. A data plugin also needs a dataset connection and approval of
+its first feed.
+
+The server resolves the release tag or default branch to one exact commit.
+It reads and checks the manifest, schemas and icon at that commit to prepare
+the review. Install reads the same commit and checks the repository id.
+It records the commit, manifest, schemas and icon without resolving the
+release again.
+
+Install binds the plugin id to that GitHub repository id. Later versions go
+through host intake. On the installed plugin's page, **Review update** appears
+with the **Update available** status. Boardwalk prefers the newest stable
+release and checks for a more recent prerelease if the stable release offers
+no update. The release must build on the installed commit. A build and a
+passing code review must name the same commit and archive before an admin
+can approve a version that waits for approval.
 
 Screens never read drafts. A draft can hold text a staff member typed that
 nobody has approved for release, and a screen can send out what it reads. So
@@ -566,10 +576,8 @@ live site.
    `boardwalk-plugin.json` and each dataset's schema file at that commit from
    the pinned GitHub host, validates the manifest, refuses a schema with a
    remote `$ref`, and stores both files with their SHA-256 digests as the
-   plugin's first version record. That record is the active version, and its
-   schema is the one feeds are checked against, until host intake replaces
-   commit pins with built versions. In this slice a new commit is a new admin
-   approval each time, because no review runs yet. Proof: an emulator run in
+   plugin's first version record. Feed validation uses the schema from the
+   active version. Later builds also keep their exact commit. Proof: an emulator run in
    which a first feed is held, approved once, and a second feed publishes with
    no staff call and writes the revision, refresh job and audit entry
    together; a feed is refused for each of: wrong repository token, paused,
@@ -579,10 +587,9 @@ live site.
    publishes after the retry; a schema pin changed between validation and
    commit publishes nothing. The nudge address and audience value go into the
    author guide in the same PR.
-5. **Plugin page, smallest version.** `/plugins`: list, install at a chosen
-   commit with the plain-words approval screen and the pinned manifest and
-   schema digests shown, connect a dataset, approve, pause, off switch, request
-   row. This is the first production slice. It is done when, after one
+5. **Plugin page.** `/plugins`: list, review and install from a GitHub link,
+   review available updates, turn on or off, connect a dataset, approve or
+   pause feeds, and ask an admin. This is the first production slice. It is done when, after one
    release:
    - the approved electricity dataset from #668 exists in production;
    - the Data Hub page has a published data figure block bound to it with the

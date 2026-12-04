@@ -546,3 +546,71 @@ describe("install approval", () => {
     } finally { files[`https://api.github.com/repos/${REPOSITORY}`] = { id: 4242, full_name: REPOSITORY, default_branch: "main" }; }
   });
 });
+
+describe("install from a link", () => {
+  const LINKED = "example-org/link-plugin";
+  const API = `https://api.github.com/repos/${LINKED}`;
+  const RELEASES = `${API}/releases?per_page=100&page=1`;
+  const [STABLE, RC, OLD, NIGHTLY, HEAD, MOVED, TAG_OBJECT] = ["1", "2", "3", "4", "5", "6", "7"].map(digit => digit.repeat(40));
+  const source = commit => {
+    files[`https://raw.githubusercontent.com/${LINKED}/${commit}/boardwalk-plugin.json`] = { ...manifest(), id: "link-demo", name: "Link demo" };
+    files[`https://raw.githubusercontent.com/${LINKED}/${commit}/schemas/electricity.json`] = schema;
+  };
+  const tagRef = (tag, object) => { files[`${API}/git/ref/tags/${tag.split("/").map(encodeURIComponent).join("/")}`] = { ref: `refs/tags/${tag}`, object }; };
+  const release = (tag, publishedAt, patch = {}) => ({ tag_name: tag, name: tag, draft: false, prerelease: false, published_at: publishedAt,
+    target_commitish: "main", ...patch });
+  const review = link => call({ action: "reviewInstall", link });
+
+  it("reviews the newest release, an exact tag or the default branch head, and installs the commit it showed", async () => {
+    files[API] = { id: 5151, full_name: LINKED, default_branch: "main" };
+    // Listed in creation order; the newest publication is a prerelease, and a draft never shows.
+    files[RELEASES] = [release("v1.1.0", "2026-11-01T00:00:00Z"), release("v1.0.0", "2026-10-01T00:00:00Z"),
+      release("v1.2.0-rc.1", "2026-11-20T00:00:00Z", { prerelease: true }), release("v9.0.0", null, { draft: true })];
+    tagRef("v1.1.0", { type: "commit", sha: STABLE });
+    tagRef("v1.0.0", { type: "commit", sha: OLD });
+    tagRef("v1.2.0-rc.1", { type: "commit", sha: RC });
+    // An annotated tag with a slash in its name, never published as a release.
+    tagRef("nightly/2026-12", { type: "tag", sha: TAG_OBJECT });
+    files[`${API}/git/tags/${TAG_OBJECT}`] = { sha: TAG_OBJECT, object: { type: "commit", sha: NIGHTLY } };
+    files[`${API}/git/ref/heads/main`] = { ref: "refs/heads/main", object: { type: "commit", sha: HEAD } };
+    for (const commit of [STABLE, RC, OLD, NIGHTLY, HEAD, MOVED]) source(commit);
+
+    expect((await call({ action: "reviewInstall", link: LINKED }, contributor)).status).toBe(403);
+    expect(await review("https://example.org/example-org/link-plugin")).toMatchObject({ status: 400,
+      body: { error: "Paste a GitHub repository link or owner/name, or the link to one of its releases or tags." } });
+
+    const newest = await review(`https://github.com/${LINKED}`);
+    expect(newest.status, newest.body.error).toBe(200);
+    expect(newest.body.releases.map(item => [item.tag, item.prerelease])).toEqual([["v1.2.0-rc.1", true], ["v1.1.0", false], ["v1.0.0", false]]);
+    expect(newest.body.selection).toMatchObject({ kind: "release", tag: "v1.2.0-rc.1", commit: RC, branch: null });
+    expect(newest.body.preview).toMatchObject({ pluginId: "link-demo", repository: LINKED, repositoryId: 5151, commit: RC, installed: false });
+
+    // The exact pasted tag replaces the default, through a release link, a tree link or an annotated tag.
+    expect((await review(`https://github.com/${LINKED}/releases/tag/v1.0.0`)).body.selection).toMatchObject({ kind: "release", tag: "v1.0.0", commit: OLD });
+    const nightly = await review(`https://github.com/${LINKED}/tree/nightly/2026-12`);
+    expect(nightly.body.selection).toMatchObject({ kind: "tag", tag: "nightly/2026-12", release: null, commit: NIGHTLY });
+    expect(nightly.body.preview.commit).toBe(NIGHTLY);
+    // A /tree/ link names a tag only: a branch of that name is not resolved.
+    expect(await review(`https://github.com/${LINKED}/tree/main`)).toMatchObject({ status: 404, body: { error: "This repository has no tag named main." } });
+
+    // No release and no tag: the default branch head, and the review says so.
+    const saved = files[RELEASES];
+    files[RELEASES] = [];
+    const branch = await review(LINKED);
+    expect(branch.body.selection).toEqual({ kind: "branch", tag: null, branch: "main", release: null, commit: HEAD });
+    expect(branch.body.releases).toEqual([]);
+    files[RELEASES] = saved;
+
+    // The tag moves after the review: install pins the commit the admin saw and resolves nothing again.
+    const stable = await review(`https://github.com/${LINKED}/releases/tag/v1.1.0`);
+    expect(stable.body.selection.commit).toBe(STABLE);
+    tagRef("v1.1.0", { type: "commit", sha: MOVED });
+    const installed = await call({ action: "install", repository: stable.body.preview.repository, repositoryId: stable.body.preview.repositoryId,
+      commit: stable.body.selection.commit, screenAudience: "admin", baseVersion: 0 });
+    expect(installed.status, installed.body.error).toBe(200);
+    expect(installed.body.plugin.activeVersionId).toBe(`link-demo-${STABLE}`);
+    expect((await db.doc(`cmsPluginVersions/link-demo-${MOVED}`).get()).exists).toBe(false);
+    // A later review of the installed plugin says so; updates come through its own panel.
+    expect((await review(LINKED)).body.preview.installed).toBe(true);
+  });
+});

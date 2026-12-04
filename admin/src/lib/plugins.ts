@@ -3,8 +3,8 @@ import type { AccessTier } from "../../../packages/content-core/src/rbac";
 import type { PluginPermission } from "../../../packages/content-core/src/plugins";
 
 // The plugin page's calls to cmsPlugins (docs/cms/plugins.md). The server checks every role:
-// listing, connecting and approving need datasets.approve; install and the off switch need
-// settings.manage.
+// listing, connecting and approving need datasets.approve; install, the off switch and the update
+// check, review and apply need settings.manage.
 
 export interface PluginRecord {
   id: string;
@@ -70,6 +70,60 @@ export interface PluginPreview {
   icon: PluginIcon | null;
 }
 
+/** A published GitHub release of a plugin repository; drafts never show. */
+export interface PluginRelease {
+  tag: string;
+  name: string | null;
+  publishedAt: string;
+  prerelease: boolean;
+}
+
+/**
+ * What the install review read: a release (the newest, or the one chosen), a tag that is not a
+ * release, or, for a repository with no release, the head of its default branch. `commit` is the
+ * one commit the server resolved it to; install pins exactly that.
+ */
+export interface PluginSelection {
+  kind: "release" | "tag" | "branch";
+  tag: string | null;
+  branch: string | null;
+  release: PluginRelease | null;
+  commit: string;
+}
+
+export interface PluginInstallReview {
+  preview: PluginPreview;
+  selection: PluginSelection;
+  releases: PluginRelease[];
+}
+
+/** The newest release against the active version. Only `available` offers an update. */
+export interface PluginUpdateCheck {
+  state: "available" | "current" | "not-ahead" | "no-release";
+  release: PluginRelease | null;
+  commit: string | null;
+}
+
+/** Where intake stands with the release's commit; only `ready` with no reason can be applied. */
+export interface PluginBuildState {
+  state: "none" | "failed" | "reviewing" | "rejected" | "stale" | "ready";
+  reason: string | null;
+}
+
+export interface PluginUpdateReview {
+  update: PluginUpdateCheck & { versionId: string };
+  review: {
+    /** `build`: the archive Boardwalk checked and stored. `github`: the source at the commit, for reading only. */
+    source: "build" | "github";
+    build: PluginBuildState;
+    versionId: string;
+    digest: string | null;
+    baseVersion: number;
+    accessIncrease: string[];
+    preview: PluginPreview;
+  };
+}
+
 /** One "Ask an admin" row. `subject` is the plugin, or null for a plugin not yet installed. */
 export interface PluginRequest {
   id: string;
@@ -118,7 +172,11 @@ export interface PluginApi {
   icon(pluginId: string): Promise<PluginIcon | null>;
   status(pluginId: string): Promise<PluginStatus>;
   preview(input: { repository: string; commit: string }): Promise<PluginPreview>;
+  reviewInstall(link: string): Promise<PluginInstallReview>;
   install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }): Promise<PluginRecord>;
+  checkUpdate(pluginId: string): Promise<PluginUpdateCheck>;
+  reviewUpdate(input: { pluginId: string; tag: string; commit: string }): Promise<PluginUpdateReview>;
+  applyUpdate(input: { pluginId: string; versionId: string; digest: string; baseVersion: number }): Promise<PluginRecord>;
   ask(input: { subject: string | null; note: string }): Promise<PluginRequest>;
   requests(): Promise<PluginRequestList>;
   dismissRequest(request: { requestId: string; requestedAt: string }): Promise<void>;
@@ -136,7 +194,11 @@ export function pluginApi(getToken: () => Promise<string>): PluginApi {
     icon: pluginId => request<{ icon: PluginIcon | null }>({ action: "icon", pluginId }).then(result => result.icon),
     status: pluginId => request<PluginStatus>({ action: "status", pluginId }),
     preview: input => request<{ preview: PluginPreview }>({ action: "preview", ...input }).then(result => result.preview),
+    reviewInstall: link => request<PluginInstallReview>({ action: "reviewInstall", link }),
     install: input => request<{ plugin: PluginRecord }>({ action: "install", ...input, baseVersion: 0 }, true).then(result => result.plugin),
+    checkUpdate: pluginId => request<{ update: PluginUpdateCheck }>({ action: "checkUpdate", pluginId }).then(result => result.update),
+    reviewUpdate: input => request<PluginUpdateReview>({ action: "reviewUpdate", ...input }),
+    applyUpdate: input => request<{ plugin: PluginRecord }>({ action: "applyUpdate", ...input }, true).then(result => result.plugin),
     ask: input => request<{ request: PluginRequest }>({ action: "request", ...input }, true).then(result => result.request),
     requests: () => request<PluginRequestList>({ action: "requests" }),
     dismissRequest: input => request<{ dismissed: string }>({ action: "dismissRequest", ...input }, true).then(() => undefined),
