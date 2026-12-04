@@ -454,10 +454,14 @@ function externalContentPageUrl(feedUrl: string, page: number): string {
 export function createExternalContentStaticFeed(
   manifest: ExternalContentManifest,
 ): ExternalContentStaticFeed {
-  const items = manifest.items.map(({ video: _video, image, ...item }) => {
-    if (!image) return item;
-    const { renditions: _renditions, ...publicImage } = image;
-    return { ...item, image: publicImage };
+  const items = manifest.items.map(item => {
+    const publicItem = { ...item };
+    delete publicItem.video;
+    if (item.image?.renditions) {
+      publicItem.image = { ...item.image };
+      delete publicItem.image.renditions;
+    }
+    return publicItem;
   });
   const totalPages = Math.ceil(
     items.length / EXTERNAL_CONTENT_PAGE_SIZE,
