@@ -1,0 +1,207 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { errors } from "playwright";
+import { freezeGallery, GALLERY_PATH, routeGalleryFixtures } from "../visual/capture";
+import { galleryShotIds, readBaseline, SHIFT_WIDTHS, type ShiftResult } from "./shift-results.ts";
+
+// Boardwalk layout shift on a slow connection (#1036). Every specimen in the gallery
+// registry loads at 1280 and 390 px over Lighthouse's mobile network profile with the cache
+// off, then takes its main click. Each phase must stay at or below its recorded
+// baseline. An unlisted specimen starts with a 0.00 limit.
+//
+// Loading specimens hold their data for DATA_DELAY_MS (gallery ?delay=), so the swap from
+// the loading shape to loaded content is part of the load phase.
+
+const DATA_DELAY_MS = 1500;
+// Lighthouse's simulated mobile connection: 150 ms round trip, 1.6 Mbps down, 750 kbps up.
+const NETWORK = { offline: false, latency: 150, downloadThroughput: (1638.4 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 };
+// The page is settled once no request is open and nothing has moved for this long.
+const QUIET_MS = 1500;
+const SETTLE_LIMIT_MS = 10_000;
+
+type ClickTarget = { role: "button" | "tab" | "link"; name: string | RegExp };
+
+/**
+ * The main click on a screen, by accessible role and name. A specimen without an entry
+ * takes the first actionable tab, button or form control in the content area.
+ */
+const MAIN_CLICKS: Partial<Record<string, ClickTarget>> = {
+  "analytics": { role: "tab", name: "Content performance" },
+  "cost-ledger-wide": { role: "tab", name: "History" },
+  "guide-unsaved-changes": { role: "button", name: "Save and leave" },
+  "newsroom-home": { role: "button", name: "Customize Home shortcuts" },
+};
+
+// Buttons the default must not press: they would reload or leave the page.
+const DEFAULT_CLICK_SKIP = /\b(?:reload|sign out|log out|open in new tab|download)\b/i;
+
+const ids = galleryShotIds();
+const baseline = readBaseline();
+
+test.beforeEach(async ({ context, baseURL }) => {
+  // Specimen-specific page routes take precedence over this network boundary.
+  await context.route((url) => url.origin !== baseURL, (route) => route.abort());
+  // The preview serves these public seed images. Aborting them would measure
+  // the failed-image fallback in a specimen that expects the images to load.
+  await context.route(
+    (url) => url.origin === "https://njpbs.org" && /^\/brand\/(spotlight|starthere)\/[\w-]+\.(jpg|webp)$/.test(url.pathname),
+    (route) => {
+      const { pathname } = new URL(route.request().url());
+      return route.fulfill({ status: 302, headers: { location: new URL(pathname, baseURL).href } });
+    },
+  );
+});
+
+test("the specimen list matches the gallery registry", async ({ page }) => {
+  // Use a single embed. Mounting the gallery index would start every fixture at once.
+  await page.goto(`${GALLERY_PATH}?embed=${ids[0]}`, { waitUntil: "domcontentloaded" });
+  const published = await page.waitForFunction(() => window.__ADMIN_GALLERY_SPECIMENS__?.map((shot) => shot.id));
+  const registry = (await published.jsonValue()) as string[];
+  expect(ids).toEqual(registry);
+  expect(Object.keys(baseline).filter((id) => !registry.includes(id)), "Remove baselines for retired specimens").toEqual([]);
+});
+
+type ShiftEntry = { startTime: number; value: number; hadRecentInput: boolean };
+
+declare global {
+  interface Window {
+    __boardwalkLayoutShift: { entries: ShiftEntry[]; last: number };
+  }
+}
+
+for (const id of ids) {
+  for (const width of SHIFT_WIDTHS) {
+    test(`${id} at ${width}`, async ({ page, context }, testInfo) => {
+      const net = { open: 0, last: Date.now() };
+      const touch = (delta: number) => { net.open += delta; net.last = Date.now(); };
+      page.on("request", () => touch(1));
+      page.on("requestfinished", () => touch(-1));
+      page.on("requestfailed", () => touch(-1));
+
+      const pageStatusFixture = await routeGalleryFixtures(page, id);
+      await freezeGallery(page, id);
+      await page.addInitScript(() => {
+        const state = { entries: [] as ShiftEntry[], last: performance.now() };
+        window.__boardwalkLayoutShift = state;
+        new PerformanceObserver((list) => {
+          for (const { startTime, value, hadRecentInput } of list.getEntries() as unknown as ShiftEntry[]) {
+            state.entries.push({ startTime, value, hadRecentInput });
+            state.last = performance.now();
+          }
+        }).observe({ type: "layout-shift", buffered: true });
+      });
+      await page.setViewportSize({ width, height: width >= 1024 ? 900 : 844 });
+      const cdp = await context.newCDPSession(page);
+      await cdp.send("Network.enable");
+      await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+      await cdp.send("Network.emulateNetworkConditions", NETWORK);
+
+      const query = new URLSearchParams({ embed: id, delay: String(DATA_DELAY_MS) });
+      if (pageStatusFixture) query.set("pageStatusFixture", "1");
+      await page.goto(`${GALLERY_PATH}?${query}`, { waitUntil: "load" });
+      // A dialog-only specimen renders through a portal, outside the gallery root.
+      await page.locator("#gallery-root > *").or(page.getByRole("dialog")).first().waitFor({ state: "attached" });
+      let navigated = false;
+      page.on("framenavigated", (frame) => { if (frame === page.mainFrame()) navigated = true; });
+      await settle(page, net);
+      const load = await score(page, 0);
+
+      let click: number | null = null;
+      let clicked: string | null = null;
+      const target = await mainClick(page, id);
+      if (target) {
+        clicked = await describe(target);
+        const clickStart = await page.evaluate(() => performance.now());
+        await target.click();
+        await settle(page, net);
+        expect(navigated, `the click on ${clicked} left the page; give ${id} a main click in MAIN_CLICKS`).toBe(false);
+        click = await score(page, clickStart);
+      }
+
+      const result: ShiftResult = { id, width, load: round(load), click: click === null ? null : round(click), clicked };
+      mkdirSync(testInfo.project.outputDir, { recursive: true });
+      writeFileSync(`${testInfo.project.outputDir}/${id}@${width}.json`, `${JSON.stringify(result)}\n`);
+      testInfo.annotations.push({ type: "layout-shift", description: JSON.stringify(result) });
+
+      const limit = baseline[id]?.[width];
+      expect.soft(result.load, "CLS on load").toBeLessThanOrEqual(limit?.load ?? 0);
+      if (result.click === null) {
+        expect(limit?.click ?? null, "The specimen lost its recorded click target").toBeNull();
+      } else {
+        expect.soft(result.click, `CLS after clicking ${clicked}`).toBeLessThanOrEqual(limit?.click ?? 0);
+      }
+    });
+  }
+}
+
+// Compare and report CLS to the nearest hundredth, the precision of the 0.00 target.
+const round = (value: number) => Math.round(value * 100) / 100;
+
+async function score(page: Page, phaseStart: number): Promise<number> {
+  const entries = await page.evaluate(() => window.__boardwalkLayoutShift.entries);
+  let first = -Infinity;
+  let previous = -Infinity;
+  let sum = 0;
+  let max = 0;
+  // CLS is the largest session window: less than one second between shifts
+  // and less than five seconds from the start. Chrome excludes recent input.
+  for (const { startTime, value, hadRecentInput } of entries) {
+    if (hadRecentInput || startTime < phaseStart) continue;
+    if (startTime - previous >= 1_000 || startTime - first >= 5_000) {
+      first = startTime;
+      sum = 0;
+    }
+    previous = startTime;
+    sum += value;
+    max = Math.max(max, sum);
+  }
+  return max;
+}
+
+async function settle(page: Page, net: { open: number; last: number }): Promise<void> {
+  const start = Date.now();
+  await expect.poll(async () => {
+    if (net.open > 0 || Date.now() - Math.max(net.last, start) < QUIET_MS) return false;
+    return page.evaluate((quiet) => document.fonts.status === "loaded" &&
+      performance.now() - window.__boardwalkLayoutShift.last >= quiet, QUIET_MS);
+  }, { timeout: SETTLE_LIMIT_MS, message: "The specimen should settle after its requests, fonts and layout shifts" }).toBe(true);
+}
+
+async function mainClick(page: Page, id: string): Promise<Locator | null> {
+  const named = MAIN_CLICKS[id];
+  if (named) return page.getByRole(named.role, { name: named.name, exact: true });
+  const dialog = page.getByRole("dialog").filter({ visible: true }).last();
+  if (await dialog.count()) return firstActionable(dialog);
+  const main = page.getByRole("main").filter({ visible: true }).first();
+  return (await main.count() ? await firstActionable(main) : null) ?? firstActionable(page);
+}
+
+async function firstActionable(surface: Locator | Page): Promise<Locator | null> {
+  const controls = [
+    surface.getByRole("tab", { selected: false }),
+    surface.getByRole("button").and(surface.locator(":not([aria-pressed=true], [aria-current=page], [aria-current=true])")),
+    surface.getByRole("checkbox"),
+    surface.getByRole("radio", { checked: false }),
+    surface.getByRole("switch"),
+    surface.getByRole("combobox"),
+  ];
+  for (const group of controls) {
+    for (const candidate of await group.all()) {
+      if (!(await candidate.isVisible()) || !(await candidate.isEnabled())) continue;
+      if (DEFAULT_CLICK_SKIP.test(await describe(candidate))) continue;
+      try {
+        // A fixture may leave an overlay open. A covered control is visible but cannot be clicked.
+        await candidate.click({ trial: true, timeout: 500 });
+        return candidate;
+      } catch (error) {
+        if (!(error instanceof errors.TimeoutError)) throw error;
+      }
+    }
+  }
+  return null;
+}
+
+async function describe(target: Locator): Promise<string> {
+  const label = (await target.getAttribute("aria-label")) ?? (await target.innerText()).trim();
+  return label.replace(/\s+/g, " ").slice(0, 60);
+}

@@ -43,6 +43,15 @@ export async function waitForFonts(page: Page): Promise<void> {
   });
 }
 
+/** Fix the gallery's clock and initial tip while preserving real render timing. */
+export async function freezeGallery(page: Page, id: string): Promise<void> {
+  await freezeClock(page);
+  if (id === "auth-loading") {
+    // Keep the longest tip stable for responsive evidence.
+    await page.addInitScript(() => { Math.random = () => 2.5 / 48; });
+  }
+}
+
 /**
  * Rewrite React's generated ids to a stable sequence, using the same module the unit suite
  * covers: the gallery publishes it on the window while it evaluates, so the tested code is
@@ -68,48 +77,8 @@ export async function openSpecimen(
     normalizeGeneratedIds?: boolean; readyRegion?: string; readyLocator?: Locator;
   } = {},
 ): Promise<void> {
-  // Gallery records are fixtures, not production records. Keep their public
-  // evidence fixed too, so a live deployment cannot change visual assertions.
-  const pageStatusFixture = pair.id === "study-reference-page" || pair.id === "home-editor-recovery";
-  const identity = { schemaVersion: 1, buildBatchId: "visual-gallery", generation: 1, commitSha: "a".repeat(40) };
-  await page.route("https://njpbs.org/_publication.json?*", route => route.fulfill({ json: identity }));
-  await page.route("https://njpbs.org/_content-status.json?*", route => route.fulfill({ json: {
-    ...identity, collections: ["cmsPages", "cmsPosts"], routes: [{
-      path: "/posts/station-update/", source: "cms", sourceVersion: 8,
-      contentKey: createHash("sha256").update("cmsPosts/post-station-update").digest("hex"),
-    }, ...(pair.id === "study-reference-post" ? [{
-      path: "/posts/man-who-waged-delaney-hall-hunger-strike-released-from-ice-custody/", source: "cms", sourceVersion: 29,
-      contentKey: createHash("sha256").update("cmsPosts/study-post").digest("hex") }] : [])],
-  } }));
-  if (pageStatusFixture) {
-    const cors = { "access-control-allow-origin": "*" };
-    await page.route("http://127.0.0.1:5001/**/cmsGetContent", route => route.fulfill({ headers: cors, json: {
-      success: true, found: true, publication: {
-        workingVersion: 51, contentVersion: 51, workingStatus: "draft", publiclyVisible: true,
-        publishedSourceVersion: 50, publishedContentVersion: 50, publicSourceVersion: 50,
-        publicUpdatePending: false, publicBuildQueueId: null, queueStatus: null, pagePublicPath: "/",
-      },
-    } }));
-    const key = createHash("sha256").update("cmsPages/home").digest("hex");
-    await page.route("https://njpbs.org/?cms-page-status=1", route => route.fulfill({ headers: {
-      ...cors, "access-control-expose-headers": "x-njpbs-page-status, x-njpbs-page-path",
-      "x-njpbs-page-status": `${key}:50`, "x-njpbs-page-path": "/",
-    } }));
-  }
-  await page.route("https://njpbs.org/contact/?*", route => route.fulfill({
-    body: "", headers: { "x-njpbs-content-source": "committed-fallback" },
-  }));
-  if (pair.id !== "media-refinement-frame") {
-    await page.route("**/cmsSourceMediaOriginal", route => route.fulfill({ json: {
-      success: true, notices: [],
-      original: { state: "available", archiveTier: null, checkedAt: "2026-08-20T19:00:00.000Z" },
-    } }));
-  }
-  await freezeClock(page);
-  if (pair.id === "auth-loading") {
-    // Keep the longest tip stable for responsive visual evidence.
-    await page.addInitScript(() => { Math.random = () => 2.5 / 48; });
-  }
+  const pageStatusFixture = await routeGalleryFixtures(page, pair.id);
+  await freezeGallery(page, pair.id);
   await page.setViewportSize({ width: pair.width, height: pair.width >= 1024 ? 900 : 800 });
   const captureUrl = visualSpecimenUrl(GALLERY_PATH, pair);
   await page.goto(pageStatusFixture ? `${captureUrl}&pageStatusFixture=1` : captureUrl);
@@ -145,4 +114,49 @@ export async function openSpecimen(
   await page.evaluate(() => new Promise<void>(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
   ));
+}
+
+/**
+ * Serve the public-site and Functions requests a specimen makes from fixtures. Returns true
+ * when the specimen also needs `&pageStatusFixture=1` in its URL.
+ */
+export async function routeGalleryFixtures(page: Page, id: string): Promise<boolean> {
+  // Gallery records are fixtures, not production records. Keep their public
+  // evidence fixed too, so a live deployment cannot change visual assertions.
+  const pageStatusFixture = id === "study-reference-page" || id === "home-editor-recovery";
+  const identity = { schemaVersion: 1, buildBatchId: "visual-gallery", generation: 1, commitSha: "a".repeat(40) };
+  await page.route("https://njpbs.org/_publication.json?*", route => route.fulfill({ json: identity }));
+  await page.route("https://njpbs.org/_content-status.json?*", route => route.fulfill({ json: {
+    ...identity, collections: ["cmsPages", "cmsPosts"], routes: [{
+      path: "/posts/station-update/", source: "cms", sourceVersion: 8,
+      contentKey: createHash("sha256").update("cmsPosts/post-station-update").digest("hex"),
+    }, ...(id === "study-reference-post" ? [{
+      path: "/posts/man-who-waged-delaney-hall-hunger-strike-released-from-ice-custody/", source: "cms", sourceVersion: 29,
+      contentKey: createHash("sha256").update("cmsPosts/study-post").digest("hex") }] : [])],
+  } }));
+  if (pageStatusFixture) {
+    const cors = { "access-control-allow-origin": "*" };
+    await page.route("http://127.0.0.1:5001/**/cmsGetContent", route => route.fulfill({ headers: cors, json: {
+      success: true, found: true, publication: {
+        workingVersion: 51, contentVersion: 51, workingStatus: "draft", publiclyVisible: true,
+        publishedSourceVersion: 50, publishedContentVersion: 50, publicSourceVersion: 50,
+        publicUpdatePending: false, publicBuildQueueId: null, queueStatus: null, pagePublicPath: "/",
+      },
+    } }));
+    const key = createHash("sha256").update("cmsPages/home").digest("hex");
+    await page.route("https://njpbs.org/?cms-page-status=1", route => route.fulfill({ headers: {
+      ...cors, "access-control-expose-headers": "x-njpbs-page-status, x-njpbs-page-path",
+      "x-njpbs-page-status": `${key}:50`, "x-njpbs-page-path": "/",
+    } }));
+  }
+  await page.route("https://njpbs.org/contact/?*", route => route.fulfill({
+    body: "", headers: { "x-njpbs-content-source": "committed-fallback" },
+  }));
+  if (id !== "media-refinement-frame") {
+    await page.route("**/cmsSourceMediaOriginal", route => route.fulfill({ json: {
+      success: true, notices: [],
+      original: { state: "available", archiveTier: null, checkedAt: "2026-08-20T19:00:00.000Z" },
+    } }));
+  }
+  return pageStatusFixture;
 }

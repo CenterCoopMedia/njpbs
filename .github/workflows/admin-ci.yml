@@ -80,6 +80,27 @@ jobs:
       shard-4: ${{ steps.complete.outputs.shard-4 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      - name: Select Boardwalk layout-shift coverage from the PR diff
+        id: layout-shift-diff
+        if: github.event_name == 'pull_request'
+        # The first parent of the tested PR merge commit is its base. Include the shared
+        # renderers, styles, fixtures and assets the Admin consumer reads from Site.
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- \
+            admin/src/ admin/public/ admin/build/ admin/index.html admin/gallery.html admin/package.json \
+            admin/vite.config.ts admin/vite.gallery.config.ts \
+            admin/playwright.layout-shift.config.ts admin/tests/layout-shift/ admin/tests/visual/capture.ts \
+            package.json package-lock.json packages/ \
+            site/src/styles/ site/src/data/ site/src/assets/ site/src/lib/ \
+            site/src/internal/admin-guide/ site/src/pages/_admin-docs/ site/tests/fixtures/ \
+            site/public/brand/ site/scripts/public-fonts.json site/scripts/prepare-public-fonts.mjs; then
+            echo "ui=false" >> "$GITHUB_OUTPUT"
+          else
+            test "$?" -eq 1
+            echo "ui=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
@@ -162,6 +183,26 @@ jobs:
           tests/preflight/admin-env-boundary.test.js
           tests/preflight/admin-e2e-local.test.js
           tests/preflight/admin-status-manifest.test.js
+      - name: Build Boardwalk gallery for layout-shift measurements
+        if: steps.layout-shift-diff.outputs.ui == 'true'
+        run: npm exec -w njpbs-admin -- vite build --config vite.gallery.config.ts
+      - name: Verify sandboxed system Chrome for layout-shift measurements
+        if: steps.layout-shift-diff.outputs.ui == 'true'
+        # The golden suite sets a headless shell for this job. Layout shift uses system Chrome.
+        env:
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE: ""
+        run: node .github/scripts/ensure-panel-browser-deps.mjs
+      - name: Check Boardwalk layout shift
+        if: steps.layout-shift-diff.outputs.ui == 'true'
+        run: npm exec -w njpbs-admin -- playwright test --config playwright.layout-shift.config.ts --shard=${{ matrix.shard }}/4
+      - name: Upload layout-shift scores
+        if: always() && steps.layout-shift-diff.outputs.ui == 'true'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: boardwalk-layout-shift-${{ matrix.shard }}
+          path: admin/test-results/layout-shift/*.json
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Record successful visual shard
         id: complete
         run: echo "shard-${{ matrix.shard }}=success" >> "$GITHUB_OUTPUT"
