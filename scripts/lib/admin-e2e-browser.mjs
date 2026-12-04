@@ -108,7 +108,7 @@ export function clickNamedCommand(snapshot, role, name) {
 export function signInSnapshotCommands(adminOrigin) {
   return [
     ["open", adminOrigin],
-    ["wait", "--text", "Sign in to NJ PBS Admin"],
+    ["wait", "--text", "Sign in to Boardwalk"],
     ["snapshot", "-i", "-s", ".auth-form"],
   ];
 }
@@ -171,16 +171,16 @@ function assertLoopbackRoute(snapshot, pathname, label) {
   }
 }
 
-export function assertRevisionEditorSnapshot(snapshot, { route }) {
-  assertLoopbackRoute(snapshot, route, "revision editor");
+export function assertPostEditorSnapshot(snapshot, { route }) {
+  assertLoopbackRoute(snapshot, route, "Post editor");
   const text = snapshot?.snapshot;
-  if (
-    typeof text !== "string" ||
-    !text.includes('textbox "Post title"') ||
-    !text.includes("Revision history")
-  ) {
-    throw new Error("Admin E2E revision editor snapshot is incomplete.");
+  if (typeof text !== "string" || !text.includes('textbox "Headline"')) {
+    throw new Error("Admin E2E Post editor snapshot is incomplete.");
   }
+}
+
+export function editorTitleFillCommand(snapshot, title) {
+  return ["fill", scopedTreeRef(snapshot, "textbox", "Headline"), title];
 }
 
 export function assertEditorTitleValue(value, expected) {
@@ -190,32 +190,32 @@ export function assertEditorTitleValue(value, expected) {
     Array.isArray(value) ||
     value.value !== expected
   ) {
-    throw new Error("Admin E2E revision editor has an unexpected title.");
+    throw new Error("Admin E2E Post editor has an unexpected title.");
   }
 }
 
-export function assertRevisionComparisonSnapshot(snapshot, { version }) {
+// The lifecycle panel and its page notice ("Publication started", "Publication
+// requested", or a confirmed receipt) disappear once the editor reloads the
+// committed record or the notice times out. The publication status then shows
+// the pending queue stage for as long as the job waits, which in the emulator
+// is the rest of the run. Any one of these means the CMS accepted the request.
+const PUBLICATION_STARTED_TEXT = Object.freeze([
+  "Publication started",
+  "Publication requested",
+  "The saved version is published",
+  "Waiting for the publish service to pick up the job",
+]);
+
+export function publicationOutcome(snapshot) {
   const text = snapshot?.snapshot;
-  if (
-    typeof text !== "string" ||
-    !text.includes(`Changes in version ${version}`)
-  ) {
-    throw new Error("Admin E2E revision comparison snapshot is incomplete.");
+  if (typeof text !== "string") {
+    throw new Error("agent-browser returned an invalid editor snapshot.");
   }
-}
-
-export function assertRevisionComparisonText(
-  value,
-  { beforeTitle, afterTitle },
-) {
-  const text = value?.text;
-  if (
-    typeof text !== "string" ||
-    !text.includes(beforeTitle) ||
-    !text.includes(afterTitle)
-  ) {
-    throw new Error("Admin E2E revision comparison text is incomplete.");
+  if (text.includes("Publication did not start")) return "failed";
+  if (PUBLICATION_STARTED_TEXT.some((marker) => text.includes(marker))) {
+    return "started";
   }
+  return null;
 }
 
 export function agentBrowserArgs(session, json = false) {

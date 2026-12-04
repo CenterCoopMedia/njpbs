@@ -72,6 +72,11 @@ python3 -m unittest discover -s qa -p 'test_*.py'
 node --test .github/scripts/*.test.mjs
 ```
 
+Run `npm run admin:e2e:local` with the configured `CANONICAL_GITHUB_REPOSITORY`
+and `CANONICAL_GITHUB_REPOSITORY_ID` and a sandboxed `agent-browser` installation.
+The smoke uses local emulators to publish a fixture Post, restore its original
+revision and verify the restored Headline in a fresh browser session.
+
 CI selects Docs, Site, Admin and Firebase checks from the exact pull request diff.
 Admin and Firebase run as reusable workflows. Merge queue entries check all four
 areas on the combined tree and report the required `ci` check. The default branch
