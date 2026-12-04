@@ -51,10 +51,11 @@ export function derivePublicReleasePairContentFeeds(documents: ReadonlyMap<strin
   const projected = projectJoinedRecords(joinedRecords, assets, now);
   const manifest = createExternalContentManifest({ site: origin, posts, contentLinks: publishedContentLinkRecords(documents, now), programs: projected.programs, authors, recordCards: projected.recordCards, rssProvider });
   const feed = createExternalContentStaticFeed(manifest), encode = (value: unknown) => new TextEncoder().encode(JSON.stringify(value) + "\n");
-  return [{ path: "/api/v1/content.json", mime: "application/json; charset=utf-8", bytes: encode(feed.index) },
+  const files = [{ path: "/api/v1/content.json", mime: "application/json; charset=utf-8", bytes: encode(feed.index) },
     ...feed.pages.map(page => ({ path: `/api/v1/content/${page.page}.json`, mime: "application/json; charset=utf-8", bytes: encode(page) })),
-    { path: "/feeds/news.xml", mime: "application/rss+xml; charset=utf-8", bytes: new TextEncoder().encode(renderExternalContentRss(manifest)) },
-    { path: RSS_CATALOG_PATH, mime: "application/json; charset=utf-8", bytes: encode(createExternalRssCatalog(manifest)) }];
+    { path: "/feeds/news.xml", mime: "application/rss+xml; charset=utf-8", bytes: new TextEncoder().encode(renderExternalContentRss(manifest)) }];
+  if (rssProvider) files.push({ path: RSS_CATALOG_PATH, mime: "application/json; charset=utf-8", bytes: encode(createExternalRssCatalog(manifest)) });
+  return files;
 }
 /** Same public filter, ordering and sitemap package as the existing Astro
  * integration. A changed number/name of sitemap files has no wildcard grant. */

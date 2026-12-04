@@ -30,8 +30,7 @@ export async function renderPublicReleasePairAggregates(options: { pair: PublicR
   const rssProvider = baselineHasRssCatalog ? externalRssProvider(await readFrozenRssProvider({
     root: options.root, readFile: options.readFrozenFile,
   }), now) : undefined;
-  const files: PairAggregateFile[] = derivePublicReleasePairContentFeeds(documents, now, origin, rssProvider)
-    .filter(file => file.path !== RSS_CATALOG_PATH || baselineHasRssCatalog);
+  const files: PairAggregateFile[] = derivePublicReleasePairContentFeeds(documents, now, origin, rssProvider);
   files.push(...await derivePublicReleasePairFrozenSchedule({ root: options.root, baseline, readFile: options.readFrozenFile }));
   const contentLinks = contentLinkSearchRecords(documents, new Date(options.renderedAt));
   const pagefind = await buildPublicReleasePairPagefind(options.html(), "/pair/pagefind", contentLinks); files.push(...pagefind.files);
