@@ -189,7 +189,7 @@ describe("plugin library", () => {
     expect(within(dialog).getByText("Add the manifest to the repository root.")).toBeVisible();
     expect(within(dialog).getByText("package-lock.json")).toBeVisible();
     expect(within(dialog).getByText("Run npm install and commit the lockfile.")).toBeVisible();
-    expect(within(dialog).queryByRole("button", { name: "Install", exact: true })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Install" })).toBeNull();
   });
 
   it("opens a detail view with the description, features and version, and asks an admin before turning it on", async () => {
