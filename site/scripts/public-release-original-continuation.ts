@@ -9,7 +9,6 @@ import protocol from "../../functions/lib/public-release-pair.js";
 import work from "../../functions/lib/public-release-pair-work.js";
 import admission from "../../functions/lib/public-release-admission.js";
 import terminal from "../../functions/lib/public-release-terminal.js";
-import holds from "../../functions/lib/public-release-rehearsal-hold.js";
 import activation from "../../functions/lib/public-release-content-activation.js";
 import { recoverOriginalPublicReleaseWork, recoverDueOriginalPublicReleaseWork,
   type OriginalWorkRecoveryOptions } from "./public-release-original-work-recovery";
@@ -111,13 +110,6 @@ export function createOriginalPublicReleaseContinuation(options: Options): {
       phase = "original-continuation-pending";
       const result = await recoverOriginalPublicReleaseWork({ ...recovery, operationId, signal });
       if (result.status !== "rendered" || !result.execution) return;
-      // Preserve normal H/G/queue execution discovery. Only terminal progress
-      // waits; no retry timestamp or lease is changed to simulate a hold.
-      if (pair.environment === "development") {
-        const accepted = admission.parseAdmission((await firestore.doc(`${admission.ADMISSIONS}/operations/${operationId}`).get()).data());
-        const held = await firestore.runTransaction(transaction => holds.stateInTransaction({ firestore, transaction, pair, accepted }), { readOnly: true });
-        if (held?.status === "held") return;
-      }
       phase = "activation-pending";
       const owner = { firestore, pair, store, identity: result.execution.identity,
         claimDigest: result.execution.claimDigest, manifestDigest: result.execution.manifestDigest, signal };
@@ -149,9 +141,6 @@ export function createOriginalPublicReleaseContinuation(options: Options): {
       await settlePreparedPublicReleasePublication({ firestore, proof });
     } catch (error) {
       signal?.throwIfAborted();
-      if (error instanceof holds.RehearsalPublicationHeldError) {
-        await defer(operationId, "rehearsal-hold-pending"); return;
-      }
       // A private render/activation or unavailable canonical GET grants no
       // success. Retain the exact original hint and global census debt.
       const refused = error instanceof protocol.PublicReleaseProtocolError ||

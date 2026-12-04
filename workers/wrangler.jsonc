@@ -52,9 +52,9 @@
     // 404 status for any request that does not match an asset, matching GitHub Pages.
     "not_found_handling": "404-page"
   },
-  // Pair ingress and measurement remain off. The bootstrap configuration builder
+  // Pair ingress remains off. The bootstrap configuration builder
   // supplies both private slot bindings before a separately authorized install.
-  "vars": { "PUBLIC_PAIR_INGRESS_ENABLED": "false", "PUBLIC_PAIR_ROUTING_MEASUREMENT_ENABLED": "false", "NO_BUILD_POST_ENABLED": "false", "NO_BUILD_POST_ID": "", "NO_BUILD_PAGE_RENDERER_SHA": "" },
+  "vars": { "PUBLIC_PAIR_INGRESS_ENABLED": "false", "NO_BUILD_POST_ENABLED": "false", "NO_BUILD_POST_ID": "", "NO_BUILD_PAGE_RENDERER_SHA": "" },
   "services": [
     {
       "binding": "CMS_API",

@@ -1,4 +1,3 @@
-import { observePublicIsolateStart, type IsolateStartEnvironment } from "./public-isolate-start";
 import { publicRecordFamily, readDurableRecordAuthority } from "./durable-record-withdrawals";
 import { servePublicRequest } from "./public-worker";
 import { createNoBuildPageWorker, isPageScheduleExportPath } from "./no-build-page-worker";
@@ -17,7 +16,7 @@ import { createDonationHealthReader, serveDonationDocument } from "./public-dona
 import { createDatasetDownloadReader } from "./public-dataset-download";
 import { attributeUnavailable, withUnavailableReason } from "./public-unavailable-reason";
 
-type PublicEnv = Omit<Env, "CMS_API"> & IsolateStartEnvironment & {
+type PublicEnv = Omit<Env, "CMS_API"> & {
   CMS_API: Service<typeof PublicContentEntrypoint>;
   NO_BUILD_POST_RENDERER_SHA?: string;
   NO_BUILD_PAGE_RENDERER_SHA?: string;
@@ -35,7 +34,6 @@ const donationHealth = {
 
 export default {
   async fetch(request: Request, env: PublicEnv, ctx: ExecutionContext): Promise<Response> {
-    observePublicIsolateStart(env);
     const target = publicationTarget(env.PUBLICATION_ENVIRONMENT === "development" ? "development" : "production");
     const url = new URL(request.url);
     if (url.origin !== target.origin) return new Response(null, { status: 404, headers: { "cache-control": "no-store" } });

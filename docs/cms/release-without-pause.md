@@ -9,8 +9,8 @@ publishing, and the [publisher](cloud-publisher.md) contract lists its steps. A
 routine release cannot implicitly enroll or select a pair.
 
 This contract consolidates pair design, byte ownership, installation, readers,
-rehearsal, qualification and recovery. It changes no pair implementation,
-capability, test, default flag or production state. Any provider/SDK operation
+qualification and recovery. It changes no pair implementation, capability,
+test, default flag or production state. Any provider/SDK operation
 below requires its own named authorization.
 
 ## Invariants and identities
@@ -89,7 +89,7 @@ Local proof uses a dedicated `demo-*` project, loopback emulator and unique
 assigned ports for Firestore and all auxiliary services. Real-project operators
 refuse emulator/ADC fallback before consuming credentials. A demo fixture is
 never installed-provider evidence. Keep at least 6 GiB available for the
-documented image/rehearsal session, without generating synthetic host load.
+documented image session, without generating synthetic host load.
 
 ## Private publisher installation
 
@@ -612,12 +612,6 @@ environment or silently replace a failed block.
 | Enrollment | `node scripts/enroll-public-release-change-log.mjs dry-run` then `apply`, `--project njpbs-site-dev --request "$DEV_ENROLLMENT_REQUEST" --development-sdk-packet "$DEV_SDK_PACKET" --development-sdk-packet-digest "$DEV_SDK_PACKET_SHA256"` | SDK fd 3 and edge secret fd 4 in private session; original atomic baseline/log/enrollment. |
 | History | `node scripts/terminalize-dev-publication-history.mjs --packet "$PACKET" --packet-digest "$DIGEST"` | Plan, authorized `--apply`, then `--readback`; SDK fd 3, exact original bounded inventory. |
 | Rate evidence | `node scripts/record-public-release-rate-controls.mjs --packet "$RATE_PACKET" --packet-digest "$RATE_PACKET_SHA256"` | Default offline plan; record requires actual protected review/provider evidence. |
-| Rehearsal plan | `node scripts/rehearse-public-release-pairs.mjs plan` | Offline plan; not a completed rehearsal. |
-| Demo rehearsal | `node scripts/rehearse-public-release-pairs.mjs run "$REHEARSAL_PACKET" "$REHEARSAL_EVIDENCE"` | Schema 1 demo/loopback only; this mode refuses development packets. |
-| Development rehearsal | `node scripts/rehearse-public-release-pairs.mjs run-development "$DEV_REHEARSAL_PACKET" "$REHEARSAL_EVIDENCE"` | Schema 2, admitted development target and bound actual adapters; matching private development credential pipe fd 3, no ADC/emulator fallback. Missing bindings refuse before opening it. |
-| Installed development | `node scripts/rehearse-public-release-pairs.mjs installed-development "$INSTALLED_PLAN" "$INSTALLED_PLAN_SHA256" "$REHEARSAL_EVIDENCE"` | Exact byte-bound native launcher plan, actual installed session/transports and all private prerequisites; no invented fixture proof. |
-| Installed recovery | `node scripts/rehearse-public-release-pairs.mjs recover-installed-development "$INSTALLED_PLAN" "$INSTALLED_PLAN_SHA256" "$REHEARSAL_EVIDENCE"` | Same original plan, byte digest and evidence directory. Recover original accepted effects; observation window remains failed. |
-| Publication timing | `node --import ./site/node_modules/tsx/dist/loader.mjs site/scripts/measure-public-release-pair-publication.ts plan` | Offline plan is not installed timing. |
 
 `timeout --signal=TERM --kill-after=5s` bounds attended Access/bridge/reader apply
 at 240s and readback at 120s as above. Timeout/signal is not proof remote effects
@@ -673,7 +667,7 @@ and fix the original install forward. A later no-pause release must keep staff
 publication and saved previews open through candidate preparation, switch and
 guarded return; first-install pause does not satisfy that acceptance.
 
-## Seven real preflights and rehearsal
+## Seven real preflights
 
 The emulator-only driver remains
 `node --import ./site/node_modules/tsx/dist/loader.mjs scripts/preflight-release-no-pause-bootstrap.mjs dry-run "$EVIDENCE/bootstrap-preflight.json" "$PREFLIGHT_ADAPTER"`
@@ -702,26 +696,6 @@ inventory/body reads occur outside SDK transactions, final current authority
 guards inside. Source/head movement after the preflight requires fresh real
 proof, not a report reuse. A stopped host leaves OLD selected and original
 durable work recoverable.
-
-Rehearsal covers failure after Functions/private rollout/selection/Admin upload,
-cancellation, body mismatch, replay gaps, withdrawal, old tabs, retained preview,
-uncertain provider/selector result, canonical terminal ownership and guarded
-OLD return. Before selection failures keep OLD; after selection NEW remains
-selected and prior Admin works. A future API signature/plan or fixture pass
-does not count as an actual installed transport.
-
-Retain complete `status.json`, `report.json`, packet/step/adapter bytes and
-digests. Require current status complete and SHA-256 report match; an old report
-beside running/refused status fails. Demo mode never accepts production.
-Development mode uses only its reviewed integration adapter/isolated project;
-it does not deploy resources or automatically repair missing owners.
-
-Publication timing must observe original admission, actual completed view,
-activation, canonical terminal receipt and ordinary current serving, including
-continuous publishing through switch/return. Routing measurements retain real
-units/sampling and both cold/warm limits; source-level test timings are not
-performance acceptance. Include actual reads/compute/storage cost of enabled
-recovery and private qualification, including idle minute wake queries.
 
 Pre-enrollment historical retirement keeps
 `env -i PATH="$PATH" HOME="$HOME" node scripts/retire-pre-enrollment-history.mjs --packet "$HISTORY_LIST_PACKET" --packet-digest "$HISTORY_LIST_PACKET_DIGEST"`

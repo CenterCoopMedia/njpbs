@@ -18,8 +18,7 @@ npm run test:preview-renderer
 ```
 
 `wrangler.jsonc` serves the public entry and uses `site/dist` assets. These paths
-resolve from the config directory. The other configs select preview, staff and routing
-measurement entries.
+resolve from the config directory. The other configs select preview and staff entries.
 Pass the config path explicitly, for example
 `--config workers/wrangler.preview.jsonc`, from the repository root.
 

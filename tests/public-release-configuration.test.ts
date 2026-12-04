@@ -25,7 +25,7 @@ it("includes both distinct private service bindings and freezes bootstrap on OLD
   expect(config.services.slice(1).map(binding => binding.service)).toEqual([oldPair.publicWorker.service, newPair.publicWorker.service]);
   expect(config.services.slice(1).map(binding => binding.entrypoint)).toEqual(["PublicReleaseSlotEntrypoint", "PublicReleaseSlotEntrypoint"]);
   expect(config.vars.PUBLIC_PAIR_BOOTSTRAP_ID).toBe(oldPair.pairId); expect(config.vars.PUBLIC_PAIR_INGRESS_ENABLED).toBe("false");
-  expect(config.vars.PUBLIC_PAIR_ROUTING_MEASUREMENT_ENABLED).toBe("false"); expect(config.routes).toEqual([]);
+  expect(config.routes).toEqual([]);
   expect(() => configurePublicReleaseIngress({ oldPair, newPair: oldPair, accountId, ingressName: "njpbs-private-ingress-rehearsal" })).toThrow();
   expect(() => configurePublicReleaseIngress({ oldPair, newPair, accountId, ingressName: "njpbs-production" })).toThrow();
 });

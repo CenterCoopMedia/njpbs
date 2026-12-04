@@ -9,7 +9,6 @@ import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-f
 import { releasePair } from "../helpers/private-public-release-pair.js";
 import { installPrivatePairAccess, runPrivateAccessOperator } from "../../scripts/lib/public-release-private-access-operator.mjs";
 import { installPrivatePairBridge, parsePrivateBridgePacket, privateBridgeConfiguration } from "../../scripts/lib/public-release-private-bridge-operator.mjs";
-import { parseRehearsalOperatorAccessTarget, createRehearsalOperatorAccess, assertRehearsalOperatorAccessCurrent } from "../../scripts/lib/rehearsal-operator-access.mjs";
 import { configurePublicReleaseIngress } from "../../scripts/configure-public-release-ingress.mjs";
 import { privateInstallLedger } from "../../scripts/lib/public-release-private-install-ledger.mjs";
 import { cloudflarePrivatePairProvider, installPrivateWorker } from "../../scripts/lib/public-release-private-provider.mjs";
@@ -145,30 +144,12 @@ it.each(["a", "a".repeat(40)].flatMap(suffix => [32, 40].map(length => [suffix, 
   const installed = await installPrivatePairBridge({ ...f.input, packet });
   const original = JSON.parse(JSON.stringify(await installPrivatePairBridge({ ...f.input, packet, readback: true })));
   expect(original).toEqual(installed);
-  const { config, target: access } = privateBridgeConfiguration(packet);
-  const target = parseRehearsalOperatorAccessTarget({ accountId: config.account_id, workerName: original.domain.service,
-    versionId: original.versionId, origin: `https://${original.domain.hostname}`, domainId: original.domain.id, zoneId: packet.zoneId,
-    audience: access.audience, clientId: access.clientId, applicationId: access.applicationId,
-    policyId: access.policy.policyId, serviceTokenId: packet.accessPacket.targets[2].serviceTokenId });
-  expect(target.workerName).toBe(config.name); expect(target.origin).toBe(config.vars.PAIR_PRIVATE_ORIGIN);
-  expect(target.domainId).toHaveLength(length);
-  const handle = createRehearsalOperatorAccess({ target, readToken: f.input.readToken, fetchImpl: f.input.fetchImpl, authorized: true });
-  await expect(assertRehearsalOperatorAccessCurrent(handle, { accountId: target.accountId, workerName: target.workerName,
-    versionId: target.versionId })).resolves.toHaveProperty("receiptDigest");
+  const { config } = privateBridgeConfiguration(packet);
+  expect(original.domain.service).toBe(config.name); expect(`https://${original.domain.hostname}`).toBe(config.vars.PAIR_PRIVATE_ORIGIN);
+  expect(original.domain.id).toHaveLength(length);
   for (const workerName of ["njpbs-private-ingress-op-fixture", "njpbs-private-operator-", `njpbs-private-operator-${"a".repeat(41)}`]) {
     expect(() => parsePrivateBridgePacket({ ...packet, workerName })).toThrow();
-    expect(() => parseRehearsalOperatorAccessTarget({ ...target, workerName })).toThrow();
   }
-  for (const origin of ["https://pair-operator-fixture.njpbs.org", "https://pair-operator-dev-fixture.njpbs.org",
-    "https://dev-pair-operator-.njpbs.org", "https://dev-pair-operator--a.njpbs.org", `https://dev-pair-operator-${"a".repeat(41)}.njpbs.org`]) {
-    expect(() => parseRehearsalOperatorAccessTarget({ ...target, origin })).toThrow();
-  }
-  for (const domainId of ["", ...[31, 33, 39, 41].map(size => "d".repeat(size)), "g".repeat(length)]) {
-    expect(() => parseRehearsalOperatorAccessTarget({ ...target, domainId })).toThrow();
-  }
-  f.domains[0].id = "e".repeat(length);
-  await expect(assertRehearsalOperatorAccessCurrent(handle, { accountId: target.accountId, workerName: target.workerName,
-    versionId: target.versionId })).rejects.toThrow();
   expect(f.writes).toEqual(["create", "upload", "private-subdomain", "deploy", "domain"]);
 });
 it("refuses preview URL drift in actual domain readback without sending another PUT", async () => {

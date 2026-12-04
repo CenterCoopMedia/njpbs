@@ -119,10 +119,10 @@ for (const [fd, entry] of Object.entries(entries)) {
   for (const key of ['PROVIDER_TOKEN_ENTRY', 'SDK_ENTRY', 'GOOGLE_READ_ENTRY', 'R2_READ_ENTRY', 'R2_WRITE_ENTRY', 'PAIR_READER_ACCESS_ENTRY', 'OLD_CODE_PACKET_SHA256', 'PAIR_STAGING_PACKET_SHA256', 'INITIAL_PAIRS_PACKET_SHA256', 'VIEWER_ACCESS_ENTRY', 'STAFF_JWT_ENTRY', 'EDGE_ENTRY',
     'RUNTIME_INIT_PACKET_SHA256', 'MEDIA_INIT_PACKET_SHA256', 'PUBLIC_PAUSE_RECOVERY_PACKET', 'PUBLIC_PAUSE_RECOVERY_PACKET_SHA256', 'CLOSE_PACKET_SHA256', 'PUBLIC_PAUSE_PACKET', 'PUBLIC_PAUSE_PACKET_SHA256', 'PREVIEW_PAUSE_PACKET', 'PREVIEW_PAUSE_PACKET_SHA256', 'ENROLLMENT_REQUEST', 'READER_ADAPTER', 'READER_ADAPTER_SHA256', 'PREVIEW_IDENTITY', 'CONSUMER_ADAPTER_A',
     'CONSUMER_ADAPTER_A_SHA256', 'PREVIEW_REQUEST', 'CONTROLS_PACKET', 'CONTROLS_PACKET_SHA256', 'INITIAL_PACKET', 'INITIAL_PACKET_SHA256',
-    'GATEWAY_PACKET', 'GATEWAY_PACKET_SHA256', 'RESUME_PACKET', 'RESUME_PACKET_SHA256', 'SCHEDULE_PACKET', 'SCHEDULE_PACKET_SHA256']) env[`DEV_${key}`] = key;
+    'GATEWAY_PACKET', 'GATEWAY_PACKET_SHA256', 'RESUME_PACKET', 'RESUME_PACKET_SHA256']) env[`DEV_${key}`] = key;
   return { dir, env, log, pipeLog, run: (file: string, ...args: string[]) => spawnSync('bash', [resolve('scripts/development-install', file), ...args], { env, encoding: 'utf8', timeout: 10_000 }) };
 }
-it('runs every numbered Bash command file as written, with A/preview/OLD/B/resume/native-save order', () => {
+it('runs every numbered Bash command file as written, with A/preview/OLD/B/resume order', () => {
   const f = fixture(), files = readdirSync('scripts/development-install').filter(name => name.endsWith('.sh') && name !== 'common.sh' && name !== '09a-public-pause-recovery.sh').sort();
   for (const file of files) { const result = f.run(file); expect(result.status, `${file}: ${result.stderr}`).toBe(0); }
   const calls = readFileSync(f.log, 'utf8').split('\n').filter(Boolean);
@@ -132,7 +132,7 @@ it('runs every numbered Bash command file as written, with A/preview/OLD/B/resum
     'scripts/prepare-development-initial-pairs.mjs', 'scripts/install-cms-reader-bridge.mjs', 'scripts/bootstrap-cms-preview-pair.cjs',
     'scripts/prepare-development-initial-pairs.mjs', 'scripts/development-public-release-adoption.mjs', 'scripts/prepare-development-initial-pairs.mjs', 'scripts/development-public-release-adoption.mjs',
     'scripts/bind-development-public-release-gateway.mjs', 'scripts/install-cms-reader-bridge.mjs',
-    'scripts/development-public-release-adoption.mjs', 'scripts/save-development-rehearsal-schedule.mjs']);
+    'scripts/development-public-release-adoption.mjs']);
   expect(calls.some(row => /enable-old-public-release-ingress|deploy-dev-staff-gateway|wrangler/.test(row))).toBe(false);
 });
 it('stops a failed A install before readback and refuses B/A or production inputs before vault dispatch', () => {
@@ -214,7 +214,7 @@ it('stops 30a on native wait, validates the step/target before vault access, and
 });
 it('rejects changed tracked source before repository modules or credential bytes are evaluated', async () => {
   const { refusedOperatorPrelaunch } = await import('./helpers/operator-prelaunch.mjs');
-  for (const filename of ['development-public-release-adoption.mjs', 'bind-development-public-release-gateway.mjs', 'save-development-rehearsal-schedule.mjs', 'recover-dev-public-release-pause.mjs', 'prepare-development-initial-pairs.mjs', 'prepare-production-initial-pairs.mjs']) {
+  for (const filename of ['development-public-release-adoption.mjs', 'bind-development-public-release-gateway.mjs', 'recover-dev-public-release-pause.mjs', 'prepare-development-initial-pairs.mjs', 'prepare-production-initial-pairs.mjs']) {
     for (const mode of ['dirty-tree', 'wrong-commit']) {
       const initial = filename === 'prepare-development-initial-pairs.mjs' || filename === 'prepare-production-initial-pairs.mjs';
       const businessPath = initial ? 'scripts/lib/initial-pairs-packet.mjs'

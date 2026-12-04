@@ -6,7 +6,6 @@ import { AUTHORITY_BUDGET_MS } from "../../packages/content-core/src/public-rele
 import { admitReleaseAuthority, admitReleaseIngress, ingressRateRefusal, type IngressRateBinding } from "./public-release-rate-control";
 import { withinReleaseDeadline } from "../../cms-api/src/public-release-rate-control";
 import { createPublicReleaseRouter, type SlotReply } from "./public-release-router";
-import { createRoutingObserver, type RoutingMeasurementEnvironment } from "./public-release-routing-observer";
 import { serveRetainedPairCodeAsset } from "./public-release-code-assets";
 import { readCommittedPairRecovery, recordCommittedPairRecovery, servePreviousVerifiedPairRecovery, type RoutingWriteStore } from "./public-release-recovery";
 import { publicationTarget } from "../../functions/lib/publication-target";
@@ -22,7 +21,7 @@ const donationHealth = {
 };
 
 type SlotBinding = { serve(request: Request, selection: SelectorReceipt, pair: PublicReleasePair, proof?: boolean, budgetMs?: number): Promise<SlotReply> };
-export type PublicReleaseIngressEnvironment = RoutingMeasurementEnvironment & {
+export type PublicReleaseIngressEnvironment = {
   PUBLIC_PAIR_INGRESS_ENABLED?: string; PUBLIC_PAIR_IDENTITIES_JSON?: string; PUBLIC_PAIR_BOOTSTRAP_ID?: string;
   PUBLIC_PAIR_RECOVERY_CAPTURE_ENABLED?: string; PAIR_CONTENT: RoutingWriteStore;
   CMS_API: IngressRateBinding & {
@@ -67,7 +66,7 @@ export function publicReleaseIngress(env: PublicReleaseIngressEnvironment) {
         return servePreviousVerifiedPairRecovery({ store: env.PAIR_CONTENT,
           pairs: env.PUBLIC_PAIR_BOOTSTRAP_ID ? pairs.filter(pair => pair.pairId === env.PUBLIC_PAIR_BOOTSTRAP_ID) : pairs,
           request, selection: committed });
-      }, observe: createRoutingObserver(env) });
+      } });
     routers.set(env, router);
   }
   return router;

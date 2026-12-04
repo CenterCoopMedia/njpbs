@@ -70,7 +70,7 @@ export function configurePublicReleaseIngress({ oldPair: rawOld, newPair: rawNew
   return { name: ingressName, account_id: accountId,
     main: fileURLToPath(new URL("../workers/src/public-release-ingress-worker.ts", import.meta.url)),
     compatibility_date: compatibilityDate, compatibility_flags: ["nodejs_compat"], workers_dev: false, preview_urls: false, routes: [],
-    vars: { PUBLIC_PAIR_INGRESS_ENABLED: String(developmentIngress), PUBLIC_PAIR_ROUTING_MEASUREMENT_ENABLED: "false", PUBLIC_PAIR_RECOVERY_CAPTURE_ENABLED: String(developmentIngress),
+    vars: { PUBLIC_PAIR_INGRESS_ENABLED: String(developmentIngress), PUBLIC_PAIR_RECOVERY_CAPTURE_ENABLED: String(developmentIngress),
       PUBLIC_PAIR_IDENTITIES_JSON: JSON.stringify([oldPair, newPair]), PUBLIC_PAIR_BOOTSTRAP_ID: developmentIngress ? "" : oldPair.pairId },
     r2_buckets: [{ binding: "PAIR_CONTENT", bucket_name: targets.publicationTarget(oldPair.environment).publicationBucket }],
     services: [

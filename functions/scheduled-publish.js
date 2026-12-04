@@ -156,12 +156,9 @@ function createScheduledPublishRunner(deps = {}) {
     changeLimit = MAX_SCHEDULED_CHANGES_PER_RUN,
     now = () => new Date().toISOString(),
     log = logger,
-    sourceBinding,
   } = deps;
 
   return async () => {
-    const scoped = sourceBinding === undefined ? null : require("./lib/public-release-rehearsal-schedule")
-      .readRehearsalScheduledSourceBinding(sourceBinding, firestore);
     // The run's entry instant. It bounds the due query and decides which records are
     // due; it is deliberately not what any record is stamped with. Each candidate
     // transaction reads the clock again below.
@@ -185,7 +182,7 @@ function createScheduledPublishRunner(deps = {}) {
     // Bound every recurring query before reading it. Full three-digit UTC
     // instants sort numerically, and the exact-value supplement below fills
     // only unused primary capacity.
-    const primaryQueries = scoped ? [] : SCHEDULED_COLLECTIONS.map((collection) => ({
+    const primaryQueries = SCHEDULED_COLLECTIONS.map((collection) => ({
       collection,
       kind: "scheduled",
       query: firestore
@@ -222,10 +219,6 @@ function createScheduledPublishRunner(deps = {}) {
     // ref so one invocation never snapshots or enqueues the document twice.
     const candidateMap = new Map();
     const discoveries = snapshots.map((snapshot, index) => ({ candidateQuery: queries[index], documents: snapshot.docs }));
-    if (scoped) {
-      const document = await firestore.doc(`${scoped.source.collection}/${scoped.source.id}`).get();
-      if (document.exists) discoveries.push({ candidateQuery: { collection: scoped.source.collection, kind: 'scheduled' }, documents: [document] });
-    }
     for (const { candidateQuery, documents } of discoveries) {
       for (const document of documents) {
         const data = document.data();
@@ -255,7 +248,7 @@ function createScheduledPublishRunner(deps = {}) {
       // Keep this fallback until the dedicated Healthchecks-bound reconciliation
       // scheduler is provisioned and exported, so an empty scheduled-publish tick
       // still releases a claimed stale queue.
-      if (!scoped) await reconcileStaleFn({ firestore });
+      await reconcileStaleFn({ firestore });
       return { publishedCount: 0, queueId: null, changes: [] };
     }
 
@@ -290,12 +283,6 @@ function createScheduledPublishRunner(deps = {}) {
           const storedRoot = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
           const pairSelector = storedRoot?.schemaVersion === 2
             ? require("./lib/public-release-media-fence").parseStoredSelector(storedRoot) : null;
-          if (scoped) {
-            require("./lib/public-release-rehearsal-schedule").readRehearsalScheduledSourceBinding(sourceBinding, firestore);
-            if (!pairSelector || before.version !== scoped.source.version || !samePublishAtValue(before.publishAt, scoped.source.publishAt) ||
-                require("./lib/public-release-pair").publicReleaseDigest(pairSelector.selectedPair) !==
-                  require("./lib/public-release-pair").publicReleaseDigest(scoped.selectedPair)) return null;
-          }
           const postQueueRef = pairSelector ? firestore.doc(`cmsPublishQueue/${require("./lib/public-release-scheduled-operation").scheduledPairPublicationOperation({
             collection: candidate.collection, id: candidate.ref.id, version: before.version, publishAt: before.publishAt })}`) : legacyPostQueueRef;
           const isPost = candidate.collection === "cmsPosts" && before.type === "post";
@@ -789,7 +776,7 @@ function createScheduledPublishRunner(deps = {}) {
       // blockers moves each row to an audited failure and reaches this line with
       // nothing published; the transient drops (a deleted document, one that
       // stopped being due) reach it too. Run reconciliation in every case.
-      if (!scoped) await reconcileStaleFn({ firestore });
+      await reconcileStaleFn({ firestore });
       return { publishedCount: 0, queueId: null, changes: [] };
     }
 

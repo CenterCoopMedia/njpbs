@@ -61,19 +61,3 @@ it("uses the private pair decision mode and refuses mixed or disabled readers be
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
-it("routes the private isolated measurement RPC only for enabled development identities", async () => {
-  const measurementId = "00000000-0000-4000-8000-000000000001";
-  const fetcher = vi.fn(async (_url: string, options: RequestInit) => {
-    expect(JSON.parse(String(options.body))).toEqual({ mode: "release-routing-measurement-v2", measurementId });
-    return Response.json({ environment: "development", selector: releaseSelector(), readStartedAt: Date.now() });
-  });
-  vi.stubGlobal("fetch", fetcher);
-  expect((await entry({ PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED: "true" }).getRoutingMeasurementSelector(measurementId)).selector).toEqual(releaseSelector());
-  for (const changes of [{}, { PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED: "false" },
-    { PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED: "true", FIREBASE_PROJECT_ID: "njpbs-site" }]) {
-    await expect(entry(changes).getRoutingMeasurementSelector(measurementId)).rejects.toThrow();
-  }
-  await expect(entry({ PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED: "true" }).getRoutingMeasurementSelector("../publicDeployment")).rejects.toThrow();
-  await expect(entry({ PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED: "true" }).getRoutingMeasurementSelector(measurementId, 3001)).rejects.toThrow();
-  expect(fetcher).toHaveBeenCalledTimes(1);
-});

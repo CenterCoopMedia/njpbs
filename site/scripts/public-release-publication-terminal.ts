@@ -7,7 +7,6 @@ import type { PairPublicationTerminalReceipt, CompletedPairPublicationExecution 
 import admission from "../../functions/lib/public-release-admission.js";
 import protocol from "../../functions/lib/public-release-pair.js";
 import terminal from "../../functions/lib/public-release-terminal.js";
-import holds, { type RehearsalHoldPlan, type RehearsalHoldOutcome } from "../../functions/lib/public-release-rehearsal-hold.js";
 import inclusion from "../../functions/lib/public-release-inclusion.js";
 import type { PairPublicationInclusion, PairPublicationInclusionMember, PairPublicationInclusionPage } from "../../functions/lib/public-release-inclusion";
 import work from "../../functions/lib/public-release-pair-work.js";
@@ -364,38 +363,14 @@ export async function settlePreparedPublicReleasePublication(input: { firestore:
   return result;
 }
 
-/** Release is storage authority for this one original only. Canonical bytes,
- * current census, G and inclusion run through the actual terminal guards below;
- * this branch creates no terminal receipt or successful publication. */
-export async function releasePreparedPublicReleaseRehearsalHold(input: { firestore: Firestore; proof: PreparedPublicReleaseTerminal;
-  plan: RehearsalHoldPlan; holdDigest: string; actionId: string; enabled?: boolean }) {
-  if (input.enabled !== true) refuse();
-  const plan = holds.parsePlan(input.plan), data = prepared.get(input.proof);
-  if (!data || data.firestore !== input.firestore || !data.inclusion || !data.inclusionAuthority || data.successor || !data.execution ||
-      plan.operationId !== data.admission.operationId || !same(plan.pair, data.originalPair) || !same(plan.targetPair, data.pair) ||
-      data.selector.epoch !== plan.expectedEpoch + 1 || input.actionId !== plan.releaseActionId) refuse();
-  const result = await commitPreparedPublicReleasePublication(input, { plan, holdDigest: input.holdDigest, actionId: input.actionId });
-  if (!("outcome" in result)) refuse();
-  return result;
-}
-async function commitPreparedPublicReleasePublication({ firestore, proof }: { firestore: Firestore; proof: PreparedPublicReleaseTerminal },
-  release?: { plan: RehearsalHoldPlan; holdDigest: string; actionId: string }) {
+async function commitPreparedPublicReleasePublication({ firestore, proof }: { firestore: Firestore; proof: PreparedPublicReleaseTerminal }) {
   const data = prepared.get(proof); if (!data || data.firestore !== firestore) refuse();
   return firestore.runTransaction(async originalTransaction => {
     const tracker = trackQualificationTransactionReads(originalTransaction), transaction = tracker.transaction;
     const operationId = data.admission.operationId, receiptRef = firestore.doc(`${terminal.TERMINAL_RECEIPTS}/${operationId}`);
     const prior = await transaction.get(receiptRef);
-    if (prior.exists && release) refuse();
     if (prior.exists) return { idempotent: true, receipt: await terminal.assertPairPublicationTerminalReceiptInTransaction({
       firestore, transaction, operationId, admissionDigest: data.receipt.admissionDigest }) };
-    const held = await holds.stateInTransaction({ firestore, transaction, pair: data.originalPair, accepted: data.admission });
-    if (release) {
-      if (!held || !same(held.intent.plan, release.plan) || protocol.publicReleaseDigest(held.intent) !== release.holdDigest ||
-          held.outcome && held.outcome.outcome !== "released") refuse();
-      // Original immutable readback survives later source movement and expiry.
-      if (held.outcome) return { idempotent: true, outcome: held.outcome };
-      if (held.status !== "held") refuse();
-    } else if (held?.status === "held") throw new holds.RehearsalPublicationHeldError();
     data.signal?.throwIfAborted();
     fresh(data);
     const [accepted, queue, marker, censusRow, root, sourceOwner, activation, billing] = await transaction.getAll(
@@ -431,18 +406,6 @@ async function commitPreparedPublicReleasePublication({ firestore, proof }: { fi
     const [canonicalRow, coverageRow] = await transaction.getAll(firestore.doc(`${PROOFS}/${data.receipt.canonicalProofDigest}`),
       firestore.doc(`${COVERAGE}/${data.receipt.coverageDigest}`));
     if (canonicalRow.exists && !same(canonicalRow.data(), data.canonical) || coverageRow.exists && !same(coverageRow.data(), data.coverage)) refuse();
-    if (release) {
-      const outcome: RehearsalHoldOutcome = holds.parseOutcome({ schemaVersion: 2, kind: "rehearsal-hold-outcome",
-        holdDigest: release.holdDigest, bindingDigest: protocol.publicReleaseDigest(held!.binding), outcome: "released",
-        actionId: release.actionId, observedAt: held!.observedAt, evidence: { epoch: data.selector.epoch,
-          selectedPair: data.selector.selectedPair, selectorDigest: protocol.publicReleaseDigest(data.selector),
-          executionDigest: protocol.publicReleaseDigest(data.execution), inclusion: data.inclusionAuthority,
-          canonicalProofDigest: data.receipt.canonicalProofDigest, coverageDigest: data.receipt.coverageDigest } }, held!.intent, held!.binding);
-      assertQualificationTransactionReadBudget(tracker);
-      data.signal?.throwIfAborted(); fresh(data);
-      transaction.create(firestore.doc(`${holds.path(operationId)}/receipts/outcome`), outcome);
-      return { idempotent: false, outcome };
-    }
     assertQualificationTransactionReadBudget(tracker);
     const nextCensus = admission.parseAdmissionHead({ ...census, pendingCount: census.pendingCount - 1,
       pendingDigest: admission.togglePendingDigest(census.pendingDigest, data.receipt.admissionDigest) });

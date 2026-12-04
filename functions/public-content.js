@@ -181,13 +181,6 @@ function createCmsGetPublicPageHandler(deps = {}) {
         require("./lib/public-release-pair").exact(req.body, ["mode", "nonce"]);
         return reply(req, res, require("./lib/public-release-installed-consumers").installedPublicReleaseConsumers({ nonce: req.body.nonce }));
       }
-      if (req.body?.mode === "release-routing-measurement-v2") {
-        const environment = deps.target?.environment ?? process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production";
-        if (!(deps.routingMeasurementEnabled ?? process.env.PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED === "true") || environment !== "development") throw new Error("Routing measurement is disabled");
-        require("./lib/public-release-pair").exact(req.body, ["mode", "measurementId"]);
-        return reply(req, res, await require("./lib/public-release-routing-measurement").readPrivateRoutingMeasurementSelector({
-          firestore, measurementId: req.body.measurementId }));
-      }
       if (req.body?.mode === "release-decision-v2") {
         if (!(deps.releaseReadersEnabled ?? process.env.PUBLIC_RELEASE_READERS_ENABLED === "true")) throw new Error("Release readers are disabled");
         const environment = deps.target?.environment ?? process.env.CMS_DEPLOYMENT_ENVIRONMENT ?? "production";

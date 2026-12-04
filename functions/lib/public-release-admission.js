@@ -101,10 +101,9 @@ async function preparePairPublicationInTransaction({ firestore, transaction, ope
     epoch: selector.epoch, changeSequence: cursor.sequence + 1, contextRevision, admissionSequence: head.sequence + 1,
     admittedContractDigest: selector.admittedContractDigest });
   const writeChange = await producer.preparePublicReleaseProducerInTransaction({ firestore, transaction, operationId, changes: [change], contextRevision });
-  const writeHold = await require("./public-release-rehearsal-hold").prepareAdmissionInTransaction({ firestore, transaction, pair, accepted: admission });
   const admissionDigest = p.publicReleaseDigest(admission);
   return { idempotent: false, admission, write() {
-    writeChange(); writeHold();
+    writeChange();
     transaction.create(admissionRef, admission);
     transaction.create(firestore.doc(`${ADMISSIONS}/pending/${operationId}`), { schemaVersion: 2, operationId, admissionDigest });
     transaction.create(firestore.doc(publicationPendingPath(pair.pairId, operationId)), { schemaVersion: 2, operationId, admissionDigest, nextAttemptAt: 0 });

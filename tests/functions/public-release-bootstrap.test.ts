@@ -2,11 +2,9 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
 import { requireBootstrapAdoptionOwner } from "../../site/scripts/bootstrap-public-release-selector";
 import { getFirestore, Timestamp, type Firestore } from "firebase-admin/firestore";
-import measurement from "../../functions/lib/public-release-routing-measurement.js";
 import bootstrap from "../../functions/lib/public-release-bootstrap.js";
 import protocol from "../../functions/lib/public-release-pair.js";
 import deployment from "../../functions/lib/public-deployment.js";
-import publicContent from "../../functions/public-content.js";
 import pointer from "../../functions/lib/public-deployment-pointer.js";
 import work from "../../functions/lib/public-release-pair-work.js";
 import coordinator from "../../functions/lib/public-deployment-coordinator.js";
@@ -140,18 +138,6 @@ it("keeps real legacy Page authority readable and the real coordinator's activat
   expect((await db.doc("system/publicDeployment/buildBatches/must-refuse").get()).exists).toBe(false);
 });
 
-it("measures one real isolated dev selector document without touching the shared selector", async () => {
-  const measurementId = "00000000-0000-4000-8000-000000000001", selector = releaseSelector();
-  await db.doc(`system/publicReleaseRoutingMeasurements/selectors/${measurementId}`).set(selector);
-  const get = vi.spyOn(db, "doc");
-  const result = await measurement.readPrivateRoutingMeasurementSelector({ firestore: db, measurementId, now: () => 1234 });
-  expect(result).toEqual({ environment: "development", selector, readStartedAt: 1234 });
-  expect(get.mock.calls.map(([path]) => path)).toEqual([`system/publicReleaseRoutingMeasurements/selectors/${measurementId}`]);
-  get.mockRestore();
-  expect((await db.doc("system/publicDeployment").get()).data()).toEqual(before);
-  await expect(measurement.readPrivateRoutingMeasurementSelector({ firestore: db, measurementId: "../publicDeployment" })).rejects.toThrow();
-  await expect(measurement.readPrivateRoutingMeasurementSelector({ firestore: { projectId: "njpbs-site", doc: () => { throw new Error("Touched production"); } }, measurementId })).rejects.toThrow("mixed publication database");
-});
 it("preserves an accepted Post withdrawal after the actual bootstrap CAS", async () => {
   const state={schemaVersion:1,postId:"withdrawn",operationId:"P".repeat(20),sourceVersion:2,slug:"withdrawn",ownedSlugs:["withdrawn"],
     visible:false,rendererSha:currentPair.commitSha,servingEnabled:true,generation:before.activeGeneration};
@@ -164,20 +150,6 @@ it("preserves an accepted Post withdrawal after the actual bootstrap CAS", async
   expect(result.kind).toBe("gone");expect(result.receipt.operationId).toBe(state.operationId);
   expect((await db.doc("system/publicDeployment").get()).data()?.schemaVersion).toBe(2);
 });
-it("creates an immutable measurement only from the real accepted dev root and both actual retained pairs", async () => {
-  const measurementId="00000000-0000-4000-8000-000000000003";
-  await expect(measurement.createPrivateRoutingMeasurementSelector({firestore:db,measurementId,expectedSourceDigest:protocol.publicReleaseDigest(before),dryRun:false})).rejects.toThrow();
-  await run(false);const root=(await db.doc("system/publicDeployment").get()).data()!;
-  const input={firestore:db,measurementId,expectedSourceDigest:protocol.publicReleaseDigest(root)};
-  const dry=await measurement.createPrivateRoutingMeasurementSelector(input);expect(dry.dryRun).toBe(true);
-  expect((await db.doc(`system/publicReleaseRoutingMeasurements/selectors/${measurementId}`).get()).exists).toBe(false);
-  const first=await measurement.createPrivateRoutingMeasurementSelector({...input,dryRun:false});expect(first.idempotent).toBe(false);
-  expect(await measurement.createPrivateRoutingMeasurementSelector({...input,dryRun:false})).toMatchObject({idempotent:true,receipt:first.receipt});
-  expect((await db.doc("system/publicDeployment").get()).data()).toEqual(root);
-  await expect(measurement.createPrivateRoutingMeasurementSelector({...input,expectedSourceDigest:"0".repeat(64),dryRun:false})).rejects.toThrow();
-  await db.doc(`${work.publicReleasePairPath(recoveryPair.pairId)}/controls/runtime`).update({status:"retired"});
-  await expect(measurement.createPrivateRoutingMeasurementSelector({...input,measurementId:"00000000-0000-4000-8000-000000000004",dryRun:false})).rejects.toThrow();
-});
 
 it("refuses the initial CAS without the installed-consumer guard or when that real transaction guard fails", async () => {
   await expect(bootstrap.bootstrapPublicReleaseSelector({ firestore: db, attempt, dryRun: false, qualificationGuard: guard } as any)).rejects.toThrow();
@@ -188,22 +160,6 @@ it("refuses the initial CAS without the installed-consumer guard or when that re
     } })).rejects.toThrow("Installed consumers are not adopted");
   expect((await db.doc("system/publicDeployment").get()).data()).toEqual(before);
   expect((await db.collection("system/publicDeployment/bootstrapSelectors").get()).empty).toBe(true);
-});
-
-it("routes the enabled private M28 bridge only to its isolated development document", async () => {
-  const measurementId = "00000000-0000-4000-8000-000000000002", selector = releaseSelector();
-  await db.doc(`system/publicReleaseRoutingMeasurements/selectors/${measurementId}`).set(selector);
-  const response = () => ({ statusCode: 200, value: null as any, set() { return this; }, status(code: number) { this.statusCode = code; return this; }, json(value: unknown) { this.value = value; return this; } });
-  const request = { method: "POST", body: { mode: "release-routing-measurement-v2", measurementId } };
-  const handler = (enabled: boolean, environment = "development") => publicContent.createCmsGetPublicPageHandler({ firestore: db,
-    routingMeasurementEnabled: enabled, target: { environment }, log: { error() {} } });
-  const success = response(); await handler(true)(request, success);
-  expect(success.statusCode).toBe(200); expect(success.value.selector).toEqual(selector);
-  for (const [enabled, environment] of [[false, "development"], [true, "production"]] as const) {
-    const refused = response(); await handler(enabled, environment)(request, refused); expect(refused.statusCode).toBe(503);
-  }
-  const extra = response(); await handler(true)({ ...request, body: { ...request.body, path: "system/publicDeployment" } }, extra);
-  expect(extra.statusCode).toBe(503); expect((await db.doc("system/publicDeployment").get()).data()).toEqual(before);
 });
 
 // Test the real operator's pre-ADC export gate. A future owner can be present
