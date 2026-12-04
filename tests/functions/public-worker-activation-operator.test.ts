@@ -557,10 +557,6 @@ describe("public Worker activation operator", () => {
       expect(read).not.toBeInstanceOf(UnansweredRequestError);
       expect(Date.now() - started).toBeLessThan(2_500);
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      fetchMock.mockClear();
-      await expect(withReadDeadline(Date.now() - 1, () => requestCloudflareJson({ url, method: "POST", token: TOKEN })))
-        .rejects.toBeInstanceOf(DeadlineReachedError);
-      expect(fetchMock).not.toHaveBeenCalled();
 
       // The runner's bound reaches every read in its run.
       let runs = 0;
