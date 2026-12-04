@@ -485,11 +485,11 @@ describe("plugin updates", () => {
   });
 
   it("keeps the page usable when GitHub cannot be checked, and never checks for staff who do not manage plugins", async () => {
-    mocks.updateFailure = "GitHub could not list this repository's releases.";
+    mocks.updateFailure = "This repository is not the one staff approved for the plugin.";
     serve([status(true, [])]);
     const view = renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
-    expect(await within(detail).findByText("Could not check GitHub. Select Check for updates to try again.")).toBeInTheDocument();
+    expect(await within(detail).findByText("This repository is not the one staff approved for the plugin.")).toBeInTheDocument();
     expect(within(detail).getByRole("button", { name: "Turn off" })).toBeEnabled();
     expect(within(detail).queryByRole("button", { name: "Review update" })).toBeNull();
     view.unmount();

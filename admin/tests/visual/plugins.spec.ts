@@ -83,7 +83,7 @@ async function answer(page: Page, delay = 0) {
     }
     const update = { state: "available", release: UPDATE, commit: UPDATE_COMMIT };
     if (body.action === "checkUpdate") {
-      if (state.updateUnavailable) return route.fulfill({ status: 409, json: { error: "GitHub could not list this repository's releases." } });
+      if (state.updateUnavailable) return route.fulfill({ status: 409, json: { error: "This repository is not the one staff approved for the plugin." } });
       const commit = plugins.find(({ plugin }) => plugin.id === body.pluginId)?.activeVersion.commit;
       return route.fulfill({ json: { success: true, update: body.pluginId === "electricity" && commit !== UPDATE_COMMIT
         ? update : { state: "current", release: UPDATE, commit } } });
@@ -271,7 +271,7 @@ for (const [width, height] of [[1280, 900], [390, 844]]) {
 
     response.updateUnavailable = true;
     await detail.getByRole("button", { name: "Check for updates" }).click();
-    await expect(detail.getByText("Could not check GitHub.", { exact: false })).toBeVisible();
+    await expect(detail.getByText("This repository is not the one staff approved for the plugin.", { exact: true })).toBeVisible();
     shifts.updateError = await measureShift(page);
     response.updateUnavailable = false;
 

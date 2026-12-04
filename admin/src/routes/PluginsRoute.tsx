@@ -328,7 +328,7 @@ function InstallDialog({ open, onClose, reviewInstall, install }: {
           aria-invalid={Boolean(error)} aria-describedby="plugins-install-link-help plugins-install-link-status" />
       </label>
       <p id="plugins-install-link-help" className="plugins-muted">A repository link or owner/name, or the link to one of its releases or tags.</p>
-      <p className={`plugins-link-status ${error ? "plugins-link-error" : "plugins-muted"}`}
+      <p className={`plugins-link-status ${error ? "plugins-source-error" : "plugins-muted"}`}
         id="plugins-install-link-status" role="status" tabIndex={error ? 0 : undefined}>
         {error || (busy ? "Reading the plugin from GitHub" : "")}
       </p>
@@ -436,7 +436,7 @@ function accessIncreaseLabel(item: string) {
   return Object.hasOwn(PERMISSION_WORDS, permission) ? PERMISSION_WORDS[permission] : item;
 }
 
-type UpdateCheckState = { status: "checking" } | { status: "done"; update: PluginUpdateCheck } | { status: "error" };
+type UpdateCheckState = { status: "checking" } | { status: "done"; update: PluginUpdateCheck } | { status: "error"; message: string };
 
 /**
  * The open plugin's update check: once when it opens and on each Check for updates, apart from the
@@ -449,7 +449,7 @@ function useUpdateCheck(api: PluginApi, pluginId: string | null, wanted: boolean
     let active = true;
     api.checkUpdate(pluginId).then(
       (update) => { if (active) setState({ pluginId, attempt, value: { status: "done", update } }); },
-      () => { if (active) setState({ pluginId, attempt, value: { status: "error" } }); },
+      (cause) => { if (active) setState({ pluginId, attempt, value: { status: "error", message: errorText(cause) } }); },
     );
     return () => { active = false; };
   }, [api, pluginId, wanted, attempt]);
@@ -460,7 +460,7 @@ function useUpdateCheck(api: PluginApi, pluginId: string | null, wanted: boolean
 /** The update line in the plugin's header. Its space is always kept, so the controls around it never move. */
 function UpdateSlot({ check, review }: { check: UpdateCheckState; review: (release: PluginRelease, commit: string) => void }) {
   let text = "Checking GitHub for a newer release";
-  if (check.status === "error") text = "Could not check GitHub. Select Check for updates to try again.";
+  if (check.status === "error") text = check.message;
   else if (check.status === "done") {
     const { update } = check;
     text = update.state === "available" ? "Review the release before you install it."
@@ -472,7 +472,8 @@ function UpdateSlot({ check, review }: { check: UpdateCheckState; review: (relea
   const available = update?.release && update.commit ? { release: update.release, commit: update.commit } : null;
   return <div className="plugins-update">
     <span className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available}><StatusBadge tone="brand">Update available</StatusBadge></span>
-    <p className="plugins-muted" role="status">
+    <p className={check.status === "error" ? "plugins-source-error" : "plugins-muted"} role="status"
+      tabIndex={check.status === "error" ? 0 : undefined}>
       {available ? <span className="sr-only">Update available for {available.release.tag}. </span> : null}{text}
     </p>
     <Button className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available} disabled={!available}

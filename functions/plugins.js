@@ -326,7 +326,7 @@ async function latestRelease({ plugin, active, fetchImpl }) {
   const result = await check(preferred);
   if (result.state === "available" || preferred === newest) return result;
   const prerelease = await check(newest);
-  return prerelease.state === "available" ? prerelease : result;
+  return prerelease.state === "not-ahead" ? result : prerelease;
 }
 
 async function checkUpdate({ firestore, actor, request, fetchImpl }) {

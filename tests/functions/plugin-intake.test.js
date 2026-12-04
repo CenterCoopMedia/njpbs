@@ -331,6 +331,8 @@ describe("plugin updates from releases", () => {
     expect((await check()).body.update).toMatchObject({ state: "available", release: { tag: "v0.9.0", prerelease: false }, commit: older });
     compared(base, older, "behind");
     expect((await check()).body.update).toMatchObject({ state: "available", release: { tag: "v2.0.0-rc.1", prerelease: true }, commit: prerelease });
+    tagged("v2.0.0-rc.1", base);
+    expect((await check()).body.update).toMatchObject({ state: "current", release: { tag: "v2.0.0-rc.1" }, commit: base });
     github[RELEASES] = [release("v0.9.0", "2026-10-01T00:00:00Z")];
     expect((await check()).body.update).toMatchObject({ state: "not-ahead", release: { tag: "v0.9.0" }, commit: older });
     tagged("v0.9.0", base);

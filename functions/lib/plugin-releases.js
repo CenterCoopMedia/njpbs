@@ -36,7 +36,7 @@ function repositoryUrl(repository) {
 }
 
 /** One GitHub API read. A refusal becomes the given plain message; a 404 becomes `missing` when one is given. */
-async function githubGet(url, { fetchImpl, limit = REF_BYTES, failure, missing }) {
+async function githubGet(url, { fetchImpl, limit = REF_BYTES, failure, missing = "" }) {
   try { return (await jsonGet(url, { fetchImpl, limit, headers: { Accept: "application/vnd.github+json" } })).data; }
   catch (error) {
     if (error.name !== "ElectionSourceError") throw error;

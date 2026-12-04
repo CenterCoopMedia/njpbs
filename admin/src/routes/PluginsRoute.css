@@ -198,6 +198,8 @@
 .plugins-update p {
   flex: 1 1 16rem;
   min-width: 0;
+  block-size: 3lh;
+  overflow: auto;
 }
 
 .plugins-detail-body {
@@ -443,7 +445,7 @@
   overflow: auto;
 }
 
-.plugins-link-error {
+.plugins-source-error {
   color: var(--cms-danger);
 }
 
@@ -511,11 +513,6 @@
 
   .plugins-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* On a phone the badge, status and button stack. Reserve the status height as its text wraps. */
-  .plugins-update p {
-    min-block-size: 3lh;
   }
 
   /* A phone stacks each label over its value. */
