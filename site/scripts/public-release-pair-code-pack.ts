@@ -63,6 +63,7 @@ function classification(file: string) {
   else if (file.startsWith("/search/") && extension !== "html") family = "search";
   else if (file === "/_schedule-sources.json" || file.startsWith("/schedule/downloads/")) family = "schedule";
   else if (/^\/sitemap(?:-[A-Za-z0-9_-]+)?\.xml$/.test(file)) family = "sitemap";
+  else if (file === "/feeds/index.html") family = "fallbackAsset";
   else if (file.startsWith("/feeds/") || file.startsWith("/_external-content/") || file === "/api/v1/content.json" ||
       /^\/api\/v1\/content\/[0-9]+\.json$/.test(file) || ["/rss.xml", "/feed.xml", "/atom.xml"].includes(file)) family = "feed";
   else if (file.startsWith("/api/") || ["/_publication.json", "/_content-status.json", "/_home-sources.json"].includes(file)) family = "aggregate";

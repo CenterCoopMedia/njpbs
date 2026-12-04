@@ -1,0 +1,22 @@
+---
+import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro";
+import { createExternalRssCatalog } from "../../lib/external-rss-catalog";
+import { loadExternalContent } from "../../lib/load-external-content";
+import { RSS_DIRECTORY_PATH } from "../../../../packages/content-core/src/rss-feed-paths";
+import { renderRssDirectory } from "../../../../packages/content-core/src/rss-feed-directory";
+import "../../styles/rss-directory.css";
+
+const title = "RSS feeds";
+const description = "Subscribe to NJ PBS news, topics and programs in your feed reader.";
+if (!Astro.site) throw new Error("The public site URL is not configured");
+const feeds = createExternalRssCatalog(await loadExternalContent(Astro.site)).feeds;
+---
+<PublicSiteLayout {title} {description} canonicalPath={RSS_DIRECTORY_PATH} preview={false}>
+  <div class="feed-index">
+    <header class="feed-index__heading">
+      <h1>{title}</h1>
+      <p>Copy a feed link and add it to your feed reader to follow NJ PBS.</p>
+    </header>
+    <div data-rss-directory set:html={renderRssDirectory(feeds)} />
+  </div>
+</PublicSiteLayout>

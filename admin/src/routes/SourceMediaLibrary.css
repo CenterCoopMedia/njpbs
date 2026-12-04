@@ -18,6 +18,7 @@
 .source-media-library[data-thumbnail="l"] .media-grid { --media-grid-thumb: var(--cms-thumb-lg); }
 .source-media-library .media-tile { padding: var(--media-card-pad); }
 .source-video-result-summary {
+  min-block-size: 1lh;
   scroll-margin-top: calc(var(--workspace-header-height, 0px) + var(--media-chrome-height, 0px) + var(--cms-space-3));
 }
 /* Cards and Compact list: the shared MediaGrid with MediaTile or MediaRow (media library

@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-04",
+  "kind": "fixed",
+  "order": 1796418120000,
+  "title": "Video results stay in place while loading",
+  "body": "Boardwalk keeps room for the result count while it loads the video list.",
+  "prs": [1207]
+}

@@ -1,8 +1,9 @@
-import { NEWS_RSS_PATH, RSS_CONTENT_TYPE, newsRssAlias } from "../../packages/content-core/src/rss-feed-paths";
+import { NEWS_RSS_PATH, RSS_CONTENT_TYPE, RSS_DIRECTORY_PATH, newsRssAlias } from "../../packages/content-core/src/rss-feed-paths";
 import {
   PUBLIC_FEED_LIST_PATH, RSS_CATALOG_PATH, renderJsonFeed, renderPublicFeedList, renderRssChannel, rssPathForJsonFeed,
   type RssCatalog,
 } from "../../packages/content-core/src/rss-feed-packet";
+import { renderRssDirectory } from "../../packages/content-core/src/rss-feed-directory";
 import { escapeHtml } from "../../packages/content-core/src/safe-href";
 
 type ReadPublic = (request: Request) => Promise<Response>;
@@ -79,7 +80,8 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
   const category = url.searchParams.get("category");
   const topic = url.searchParams.get("tag");
   const filteredPosts = path === "/posts/" && Boolean(category || topic);
-  if (request.method !== "GET" || !filteredPosts) return read(request);
+  const directory = path === RSS_DIRECTORY_PATH;
+  if (request.method !== "GET" || (!directory && !filteredPosts)) return read(request);
   const pageHeaders = new Headers(request.headers);
   pageHeaders.delete("if-none-match");
   pageHeaders.delete("if-modified-since");
@@ -87,16 +89,26 @@ export async function servePublicRssRoutes(request: Request, read: ReadPublic): 
   if (response.status !== 200 || !response.headers.get("content-type")?.startsWith("text/html")) return response;
   try {
     const catalog = await readCatalog(url, read);
-    const feed = catalog?.feeds.find(value =>
-      (category && value.kind === "section" && termKey(value.label) === termKey(category)) ||
-      (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic)));
-    if (!feed) return response;
-    const alternate = `<link rel="alternate" type="${RSS_CONTENT_TYPE}" title="${escapeHtml(feed.title)}" href="${escapeHtml(feed.path)}">`;
-    const rewriter = new HTMLRewriter().on("head", {
-      element: element => {
-        element.append(alternate, { html: true });
-      },
-    });
+    if (!catalog) return response;
+    const rewriter = new HTMLRewriter();
+    if (directory) {
+      rewriter.on("[data-rss-directory]", {
+        element: element => {
+          element.setInnerContent(renderRssDirectory(catalog.feeds), { html: true });
+        },
+      });
+    } else {
+      const feed = catalog.feeds.find(value =>
+        (category && value.kind === "section" && termKey(value.label) === termKey(category)) ||
+        (!category && topic && value.kind === "topic" && termKey(value.label) === termKey(topic)));
+      if (!feed) return response;
+      const alternate = `<link rel="alternate" type="${RSS_CONTENT_TYPE}" title="${escapeHtml(feed.title)}" href="${escapeHtml(feed.path)}">`;
+      rewriter.on("head", {
+        element: element => {
+          element.append(alternate, { html: true });
+        },
+      });
+    }
     const headers = new Headers(response.headers);
     for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);
     if (!/\b(?:no-store|private)\b/.test(headers.get("cache-control") ?? "")) headers.set("cache-control", "no-cache");

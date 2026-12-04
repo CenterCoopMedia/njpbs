@@ -28,7 +28,8 @@ async function fixture(feedPages = 1, indexPages = feedPages) {
     "meeting-notices/njpba-audit-committee-2026-10-16.pdf": "%PDF-1.7 public meeting notice fixture",
     "programs/_key-art.json": "{}", "pagefind/pagefind-entry.json": "{}", "pagefind/pagefind.js": "export{}", "search/meaning-index.json": "{}", "schedule/downloads/nj-pbs-schedule.pdf": "%PDF-1.7 fixture",
     "schedule/downloads/schedule.json": "{}", "sitemap-index.xml": "<sitemapindex/>",
-    "feeds/news.xml": "<rss/>", "wiki/index.html": "<html>Public wiki</html>",
+    "feeds/index.html": "<html>RSS directory</html>", "feeds/news.xml": "<rss/>",
+    "wiki/index.html": "<html>Public wiki</html>",
   };
   delete dist["api/v1/content/1.json"];
   dist["api/v1/content.json"] = JSON.stringify({ apiVersion: 1, pages: Array.from({ length: indexPages }, (_, index) => ({ page: index + 1, url: `https://njpbs.org/api/v1/content/${index + 1}.json` })) });
@@ -77,6 +78,16 @@ it("includes committed public meeting-notice PDFs as immutable static files in t
     mime: "application/pdf", family: "static", source: "static", dynamic: false,
   });
   expect(new TextDecoder().decode(await pack.readMember(name))).toBe("%PDF-1.7 public meeting notice fixture");
+});
+it("keeps the RSS directory in the static fallback asset family", async () => {
+  const value = await fixture();
+  const { manifest } = await derivePublicReleasePairCodePack(value.options);
+  expect(manifest.members.find(member => member.path === "/feeds/index.html")).toMatchObject({
+    mime: "text/html; charset=utf-8", family: "fallbackAsset", source: "static", dynamic: false,
+  });
+  expect(manifest.members.find(member => member.path === "/feeds/news.xml")).toMatchObject({
+    family: "feed", source: "aggregate", dynamic: true,
+  });
 });
 it("characterization: preserves the original schema-one pack and digest accepted by source 28c273993", async () => {
   // Generated with the unchanged S digest owner and its existing small sealed

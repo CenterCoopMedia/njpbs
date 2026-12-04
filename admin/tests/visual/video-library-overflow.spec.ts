@@ -1,24 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
-
-const VIDEO_LIBRARY_RECORD = {
-  id: "asset-1",
-  sourceId: "video-library",
-  name: "County interview",
-  description: "Synthetic video fixture.",
-  originalName: "county-interview.mp4",
-  mimeType: "video/mp4",
-  kind: "video",
-  sizeBytes: 10_485_760,
-  preview: "download_only",
-  license: "NJ PBS owned",
-  credit: "Sample newsroom",
-  tags: ["County"],
-  rightsStatus: "pending",
-  version: 1,
-  uploadedBy: { name: "Sample editor" },
-  createdAt: "2026-09-15T12:00:00.000Z",
-  updatedAt: "2026-09-15T12:00:00.000Z",
-};
+import { VIDEO_LIBRARY_RECORD } from "./video-library-fixtures";
 
 for (const width of [320]) {
   test(`portaled media controls retain narrow reflow at ${width}px with 200% text`, async ({ page }, testInfo) => {
