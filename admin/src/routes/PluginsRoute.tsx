@@ -5,10 +5,12 @@ import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
   awaitsApproval, connectionState, HOLD_KIND_HELP, PERMISSION_WORDS, pluginApi, pluginState,
-  type PluginApi, type PluginConnection, type PluginStatus,
+  type PluginApi, type PluginConnection, type PluginPreview, type PluginRequest, type PluginStatus,
 } from "../lib/plugins";
+import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
+import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { pluginsPath } from "../lib/routes";
-import { Button, EmptyState, InlineMessage, Panel, Select, StatusBadge, TextInput, type StatusTone } from "../components/ui/Primitives";
+import { Button, EmptyState, InlineMessage, Panel, Select, StatusBadge, Textarea, TextInput, type StatusTone } from "../components/ui/Primitives";
 import { Icon } from "../components/ui/Icon";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
 import { useShell } from "./ShellContext";
@@ -21,6 +23,9 @@ import "./PluginsRoute.css";
 const errorText = (cause: unknown) => cause instanceof Error ? cause.message : "Plugins are unavailable. Try again.";
 const dateLabel = (value: string | null) => value ? new Date(value).toLocaleString() : "Not yet";
 const shortCommit = (commit: string) => commit.slice(0, 7);
+/** Who sees a plugin's screens, from the install record's lowest access level. */
+const audienceLabel = (tier: AccessTier) => tier === "owner" ? "Owners only" : `${ACCESS_TIER_TEXT[tier].name}s and above`;
+const iconData = (icon: { contentType: string; data: string }) => `data:${icon.contentType};base64,${icon.data}`;
 
 const PLUGIN_TONES: Record<ReturnType<typeof pluginState>, StatusTone> = {
   Off: "cancelled", Held: "failed", "Needs approval": "pending", On: "success",
@@ -44,10 +49,10 @@ function monogram(name: string): string {
   return (words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2)).toUpperCase();
 }
 
-function PluginTile({ status, iconUrl, size }: { status: PluginStatus; iconUrl: string | null | undefined; size: "card" | "detail" }) {
+function PluginTile({ id, name, iconUrl, size }: { id: string; name: string; iconUrl: string | null | undefined; size: "card" | "detail" }) {
   if (iconUrl) return <img className={`plugins-tile plugins-tile-${size}`} src={iconUrl} alt="" />;
-  return <span className={`plugins-tile plugins-tile-${size} plugins-monogram plugins-monogram-${monogramTone(status.plugin.id)}`} aria-hidden="true">
-    {monogram(status.plugin.name)}
+  return <span className={`plugins-tile plugins-tile-${size} plugins-monogram plugins-monogram-${monogramTone(id)}`} aria-hidden="true">
+    {monogram(name)}
   </span>;
 }
 
@@ -62,7 +67,7 @@ function usePluginIcons(api: PluginApi, plugins: PluginStatus[]) {
       requested.current.add(digest);
       api.icon(status.plugin.id).then(
         // The icon action returns the active version's icon; one that changed since the list was read is kept under its own digest.
-        (icon) => setByDigest((current) => ({ ...current, [icon?.digest ?? digest]: icon ? `data:${icon.contentType};base64,${icon.data}` : null })),
+        (icon) => setByDigest((current) => ({ ...current, [icon?.digest ?? digest]: icon ? iconData(icon) : null })),
         () => setByDigest((current) => ({ ...current, [digest]: null })),
       );
     }
@@ -125,35 +130,91 @@ function ConfirmDialog({ confirmation, onClose }: { confirmation: Confirmation |
 const REPOSITORY = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
 const COMMIT = /^[a-f0-9]{40}$/;
 
-function InstallDialog({ open, onClose, install }: {
+const DATASET_KIND_WORDS: Record<string, string> = {
+  "dataset-release": "Sends updates to a Boardwalk dataset",
+};
+
+/** What the commit holds, as install will keep it: branding, permissions, datasets and digests. */
+function PreviewFacts({ preview }: { preview: PluginPreview }) {
+  const { manifest } = preview;
+  return <>
+    <div className="plugins-preview-head">
+      <PluginTile id={preview.pluginId} name={manifest.name} iconUrl={preview.icon ? iconData(preview.icon) : null} size="card" />
+      <div>
+        <strong>{manifest.name}</strong>
+        <p className="plugins-muted">{manifest.publisher ?? preview.repository} · Version {manifest.version}</p>
+      </div>
+    </div>
+    <p>{manifest.description}</p>
+    <dl className="plugins-facts">
+      <div><dt>Repository</dt><dd>{preview.repository}</dd></div>
+      <div><dt>Commit</dt><dd className="plugins-code">{preview.commit}</dd></div>
+      <div><dt>Plugin id</dt><dd className="plugins-code">{preview.pluginId}</dd></div>
+    </dl>
+    <section className="plugins-preview-section" aria-labelledby="plugins-preview-permissions">
+      <h3 id="plugins-preview-permissions">What it can do</h3>
+      {manifest.permissions.length ? <ul className="plugins-permissions">
+        {manifest.permissions.map((permission) => <li key={permission}>{PERMISSION_WORDS[permission]}</li>)}
+      </ul> : <p className="plugins-muted">This plugin asks for no permissions.</p>}
+    </section>
+    <section className="plugins-preview-section" aria-labelledby="plugins-preview-datasets">
+      <h3 id="plugins-preview-datasets">Datasets</h3>
+      {manifest.datasets.length ? <ul className="plugins-permissions">
+        {manifest.datasets.map((dataset) => <li key={dataset.key}>
+          <strong>{dataset.title}</strong> <span className="plugins-muted">{DATASET_KIND_WORDS[dataset.kind] ?? dataset.kind}</span>
+        </li>)}
+      </ul> : <p className="plugins-muted">This plugin has no datasets.</p>}
+    </section>
+    <details className="plugins-disclosure">
+      <summary><Icon name="chevron-down" />File digests ({Object.keys(preview.schemaDigests).length + 1 + (preview.icon ? 1 : 0)})</summary>
+      <dl className="plugins-facts plugins-facts-stacked">
+        <div><dt>Manifest</dt><dd className="plugins-code">{preview.manifestDigest}</dd></div>
+        {Object.entries(preview.schemaDigests).map(([key, digest]) =>
+          <div key={key}><dt>Schema, {key}</dt><dd className="plugins-code">{digest}</dd></div>)}
+        {preview.icon ? <div><dt>Icon</dt><dd className="plugins-code">{preview.icon.digest}</dd></div> : null}
+      </dl>
+    </details>
+  </>;
+}
+
+function InstallDialog({ open, onClose, preview, install }: {
   open: boolean;
   onClose: () => void;
-  install: (input: { repository: string; commit: string }) => Promise<void>;
+  preview: (input: { repository: string; commit: string }) => Promise<PluginPreview>;
+  install: (input: { repository: string; commit: string; screenAudience: AccessTier }) => Promise<void>;
 }) {
   const dialog = useModal(open);
   const [repository, setRepository] = useState("");
   const [commit, setCommit] = useState("");
-  const [review, setReview] = useState<{ repository: string; commit: string } | null>(null);
+  const [review, setReview] = useState<PluginPreview | null>(null);
+  const [audience, setAudience] = useState<AccessTier>("admin");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!open) { setReview(null); setError(""); }
+    if (!open) { setReview(null); setError(""); setAudience("admin"); }
   }, [open]);
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     const name = repository.trim();
     const sha = commit.trim().toLowerCase();
     if (!REPOSITORY.test(name)) return setError("Use a GitHub repository as owner/name.");
     if (!COMMIT.test(sha)) return setError("Use a full 40-character commit SHA.");
     setError("");
-    setReview({ repository: name, commit: sha });
+    setBusy(true);
+    try {
+      setReview(await preview({ repository: name, commit: sha }));
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
   }
   async function confirm() {
     if (!review) return;
     setBusy(true);
     setError("");
     try {
-      await install(review);
+      await install({ repository: review.repository, commit: review.commit, screenAudience: audience });
       setRepository("");
       setCommit("");
       onClose();
@@ -163,39 +224,138 @@ function InstallDialog({ open, onClose, install }: {
       setBusy(false);
     }
   }
+  const hasScreens = review?.manifest.permissions.includes("screens") ?? false;
   return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-install-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <h2 id="plugins-install-title">{review ? "Install this plugin?" : "Install a plugin"}</h2>
-    {/* Confirm the pinned source here. Manifest preview requires the API action tracked in #1158. */}
     {review ? <>
-      <dl className="plugins-facts">
-        <div><dt>Repository</dt><dd>{review.repository}</dd></div>
-        <div><dt>Commit</dt><dd className="plugins-code">{review.commit}</dd></div>
-      </dl>
-      <p>Boardwalk keeps the plugin's manifest, schemas and icon from this commit. The plugin stays off until an admin turns it on, so installing changes nothing on the site.</p>
+      <PreviewFacts preview={review} />
+      <label>Who sees its screens
+        <Select value={audience} onChange={(event) => setAudience(event.target.value as AccessTier)} disabled={busy}>
+          {ACCESS_TIERS.map((tier) => <option key={tier} value={tier}>{audienceLabel(tier)}</option>)}
+        </Select>
+        <span className="plugins-muted">{hasScreens
+          ? "Staff below this access level do not see the plugin's screens."
+          : "This version has no screens. The choice applies when a later version adds them."}</span>
+      </label>
+      <p>Boardwalk keeps this manifest, these schemas and this icon. The plugin stays off until an admin turns it on, so installing changes nothing on the site.</p>
       <p>Screens from this plugin can read the approved data in its own datasets. They cannot read drafts. A screen can send what it reads to an outside address. It cannot read staff names, emails, sign-ins or other Boardwalk content.</p>
+      {review.installed ? <InlineMessage tone="warning" title="Already installed">
+        A plugin with the id {review.pluginId} is installed. Later versions come through plugin intake.
+      </InlineMessage> : null}
       {error ? <InlineMessage tone="error" title="Not installed">{error}</InlineMessage> : null}
       <div className="plugins-actions">
-        <Button disabled={busy} onClick={() => setReview(null)}>Back</Button>
-        <Button variant="primary" disabled={busy} onClick={() => void confirm()}>{busy ? "Installing" : "Install"}</Button>
+        <Button disabled={busy} onClick={() => { setReview(null); setError(""); }}>Back</Button>
+        <Button variant="primary" disabled={busy || review.installed} onClick={() => void confirm()}>{busy ? "Installing" : "Install"}</Button>
       </div>
-    </> : <form className="plugins-install" onSubmit={submit} noValidate>
-      <p>Boardwalk reads the plugin from one commit of its GitHub repository and keeps that copy.</p>
+    </> : <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate aria-busy={busy}>
+      <p>Boardwalk reads the plugin from one commit of its GitHub repository and shows what it would keep. Nothing is saved until you install.</p>
       <label>Repository
         <TextInput value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="owner/name"
-          autoComplete="off" spellCheck={false} />
+          autoComplete="off" spellCheck={false} disabled={busy} />
       </label>
       <label>Commit
         <TextInput value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="40-character commit SHA"
-          autoComplete="off" spellCheck={false} className="plugins-code" />
+          autoComplete="off" spellCheck={false} className="plugins-code" disabled={busy} />
       </label>
+      {/* One line is always kept for this status, so the buttons below never move while the commit is read. */}
+      <p className="plugins-install-status plugins-muted" role="status">{busy ? "Reading the plugin at this commit" : ""}</p>
       {error ? <InlineMessage tone="error" title="Check the plugin">{error}</InlineMessage> : null}
       <div className="plugins-actions">
-        <Button onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary">Review install</Button>
+        <Button disabled={busy} onClick={onClose}>Cancel</Button>
+        {/* One label in both states, so the buttons never move. */}
+        <Button type="submit" variant="primary" disabled={busy}>Review install</Button>
       </div>
     </form>}
   </dialog>;
+}
+
+/** A staff member asks an admin to install a plugin, or to turn one on. */
+function AskDialog({ subject, onClose, ask }: {
+  subject: { id: string | null; name: string } | null;
+  onClose: () => void;
+  ask: (input: { subject: string | null; note: string }) => Promise<void>;
+}) {
+  const dialog = useModal(Boolean(subject));
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+  useEffect(() => { setNote(""); setError(""); setSent(false); }, [subject]);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!subject) return;
+    if (!note.trim()) return setError("Say what you need.");
+    setBusy(true);
+    setError("");
+    try {
+      await ask({ subject: subject.id, note: note.trim() });
+      // The answer shows here, in the dialog, so nothing on the page moves.
+      setSent(true);
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-ask-title"
+    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    {subject && sent ? <>
+      <h2 id="plugins-ask-title">Request sent</h2>
+      <p>Admins see your request on the Plugins page.</p>
+      <div className="plugins-actions"><Button variant="primary" onClick={onClose}>Done</Button></div>
+    </> : subject ? <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate>
+      <h2 id="plugins-ask-title">{subject.id ? `Ask an admin about ${subject.name}` : "Ask an admin for a plugin"}</h2>
+      <p>Admins see your request on the Plugins page. A new request from you about the same {subject.id ? "plugin" : "thing"} replaces this one.</p>
+      <label>What do you need?
+        <Textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={4}
+          placeholder={subject.id ? "For example: please turn it on so we can connect the rates dataset." : "For example: the repository of a plugin we want, and what it is for."} />
+      </label>
+      {error ? <InlineMessage tone="error" title="Not sent">{error}</InlineMessage> : null}
+      <div className="plugins-actions">
+        <Button disabled={busy} onClick={onClose}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={busy}>{busy ? "Sending" : "Send request"}</Button>
+      </div>
+    </form> : null}
+  </dialog>;
+}
+
+/** Requests from staff, for admins, at the end of the library so nothing above them moves when they load. */
+function PluginRequests({ api, page }: { api: PluginApi; page: { requests: PluginRequest[]; more: boolean } | null }) {
+  const [cleared, setCleared] = useState<Record<string, boolean>>({});
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  async function dismiss(id: string) {
+    setBusy(id);
+    setError("");
+    try {
+      await api.dismissRequest(id);
+      setCleared((current) => ({ ...current, [id]: true }));
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+  if (!page?.requests.length) return null;
+  const { requests, more } = page;
+  return <Panel className="plugins-requests" aria-labelledby="plugins-requests-title">
+    <h3 id="plugins-requests-title">Requests from staff</h3>
+    {error ? <InlineMessage tone="error" title="Not cleared">{error}</InlineMessage> : null}
+    <ul>
+      {requests.map((request) => <li key={request.id} className={cleared[request.id] ? "plugins-request-cleared" : undefined}>
+        <div>
+          <strong>{request.pluginName ?? "A new plugin"}</strong>
+          <span className="plugins-muted">{request.requestedByName ?? "A staff member"} · {dateLabel(request.requestedAt)}</span>
+          <p>{request.note}</p>
+        </div>
+        {/* A cleared row stays in place with a badge, so the rows below it never move. */}
+        {cleared[request.id] ? <StatusBadge tone="neutral">Cleared</StatusBadge>
+          : <Button variant="ghost" disabled={busy === request.id} onClick={() => void dismiss(request.id)}>Clear</Button>}
+      </li>)}
+    </ul>
+    {more ? <p className="plugins-muted">Showing the 50 newest requests. Clear handled ones to see older requests.</p> : null}
+  </Panel>;
 }
 
 // ---- Datasets a connection can use ----
@@ -251,6 +411,7 @@ function DatasetSelect({ datasets, value, onChange, label = "Boardwalk dataset" 
 
 interface DetailProps {
   api: PluginApi;
+  askAdmin: (subject: { id: string | null; name: string }) => void;
   status: PluginStatus;
   iconUrl: string | null | undefined;
   admin: boolean;
@@ -260,7 +421,7 @@ interface DetailProps {
   refresh: () => void;
 }
 
-function ConnectionRow({ api, status, datasetKey, title, removed, connection, admin, canAct, datasets, ask, refresh }: Omit<DetailProps, "iconUrl"> & {
+function ConnectionRow({ api, status, datasetKey, title, removed, connection, admin, canAct, datasets, ask, refresh }: Omit<DetailProps, "iconUrl" | "askAdmin"> & {
   datasetKey: string;
   title: string;
   removed: boolean;
@@ -356,7 +517,7 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
   </li>;
 }
 
-function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refresh, headingRef, refreshing }: DetailProps & {
+function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets, ask, refresh, headingRef, refreshing }: DetailProps & {
   headingRef: RefObject<HTMLHeadingElement>;
   refreshing: boolean;
 }) {
@@ -370,7 +531,7 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
   return <article className="plugins-detail" aria-labelledby="plugin-detail-title">
     <Link className="plugins-back" to={pluginsPath()}><Icon name="arrow-left" />All plugins</Link>
     <Panel className="plugins-detail-head">
-      <PluginTile status={status} iconUrl={iconUrl} size="detail" />
+      <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="detail" />
       <div className="plugins-detail-title">
         <h2 id="plugin-detail-title" ref={headingRef} tabIndex={-1}>{plugin.name}</h2>
         <p className="plugins-muted">{manifest.publisher ?? plugin.repository}</p>
@@ -394,7 +555,7 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
             confirmLabel: "Turn on", busyLabel: "Turning on",
             run: async () => { await api.setEnabled({ pluginId: plugin.id, enabled: true, baseVersion: plugin.version }); refresh(); },
           })}>Turn on</Button>}
-      </> : null}
+      </> : <Button onClick={() => askAdmin({ id: plugin.id, name: plugin.name })}>Ask an admin</Button>}
       </div>
     </Panel>
     <div className="plugins-detail-body">
@@ -422,7 +583,7 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
         <Panel className="plugins-section">
           <h3>What it can do</h3>
           <ul className="plugins-permissions">
-            {manifest.permissions.map((permission) => <li key={permission}>{PERMISSION_WORDS[permission] ?? permission}</li>)}
+            {manifest.permissions.map((permission) => <li key={permission}>{PERMISSION_WORDS[permission]}</li>)}
           </ul>
         </Panel>
         <Panel className="plugins-section">
@@ -436,6 +597,7 @@ function PluginDetail({ api, status, iconUrl, admin, canAct, datasets, ask, refr
             </dd></div>
             <div><dt>Repository</dt><dd>{plugin.repository}</dd></div>
             <div><dt>Installed</dt><dd>{dateLabel(plugin.installedAt)}</dd></div>
+            <div><dt>Screens seen by</dt><dd>{audienceLabel(plugin.screenAudience)}</dd></div>
           </dl>
           <details className="plugins-disclosure">
             <summary><Icon name="chevron-down" />Pinned file digests ({Object.keys(activeVersion.schemaDigests).length + 1 + (activeVersion.iconDigest ? 1 : 0)})</summary>
@@ -478,12 +640,18 @@ function HowPluginsWork({ admin }: { admin: boolean }) {
   </Panel>;
 }
 
+/** Admins install; other staff ask an admin. */
+function LibraryAction({ admin, install, ask }: { admin: boolean; install: () => void; ask: () => void }) {
+  return admin ? <Button variant="primary" onClick={install}><Icon name="plus" />Install a plugin</Button>
+    : <Button onClick={ask}>Ask an admin for a plugin</Button>;
+}
+
 function PluginCard({ status, iconUrl }: { status: PluginStatus; iconUrl: string | null | undefined }) {
   const { plugin, activeVersion } = status;
   const state = pluginState(status);
   return <li>
     <Link className="plugins-card" data-plugin-id={plugin.id} to={`${pluginsPath()}?plugin=${encodeURIComponent(plugin.id)}`}>
-      <PluginTile status={status} iconUrl={iconUrl} size="card" />
+      <PluginTile id={plugin.id} name={plugin.name} iconUrl={iconUrl} size="card" />
       <span className="plugins-card-text">
         <span className="plugins-card-name">{plugin.name}</span>
         <span className="plugins-muted">{activeVersion.manifest.publisher ?? plugin.repository}</span>
@@ -524,7 +692,9 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   const lastOpened = useRef<string | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [installing, setInstalling] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [asking, setAsking] = useState<{ id: string | null; name: string } | null>(null);
+  const [notice, setNotice] = useState<{ title: string; text: string } | null>(null);
+  const [requests, setRequests] = useState<{ requests: PluginRequest[]; more: boolean } | null>(null);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
@@ -537,6 +707,13 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
     }, (cause) => { if (active) setError(errorText(cause)); });
     return () => { active = false; };
   }, [api, revision]);
+  useEffect(() => {
+    if (!admin) return undefined;
+    let active = true;
+    // The list stays usable without the requests; a failed read leaves them out.
+    api.requests().then((page) => { if (active) setRequests(page); }, () => undefined);
+    return () => { active = false; };
+  }, [api, admin, revision]);
   async function loadMore() {
     if (!nextCursor) return;
     setLoadingMore(true);
@@ -582,17 +759,20 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   }, [selectedId, selectedReady, plugins]);
   const datasets = useApprovedDatasets(getIdToken, Boolean(selected) && canAct);
 
-  async function install(input: { repository: string; commit: string }) {
+  async function install(input: { repository: string; commit: string; screenAudience: AccessTier }) {
     const plugin = await api.install(input);
-    setNotice(`${plugin.name} is installed and off. Open it to turn it on.`);
+    setNotice({ title: "Plugin installed", text: `${plugin.name} is installed and off. Open it to turn it on.` });
     refresh();
+  }
+  async function askAdmin(input: { subject: string | null; note: string }) {
+    await api.ask(input);
   }
 
   return <div className="plugins-page">
-    {notice ? <InlineMessage tone="success" title="Plugin installed">{notice}</InlineMessage> : null}
+    {notice ? <InlineMessage tone="success" title={notice.title}>{notice.text}</InlineMessage> : null}
     {error ? <InlineMessage tone="error" title="Plugins unavailable">{error} <Button onClick={() => { setError(""); refresh(); refreshDetail(); }}>Try again</Button></InlineMessage> : null}
     {selectedId ? selected
-      ? <PluginDetail api={api} status={selected} iconUrl={iconFor(selected)} admin={admin} canAct={canAct}
+      ? <PluginDetail api={api} askAdmin={setAsking} status={selected} iconUrl={iconFor(selected)} admin={admin} canAct={canAct}
         datasets={datasets} ask={setConfirmation} refresh={refreshDetail}
         headingRef={headingRef} refreshing={refreshing} />
       : !error ? <LoadingIndicator label="Loading the plugin" /> : null
@@ -602,19 +782,21 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
             <h2 id="plugins-library-title" ref={libraryHeadingRef} tabIndex={-1}>Plugin library</h2>
             <p className="plugins-muted">Plugins bring data into Boardwalk from their own repositories. Each one starts off until an admin turns it on.</p>
           </div>
-          {admin ? <Button variant="primary" onClick={() => setInstalling(true)}><Icon name="plus" />Install a plugin</Button> : null}
+          <LibraryAction admin={admin} install={() => setInstalling(true)} ask={() => setAsking({ id: null, name: "" })} />
         </div>
         {!plugins && !error ? <LoadingIndicator label="Loading plugins" /> : null}
         {plugins && plugins.length === 0 ? <EmptyState title="No plugins installed"
-          description={admin ? "Install a plugin from its GitHub repository." : "An admin installs plugins. Ask an admin to install one."} /> : null}
+          description={admin ? "Install a plugin from its GitHub repository." : "An admin installs plugins. Use Ask an admin for a plugin to request one."} /> : null}
         {plugins?.length ? <ul className="plugins-grid">
           {plugins.map((status) => <PluginCard key={status.plugin.id} status={status} iconUrl={iconFor(status)} />)}
         </ul> : null}
         {/* With few plugins the page would be mostly empty; it explains the steps instead. */}
         {plugins && plugins.length < 4 && !nextCursor ? <HowPluginsWork admin={admin} /> : null}
         {nextCursor ? <Button disabled={loadingMore} onClick={() => void loadMore()}>{loadingMore ? "Loading more plugins" : "Show more plugins"}</Button> : null}
+        {plugins ? <PluginRequests api={api} page={requests} /> : null}
       </section>}
-    <InstallDialog open={installing} onClose={() => setInstalling(false)} install={install} />
+    <InstallDialog open={installing} onClose={() => setInstalling(false)} preview={api.preview} install={install} />
+    <AskDialog subject={asking} onClose={() => setAsking(null)} ask={askAdmin} />
     <ConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
   </div>;
 }

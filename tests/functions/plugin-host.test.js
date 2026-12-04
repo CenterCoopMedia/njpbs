@@ -115,15 +115,15 @@ describe("plugin host data path", () => {
       "https://token.actions.githubusercontent.com/.well-known/jwks": { keys: [{ ...signingKey.publicKey.export({ format: "jwk" }), kid: "synthetic", alg: "RS256", use: "sig" }] },
       [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`]: manifest(),
       [`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`]: { ...schema, $defs: { number: { $ref: "https://example.test/number.json" } } } };
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 }, contributor)).status).toBe(403);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 }, contributor)).status).toBe(403);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(), hostApi: "2025-01" };
-    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 })).status).toBe(400);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 })).status).toBe(400);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = manifest();
-    const remote = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    const remote = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
     expect(remote.status).toBe(400);
     expect(remote.body.error).toMatch(/another file or host/);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = { ...schema, maxLenght: 3 };
-    const loose = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    const loose = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
     expect(loose.status).toBe(400);
     expect(loose.body.error).toMatch(/strict JSON Schema/);
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/schemas/electricity.json`] = schema;
@@ -132,13 +132,32 @@ describe("plugin host data path", () => {
     files[`https://raw.githubusercontent.com/${REPOSITORY}/${COMMIT}/boardwalk-plugin.json`] = { ...manifest(),
       summary: "Electricity prices, monthly.", publisher: "Example newsroom", features: ["Monthly prices"], icon: "assets/icon.png" };
     files[iconUrl] = await sharp({ create: { width: 200, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
-    const notSquare = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    const notSquare = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
     expect(notSquare).toMatchObject({ status: 400, body: { error: "The icon must be square." } });
     files[iconUrl] = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
-    const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 });
+    // Preview reads and checks the same files as install, for settings managers only, and saves nothing.
+    expect((await call({ action: "preview", repository: REPOSITORY, commit: COMMIT }, contributor)).status).toBe(403);
+    const previewed = await call({ action: "preview", repository: REPOSITORY, commit: COMMIT });
+    expect(previewed.status, previewed.body.error).toBe(200);
+    expect(previewed.body.preview).toMatchObject({ pluginId: "data-hub", repository: REPOSITORY, commit: COMMIT, installed: false,
+      manifest: { permissions: ["datasets:connect"], publisher: "Example newsroom" },
+      manifestDigest: expect.stringMatching(/^[a-f0-9]{64}$/), schemaDigests: { electricity: expect.stringMatching(/^[a-f0-9]{64}$/) },
+      icon: { contentType: "image/png", size: 128, digest: expect.stringMatching(/^[a-f0-9]{64}$/) } });
+    expect((await db.doc("cmsPlugins/data-hub").get()).exists).toBe(false);
+    expect((await db.doc(`cmsPluginVersions/data-hub-${COMMIT}`).get()).exists).toBe(false);
+    // A preview refuses what install refuses.
+    files[iconUrl] = await sharp({ create: { width: 200, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
+    expect(await call({ action: "preview", repository: REPOSITORY, commit: COMMIT })).toMatchObject({ status: 400, body: { error: "The icon must be square." } });
+    files[iconUrl] = await sharp({ create: { width: 128, height: 128, channels: 3, background: "#123456" } }).png().toBuffer();
+    // Install records who sees the plugin's screens, and needs an access level.
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "everyone", baseVersion: 0 })).status).toBe(400);
+    expect((await call({ action: "install", repository: REPOSITORY, commit: COMMIT, baseVersion: 0 })).status).toBe(400);
+    const installed = await call({ action: "install", repository: REPOSITORY, commit: COMMIT, screenAudience: "admin", baseVersion: 0 });
     expect(installed.status, installed.body.error).toBe(200);
     // An installed plugin stays off until an admin turns it on: installing changes nothing live.
-    expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: false, version: 1, activeVersionId: `data-hub-${COMMIT}` });
+    expect(installed.body.plugin).toMatchObject({ id: "data-hub", repositoryId: 4242, defaultBranch: "main", enabled: false, version: 1,
+      activeVersionId: `data-hub-${COMMIT}`, screenAudience: "admin" });
+    expect((await call({ action: "preview", repository: REPOSITORY, commit: COMMIT })).body.preview.installed).toBe(true);
     const off = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
     expect(off.status).toBe(409);
     expect(off.body.error).toMatch(/Turn the plugin on/);
@@ -463,5 +482,33 @@ describe("plugin feed ingress", () => {
     await db.doc(`cmsDatasetRefreshJobs/${refreshing}`).update({ status: "success" });
     await refreshEvent(refreshing, { status: "pending", datasetId: bound }, { status: "success", datasetId: bound });
     expect((await dataset()).workingRelease.value).toBe(28);
+  });
+});
+
+// After the data path: the Data Hub install above is the plugin these requests name.
+describe("plugin requests", () => {
+  it("keeps one Ask an admin row per person and plugin, read and cleared by admins only", async () => {
+    const [viewer, publisher] = await Promise.all([account({ accessTier: "viewer" }), account({ accessTier: "publisher", displayName: "Pat Publisher" })]);
+    expect((await call({ action: "request", subject: null, note: "A tide plugin, please." }, viewer)).status).toBe(403);
+    expect((await call({ action: "request", subject: null, note: "   " }, publisher)).status).toBe(400);
+    expect((await call({ action: "request", subject: null, note: "x".repeat(501) }, publisher)).status).toBe(400);
+    expect((await call({ action: "request", subject: "not-installed", note: "Turn it on." }, publisher)).status).toBe(404);
+    const first = await call({ action: "request", subject: "data-hub", note: "Turn it on, please." }, publisher);
+    expect(first.status, first.body.error).toBe(200);
+    expect(first.body.request).toMatchObject({ id: `data-hub:${publisher.uid}`, subject: "data-hub", pluginName: "Data Hub", requestedByName: "Pat Publisher" });
+    // A second request about the same plugin replaces the first.
+    expect((await call({ action: "request", subject: "data-hub", note: "  We need the rates feed.  " }, publisher)).status).toBe(200);
+    expect((await call({ action: "request", subject: null, note: "A tide gauge plugin." }, publisher)).status).toBe(200);
+    expect((await call({ action: "requests" }, publisher)).status).toBe(403);
+    const listed = await call({ action: "requests" });
+    const mine = listed.body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`));
+    expect(mine.map(row => [row.subject, row.note])).toEqual([[null, "A tide gauge plugin."], ["data-hub", "We need the rates feed."]]);
+    expect(listed.body.requests[0]).not.toHaveProperty("requestedBy");
+    expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` }, publisher)).status).toBe(403);
+    expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` })).status).toBe(200);
+    expect((await call({ action: "dismissRequest", requestId: `data-hub:${publisher.uid}` })).status).toBe(404);
+    expect((await call({ action: "requests" })).body.requests.filter(row => row.id.endsWith(`:${publisher.uid}`))).toHaveLength(1);
+    const audit = await db.collection("admin_logs").where("target", "==", `cmsPluginRequests/data-hub:${publisher.uid}`).get();
+    expect(audit.docs.map(row => row.data().action).sort()).toEqual(["plugin.request", "plugin.request", "plugin.request.dismiss"]);
   });
 });

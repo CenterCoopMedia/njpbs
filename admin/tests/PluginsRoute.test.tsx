@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginsRoute } from "../src/routes/PluginsRoute";
 import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
 
-const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0 }));
+const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false }));
 
 vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "staff-token" }) }));
@@ -23,7 +23,7 @@ const connection = (patch: Partial<PluginConnection>): PluginConnection => ({
 });
 const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus => ({
   plugin: { id: "data-hub", name: "Data Hub", repository: "owner/data-hub", enabled, version: 4, activeVersionId: `data-hub-${COMMIT}`,
-    installedAt: "2026-12-03T10:00:00Z", updatedAt: "2026-12-03T10:00:00Z" },
+    screenAudience: "editor", installedAt: "2026-12-03T10:00:00Z", updatedAt: "2026-12-03T10:00:00Z" },
   activeVersion: { id: `data-hub-${COMMIT}`, commit: COMMIT, manifestDigest: "c".repeat(64), iconDigest: null,
     schemaDigests: { electricity: "d".repeat(64) },
     manifest: { name: "Data Hub", version: "1.2.0", description: "New Jersey figures with sources.", summary: "Figures for New Jersey stories.",
@@ -44,7 +44,17 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
     if (body.action === "status") return detail;
     if (body.action === "icon") return { icon: plugins[0]?.activeVersion.iconDigest
       ? { contentType: "image/png", size: 128, digest: plugins[0].activeVersion.iconDigest, data: "iVBORw0KGgo=" } : null };
+    if (body.action === "preview") {
+      const { manifest, manifestDigest, schemaDigests } = status(false, []).activeVersion;
+      return { preview: { pluginId: "data-hub", repository: "owner/data-hub", commit: COMMIT, installed: mocks.installed,
+        manifest: { ...manifest, permissions: ["datasets:connect", "screens"] }, manifestDigest, schemaDigests, icon: null } };
+    }
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
+    if (body.action === "requests") return { more: false, requests: [{ id: "data-hub:staff-1", subject: "data-hub", pluginName: "Data Hub",
+      note: "Please turn it on for the rates story.", requestedByName: "Pat Publisher", requestedAt: "2026-12-03T09:00:00Z" }] };
+    if (body.action === "dismissRequest") return { dismissed: "data-hub:staff-1" };
+    if (body.action === "request") return { request: { id: "+new:staff", subject: null, pluginName: null, note: "x", requestedByName: null,
+      requestedAt: "2026-12-03T09:00:00Z" } };
     if (body.action === "enable") return { plugin: { ...status(true, []).plugin } };
     if (body.action === "pause" && mocks.failPause) throw new Error("Reload the plugin before changing it.");
     return { connection: connection({}) };
@@ -58,6 +68,7 @@ beforeEach(() => {
   mocks.admin = true;
   mocks.failPause = false;
   mocks.datasetFailures = 0;
+  mocks.installed = false;
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
@@ -83,15 +94,25 @@ describe("plugin library", () => {
     fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT.slice(0, 7) } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
     expect(within(dialog).getByText("Use a full 40-character commit SHA.")).toBeInTheDocument();
+    expect(calls("preview")).toHaveLength(0);
     fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
-    expect(within(dialog).getByRole("heading", { name: "Install this plugin?" })).toBeInTheDocument();
+    // The preview reads the commit first; every permission shows in plain words before install.
+    expect(await within(dialog).findByRole("heading", { name: "Install this plugin?" })).toBeInTheDocument();
+    expect(calls("preview")[0][2]).toEqual({ action: "preview", repository: "owner/data-hub", commit: COMMIT });
     expect(within(dialog).getByText(COMMIT)).toBeInTheDocument();
+    expect(within(dialog).getByText("Sends data updates to the datasets it is connected to")).toBeInTheDocument();
+    expect(within(dialog).getByText("Adds its own staff screens")).toBeInTheDocument();
+    expect(within(dialog).getByText("Electricity rates")).toBeInTheDocument();
+    expect(within(dialog).getByText("c".repeat(64))).toBeInTheDocument();
     expect(within(dialog).getByText(/stays off until an admin turns it on/)).toBeInTheDocument();
     expect(calls("install")).toHaveLength(0);
+    const audience = within(dialog).getByLabelText(/Who sees its screens/);
+    expect(audience).toHaveValue("admin");
+    fireEvent.change(audience, { target: { value: "publisher" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
     expect(await screen.findByText("Data Hub is installed and off. Open it to turn it on.")).toBeInTheDocument();
-    expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", commit: COMMIT, baseVersion: 0 });
+    expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", commit: COMMIT, screenAudience: "publisher", baseVersion: 0 });
   });
 
   it("opens a detail view with the description, features and version, and asks an admin before turning it on", async () => {
@@ -102,6 +123,7 @@ describe("plugin library", () => {
     expect(within(detail).getByText("Monthly electricity prices")).toBeInTheDocument();
     expect(within(detail).getByText("Sends data updates to the datasets it is connected to")).toBeInTheDocument();
     expect(within(detail).getByText("1.2.0")).toBeInTheDocument();
+    expect(within(detail).getByText("Editors and above")).toBeInTheDocument();
     expect(within(detail).getByText("Turn the plugin on before you connect its datasets.")).toBeInTheDocument();
     fireEvent.click(within(detail).getByRole("button", { name: "Turn on" }));
     fireEvent.click(within(screen.getByRole("dialog", { name: "Turn on Data Hub?" })).getByRole("button", { name: "Turn on" }));
@@ -203,5 +225,57 @@ describe("plugin library", () => {
     const failure = await screen.findByText("Boardwalk could not list the approved datasets.", { exact: false });
     fireEvent.click(within(failure.closest("[role=alert], .inline-message") as HTMLElement).getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("option", { name: "Utility rates" })).toBeInTheDocument();
+  });
+});
+
+describe("install preview and staff requests", () => {
+  it("refuses to install a plugin id that is already installed", async () => {
+    mocks.installed = true;
+    serve([status(false, [])]);
+    renderAt();
+    fireEvent.click(await screen.findByRole("button", { name: "Install a plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
+    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
+    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    expect(await within(dialog).findByText(/A plugin with the id data-hub is installed/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Install" })).toBeDisabled();
+  });
+
+  it("lets a publisher ask an admin for a new plugin or to turn one on", async () => {
+    mocks.admin = false;
+    serve([status(false, [])]);
+    renderAt();
+    fireEvent.click(await screen.findByRole("button", { name: "Ask an admin for a plugin" }));
+    let dialog = screen.getByRole("dialog", { name: "Ask an admin for a plugin" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
+    expect(within(dialog).getByText("Say what you need.")).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText("What do you need?"), { target: { value: " A tide gauge plugin. " } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
+    expect(await within(dialog).findByText("Admins see your request on the Plugins page.")).toBeInTheDocument();
+    expect(calls("request")[0][2]).toEqual({ action: "request", subject: null, note: "A tide gauge plugin." });
+    expect(calls("requests")).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+
+    fireEvent.click(screen.getByRole("link", { name: /Data Hub/ }));
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    fireEvent.click(within(detail).getByRole("button", { name: "Ask an admin" }));
+    dialog = screen.getByRole("dialog", { name: "Ask an admin about Data Hub" });
+    fireEvent.change(within(dialog).getByLabelText("What do you need?"), { target: { value: "Turn it on, please." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send request" }));
+    await waitFor(() => expect(calls("request")).toHaveLength(2));
+    expect(calls("request")[1][2]).toEqual({ action: "request", subject: "data-hub", note: "Turn it on, please." });
+  });
+
+  it("shows admins the staff requests at the end of the library and clears one in place", async () => {
+    serve([status(false, [])]);
+    renderAt();
+    const requests = await screen.findByRole("region", { name: "Requests from staff" });
+    expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
+    expect(within(requests).getByText(/Pat Publisher/)).toBeInTheDocument();
+    fireEvent.click(within(requests).getByRole("button", { name: "Clear" }));
+    expect(await within(requests).findByText("Cleared")).toBeInTheDocument();
+    expect(calls("dismissRequest")[0][2]).toEqual({ action: "dismissRequest", requestId: "data-hub:staff-1" });
+    expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
   });
 });
