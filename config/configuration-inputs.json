@@ -73,6 +73,10 @@
   },
   "inputs": [
     {
+      "suppliers": ["process-environment"],
+      "names": ["PUBLIC_CLS_URL", "PW_TEST_CONNECT_WS_ENDPOINT"]
+    },
+    {
       "suppliers": ["github-secret"],
       "names": ["CLOUDFLARE_PUBLISHER_IMAGE_TOKEN", "CMS_PREVIEW_SMOKE_CREDENTIAL"]
     },
