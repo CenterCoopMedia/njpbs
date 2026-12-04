@@ -31,6 +31,7 @@
   and explain why they changed. Do not weaken assertions to make a check pass.
 - Check keyboard access, visible focus, labels, contrast, and reduced motion for
   interface changes. Follow the accessibility requirements in `docs/requirements/`.
+- Test new or changed Boardwalk elements with the layout-shift check. For new or changed public elements, measure CLS by hand at 1280 and 390 px on load and after the main click, with the same throttling and cache off, until the public check exists.
 - Use sentence case and clear, factual text. Omit generated-by and AI attribution
   lines from commits and pull request bodies.
 - Deployment requires separate authorization. A source change does not authorize

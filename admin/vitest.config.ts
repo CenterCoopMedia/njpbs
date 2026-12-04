@@ -17,9 +17,7 @@ export default defineConfig({
     // editor tests take 5 to 9 s when four slots run at once (#2669).
     testTimeout: 20_000,
     setupFiles: "./tests/setup.ts",
-    // The visual and built-boot suites are Playwright, not vitest. Vitest would
-    // otherwise collect their .spec.ts files and fail
-    // on the @playwright/test import.
-    exclude: [...configDefaults.exclude, "tests/visual/**", "tests/boot/**"],
+    // Playwright runs the visual, boot and layout-shift suites.
+    exclude: [...configDefaults.exclude, "tests/visual/**", "tests/boot/**", "tests/layout-shift/**"],
   },
 });
