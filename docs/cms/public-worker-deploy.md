@@ -68,9 +68,10 @@ No second uncoordinated public writer is permitted.
 
 Every read in one activation or reconcile pass shares one deadline: the
 runner's 10-minute bound, or 10 minutes from the start of a single activation.
-A Cloudflare read, a publication receipt read or a public route readback still
-unanswered at the deadline is inconclusive and is not asked again; the lease
-stays `reconciling`. The runner then ends with its last lease state, or the last
+A Cloudflare read, a publication receipt read, a public route readback or the
+subdomain setting write still unanswered at the deadline is inconclusive and is
+not asked again. Before the lease is taken, the activation ends with no lease;
+after it, the lease stays `reconciling`. The runner then ends with its last lease state, or the last
 attempt's error, and prints the command to run again. Only a deployment write
 that Cloudflare refuses with HTTP 429 is asked again past the deadline, because
 a refused write took no effect.

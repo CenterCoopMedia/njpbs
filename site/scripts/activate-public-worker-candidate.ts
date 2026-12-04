@@ -157,6 +157,9 @@ interface CloudflareRequest {
   method: "GET" | "POST";
   token: string;
   body?: unknown;
+  // A write sent before the deployment write took no lasting effect if it
+  // ends unanswered, so it shares the read deadline.
+  withinReadDeadline?: boolean;
 }
 
 type RequestJson = (request: CloudflareRequest) => Promise<unknown>;
@@ -409,7 +412,8 @@ export async function requestCloudflareJson(
   request: CloudflareRequest,
 ): Promise<unknown> {
   const attempt = (signal: AbortSignal) => sendCloudflareRequest(request, signal);
-  return request.method === "GET" ? readUntilAnswered(15_000, attempt) : attempt(AbortSignal.timeout(LONGEST_ATTEMPT_MS));
+  if (request.method === "GET") return readUntilAnswered(15_000, attempt);
+  return attempt(request.withinReadDeadline ? readDeadlineSignal() : AbortSignal.timeout(LONGEST_ATTEMPT_MS));
 }
 
 async function sendCloudflareRequest(request: CloudflareRequest, signal: AbortSignal): Promise<unknown> {
@@ -685,6 +689,7 @@ async function activateOnce({
         method: "POST",
         token: cloudflareApiToken,
         body: { enabled: false, previews_enabled: false },
+        withinReadDeadline: true,
       });
       assertProductionWorkerSubdomainDisabled(subdomainResponse);
       await assertDevelopmentWorkerPrivate(selected, requestJson, cloudflareApiToken);
