@@ -37,10 +37,7 @@ async function readRecordMediaInTransaction({ firestore, transaction, assetIds, 
   const rows = await getAll(transaction, assetIds.flatMap(id => [firestore.doc(`media_assets/${id}`),
     firestore.doc(`media_assets_public/${id}`), mediaReplacementRef(firestore, id)]));
   const uploadedMediaReady = assetIds.some((_id, index) => rows[index * 3].data()?.source === "upload");
-  if (uploadedMediaReady) {
-    if (pointer.schemaVersion === 2) await require("./public-release-media-fence").assertPairMediaFenceInTransaction({ firestore, transaction, selector: pointer });
-    else assertMediaPublicationReady(pointer);
-  }
+  if (uploadedMediaReady) assertMediaPublicationReady(pointer);
   const assets = new Map(assetIds.map((assetId, index) => {
     if (rows[index * 3 + 2].exists) refuse("An image replacement is pending.");
     return [assetId, assertPublishedAssetProjection({ assetId, owner: "published record",
@@ -70,13 +67,11 @@ function selectPublicRecord(documentId, document, family) {
  * trusted prospective snapshot let acceptance inspect collisions before writes.
  * The returned source roster stays private; the read contains no draft or actor. */
 async function readPendingRecordFamilyInTransaction({ firestore, transaction, family, rendererSha,
-  now = new Date(), nextDocument = undefined, documentId = undefined, releaseSelector = undefined }) {
+  now = new Date(), nextDocument = undefined, documentId = undefined }) {
   if (!["programs", "events"].includes(family) || !/^[a-f0-9]{40}$/.test(rendererSha ?? "") ||
       !(now instanceof Date) || !Number.isFinite(now.getTime())) refuse("Invalid family or renderer.");
   pagePublicationTarget({ firestore });
-  const raw = (await transaction.get(firestore.doc("system/publicDeployment"))).data(), pair = require("./public-release-pair");
-  const pointer = releaseSelector === undefined ? assertPublicDeploymentPointer(raw) : require("./public-release-media-fence").parseStoredSelector(raw);
-  if (releaseSelector !== undefined && pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector)) !== pair.publicReleaseDigest(pointer)) refuse("The selected pair changed.");
+  const pointer = assertPublicDeploymentPointer((await transaction.get(firestore.doc("system/publicDeployment"))).data());
   if (pointer.activeCommitSha !== rendererSha || pointer.activeGeneration < 1) refuse("The code release changed.");
   const contextRevision = await readPublicContextRevisionInTransaction(transaction, firestore);
   const kind = family === "programs" ? "program" : "event";

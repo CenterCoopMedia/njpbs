@@ -63,7 +63,7 @@ const readProviders = (options: any) => readEnabledCmsReaderProviders({ ...optio
   sourceSha: sha, readGoogleToken: async () => "fixture-google", readCloudflareToken: async () => "fixture-cloudflare", fetchImpl: providerFetch });
 function deployFunctionsBoundary() {
   const vars = Object.fromEntries(readFileSync(new URL("functions/.env.njpbs-site", root), "utf8").trim().split("\n").map(line => line.split("=")));
-  functions = ["cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"].map(name => ({
+  functions = ["cmsReaderV1", "cmsReaderV2", "cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"].map(name => ({
     name: `projects/njpbs-site/locations/us-central1/functions/${name}`, state: "ACTIVE", environment: "GEN_2", updateTime: new Date().toISOString(),
     buildConfig: { entryPoint: name, runtime: "nodejs22", source: { storageSource: { bucket: "fixture-sources", object: `${name}/archive.tar.gz`, generation: "7" } } },
     serviceConfig: { revision: `${name.toLowerCase()}-00001-abc`, allTrafficOnLatestRevision: true, environmentVariables: vars,

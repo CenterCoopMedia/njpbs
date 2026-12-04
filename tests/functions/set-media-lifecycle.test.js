@@ -8,7 +8,6 @@ import updateMedia from "../../functions/update-media.js";
 import bin from "../../functions/lib/media-bin.js";
 import binnedList from "../../functions/list-binned-media.js";
 import principals from "../../functions/lib/principal.js";
-import { releaseSelector } from "../helpers/private-public-release-pair.js";
 
 const admin = adminPkg;
 const PROJECT = "demo-njpbs";
@@ -466,19 +465,6 @@ describe("cmsSetMediaLifecycle", () => {
     expect((await db.collection("media_assets_public").doc("asset-one").get())
       .exists).toBe(true);
     expect(await docsIn("admin_logs")).toHaveLength(0);
-  });
-
-  it("allows schema-two tombstone metadata with missing pins and leaves physical retention to the sweep", async () => {
-    await db.doc("system/mediaDiscovery").set({ revision: 0, admission: { schema: 1, activeCount: 1, revision: 0 } });
-    await seedAsset();
-    await db.doc("system/publicDeployment").set(releaseSelector());
-    const storageFactory = vi.fn(), res = makeRes();
-    await handler({ storageFactory })(request("tombstone"), res);
-    expect(res.statusCode).toBe(200);
-    expect((await db.doc("media_assets/asset-one").get()).data()).toMatchObject({ lifecycle: "tombstoned", version: 3 });
-    expect((await db.doc("media_assets_public/asset-one").get()).exists).toBe(false);
-    expect(storageFactory).not.toHaveBeenCalled();
-    expect((await docsIn("admin_logs"))[0].after.retainedReleaseBytes).toBe("pair-retention-unproven");
   });
 
   it("tombstones metadata and withdraws the projection without touching R2", async () => {

@@ -6,7 +6,7 @@ import { releaseSelector } from "./helpers/private-public-release-pair.js";
 it("keeps Worker receipt parsing strict and compatible with the Node selector contract", () => {
   const selector = releaseSelector();
   expect(parseSelectorReceipt({ environment: "development", selector, readStartedAt: 1 }, "development").selector)
-    .toEqual(protocol.parsePublicReleaseSelector(selector));
+    .toEqual(protocol.parseStoredPublicReleaseSelector(selector));
   for (const key of Object.keys(selector)) {
     const invalid: any = structuredClone(selector); delete invalid[key];
     expect(() => parseSelectorReceipt({ environment: "development", selector: invalid, readStartedAt: 1 }, "development")).toThrow();

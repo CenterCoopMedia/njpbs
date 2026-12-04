@@ -14,15 +14,12 @@ const { projectPublishedCmsSettings } = require("./cms-settings-contract");
 const { readNoBuildRecordOwner } = require("./no-build-record-ownership");
 const { readRecordPublication, recordPublicationReceipt } = require("./no-build-record-publication");
 const { libraryCardReceipt, latestLibraryCardPublication } = require("./no-build-library-card-publication");
-const paired = require("./public-release-admission");
-const { publicReleaseDigest } = require("./public-release-pair");
-const { assertPairPublicationTerminalReceiptInTransaction } = require("./public-release-terminal");
 const { currentContextCheck } = require("./context-publication-check-state");
 
 const operationId = /^[A-Za-z0-9]{20}$/;
 const failed = queue => ["failed", "public_unconfirmed"].includes(queue.status);
 const terminalCheck = queue => ["confirmed_late", "superseded"].includes(currentContextCheck(queue)?.outcome);
-const handlesContextRecheck = queue => queue?.transport === TRANSPORT || queue?.transport === paired.TRANSPORT;
+const handlesContextRecheck = queue => queue?.transport === TRANSPORT;
 
 function refuse(status, message) { throw Object.assign(new Error(message), { status }); }
 function requireSettings(actor) {
@@ -131,12 +128,6 @@ async function readLegacyRecheck(input) {
     refuse(409, "The publication is not awaiting confirmation.");
   }
   if (!accepted) return null;
-  if (accepted.queue.transport === paired.TRANSPORT) {
-    if (accepted.publication.status !== "success" || !newer) return null;
-    const receipt = await assertPairPublicationTerminalReceiptInTransaction({ firestore, transaction,
-      operationId: accepted.ref.id, admissionDigest: accepted.queue.admissionDigest });
-    return { operationId: accepted.ref.id, superseded: true, receipt };
-  }
   const currentIdentity = accepted.queue.recordPublication ?? accepted.queue.libraryCardPublication ?? accepted.queue.settingsPublication;
   if (!newer && currentIdentity?.originalOperationId !== identity.originalOperationId) return null;
   const active = await readActiveAggregate(input);
@@ -153,37 +144,8 @@ async function readLegacyRecheck(input) {
   return { ...check, receipt: { aggregate: active.receipt, consumers: current.queue.consumerReceipts } };
 }
 
-async function readPairRecheck(input) {
-  const { firestore, transaction, queue, queueId, actor } = input;
-  const original = paired.parseAdmission((await transaction.get(firestore.doc(`${paired.ADMISSIONS}/operations/${queueId}`))).data());
-  paired.assertQueue(queue, original);
-  if (original.operationId !== queueId || !["settings", "provider", "record"].includes(original.source.kind)) {
-    refuse(409, "This publication cannot be checked here.");
-  }
-  if (original.source.kind === "record") await readAuthorizedRecord({ ...input, id: original.source.id });
-  else requireSettings(actor);
-  if (!failed(queue) && queue.status !== "superseded") refuse(409, "The publication is not awaiting confirmation.");
-  if (queue.status === "superseded") {
-    const receipt = await assertPairPublicationTerminalReceiptInTransaction({ firestore, transaction,
-      operationId: queueId, admissionDigest: queue.admissionDigest });
-    return { operationId: receipt.supersededBy.operationId, superseded: true, receipt };
-  }
-  const owner = (await transaction.get(firestore.doc(paired.ownerPath(original.source)))).data();
-  if (owner?.schemaVersion !== 2 || owner.admissionSequence <= original.admissionSequence || !operationId.test(owner.operationId ?? "")) return null;
-  const [nextRow, nextQueue] = await transaction.getAll(firestore.doc(`${paired.ADMISSIONS}/operations/${owner.operationId}`),
-    firestore.doc(`cmsPublishQueue/${owner.operationId}`));
-  if (nextQueue.data()?.status !== "success") return null;
-  const next = paired.parseAdmission(nextRow.data());
-  if (next.operationId !== owner.operationId || next.admissionSequence !== owner.admissionSequence ||
-      publicReleaseDigest(next) !== owner.admissionDigest || paired.ownerPath(next.source) !== paired.ownerPath(original.source) ||
-      next.source.family !== original.source.family || next.source.sourceVersion < original.source.sourceVersion) return null;
-  const receipt = await assertPairPublicationTerminalReceiptInTransaction({ firestore, transaction,
-    operationId: owner.operationId, admissionDigest: owner.admissionDigest });
-  return { operationId: owner.operationId, superseded: true, receipt };
-}
-
 async function readContextRecheck(input) {
-  const proof = await (input.queue.transport === paired.TRANSPORT ? readPairRecheck : readLegacyRecheck)(input);
+  const proof = await readLegacyRecheck(input);
   if (terminalCheck(input.queue)) refuse(409, "This publication has already been checked.");
   return { queue: input.queue, proof };
 }

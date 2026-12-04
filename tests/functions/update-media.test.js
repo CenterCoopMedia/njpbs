@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import adminPkg from "../helpers/firebase-admin.js";
@@ -851,25 +850,21 @@ describe("cmsUpdateMediaMetadata", () => {
   });
 });
 
-it("change-log: public media metadata appends with its projection and private metadata does not", async () => {
+it("public media metadata updates its projection and private metadata saves", async () => {
   const { initialPublicDeploymentPointer } = await import("../../functions/lib/public-deployment.js");
   await db.doc("system/publicDeployment").set({ ...initialPublicDeploymentPointer(), activeCommitSha: "a".repeat(40),
     activeGeneration: 1, activeDeploymentId: "fixture-release", lastReservedGeneration: 1,
     newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture-release" });
   await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
-  await enrollPublicReleaseLog(db);
   await db.doc("media_assets/asset-one").set(record());
   const handler = createCmsUpdateMediaMetadataHandler({ firestore: db, requirePrincipalFn: async () => actor() });
   const res = makeRes();
   await handler(makeReq({ body: { assetId: "asset-one", metadata: { altText: "Current public alt" } },
     headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", 2) } }), res);
   expect(res.statusCode, JSON.stringify(res.body)).toBe(200);
-  expect((await publicReleaseEntries(db))[0].changes).toMatchObject([{ kind: "media", id: "asset-one", action: "dependency", sourceVersion: 3 }]);
   expect((await db.doc("media_assets_public/asset-one").get()).data().altText).toBe("Current public alt");
-  await db.doc("system/publicReleaseChangeLog").set({ enabled: true, malformed: true });
   const privateSave = makeRes();
   await handler(makeReq({ body: { assetId: "asset-one", metadata: { description: "Private library description" } },
     headers: { "content-type": "application/json", "if-match": formatMediaEtag("asset-one", 3) } }), privateSave);
   expect(privateSave.statusCode, JSON.stringify(privateSave.body)).toBe(200);
-  expect(await publicReleaseEntries(db)).toHaveLength(1);
 });

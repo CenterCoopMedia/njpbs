@@ -10,7 +10,6 @@ import snapshots from "../../functions/lib/publish-snapshot.js";
 import media from "../../functions/lib/media-contract.js";
 import homeFixture from "../../site/tests/fixtures/home-composition-v1.json";
 import postReader from "../../functions/published-post-reader.js";
-import { releaseSelector } from "../helpers/private-public-release-pair.js";
 
 const rendererSha = "a".repeat(40);
 const now = new Date("2026-10-12T12:00:00.000Z");
@@ -309,20 +308,6 @@ it("keeps a new Staff profile visible but unlinked until its actual author manif
       assets: [], manifest: [{ path: "/authors/staff-author/", size: 100, contentType: "text/html; charset=utf-8" }] } });
   expect((await read({ pageId: "staff", legacyStaffServing: true })).authors).toContainEqual(expect.objectContaining({ ...expected, profilePageReady: true }));
 });
-it("never adds live readiness to a paired site Staff frame even when its legacy pointer projection is schema one", async () => {
-  const selector = releaseSelector();
-  await firestore.doc("system/publicDeployment").set(selector);
-  await firestore.doc(`cmsAuthorProfilesPublic/${staffAuthorId}`).set({ slug: "staff-author", displayName: "Staff Author", snapshotVersion: 1 });
-  for (const legacyStaffServing of [false, true]) {
-    const result = await firestore.runTransaction(transaction => contextDecision.readNoBuildPageContextDecision({
-      firestore, transaction, path: "/staff/", rendererSha, now, legacyStaffServing,
-    }), { readOnly: true });
-    expect(result.kind).toBe("context-page");
-    expect(result.renderContext.authors[0]).toMatchObject({ id: staffAuthorId });
-    expect(result.renderContext.authors[0]).not.toHaveProperty("profilePageReady");
-  }
-});
-
 it("refuses a saturated Home candidate read before it can certify a truncated public pool", async () => {
   const published = snapshots.createPublishedSnapshot({ collection: "cmsPages", document: homeFixture,
     publishedAt: "2026-10-12T11:00:00.000Z", publishedBy: "PRIVATE actor" });

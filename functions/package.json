@@ -4,9 +4,6 @@
   "private": true,
   "description": "NJ PBS Cloud Functions (Gen 2).",
   "main": "index.js",
-  "browser": {
-    "./lib/public-release-initial-control-guard.js": "./lib/public-release-initial-control-guard.browser.js"
-  },
   "engines": {
     "node": "22"
   },

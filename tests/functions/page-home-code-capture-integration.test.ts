@@ -5,10 +5,9 @@ import { getFirestore } from "firebase-admin/firestore";
 import { createRequire } from "node:module";
 import { schedulePacketFixture } from "./page-schedule-packet-fixture";
 import { backgroundStorageFixture } from "./background-storage-fixture";
-import { releasePair, releaseSelector } from "../helpers/private-public-release-pair.js";
 
 const require = createRequire(import.meta.url);
-const { captureHistoricalPageHomeCodeSources, capturePageHomeCodeSources, readCapturedPageHomeCodeSourcesInTransaction } = require("../../functions/lib/no-build-page-home-code-capture.js");
+const { capturePageHomeCodeSources, readCapturedPageHomeCodeSourcesInTransaction } = require("../../functions/lib/no-build-page-home-code-capture.js");
 const deployment = require("../../functions/lib/public-deployment.js");
 const target = require("../../functions/lib/publication-target.js").publicationTarget("development");
 const rendererSha = "a".repeat(40);
@@ -80,19 +79,4 @@ it("refuses plain, expired and wrong-environment captures", async () => {
   now += 45_000;
   await expect(firestore.runTransaction((transaction: any) => read(transaction, captured), { readOnly: true })).rejects.toThrow();
   expect(fixture.codeRequests()).toBe(2);
-});
-
-it("preserves legacy CODE authority after the selector converts to schema two", async () => {
-  await firestore.doc("system/publicDeployment").set({ ...releaseSelector(), activeGeneration: 2,
-    lastReservedGeneration: 2, newestEligibleGeneration: 2, activeCommitSha: rendererSha });
-  const captured = await capture();
-  fixture.refuseCode(); boundary.refuseReads(true);
-  const result = await firestore.runTransaction((transaction: any) => read(transaction, captured), { readOnly: true });
-  expect(result.codeSource).toEqual(fixture.reference);
-  expect(result.homeSources).toEqual(fixture.codeContext.homeSources);
-  expect(fixture.codeRequests()).toBe(2); expect(boundary.reads).toEqual([]);
-  await firestore.doc("system/publicReleaseHistoricalCode").set({ reference: fixture.reference });
-  const historical = await captureHistoricalPageHomeCodeSources({ firestore, target, rendererSha, originalPair: releasePair(),
-    qualifiedCode: { reference: fixture.reference, publication: fixture.reference.publication, publicContext: fixture.codeContext } });
-  expect(await firestore.runTransaction((transaction: any) => read(transaction, historical), { readOnly: true })).toEqual(result);
 });

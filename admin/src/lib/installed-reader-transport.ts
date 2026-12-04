@@ -1,6 +1,6 @@
 import { createVersionedReaderClient } from "./versioned-reader-client";
 
-const endpoints = new Set(["cmsGetPublicPage", "cmsGetPublishedSettings", "cmsPreview", "cmsPreviewStatus", "cmsReadPairCurrentCodeV2"]);
+const endpoints = new Set(["cmsGetPublicPage", "cmsGetPublishedSettings", "cmsPreview", "cmsPreviewStatus"]);
 export const isInstalledReaderEndpoint = (endpoint: string) => endpoints.has(endpoint);
 const hex = /^[a-f0-9]{64}$/;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;

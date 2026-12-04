@@ -1,16 +1,15 @@
 import { beforeAll, beforeEach, expect, it } from "vitest";
-import { Timestamp, FieldValue } from "firebase-admin/firestore";
+import { Timestamp } from "firebase-admin/firestore";
 import { isolatedFirestore, clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import dev from "../../scripts/lib/dev-publication.cjs";
 import deployment from "../../functions/lib/public-deployment.js";
 import target from "../../functions/lib/publication-target.js";
-import pause from "../../functions/lib/dev-public-release-pause.js";
 import contract from "../../functions/lib/dev-publication-preupload.js";
 import protocol from "../../functions/lib/public-release-pair.js";
 
 // The operator that wrote dev_publish_failed_before_upload retirements is gone
 // (#595 replaced it). Its records remain in the development database, so
-// the readers and the pause census must still accept them and refuse a forgery.
+// the readers must still accept them.
 // Synthetic code-refresh identities preserve native shapes; no live SDK read
 // or credential is used by these emulator cases.
 const identity = { queueId: "e8a1597005e84ced55ee", buildBatchId: "cms-e8a1597005e84ced55ee",
@@ -63,16 +62,6 @@ it("the dev readers accept an existing pre-upload retirement", async () => {
   expect(() => contract.assertDevPreuploadRetiredBatch(batch, identity.buildBatchId)).not.toThrow();
   expect((await dev.readDevPublication(db, identity)).batch.status).toBe("retired");
   expect(await dev.finishDevPublication(db, identity)).toBe("unclaimed");
-});
-
-it("the dev pause census counts an existing pre-upload retirement and rejects a forged receipt", async () => {
-  await seedRetired();
-  const attempt = { oldRuntime: { commitSha: identity.commitSha, serializerId: "original-primary",
-    cloud: { serializerId: "cloudflare-dev-publisher" } } };
-  const census = () => db.runTransaction(transaction => pause.recoveryInternals.drain(db, transaction, attempt, true), { readOnly: true });
-  expect(await census()).toMatchObject({ queues: 1, batches: 1, retiredBatches: 1 });
-  await db.doc(paths.batch).update({ "retirementReceipt.request.generation": FieldValue.increment(1) });
-  await expect(census()).rejects.toThrow();
 });
 
 it("existing records accept only the listed failure codes", () => {

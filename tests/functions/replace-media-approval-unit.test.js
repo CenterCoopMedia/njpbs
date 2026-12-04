@@ -131,17 +131,6 @@ describe("image replacement approval integrity", () => {
     expect(records.has(`system/media/replacements/${assetId}`)).toBe(false);
   });
 
-  it("preserves a prepared replacement when bootstrap closes source admission", async () => {
-    const { firestore, records } = database();
-    const options = await ready(firestore);
-    records.set("system/publicReleaseAdmissions/controls/bootstrapFence", { schemaVersion: 2,
-      operationId: "initial-install", attemptDigest: "a".repeat(64), status: "closed", resumeReceiptDigest: null });
-    const before = new Map(records);
-    await expect(commitReplacement(options)).rejects.toMatchObject({ code: "public_release_bootstrap_admission_paused" });
-    expect(records).toEqual(before);
-    expect(records.get(`media_assets/${assetId}`).contentHash).toBe(oldHash);
-  });
-
   it.each(["approved", "scheduled"])("refuses commit when working content becomes %s after reservation", async status => {
     const { firestore, records, asset, use } = database();
     use("page", "draft", "cmsPages");

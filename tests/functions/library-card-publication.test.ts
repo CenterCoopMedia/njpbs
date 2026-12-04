@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import "../../functions/lib/firebase.js";
@@ -204,12 +203,9 @@ describe("build-free approved library publication", () => {
   });
 });
 
-it.each(["sponsor", "newsletter"] as const)("change-log: appends %s approval and withdrawal with history", async kind => {
-  await enrollPublicReleaseLog(db, release);
+it.each(["sponsor", "newsletter"] as const)("publishes %s approval and withdrawal", async kind => {
   const approval = await invoke(kind);
   expect(approval.statusCode, JSON.stringify(approval.body)).toBe(200);
-  expect((await publicReleaseEntries(db))[0].changes).toMatchObject([{ kind: "library", id: kind, action: "publish", sourceVersion: 3 }]);
   const removal = await invoke(kind, "unpublish", 3);
   expect(removal.statusCode, JSON.stringify(removal.body)).toBe(200);
-  expect((await publicReleaseEntries(db))[1].changes).toMatchObject([{ kind: "library", id: kind, action: "withdraw", sourceVersion: 4 }]);
 });

@@ -5,10 +5,8 @@ import { blockContentError } from "../../packages/content-core/src/block-content
 import { renderElectionResults } from "../../packages/content-core/src/election-results-render";
 import { parseBlocks } from "../../packages/content-core/src/content-model";
 import { privatePairReaderCapabilities } from "../../packages/content-core/src/private-pair-http.mjs";
-import { parseReaderSeals, supportedReaderFeatures } from "../../site/scripts/public-release-pair-reader-contract";
 import { parsePreviewRuntimeControl } from "../../site/scripts/cms-preview-cloud-control";
 import { pair as previewPair } from "../helpers/cms-preview-pairs.js";
-import { sealedPair } from "../helpers/sealed-public-release-pair";
 import { electionBlock, electionRace } from "../fixtures/election-results";
 
 const require = createRequire(import.meta.url);
@@ -51,20 +49,10 @@ describe("election reader bridge", () => {
     else expect(() => parse(pair)).toThrow();
   });
 
-  it.each([1, 2] as const)("reads exact private reader seals at version %s and advertises writer version 2", version => {
-    const { pair, seals } = sealedPair();
-    const capabilities = { ...seals.capabilities,
-      post: { ...seals.capabilities.post, electionResultsVersion: version },
-      page: { ...seals.capabilities.page, electionResultsVersion: version } };
-    const parsed = parseReaderSeals({ ...seals, capabilities }, { ...pair, capabilityDigest: require("../../functions/lib/public-release-pair.js").publicReleaseDigest(capabilities) });
-    expect(supportedReaderFeatures(parsed).has("electionResultsVersion:1")).toBe(true);
-    expect(supportedReaderFeatures(parsed).has("electionResultsVersion:2")).toBe(version === 2);
+  it("advertises private pair reader writer version 2", () => {
     const emitted = privatePairReaderCapabilities(sha);
     expect(emitted.post.electionResultsVersion).toBe(2);
     expect(emitted.page.electionResultsVersion).toBe(2);
-    const invalid = { ...capabilities, page: { ...capabilities.page, electionResultsVersion: 3 } };
-    expect(() => parseReaderSeals({ ...seals, capabilities: invalid }, { ...pair,
-      capabilityDigest: require("../../functions/lib/public-release-pair.js").publicReleaseDigest(invalid) })).toThrow();
   });
 
   it.each([0, 0.85, 1])("reads expected vote fraction %s through editorial approval and public capture", expectedVoteShare => {

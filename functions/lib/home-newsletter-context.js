@@ -69,14 +69,12 @@ async function readRoster({ firestore, transaction, recordIds, pointer, now }) {
   const locks = await getAll(transaction, ids.map(id => mediaReplacementRef(firestore, id)));
   let uploadedMediaReady = false;
   if (media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload")) try {
-    if (pointer?.schemaVersion === 2) await require("./public-release-media-fence").assertPairMediaFenceInTransaction({ firestore, transaction, selector: pointer });
-    else assertMediaPublicationReady(pointer);
+    assertMediaPublicationReady(pointer);
     uploadedMediaReady = true;
   } catch (error) {
     // Unqualified optional art is absent. A transport failure makes the
     // optional service unavailable instead of sealing a partial normal roster.
-    if (pointer?.schemaVersion === 2 && !(error instanceof require("./public-release-pair").PublicReleaseProtocolError)) throw error;
-    if (pointer?.schemaVersion !== 2 && !(error instanceof PublicDeploymentFenceError)) throw error;
+    if (!(error instanceof PublicDeploymentFenceError)) throw error;
   }
   const assets = new Map();
   for (const [index, id] of ids.entries()) {

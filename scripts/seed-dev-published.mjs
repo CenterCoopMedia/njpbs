@@ -736,10 +736,6 @@ export async function importPublished({ firestore, manifest, copy, plan, source 
     // The preflight checks the whole plan, so a refused refresh writes nothing.
     const touched = [...changes.map(({ record }) => record.path), ...removed.map(({ seen }) => seen.path),
       ...credits.flatMap(({ seen }) => [`media_assets/${seen.id}`, `media_assets_public/${seen.id}`])];
-    if (touched.some(path => PUBLIC_RECORD.test(path))) {
-      const enrollment = await transaction.get(firestore.doc('system/publicReleaseChangeLog'));
-      if (enrollment.exists && enrollment.data()?.enabled !== false) fail('Published seeding refuses an enrolled public change log; use its publication owners');
-    }
     if (write) {
       for (const { ref, priorRef, record, data, seedHash } of changes) {
         transaction.set(ref, data);

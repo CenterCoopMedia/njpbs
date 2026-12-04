@@ -5,11 +5,11 @@ pairs. Any provider or SDK operation below requires its own named authorization.
 
 ## CMS reader bridge and retained sessions
 
-`cmsReaderV1`, `cmsReaderV2` and `cmsReadPairCurrentCodeV2` mounts are explicit
-and default off. Routine dev deployment installs inert exports with API routes
-unavailable; production installation is separately opt-in. Match actual deployed
-Functions/API reader cohort, versioned envelopes, fixed private target, enabled
-configuration and exact release receipts. Never expose CODE as a bare browser
+`cmsReaderV1` and `cmsReaderV2` mounts are explicit and default off. Routine dev
+deployment installs inert exports with API routes unavailable; production
+installation is separately opt-in. Match actual deployed Functions/API reader
+cohort, versioned envelopes, fixed private target, enabled configuration and
+exact release receipts. Never expose CODE as a bare browser
 API or drop the legacy exact-source gate without actual installed compatibility.
 
 Retained request/reply seals bind original reader/source/request/body/status and
@@ -77,15 +77,6 @@ agree; swapped roles or shared resources refuse. Binding retains original times
 and grants no fresh provider/readiness/session authority. Legacy release
 interruption can require a new qualification request/current-runtime digest,
 but keeps original resource operation and completed effects without resending.
-
-The private `current-editorial-v2`/reference bridge verifies selected public
-pair, preview candidate/retained pair, actual pair-local head, global cursor and
-current reader cohort before/after immutable chunk reads. For composed heads,
-open the real replay witness and physical head view; global copied head cannot
-substitute. Missing/pending side output or observed head/cohort movement is
-retryable pending; corruption/invalid owner is permanent refusal. Stale selector
-digest is 409 requiring fresh authority/transport. Timeouts/abort use pending;
-other errors/redirects refuse without printing causes. No CODE-only fallback.
 
 Recurring preview replacement requires closing recovery issuance, waiting
 original expiries and queue/journal drain, then fresh candidate/provider/reader/

@@ -461,6 +461,5 @@ async function retryPublicContextInTransaction({ transaction, firestore, operati
   };
 }
 
-module.exports = { preparePairContextPublication: options => require("./public-release-family-admission").preparePairContextPublication(options),
-  CURRENT_PATH, TRANSPORT, OUTPUTS, missingPublicContextConsumers, verifiedContextOutput, aggregateContextReceipt, verifiedPreparation, frozenContextMatches, canSupersedeFrozenContext, readSelectedPublicContextInTransaction, retainedPublicContextQueueIdsInTransaction,
+module.exports = { CURRENT_PATH, TRANSPORT, OUTPUTS, missingPublicContextConsumers, verifiedContextOutput, aggregateContextReceipt, verifiedPreparation, frozenContextMatches, canSupersedeFrozenContext, readSelectedPublicContextInTransaction, retainedPublicContextQueueIdsInTransaction,
   publicContextFollowUpQueuesInTransaction, retireConfirmedPublicContextAliases, enqueuePublicContextInTransaction, settlePublicContext, retryPublicContextInTransaction, failPublicContextPreparation };

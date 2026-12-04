@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { interruptConfirmation } from "../helpers/interrupt-confirmation.js";
 import { publicationTarget } from "../../functions/lib/publication-target.js";
@@ -2541,22 +2540,14 @@ describe("uploaded Post media admission", () => {
   });
 });
 
-it("change-log: Post publication appends with acceptance; draft saves never read enrollment", async () => {
-  await enrollPublicReleaseLog(db, sha);
+it("a draft save after Post publication leaves the published revision", async () => {
   const response = await publish();
   expect(response.code, JSON.stringify(response.body)).toBe(200);
-  const [entry] = await publicReleaseEntries(db);
-  expect(entry.operationId).toBe(response.body.publication.queueId);
-  expect(entry.changes).toMatchObject([{ kind: "post", id: config.postId, action: "publish", sourceVersion: 2 }]);
-  // Invalid enrollment would refuse any public mutation, but cannot block drafts.
-  await db.doc("system/publicReleaseChangeLog").set({ enabled: true, malformed: true });
   await savePublishedRevision({ title: "Private working revision" });
-  expect(await publicReleaseEntries(db)).toHaveLength(1);
   expect((await current()).published.metadata.title).toBe("Private working title");
 });
 
-it("change-log: enrolled owned withdrawal remains available during an active code lease", async () => {
-  await enrollPublicReleaseLog(db, sha);
+it("owned withdrawal remains available during an active code lease", async () => {
   expect((await publish()).code).toBe(200);
   await db.doc(admission.ADMISSION_PATH).update({ enabled: false, revision: 2 });
   await db.doc("system/publicDeployment").set(leasedPointer());
@@ -2565,34 +2556,5 @@ it("change-log: enrolled owned withdrawal remains available during an active cod
   const response = await invoke(handler, { collection: "cmsPosts", id: config.postId, baseVersion: 2, action: "unpublish" });
   expect(response.code, JSON.stringify(response.body)).toBe(200);
   expect((await current()).publiclyVisible).toBe(false);
-  const entries = await publicReleaseEntries(db);
-  expect(entries).toHaveLength(2);
-  expect(entries[1].changes).toMatchObject([{ kind: "post", id: config.postId, action: "withdraw", sourceVersion: 2 }]);
-});
-
-it("change-log: Post schedule validation never reads even malformed enrollment", async () => {
-  expect((await publish()).code).toBe(200);
-  await db.doc("system/publicReleaseChangeLog").set({ enabled: true, malformed: true });
-  const document = await current();
-  const result = await db.runTransaction(transaction => publication.assertNoBuildScheduleInTransaction({ firestore: db,
-    transaction, collection: "cmsPosts", documentId: config.postId, nextDocument: document }));
-  expect(result).toBe("post-no-build-v1");
-  expect(await publicReleaseEntries(db)).toEqual([]);
-});
-
-it("change-log: enrollment infrastructure refusal leaves a due fast Post scheduled for retry", async () => {
-  const response = await invoke(saveHandler(), { collection: "cmsPosts", id: config.postId, baseVersion: 1,
-    scheduleAt: "2026-10-10T12:00:00.000Z", document: {} });
-  expect(response.code, JSON.stringify(response.body)).toBe(200);
-  const scheduled = await current();
-  await db.doc("system/publicReleaseChangeLog").set({ enabled: true, malformed: true });
-  const deferred = [];
-  const run = scheduledPublish.createScheduledPublishRunner({ firestore: db, now: () => "2026-10-10T12:00:00.000Z",
-    assertPublishReadyFn: async () => ({ transport: "serializer" }), log: { ...quiet, info: message => deferred.push(message) } });
-  await expect(run()).resolves.toMatchObject({ publishedCount: 0, queueId: null, changes: [] });
-  expect(await current()).toEqual(scheduled);
-  expect(deferred).toContain("scheduled publish deferred while publication is unavailable");
-  expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
-  expect(await publicReleaseEntries(db)).toEqual([]);
 });
 

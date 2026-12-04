@@ -789,54 +789,28 @@ describe("cleanup defense against inconsistent metadata", () => {
 });
 
 async function seedPublicationOwner() {
-  const { seedSwitch } = await import("../helpers/public-release-switch.js");
-  const protocol = (await import("../../functions/lib/public-release-pair.js")).default;
-  const admission = (await import("../../functions/lib/public-release-admission.js")).default;
+  const deployment = (await import("../../functions/lib/public-deployment.js")).default;
+  const context = (await import("../../functions/lib/public-context-revision.js")).default;
+  const posts = (await import("../../functions/lib/no-build-post-ownership.js")).default;
+  const pages = (await import("../../functions/lib/no-build-page-ownership.js")).default;
   const dbTarget = new Proxy(db, { get(target, key) { if (key === "projectId") return "njpbs-site-dev";
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value; } });
-  const contract = { schemaVersion: 2, families: ["posts", "pages", "settings", "context"], features: [] };
-  await seedSwitch(dbTarget, { admittedContract: contract });
-  await db.doc(`${admission.CONTRACTS}/${protocol.publicReleaseDigest(contract)}`).set(contract);
-  await db.doc(`${admission.ADMISSIONS}/controls/adoption`).set({ schemaVersion: 2, enabled: true });
+  const sha = "a".repeat(40);
+  await db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
+    activeDeploymentId: "11111111-1111-4111-8111-111111111111", activeCommitSha: sha,
+    lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "baseline", mediaLifecycleReady: true });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, withdrawalRevision: 0, homeRevision: 0 });
   await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, enabled: true, revision: 1,
     backgroundBucket: "njpbs-dev-public-artifacts", families: { posts: { mode: "all" }, pages: { mode: "all" } } });
+  await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "paused", commitSha: sha,
+    serializerId: "node-compute-publisher", cloud: { phase: "ready", commitSha: sha, serializerId: "cloudflare-dev-publisher" } });
+  await db.doc(posts.CAPABILITY_PATH).set({ schemaVersion: 2, rendererSha: sha, servingEnabled: true, generation: 1 });
+  await db.doc(pages.PAGE_CAPABILITY_PATH).set({ schemaVersion: 1, rendererSha: sha, servingEnabled: true, generation: 1,
+    terminalOwner: { schemaVersion: 1, transport: "page-no-build-v1", rendererSha: sha } });
   return dbTarget;
 }
 
 describe("replacement through the real publication admission owner", () => {
-  it("refreshes a restored public file after a delayed A-to-B withdrawal", async () => {
-    const dbTarget = await seedPublicationOwner();
-    const providers = publicCopyProviders();
-    try {
-      const original = (await assetRef().get()).data();
-      const oldMedia = await providers.seed(original);
-      await upload(); await processPreview(); const current = await promote(providers.prepareCopy);
-      const currentMedia = (await db.doc(`cmsPublicVideos/${assetId}`).get()).data().media;
-      const block = media => ({ id: "video-block", order: 0, visible: true, type: "video",
-        data: { sourceId: source.id, assetId, title: "Meeting", public: media } });
-      const published = snapshots.createPublishedSnapshot({ collection: "cmsPages", document: { id: "contact", version: 1, title: "Contact", blocks: [] },
-        publishedAt: new Date(clock).toISOString(), publishedBy: actor.uid });
-      const document = { id: "contact", version: 2, title: "Unpublished staff draft", blocks: [], status: "published", publiclyVisible: true,
-        publishAt: published.publishedAt, published: { ...published, blocks: [block(currentMedia)] } };
-      const ref = db.doc("cmsPages/contact"); await ref.set(document);
-      const old = { ...document, published: { ...published, blocks: [block(oldMedia)] } };
-      const event = { data: { before: { data: () => old }, after: { data: () => document, ref } } };
-      expect((await call("rollback", { sourceId: source.id, assetId, expectedVersion: current.version, confirmed: true })).statusCode).toBe(200);
-      const record = (await replacementRef().get()).data(); await replacementRef().update({ state: "promoting" });
-      const copy = await providers.prepareCopy({ firestore: db, asset: original, source, actorUid: actor.uid });
-      await versions.promoteReplacement({ firestore: db, assetId, sessionId: record.sessionId, now: clock, publicCopy: copy });
-      await providers.withdraw(event);
-      const restored = (await db.doc(`cmsPublicVideos/${assetId}`).get()).data();
-      expect(restored.revoked).not.toBe(true);
-      expect(restored.media.url).not.toBe(oldMedia.url);
-      for (const url of [restored.media.url, restored.media.posterUrl]) expect(providers.publicObjects.has(new URL(url).pathname.slice(1))).toBe(true);
-      const result = await publication.migrateVideoReferences({ firestore: dbTarget, assetId, media: restored.media });
-      expect(result).toMatchObject({ changed: 1, failedOwners: [] });
-      expect((await ref.get()).data().published.blocks[0].data.public).toEqual(restored.media);
-      expect((await ref.get()).data().title).toBe("Unpublished staff draft");
-    } finally { providers.close(); }
-  });
-
   it("does not reuse a failed rollback's public generation on its next attempt", async () => {
     const providers = publicCopyProviders();
     try {
@@ -861,32 +835,6 @@ describe("replacement through the real publication admission owner", () => {
       expect((await db.doc(`cmsPublicVideos/${assetId}`).get()).data().revoked).not.toBe(true);
       for (const url of [restored.media.url, restored.media.posterUrl]) expect(providers.publicObjects.has(new URL(url).pathname.slice(1))).toBe(true);
     } finally { providers.close(); }
-  });
-  it.each(["post", "page"])("queues a %s binary refresh without publishing its saved draft", async kind => {
-    const dbTarget = await seedPublicationOwner();
-    const media = { url: `https://media.njpbs.org/cms-media/video/${assetId}/${"c".repeat(64)}.mp4`, posterUrl: `https://media.njpbs.org/cms-media/video/${assetId}/${"c".repeat(64)}.jpg`, width: 640, height: 360, mimeType: "video/mp4" };
-    const newMedia = { ...media, url: media.url.replace("c".repeat(64), "d".repeat(64)), posterUrl: media.posterUrl.replace("c".repeat(64), "d".repeat(64)) };
-    let document, documentId, collection;
-    if (kind === "post") {
-      const post = JSON.parse(readFileSync(new URL("../../site/tests/fixtures/shadow-posts/post.json", import.meta.url), "utf8")).document;
-      document = { ...post, type: "post", version: post.published.sourceVersion + 1, title: "Unpublished staff draft", blocks: [] };
-      documentId = post.id; collection = "cmsPosts";
-    } else {
-      documentId = "contact"; collection = "cmsPages";
-      const published = snapshots.createPublishedSnapshot({ collection, document: { id: documentId, version: 1, title: "Contact", blocks: [] }, publishedAt: new Date(clock).toISOString(), publishedBy: actor.uid });
-      document = { id: documentId, version: 2, title: "Unpublished staff draft", blocks: [], status: "published", publiclyVisible: true, publishAt: published.publishedAt, published };
-    }
-    document.published.blocks = [{ id: "video-block", order: 0, visible: true, type: "video", data: { sourceId: source.id, assetId, title: "Meeting", public: media } }];
-    await db.doc(`${collection}/${documentId}`).set(document);
-    await db.doc(`cmsPublicVideos/${assetId}`).set({ media: newMedia });
-    const result = await publication.migrateVideoReferences({ firestore: dbTarget, assetId, media: newMedia });
-    expect(result.changed).toBe(1); expect(result.pending).toBe(true);
-    const updated = (await db.doc(`${collection}/${documentId}`).get()).data();
-    expect(updated).toMatchObject({ version: document.version, title: "Unpublished staff draft", blocks: [], publishBuildPending: true,
-      published: { sourceVersion: document.published.sourceVersion, blocks: [{ data: { assetId, public: newMedia } }] } });
-    expect(updated.published.previousVideoCopies).toContainEqual({ assetId, url: media.url });
-    const queue = (await db.doc(`cmsPublishQueue/${updated.publishBuildQueueId}`).get()).data();
-    expect(queue).toMatchObject({ status: "pending", transport: "release-pair-publication-v2" });
   });
 });
 

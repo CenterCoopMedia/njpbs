@@ -36,25 +36,10 @@ async function readLiveBlogContractForRenderer({ firestore, transaction, rendere
 /** Bind the companion to the exact active public reader, never an editor claim. */
 async function readLiveBlogContractVersion({ firestore, transaction }) {
   const root = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-  let rendererSha;
-  if (root?.schemaVersion === 2) {
-    const protocol = require("./public-release-pair");
-    const selector = require("./public-release-media-fence").parseStoredSelector(root);
-    const work = require("./public-release-pair-work");
-    const base = work.publicReleasePairPath(selector.selectedPair.pairId);
-    const [pairRow, runtimeRow] = await transaction.getAll(firestore.doc(base), firestore.doc(`${base}/controls/runtime`));
-    const pair = protocol.parsePublicReleasePair(pairRow.data());
-    work.assertPublicReleasePairDatabase(firestore, pair);
-    if (protocol.publicReleaseDigest(protocol.publicReleasePairReference(pair)) !== protocol.publicReleaseDigest(selector.selectedPair) ||
-        runtimeRow.data()?.status !== "retained") return 1;
-    rendererSha = pair.commitSha;
-  } else {
-    const capability = await readNoBuildPostCapability({ firestore, transaction });
-    if (!supportsLiveBlog(capability) || capability.servingEnabled !== true ||
-        capability.rendererSha !== root?.activeCommitSha) return 1;
-    rendererSha = capability.rendererSha;
-  }
-  return readLiveBlogContractForRenderer({ firestore, transaction, rendererSha });
+  const capability = await readNoBuildPostCapability({ firestore, transaction });
+  if (!supportsLiveBlog(capability) || capability.servingEnabled !== true ||
+      capability.rendererSha !== root?.activeCommitSha) return 1;
+  return readLiveBlogContractForRenderer({ firestore, transaction, rendererSha: capability.rendererSha });
 }
 
 function containsLiveBlogFollowUps(liveBlog) {

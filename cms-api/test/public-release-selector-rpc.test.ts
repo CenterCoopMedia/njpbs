@@ -46,18 +46,3 @@ it("refuses over-budget calls and malformed authority", async () => {
   vi.stubGlobal("fetch", async () => Response.json({ environment: "development", selector: {}, readStartedAt: Date.now() }));
   await expect(entry().getReleaseSelector()).rejects.toThrow();
 });
-it("uses the private pair decision mode and refuses mixed or disabled readers before I/O", async () => {
-  const pair = (await import("../../tests/helpers/private-public-release-pair.js")).releasePair();
-  const selection = { environment: "development" as const, selector: releaseSelector(), readStartedAt: Date.now() };
-  const fetch = vi.fn(async (_url: string, options: RequestInit) => {
-    expect(JSON.parse(String(options.body))).toEqual({ mode: "release-decision-v2", selection, pair, path: "/contact/" });
-    return Response.json({ kind: "reselect" });
-  });
-  vi.stubGlobal("fetch", fetch);
-  expect(await entry().getReleaseDecision(selection, pair, "/contact/", 100)).toEqual({ kind: "reselect" });
-  for (const changes of [{ PUBLIC_RELEASE_READERS_ENABLED: "false" }, { FIREBASE_PROJECT_ID: "foreign" }]) {
-    await expect(entry(changes).getReleaseDecision(selection, pair, "/contact/")).rejects.toThrow();
-  }
-  expect(fetch).toHaveBeenCalledTimes(1);
-});
-

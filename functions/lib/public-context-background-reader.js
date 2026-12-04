@@ -1,6 +1,6 @@
 "use strict";
 
-const { readPublicDeploymentPointer } = require("./public-deployment-pointer");
+const { assertPublicDeploymentPointer } = require("./public-deployment-pointer");
 const { publicationRuntime } = require("./publication-runtime-owner");
 const { CURRENT_PATH, OUTPUTS } = require("./public-context-publication");
 const { PUBLIC_CONTEXT_PATH, publicContextDigest } = require("./public-context-revision");
@@ -32,7 +32,7 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
     throw new Error("Aggregate publication authority is unavailable");
   }
   const [deployment, context] = await transaction.getAll(firestore.doc("system/publicDeployment"), firestore.doc(PUBLIC_CONTEXT_PATH));
-  const pointer = readPublicDeploymentPointer(deployment.data());
+  const pointer = assertPublicDeploymentPointer(deployment.data());
   if (rendererSha !== pointer.activeCommitSha && (pointer.state === "idle" || rendererSha !== pointer.candidateCommitSha)) {
     throw new Error("Aggregate reader release is unavailable");
   }

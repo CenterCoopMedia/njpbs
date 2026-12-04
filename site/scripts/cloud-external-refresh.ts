@@ -1,4 +1,3 @@
-import producer from "../../functions/lib/public-release-producer.js";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -320,14 +319,7 @@ export function cloudExternalRefresh({ firestore, firebaseApp, runtime, backgrou
         const changed = needsAcceptance;
         const accepted = changed ? await enqueuePublicContextInTransaction({ transaction, firestore, operationId, runtime,
           reason: "provider-refresh", contextRevision: context.data()!.revision + 1, videoCatalog }) : null;
-        const writeReleaseChange = accepted ? await producer.preparePublicReleaseProducerInTransaction({ firestore, transaction,
-          operationId, contextRevision: context.data()!.revision + 1, changes: [
-            { kind: "provider", id: "external-inputs", action: "dependency", sourceVersion: context.data()!.revision + 1, snapshot: acceptedInputs },
-            { kind: "schedule", id: "schedule-packet", action: "dependency", sourceVersion: context.data()!.revision + 1, snapshot: acceptedInputs.schedulePacket },
-            { kind: "dataHub", id: "reporting-inputs", action: "dependency", sourceVersion: context.data()!.revision + 1, snapshot: acceptedInputs },
-          ] }) : () => {};
         if (accepted) {
-          writeReleaseChange();
           bumpPublicContextRevision(transaction, firestore);
           transaction.set(firestore.doc(PUBLIC_CONTEXT_PATH), { externalInputs: acceptedInputs }, { merge: true });
           accepted.write();

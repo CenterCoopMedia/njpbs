@@ -1,10 +1,9 @@
 "use strict";
 
 const { createHash } = require("node:crypto");
-const { pageContextCodeGeneration } = require("./public-release-page-context-code-seal");
 const { PUBLIC_PAGE_DEFINITIONS, publicPageDefinition, publicPagePath } = require("./public-page-contract");
 const { pagePublicationTarget } = require("./no-build-page-target");
-const { readPublicDeploymentPointer } = require("./public-deployment-pointer");
+const { assertPublicDeploymentPointer } = require("./public-deployment-pointer");
 const { publicContextRevision, publicContextDigest, PUBLIC_CONTEXT_PATH } = require("./public-context-revision");
 const { pageRouteRef, listNoBuildPageOwners, readNoBuildPageOwner, readNoBuildPageCapability, refuse } = require("./no-build-page-ownership");
 const { readNoBuildPageProjectionInTransaction } = require("./no-build-page-source");
@@ -57,7 +56,7 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   ]);
   const contextState = contextSnapshot.data();
   const contextRevision = publicContextRevision(contextState);
-  const pointer = readPublicDeploymentPointer(pointerSnapshot.data());
+  const pointer = assertPublicDeploymentPointer(pointerSnapshot.data());
   const activeGeneration = release ? release.generation : pointer.activeGeneration;
   if (!/^[a-f0-9]{40}$/.test(rendererSha ?? "") || !release && pointer.activeCommitSha !== rendererSha ||
       !Number.isSafeInteger(activeGeneration) || activeGeneration < 1) refuse("The Page context code release is unavailable.");
@@ -82,11 +81,11 @@ async function readNoBuildPageContextDecision({ firestore, transaction, path, un
   if (canonical !== path && !(siteFrame && pageId === "give" && path === "/donate/")) {
     return { kind: "redirect", path, location: canonical, receipt };
   }
-  const staffServing = legacyStaffServing && !strictPublicReleaseInputs && pointerSnapshot.data()?.schemaVersion !== 2;
+  const staffServing = legacyStaffServing && !strictPublicReleaseInputs;
   const context = result.state === "live"
     ? await assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument: document, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing, release })
     : { page: null, ...await readPageRenderDependenciesInTransaction({ firestore, transaction, pageId, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs, legacyStaffServing: staffServing }) };
-  const codeGeneration = release ? release.generation : await pageContextCodeGeneration({ firestore, transaction, pointer: pointerSnapshot.data(), context });
+  const codeGeneration = activeGeneration;
   const decision = { kind: "context-page", path, receipt: { ...receipt, codeGeneration }, renderContext: { ...context, kind: "published-page-context", pageId, path,
     sourceSeal: { rendererSha, contextRevision, contextDigest: publicContextDigest(contextRevision),
       codeGeneration,

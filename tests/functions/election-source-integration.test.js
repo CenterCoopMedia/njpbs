@@ -25,12 +25,6 @@ import datasetIdentity from "../../functions/lib/dataset-refresh-identity.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
 import snapshots from "../../functions/lib/publish-snapshot.js";
 import { electionBlock, electionRace } from "../fixtures/election-results.ts";
-import { seedSwitch, capabilities } from "../helpers/public-release-switch.js";
-import pairProtocol from "../../functions/lib/public-release-pair.js";
-import pairAdmission from "../../functions/lib/public-release-admission.js";
-import mediaContract from "../../functions/lib/media-contract.js";
-import mediaUsage from "../../functions/lib/media-usage.js";
-import publicationOwners from "../../functions/lib/no-build-content-publication.js";
 
 const { db, admin } = firebase;
 const project = process.env.GCLOUD_PROJECT ?? "demo-njpbs";
@@ -235,22 +229,6 @@ async function withDataset(collection) {
     data: { datasetId: dataset.id, version: { mode: "latestApproved" }, display: "expanded" } };
   return { dataset, ...await connect(collection, "automatic", { kind: "repo" }, [block]) };
 }
-async function adoptPair(electionResultsVersion = 1) {
-  const features = ["dataFigureVersion:1", "electionResultsVersion:1", ...(electionResultsVersion === 2 ? ["electionResultsVersion:2"] : [])];
-  const contract = { schemaVersion: 2, families: ["posts", "pages"], features };
-  const featureCapabilities = commit => {
-    const value = capabilities(commit);
-    for (const family of ["posts", "pages"]) Object.assign(value[family], { dataFigureVersion: 1, electionResultsVersion });
-    return value;
-  };
-  const seeded = await seedSwitch(firestore, { admittedContract: contract,
-    oldCapabilities: featureCapabilities(sha), nextCapabilities: featureCapabilities("b".repeat(40)) });
-  await db.doc(`${pairAdmission.CONTRACTS}/${pairProtocol.publicReleaseDigest(contract)}`).set(contract);
-  await db.doc(`${pairAdmission.ADMISSIONS}/controls/adoption`).set({ schemaVersion: 2, enabled: true });
-  await db.doc("system/noBuildPostAdmission").set({ schemaVersion: 2, revision: 1, enabled: true,
-    families: { posts: { mode: "all" }, pages: { mode: "all" } }, backgroundBucket: "njpbs-dev-public-artifacts" });
-  return seeded;
-}
 async function refreshTask(record) {
   const tasks = await db.collection(`cmsDatasetRefreshJobs/${record.refreshJobId}/owners`).get();
   expect(tasks.size).toBe(1); return tasks.docs[0].data();
@@ -313,57 +291,6 @@ describe("Election source Auth/HTTP/Firestore and publication boundaries", () =>
     expect(await poll(nextId, { now: () => firstPoll })).toMatchObject({ held: true, code: "roster-review" });
     expect((await connection(nextId)).lastGoodData).toEqual(good);
     expect((await nextRef.get()).data().published).toEqual(nextSnapshot);
-  });
-  it.each(["cmsPages", "cmsPosts"])("refreshes actual pair %s election and dataset dependencies without changing saved editorial versions", async collection => {
-    const art = { source: "upload", lifecycle: "active", mimeType: "image/png", width: 800, height: 300,
-      url: "https://media.njpbs.org/cms-media/fixture/election.png", altText: "Election illustration" };
-    await db.doc("media_assets/election-art").set(art);
-    await db.doc("media_assets_public/election-art").set(mediaContract.mediaProjection(art));
-    const figure = await datasetApprove(await datasetSave(datasetRelease()), 0);
-    const current = await connect(collection, "automatic", { kind: "repo" }, [
-      { id: "context-measure", type: "data_figure", order: 1, visible: true,
-        data: { datasetId: figure.id, version: { mode: "latestApproved" }, display: "expanded" } },
-      { id: "election-art", type: "image", order: 2, visible: true,
-        data: { assetId: "election-art", alt: "Election illustration", decorative: false } },
-    ]);
-    const revised = await transition(collection, current.document, "revise");
-    expect(revised.status, revised.body.error).toBe(200);
-    const saved = await call("save", { collection, id: current.document.id, baseVersion: revised.body.document.version,
-      document: { title: "Private unpublished headline" } });
-    expect(saved.status, saved.body.error).toBe(200);
-    await adoptPair();
-    const ref = db.doc(`${collection}/${current.document.id}`), before = (await ref.get()).data();
-    const cursor = (await db.doc("system/publicReleaseChanges").get()).data();
-    for (const options of [
-      { dependencyRefresh: true, nextDocument: { ...before, title: "Attempted draft change" } },
-      { electionResultsRefresh: { blockId: "results-block" }, nextDocument: { ...before,
-        published: { ...before.published, metadata: { ...before.published.metadata, title: "Attempted public headline change" } } } },
-      { nextDocument: before },
-    ]) await expect(db.runTransaction(transaction => publicationOwners.prepareNoBuildContentPublication({ firestore, transaction,
-      collection, documentId: current.document.id, queueRef: db.collection("cmsPublishQueue").doc(),
-      actor: { uid: "system:refresh-proof" }, ...options }))).rejects.toThrow();
-    expect((await db.doc("system/publicReleaseChanges").get()).data()).toEqual(cursor);
-    expect((await ref.get()).data()).toEqual(before);
-    // Legacy media admission still refuses a schema-two root without the
-    // actual selector returned by the explicit pair source owner.
-    await expect(db.runTransaction(transaction => mediaUsage.prepareMediaUsageWrite({ firestore, transaction,
-      collection, documentId: current.document.id, state: "published", sourceVersion: before.published.sourceVersion,
-      usage: mediaUsage.collectPublishedMediaUsage({ collection, snapshot: before.published }) }))).rejects.toThrow();
-    const outcome = await poll(current.id);
-    expect(outcome, JSON.stringify(outcome)).toMatchObject({ published: true });
-    const afterElection = (await ref.get()).data();
-    expect(afterElection.version).toBe(before.version);
-    expect(afterElection.title).toBe(before.title);
-    expect(afterElection.published.sourceVersion).toBe(before.published.sourceVersion);
-    expect((await db.doc(`cmsPublishQueue/${afterElection.publishBuildQueueId}`).get()).data().transport).toBe(pairAdmission.TRANSPORT);
-    const corrected = await correction(figure);
-    await datasetRefresh.processDatasetRefreshJob({ firestore, jobId: corrected.refreshJobId });
-    const afterDataset = (await ref.get()).data();
-    expect(afterDataset.version).toBe(before.version);
-    expect(afterDataset.title).toBe(before.title);
-    expect(afterDataset.published.sourceVersion).toBe(before.published.sourceVersion);
-    expect(afterDataset.published.datasetFigures).not.toEqual(afterElection.published.datasetFigures);
-    expect((await db.doc(`cmsPublishQueue/${afterDataset.publishBuildQueueId}`).get()).data().transport).toBe(pairAdmission.TRANSPORT);
   });
   it.each(["cmsPages", "cmsPosts"])("updates the published %s only, deduplicates, and audits exact source digest", async collection => {
     const current = await connect(collection);
@@ -619,32 +546,6 @@ describe("Election source Auth/HTTP/Firestore and publication boundaries", () =>
     sourceData = { nextrequest: sourceData.nextrequest };
     expect(await poll(current.id)).toMatchObject({ unchanged: true });
     expect((await connection(current.id)).sourceCache.data.races[0].expectedVoteShare).toBe(0.85);
-  });
-  it.each(["cmsPages", "cmsPosts"])("requires the admitted version 2 pair contract for expected vote on %s", async collection => {
-    const current = await connect(collection, "automatic", { kind: "ap", mapping: apMapping });
-    await adoptPair(2);
-    await db.doc(poller.CONTROL).set({ schemaVersion: 1, ap: { enabled: true, requestsPerMinute: 2 } });
-    sourceData = apFixture(); sourceData.races[0].eevp = 85;
-    expect(await poll(current.id)).toMatchObject({ published: true });
-    const row = await connection(current.id);
-    expect(row.lastGoodData.races[0].expectedVoteShare).toBe(0.85);
-    const operation = (await db.doc(`${pairAdmission.ADMISSIONS}/operations/${row.operationId}`).get()).data();
-    expect(operation.source.requiredFeatures).toEqual(["electionResultsVersion:2"]);
-  });
-  it.each(["cmsPages", "cmsPosts"])("keeps AP updating legacy %s values under a retained version 1 pair contract", async collection => {
-    const current = await connect(collection, "automatic", { kind: "ap", mapping: apMapping });
-    await adoptPair();
-    const path = collection === "cmsPages" ? pageOwnership.PAGE_CAPABILITY_PATH : postOwnership.CAPABILITY_PATH;
-    await db.doc(path).update({ electionResultsVersion: 2 });
-    await db.doc(poller.CONTROL).set({ schemaVersion: 1, ap: { enabled: true, requestsPerMinute: 2 } });
-    sourceData = apFixture(); sourceData.races[0].eevp = 85;
-    expect(await poll(current.id)).toMatchObject({ published: true });
-    const row = await connection(current.id);
-    expect(row.lastHoldReason).toBeNull();
-    expect(row.lastGoodData.races[0].reportingShare).toBe(50);
-    expect(row.lastGoodData.races[0]).not.toHaveProperty("expectedVoteShare");
-    const operation = (await db.doc(`${pairAdmission.ADMISSIONS}/operations/${row.operationId}`).get()).data();
-    expect(operation.source.requiredFeatures).toEqual(["electionResultsVersion:1"]);
   });
   it("uses successful AP poll freshness for quiet races and never restamps it on an HTTP failure", async () => {
     const current = await connect("cmsPosts", "automatic", { kind: "ap", mapping: apMapping });

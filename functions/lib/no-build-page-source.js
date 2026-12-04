@@ -22,7 +22,7 @@ async function readSelectedNoBuildPageProjection({ firestore, pageId, now = new 
   }, { readOnly: true });
 }
 
-async function readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now = new Date(), document, releaseSelector }) {
+async function readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now = new Date(), document }) {
     const snapshot = document === undefined ? await transaction.get(firestore.doc(`cmsPages/${pageId}`)) : null;
     document = document === undefined ? (snapshot.exists ? snapshot.data() : null) : document;
     // A legacy block-only snapshot has never owned this reader's Page body.
@@ -37,13 +37,7 @@ async function readNoBuildPageProjectionInTransaction({ firestore, transaction, 
     const media = refs.length ? await transaction.getAll(...refs) : [];
     let uploadedMediaReady = false;
     if (assetIds.some((_id, index) => media[index * 3]?.data()?.source === "upload")) {
-      if (releaseSelector !== undefined) await require("./public-release-media-fence").assertPairMediaFenceInTransaction({
-        firestore, transaction, selector: releaseSelector });
-      else {
-        const root = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
-        if (root?.schemaVersion === 2) await require("./public-release-media-fence").assertPairMediaFenceInTransaction({ firestore, transaction, selector: root });
-        else assertMediaPublicationReady(root);
-      }
+      assertMediaPublicationReady((await transaction.get(firestore.doc("system/publicDeployment"))).data());
       uploadedMediaReady = true;
     }
     const assets = new Map(assetIds.map((assetId, index) => {

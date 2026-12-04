@@ -11,7 +11,6 @@ const { assertBillingEnabled } = require("./lib/billing-state");
 const { adminLogEntry, AUDIT_COLLECTIONS } = require("./lib/audit");
 const { MEDIA_RETENTION_MS, MEDIA_PURGE_CONTROL_PATH, derivedThumbnailKeys } = require("./lib/media-bin");
 const { mediaReplacementRef } = require("./lib/media-replacement");
-const { readRetainedPairMediaHoldInTransaction } = require("./lib/public-release-media-retention");
 const { assertMediaPublicationReady } = require("./lib/public-deployment-pointer");
 
 const { readPurgeDeployment } = require("./lib/media-purge-deployment");
@@ -163,11 +162,7 @@ async function inspectEntry({ firestore, entryRef, nowMs, config, prepare, confi
       if (!usage.empty) return skip(`${state}_usage`);
     }
     const root = await transaction.get(firestore.doc("system/publicDeployment"));
-    if (root.data()?.schemaVersion === 2) {
-      const pairHold = await readRetainedPairMediaHoldInTransaction({ firestore, transaction,
-        root: root.data(), assetId: entry.assetId });
-      if (pairHold) return skip(pairHold);
-    } else if (confirm || immediateDelete) {
+    if (confirm || immediateDelete) {
       // Usage rows prove what each retained generation serves only once media
       // lifecycle is on. A leased candidate needs no idle pointer: no batch is
       // reserved, so its rows exist and were checked above.

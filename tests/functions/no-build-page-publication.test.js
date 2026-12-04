@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import composition from "../../functions/lib/data-hub-composition.js";
 import pageCandidate from "../../functions/lib/no-build-page-candidate.js";
@@ -1058,22 +1057,7 @@ describe("Data Hub Page composition", () => {
   });
 });
 
-it("change-log: appends Page withdrawal with protected source and routes", async () => {
-  await enrollPublicReleaseLog(db, sha);
-  const removal = await prepare(await withdraw(), { write: true });
-  const [entry] = await publicReleaseEntries(db);
-  expect(entry.operationId).toBe(removal.queueId);
-  expect(entry.changes).toMatchObject([{ kind: "page", id: "contact", action: "withdraw", sourceVersion: 1 }]);
+it("withdraws a Page through build-free publication", async () => {
+  await prepare(await withdraw(), { write: true });
   expect((await current()).publiclyVisible).toBe(false);
-  expect(entry.contextRevision).toBe(8);
-});
-
-it("change-log: failed enrollment/head validation aborts the Page mutation and queue", async () => {
-  await enrollPublicReleaseLog(db, sha);
-  const before = await current();
-  await db.doc("system/publicReleaseChanges").delete();
-  await expect(prepare(await withdraw(), { write: true })).rejects.toThrow();
-  expect(await current()).toEqual(before);
-  expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
-  expect(await publicReleaseEntries(db)).toEqual([]);
 });

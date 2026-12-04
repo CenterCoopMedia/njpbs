@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { initializeApp, deleteApp } from "firebase-admin/app";
@@ -441,18 +440,12 @@ it("keeps a fully confirmed tracked receipt complete after a later context", asy
   expect((await db.collection("cmsPublishQueue").get()).size).toBe(3);
 });
 
-it("change-log: accepts record namespace and immutable source evidence atomically", async () => {
-  await enrollPublicReleaseLog(db, sha);
+it("accepts the record namespace and immutable source atomically", async () => {
   await accept(document());
-  const [entry] = await publicReleaseEntries(db);
-  expect(entry.operationId).toBe(operationId);
-  expect(entry.changes).toMatchObject([{ kind: "record", id, action: "publish", sourceVersion: 10 }]);
   expect((await db.doc(`cmsPosts/${id}`).get()).data()?.published.sourceVersion).toBe(10);
 });
-it("change-log: abort leaves no record, namespace or event", async () => {
-  await enrollPublicReleaseLog(db, sha);
+it("abort leaves no record or namespace", async () => {
   await expect(accept(document(), { abort: true })).rejects.toThrow("aborted");
-  expect(await publicReleaseEntries(db)).toEqual([]);
   expect((await db.doc(`cmsPosts/${id}`).get()).exists).toBe(false);
   expect((await db.doc(namespace.NAMESPACE_PATH).get()).exists).toBe(false);
 });

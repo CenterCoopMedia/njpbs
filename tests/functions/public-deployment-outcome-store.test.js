@@ -1,8 +1,3 @@
-import { releasePair, pairReference } from "../helpers/public-release-pair.js";
-import pairWork from "../../functions/lib/public-release-pair-work.js";
-import settingsPublication from "../../functions/lib/settings-publication.js";
-import contextRevision from "../../functions/lib/public-context-revision.js";
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
@@ -1135,51 +1130,14 @@ it.each(["missing capability", "snapshot changed", "alias claim missing"])("refu
   expect((await db.doc(pageOwnership.PAGE_CAPABILITY_PATH).get()).data().rendererSha).toBe(PREDECESSOR_COMMIT_SHA);
 });
 
-it("change-log: activation settles its exact busy lease with one atomic provider append", async () => {
+it("activation settles its exact busy lease once", async () => {
   await seed();
   await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 4 });
-  await enrollPublicReleaseLog(db, PREDECESSOR_COMMIT_SHA);
   await db.doc(`cmsPreviewPublicContexts/${BUILD_BATCH_ID}`).set({ schemaVersion: 1, buildBatchId: BUILD_BATCH_ID,
     artifactReceiptDigest: candidate().artifactReceiptDigest, sha256: "a".repeat(64), byteLength: 128,
     key: `public-context/${BUILD_BATCH_ID}/${"a".repeat(64)}.json` });
-  const nextPair = releasePair("b", COMMIT_SHA);
-  await db.doc(pairWork.publicReleasePairPath(nextPair.pairId)).set(nextPair);
-  await db.doc("system/publicReleaseChangeLog").update({ activation: { buildBatchId: BUILD_BATCH_ID, pair: pairReference(nextPair) } });
   const result = await settle(activateEvidence());
   expect(result).toMatchObject({ outcome: "deployed", idempotent: false });
-  const [entry] = await publicReleaseEntries(db);
-  expect(entry.changes).toMatchObject([{ kind: "provider", id: "public-code", action: "dependency", sourceVersion: 8 }]);
   expect((await stored()).pointer).toMatchObject({ state: "idle", activeCommitSha: COMMIT_SHA });
   expect((await settle(activateEvidence())).idempotent).toBe(true);
-  expect(await publicReleaseEntries(db)).toHaveLength(1);
-  const control = (await db.doc("system/publicReleaseChangeLog").get()).data();
-  expect(control.pair).toEqual(pairReference(nextPair));
-  expect(control).not.toHaveProperty("activation");
-  await db.doc("system/cmsPublicationRuntime").set({ schemaVersion: 1, phase: "ready", commitSha: COMMIT_SHA, serializerId: "cloudflare-publisher" });
-  await db.runTransaction(async transaction => {
-    const published = { sourceVersion: 1, values: { newsletterText: "Current code" } };
-    const prepared = await settingsPublication.prepareSettingsPublication({ firestore: db, transaction,
-      id: "public-site-chrome", published, actor: { uid: "editor" } });
-    prepared.write();
-    contextRevision.bumpPublicContextRevision(transaction, db);
-    transaction.set(db.doc("cmsSettings/public-site-chrome"), { published });
-  });
-  const after = await publicReleaseEntries(db);
-  expect(after).toHaveLength(2);
-  expect(after[1].pair).toEqual(pairReference(nextPair));
-});
-
-it.each(["missing", "wrong-build"])("change-log: activation %s refuses before any settlement or append", async mode => {
-  await seed();
-  await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 4 });
-  await enrollPublicReleaseLog(db, PREDECESSOR_COMMIT_SHA);
-  if (mode === "wrong-build") {
-    const nextPair = releasePair("b", COMMIT_SHA);
-    await db.doc(pairWork.publicReleasePairPath(nextPair.pairId)).set(nextPair);
-    await db.doc("system/publicReleaseChangeLog").update({ activation: { buildBatchId: "different-build", pair: pairReference(nextPair) } });
-  }
-  const before = await stored();
-  await expect(settle(activateEvidence())).rejects.toThrow();
-  expect(await stored()).toEqual(before);
-  expect(await publicReleaseEntries(db)).toEqual([]);
 });

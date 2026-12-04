@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { Timestamp } from "firebase-admin/firestore";
 import { releasePair } from "./private-public-release-pair.js";
@@ -11,7 +12,6 @@ import { DEV_TARGETS } from "../../scripts/assert-dev-cms-targets.mjs";
 const require = createRequire(import.meta.url);
 const p = require("../../functions/lib/public-release-pair.js");
 const cms = require("../../functions/lib/cms-preview-pair.js");
-const history = require("../../functions/lib/public-release-historical-code.js");
 const work = require("../../functions/lib/public-release-pair-work.js");
 
 // All SDK I/O is against the explicitly required local emulator, including
@@ -59,11 +59,12 @@ export async function retainedSourceFixture(db: any) {
     const baseline = { schemaVersion: 1, kind: "pair-code-pack-baseline", pairDigest: p.publicReleaseDigest(source),
       commitSha: source.commitSha, codeAssetManifestDigest: source.codeAssetManifestDigest, codePackManifestDigest: "9".repeat(64) };
     await db.doc(`${base}/codePacks/baseline`).set(baseline);
-    const retained = history.prepareRetainedPublicReleaseCode(publicReleaseBaselineCodeFixture(db, source.commitSha).qualified);
-    for (const chunk of retained.chunks) await db.doc(`${history.CHUNKS}/${chunk.digest}`).set(chunk.value);
+    const qualified = publicReleaseBaselineCodeFixture(db, source.commitSha).qualified;
+    const bytes = Buffer.from(JSON.stringify(qualified)), qualifiedCodeDigest = createHash("sha256").update(bytes).digest("hex");
     await db.doc(`${base}/codePacks/publication`).set({ schemaVersion: 2, kind: "pair-code-publication",
       pairDigest: p.publicReleaseDigest(source), baselineDigest: p.publicReleaseDigest(baseline),
-      codePackManifestDigest: baseline.codePackManifestDigest, historicalCode: retained.descriptor,
+      codePackManifestDigest: baseline.codePackManifestDigest, historicalCode: { reference: qualified.reference,
+        qualifiedCodeDigest, qualifiedCodeBytes: bytes.length, chunks: [qualifiedCodeDigest] },
       reference: { schemaVersion: 2, kind: "pair", side: pairReference(source), commitSha: source.commitSha,
         codeAssetManifestDigest: source.codeAssetManifestDigest, publicationDigest: "8".repeat(64) } });
   }

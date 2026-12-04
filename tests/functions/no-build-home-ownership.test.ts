@@ -93,9 +93,6 @@ beforeEach(async () => {
   await Promise.all([db.doc(HOME_PAGE_OWNER_PATH).delete(), db.recursiveDelete(db.collection("cmsBackgroundOutputs")),
     db.recursiveDelete(db.collection(registry.OWNER_COLLECTION)),
     db.recursiveDelete(db.collection("cmsPublishQueue")), db.recursiveDelete(db.collection("cmsPosts")),
-    // These legacy publications run without log enrollment. Other SDK specs
-    // exercise malformed/enabled controls in the same emulator project.
-    db.doc("system/publicReleaseChangeLog").delete(),
     // This fixture owns legacy aggregates. A preceding Page publish can leave
     // their namespace owned by the cloud aggregate publisher.
     db.doc("system/publicDeployment/aggregateContexts/current").delete(),

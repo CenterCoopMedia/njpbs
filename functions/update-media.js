@@ -1,7 +1,5 @@
 "use strict";
 
-const { preparePublicMediaChangeInTransaction } = require("./lib/public-release-producer");
-
 // This is the browser-facing detail and removal mutation for a station-managed asset. It accepts
 // an explicit field allowlist, authorizes against the stored category, requires a strong If-Match
 // condition, and commits each private/public state change with its audit row.
@@ -321,10 +319,7 @@ async function prepareMediaMetadataUpdate({
   } catch {
     throw new UpdateMediaRejection(409, "This media asset record is invalid.");
   }
-  const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
-    id: assetId, version: updated.version, before: mediaProjection(stored), after: mediaProjection(updated), mediaSource: updated });
   function write() {
-    writeReleaseChange();
     transaction.set(assetRef, updated);
     bumpMediaDiscoveryRevision(transaction, firestore, { preserveAdmission: true });
     transaction.set(
@@ -476,9 +471,6 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           const updated = withMediaDiscovery(assetId, updatedRecord);
           const etag = formatMediaEtag(assetId, updated.version);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
-          const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
-            id: assetId, version: updated.version, before: mediaProjection(stored), after: null });
-          writeReleaseChange();
           transaction.set(assetRef, updated);
           bumpMediaDiscoveryRevision(transaction, firestore, { withdrawal: true, ...admission });
           if (purgeAfter) {

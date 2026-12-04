@@ -102,8 +102,7 @@ async function migrateVideoReferences({ firestore, assetId, media, maxOwners = 5
       if (!prepared || prepared.requiresPrimaryAdmission) throw Error("video_publication_owner_unavailable");
       const mediaUsage = await require("./media-usage").prepareMediaUsageWrite({ firestore, transaction,
         collection: row.ref.parent.id, documentId: row.id, state: "published", sourceVersion: published.sourceVersion,
-        usage: require("./media-usage").collectPublishedMediaUsage({ collection: row.ref.parent.id, snapshot: published }),
-        ...(prepared.releaseSelector ? { releaseSelector: prepared.releaseSelector } : {}) });
+        usage: require("./media-usage").collectPublishedMediaUsage({ collection: row.ref.parent.id, snapshot: published }) });
       const datasets = await require("./dataset-usage").prepareDatasetUsageWrites({ firestore, transaction,
         collection: row.ref.parent.id, documentId: row.id, snapshot: published, previousSnapshot: current.published,
         operationId: prepared.operation.operationId, visible: true });

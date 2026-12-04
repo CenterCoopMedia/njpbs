@@ -75,20 +75,6 @@ it("rechecks real expiry time after retention, without changing the original adm
     now: () => fixture.now + 86400001 }), { readOnly: true })).rejects.toThrow();
   expect((await db.doc(`cmsPreviewQueue/${fixture.admitted.queueId}`).get()).data()).toEqual(original);
 });
-it("can capture a fresh native selected-OLD source after conversion/admission changes, without any installed proof or off-current NEW source", async () => {
-  await db.doc("system/publicDeployment").set(fixture.convertedRoot);
-  await db.doc(cms.SELECTOR_PATH).set(fixture.convertedPreview);
-  await db.doc("system/noBuildPostAdmission").update({ revision: 2 });
-  await expect(read("postChrome", binding("public", 1, fixture.convertedRoot))).rejects.toThrow();
-  ({ sourceBodyDigest } = await source.captureRetainedReaderReplySources({ firestore: db, ...fixture, now: () => fixture.now }));
-  const result = await read("postChrome", binding("public", 1, fixture.convertedRoot));
-  expect(result.value.receipt).toMatchObject({ rendererSha: fixture.oldPair.commitSha, admissionRevision: 2 });
-  expect((await db.collection("cmsReaderBridgeInstalledProofs").get()).empty).toBe(true);
-  const root = fixture.convertedRoot;
-  await db.doc("system/publicDeployment").set({ ...root, selectedPair: root.recoveryPair, recoveryPair: root.selectedPair,
-    activeCommitSha: fixture.newPair.commitSha, contentHead: { ...root.contentHead, pairId: root.recoveryPair.pairId } });
-  await expect(source.captureRetainedReaderReplySources({ firestore: db, ...fixture, now: () => fixture.now })).rejects.toThrow();
-});
 it.each(["published-source", "new-owner", "queue", "head", "expiry", "contract", "billing"])("refuses changed %s with no new seal, queue or proof", async change => {
   const retained = binding();
   if (change === "published-source") await db.doc("cmsSettings/public-site-chrome").update({ "published.sourceVersion": 4 });

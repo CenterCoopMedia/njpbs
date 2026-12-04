@@ -68,10 +68,7 @@ function projectPublishedChromeRecords(records, now, options) {
   let uploadedMediaReady = false;
   if (ids.some(id => records.get(`media_assets/${id}`)?.source === "upload")) {
     try {
-      const root = records.get("system/publicDeployment");
-      if (root?.schemaVersion === 2) require("./public-release-pair-media").parsePairMedia(
-        records.get("system/publicDeployment/pairMedia/current"), require("./public-release-pair").parseStoredPublicReleaseSelector(root));
-      else assertPublishedMediaReadiness(root);
+      assertPublishedMediaReadiness(records.get("system/publicDeployment"));
       uploadedMediaReady = true;
     }
     catch { /* Unavailable media leaves the setting without that image. */ }

@@ -45,7 +45,7 @@ it.each([
 it("strictly parses schema two while old writers and runtime readers still refuse it", () => {
   const selector = releaseSelector();
   expect(pairs.parseVersionedPublicDeployment(selector)).toEqual(selector);
-  expect(Object.isFrozen(pairs.parsePublicReleaseSelector(selector).contentHead)).toBe(true);
+  expect(Object.isFrozen(pairs.parseStoredPublicReleaseSelector(selector).contentHead)).toBe(true);
   expect(() => legacy.assertPublicDeploymentPointer(selector)).toThrow();
   expect(() => legacy.assertMediaLifecycleDeploymentFence(selector)).toThrow();
   const control = { schemaVersion: 2, phase: "ready", commitSha: selector.activeCommitSha,
@@ -60,7 +60,7 @@ it("refuses all missing/unknown selector fields and mismatched projections", () 
   for (const key of Object.keys(selector)) {
     const broken = structuredClone(selector);
     delete broken[key];
-    expect(() => pairs.parsePublicReleaseSelector(broken)).toThrow();
+    expect(() => pairs.parseStoredPublicReleaseSelector(broken)).toThrow();
   }
   const patches = [
     { runtime: {} }, { state: "deploying" }, { mediaLifecycleReady: false }, { epoch: 0 },
@@ -72,5 +72,5 @@ it("refuses all missing/unknown selector fields and mismatched projections", () 
     { contentHead: { ...selector.contentHead, contextSequence: -1 } },
     { proofDigest: "unproven" },
   ];
-  for (const patch of patches) expect(() => pairs.parsePublicReleaseSelector({ ...selector, ...patch })).toThrow();
+  for (const patch of patches) expect(() => pairs.parseStoredPublicReleaseSelector({ ...selector, ...patch })).toThrow();
 });

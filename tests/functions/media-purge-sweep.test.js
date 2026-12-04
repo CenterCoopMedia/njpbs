@@ -7,7 +7,6 @@ import immediate from "../../functions/media-purge-now.js";
 import cacheModule from "../../functions/lib/media-purge-cache.js";
 import storageModule from "../../functions/lib/media-purge-storage.js";
 import mediaLibrary from "../../functions/lib/media-library.js";
-import { releaseSelector } from "../helpers/private-public-release-pair.js";
 
 const PROJECT = "demo-njpbs";
 const NOW = Date.parse("2026-09-25T07:30:00.000Z");
@@ -334,17 +333,6 @@ describe("fenced permanent image purge", () => {
     await db.doc("system/mediaPurge").set({ enabled: true, dryRun: false });
     return fixture;
   }
-
-  it("holds schema-two physical deletion when actual retained-H coverage is missing", async () => {
-    const fixture = await eligible();
-    await db.doc("system/publicDeployment").set(releaseSelector());
-    const report = await liveRunner()();
-    expect(report.entries[0].skips).toContainEqual({ reason: "pair-retention-unproven" });
-    expect(storage.remove).not.toHaveBeenCalled();
-    expect((await db.doc(`mediaPurgeQueue/${fixture.entryId}`).get()).data()).toMatchObject({ state: "pending", attempts: 0 });
-    expect((await db.doc("media_assets/asset-1").get()).data().lifecycle).toBe("tombstoned");
-    expect((await db.doc(`system/media/masterLocks/${HASH}`).get()).exists).toBe(false);
-  });
 
   it("fences restore and reuse before deleting, confirms all objects, then records one purge", async () => {
     const fixture = await eligible({ thumbnails: [480, 960, 1600].map(width => ({

@@ -1,12 +1,10 @@
 import { PrivateProviderNotSent } from "./public-release-private-provider.mjs";
 import protocol from "../../functions/lib/public-release-pair.js";
-import rollout from "../../functions/lib/public-release-pair-rollout.js";
 const refuse = () => { throw new Error("Private provider attempt requires original-attempt reconciliation"); };
 /** Firestore reservations cannot make a provider POST atomic. Immutable claims
  * prevent a second send after a lost reply, cancellation or process crash. */
 export function privateInstallLedger(firestore) {
-  return { assertPublisherUpload: input => rollout.assertPublicReleasePairFirstInstallSlot({ firestore, ...input }),
-    async bindAttempt(attemptId, planDigest) {
+  return { async bindAttempt(attemptId, planDigest) {
     const ref = firestore.doc(`system/publicReleasePrivateInstalls/plans/${attemptId}`), value = { schemaVersion: 1, attemptId, planDigest };
     await firestore.runTransaction(async tx => { const prior = await tx.get(ref);
       if (prior.exists) { if (protocol.publicReleaseDigest(prior.data()) !== protocol.publicReleaseDigest(value)) refuse(); }
