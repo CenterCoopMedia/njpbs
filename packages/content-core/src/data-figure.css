@@ -30,6 +30,11 @@
 }
 
 .cms-data-figure__context > span:not(:last-child)::after,
+.cms-data-figure__dates > span:not(:last-child)::after {
+  content: "·";
+  margin-inline-start: 1.1rem;
+}
+
 .cms-data-figure__downloads {
   display: flex;
   flex-wrap: wrap;
@@ -47,11 +52,6 @@
   align-items: center;
   min-height: 44px;
   font-weight: 700;
-}
-
-.cms-data-figure__dates > span:not(:last-child)::after {
-  content: "·";
-  margin-inline-start: 1.1rem;
 }
 
 .cms-data-figure__chart {
