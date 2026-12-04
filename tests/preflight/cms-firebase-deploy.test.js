@@ -181,7 +181,7 @@ describe("CMS Firebase deploy limit (#1211)", () => {
       selected: ["cmsSaveContent"], rules: [], changed: async () => [], dev: false, say: () => {}, now: () => clock,
       wait: async ms => { waits.push(ms); clock += ms; },
       deploy: async () => ({ ok: false, log: quota, error: new Error("exited 1") }) }))
-      .rejects.toThrow(/^Firebase functions:cmsSaveContent: provider limit: Error: HTTP Error: 429, Quota exceeded.* after 30 min; stopped waiting$/);
+      .rejects.toThrow("Firebase functions:cmsSaveContent: the provider limit did not clear after 30 min; stopped waiting");
     expect(waits).toEqual(Array(30).fill(60_000));
   });
 });

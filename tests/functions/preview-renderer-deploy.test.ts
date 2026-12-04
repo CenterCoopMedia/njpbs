@@ -140,6 +140,6 @@ describe("preview renderer deploy", () => {
     const provider = cloudflare();
     await expect(run(provider, { now: () => clock, sleep: async (seconds: number) => { clock += seconds * 1000; },
       deploy: async () => { provider.uploadWorker(); provider.rollOut(); } }))
-      .rejects.toThrow(/^Preview renderer: control starting, rollout progressing, instances \{\} after 20 min; stopped waiting$/);
+      .rejects.toThrow("Preview renderer: control starting, rollout progressing after 20 min; stopped waiting");
   });
 });

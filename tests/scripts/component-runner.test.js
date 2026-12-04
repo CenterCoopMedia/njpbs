@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEPLOYMENT_COMPONENTS, RECEIPT_INPUT_PATHS } from "../../scripts/lib/deployment-components.mjs";
 import { ComponentReceiptError, RECEIPT_INPUT_PATHS as receiptPaths } from "../../scripts/lib/cms-component-receipt.mjs";
 import { componentFailureDiagnostic, main, runComponentOperation } from "../../scripts/component-runner.mjs";
+import { WaitExpired } from "../../scripts/lib/wait-deadline.mjs";
 import { CMS_RELEASE_CHECK_FILES } from "../../.github/scripts/require-cms-release-sources.mjs";
 
 describe("component runner", () => {
@@ -56,6 +57,8 @@ describe("component runner", () => {
     for (const ErrorType of [CmsSmokeError, FunctionsDeployInventoryError, FunctionsConfigurationError]) {
       expect(componentFailureDiagnostic(new ErrorType("Native boundary proof failed"))).toBe("Native boundary proof failed");
     }
+    const expired = new WaitExpired("Functions base image: still DEPLOYING cmsSaveContent after 20 min; stopped waiting");
+    expect(componentFailureDiagnostic(expired)).toBe(expired.message);
     for (const error of [new Error("synthetic-private-value"), new SyntaxError("synthetic-private-value")]) {
       expect(componentFailureDiagnostic(error)).toBe("Component operation did not complete");
     }

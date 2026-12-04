@@ -4,19 +4,17 @@
 // Each step is safe to run again: the next run of the step starts from the provider's state.
 
 /** A wait that reached its limit. The message names what the wait still saw. */
-export class WaitExpired extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "WaitExpired";
-  }
-}
+export class WaitExpired extends Error {}
+// On the prototype, so the stack a child process prints on exit starts with "WaitExpired:" (expiredWait).
+WaitExpired.prototype.name = "WaitExpired";
 
 const minutes = ms => `${Math.round(ms / 60_000)} min`;
 
 /**
  * A limit of `limitMs` that starts now. `check(state, nextWaitMs)` throws WaitExpired
  * when the next wait would end after the limit; call it before each wait.
- * `state` is what the wait still sees, in words the deploy log already prints.
+ * `state` names what the wait still sees with fixed words and resource names only: the component
+ * runner prints WaitExpired messages, and it hides provider output, which can hold private values.
  */
 export function waitDeadline(label, limitMs, now = Date.now) {
   const end = now() + limitMs;
@@ -25,4 +23,14 @@ export function waitDeadline(label, limitMs, now = Date.now) {
       if (now() + nextWaitMs > end) throw new WaitExpired(`${label}: ${state} after ${minutes(limitMs)}; stopped waiting`);
     },
   };
+}
+
+const expiredLine = /\bWaitExpired: .* after \d+ min; stopped waiting\b/;
+
+/**
+ * The WaitExpired line in a child process's output, or null. A deploy tool that runs another
+ * as a subprocess gets only its output, so this keeps an expired wait from being repeated there.
+ */
+export function expiredWait(text) {
+  return String(text).match(expiredLine)?.[0] ?? null;
 }

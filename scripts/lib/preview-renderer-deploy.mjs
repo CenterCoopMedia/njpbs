@@ -89,7 +89,7 @@ export async function deployPreviewRenderer({ firestore, sha, name, api, pushIma
       await restore();
       throw new Error(`Container rollout reverted: ${errors}`);
     }
-    rolling.check(line, 10_000);
+    rolling.check(`control ${control.phase}, rollout ${now.rollout?.status ?? "none"}`, 10_000);
     await sleep(10);
   }
   if (failure) throw failure;

@@ -12,7 +12,7 @@ import { changedRules, cleanupPolicySet, CLEANUP_POLICY_DAYS, deployFirebase, ru
 import { after, blockedBy, missingInRun } from "./lib/cms-deploy-order.mjs";
 import { functionsPaths, rendererPaths } from "./lib/cms-release-paths.mjs";
 import { faultText, repeatNetworkFault } from "./lib/network-fault.mjs";
-import { WaitExpired, waitDeadline } from "./lib/wait-deadline.mjs";
+import { WaitExpired, expiredWait, waitDeadline } from "./lib/wait-deadline.mjs";
 import { httpFault, providerWrite, readBackWrite } from "./lib/provider-call.mjs";
 
 const root = resolve(fileURLToPath(new URL("../", import.meta.url)));
@@ -456,7 +456,7 @@ for (const name of Object.keys(steps).filter(step => !only.length || only.includ
   } catch (caught) {
     error = `${caught.message}\n${tail.trim().split("\n").slice(-12).join("\n")}`.trim();
     // Every step ends in the same state when it runs again, so a wait that reached its limit names the rerun.
-    if (caught instanceof WaitExpired) error += `\nRun the step again when the provider recovers: node scripts/deploy-cms.mjs ${environment} ${name}`;
+    if (caught instanceof WaitExpired || expiredWait(error)) error += `\nRun the step again when the provider recovers: node scripts/deploy-cms.mjs ${environment} ${name}`;
   }
   const seconds = Math.round((Date.now() - started) / 1000);
   report.push({ name, seconds, error });

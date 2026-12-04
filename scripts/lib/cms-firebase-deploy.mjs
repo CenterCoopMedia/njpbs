@@ -159,7 +159,7 @@ export async function deployFirebase({ project, config, dev, codebase, exported,
       if (!repeat) throw error;
       ({ only } = repeat);
       deadline ??= waitDeadline(`Firebase ${first}`, PROVIDER_LIMIT_MS, now);
-      deadline.check(`provider limit: ${repeat.error}`, 60_000);
+      deadline.check("the provider limit did not clear", 60_000);
       say(`${repeat.error}\nWaiting 60 s for the provider's minute, then deploying ${repeat.left.length ? repeat.left.join(", ") : "everything again"}`);
       await wait(60_000);
     }

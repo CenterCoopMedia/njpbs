@@ -3,7 +3,7 @@
 // answered or until the faults have lasted NETWORK_FAULT_LIMIT_MS; each repeat is printed.
 // A refused credential, a fault of the source and an expired inner wait end it at once.
 import { setTimeout as pause } from "node:timers/promises";
-import { WaitExpired, waitDeadline } from "./wait-deadline.mjs";
+import { WaitExpired, expiredWait, waitDeadline } from "./wait-deadline.mjs";
 
 // Lost connections and provider 5xx answers that last longer than this are an outage, not a blip.
 export const NETWORK_FAULT_LIMIT_MS = 15 * 60_000;
@@ -32,12 +32,13 @@ export async function repeatNetworkFault(label, work, { text = faultText, wait =
   for (let repeat = 1; ; repeat++) {
     try { return await work(); }
     catch (error) {
-      if (error instanceof WaitExpired) throw error;
-      const fault = networkFault(text(error));
+      const said = text(error);
+      if (error instanceof WaitExpired || expiredWait(said)) throw error;
+      const fault = networkFault(said);
       if (!fault) throw error;
       // The limit starts at the first fault, so a long step that faults once near its end still repeats.
       deadline ??= waitDeadline(label, limitMs, now);
-      deadline.check(`network fault: ${fault}`, REPEAT_MS);
+      deadline.check("network faults did not clear", REPEAT_MS);
       log(`${label}: ${fault}\nRepeat ${repeat} in 10 s`);
       await wait();
     }
