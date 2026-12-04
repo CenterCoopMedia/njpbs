@@ -201,16 +201,14 @@ const steps = {
   async firebase() {
     await requireSiteTypes();
     await requireOneEdgeSecret();
-    await npx(["firebase", "functions:artifacts:setpolicy", "--project", project, "--location", "us-central1", "--days", "7", "--force"]);
+    const setCleanupPolicy = ["firebase", "functions:artifacts:setpolicy", "--project", project, "--location", "us-central1", "--days", "7", "--force"];
+    await npx(setCleanupPolicy);
     // Firebase's own skip covers the whole codebase: any changed file redeploys every Function. The selection
     // deploys only the Functions whose code or runtime inputs differ from their live deploy (functions-deploy-selection.mjs).
     const codebase = JSON.parse(readFileSync(target.firebaseConfig, "utf8")).functions.codebase;
     const exported = Object.keys(await functionSource());
     const { GoogleAuth } = require("google-auth-library");
     const client = await new GoogleAuth({ scopes: ["https://www.googleapis.com/auth/cloud-platform"] }).getClient();
-    const { GCF_REPO_ID, hasSameCleanupPolicy } = require("firebase-tools/lib/functions/artifacts");
-    await readBackWrite("Functions artifact cleanup policy", async () => hasSameCleanupPolicy((await client.request({
-      url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}` })).data, 7) || undefined);
     const { describeSelection, mergeSelections, selectionRecord } = await import("./lib/functions-deploy-selection.mjs");
     const selection = await selectFunctions(client, codebase, exported).catch(error => {
       console.log(`The Functions selection was not read, so every Function deploys: ${error.message.slice(0, 300)}`);
@@ -226,6 +224,13 @@ const steps = {
     await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => changedRules(client, parts, { retained: true }),
       wait: ms => new Promise(done => setTimeout(done, ms)),
       deploy: async args => { log = ""; try { await npx(args); return { ok: true }; } catch (error) { return { ok: false, log, error }; } } });
+    // The first Functions deploy of a target creates the artifact repository, so the policy is read back after it.
+    // A setpolicy above that found no repository set nothing, and runs again.
+    const { GCF_REPO_ID, hasSameCleanupPolicy } = require("firebase-tools/lib/functions/artifacts");
+    const cleanupPolicySet = async () => hasSameCleanupPolicy((await client.request({
+      url: `https://artifactregistry.googleapis.com/v1/projects/${project}/locations/us-central1/repositories/${GCF_REPO_ID}` })).data, 7) || undefined;
+    if (!await cleanupPolicySet().catch(() => undefined)) await npx(setCleanupPolicy);
+    await readBackWrite("Functions artifact cleanup policy", cleanupPolicySet);
     // Every export: a repeat after a lost connection finds nothing left to deploy and still repairs the policy.
     const { pinOnDeployBaseImage } = await import("./lib/functions-base-image.mjs");
     await pinOnDeployBaseImage({ names: exported, parent: `projects/${project}/locations/us-central1`,
