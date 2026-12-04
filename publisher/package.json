@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "types": "wrangler types --strict-vars=false --include-runtime=false worker-configuration.d.ts",
-    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.pair.json"
+    "check": "tsc --noEmit"
   },
   "dependencies": { "@cloudflare/containers": "0.3.7" },
   "devDependencies": {

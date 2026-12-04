@@ -14,7 +14,6 @@ import { completeReceipt } from "../../scripts/lib/cms-component-receipt.mjs";
 import { execFileSync } from "node:child_process";
 import queueOwner from "../../functions/lib/publish-build-state.js";
 import scheduler from "../../functions/scheduled-publish.js";
-import { trackQualificationTransactionReads } from "../../site/scripts/public-release-pair-qualification-source";
 // Staff-facing refusal text, copied from what production shows; never import it.
 const PAGE_REFUSAL = "This Page has no build-free publication path. The full-site build was retired on October 13, 2026. Ask an administrator.";
 
@@ -123,9 +122,14 @@ it("uses one published census for both candidates and excludes private drafts fr
   batch.set(db.doc("cmsPages/contact"), { status: "published", published: { blocks: [ap] } });
   await batch.commit();
   await db.runTransaction(async original => {
-    const tracker = trackQualificationTransactionReads(original);
-    await compatibility.assertCandidatePageReaders({ firestore: db, transaction: tracker.transaction, candidates: [{ commitSha: sha }, { commitSha: old }] });
-    expect(tracker.readCount()).toBe(3); // One census and two immutable reader markers.
+    let reads = 0;
+    const transaction = new Proxy(original, { get(target, key) {
+      const value = Reflect.get(target, key, target);
+      if (key !== "get" && key !== "getAll") return typeof value === "function" ? value.bind(target) : value;
+      return async (...args: unknown[]) => { const result = await value.apply(target, args); reads += Array.isArray(result) ? result.length : 1; return result; };
+    } });
+    await compatibility.assertCandidatePageReaders({ firestore: db, transaction, candidates: [{ commitSha: sha }, { commitSha: old }] });
+    expect(reads).toBe(3); // One census and two immutable reader markers.
   });
 });
 it("reads the actual completed Git source and refuses an unavailable object instead of advertising completion", async () => {

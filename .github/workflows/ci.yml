@@ -159,14 +159,6 @@ jobs:
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         working-directory: site
         run: npm ci --ignore-scripts
-      - name: Check public release writers against production readers
-        if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
-        env:
-          NODE_PATH: ${{ github.workspace }}/functions/node_modules:${{ github.workspace }}/node_modules
-        run: |
-          npm ci --ignore-scripts --omit=dev
-          git fetch --no-tags origin refs/heads/production
-          ./site/node_modules/.bin/tsx .github/scripts/check-production-reader-contracts.mjs FETCH_HEAD
       - name: Site diagnostics reporter contract
         if: steps.reuse.outputs.reused != 'true' && steps.changes.outputs.docs_only != 'true'
         # The release gate tests read yaml from the site install above.

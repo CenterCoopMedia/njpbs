@@ -18,7 +18,6 @@ release does not run `cms-staging-deploy.yml`.
 | Development and small gateways | [Gateways](small-worker-gateways.md) | Per-component route/binding/version and exact refusal/non-delivery proof |
 | Schedule/PDF | [Schedule](../runbooks/schedule-pdf.md) | Accepted input and exact JSON/PDF packet, ordinary public output proof |
 | Staff admission | [Access](staff-access-runbook.md) | Protected rules and separate reader activation/account acceptance |
-| Experimental paired release | [Release pairs](release-without-pause.md) | Actual installed OLD/NEW reader, switch, rollback and original-operation proofs |
 
 Git source does not restore Firestore or media. Public committed assets, private
 R2 objects and provider-hosted images/video have separate owners. A component

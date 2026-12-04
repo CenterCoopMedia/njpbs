@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cloudflareAccount, cloudflareR2Endpoint, cloudflarePublicZone, cloudflarePublicWorkerTag } from "../scripts/cloudflare-account.mjs";
 import { workerApiPath } from "../scripts/public-worker-cloudflare";
 import { createCmsPublicationCloudStorage } from "../scripts/cms-publication-cloud-storage";
-import { createBootstrapS3Reads } from "../scripts/public-release-bootstrap-s3-read";
 import { createSpotlightImageStorage } from "../scripts/spotlight-image-cache.mjs";
 import { previewPairConfiguration } from "../scripts/deploy-cms-preview-pair";
 
@@ -58,13 +57,6 @@ describe("cloud account configuration", () => {
     vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
     expect(() => createCmsPublicationCloudStorage({ accessKeyId: "fixture-key", secretAccessKey: "fixture-secret" }))
       .toThrow("CLOUDFLARE_ACCOUNT_ID must be configured");
-  });
-  it("refuses bootstrap storage before reading credentials", () => {
-    vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");
-    const readCredential = vi.fn();
-    expect(() => createBootstrapS3Reads({ environment: "production", readCredential }))
-      .toThrow("CLOUDFLARE_ACCOUNT_ID must be configured");
-    expect(readCredential).not.toHaveBeenCalled();
   });
   it("allows the unconfigured image-cache fallback, and validates only when cloud writes are configured", () => {
     vi.stubEnv("CLOUDFLARE_ACCOUNT_ID", "");

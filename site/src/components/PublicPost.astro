@@ -30,8 +30,7 @@ const props: Props = renderContext && renderPost
         seo: renderPost.seo ? { ...renderPost.seo } : undefined,
         social: renderPost.social ? { ...renderPost.social } : undefined } },
     credits: resolvePublicCreditLinks(renderPost.credits, renderContext.content.authors),
-    ...(renderContext.content.kind === "public-post-shadow" ? { alternatePath: renderContext.content.alternatePath } : {}),
-    ...(renderContext.staticRedirect ? { redirectFrom: renderContext.staticRedirect.from } : {}) }
+    ...(renderContext.content.kind === "public-post-shadow" ? { alternatePath: renderContext.content.alternatePath } : {}) }
   : Astro.props as Props;
 const index = "index" in props;
 const entry = index ? null : props.entry;

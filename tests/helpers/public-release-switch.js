@@ -6,8 +6,6 @@ import { publicReleaseBaselineCodeFixture } from "./public-release-baseline-code
 import historicalCode from "../../functions/lib/public-release-historical-code.js";
 import { releasePair, releaseSelector, pairReference } from "./private-public-release-pair.js";
 import { sealedPair } from "./sealed-public-release-pair.ts";
-import { readerSealPath } from "../../site/scripts/public-release-pair-private-reader.ts";
-import { publicReleaseSwitchQualificationReadOwner } from "../../site/scripts/public-release-switch-qualification.ts";
 const h = pairs.publicReleaseDigest;
 export function capabilities(sha) {
   const reader = sealedPair(undefined, releasePair("a", sha));
@@ -48,7 +46,7 @@ export async function seedSwitch(db, { selector: given, old: givenOld, next: giv
   for (const [index, pair] of [old, next].entries()) {
     const base = work.publicReleasePairPath(pair.pairId);
     await db.doc(base).set(pair);
-    await db.doc(readerSealPath(pair)).set(sealedPair(undefined, pair).seals);
+    await db.doc(`${base}/seals/privateReader`).set(sealedPair(undefined, pair).seals);
     await db.doc(`${base}/controls/runtime`).set({ schemaVersion: 2, pairId: pair.pairId, status: index ? "candidate" : "retained" });
     await db.doc(`${base}/rollouts/publisher`).set({ schemaVersion: 2, pairId: pair.pairId, pairDigest: h(pair), state: "verified", readbackDigest: "c".repeat(64) });
     // Historical completed pack fixture; the code-publication tests exercise
@@ -71,7 +69,3 @@ export async function seedSwitch(db, { selector: given, old: givenOld, next: giv
   await db.doc(`${switches.WITNESSES}/${h(witness)}`).set(witness);
   return { old, next, selector, witness, attempt, qualifications };
 }
-// Synthetic late guard models the required dependency; live adapters must use
-// actual qualification's opaque prepared census and its transaction guard.
-export const fixtureGuard = async () => {};
-export const fixtureReadOwner = publicReleaseSwitchQualificationReadOwner;

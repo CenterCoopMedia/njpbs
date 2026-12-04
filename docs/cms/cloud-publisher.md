@@ -41,6 +41,23 @@ child holds that lock; after forced termination prove no child remains before
 retry. Credentials are opened only for their consumer, never in arguments,
 logs, source, image layers or the offline renderer.
 
+## Public checkout font preparation
+
+In a networked Node.js 22 checkout preparation session on macOS or Linux, run
+this block from the public repository root. It downloads the five licensed fonts
+into the ignored `site/public/brand/fonts/` directory and verifies the
+checked-in SHA-256 pins. Do this before enabling offline/frozen mode or mounting
+the checkout read-only; the build refuses missing or corrupt fonts and never
+fetches while offline. Publisher images perform the same preparation in their
+Dockerfiles.
+
+```sh
+node site/scripts/prepare-public-fonts.mjs
+```
+
+The private `njpbs-site` repository keeps its tracked fonts and needs no added
+preparation. These steps apply to the public source split.
+
 ## Detached preparation
 
 The routine release does not use detached preparation: it stages with

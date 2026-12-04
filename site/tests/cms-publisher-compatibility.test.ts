@@ -436,7 +436,6 @@ describe("CMS deploy one commit past the live renderer", () => {
     "no-build-code-post-worker.ts",
     "public-content-baseline.ts",
     "public-author-pending.ts",
-    "public-release-slot-worker.ts",
     "shadow-post-entry.ts",
     "staff-site-worker.ts",
     "wiki/web/public.md",

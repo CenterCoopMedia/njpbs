@@ -68,8 +68,7 @@ it("refuses absent or forged committed epoch provenance", async () => {
 });
 it("ignores accepted log suffixes above the activated head and refuses candidate/foreign versions", async () => {
   // The actual activated root, not the accepted log high-water,
-  // is the serving commit point. Actual admission/switch transactions are
-  // covered separately in public-release-activated-serving.test.ts.
+  // is the serving commit point.
   await db.doc("system/publicReleaseChanges").update({ sequence: 1, lastDigest: "2".repeat(64) });
   const result = await serving.readPublicReleaseDecision(request());
   expect(result.kind).toBe("decision");

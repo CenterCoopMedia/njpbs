@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { deployDevPreviewGateways, formatDevPreviewGatewayFailure, verifyDevPreviewAccessReady } from '../scripts/deploy-dev-preview-gateways.mjs';
-import { developmentGatewayProvider } from '../scripts/lib/development-public-release-gateway.mjs';
 
 // Synthetic targets exercise independent preview gateways. Network envelopes
 // follow Cloudflare's Worker versions/domain API.
@@ -315,25 +314,6 @@ describe('isolated dev exact-preview gateway release', () => {
     expect(boundary.staged()).toBe(0);
     expect(boundary.writes).toEqual([]);
   });
-});
-
-it.each([11, 150])('reads only the active staff-site deployment from a history of %i', async history => {
-  const active = { id: deployment, versions: [{ version_id: version, percentage: 100 }] };
-  const fetchImpl = vi.fn(async (_input: string, init: RequestInit) => {
-    expect(init.method).toBe('GET');
-    return Response.json({ success: true, result: { deployments: [active] },
-      result_info: { page: 1, per_page: 1, total_count: history, total_pages: history } });
-  });
-  const boundary = developmentGatewayProvider({ readToken: async () => 'fixture-token', fetchImpl });
-  await expect(boundary.deployment()).resolves.toEqual(active);
-  expect(fetchImpl).toHaveBeenCalledTimes(1);
-  expect(fetchImpl.mock.calls[0][0]).toBe(`https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/njpbs-dev-staff-sites/deployments?page=1&per_page=1`);
-});
-
-it('requires a complete route inventory for the staff-site release operator', async () => {
-  const fetchImpl = async () => Response.json({ success: true, result: [], result_info: { page: 1, total_pages: 2 } });
-  const boundary = developmentGatewayProvider({ readToken: async () => 'fixture-token', fetchImpl });
-  await expect(boundary.api(`/zones/${zone}/workers/routes`)).rejects.toThrow('Public release operator refused');
 });
 
 describe('bounded custom-domain provisioning readiness (#2957)', () => {

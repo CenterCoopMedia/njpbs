@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { Timestamp } from "firebase-admin/firestore";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
-import { seedSwitch, fixtureGuard, fixtureReadOwner } from "../helpers/public-release-switch.js";
+import { seedSwitch } from "../helpers/public-release-switch.js";
 import { seedCapturedPairInput, capturedSnapshotDigest } from "../helpers/captured-public-release-pair-input.js";
 import admissions from "../../functions/lib/public-release-admission.js";
 import work from "../../functions/lib/public-release-pair-work.js";
@@ -47,8 +47,6 @@ it("admits through the actual stored Timestamp codec without broadening selector
   expect((await db.doc("system/publicDeployment").get()).data().updatedAt).toEqual(updatedAt);
   expect((await db.runTransaction(transaction => prepare(transaction))).idempotent).toBe(true);
 });
-const apply = attempt => switches.applyPublicReleaseSwitch({ firestore: db, attempt, qualificationReadOwner: fixtureReadOwner,
-  assertQualificationsCurrentInTransaction: fixtureGuard, assertAcceptedWorkIncludedInTransaction: fixtureGuard });
 it("commits original pair admission, queue and outbox with source/context; creates no precaptured task", async () => {
   const { old } = await seed(); const admitted = await accept();
   expect(admitted).toMatchObject({ operationId: "original-operation", pair: { pairId: old.pairId }, epoch: 1, changeSequence: 1, contextRevision: 13 });
@@ -93,34 +91,6 @@ it.each(["paused", "deselected", "pins", "billing"])("accepts an owned withdrawa
   });
   expect(await state(`cmsPosts/${document.id}`)).toMatchObject({ publiclyVisible: false });
   expect(await state("cmsPublishQueue/withdraw-operation")).toMatchObject({ transport: admissions.TRANSPORT, status: "pending" });
-});
-it("serializes a real publish/switch race so acceptance commits wholly at one selected pair", async () => {
-  const { attempt } = await seed(); await switches.reservePublicReleaseSwitch({ firestore: db, attempt });
-  const [publication] = await Promise.allSettled([accept(), apply(attempt)]);
-  expect(publication.status).toBe("fulfilled");
-  const selected = await state(switches.ROOT);
-  expect(publication.value.pair).toEqual(selected.selectedPair);
-  expect(publication.value.epoch).toBe(selected.epoch);
-  expect((await db.collection(`${admissions.ADMISSIONS}/operations`).get()).size).toBe(1);
-});
-it("accepts new work at NEXT when the switch wins, including the atomically moved producer enrollment", async () => {
-  const { attempt, next } = await seed(); await switches.reservePublicReleaseSwitch({ firestore: db, attempt });
-  await apply(attempt);
-  expect(await state("system/publicReleaseChangeLog")).toMatchObject({ pair: { pairId: next.pairId }, head: { sequence: 1 } });
-  const admitted = await accept();
-  expect(admitted).toMatchObject({ pair: { pairId: next.pairId }, epoch: 2, changeSequence: 2 });
-  expect(await state("system/publicReleaseChanges/entries/0000000000000002")).toMatchObject({ operationId: admitted.operationId, pair: admitted.pair });
-});
-it("refuses a stale switch witness after acceptance; lost acceptance response reuses its original pair after selection changes", async () => {
-  const { attempt, selector } = await seed(); await switches.reservePublicReleaseSwitch({ firestore: db, attempt });
-  const first = await accept(); await expect(apply(attempt)).rejects.toThrow();
-  expect(await state(switches.ROOT)).toEqual(selector);
-  await db.doc(switches.ROOT).set({ ...selector, epoch: 2, selectedPair: selector.recoveryPair,
-    recoveryPair: selector.selectedPair, activeCommitSha: selector.recoveryPair.commitSha,
-    activeDeploymentId: selector.recoveryPair.publicWorkerVersionId, contentHead: { ...selector.contentHead, pairId: selector.recoveryPair.pairId } });
-  expect(await accept()).toEqual(first);
-  expect((await db.collection(`${admissions.ADMISSIONS}/operations`).get()).size).toBe(1);
-  expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
 });
 it("captures/enqueues exact accepted OLD scope after selection moves; unrelated or altered old work refuses", async () => {
   const { old, selector } = await seed(); const admitted = await accept();

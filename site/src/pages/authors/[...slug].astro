@@ -14,7 +14,6 @@ import { cmsRoutedContentEnabled } from "../../lib/build-target";
 import { authorPageContent } from "../../lib/author-pages";
 import { jsonLdHtml, profilePageJsonLd } from "../../lib/structured-data";
 import { authorPublicPath } from "../../../../packages/content-core/src/author-profiles";
-import { renderAuthors } from "../../lib/cms-render-context";
 
 type Props = {
   entry: CollectionEntry<"cmsAuthorsPublic">;
@@ -38,11 +37,7 @@ export async function getStaticPaths() {
   ]);
 }
 
-const context = Astro.locals.cmsRender;
-const supplied = Astro.props as Props;
-const entry = context ? renderAuthors(context).find(author => author.data.path === context.content.target.pagePath) : supplied.entry;
-if (!entry) throw new Error("Frozen author page input is unavailable");
-const redirectFrom = context ? context.staticRedirect?.from : supplied.redirectFrom;
+const { entry, redirectFrom } = Astro.props as Props;
 const author = entry.data;
 const canonicalPath = authorPublicPath(author.slug);
 
@@ -50,7 +45,7 @@ const canonicalPath = authorPublicPath(author.slug);
 // must not spend a build reading and rendering the whole archive twice.
 const listings = redirectFrom
   ? []
-  : authorPageContent(author, context ? context.content.posts : (await getCollection("cmsPosts")).map((post) => post.data))
+  : authorPageContent(author, (await getCollection("cmsPosts")).map((post) => post.data))
       .listings;
 
 // The page description is what a search result and a social card show. The job
