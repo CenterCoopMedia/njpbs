@@ -1687,7 +1687,6 @@ jobs:
         id: functions_readbacks
         if: needs.firebase-preflight.outputs.functions_mutated == 'true'
         env:
-          PLUGIN_INTAKE_DISPATCH_ENABLED: ${{ inputs.target == 'development' && vars.CMS_DEV_PLUGIN_INTAKE_DISPATCH_ENABLED || inputs.target != 'development' && vars.PLUGIN_INTAKE_DISPATCH_ENABLED || 'false' }}
           DEPLOY_SHA: ${{ needs.admin-build.outputs.deploy_sha }}
           CMS_DEPLOYMENT_VARIABLES_JSON: ${{ toJSON(vars) }}
           VITE_CMS_STUDIO_CONFIGURATION: ${{ inputs.target != 'development' && secrets.VITE_CMS_STUDIO_CONFIGURATION || '' }}
