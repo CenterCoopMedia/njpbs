@@ -138,7 +138,7 @@ async function cloudBuildMinutes(client, since) {
 // The rules parts whose file differs from the live release. A read that fails counts as a difference. After a deploy
 // (`retained`), live indexes the file no longer names may stay: the deploy does not delete them without --force.
 async function changedRules(client, parts, { retained = false } = {}) {
-  const { indexesUnchanged, rulesTargets } = await import("./lib/cms-firebase-deploy.mjs");
+  const { indexesUnchanged, readIndexInventory, rulesTargets } = await import("./lib/cms-firebase-deploy.mjs");
   const { liveRulesSource } = await import("./lib/release-drift.mjs");
   const config = JSON.parse(readFileSync(target.firebaseConfig, "utf8"));
   const get = async (label, url) => (await client.request({ url })).data;
@@ -148,10 +148,7 @@ async function changedRules(client, parts, { retained = false } = {}) {
     "firestore:indexes": async () => {
       const database = `https://firestore.googleapis.com/v1/projects/${project}/databases/(default)`;
       const read = async path => (await client.request({ url: `${database}${path}` })).data;
-      const overrides = encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*");
-      return indexesUnchanged({ file: JSON.parse(readFileSync(config.firestore.indexes, "utf8")),
-        indexes: (await read("/collectionGroups/-/indexes")).indexes ?? [],
-        fields: ((await read(`/collectionGroups/-/fields?filter=${overrides}`)).fields ?? []).filter(field => !field.name.includes("__default__")),
+      return indexesUnchanged({ file: JSON.parse(readFileSync(config.firestore.indexes, "utf8")), ...await readIndexInventory(read),
         edition: (await read("")).databaseEdition ?? "STANDARD", retained });
     },
   };

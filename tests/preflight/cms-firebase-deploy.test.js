@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deployFirebase, indexesUnchanged } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
@@ -36,6 +36,21 @@ describe("CMS Firebase deploy", () => {
       changed: async () => ["storage"], wait: async () => {}, say: () => {}, deploy: async args => { calls.push(args[7]); return { ok: true }; } }))
       .rejects.toThrow("Firebase storage: the write was sent but the provider did not show it within 120 s");
     expect(calls).toEqual(["storage"]);
+  });
+
+  it("reads every page of the live indexes and field overrides", async () => {
+    const group = "projects/p/databases/(default)/collectionGroups";
+    const pages = {
+      "/collectionGroups/-/indexes": { indexes: [{ name: "a" }], nextPageToken: "n 2" },
+      "/collectionGroups/-/indexes?pageToken=n%202": { indexes: [{ name: "b" }] },
+      [`/collectionGroups/-/fields?filter=${encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*")}`]:
+        { fields: [{ name: `${group}/__default__/fields/*` }], nextPageToken: "f2" },
+      [`/collectionGroups/-/fields?filter=${encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*")}&pageToken=f2`]:
+        { fields: [{ name: `${group}/events/fields/purgeAt` }] },
+    };
+    const read = async path => { if (!pages[path]) throw new Error(`unexpected ${path}`); return pages[path]; };
+    expect(await readIndexInventory(read)).toEqual({ indexes: [{ name: "a" }, { name: "b" }],
+      fields: [{ name: `${group}/events/fields/purgeAt` }] });
   });
 
   it("finds the indexes unchanged by the rules firebase deploy applies, and changed when one differs", () => {

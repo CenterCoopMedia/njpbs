@@ -53,6 +53,23 @@ export function indexesUnchanged({ file, indexes, fields, edition = "STANDARD", 
     && fields.every(field => spec.fieldOverrides.some(row => named(field, row))));
 }
 
+// Every live index and field override, as the Firestore Admin API lists them across pages. `read(path)` answers one
+// response of the database path.
+export async function readIndexInventory(read) {
+  const all = async (path, key) => {
+    const rows = [];
+    for (let page = ""; page !== undefined;) {
+      const answer = await read(`${path}${page ? `${path.includes("?") ? "&" : "?"}pageToken=${encodeURIComponent(page)}` : ""}`);
+      rows.push(...(answer[key] ?? []));
+      page = answer.nextPageToken || undefined;
+    }
+    return rows;
+  };
+  const overrides = encodeURIComponent("indexConfig.usesAncestorConfig=false OR ttlConfig:*");
+  return { indexes: await all("/collectionGroups/-/indexes", "indexes"),
+    fields: (await all(`/collectionGroups/-/fields?filter=${overrides}`, "fields")).filter(field => !field.name.includes("__default__")) };
+}
+
 export function functionTargets(names, codebase) {
   if (!names.length) throw new Error("The source exports no Function");
   return names.map(name => codebase === "default" ? `functions:${name}` : `functions:${codebase}:${name}`).join(",");
