@@ -171,6 +171,14 @@
   .media-selection-bar .ui-checkbox.media-selection-bar-page .ui-checkbox-box {
     margin-inline-start: var(--cms-space-2);
   }
+
+  /* Keep the count and page control together when the action row is full. */
+  .media-selection-bar[data-presentation="icons"][data-dense-actions] > .media-selection-bar-divider:nth-child(3) {
+    display: block;
+    flex-basis: 100%;
+    height: 0;
+    margin: 0;
+  }
 }
 
 /* The narrowest results keep the page checkbox without its words and drop the dividers;

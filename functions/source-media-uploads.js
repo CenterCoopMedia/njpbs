@@ -35,6 +35,11 @@ const {
 } = require("./lib/source-media-upload-contract");
 const { PART_URL_TTL_SECONDS, compositeSha256, createS3MediaUploader } = require("./lib/s3-media-upload");
 const {
+  MediaCollectionRejection,
+  placeUploadedVideo,
+  requireActiveUploadCollection,
+} = require("./media-collections");
+const {
   FUNCTION_SERVICE_ACCOUNT,
   runtimeAwsConfig,
   runtimeRegistry,
@@ -393,6 +398,7 @@ async function storeCompletedAsset(
     if (!current || current.actorUid !== session.actorUid) {
       throw new SourceUploadError(409, "Upload session changed");
     }
+    let collectionPlacement = current.assetSummary?.collectionPlacement;
     if (existingAssetSnapshot.exists) {
       const existing = parseSourceMediaAsset(asset.id, existingAssetSnapshot.data());
       if (!existing || existing.objectKey !== asset.objectKey ||
@@ -400,6 +406,18 @@ async function storeCompletedAsset(
         throw new SourceUploadError(409, "Asset id is already in use");
       }
     } else {
+      if (current.collectionId) {
+        try {
+          await placeUploadedVideo(transaction, firestore, actor, current.collectionId, {
+            backend: "s3", sourceId: asset.sourceId, id: asset.id,
+          });
+          collectionPlacement = "added";
+        } catch (error) {
+          if (!(error instanceof MediaCollectionRejection)) throw error;
+          // An archived or inaccessible destination must not strand verified video bytes.
+          collectionPlacement = "unavailable";
+        }
+      }
       if (asset.sourceId === "video-library") {
         const holdActive = holdSnapshot.exists && holdSnapshot.data()?.active === true;
         if (!holdActive) {
@@ -418,9 +436,10 @@ async function storeCompletedAsset(
     if (holdSnapshot.exists && holdSnapshot.data()?.active === true) {
       transaction.update(holdRef, { active: false, phase: "consumed" });
     }
-    const summary = sourceMediaAssetDetail(existingAssetSnapshot.exists
+    const detail = sourceMediaAssetDetail(existingAssetSnapshot.exists
       ? parseSourceMediaAsset(asset.id, existingAssetSnapshot.data())
       : parseSourceMediaAsset(asset.id, asset));
+    const summary = { ...detail, ...(collectionPlacement ? { collectionPlacement } : {}) };
     transaction.set(sessionRef, {
       status: "completed",
       version: current.status === "completed" ? current.version : current.version + 1,
@@ -514,11 +533,22 @@ function replayStartedUpload(session, actor, request) {
   if (session.originalName !== request.originalName || session.mimeType !== request.mimeType ||
       session.sizeBytes !== request.sizeBytes || session.lastModified !== request.lastModified ||
       !isDeepStrictEqual(session.metadata, request.metadata) ||
+      session.collectionId !== request.collectionId ||
       !isDeepStrictEqual(session.replacement ?? null, request.replacement ?? null) ||
       !isDeepStrictEqual(session.parentSource ?? null, request.parentSource ?? null)) {
     throw new SourceUploadError(409, "Upload request changed; use the original file and details");
   }
   return { upload: publicUpload(session) };
+}
+
+async function assertUploadDestination(firestore, actor, collectionId, transaction) {
+  try {
+    await requireActiveUploadCollection(firestore, actor, collectionId, ref => transaction.get(ref));
+  } catch (error) {
+    if (!(error instanceof MediaCollectionRejection)) throw error;
+    throw new SourceUploadError(404, "This upload destination is unavailable. Choose another collection or upload without one.",
+      { code: "upload_collection_unavailable" });
+  }
 }
 
 async function startUpload({ actor, firestore, nowFn, request, source, uploader, uuidFn }) {
@@ -534,13 +564,17 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
   }
   const id = request.requestId ?? uuidFn();
   const sessionRef = firestore.collection(COLLECTION).doc(id);
-  if (request.requestId) {
-    const existing = await sessionRef.get();
-    if (existing.exists) {
-      const session = validSession(existing.id, existing.data());
-      if (!session) throw new SourceUploadError(409, "Upload request is unavailable");
-      return replayStartedUpload(session, actor, request);
-    }
+  const existing = request.collectionId
+    ? await firestore.runTransaction(async transaction => {
+      const snapshot = await transaction.get(sessionRef);
+      if (!snapshot.exists) await assertUploadDestination(firestore, actor, request.collectionId, transaction);
+      return snapshot;
+    })
+    : request.requestId ? await sessionRef.get() : null;
+  if (existing?.exists) {
+    const session = validSession(existing.id, existing.data());
+    if (!session) throw new SourceUploadError(409, "Upload request is unavailable");
+    return replayStartedUpload(session, actor, request);
   }
   const assetId = request.replacement?.assetId ?? uuidFn();
   const { now } = currentTime(nowFn);
@@ -560,6 +594,7 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
     metadata: request.metadata,
     ...(request.replacement ? { replacement: request.replacement } : {}),
     ...(request.parentSource ? { parentSource: request.parentSource } : {}),
+    ...(request.collectionId ? { collectionId: request.collectionId } : {}),
     partSize,
     totalParts: Math.ceil(request.sizeBytes / partSize),
     status: "active",
@@ -572,33 +607,40 @@ async function startUpload({ actor, firestore, nowFn, request, source, uploader,
     // Fail before creating multipart storage state; the reservation transaction
     // repeats this check to cover content edits during the external call.
     const publicRecord = (await firestore.doc(`cmsPublicVideos/${assetId}`).get()).data();
-    await require("./lib/source-video-replacement").requirePublicationPermission({ firestore, actor, assetId, publicRecord });
+    await require("./lib/source-video-replacement").requirePublicationPermission({ firestore, transaction: null, actor, assetId, publicRecord });
 
   }
   const started = await uploader.start(source, session);
-  session.s3UploadId = started.uploadId;
+  const startedSession = { ...session, s3UploadId: started.uploadId };
   try {
     if (request.replacement) {
       await firestore.runTransaction(async transaction => {
         // Session and lock commit together. A lost response is replayed below.
         if ((await transaction.get(sessionRef)).exists) throw new SourceUploadError(409, "Upload request is already in use");
         await require("./lib/source-video-replacement").reserveReplacement({
-          firestore, transaction, session, actor, source, now });
-        transaction.create(sessionRef, session);
+          firestore, transaction, session: startedSession, actor, source, now });
+        transaction.create(sessionRef, startedSession);
       });
-    } else await sessionRef.create(session);
+    } else if (request.collectionId) {
+      await firestore.runTransaction(async transaction => {
+        // Keep access in the same read set as creation, including when a start is replayed.
+        if ((await transaction.get(sessionRef)).exists) throw new SourceUploadError(409, "Upload request is already in use");
+        await assertUploadDestination(firestore, actor, request.collectionId, transaction);
+        transaction.create(sessionRef, startedSession);
+      });
+    } else await sessionRef.create(startedSession);
   } catch (error) {
     // A failed create response can still mean Firestore committed the session.
     // Read it before deciding whether this S3 upload is safe to abort.
     const stored = await sessionRef.get();
     const persisted = stored.exists ? validSession(stored.id, stored.data()) : null;
-    if (persisted?.s3UploadId !== session.s3UploadId) {
-      await uploader.cancel(source, session).catch(() => undefined);
+    if (persisted?.s3UploadId !== startedSession.s3UploadId) {
+      await uploader.cancel(source, startedSession).catch(() => undefined);
     }
     if (!persisted) throw error;
     return replayStartedUpload(persisted, actor, request);
   }
-  return { upload: publicUpload(session) };
+  return { upload: publicUpload(startedSession) };
 }
 
 async function signUploadParts({
@@ -635,7 +677,8 @@ async function readCompletedUploadAsset(firestore, session) {
   if (!asset || asset.sourceId !== session.sourceId || (!session.replacement && asset.objectKey !== session.objectKey)) {
     throw new SourceUploadError(410, "Uploaded video is no longer in the library");
   }
-  return sourceMediaAssetDetail(asset);
+  const collectionPlacement = session.assetSummary?.collectionPlacement;
+  return { ...sourceMediaAssetDetail(asset), ...(collectionPlacement ? { collectionPlacement } : {}) };
 }
 
 async function resumeUpload({

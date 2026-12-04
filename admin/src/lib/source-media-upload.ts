@@ -59,7 +59,9 @@ export interface VideoUploadSession {
   expiresAt: string;
   version: number;
 }
-export type VideoUploadResult = SourceMediaAssetSummary;
+export type VideoUploadResult = SourceMediaAssetSummary & {
+  collectionPlacement?: "added" | "unavailable";
+};
 interface CompletedPart { partNumber: number; etag: string; checksumSha256: string }
 interface SignedPart { partNumber: number; url: string; expiresAt: string; requiredHeaders: Record<string, string> }
 interface PreparedPartBatch { numbers: number[]; slices: Blob[]; checksums: string[] }
@@ -158,7 +160,7 @@ function videoMimeType(file: Pick<File, "name">): string {
 }
 
 type StartVideoUploadArgs = [token: string | null | (() => Promise<string>), sourceId: string, file: Pick<File, "name" | "size" | "lastModified">, metadata: VideoUploadMetadata,
-  options?: { requestId?: string; signal?: AbortSignal; replacement?: { assetId: string; expectedVersion: number; confirmed: true } }];
+  options?: { requestId?: string; signal?: AbortSignal; collectionId?: string; replacement?: { assetId: string; expectedVersion: number; confirmed: true } }];
 
 /** Starts a person's video upload and records it in Boardwalk usage. */
 export function startVideoUpload(...args: StartVideoUploadArgs) {
@@ -182,7 +184,8 @@ function requestVideoUploadStart(...[token, sourceId, file, metadata, options = 
     signal.throwIfAborted();
     return postFunction<{ success: true; upload: VideoUploadSession }>("cmsStartSourceMediaUpload", idToken,
       { sourceId, ...(options.requestId === undefined ? {} : { requestId: options.requestId }), originalName: file.name, mimeType: videoMimeType(file), sizeBytes: file.size, lastModified: file.lastModified,
-        ...(options.replacement ? { replacement: options.replacement } : { metadata }) }, {}, { appCheck: true, signal });
+        ...(options.replacement ? { replacement: options.replacement } : { metadata }),
+        ...(options.collectionId ? { collectionId: options.collectionId } : {}) }, {}, { appCheck: true, signal });
   }, options.signal);
 }
 

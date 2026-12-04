@@ -20,7 +20,7 @@ function actionTooltip(button: ReactElement<ButtonProps>, label: string, key: st
 // the count. The caller owns focus after Clear selection.
 
 export interface SelectionBarProps {
-  /** The group's name, such as "Image selection" or "Video selection". */
+  /** The group's name, such as "Collection selection" or "Video selection". */
   label: string;
   count: number;
   /** Selected items not on the visible page. */
@@ -99,7 +99,7 @@ export function SelectionBar({
 
   return (
     <div className="media-selection-dock" ref={dock}>
-      <div aria-label={label} className="media-selection-bar" data-presentation={presentation} role="group"
+      <div aria-label={label} className="media-selection-bar" data-presentation={presentation} data-dense-actions={promoted.length >= 3 || undefined} role="group"
         onFocusCapture={event => {
           const port = event.currentTarget;
           const target = event.target.closest<HTMLElement>(".ui-checkbox") ?? event.target;
@@ -142,7 +142,11 @@ export function SelectionBar({
             aria-describedby={action.disabledReason ? reasonId : undefined}
             className="media-selection-bar-action"
             disabled={(actionsDisabled && action.id !== allowActionWhileDisabled) || Boolean(action.disabledReason)}
-            onClick={() => onAction(action.id)}
+            onClick={event => {
+              // Some browsers leave mouse-activated buttons unfocused. The picker needs its opener.
+              if (action.id === "collect") event.currentTarget.focus();
+              onAction(action.id);
+            }}
             variant="ghost"
             size="standard"
           >

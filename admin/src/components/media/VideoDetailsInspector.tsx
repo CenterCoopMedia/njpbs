@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
@@ -99,7 +100,9 @@ export function VideoDetailsInspector({
   commentTiming,
   deleteConfirmationId,
   disabled = false,
+  favoriteControl,
   feedback: sharedFeedback,
+  collapseFeedback,
   footerTarget,
   getIdToken,
   hasOtherDirty = false,
@@ -130,8 +133,10 @@ export function VideoDetailsInspector({
   commentTiming?: CommentTiming;
   deleteConfirmationId: string;
   disabled?: boolean;
+  favoriteControl?: ReactNode;
   /** Feedback loaded by the viewer, so the player timeline and this list share one state. */
   feedback?: MediaFeedback;
+  collapseFeedback?: boolean;
   /** Stable full-viewer action slot; the media frame places it in the header. */
   footerTarget?: HTMLElement | null;
   getIdToken: () => Promise<string>;
@@ -302,7 +307,7 @@ export function VideoDetailsInspector({
 
   const headerSave = useContext(MediaDialogContext).actionsInHeader && Boolean(footerTarget);
   const iconSave = useControlPresentation() === "icons" && headerSave;
-  const actions = <div className="video-inspector-actions">
+  const actions = <div className="video-inspector-actions">{favoriteControl}
     {canEditMetadata ? <AsyncActionButton variant={headerSave ? "ghost" : "primary"}
       className={iconSave ? "media-details-save-icon" : undefined}
       form={metadataFormId} type="submit" disabled={busy || !detailsDirty}
@@ -417,7 +422,7 @@ export function VideoDetailsInspector({
         }}>Delete from library</Button>}
       </InspectorSection> : null}
   </>;
-  const feedbackSections = <MediaFeedbackSections feedback={feedback} locked={disabled || saving || deleting}
+  const feedbackSections = <MediaFeedbackSections feedback={feedback} defaultOpen={!collapseFeedback} locked={disabled || saving || deleting}
         context={contextual ? { view: contextView, id: contextId } : undefined}
         commentsTarget={commentsTarget}
         onCommentDirtyChange={setCommentDirty} reviewSaveMode="separate" timing={commentTiming} />;

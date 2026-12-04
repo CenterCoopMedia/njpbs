@@ -17,8 +17,15 @@ describe("last media tab", () => {
     expect(localStorage.getItem(lastMediaTabKey("u1"))).toBe("/media/videos/station-archive");
   });
 
+  it("reopens Favorites and remembers a collection detail as the Collections tab", () => {
+    writeLastMediaTab("u1", "/media/favorites");
+    expect(readLastMediaTab("u1", () => true)).toBe("/media/favorites");
+    writeLastMediaTab("u1", `/media/collections/${"a".repeat(64)}`);
+    expect(readLastMediaTab("u1", () => true)).toBe("/media/collections");
+  });
+
   it("ignores a stored path that is no longer a tab", () => {
-    localStorage.setItem(lastMediaTabKey("u1"), "/media/favorites");
+    localStorage.setItem(lastMediaTabKey("u1"), "/media/sources");
     expect(readLastMediaTab("u1", () => true)).toBeNull();
   });
 });

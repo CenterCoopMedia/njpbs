@@ -15,12 +15,17 @@ import { connectVideoTransfers, uploadWorkChanged } from "./upload-batch-store";
 // Queue rows persist in localStorage; file bytes stay in this tab's memory, so a reload or
 // sign-out still ends a transfer, and upload-batch-store's warnings count them.
 
+function destinationUnavailable(error: unknown) {
+  return error instanceof HttpError && error.status === 404 && error.data.code === "upload_collection_unavailable";
+}
+
 export interface TransferDraft {
   name: string;
   description: string;
   credit: string;
   license: string;
   tags: UploadMediaTagDraft;
+  collection?: { id: string; name: string };
   metadataUpdateRequested: boolean;
   metadataRequestOverridden?: boolean;
   nameOverridden?: boolean;
@@ -72,6 +77,15 @@ function restoredTagText(value: unknown): string {
   return typeof value === "string" && value.length <= 2_429 ? value : "";
 }
 
+function restoredCollection(value: unknown): TransferDraft["collection"] {
+  if (!value || typeof value !== "object") return undefined;
+  const { id, name } = value as { id?: unknown; name?: unknown };
+  if (typeof id === "string" && /^[0-9a-f]{64}$/.test(id) && typeof name === "string" && name.length <= 120) {
+    return { id, name };
+  }
+  return undefined;
+}
+
 function restoredDraft(value: unknown, fileName: string): TransferDraft {
   const fallback = defaultDraft(fileName);
   if (!value || typeof value !== "object" || Array.isArray(value)) return fallback;
@@ -95,6 +109,7 @@ function restoredDraft(value: unknown, fileName: string): TransferDraft {
       ? candidate.tagsOverridden
       : Boolean(uploadMediaTagsText({ committed: restoredTagText(tags?.committed), draft: restoredTagText(tags?.draft) }).trim()),
     rightsStatus: candidate.rightsStatus === "complete" ? "complete" : "pending",
+    collection: restoredCollection(candidate.collection),
   };
 }
 export function draftFor(transfer: Transfer): TransferDraft {
@@ -413,6 +428,7 @@ export class VideoTransferQueue {
     let phase: TransferPhase = "checking";
     let transferred = 0;
     let session = row.session;
+    const collectionId = row.draft?.collection?.id;
     const firstStart = row.startRequested === false;
     this.update(row.id, phase);
     try {
@@ -424,7 +440,7 @@ export class VideoTransferQueue {
         }
         session = (await startVideoUpload(this.getIdToken, this.sourceId, row,
           metadataFor(row),
-          { requestId: row.id, signal: controller.signal })).upload;
+          { requestId: row.id, signal: controller.signal, ...(collectionId ? { collectionId } : {}) })).upload;
         this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
       }
       const asset = await transferVideo({ file, sourceId: this.sourceId, session, getIdToken: this.getIdToken, signal: controller.signal,
@@ -454,9 +470,9 @@ export class VideoTransferQueue {
         this.view?.onUploaded?.(asset);
       }
     } catch (error) {
-      if (!session && firstStart && (error instanceof RequestNotDispatchedError ||
-          error instanceof VideoUploadValidationError ||
-          (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))) {
+      if (!session && (destinationUnavailable(error) || (firstStart &&
+          (error instanceof RequestNotDispatchedError || error instanceof VideoUploadValidationError ||
+           (error instanceof HttpError && [400, 403, 404, 413].includes(error.status)))))) {
         this.store(this.rows.map(item => item.id === row.id
           ? { ...item, queued: false, startRequested: false }
           : item));
@@ -577,10 +593,15 @@ export class VideoTransferQueue {
         return true;
       }
       if (!session && row.startRequested) {
-        session = (await findVideoUploadSession(this.getIdToken, this.sourceId, row,
-          metadataFor(row),
-          { requestId: row.id })).upload;
-        this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+        const collectionId = row.draft?.collection?.id;
+        try {
+          session = (await findVideoUploadSession(this.getIdToken, this.sourceId, row,
+            metadataFor(row),
+            { requestId: row.id, ...(collectionId ? { collectionId } : {}) })).upload;
+          this.store(this.rows.map(item => item.id === row.id ? { ...item, session } : item));
+        } catch (error) {
+          if (!destinationUnavailable(error)) throw error;
+        }
       }
       if (session) {
         try { await cancelVideoUpload(this.getIdToken, this.sourceId, session); }

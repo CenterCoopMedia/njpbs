@@ -11,6 +11,8 @@ import staffAccess from "../../functions/staff-access.js";
 import preview from "../../functions/preview.js";
 import templates from "../../functions/post-templates.js";
 import authorProfiles from "../../functions/author-profiles.js";
+import favorites from "../../functions/media-favorites.js";
+import collections from "../../functions/media-collections.js";
 import discovery from "../../functions/lib/media-discovery.js";
 
 const project = "demo-njpbs";
@@ -218,10 +220,22 @@ describe("tier readers through real Auth and Firestore", () => {
     expect((await database.collection("cmsAuthorProfilesPublic").get()).size).toBe(0);
     expect((await database.collection("admin_logs").get()).size).toBe(0);
   });
+  it("requires a media capability to list or open collections", async () => {
+    await database.collection("users").doc(uid).set({ active: true, email });
+    const list = collections.createCmsListMediaCollectionsHandler({ firestore: database });
+    const detail = collections.createCmsListMediaCollectionItemsHandler({ firestore: database });
+    expect((await call(list, { scope: "all_staff", lifecycle: "active" })).statusCode).toBe(403);
+    expect((await call(detail, { collectionId: "a".repeat(64) })).statusCode).toBe(403);
+
+    await setTier("viewer");
+    expect((await call(list, { scope: "all_staff", lifecycle: "active" })).statusCode).toBe(200);
+  });
+
   it.each([null, "invalid"])("invalid tier %s cannot pass an account-only media admission gate", async (tier) => {
     await setTier(tier);
     expect((await call(media.createCmsListMediaHandler(), {
       profilePhotoScope: "self", categories: ["staff-profile"], kinds: ["image"],
     })).statusCode).toBe(403);
+    expect((await call(favorites.createCmsListMediaFavoritesHandler(), {})).statusCode).toBe(403);
   });
 });

@@ -4,7 +4,7 @@ import { focusMediaDialogNavigation, mediaDialogNavigation } from "../components
 import { ActionControl } from "../components/ui/ActionControl";
 import { Menu } from "../components/ui/Menu";
 import { createPortal } from "react-dom";
-import { MediaPreviewHeaderActions } from "../components/media/MediaPreviewHeaderActions";
+import { MediaPreviewHeaderActions, type MediaPreviewHeaderActionsProps } from "../components/media/MediaPreviewHeaderActions";
 import { formatMediaDuration, formatMediaUpdated, formatVideoBytes } from "../lib/media-format";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 import type { Principal } from "../../../packages/content-core/src/rbac";
@@ -31,6 +31,8 @@ import { cachedPoster, cachePoster, invalidatePoster, setMediaCachePrincipal, se
 import { useRegisterExitGuard } from "./ExitGuard";
 import { parseMediaWorkspacePath } from "../lib/routes";
 import { LeaveGuardDialog } from "./LeaveGuardDialog";
+import { useMediaFavorites } from "../lib/use-media-favorites";
+import type { MediaFavoriteRef } from "../lib/media-favorites";
 import { MediaContextMenu } from "../components/media/MediaContextMenu";
 import { restoreMediaFocus, type MediaGridHandle, type MediaGridItemContext } from "../components/media/MediaGrid";
 import { MediaRow } from "../components/media/MediaRow";
@@ -70,6 +72,7 @@ import { mediaShortcutBlocked } from "../lib/media-search";
 import { splitUploadFiles, videoUploadCompletionMessage } from "../lib/upload-destination";
 import { routeChosenFiles } from "../lib/upload-router";
 import { useSuccessNotice } from "../components/ui/SuccessNoticeRegion";
+import { useFavoriteUndo } from "../lib/use-favorite-undo";
 import { useClearFilterUndo } from "../lib/use-clear-filter-undo";
 import "./SourceMediaLibrary.css";
 import { canPlayInBrowser, SourceMediaFileChangedError } from "../lib/source-media-read";
@@ -162,6 +165,7 @@ export interface VideoPreviewProps {
   navigationBlocked: boolean;
   onDiscardNavigation: () => void;
   onKeepNavigation: () => void;
+  favorite?: MediaPreviewHeaderActionsProps["favorite"];
   pageTags?: readonly string[];
   recentTags?: readonly string[];
   onTagsSaved?: (tags: readonly string[]) => void;
@@ -173,6 +177,7 @@ export interface VideoPreviewProps {
 }
 
 export interface VideoViewerBodyProps extends Omit<VideoPreviewProps, "steppingOrder" | "onStep" | "onClose"> {
+  collapseFeedback?: boolean;
   closePrompt?: ReactNode;
   deleteConfirmationId: string;
   headerTarget: HTMLDivElement | null;
@@ -206,6 +211,7 @@ export function VideoViewerBody({
   navigationBlocked,
   onDiscardNavigation,
   onKeepNavigation,
+  favorite,
   pageTags = [],
   recentTags = [],
   onTagsSaved,
@@ -213,6 +219,7 @@ export function VideoViewerBody({
   closePrompt,
   deleteConfirmationId,
   headerTarget, factsTarget, footerTarget, sourceLabel,
+  collapseFeedback,
 }: VideoViewerBodyProps) {
   const [workspaceView, setWorkspaceView] = useState<"watch" | "transcript" | "comments">(initialConfirmDelete || initialClipRange || initialSeek > 0 || asset.viewingCopy?.state !== "ready" ? "watch" : "transcript");
   const [correctionReturnTarget, setCorrectionReturnTarget] = useState<HTMLDivElement | null>(null);
@@ -681,11 +688,14 @@ export function VideoViewerBody({
       production.seekPlayback(seconds);
       requestAnimationFrame(() => player.current?.focus());
     }} /> : null;
+  const previewReady = access && accessIdentity.current === `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}`;
+  const previewLoading = !previewReady && !previewError && !renewing;
   const preview = <>
       {closePrompt}
       {canPlayInBrowser(asset) ? <>
         <div className="source-video-review" onKeyDown={onPlayerKeyDown}>
-        {access && accessIdentity.current === `${asset.sourceId}/${asset.id}/${asset.fileVersion ?? ""}` ? <div className="source-video-surface" style={{ width: hasTranscriptPane ? undefined : `min(100%, ${60 * playerAspectRatio}dvh)` }}><video ref={player} className="source-video-player" src={access.url} controls controlsList="nodownload" onContextMenu={event => event.preventDefault()} playsInline preload="metadata" style={{ aspectRatio: playerAspectRatio }}
+        {previewReady || previewLoading ? <div className="source-video-surface" style={{ width: hasTranscriptPane ? undefined : `min(100%, ${60 * playerAspectRatio}dvh)` }}>
+          {previewReady ? <video ref={player} className="source-video-player" src={access?.url} controls controlsList="nodownload" onContextMenu={event => event.preventDefault()} playsInline preload="metadata" style={{ aspectRatio: playerAspectRatio }}
           aria-label={`Preview ${asset.name}`} onTimeUpdate={() => { position.current = player.current?.currentTime ?? 0; production.onTimeUpdate(); }}
           onLoadedMetadata={() => {
             if (!player.current) return;
@@ -707,25 +717,26 @@ export function VideoViewerBody({
             resumePlayback.current = false;
           }}
           onError={() => { setCanRefreshPreview(true); setPreviewError("Playback stopped. Refresh the preview to renew access, or download the original file."); }} />
-          {commentTiming ? <VideoReviewSeek currentSeconds={production.playbackSeconds} durationMs={durationMs} disabled={!access}
+          : <div className="source-video-player source-video-loading" style={{ aspectRatio: playerAspectRatio }}><LoadingIndicator label="Opening private preview" /></div>}
+          {commentTiming ? <VideoReviewSeek currentSeconds={production.playbackSeconds} durationMs={durationMs} disabled={!previewReady}
             onSeek={production.seekPlayback}>
             <MediaCommentTimeline comments={timelineComments} durationMs={durationMs}
               activeId={activeCommentId} onOpen={openComment} />
           </VideoReviewSeek> : null}
-          </div>
-          : !previewError && !renewing ? <div className="source-video-loading"><LoadingIndicator label="Opening private preview" /></div> : null}
+          </div> : null}
         {commentTiming ? <>
           <p className="source-video-shortcuts">With the player or comment markers focused: C comments at this {commentRate ? "frame" : "time"}, I and O set a range, [ and ] go to the previous or next comment.</p>
         </> : null}
         </div>
-        {access && viewingCopy?.state === "ready" ? <p className="source-video-ready">Preview ready to watch in your browser.</p>
-          : access && viewingCopy ? <p className="source-video-ready">Playing the browser-compatible original while the web copy is not ready.</p> : null}
+        {viewingCopy && (previewReady || previewLoading) ? <p className="source-video-ready" data-pending={previewLoading || undefined}>
+          {viewingCopy.state === "ready" ? "Preview ready to watch in your browser." : "Playing the browser-compatible original while the web copy is not ready."}
+        </p> : null}
       </> : <EmptyState title={emptyPreview.title} description={emptyPreview.description} />}
       {asset.sourceId === "video-library" ? null
         : <p className="source-video-private"><Icon name="lock" /> Only authorized Boardwalk staff can open this video.</p>}
       {navigationBlocked ? <LeaveGuardDialog onConfirm={onDiscardNavigation} onCancel={onKeepNavigation} /> : null}
   </>;
-  const details = <VideoDetailsInspector contextual={hasTranscriptPane} contextId={contextId} contextView={contextView}
+  const details = <VideoDetailsInspector collapseFeedback={collapseFeedback} contextual={hasTranscriptPane} contextId={contextId} contextView={contextView}
       commentsTarget={hasTranscriptPane && sideBySide && workspaceView === "comments" ? commentsTarget : undefined}
       onContextViewChange={hasTranscriptPane ? selectContextView : undefined}
       onDetailsRequested={hasTranscriptPane ? () => selectContextView("details") : undefined}
@@ -753,7 +764,7 @@ export function VideoViewerBody({
     />;
   return <>
     {headerTarget ? createPortal(<MediaPreviewHeaderActions downloads={downloads} bookmarks={bookmarks}
-      copyLink={() => mediaPermalink(mediaVideosPath(asset.sourceId), asset.id, player.current?.currentTime ?? initialSeek)} />, headerTarget) : null}
+      favorite={favorite} copyLink={() => mediaPermalink(mediaVideosPath(asset.sourceId), asset.id, player.current?.currentTime ?? initialSeek)} />, headerTarget) : null}
     {factsTarget ? createPortal(facts, factsTarget) : null}
     <MediaDialogNotice>{previewError ? <InlineMessage tone="error" title="Video access needs attention">{previewError}
       {canRefreshPreview ? <Button onClick={() => refreshPreview(true)}>Refresh preview</Button> : null}
@@ -1302,8 +1313,14 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     }
   }
   function focusSearch() { document.getElementById("video-search")?.focus(); }
+  const favoriteRefs: MediaFavoriteRef[] = page?.records.map(asset => ({ backend: "s3" as const, sourceId: asset.sourceId, id: asset.id })) ?? [];
+  if (selected && !page?.records.some(asset => asset.id === selected.id && asset.sourceId === selected.sourceId)) {
+    favoriteRefs.push({ backend: "s3", sourceId: selected.sourceId, id: selected.id });
+  }
+  const favorites = useMediaFavorites(userId, favoriteRefs, getIdToken);
+  const favoriteUndo = useFavoriteUndo(userId, favorites);
   const bulk = useSourceMediaBulkEditing({
-    source, userId, getIdToken, records: loading || error ? [] : page?.records ?? [],
+    source, userId, getIdToken, favorites, records: loading || error ? [] : page?.records ?? [],
     pageTags: pageVideoTags, recentTags: recentVideoTags,
     onTagsSaved: rememberVideoTags,
     disabled: Boolean(selected) || loading || Boolean(error) || metadataDirty || metadataSaving || visibleUploadOpen,
@@ -1452,8 +1469,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   const pendingRouteNavigation = useRef(false);
   pendingRouteNavigation.current = blocker.state !== "unblocked";
   const navigationBlocked = blocker.state === "blocked" && !metadataSaving && !bulk.saving;
-  // Selecting from a card waits while the viewer or the batch editor is open, or while details
-  // hold unsaved work (the images page's guard).
+  // Selecting, favoriting or collecting from a card waits while the viewer, the batch editor or
+  // the collection picker is open, or while details hold unsaved work (the images page's guard).
   const uploadOpenBlockedReason = routedLibraryActive
     ? "Finish the current Images upload first."
     : metadataDirty || metadataSaving
@@ -1601,6 +1618,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
     if (id === "uploader") { showUploader(asset); return; }
     if (cardsLocked) return;
     if (id === "quick-look") { openQuickLook(asset); return; }
+    if (id === "favorite") void favoriteUndo.toggle({ backend: "s3", sourceId: asset.sourceId, id: asset.id }, asset.name);
+    if (id === "collect") bulk.collect(asset);
     if (id === "select") bulk.changeSelection(toggleSelection(bulk.selection, asset, bulk.rules));
     if (id === "delete") openVideo(asset, { confirmDelete: true });
   }
@@ -1608,7 +1627,7 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   // with its own Escape.
   function escapeResults() {
     if (bulk.selection.items.length > 0) {
-      bulk.clear();
+      if (!bulk.pickerOpen) bulk.clear();
       return;
     }
     if (search || searchDraft.current) {
@@ -1621,6 +1640,9 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
   // cells sit in the same context menu, so the row stays the grid's row. cardsLocked is the
   // one guard. Both take the same VideoPoster, so switching View reuses cached posters.
   function renderTile(asset: SourceMediaAssetSummary, context: MediaGridItemContext) {
+    const ref = { backend: "s3" as const, sourceId: asset.sourceId, id: asset.id };
+    const favorite = favorites.value(ref);
+    const favoritePending = favorites.pending(ref);
     const canDelete = source.canDelete === true;
     const selectionBusy = bulk.selectionBusy;
     const selectionMenu = context.selected && bulk.selection.items.length > 1 ? {
@@ -1637,14 +1659,15 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       canEditSelection={source.canEditMetadata}
       selectionBusy={selectionBusy}
       selectionActions={bulk.selectionActions}
+      favoriteSettled={favorite !== undefined && !favoritePending}
       onAction={id => tileAction(asset, id)}
       onSelectionAction={bulk.selectionAction}
       selectionCount={bulk.selection.items.length}
-      tile={{ surface: "video", name: asset.name, selected: context.selected, canDelete, uploader: canFilterUploader ? asset.uploadedBy : undefined, quickLook: true, download: mediaTileDownload({ surface: "video", asset }) }}>
+      tile={{ surface: "video", name: asset.name, favorite: favorite === true, available: true, selected: context.selected, canDelete, uploader: canFilterUploader ? asset.uploadedBy : undefined, quickLook: true, download: mediaTileDownload({ surface: "video", asset }) }}>
       {children}
     </MediaContextMenu>;
     const shared = {
-      actionsDisabled: cardsLocked, asset, canDelete, fields: visibleVideoFields, quickLook: true, download: true,
+      actionsDisabled: cardsLocked, asset, canDelete, favorite, favoritePending, fields: visibleVideoFields, quickLook: true, download: true,
       showUploaderFilter: canFilterUploader,
       onAction: (id: MediaTileActionId) => tileAction(asset, id), onOpen: () => openVideo(asset),
       onSelectChange: context.onSelectChange, opened: asset.id === selected?.id, selected: context.selected,
@@ -1853,6 +1876,8 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       related={source.id === "video-library" ? <VideoMeaningSearch key={`${userId}:${source.id}:${shownSearchRevision}`} userId={userId} sourceId={source.id} query={search} getIdToken={getIdToken} filters={activeFilter} disabled={contentLocked || !!selected || bulk.open || visibleUploadOpen}
         renderPoster={asset => <VideoPoster asset={asset} getIdToken={getIdToken} />}
         onOpen={(asset, seconds) => { if (!contentLockedRef.current && !selectedRef.current && !bulk.open && !visibleUploadOpen) openVideo(asset, { seek: seconds }); }} /> : null}
+      favoriteError={favorites.loadError || favorites.saveError}
+      onRetryFavorites={favorites.loadError ? favorites.retry : undefined} favoriteRetryDisabled={favorites.retryDisabled}
       sizeSortFallback={sizeSortFallback && videoQuery.sort === "updated_desc"}
       selectionStatus={selectionStatus} viewerAnnouncement={viewerAnnouncement}
       resultSummaryRef={resultSummaryRef}
@@ -1939,7 +1964,11 @@ export function SourceMediaLibrary({ principal, source, getIdToken, userId, onEx
       onDiscardNavigation={discardNavigation}
       onUpdated={updateSelectedVideo} onSaveReceipt={offerVideoSaveUndo}
       onSaveSuccess={(asset) => notice.show(`${asset.name} details saved.`)}
-      onClose={() => { void closeVideo(); }} /> : null}
+      onClose={() => { void closeVideo(); }}
+      favorite={{ name: selected.name,
+        favorite: favorites.value({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
+        pending: favorites.pending({ backend: "s3", sourceId: selected.sourceId, id: selected.id }),
+        onToggle: () => void favoriteUndo.toggle({ backend: "s3", sourceId: selected.sourceId, id: selected.id }, selected.name) }} /> : null}
     {bulk.editor({ navigationBlocked, onKeepNavigation: keepNavigation, onDiscardNavigation: discardNavigation })}
     {!selected && !bulk.reviewOpen && navigationBlocked ? <LeaveGuardDialog
       onConfirm={() => { bulk.discard(); discardNavigation(); }} onCancel={keepNavigation} /> : null}
