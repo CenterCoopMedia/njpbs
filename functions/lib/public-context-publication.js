@@ -40,10 +40,13 @@ function missingPublicContextConsumers(queue, identity, requiredConsumers, route
 }
 function frozenContextMatches(preparation, selected, runtime) {
   const frozen = preparation?.frozenContext;
+  const postWithdrawalRevision = frozen?.postWithdrawalRevision ?? 0;
+  const recordWithdrawalRevision = frozen?.recordWithdrawalRevision ?? 0;
   return Boolean(frozen && selected && ownsPublication(preparation, runtime) && preparation.contextDigest === selected.contextDigest &&
     frozen?.revision === selected?.contextRevision && Number.isSafeInteger(frozen.revision) && frozen.revision > 0 &&
-    [frozen.withdrawalRevision, frozen.postWithdrawalRevision ?? 0, frozen.homeRevision]
-      .every(value => Number.isSafeInteger(value) && value >= 0));
+    [frozen.withdrawalRevision, postWithdrawalRevision, recordWithdrawalRevision, frozen.homeRevision]
+      .every(value => Number.isSafeInteger(value) && value >= 0) &&
+    postWithdrawalRevision + recordWithdrawalRevision <= frozen.withdrawalRevision);
 }
 
 // The selected preparation may finish its frozen context while newer changes
@@ -62,6 +65,7 @@ async function readSelectedPublicContextInTransaction({ transaction, firestore, 
   return { ...context, ...sourceTime, digest: selected.contextDigest, contextRevision: preparation.frozenContext.revision,
     withdrawalRevision: preparation.frozenContext.withdrawalRevision,
     postWithdrawalRevision: preparation.frozenContext.postWithdrawalRevision ?? 0,
+    recordWithdrawalRevision: preparation.frozenContext.recordWithdrawalRevision ?? 0,
     homeRevision: preparation.frozenContext.homeRevision };
 }
 function verifiedPreparation(value, runtime, contextDigest) {

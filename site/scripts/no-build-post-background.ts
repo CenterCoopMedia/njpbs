@@ -193,6 +193,7 @@ export function noBuildPostMaintenance({ firestore, firebaseApp, commitSha, stat
         ...(publicContext ? { frozenContext: before?.frozenContext ?? { revision: publicContext.revision,
           withdrawalRevision: publicContext.withdrawalRevision ?? 0,
           postWithdrawalRevision: publicContext.postWithdrawalRevision ?? 0,
+          recordWithdrawalRevision: publicContext.recordWithdrawalRevision ?? 0,
           homeRevision: publicContext.homeRevision ?? 0 } } : {}),
         ...(contextOnly && admitted.publicContext?.recordFamilies?.length ? { recordFamilies: admitted.publicContext.recordFamilies } : {}),
         ...(contextOnly && admitted.publicContext?.videoCatalog === true ? { videoCatalog: true } : {}),
