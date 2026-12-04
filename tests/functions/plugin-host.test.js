@@ -11,6 +11,8 @@ import datasetRefresh from "../../functions/dataset-refresh.js";
 import datasetDependencies from "../../functions/lib/dataset-dependencies.js";
 import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
+import templateSchema from "../fixtures/plugins/electricity-price.schema.json";
+import templateFeed from "../fixtures/plugins/electricity-feed.json";
 
 const { db, admin } = firebase;
 const { connectionRef, publishConnectedRelease } = pluginConnections;
@@ -649,5 +651,53 @@ describe("install from a link", () => {
     expect((await db.doc(`cmsPluginVersions/link-demo-${MOVED}`).get()).exists).toBe(false);
     // A later review of the installed plugin says so; updates come through its own panel.
     expect((await review(LINKED)).body.preview.installed).toBe(true);
+  });
+});
+
+describe("connecting a dataset checks it against the template schema", () => {
+  const TEMPLATE = "example-org/template-plugin";
+  const templateRelease = (patch = {}) => ({ ...templateFeed.data, ...patch });
+  // Boardwalk requires comparisons in the release's own unit.
+  const inUnit = unit => ({ unit, comparators: templateFeed.data.comparators.map(item => ({ ...item, unit })) });
+  async function approvedDataset(release) {
+    const id = `plugin-${randomUUID()}`, releaseId = randomUUID(), ref = db.doc(`cmsDatasets/${id}`);
+    await ref.set({ title: "Template dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1, state: "approved",
+      archived: false, approvedReleaseId: releaseId, updatedBy: adminAccount.uid, updatedAt: new Date().toISOString() });
+    await approve(ref, releaseId, release);
+    return id;
+  }
+  async function approve(ref, releaseId, release) {
+    const digest = datasetDependencies.digest(release);
+    await ref.collection("releases").doc(releaseId).set({ approvedRevision: 1, approvedDigest: digest });
+    await ref.collection("releases").doc(releaseId).collection("revisions").doc("1").set({ datasetId: ref.id, releaseId, revision: 1, digest, release });
+  }
+  const connect = (datasetId, baseVersion) => call({ action: "connect", pluginId: "template-hub", datasetKey: "electricity", datasetId, baseVersion });
+
+  it("refuses another kind of data, accepts a staff correction, and allows the bound dataset again after a schema change", async () => {
+    files = { ...files, [`https://api.github.com/repos/${TEMPLATE}`]: { id: 4343, full_name: TEMPLATE, default_branch: "main" },
+      [`https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/boardwalk-plugin.json`]: { ...manifest(), id: "template-hub", name: "Template hub" },
+      [`https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/schemas/electricity.json`]: templateSchema };
+    const installed = await call({ action: "install", repository: TEMPLATE, commit: COMMIT, repositoryId: 4343, screenAudience: "admin", baseVersion: 0 });
+    expect(installed.status, installed.body.error).toBe(200);
+    expect((await call({ action: "enable", pluginId: "template-hub", baseVersion: 1 })).status).toBe(200);
+
+    // The dev mistake: an electricity source pointed at the minimum wage dataset.
+    const wage = await approvedDataset(templateRelease({ label: "New Jersey minimum hourly wage", ...inUnit("usd_hour") }));
+    expect(await connect(wage, 0)).toMatchObject({ status: 409,
+      body: { error: "The Boardwalk dataset field unit does not match the plugin schema. Choose a different dataset." } });
+
+    // A staff correction keeps its release, so the latest approved revision says "correction".
+    const corrected = await approvedDataset(templateRelease({ changeKind: "correction", changeNote: "Fixed the September rate." }));
+    const first = await connect(corrected, 0);
+    expect(first.status, first.body.error).toBe(200);
+
+    // After a schema change the bound dataset's release predates the new schema; connecting it again clears the hold.
+    const releaseId = (await db.doc(`cmsDatasets/${corrected}`).get()).data().approvedReleaseId;
+    await approve(db.doc(`cmsDatasets/${corrected}`), releaseId, templateRelease(inUnit("percent")));
+    const again = await connect(corrected, 1);
+    expect(again.status, again.body.error).toBe(200);
+    expect(again.body.connection).toMatchObject({ configRevision: 2, config: { datasetId: corrected } });
+    // Another dataset with that same release is still refused.
+    expect((await connect(await approvedDataset(templateRelease(inUnit("percent"))), 2)).status).toBe(409);
   });
 });

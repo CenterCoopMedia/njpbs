@@ -71,7 +71,7 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
       admit({ context: { plugin } }) {
         if (request.action !== "pause" && !plugin.enabled) fail("Turn the plugin on before you change its connections.", 409);
       },
-      async configure({ transaction, context: { plugin, version, dataset } }) {
+      async configure({ transaction, before, context: { plugin, version, dataset } }) {
         if (!version.manifest.permissions.includes("datasets:connect")) fail("The active plugin version does not ask for automatic data updates.", 403);
         if (dataset.kind !== "dataset-release") fail("Only dataset-release feeds can connect to a Boardwalk dataset.");
         const target = (await transaction.get(firestore.doc(`${DATASET_COLLECTION}/${request.datasetId}`))).data();
@@ -82,10 +82,14 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
           ({ release } = await readApprovedDatasetRelease({ firestore, transaction, datasetId: request.datasetId,
             version: { mode: "latestApproved" }, record: target }));
         }
-        // An empty dataset can receive its first release through the usual approval flow.
-        if (release) {
+        // An empty dataset can receive its first release through the usual approval flow. Connecting the
+        // same dataset again after a schema change skips the check: its release predates the new schema,
+        // and the next feed waits for approval.
+        if (release && before?.config?.datasetId !== request.datasetId) {
           const validate = schemaValidator(schema);
-          if (!validate(release)) {
+          // The check asks whether the dataset holds this plugin's kind of data. changeKind records how
+          // staff approved the revision (a correction keeps its release), so the check reads it as new.
+          if (!validate({ ...release, changeKind: "new_release" })) {
             const [error] = validate.errors;
             const property = error.params.missingProperty ?? error.params.additionalProperty;
             const path = [error.instancePath.slice(1).replaceAll("/", "."), property].filter(Boolean).join(".") || "release";
