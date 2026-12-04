@@ -112,7 +112,9 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
     if (context.schemaVersion !== 1 || !Number.isSafeInteger(context.revision) || context.revision < 1 ||
         !["starting", "ready", "paused"].includes(cloud?.phase) || cloud.commitSha !== options.commitSha ||
         cloud.serializerId !== target.serializerId) refuse();
-    // The Post schema changes only after public Worker activation settles.
+    // The release runner settles public Worker activation before it deploys
+    // the publisher. install-dev-publisher also requires an idle pointer at
+    // this commit before it uploads the publisher.
     if (!pages && !records && pointer.activeCommitSha !== options.commitSha) refuse();
     // A visible owner can retain a withdrawal made before its current operation.
     // Read that marker along with older invisible and static owners (#1140).

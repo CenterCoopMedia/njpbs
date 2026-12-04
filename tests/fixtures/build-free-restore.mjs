@@ -28,7 +28,7 @@ const db = getFirestore(app);
 const postId = "restore-fixture";
 const queueId = "11111111111111111111";
 const rendererSha = "a".repeat(40);
-let now = Date.parse("2026-10-10T12:00:00Z");
+const now = Date.parse("2026-10-10T12:00:00Z");
 const hash = value => createHash("sha256").update(value).digest("hex");
 // Firestore map order is not part of the data contract. Timestamp.toJSON keeps
 // seconds/nanoseconds in the comparison, and array order remains significant.
@@ -62,7 +62,7 @@ const owner = background.createPostBackgroundOutputs({ firestore: db, enabled: t
     routes: [{ path: "/posts/restore-fixture/", sourceVersion: 2, digest: task.dependencies.after.digest }] },
   files: routes[task.output].map(path => ({ path, contentType: "text/plain", bytes: bytes(task.output, path) })) }),
 });
-const read = path => owner.serve(new Request(`https://example.test${path}`));
+const read = (path, options) => owner.serve(new Request(`https://example.test${path}`), options);
 
 async function seed() {
   assert.equal((await db.listCollections()).length, 0, "Seed target must be empty");
@@ -156,18 +156,22 @@ async function verify() {
   await db.runTransaction(async transaction => {
     transaction.update(db.doc(`cmsPosts/${postId}`), { publiclyVisible: false });
     transaction.update(db.doc(pilot.STATE_PATH), { visible: false });
-    context.bumpPublicContextRevision(transaction, db, { withdrawal: true });
+    context.bumpPublicContextRevision(transaction, db, { withdrawal: true, postWithdrawal: true });
   });
   const gone = await pilot.readNoBuildPostDecision({ firestore: db, path: "/posts/restore-fixture/", rendererSha });
   assert.equal(gone.kind, "gone");
-  // The background contract permits 60 seconds of last-good listing bytes.
+  // Only a capable Worker may receive the restored bytes, with a catalog fence.
   for (const paths of Object.values(routes)) {
-    const response = await read(paths[0]);
+    assert.equal((await read(paths[0])).status, 503);
+    const response = await read(paths[0], { withdrawalCatalog: true });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("x-njpbs-background-state"), "stale");
+    assert.equal(response.headers.get("x-njpbs-background-withdrawal-revision"), "1");
   }
-  now += 60_000;
-  for (const paths of Object.values(routes)) assert.equal((await read(paths[0])).status, 503);
+  await db.runTransaction(async transaction => context.bumpPublicContextRevision(transaction, db, { withdrawal: true }));
+  for (const paths of Object.values(routes)) {
+    assert.equal((await read(paths[0], { withdrawalCatalog: true })).status, 503);
+  }
   await writeFile(join(directory, "verified.json"), JSON.stringify({ documents: expected.length,
     families: Object.keys(routes).length, artifactFiles: Object.values(routes).flat().length,
     checks: ["native-export-import", "nested-documents-and-timestamps", "runtime-admission", "missing-admission", "published-version", "renderer-mismatch",
