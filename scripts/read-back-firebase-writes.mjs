@@ -18,7 +18,7 @@ export async function readBack([kind, project, config, parts], { client, wait, s
     const unknown = list.filter(part => !rulesTargets(false).includes(part));
     if (unknown.length) throw new Error(`Unknown rules part: ${unknown.join(", ")}`);
     await readBackWrite(`Firebase ${list.join(", ")}`,
-      async () => (await changedRules({ client, project, config, parts: list, retained: true })).length ? undefined : true, { wait });
+      async () => (await changedRules({ client, project, config, parts: list })).length ? undefined : true, { wait });
     say(`Read back the live ${list.join(", ")}: each equals its file`);
   } else if (kind === "cleanup-policy" && project && !config) {
     await readBackWrite("Functions artifact cleanup policy", () => cleanupPolicySet(client, project), { wait });

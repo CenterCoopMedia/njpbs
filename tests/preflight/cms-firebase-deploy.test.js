@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, normalize } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
@@ -157,6 +158,21 @@ describe("CMS Firebase deploy", () => {
     await expect(readBack(["rules", "p", "firebase.dev.json", "firestore:rules"], { client, wait: async () => {}, say: () => {} })).rejects.toThrow("HTTP 403");
     expect(await changedRules({ client, project: "p", config: "firebase.dev.json", parts: ["firestore:rules"], unreadIsChanged: true, log: () => {} }))
       .toEqual(["firestore:rules"]);
+  });
+
+  it("finds the indexes unchanged before a deploy when a live index the file no longer names stays (#1240)", async () => {
+    // A deploy without --force keeps that index, so counting it as a change would deploy the indexes at every release.
+    const dir = mkdtempSync(join(tmpdir(), "cms-indexes-")), group = "projects/p/databases/(default)/collectionGroups";
+    const fields = [{ fieldPath: "state", order: "ASCENDING" }, { fieldPath: "expiresAt", order: "ASCENDING" }];
+    writeFileSync(join(dir, "firestore.indexes.json"), JSON.stringify({ indexes: [{ collectionGroup: "jobs", queryScope: "COLLECTION", fields }] }));
+    writeFileSync(join(dir, "firebase.json"), JSON.stringify({ firestore: { rules: "firestore.rules", indexes: join(dir, "firestore.indexes.json") } }));
+    // As the Admin API lists them, with the implicit __name__ field.
+    const listed = [...fields, { fieldPath: "__name__", order: "ASCENDING" }];
+    const live = [{ name: `${group}/jobs/indexes/a`, queryScope: "COLLECTION", state: "READY", fields: listed },
+      { name: `${group}/removed/indexes/b`, queryScope: "COLLECTION", state: "READY", fields: listed }];
+    const client = { request: async ({ url }) => ({ data: url.includes("/indexes") ? { indexes: live } : {} }) };
+    expect(await changedRules({ client, project: "p", config: join(dir, "firebase.json"), parts: ["firestore:indexes"], unreadIsChanged: true,
+      log: () => {} })).toEqual([]);
   });
 
   it("runs the staging readback from the trusted checkout, which holds every file the helper imports", () => {

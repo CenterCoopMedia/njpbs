@@ -299,7 +299,10 @@ retained; no blanket overwrite to get a deployment green.
 
 Deploy rules/indexes before queries that require them and verify index READY,
 including public reader ownership queries. The three Firestore release commands
-omit `--force` to preserve undeclared field overrides and TTL. Retiring a policy
+omit `--force` to preserve undeclared field overrides and TTL. The compare
+before a release deploy and the readback after it both ignore those retained
+live entries, so an index removed from the file does not make every later
+release deploy the indexes again. Retiring a policy
 requires its own reviewed explicit scope. Preserve Storage rules and schema
 compatibility during forward recovery; do not replace application code with incompatible
 lease, tier or lifecycle authority.
