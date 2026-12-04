@@ -30,7 +30,8 @@
 //  2. A drift run with its ID ended green before the production CMS run started.
 //  3. One production cms-deploy.yml run inside the record: attempt 1, success.
 //     The release's own promote.yml run ("Promote production <source>",
-//     attempt 1, success, started after that CMS run ended) is part of the
+//     attempt 1, success, started after that CMS run ended and ended before
+//     the record ended) is part of the
 //     command since jawn-ops #1469 and is not a second deploy.
 //  4. A later drift run with its ID ended green after the CMS run.
 //  5. The live site named the commit: read by that drift run (4).
@@ -159,7 +160,7 @@ async function judge(get, release, ctx) {
   // Records without it use the window rule alone (coordinator ruling, Nov. 26,
   // 2026, ~9:37 AM ET): delete this fallback once every counted record carries cms=.
   // The release's own promote run moves the production branch after the CMS.
-  const ownPromote = (w) => w.workflow === "promote.yml" && w.title === `Promote production ${record.sha}` && w.attempt === 1 && w.conclusion === "success";
+  const ownPromote = (w) => w.workflow === "promote.yml" && w.title === `Promote production ${record.sha}` && w.attempt === 1 && w.conclusion === "success" && Boolean(record.end) && w.updated <= record.end.at;
   const promotes = cms.filter(ownPromote);
   const deploys = promotes.length === 1 ? cms.filter((w) => !ownPromote(w)) : cms;
   if (deploys.length !== 1) why.push(`${deploys.length} production deploy runs inside the record, not 1`);

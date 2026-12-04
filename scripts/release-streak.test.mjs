@@ -213,7 +213,7 @@ test("the release's own promote run after its CMS run counts; another promote do
   const opts = { need: 1, since, repo: "CenterCoopMedia/njpbs", toolRepo: "jamditis/jawn-ops" };
   const own = (change = {}) => {
     const a = counted();
-    write(a, { runId: 50070, deployment: 9070, workflow: "promote.yml", title: `Promote production ${change.sha ?? SOURCE}`, sha: SOURCE, start: change.start ?? "2026-12-01T03:24:00Z", end: "2026-12-01T03:24:30Z", state: change.state ?? "success", attempt: change.attempt ?? 1 });
+    write(a, { runId: 50070, deployment: 9070, workflow: "promote.yml", title: `Promote production ${change.sha ?? SOURCE}`, sha: SOURCE, start: change.start ?? "2026-12-01T03:24:00Z", end: change.end ?? "2026-12-01T03:24:30Z", state: change.state ?? "success", attempt: change.attempt ?? 1 });
     return a;
   };
   const ok = await releaseStreak(fake(own()), opts);
@@ -224,6 +224,8 @@ test("the release's own promote run after its CMS run counts; another promote do
     [{ start: "2026-12-01T03:10:00Z" }, /promote run 50070 started before CMS run 50001 ended/],
     [{ attempt: 2 }, /^2 production deploy runs inside the record, not 1/],
     [{ state: "failure" }, /^2 production deploy runs inside the record, not 1/],
+    // A promote of the same source that ends after the record is not the command's own.
+    [{ start: "2026-12-01T03:29:00Z", end: "2026-12-01T03:40:00Z" }, /^2 production deploy runs inside the record, not 1/],
   ];
   for (const [change, why] of cases) {
     const result = await releaseStreak(fake(own(change)), opts);
