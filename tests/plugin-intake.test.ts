@@ -4,7 +4,8 @@ import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 import { checkPluginArchive, readPluginTar } from "../packages/content-core/src/plugin-archive";
 import { pluginContentPolicy, pluginResponseHeaders, type PluginFrameKind } from "../packages/content-core/src/plugin-headers";
-import { acceptPluginReviewResult, newPluginReviewJob, pluginActivation, validatePluginReviewResult, type PluginReviewResult } from "../packages/content-core/src/plugin-review";
+import { acceptPluginReviewResult, manualPluginActivation, newPluginReviewJob, pluginActivation, validatePluginReviewResult,
+  type PluginReviewResult } from "../packages/content-core/src/plugin-review";
 import { PluginError, type PluginManifest } from "../packages/content-core/src/plugins";
 
 const raw = (name: string) => readFileSync(new URL(`./fixtures/plugins/${name}.json`, import.meta.url), "utf8");
@@ -235,6 +236,14 @@ describe("plugin review jobs", () => {
       .toEqual({ activate: false, reason: "Waits for an admin: permission embeds:scripted." });
     expect(pluginActivation(version, { ...install, requireVersionApproval: true }).activate).toBe(false);
     expect(pluginActivation(version, { ...install, enabled: false }).activate).toBe(false);
+  });
+  it("lets an admin approve the access increase by hand, never a failed check, a missing or failed review, or a plugin that is off", () => {
+    const version = { checksPassed: true, accessIncrease: ["permission embeds:scripted"], reviewVerdict: "pass" as const };
+    expect(manualPluginActivation(version, { enabled: true })).toEqual({ activate: true });
+    expect(manualPluginActivation({ ...version, reviewVerdict: undefined }, { enabled: true })).toEqual({ activate: false, reason: "Waiting for review." });
+    expect(manualPluginActivation({ ...version, reviewVerdict: "fail" }, { enabled: true }).activate).toBe(false);
+    expect(manualPluginActivation({ ...version, checksPassed: false }, { enabled: true }).activate).toBe(false);
+    expect(manualPluginActivation(version, { enabled: false })).toEqual({ activate: false, reason: "The plugin is off." });
   });
 });
 

@@ -301,3 +301,95 @@ describe("plugin host intake", () => {
     } finally { github[`https://api.github.com/repos/${REPOSITORY}`] = { id: 4343, full_name: REPOSITORY, default_branch: "main" }; }
   });
 });
+
+describe("plugin updates from releases", () => {
+  const API = `https://api.github.com/repos/${REPOSITORY}`;
+  const RELEASES = `${API}/releases?per_page=100&page=1`;
+  const release = (tag, publishedAt, patch = {}) => ({ tag_name: tag, name: tag, draft: false, prerelease: false, published_at: publishedAt, ...patch });
+  const tagged = (tag, sha) => { github[`${API}/git/ref/tags/${tag}`] = { ref: `refs/tags/${tag}`, object: { type: "commit", sha } }; };
+  const compared = (base, head, status) => {
+    github[`${API}/compare/${base}...${head}?per_page=1`] = { status, ahead_by: status === "ahead" ? 1 : 0, behind_by: status === "behind" ? 1 : 0,
+      base_commit: { sha: base }, merge_base_commit: { sha: status === "ahead" ? base : head } };
+  };
+  const activeCommit = async () => (await plugin()).activeVersionId.slice(PLUGIN.length + 1);
+  const check = (actor = adminAccount) => call({ action: "checkUpdate", pluginId: PLUGIN }, actor);
+
+  it("offers only the newest release strictly ahead of the active version, from the approved repository", async () => {
+    expect((await check(contributor)).status).toBe(403);
+    github[RELEASES] = [];
+    expect((await check()).body.update).toEqual({ state: "no-release", release: null, commit: null });
+
+    const base = await activeCommit();
+    const older = commit();
+    const prerelease = commit();
+    github[RELEASES] = [release("v0.9.0", "2026-10-01T00:00:00Z"), release("v2.0.0-rc.1", "2026-12-01T00:00:00Z", { prerelease: true })];
+    tagged("v2.0.0-rc.1", prerelease);
+    compared(base, prerelease, "ahead");
+    expect((await check()).body.update).toMatchObject({ state: "available", release: { tag: "v2.0.0-rc.1", prerelease: true }, commit: prerelease });
+    github[RELEASES] = [release("v0.9.0", "2026-10-01T00:00:00Z")];
+    tagged("v0.9.0", older);
+    compared(base, older, "behind");
+    expect((await check()).body.update).toMatchObject({ state: "not-ahead", release: { tag: "v0.9.0" }, commit: older });
+    tagged("v0.9.0", base);
+    expect((await check()).body.update).toMatchObject({ state: "current", commit: base });
+
+    // A repository that took over the approved name is refused before any release is read.
+    github[API] = { id: 9999, full_name: REPOSITORY, default_branch: "main" };
+    try {
+      expect(await check()).toMatchObject({ status: 409, body: { error: "This repository is not the one staff approved for the plugin." } });
+    } finally { github[API] = { id: 4343, full_name: REPOSITORY, default_branch: "main" }; }
+  });
+
+  it("reviews the stored build of the announced release and applies it only by the reviewed digest", async () => {
+    const base = await activeCommit();
+    const next = commit();
+    const bytes = archive({ permissions: ["datasets:connect", "datasets:read"] });
+    expect((await send(next, bytes)).status).toBe(202);
+    // One more permission: the review passes, and the version waits for an admin.
+    expect((await call({ action: "reviewResult", result: await resultFor(next) }, reviewer)).body.activated).toBe(false);
+    github[RELEASES] = [release("v1.1.0", "2026-12-02T00:00:00Z")];
+    tagged("v1.1.0", next);
+    compared(base, next, "ahead");
+
+    const checked = await check();
+    expect(checked.body.update).toMatchObject({ state: "available", release: { tag: "v1.1.0", prerelease: false }, commit: next });
+    expect((await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.1.0", commit: base })).status).toBe(409);
+    expect((await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.1.0", commit: next }, contributor)).status).toBe(403);
+    const reviewed = await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.1.0", commit: next });
+    expect(reviewed.status, reviewed.body.error).toBe(200);
+    expect(reviewed.body.review).toMatchObject({ source: "build", build: { state: "ready", reason: null }, versionId: `${PLUGIN}-${next}`,
+      digest: sha256(bytes), baseVersion: (await plugin()).version, accessIncrease: ["permission datasets:read"],
+      preview: { pluginId: PLUGIN, commit: next, manifest: { permissions: ["datasets:connect", "datasets:read"] } } });
+
+    const apply = (fields, actor) => call({ action: "applyUpdate", pluginId: PLUGIN, versionId: `${PLUGIN}-${next}`, digest: sha256(bytes),
+      baseVersion: reviewed.body.review.baseVersion, ...fields }, actor);
+    expect((await apply({}, contributor)).status).toBe(403);
+    expect(await apply({ digest: "e".repeat(64) })).toMatchObject({ status: 409, body: { error: "The build changed since you reviewed it. Review the update again." } });
+    expect((await apply({ baseVersion: reviewed.body.review.baseVersion - 1 })).status).toBe(409);
+    expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${base}`);
+    const applied = await apply({});
+    expect(applied.status, applied.body.error).toBe(200);
+    expect(applied.body.plugin).toMatchObject({ activeVersionId: `${PLUGIN}-${next}`, previousVersionId: `${PLUGIN}-${base}` });
+    expect((await check()).body.update).toMatchObject({ state: "current", commit: next });
+  });
+
+  it("shows the GitHub source of a release with no passing build, which cannot be applied", async () => {
+    const base = await activeCommit();
+    const unbuilt = commit();
+    github[RELEASES] = [release("v1.2.0", "2026-12-03T00:00:00Z")];
+    tagged("v1.2.0", unbuilt);
+    compared(base, unbuilt, "ahead");
+    github[`https://raw.githubusercontent.com/${REPOSITORY}/${unbuilt}/boardwalk-plugin.json`] = manifest();
+    github[`https://raw.githubusercontent.com/${REPOSITORY}/${unbuilt}/schemas/electricity.json`] = schema;
+    const reviewed = await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.2.0", commit: unbuilt });
+    expect(reviewed.status, reviewed.body.error).toBe(200);
+    expect(reviewed.body.review).toMatchObject({ source: "github", build: { state: "none" }, digest: null, preview: { commit: unbuilt, pluginId: PLUGIN } });
+    expect((await call({ action: "applyUpdate", pluginId: PLUGIN, versionId: `${PLUGIN}-${unbuilt}`, digest: "f".repeat(64),
+      baseVersion: (await plugin()).version })).status).toBe(404);
+    // A build that failed its checks is still not offered for apply.
+    expect((await send(unbuilt, archive({ value: 99 }))).body.passed).toBe(false);
+    expect((await call({ action: "reviewUpdate", pluginId: PLUGIN, tag: "v1.2.0", commit: unbuilt })).body.review)
+      .toMatchObject({ source: "github", build: { state: "failed" } });
+    expect((await plugin()).activeVersionId).toBe(`${PLUGIN}-${base}`);
+  });
+});

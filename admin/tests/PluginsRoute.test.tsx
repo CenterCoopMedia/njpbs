@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PluginsRoute } from "../src/routes/PluginsRoute";
 import type { PluginConnection, PluginStatus } from "../src/lib/plugins";
 
-const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0, moreRequests: false }));
+const mocks = vi.hoisted(() => ({ postFunction: vi.fn(), admin: true, failPause: false, datasetFailures: 0, installed: false, requestFailures: 0, moreRequests: false,
+  /** Replaces the synthetic reviewInstall answer, to hold or fail one release's read. */
+  reviewInstall: null as null | ((link: string) => Promise<unknown>),
+  update: null as unknown, updateFailure: "", updateReview: null as unknown }));
 
 vi.mock("../src/lib/functions", () => ({ postFunction: mocks.postFunction }));
 vi.mock("../src/context/AuthContext", () => ({ useAuth: () => ({ getIdToken: async () => "staff-token" }) }));
@@ -32,6 +35,37 @@ const status = (enabled: boolean, connections: PluginConnection[]): PluginStatus
   connections,
 });
 
+const RC = "e".repeat(40);
+const HEAD = "9".repeat(40);
+const RELEASES = [
+  { tag: "v1.2.0-rc.1", name: "Spring preview", publishedAt: "2026-11-20T00:00:00Z", prerelease: true },
+  { tag: "v1.1.0", name: null, publishedAt: "2026-11-01T00:00:00Z", prerelease: false },
+];
+/** The server's review of a link: the linked tag, else the newest release; owner/empty has no release and reads its branch head. */
+function installReview(link: string) {
+  const { manifest, manifestDigest, schemaDigests } = status(false, []).activeVersion;
+  const empty = link.endsWith("owner/empty");
+  const linked = /\/releases\/tag\/(.+)$/.exec(link)?.[1];
+  const tag = empty ? null : linked ? decodeURIComponent(linked) : RELEASES[0].tag;
+  const commit = empty ? HEAD : tag === "v1.2.0-rc.1" ? RC : COMMIT;
+  const release = RELEASES.find((item) => item.tag === tag) ?? null;
+  return { preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit, installed: mocks.installed,
+    manifest: { ...manifest, permissions: ["datasets:connect", "screens"] }, manifestDigest, schemaDigests, icon: null },
+  selection: empty ? { kind: "branch", tag: null, branch: "main", release: null, commit }
+    : { kind: release ? "release" : "tag", tag, branch: null, release, commit },
+  releases: empty ? [] : RELEASES };
+}
+const NEXT = "7".repeat(40);
+const available = { state: "available", release: { tag: "v1.3.0", name: null, publishedAt: "2026-12-01T00:00:00Z", prerelease: false }, commit: NEXT };
+function updateReview(source: "build" | "github") {
+  const { manifest, manifestDigest, schemaDigests } = status(true, []).activeVersion;
+  return { update: { ...available, versionId: `data-hub-${NEXT}` }, review: { source, versionId: `data-hub-${NEXT}`,
+    build: source === "build" ? { state: "ready", reason: null } : { state: "reviewing", reason: null },
+    digest: source === "build" ? "8".repeat(64) : null, baseVersion: 4, accessIncrease: source === "build" ? ["permission datasets:read"] : [],
+    preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit: NEXT, installed: true,
+      manifest: { ...manifest, version: "1.3.0" }, manifestDigest, schemaDigests, icon: null } } };
+}
+
 /** Answers each cmsPlugins and cmsDatasets call; datasets come in two pages. */
 function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugins[0]) {
   mocks.postFunction.mockImplementation(async (endpoint: string, _token: string, body: { action: string; cursor?: string }) => {
@@ -49,6 +83,16 @@ function serve(plugins: PluginStatus[], detail: PluginStatus | undefined = plugi
       return { preview: { pluginId: "data-hub", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, installed: mocks.installed,
         manifest: { ...manifest, permissions: ["datasets:connect", "screens"] }, manifestDigest, schemaDigests, icon: null } };
     }
+    if (body.action === "reviewInstall") {
+      const link = (body as unknown as { link: string }).link;
+      return mocks.reviewInstall ? mocks.reviewInstall(link) : installReview(link);
+    }
+    if (body.action === "checkUpdate") {
+      if (mocks.updateFailure) throw new Error(mocks.updateFailure);
+      return { update: mocks.update ?? { state: "current", release: RELEASES[1], commit: COMMIT } };
+    }
+    if (body.action === "reviewUpdate") return mocks.updateReview ?? updateReview("build");
+    if (body.action === "applyUpdate") return { plugin: { ...status(true, []).plugin, version: 5 } };
     if (body.action === "install") return { plugin: { ...status(false, []).plugin } };
     if (body.action === "requests") {
       if (mocks.requestFailures > 0) { mocks.requestFailures -= 1; throw new Error("offline"); }
@@ -74,6 +118,10 @@ beforeEach(() => {
   mocks.installed = false;
   mocks.requestFailures = 0;
   mocks.moreRequests = false;
+  mocks.reviewInstall = null;
+  mocks.update = null;
+  mocks.updateFailure = "";
+  mocks.updateReview = null;
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
 });
@@ -95,17 +143,18 @@ describe("plugin library", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
     const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
-    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
-    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT.slice(0, 7) } });
+    fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: "https://gitlab.com/owner/data-hub" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
-    expect(within(dialog).getByText("Use a full 40-character commit SHA.")).toBeInTheDocument();
-    expect(calls("preview")).toHaveLength(0);
-    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    expect(within(dialog).getByText("Paste a GitHub repository link or owner/name, or the link to one of its releases or tags.")).toBeInTheDocument();
+    expect(calls("reviewInstall")).toHaveLength(0);
+    fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: " https://github.com/owner/data-hub/releases/tag/v1.1.0 " } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
-    // The preview reads the commit first; every permission shows in plain words before install.
-    // The preview's heading takes focus, since the button that asked for it is gone.
+    // The review reads the release first; every permission shows in plain words before install.
+    // The review's heading takes focus, since the button that asked for it is gone.
     await waitFor(() => expect(within(dialog).getByRole("heading", { name: "Install this plugin?" })).toHaveFocus());
-    expect(calls("preview")[0][2]).toEqual({ action: "preview", repository: "owner/data-hub", commit: COMMIT });
+    expect(calls("reviewInstall")[0][2]).toEqual({ action: "reviewInstall", link: "https://github.com/owner/data-hub/releases/tag/v1.1.0" });
+    expect(within(dialog).getByLabelText("Release to review")).toHaveValue("v1.1.0");
+    // The commit is a short linked detail.
     expect(within(dialog).getByRole("link", { name: /aaaaaaaa/ })).toHaveAttribute("href", `https://github.com/owner/data-hub/commit/${COMMIT}`);
     expect(within(dialog).getByText("Sends data updates to the datasets it is connected to")).toBeInTheDocument();
     expect(within(dialog).getByText("Adds its own staff screens")).toBeInTheDocument();
@@ -117,7 +166,7 @@ describe("plugin library", () => {
     expect(audience).toHaveValue("admin");
     fireEvent.change(audience, { target: { value: "publisher" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
-    expect(await screen.findByText("Data Hub is installed and off. Open it to turn it on.")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Data Hub" })).toBeInTheDocument();
     expect(calls("install")[0][2]).toEqual({ action: "install", repository: "owner/data-hub", repositoryId: 77, commit: COMMIT, screenAudience: "publisher", baseVersion: 0 });
   });
 
@@ -241,11 +290,12 @@ describe("install preview and staff requests", () => {
     renderAt();
     fireEvent.click(await screen.findByRole("button", { name: "Install a plugin" }));
     const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
-    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
-    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: "owner/data-hub" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
     expect(await within(dialog).findByText(/A plugin with the id data-hub is installed/)).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Install" })).toBeDisabled();
+    // The warning leads to the installed plugin, where updates are checked.
+    expect(within(dialog).getByRole("link", { name: "Open it to check for updates" })).toHaveAttribute("href", "/plugins?plugin=data-hub");
     // Back returns to the form, and its heading takes focus.
     fireEvent.click(within(dialog).getByRole("button", { name: "Back" }));
     expect(within(dialog).getByRole("heading", { name: "Install a plugin" })).toHaveFocus();
@@ -316,14 +366,67 @@ describe("install preview and staff requests", () => {
     mocks.requestFailures = 1;
     fireEvent.click(screen.getByRole("button", { name: "Install a plugin" }));
     const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
-    fireEvent.change(within(dialog).getByLabelText("Repository"), { target: { value: "owner/data-hub" } });
-    fireEvent.change(within(dialog).getByLabelText("Commit"), { target: { value: COMMIT } });
+    fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: "owner/data-hub" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
     fireEvent.click(await within(dialog).findByRole("button", { name: "Install" }));
     expect(await within(requests).findByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeInTheDocument();
     expect(within(requests).getByText("Please turn it on for the rates story.")).toBeInTheDocument();
     fireEvent.click(within(requests).getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(within(requests).queryByText("Boardwalk could not read the requests from staff.", { exact: false })).toBeNull());
+  });
+
+  it("reviews the newest release by default and installs another release only once its own review has arrived", async () => {
+    serve([status(false, [])]);
+    renderAt();
+    fireEvent.click(await screen.findByRole("button", { name: "Install a plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
+    fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: "owner/data-hub" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    const choice = await within(dialog).findByLabelText("Release to review");
+    // The newest publication is a prerelease, said in words in the choice and the review.
+    expect(choice).toHaveValue("v1.2.0-rc.1");
+    expect(within(choice).getByRole("option", { name: /^Spring preview \(v1\.2\.0-rc\.1\), prerelease, published/ })).toBeInTheDocument();
+    expect(within(dialog).getByText(/This release is a prerelease\./)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: /eeeeeeee/ })).toBeInTheDocument();
+
+    // Another release is read while Install waits; the answer for it is the one installed.
+    let release: (value: unknown) => void = () => undefined;
+    mocks.reviewInstall = (link) => new Promise((resolve) => { release = () => resolve(installReview(link)); });
+    fireEvent.change(choice, { target: { value: "v1.1.0" } });
+    expect(within(dialog).getByRole("button", { name: "Install" })).toBeDisabled();
+    expect(within(dialog).getByText("Reading the selected release")).toBeInTheDocument();
+    await waitFor(() => expect(calls("reviewInstall").map(([, , body]) => body)).toContainEqual({
+      action: "reviewInstall", link: "https://github.com/owner/data-hub/releases/tag/v1.1.0",
+    }));
+    release(undefined);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Install" })).toBeEnabled());
+    expect(within(dialog).getByRole("link", { name: /aaaaaaaa/ })).toBeInTheDocument();
+
+    // A failed read of the prerelease leaves Install off: the review on screen is of another release.
+    mocks.reviewInstall = async () => { throw new Error("This repository has no tag named v1.2.0-rc.1."); };
+    fireEvent.change(choice, { target: { value: "v1.2.0-rc.1" } });
+    expect(await within(dialog).findByText("This repository has no tag named v1.2.0-rc.1.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Install" })).toBeDisabled();
+    // Choosing the reviewed release again needs no read and allows its install.
+    fireEvent.change(choice, { target: { value: "v1.1.0" } });
+    expect(within(dialog).getByRole("button", { name: "Install" })).toBeEnabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
+    await waitFor(() => expect(calls("install")).toHaveLength(1));
+    expect(calls("install")[0][2]).toMatchObject({ repository: "owner/data-hub", repositoryId: 77, commit: COMMIT });
+  });
+
+  it("says when a repository with no release is read from its default branch head", async () => {
+    serve([status(false, [])]);
+    renderAt();
+    fireEvent.click(await screen.findByRole("button", { name: "Install a plugin" }));
+    const dialog = screen.getByRole("dialog", { name: "Install a plugin" });
+    fireEvent.change(within(dialog).getByLabelText("GitHub link"), { target: { value: "https://github.com/owner/empty" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Review install" }));
+    expect(await within(dialog).findByText(/no published release\. Boardwalk will use the newest copy from the default branch \(main\)/)).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Release to review")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Install" }));
+    await waitFor(() => expect(calls("install")).toHaveLength(1));
+    expect(calls("install")[0][2]).toMatchObject({ commit: HEAD });
   });
 
   it("shows a plain value for a plugin record with no screen audience", async () => {
@@ -333,5 +436,71 @@ describe("install preview and staff requests", () => {
     renderAt("/plugins?plugin=data-hub");
     const detail = await screen.findByRole("article", { name: "Data Hub" });
     expect(within(detail).getByText("Not chosen")).toBeInTheDocument();
+  });
+});
+
+describe("plugin updates", () => {
+  it("checks once on open and on Check for updates, and installs a reviewed build by its digest", async () => {
+    mocks.update = available;
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(await within(detail).findByRole("button", { name: "Review update" })).toBeEnabled();
+    expect(within(detail).getByText("Update available")).toBeInTheDocument();
+    expect(calls("checkUpdate")).toHaveLength(1);
+    expect(calls("checkUpdate")[0][2]).toEqual({ action: "checkUpdate", pluginId: "data-hub" });
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Review update" }));
+    const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
+    expect(await within(dialog).findByText(/These are the files Boardwalk stored from that build/)).toBeInTheDocument();
+    expect(calls("reviewUpdate")[0][2]).toEqual({ action: "reviewUpdate", pluginId: "data-hub", tag: "v1.3.0", commit: NEXT });
+    expect(within(dialog).getByText(/asks for more than the installed one: permission datasets:read/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: /77777777/ })).toHaveAttribute("href", `https://github.com/owner/data-hub/commit/${NEXT}`);
+    mocks.update = { state: "current", release: available.release, commit: NEXT };
+    fireEvent.click(within(dialog).getByRole("button", { name: "Install update" }));
+    await waitFor(() => expect(calls("applyUpdate")).toHaveLength(1));
+    expect(calls("applyUpdate")[0][2]).toEqual({ action: "applyUpdate", pluginId: "data-hub", versionId: `data-hub-${NEXT}`, digest: "8".repeat(64), baseVersion: 4 });
+    // The check runs again after the update, and the plugin's heading takes focus.
+    expect(await within(detail).findByText("This is the newest release.")).toBeInTheDocument();
+    expect(calls("checkUpdate")).toHaveLength(2);
+    await waitFor(() => expect(within(detail).getByRole("heading", { name: "Data Hub", level: 2 })).toHaveFocus());
+
+    // Actions on the plugin read its status again without another GitHub check; Check for updates does both.
+    fireEvent.click(within(detail).getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(calls("checkUpdate")).toHaveLength(3));
+  });
+
+  it("shows the GitHub source of a release with no passing build for reading only", async () => {
+    mocks.update = available;
+    mocks.updateReview = updateReview("github");
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    fireEvent.click(await within(detail).findByRole("button", { name: "Review update" }));
+    const dialog = screen.getByRole("dialog", { name: "Update Data Hub to v1.3.0?" });
+    expect(await within(dialog).findByText(/waits for its code review\. This is the source on GitHub, for reading only/)).toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Install update" })).toBeNull();
+    expect(calls("applyUpdate")).toHaveLength(0);
+  });
+
+  it("keeps the page usable when GitHub cannot be checked, and never checks for staff who do not manage plugins", async () => {
+    mocks.updateFailure = "GitHub could not list this repository's releases.";
+    serve([status(true, [])]);
+    const view = renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(await within(detail).findByText("GitHub could not list this repository's releases. Use Check for updates to try again.")).toBeInTheDocument();
+    expect(within(detail).getByRole("button", { name: "Turn off" })).toBeEnabled();
+    expect(within(detail).queryByRole("button", { name: "Review update" })).toBeNull();
+    view.unmount();
+
+    mocks.admin = false;
+    vi.clearAllMocks();
+    serve([status(true, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const staff = await screen.findByRole("article", { name: "Data Hub" });
+    fireEvent.click(within(staff).getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(calls("status").length).toBeGreaterThan(1));
+    expect(calls("checkUpdate")).toHaveLength(0);
+    expect(within(staff).queryByText(/newest release|Checking GitHub/)).toBeNull();
   });
 });

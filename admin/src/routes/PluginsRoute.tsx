@@ -5,8 +5,10 @@ import { canApproveDatasets, canManageSettings } from "../lib/access";
 import { datasetApi, type DatasetSummary } from "../lib/datasets";
 import {
   awaitsApproval, connectionState, HOLD_KIND_HELP, PERMISSION_WORDS, pluginApi, pluginState,
-  type PluginApi, type PluginConnection, type PluginPreview, type PluginRequest, type PluginStatus,
+  type PluginApi, type PluginBuildState, type PluginConnection, type PluginInstallReview, type PluginPreview, type PluginRelease,
+  type PluginRequest, type PluginSelection, type PluginStatus, type PluginUpdateCheck, type PluginUpdateReview,
 } from "../lib/plugins";
+import { githubTagLink, parseGitHubPluginLink } from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
 import { pluginsPath } from "../lib/routes";
@@ -139,9 +141,6 @@ function ConfirmDialog({ confirmation, onClose }: { confirmation: Confirmation |
   </dialog>;
 }
 
-const REPOSITORY = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/;
-const COMMIT = /^[a-f0-9]{40}$/;
-
 const DATASET_KIND_WORDS: Record<string, string> = {
   "dataset-release": "Sends updates to a Boardwalk dataset",
 };
@@ -194,47 +193,88 @@ function PreviewFacts({ preview }: { preview: PluginPreview }) {
   </>;
 }
 
-function InstallDialog({ open, onClose, preview, install }: {
+const releaseDate = (value: string) => new Date(value).toLocaleDateString();
+/** A release as the choice lists it: its name and tag, a prerelease said in words, and its date. */
+function releaseLabel(release: PluginRelease) {
+  const name = release.name && release.name !== release.tag ? `${release.name} (${release.tag})` : release.tag;
+  return `${name}${release.prerelease ? ", prerelease" : ""}, published ${releaseDate(release.publishedAt)}`;
+}
+
+/** What the review read, in plain words: a release, a tag that is not a release, or the default branch head. */
+function SelectionText({ selection }: { selection: PluginSelection }) {
+  if (selection.kind === "branch") {
+    return <p>This repository has no published release. Boardwalk will use the newest copy from the default branch ({selection.branch}).</p>;
+  }
+  if (selection.kind === "tag") return <p>Boardwalk will use the copy named by the tag {selection.tag}.</p>;
+  return <p>{selection.release?.prerelease ? "This release is a prerelease. " : ""}Boardwalk keeps the copy you review here.</p>;
+}
+
+function InstallDialog({ open, onClose, reviewInstall, install }: {
   open: boolean;
   onClose: () => void;
-  preview: (input: { repository: string; commit: string }) => Promise<PluginPreview>;
+  reviewInstall: (link: string) => Promise<PluginInstallReview>;
   install: (input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }) => Promise<void>;
 }) {
   const dialog = useModal(open);
-  const [repository, setRepository] = useState("");
-  const [commit, setCommit] = useState("");
-  const [review, setReview] = useState<PluginPreview | null>(null);
-  const reviewHeading = useStepFocus(review);
+  const [link, setLink] = useState("");
+  const [review, setReview] = useState<PluginInstallReview | null>(null);
+  const reviewHeading = useStepFocus(Boolean(review));
+  // The release in the choice. Install waits until the review on screen is the review of this choice.
+  const [chosen, setChosen] = useState("");
+  const [reading, setReading] = useState(false);
+  // Each read of another release takes a ticket; an answer for an older ticket is dropped unseen.
+  const ticket = useRef(0);
   const [audience, setAudience] = useState<AccessTier>("admin");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (!open) { setReview(null); setError(""); setAudience("admin"); }
+    if (!open) { ticket.current += 1; setReview(null); setReading(false); setError(""); setAudience("admin"); }
   }, [open]);
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const name = repository.trim();
-    const sha = commit.trim().toLowerCase();
-    if (!REPOSITORY.test(name)) return setError("Use a GitHub repository as owner/name.");
-    if (!COMMIT.test(sha)) return setError("Use a full 40-character commit SHA.");
+    const value = link.trim();
+    try { parseGitHubPluginLink(value); } catch (cause) { return setError(errorText(cause)); }
     setError("");
     setBusy(true);
+    const mine = ++ticket.current;
     try {
-      setReview(await preview({ repository: name, commit: sha }));
+      const result = await reviewInstall(value);
+      if (ticket.current !== mine) return;
+      setReview(result);
+      setChosen(result.selection.tag ?? "");
     } catch (cause) {
-      setError(errorText(cause));
+      if (ticket.current === mine) setError(errorText(cause));
     } finally {
       setBusy(false);
     }
   }
-  async function confirm() {
+  async function choose(tag: string) {
     if (!review) return;
+    setChosen(tag);
+    setError("");
+    const mine = ++ticket.current;
+    if (tag === review.selection.tag) { setReading(false); return; }
+    setReading(true);
+    try {
+      const result = await reviewInstall(githubTagLink(review.preview.repository, tag));
+      if (ticket.current !== mine) return;
+      if (result.selection.tag !== tag) throw new Error("Boardwalk read a different release. Choose the release again.");
+      setReview(result);
+    } catch (cause) {
+      if (ticket.current === mine) setError(errorText(cause));
+    } finally {
+      if (ticket.current === mine) setReading(false);
+    }
+  }
+  async function confirm() {
+    if (!review || reading || chosen !== (review.selection.tag ?? "")) return;
+    // The commit the review on screen resolved; install never resolves the release again.
+    const { preview, selection } = review;
     setBusy(true);
     setError("");
     try {
-      await install({ repository: review.repository, repositoryId: review.repositoryId, commit: review.commit, screenAudience: audience });
-      setRepository("");
-      setCommit("");
+      await install({ repository: preview.repository, repositoryId: preview.repositoryId, commit: selection.commit, screenAudience: audience });
+      setLink("");
       onClose();
     } catch (cause) {
       setError(errorText(cause));
@@ -242,12 +282,25 @@ function InstallDialog({ open, onClose, preview, install }: {
       setBusy(false);
     }
   }
-  const hasScreens = review?.manifest.permissions.includes("screens") ?? false;
+  const hasScreens = review?.preview.manifest.permissions.includes("screens") ?? false;
+  // A choice whose review has not arrived, or failed, never installs what is on screen.
+  const current = Boolean(review) && !reading && chosen === (review?.selection.tag ?? "");
+  const choices = review ? [...(review.selection.kind === "tag" && review.selection.tag
+    ? [{ value: review.selection.tag, label: `Tag ${review.selection.tag}, not a release` }] : []),
+  ...review.releases.map((release) => ({ value: release.tag, label: releaseLabel(release) }))] : [];
   return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-install-title"
     onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
     <h2 id="plugins-install-title" ref={reviewHeading} tabIndex={-1}>{review ? "Install this plugin?" : "Install a plugin"}</h2>
     {review ? <>
-      <PreviewFacts preview={review} />
+      {choices.length ? <label>Release to review
+        <Select value={chosen} onChange={(event) => void choose(event.target.value)} disabled={busy}>
+          {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+        </Select>
+      </label> : null}
+      {/* One line is always kept for this status, so nothing below moves while another release is read. */}
+      <p className="plugins-install-status plugins-muted" role="status">{reading ? "Reading the selected release" : ""}</p>
+      <SelectionText selection={review.selection} />
+      <PreviewFacts preview={review.preview} />
       <label>Who sees its screens
         <Select value={audience} onChange={(event) => setAudience(event.target.value as AccessTier)} disabled={busy}>
           {ACCESS_TIERS.map((tier) => <option key={tier} value={tier}>{audienceLabel(tier)}</option>)}
@@ -258,27 +311,26 @@ function InstallDialog({ open, onClose, preview, install }: {
       </label>
       <p>Boardwalk keeps this manifest, these schemas and this icon. The plugin stays off until an admin turns it on, so installing changes nothing on the site.</p>
       <p>Screens from this plugin can read the approved data in its own datasets. They cannot read drafts. A screen can send what it reads to an outside address. It cannot read staff names, emails, sign-ins or other Boardwalk content.</p>
-      {review.installed ? <InlineMessage tone="warning" title="Already installed">
-        A plugin with the id {review.pluginId} is installed. Later versions come through plugin intake.
+      {review.preview.installed ? <InlineMessage tone="warning" title="Already installed">
+        A plugin with the id {review.preview.pluginId} is installed.{" "}
+        <Link to={`${pluginsPath()}?plugin=${encodeURIComponent(review.preview.pluginId)}`} onClick={onClose}>Open it to check for updates</Link>.
       </InlineMessage> : null}
-      {error ? <InlineMessage tone="error" title="Not installed">{error}</InlineMessage> : null}
+      {error ? <InlineMessage tone="error" title={current ? "Not installed" : "Release not read"}>{error}</InlineMessage> : null}
       <div className="plugins-actions">
-        <Button disabled={busy} onClick={() => { setReview(null); setError(""); }}>Back</Button>
-        <Button variant="primary" disabled={busy || review.installed} onClick={() => void confirm()}>{busy ? "Installing" : "Install"}</Button>
+        <Button disabled={busy} onClick={() => { ticket.current += 1; setReview(null); setReading(false); setError(""); }}>Back</Button>
+        <Button variant="primary" disabled={busy || !current || review.preview.installed} onClick={() => void confirm()}>{busy ? "Installing" : "Install"}</Button>
       </div>
     </> : <form className="plugins-install" onSubmit={(event) => void submit(event)} noValidate aria-busy={busy}>
-      <p>Boardwalk reads the plugin from one commit of its GitHub repository and shows what it would keep. Nothing is saved until you install.</p>
-      <label>Repository
-        <TextInput value={repository} onChange={(event) => setRepository(event.target.value)} placeholder="owner/name"
-          autoComplete="off" spellCheck={false} disabled={busy} />
+      <p>Boardwalk reads the plugin from its newest GitHub release, or from the release or tag you link to, and shows what it would keep. Nothing is saved until you install.</p>
+      <label>GitHub link
+        <TextInput value={link} onChange={(event) => { setLink(event.target.value); setError(""); }} placeholder="https://github.com/owner/name"
+          inputMode="url" autoComplete="off" spellCheck={false} disabled={busy}
+          aria-invalid={Boolean(error)} aria-describedby="plugins-install-link-help plugins-install-link-status" />
       </label>
-      <label>Commit
-        <TextInput value={commit} onChange={(event) => setCommit(event.target.value)} placeholder="40-character commit SHA"
-          autoComplete="off" spellCheck={false} className="plugins-code" disabled={busy} />
-      </label>
-      {/* One line is always kept for this status, so the buttons below never move while the commit is read. */}
-      <p className="plugins-install-status plugins-muted" role="status">{busy ? "Reading the plugin at this commit" : ""}</p>
-      {error ? <InlineMessage tone="error" title="Check the plugin">{error}</InlineMessage> : null}
+      <p id="plugins-install-link-help" className="plugins-muted">A repository link or owner/name, or the link to one of its releases or tags.</p>
+      <p className="plugins-link-status plugins-muted" id="plugins-install-link-status" role="status">
+        {error || (busy ? "Reading the plugin from GitHub" : "")}
+      </p>
       <div className="plugins-actions">
         <Button disabled={busy} onClick={onClose}>Cancel</Button>
         {/* One label in both states, so the buttons never move. */}
@@ -286,6 +338,135 @@ function InstallDialog({ open, onClose, preview, install }: {
       </div>
     </form>}
   </dialog>;
+}
+
+// ---- Updates ----
+
+/** The release the update check announced, for one plugin. */
+interface UpdateTarget { pluginId: string; name: string; release: PluginRelease; commit: string }
+
+/** Why a release with no applicable build waits, in plain words. */
+const BUILD_WAIT_WORDS: Record<Exclude<PluginBuildState["state"], "ready">, string> = {
+  none: "Boardwalk has no build of this release yet.",
+  failed: "The build of this release failed Boardwalk's checks.",
+  reviewing: "The build of this release passed Boardwalk's checks and waits for its code review.",
+  rejected: "The code review of this release found a blocking problem.",
+  stale: "This release was built against another version, so it needs a new build.",
+};
+
+/**
+ * The review of the one release the check announced. A build that passed Boardwalk's checks and
+ * review shows the files Boardwalk stored and can be installed by its digest; otherwise the GitHub
+ * source shows for reading only, and the update waits for a build that passes.
+ */
+function UpdateDialog({ target, onClose, reviewUpdate, applyUpdate }: {
+  target: UpdateTarget | null;
+  onClose: () => void;
+  reviewUpdate: (input: { pluginId: string; tag: string; commit: string }) => Promise<PluginUpdateReview>;
+  applyUpdate: (input: { pluginId: string; versionId: string; digest: string; baseVersion: number }) => Promise<void>;
+}) {
+  const dialog = useModal(Boolean(target));
+  const [result, setResult] = useState<{ target: UpdateTarget; review: PluginUpdateReview } | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const reviewHeading = useStepFocus(Boolean(result));
+  useEffect(() => {
+    setResult(null);
+    setError("");
+    if (!target) return undefined;
+    let active = true;
+    reviewUpdate({ pluginId: target.pluginId, tag: target.release.tag, commit: target.commit }).then(
+      (review) => { if (active) setResult({ target, review }); },
+      (cause) => { if (active) setError(errorText(cause)); },
+    );
+    return () => { active = false; };
+  }, [target, reviewUpdate]);
+  // Only the review of this target, at the commit the check announced, can be installed.
+  const shown = result?.target === target ? result?.review ?? null : null;
+  const review = shown && shown.update.commit === target?.commit ? shown.review : null;
+  const ready = review?.source === "build" && review.build.state === "ready" && !review.build.reason && Boolean(review.digest);
+  async function confirm() {
+    if (!target || !review || !ready || !review.digest) return;
+    setBusy(true);
+    setError("");
+    try {
+      await applyUpdate({ pluginId: target.pluginId, versionId: review.versionId, digest: review.digest, baseVersion: review.baseVersion });
+      onClose();
+    } catch (cause) {
+      setError(errorText(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <dialog ref={dialog} className="plugins-dialog" aria-labelledby="plugins-update-title"
+    onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}>
+    {target ? <>
+      <h2 id="plugins-update-title" ref={reviewHeading} tabIndex={-1}>Update {target.name} to {target.release.tag}?</h2>
+      {target.release.prerelease ? <p>This release is a prerelease.</p> : null}
+      <p className="plugins-install-status plugins-muted" role="status">{!review && !error ? "Reading this release" : ""}</p>
+      {review ? <>
+        {review.source === "build"
+          ? <p>Boardwalk built this release, checked it and passed its code review. These are the files Boardwalk stored from that build.</p>
+          : <InlineMessage tone="warning" title="Not ready to install">
+            {BUILD_WAIT_WORDS[review.build.state as Exclude<PluginBuildState["state"], "ready">] ?? BUILD_WAIT_WORDS.none}{" "}
+            This is the source on GitHub, for reading only. Its build must pass Boardwalk&apos;s checks before the update can be installed.
+          </InlineMessage>}
+        <PreviewFacts preview={review.preview} />
+        {review.accessIncrease.length ? <InlineMessage tone="warning" title="More access">
+          This version asks for more than the installed one: {review.accessIncrease.join(", ")}. Installing it approves that.
+        </InlineMessage> : null}
+        {review.source === "build" && review.build.reason ? <InlineMessage tone="warning" title="Cannot install yet">{review.build.reason}</InlineMessage> : null}
+        {ready ? <p>Installing makes this the active version now. The current version stays available to roll back to.</p> : null}
+      </> : null}
+      {error ? <InlineMessage tone="error" title={review ? "Not updated" : "Release not read"}>{error}</InlineMessage> : null}
+      <div className="plugins-actions">
+        <Button disabled={busy} onClick={onClose}>{ready ? "Cancel" : "Close"}</Button>
+        {ready ? <Button variant="primary" disabled={busy} onClick={() => void confirm()}>{busy ? "Installing update" : "Install update"}</Button> : null}
+      </div>
+    </> : null}
+  </dialog>;
+}
+
+type UpdateCheckState = { status: "checking" } | { status: "done"; update: PluginUpdateCheck } | { status: "error"; message: string };
+
+/**
+ * The open plugin's update check: once when it opens and on each Check for updates, apart from the
+ * status read so a slow or failed GitHub read never holds the page. Settings managers only.
+ */
+function useUpdateCheck(api: PluginApi, pluginId: string | null, wanted: boolean, attempt: number): UpdateCheckState {
+  const [state, setState] = useState<{ pluginId: string; attempt: number; value: UpdateCheckState } | null>(null);
+  useEffect(() => {
+    if (!pluginId || !wanted) return undefined;
+    let active = true;
+    api.checkUpdate(pluginId).then(
+      (update) => { if (active) setState({ pluginId, attempt, value: { status: "done", update } }); },
+      (cause) => { if (active) setState({ pluginId, attempt, value: { status: "error", message: errorText(cause) } }); },
+    );
+    return () => { active = false; };
+  }, [api, pluginId, wanted, attempt]);
+  // Only this plugin's answer to this check shows; until it arrives the slot says it is checking.
+  return state && state.pluginId === pluginId && state.attempt === attempt ? state.value : { status: "checking" };
+}
+
+/** The update line in the plugin's header. Its space is always kept, so the controls around it never move. */
+function UpdateSlot({ check, review }: { check: UpdateCheckState; review: (release: PluginRelease, commit: string) => void }) {
+  let text = "Checking GitHub for a newer release";
+  if (check.status === "error") text = `${check.message} Use Check for updates to try again.`;
+  else if (check.status === "done") {
+    const { update } = check;
+    text = update.state === "available" ? "Review the release before you install it."
+      : update.state === "current" ? "This is the newest release."
+        : update.state === "not-ahead" ? "Boardwalk found no newer release for this version."
+          : "This repository has no published release to update to.";
+  }
+  const update = check.status === "done" && check.update.state === "available" ? check.update : null;
+  const available = update?.release && update.commit ? { release: update.release, commit: update.commit } : null;
+  return <div className="plugins-update">
+    <span className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available}><StatusBadge tone="brand">Update available</StatusBadge></span>
+    <p className="plugins-muted" role="status">{text}</p>
+    <Button className={available ? undefined : "plugins-update-hidden"} aria-hidden={!available} disabled={!available}
+      onClick={available ? () => review(available.release, available.commit) : undefined}>Review update</Button>
+  </div>;
 }
 
 /** A staff member asks an admin to install a plugin, or to turn one on. */
@@ -566,9 +747,14 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ad
   </li>;
 }
 
-function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets, ask, refresh, headingRef, refreshing }: DetailProps & {
+function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets, ask, refresh, headingRef, refreshing, checkForUpdates, update, reviewUpdate }: DetailProps & {
   headingRef: RefObject<HTMLHeadingElement>;
   refreshing: boolean;
+  /** Reads the status again and, for settings managers, checks GitHub for a newer release. */
+  checkForUpdates: () => void;
+  /** The update check, for settings managers; null for staff who do not manage plugins. */
+  update: UpdateCheckState | null;
+  reviewUpdate: (release: PluginRelease, commit: string) => void;
 }) {
   const { plugin, activeVersion, connections } = status;
   const manifest = activeVersion.manifest;
@@ -589,7 +775,7 @@ function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets,
       <div className="plugins-detail-switch">
         {/* Feeds arrive on their own schedule; this reads the plugin's current status again. */}
         {/* One label in both states, so the controls beside it never move. */}
-        <Button variant="ghost" disabled={refreshing} aria-busy={refreshing} onClick={refresh}><Icon name="refresh" />Check for updates</Button>
+        <Button variant="ghost" disabled={refreshing} aria-busy={refreshing} onClick={checkForUpdates}><Icon name="refresh" />Check for updates</Button>
       {admin ? <>
         {plugin.enabled
           ? <Button variant="danger-quiet" onClick={() => ask({
@@ -606,6 +792,7 @@ function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets,
           })}>Turn on</Button>}
       </> : <Button onClick={() => askAdmin({ id: plugin.id, name: plugin.name })}>Ask an admin</Button>}
       </div>
+      {update ? <UpdateSlot check={update} review={reviewUpdate} /> : null}
     </Panel>
     <div className="plugins-detail-body">
       <div className="plugins-detail-main">
@@ -725,7 +912,7 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   const api = useMemo(() => pluginApi(getIdToken), [getIdToken]);
   const admin = canManageSettings(principal);
   const canAct = canApproveDatasets(principal);
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const selectedId = searchParams.get("plugin");
   const [plugins, setPlugins] = useState<PluginStatus[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -747,8 +934,13 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [installing, setInstalling] = useState(false);
   const [asking, setAsking] = useState<{ id: string | null; name: string } | null>(null);
-  const [notice, setNotice] = useState<{ title: string; text: string } | null>(null);
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
+  // The GitHub update check runs on open and on Check for updates only, not after every action on the plugin.
+  const [updateAttempt, setUpdateAttempt] = useState(0);
+  const updateCheck = useUpdateCheck(api, selectedId, admin, updateAttempt);
+  const checkForUpdates = useCallback(() => { refreshDetail(); setUpdateAttempt((value) => value + 1); }, [refreshDetail]);
+  const [updating, setUpdating] = useState<UpdateTarget | null>(null);
+  const focusAfterUpdate = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -807,23 +999,35 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
 
   async function install(input: { repository: string; repositoryId: number; commit: string; screenAudience: AccessTier }) {
     const plugin = await api.install(input);
-    setNotice({ title: "Plugin installed", text: `${plugin.name} is installed and off. Open it to turn it on.` });
+    setSearchParams({ plugin: plugin.id });
     refresh();
   }
   async function askAdmin(input: { subject: string | null; note: string }) {
     await api.ask(input);
   }
+  async function applyUpdate(input: { pluginId: string; versionId: string; digest: string; baseVersion: number }) {
+    await api.applyUpdate(input);
+    checkForUpdates();
+    focusAfterUpdate.current = true;
+  }
+  // The Review update button is gone once the check runs again, so the plugin's heading takes focus
+  // after the dialog has closed (a modal dialog keeps focus inside it until then).
+  useEffect(() => {
+    if (updating || !focusAfterUpdate.current) return;
+    focusAfterUpdate.current = false;
+    headingRef.current?.focus();
+  }, [updating]);
 
   // A failed read shows where the loading indicator was, or after what is already on screen, so
   // nothing on the page moves down when it appears.
   const failure = readFailure(error, () => { setError(""); refresh(); refreshDetail(); });
 
   return <div className="plugins-page">
-    {notice ? <InlineMessage tone="success" title={notice.title}>{notice.text}</InlineMessage> : null}
     {selectedId ? selected
       ? <><PluginDetail api={api} askAdmin={setAsking} status={selected} iconUrl={iconFor(selected)} admin={admin} canAct={canAct}
         datasets={datasets} ask={setConfirmation} refresh={refreshDetail}
-        headingRef={headingRef} refreshing={refreshing} />{failure}</>
+        headingRef={headingRef} refreshing={refreshing} checkForUpdates={checkForUpdates} update={admin ? updateCheck : null}
+        reviewUpdate={(release, commit) => setUpdating({ pluginId: selected.plugin.id, name: selected.plugin.name, release, commit })} />{failure}</>
       : failure ?? <LoadingIndicator label="Loading the plugin" />
       : <section className="plugins-library" aria-labelledby="plugins-library-title" ref={libraryRef}>
         <div className="plugins-library-head">
@@ -845,7 +1049,8 @@ export function PluginsSurface({ getIdToken }: { getIdToken: () => Promise<strin
         {plugins ? failure : null}
         {plugins ? <PluginRequests api={api} admin={admin} revision={revision} /> : null}
       </section>}
-    <InstallDialog open={installing} onClose={() => setInstalling(false)} preview={api.preview} install={install} />
+    <InstallDialog open={installing} onClose={() => setInstalling(false)} reviewInstall={api.reviewInstall} install={install} />
+    <UpdateDialog target={updating} onClose={() => setUpdating(null)} reviewUpdate={api.reviewUpdate} applyUpdate={applyUpdate} />
     <AskDialog subject={asking} onClose={() => setAsking(null)} ask={askAdmin} />
     <ConfirmDialog confirmation={confirmation} onClose={() => setConfirmation(null)} />
   </div>;

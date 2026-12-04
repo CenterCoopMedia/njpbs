@@ -17,7 +17,7 @@ const { jsonGet } = require("./election-source-http");
 const { MAX_PLUGIN_ARCHIVE_BYTES, MAX_PLUGIN_UNPACKED_BYTES, PluginError: ArchiveError, readPluginTar,
   checkPluginArchive } = require("./plugin-archive");
 const { PluginIconError, pluginIconPath, readPluginIcon } = require("./plugin-icon");
-const { newPluginReviewJob, pluginActivation } = require("./plugin-review");
+const { manualPluginActivation, newPluginReviewJob, pluginActivation } = require("./plugin-review");
 const { remoteRef, schemaValidator } = require("./plugin-feed");
 const { PLUGINS, PLUGIN_VERSIONS, PluginError } = require("./plugin-connections");
 
@@ -233,12 +233,21 @@ function moveActivePointer({ firestore, transaction, plugin, versionId, actorUid
   return after;
 }
 
+const STALE_BASE = { activate: false, reason: "Another version became active. Run intake again." };
+const versionState = version => ({ checksPassed: version.build.passed === true, accessIncrease: version.build.accessIncrease,
+  reviewVerdict: version.review?.verdict });
+
 /** Whether a version can activate now, from its record and the install. */
 function versionActivation(version, plugin) {
-  if (version.build?.baseVersionId !== plugin.activeVersionId) return { activate: false, reason: "Another version became active. Run intake again." };
-  return pluginActivation({ checksPassed: version.build.passed === true, accessIncrease: version.build.accessIncrease,
-    reviewVerdict: version.review?.verdict }, { enabled: plugin.enabled, requireVersionApproval: plugin.requireVersionApproval === true });
+  if (version.build?.baseVersionId !== plugin.activeVersionId) return STALE_BASE;
+  return pluginActivation(versionState(version), { enabled: plugin.enabled, requireVersionApproval: plugin.requireVersionApproval === true });
+}
+
+/** Whether an admin may activate a version by hand: the same base, checks and review, without the access and per-version holds. */
+function manualVersionActivation(version, plugin) {
+  if (version.build?.baseVersionId !== plugin.activeVersionId) return STALE_BASE;
+  return manualPluginActivation(versionState(version), { enabled: plugin.enabled });
 }
 
 module.exports = { PLUGIN_REVIEW_JOBS, PLUGIN_INTAKE_AUDIENCE, archivePath, defaultArchiveStore, readArchive, checkIntakeClaims,
-  receiveBuild, reviewPrincipal, moveActivePointer, versionActivation };
+  receiveBuild, reviewPrincipal, moveActivePointer, versionActivation, manualVersionActivation };

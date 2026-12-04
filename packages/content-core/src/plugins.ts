@@ -264,6 +264,58 @@ export function pluginAccessIncrease(active: PluginManifest, next: PluginManifes
   ];
 }
 
+/**
+ * What staff paste to install a plugin: a GitHub repository link or owner/name, or the link to one
+ * release (/releases/tag/<tag>) or tag (/tree/<tag>). The admin page and the server read it with
+ * this one parser. It names a repository and at most one tag; it never names a branch or a commit,
+ * so the server resolves the tag (or, with neither, the newest release or the default branch head)
+ * through the GitHub API to the one commit that the review and the install pin.
+ */
+export const GITHUB_LINK_HINT = "Paste a GitHub repository link or owner/name, or the link to one of its releases or tags.";
+export const MAX_GITHUB_LINK_LENGTH = 1000;
+/** GitHub rejects longer ref names in practice; the bound keeps each API path short. */
+const MAX_GIT_REF_LENGTH = 255;
+const REPOSITORY_NAME = /^[A-Za-z0-9._-]{1,100}$/;
+export interface GitHubPluginLink { repository: string; tag: string | null }
+
+/** A ref name git accepts (git check-ref-format): no empty, dot-led or .lock part, no "..", "@{", space, control or ~^:?*[\ character. */
+export function validGitRefName(value: unknown): value is string {
+  if (typeof value !== "string" || !value || value.length > MAX_GIT_REF_LENGTH || value === "@") return false;
+  if (value.includes("..") || value.includes("@{") || value.endsWith(".") || /[\p{Cc} ~^:?*[\\]/u.test(value)) return false;
+  return value.split("/").every(part => part !== "" && !part.startsWith(".") && !part.endsWith(".lock"));
+}
+
+export function parseGitHubPluginLink(input: unknown): GitHubPluginLink {
+  const refuse = (): never => { throw new PluginError(GITHUB_LINK_HINT); };
+  if (typeof input !== "string") return refuse();
+  const value = input.trim();
+  if (!value || value.length > MAX_GITHUB_LINK_LENGTH || /[\s\p{Cc}\\]/u.test(value)) return refuse();
+  // Only https://github.com itself: anything else after the host (a port, a longer host name) or before it (user info) is refused.
+  const link = /^https:\/\/github\.com(\/[^?#]*)?(?:\?[^#]*)?(?:#.*)?$/i.exec(value);
+  const bare = /^[^/?#:@]+\/[^/?#:@]+\/?$/.test(value);
+  if (!link && !bare) return refuse();
+  // The path as typed, before any URL normalization, so a dot segment is refused rather than resolved.
+  const parts = (link ? link[1] ?? "" : `/${value}`).split("/").slice(1);
+  if (parts.at(-1) === "") parts.pop();
+  if (parts.length < 2 || parts.some(part => part === "")) return refuse();
+  const [owner, name, route, ...rest] = parts;
+  if (!GITHUB_LOGIN.test(owner) || !REPOSITORY_NAME.test(name) || name === "." || name === "..") return refuse();
+  const repository = `${owner}/${name}`;
+  if (route === undefined) return { repository, tag: null };
+  let segments: string[] = [];
+  if (link && route === "releases" && rest[0] === "tag" && rest.length > 1) segments = rest.slice(1);
+  else if (link && route === "tree" && rest.length > 0) segments = rest;
+  else return refuse();
+  let tag = "";
+  try { tag = segments.map(segment => decodeURIComponent(segment)).join("/"); } catch { return refuse(); }
+  return validGitRefName(tag) ? { repository, tag } : refuse();
+}
+
+/** The canonical link to one tag of a repository, which the parser reads back to the same tag. */
+export function githubTagLink(repository: string, tag: string): string {
+  return `https://github.com/${repository}/releases/tag/${tag.split("/").map(encodeURIComponent).join("/")}`;
+}
+
 /** The nudge body: which dataset, and the data-branch commit that holds the feed. */
 export function validatePluginNudge(value: unknown): asserts value is PluginNudge {
   fields(value, ["plugin", "dataset", "commit"], "nudge");
