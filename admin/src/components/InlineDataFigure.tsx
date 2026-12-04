@@ -12,6 +12,7 @@ import {
 import type { Principal } from "../../../packages/content-core/src/rbac";
 import type { AdminBlock } from "../lib/block-factory";
 import { datasetApi, type DatasetApi } from "../lib/datasets";
+import { publicSiteOrigin } from "../lib/dev-origins";
 import { useOptionalShell } from "../routes/ShellContext";
 import { DatasetLibraryDialog } from "./DatasetLibraryDialog";
 import {
@@ -144,7 +145,7 @@ export function InlineDataFigure({ block, onChange, readOnly = false, generatedH
   </section>;
 
   const preview = matchingProjection && isDataFigureData(data, true)
-    ? renderDataFigure(block.id, data, matchingProjection, generatedHeadingLevel)
+    ? renderDataFigure(block.id, data, matchingProjection, generatedHeadingLevel, publicSiteOrigin)
     : "";
   const ready = projection && matchingProjection && !loading && !error;
   return <section ref={surface} tabIndex={-1} className="inline-block-surface inline-data-figure" aria-label="Data figure">
