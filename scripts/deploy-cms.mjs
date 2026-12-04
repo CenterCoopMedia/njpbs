@@ -194,7 +194,7 @@ const steps = {
     const line = describeSelection(selection, exported.length);
     console.log(line);
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${line}\n`);
-    const rules = await rulesChanged(client);
+    const rules = await rulesChanged(client, undefined, { unreadIsChanged: true });
     console.log(`Rules to deploy: ${rules.join(", ") || "none (each equals the live release)"}`);
     await deployFirebase({ project, config: target.firebaseConfig, dev, codebase, exported, selected: selection.all ? null : selection.targets, rules, changed: parts => rulesChanged(client, parts, { retained: true }),
       wait: ms => new Promise(done => setTimeout(done, ms)),

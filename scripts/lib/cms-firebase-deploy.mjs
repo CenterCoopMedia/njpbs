@@ -33,11 +33,22 @@ export function rulesTargets(dev) {
   return dev ? ["firestore:rules", "firestore:indexes"] : ["firestore:rules", "firestore:indexes", "storage"];
 }
 
-// The rules parts whose file (named in the Firebase `config` file) differs from the live release. A read that fails
-// counts as a difference. After a deploy (`retained`), live indexes the file no longer names may stay: the deploy
-// does not delete them without --force. `client` is a google-auth-library client.
-export async function changedRules({ client, project, config, parts, retained = false, log = console.log }) {
-  const { liveRulesSource } = await import("./release-drift.mjs");
+/**
+ * The source of the live Firestore or Storage rules release, or null when there is none.
+ * get(label, url) reads one Firebase Rules API answer as JSON.
+ */
+export async function liveRulesSource(get, projectId, kind) {
+  const releases = (await get("rules releases", `https://firebaserules.googleapis.com/v1/projects/${projectId}/releases?pageSize=100`)).releases ?? [];
+  const found = releases.find(item => kind === "firestore" ? item.name.endsWith("/releases/cloud.firestore") : /\/releases\/firebase\.storage\//.test(item.name));
+  if (!found) return null;
+  return (await get("ruleset", `https://firebaserules.googleapis.com/v1/${found.rulesetName}`)).source?.files?.[0]?.content ?? "";
+}
+
+// The rules parts whose file (named in the Firebase `config` file) differs from the live release. A failed read
+// throws, so a readback reaches the provider-call retry and its permanent faults; before a deploy, `unreadIsChanged`
+// counts it as a difference instead. After a deploy (`retained`), live indexes the file no longer names may stay:
+// the deploy does not delete them without --force. `client` is a google-auth-library client.
+export async function changedRules({ client, project, config, parts, retained = false, unreadIsChanged = false, log = console.log }) {
   const { firestore, storage } = JSON.parse(readFileSync(config, "utf8"));
   const get = async (label, url) => (await client.request({ url })).data;
   const unchanged = {
@@ -52,7 +63,8 @@ export async function changedRules({ client, project, config, parts, retained = 
   };
   const changed = [];
   for (const part of parts) {
-    if (!await unchanged[part]().catch(error => { log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; })) changed.push(part);
+    const read = unreadIsChanged ? unchanged[part]().catch(error => { log(`${part} not compared: ${String(error.message).slice(0, 200)}`); return false; }) : unchanged[part]();
+    if (!await read) changed.push(part);
   }
   return changed;
 }

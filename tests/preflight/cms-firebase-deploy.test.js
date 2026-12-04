@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
+import { dirname, join, normalize } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { readBack } from "../../scripts/read-back-firebase-writes.mjs";
-import { deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
+import { changedRules, deployFirebase, indexesUnchanged, readIndexInventory } from "../../scripts/lib/cms-firebase-deploy.mjs";
 
 const quota = "Error: HTTP Error: 429, Quota exceeded for quota metric 'Per project mutation requests'\nFunctions deploy had errors with the following functions:\n\tcmsSaveContent(us-central1)\n";
 // Firebase 15.36.0, a whole-codebase deploy with a live Function that the source does not export.
@@ -147,6 +148,27 @@ describe("CMS Firebase deploy", () => {
     const writes = steps.filter(step => /firebase deploy[\s\S]*--only "\$CMS_TARGET_FIREBASE_RULES"|artifacts:setpolicy/.test(step.run ?? ""));
     expect(writes.map(step => step.name)).toEqual(["Configure functions artifact cleanup", "Deploy Firebase rules and indexes before the preview pause",
       "Deploy Firebase rules, indexes, and functions", "Deploy Firestore and Storage rules without Functions"]);
-    for (const step of writes) expect(step.run, step.name).toContain("scripts/read-back-firebase-writes.mjs");
+    for (const step of writes) expect(step.run, step.name).toContain('node "$RUNNER_TEMP/release-gate/scripts/read-back-firebase-writes.mjs"');
+  });
+
+  it("stops a rules readback on a read the provider refuses, and counts it as a change only before a deploy", async () => {
+    const refused = Object.assign(new Error("HTTP 403"), { response: { status: 403 } });
+    const client = { request: async () => { throw refused; } };
+    await expect(readBack(["rules", "p", "firebase.dev.json", "firestore:rules"], { client, wait: async () => {}, say: () => {} })).rejects.toThrow("HTTP 403");
+    expect(await changedRules({ client, project: "p", config: "firebase.dev.json", parts: ["firestore:rules"], unreadIsChanged: true, log: () => {} }))
+      .toEqual(["firestore:rules"]);
+  });
+
+  it("runs the staging readback from the trusted checkout, which holds every file the helper imports", () => {
+    const firebase = parse(readFileSync(".github/workflows/cms-staging-deploy.yml", "utf8")).jobs.firebase.steps;
+    const sparse = firebase.find(step => step.with?.path === ".release-gate").with["sparse-checkout"].trim().split("\n");
+    const files = new Set(), pending = ["scripts/read-back-firebase-writes.mjs"];
+    while (pending.length) {
+      const file = pending.pop();
+      if (files.has(file)) continue;
+      files.add(file);
+      for (const [, path] of readFileSync(file, "utf8").matchAll(/(?:from |import\()"(\.{1,2}\/[^"]+)"/g)) pending.push(normalize(join(dirname(file), path)));
+    }
+    expect([...files].filter(file => !sparse.includes(file))).toEqual([]);
   });
 });
