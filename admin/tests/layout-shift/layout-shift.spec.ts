@@ -57,10 +57,6 @@ test.beforeEach(async ({ context, baseURL }) => {
       return route.fulfill({ status: 302, headers: { location: new URL(pathname, baseURL).href } });
     },
   );
-  // Gallery program artwork also needs an image response under the network throttle.
-  await context.route("https://image.pbs.org/contentchannels/*.jpg", (route) =>
-    route.fulfill({ status: 302, headers: { location: new URL("/brand/spotlight/about.jpg", baseURL).href } }),
-  );
 });
 
 test("the specimen list matches the gallery registry", async ({ page }) => {
@@ -82,7 +78,7 @@ declare global {
 
 for (const id of ids) {
   for (const width of SHIFT_WIDTHS) {
-    test(`${id} at ${width}`, async ({ page, context }, testInfo) => {
+    test(`${id} at ${width}`, async ({ page, context, baseURL }, testInfo) => {
       const net = { open: 0, last: Date.now() };
       const touch = (delta: number) => { net.open += delta; net.last = Date.now(); };
       page.on("request", () => touch(1));
@@ -90,6 +86,12 @@ for (const id of ids) {
       page.on("requestfailed", () => touch(-1));
 
       const pageStatusFixture = await routeGalleryFixtures(page, id, { delay: DATA_DELAY_MS });
+      if (id === "custom-shelves") {
+        // The shelf loads gallery artwork through the same throttled preview server.
+        await page.route("https://image.pbs.org/contentchannels/*.jpg", (route) =>
+          route.fulfill({ status: 302, headers: { location: new URL("/brand/spotlight/about.jpg", baseURL).href } }),
+        );
+      }
       await freezeGallery(page, id);
       await page.addInitScript(() => {
         const state = { entries: [] as ShiftEntry[], last: performance.now() };
