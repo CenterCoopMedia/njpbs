@@ -36,7 +36,13 @@ export const NEWS_RSS_CHANNEL: RssChannel = {
 };
 
 export function rssXmlCharacters(value: string): string {
-  return value.replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, "�");
+  return Array.from(value, character => {
+    const codePoint = character.codePointAt(0)!;
+    return codePoint === 0x09 || codePoint === 0x0a || codePoint === 0x0d ||
+      (codePoint >= 0x20 && codePoint <= 0xd7ff) ||
+      (codePoint >= 0xe000 && codePoint <= 0xfffd) ||
+      (codePoint >= 0x10000 && codePoint <= 0x10ffff) ? character : "�";
+  }).join("");
 }
 
 export function rssXmlText(value: string): string {
