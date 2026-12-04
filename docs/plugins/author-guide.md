@@ -387,9 +387,28 @@ const price = datasets["electricity-price"]; // { data, approvedOn, revision }
 
 ## 9. Build and publish
 
+### Publish your first GitHub release
+
+You need write access to the plugin's public repository. Merge the plugin
+files into its default branch and run the plugin checks before you release.
+
+1. On your repository's GitHub page, open **Releases** and select **Draft a
+   new release**. You can also add `/releases/new` to the repository address.
+2. Open **Choose a tag**. Enter `v` and the version in `boardwalk-plugin.json`,
+   such as `v0.1.0` for the starter's version `0.1.0`. Select **Create new tag**.
+   The tag marks the exact copy of the plugin you release.
+3. In **Target**, choose the default branch, usually `main`. Enter a release
+   title and a short description of what the plugin supplies. Leave **This is
+   a pre-release** clear when the release is ready for staff.
+4. Select **Publish release**. Copy the published release's address from the
+   browser. For the starter example it ends in `/releases/tag/v0.1.0`. Give
+   that link to the Boardwalk admin who installs the plugin.
+
+[GitHub release form instructions](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository#creating-a-release)
+
 ### The first install
 
-1. On GitHub, publish a release for the plugin. Use a tag such as `v1.0.0` and select the default branch as the target for a new tag. Copy the repository or release link.
+1. [Publish a GitHub release](#publish-your-first-github-release) and copy its link.
 2. In Boardwalk, open **Plugins**, select **Install a plugin**, paste the link, and select **Review install**. You can also paste `owner/name` or a tag link. If you paste the repository link, Boardwalk selects the newest published release. If there is no release, Boardwalk says that it uses the newest copy on the default branch.
 3. Review the selected release, the plugin's permissions and its datasets. Choose who can see its staff screens and select **Install**.
 4. Boardwalk opens the installed plugin. Select **Turn on** and confirm. For a data plugin, connect its datasets and ask a publisher to approve the first feed. To show the data on a public page, publish a figure that uses that Boardwalk dataset.
