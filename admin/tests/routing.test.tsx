@@ -1413,6 +1413,23 @@ describe("content layout", () => {
     expect(router.state.location.search).toBe("?page_q=donate&page_section=Support");
   });
 
+  it("keeps the plugin figure choice on the page directory and passes it to the editor", async () => {
+    const router = createMemoryRouter(buildRoutes(), {
+      initialEntries: ["/content?figure=nj-electricity"],
+    });
+    render(
+      <ShellProvider value={shellFor(adminPrincipal)}>
+        <RouterProvider router={router} />
+      </ShellProvider>,
+    );
+
+    expect(await screen.findByRole("region", { name: "Place a data figure" })).toBeVisible();
+    expect(router.state.location.pathname).toBe("/content");
+    fireEvent.click(screen.getByRole("link", { name: "Edit page draft: New Jersey by the Numbers" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/content/pages/data-hub/edit"));
+    expect(router.state.location.search).toBe("?figure=nj-electricity");
+  });
+
   it("preserves a saved library query on the addressable library surface", async () => {
     const router = createMemoryRouter(buildRoutes(), {
       initialEntries: ["/content?q=transit&v=1#saved-view"],

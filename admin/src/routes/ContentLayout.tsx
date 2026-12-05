@@ -24,6 +24,7 @@ import {
 import {
   contentLibraryPath,
   contentPagesPath,
+  pageFigureDataset,
   createRecordPath,
   editPagePath,
   editRecordPath,
@@ -101,12 +102,12 @@ export function ContentLayout() {
 
   // `/content` was the library before the CMS became page-first. Preserve copied and bookmarked
   // filtered-library URLs by moving a query-bearing legacy root to the library's explicit route;
-  // the query and fragment survive unchanged. Page-directory filters use their own names and stay
+  // the query and fragment survive unchanged. Page-directory filters and figure placement stay
   // on this surface. A clean `/content` remains the page directory.
   useEffect(() => {
     if (contentRoute.kind !== "page-list" || !location.search) return;
     const params = new URLSearchParams(location.search);
-    if (params.has("page_q") || params.has("page_section")) return;
+    if (params.has("page_q") || params.has("page_section") || pageFigureDataset(params)) return;
     navigate(`${contentLibraryPath()}${location.search}${location.hash}`, { replace: true });
   }, [contentRoute.kind, location.hash, location.search, navigate]);
 
@@ -410,6 +411,7 @@ export function ContentLayout() {
           principal={principal}
           canArchiveLibrary={canManageRecords}
           surface={effectiveSurface}
+          figureDatasetId={effectiveSurface?.kind === "page" ? pageFigureDataset(location.search) : undefined}
           onNavigateSurface={navigateToSurface}
           onSavingChange={setSaving}
           onDirtyChange={setDirty}

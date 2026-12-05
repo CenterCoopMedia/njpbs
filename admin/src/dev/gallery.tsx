@@ -2790,7 +2790,7 @@ export const SHOTS: Shot[] = [
     id: "shell-plugins-publisher",
     title: "Admin shell — plugins for a publisher",
     note: "A publisher approves, pauses and resumes connections but neither installs nor switches a plugin.",
-    render: () => <ShellSpecimen initialEntry="/plugins" principal={publisher} />,
+    render: () => <ShellSpecimen initialEntry="/plugins" principal={publisher} surface={{ kind: "page-list" }} />,
   },
   {
     id: "shell-home",

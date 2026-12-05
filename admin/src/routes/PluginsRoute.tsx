@@ -11,7 +11,7 @@ import {
 import { githubTagLink, parseGitHubPluginLink, type PluginPermission } from "../../../packages/content-core/src/plugins";
 import { ACCESS_TIER_TEXT } from "../lib/access-tier-text";
 import { ACCESS_TIERS, type AccessTier } from "../../../packages/content-core/src/rbac";
-import { datasetLibraryPath, pluginsPath } from "../lib/routes";
+import { contentPagesPath, datasetLibraryPath, pluginsPath } from "../lib/routes";
 import { Button, buttonClassName, EmptyState, InlineMessage, Panel, Select, StatusBadge, Textarea, TextInput, type StatusTone } from "../components/ui/Primitives";
 import { Icon, type IconName } from "../components/ui/Icon";
 import { LoadingIndicator } from "../components/ui/LoadingIndicator";
@@ -745,9 +745,10 @@ interface DetailProps {
   refresh: () => void;
 }
 
-function ConnectionRow({ api, status, datasetKey, title, removed, connection, canAct, datasets, ask, refresh }: Omit<DetailProps, "admin" | "iconUrl" | "askAdmin"> & {
+function ConnectionRow({ api, status, datasetKey, title, dataFigure, removed, connection, canAct, datasets, ask, refresh }: Omit<DetailProps, "admin" | "iconUrl" | "askAdmin"> & {
   datasetKey: string;
   title: string;
+  dataFigure?: boolean;
   removed: boolean;
   connection: PluginConnection | undefined;
 }) {
@@ -785,6 +786,7 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ca
     }
   }
   const canConnect = canAct && status.plugin.enabled && !removed;
+  const figureDatasetId = dataFigure && connection?.lastGoodAt ? connection.config?.datasetId : undefined;
   return <li className="plugins-connection">
     <div className="plugins-connection-head">
       <div className="plugins-connection-route">
@@ -828,6 +830,9 @@ function ConnectionRow({ api, status, datasetKey, title, removed, connection, ca
       {changing ? <Button onClick={() => { setChanging(false); setDatasetId(""); }}>Cancel</Button> : null}
     </div> : null}
     {canAct && connection ? <div className="plugins-actions">
+      {figureDatasetId ? <Link className={buttonClassName("secondary")} to={contentPagesPath(figureDatasetId)} aria-label={`Place on a page for ${title}`}>
+        Place on a page
+      </Link> : null}
       {awaitsApproval(connection) && !removed ? <Button variant="primary" onClick={() => ask({
         title: `Approve the waiting feed for ${title}?`,
         body: [`It publishes to ${datasetTitle(connection.config?.datasetId)} now. Later feeds publish on their own until someone pauses the connection.`],
@@ -902,7 +907,7 @@ function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets,
         <Panel className="plugins-section">
           <h3>Data connections</h3>
           {offered.length + removed.length === 0 ? <p className="plugins-muted">This plugin has no datasets to connect.</p> : <ul className="plugins-connections">
-            {offered.map((dataset) => <ConnectionRow key={dataset.key} api={api} status={status} datasetKey={dataset.key} title={dataset.title} removed={false}
+            {offered.map((dataset) => <ConnectionRow key={dataset.key} api={api} status={status} datasetKey={dataset.key} title={dataset.title} dataFigure={dataset.kind === "dataset-release"} removed={false}
               connection={connections.find((connection) => connection.datasetKey === dataset.key)}
               canAct={canAct} datasets={datasets} ask={ask} refresh={refresh} />)}
             {removed.map((connection) => <ConnectionRow key={connection.datasetKey} api={api} status={status} datasetKey={connection.datasetKey}

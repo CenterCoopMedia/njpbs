@@ -61,6 +61,7 @@ import {
 import {
   accountProfilePath,
   accountSettingsPath,
+  pageFigureDataset,
   parseContentPath,
   parseMediaWorkspacePath,
   ROUTE_PATHS,
@@ -313,7 +314,9 @@ function ShellLayoutContents() {
   const browsingQueue = location.pathname === ROUTE_PATHS.publishQueue;
   const liveProduction = liveProductionEnabled() && stripTrailingSlash(location.pathname) === ROUTE_PATHS.liveProduction;
   const browsingCosts = stripTrailingSlash(location.pathname) === ROUTE_PATHS.adminCosts;
-  const browsingWorkspace = browsingContent || browsingMedia || browsingQueue || browsingCosts;
+  // The plugin figure picker keeps its page controls below the same header as Plugins.
+  const figurePagePicker = contentRoute.kind === "page-list" && Boolean(pageFigureDataset(location.search));
+  const browsingWorkspace = (browsingContent && !figurePagePicker) || browsingMedia || browsingQueue || browsingCosts;
   const sharedChrome = Boolean(editorView.kind) || browsingWorkspace || liveProduction;
   const editorHeader = contentPath && !browsingContent;
   const headerMenu = sharedChrome || editorHeader;
@@ -367,7 +370,7 @@ function ShellLayoutContents() {
       else workspace.style.removeProperty("--workspace-header-height");
     };
   }, [chromeElement, sharedChrome]);
-  const contextHeader = usesContextHeader(location.pathname);
+  const contextHeader = figurePagePicker || usesContextHeader(location.pathname);
   const isNarrowScreen = useCallback(
     () => window.matchMedia?.(sharedChrome ? "(max-width: 619px)" : "(max-width: 720px)").matches ?? false,
     [sharedChrome],

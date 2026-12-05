@@ -106,6 +106,7 @@ interface BlockEditorProps {
   onReportingSelectionChange?: BlockReportingSelectionHandler;
   section: SectionId;
   pageId?: PublicPageId;
+  figureDatasetId?: string;
   pageTitle?: string;
   pageDescription?: string;
   homeCompositionVersion?: 1 | 2;
@@ -331,6 +332,7 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
       supplementalOutlineSections,
       onReportingSelectionChange,
       pageId,
+      figureDatasetId,
       pageTitle,
       homeCompositionVersion,
       loadHomeSources,
@@ -413,10 +415,16 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
         block.data.sectionId = sectionId;
         const next = editor.editRows({ kind: "insert", block, destination });
         insertedId = !next.error && next.blocks.some(candidate => candidate.id === block.id) ? block.id : null;
-      } else insertedId = editor.insertContent(type, destination);
+      } else {
+        // The plugin dataset goes on the first figure only. A figure that already shows it, saved or not,
+        // counts as placed; once Undo removes that figure, the next one takes the dataset again.
+        const placed = blocksRef.current.some(block => block.type === "data_figure" && block.data?.datasetId === figureDatasetId);
+        const datasetId = type === "data_figure" && !placed ? figureDatasetId : undefined;
+        insertedId = editor.insertContent(type, destination, datasetId ? { datasetId, version: { mode: "latestApproved" } } : undefined);
+      }
       pendingInsertId.current = insertedId;
       return insertedId;
-    }, [readOnly, allowedBlockTypes, editor.insertContent, editor.editRows, mintBlockId]);
+    }, [readOnly, allowedBlockTypes, editor.insertContent, editor.editRows, mintBlockId, figureDatasetId]);
     // Held by identity, not rebuilt per render: the palette is a prop of every insertion control
     // on the page, and a fresh array each render would re-render all 41 of them on a page at the
     // cap, for a list that only changes when the template does (#511).

@@ -12,6 +12,7 @@ import {
   contentLibraryPath,
   contentPagesPath,
   dashboardPath,
+  pageFigureDataset,
   parseContentPath,
   recordListPath,
   stripTrailingSlash,
@@ -115,7 +116,9 @@ export function editorBackDestination(input: BackDestinationInput): BackDestinat
     return fallback;
   }
   if (route.kind === "page-list") {
-    return { to: contentPagesPath(), label: "Back to pages", shortLabel: "Pages" };
+    // A page picked for a plugin figure returns to the picker with its dataset choice.
+    const figure = pageFigureDataset(origin.suffix.split("#")[0]);
+    return { to: contentPagesPath(figure), label: "Back to pages", shortLabel: "Pages" };
   }
   return fallback;
 }

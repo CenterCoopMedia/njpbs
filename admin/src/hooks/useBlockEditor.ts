@@ -33,7 +33,7 @@ export interface BlockEditorApi {
   // an "Undo removal" button would reverse a different action, so the notice is withdrawn (#1035).
   undoDepth: number;
   insertBlock: (type: BlockType, index?: number, data?: Record<string, unknown>) => void;
-  insertContent: (type: BlockType, destination: ContentDestination) => string | null;
+  insertContent: (type: BlockType, destination: ContentDestination, data?: Record<string, unknown>) => string | null;
   editRows: (edit: ContentRowEdit) => BlockEditorState;
   duplicateContent: (id: string, column?: number) => void;
   removeBlock: (id: string) => void;
@@ -98,8 +98,9 @@ export function useBlockEditor(
     }
     dispatch({ kind: "editRows", edit: { kind: "duplicate", id, column, newIds } });
   }, [dispatch, newId]);
-  const insertContent = useCallback((type: BlockType, destination: ContentDestination) => {
+  const insertContent = useCallback((type: BlockType, destination: ContentDestination, data?: Record<string, unknown>) => {
     const block = createBlock(type, newId());
+    if (data) block.data = { ...block.data, ...data };
     const next = dispatch({ kind: "editRows", edit: { kind: "insert", block, destination } });
     return !next.error && next.blocks.some(candidate => candidate.id === block.id) ? block.id : null;
   }, [dispatch, newId]);

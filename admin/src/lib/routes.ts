@@ -7,6 +7,7 @@
 // Pure: no React and no router import, so the same functions build links, parse a location in
 // the content layout, and back the tests. The route-tree wiring that consumes these lives in
 // src/routes/.
+import { validDatasetId } from "../../../packages/content-core/src/datasets";
 import { isRecordKind } from "./content-vocab";
 import type { RouteCategory } from "./perf-receipts";
 import { encodeContentQuery, type ContentQuery } from "./content-query";
@@ -206,8 +207,17 @@ export function parseMediaWorkspacePath(pathname: string): MediaWorkspaceRoute {
 
 // The page directory is the CMS front door: editors start with the public page they intend to
 // change, while reusable structured records live in the secondary library route below.
-export function contentPagesPath(): string {
-  return ROUTE_PATHS.content;
+export function contentPagesPath(figureDatasetId?: string): string {
+  return pageFigurePath(ROUTE_PATHS.content, figureDatasetId);
+}
+
+function pageFigurePath(path: string, datasetId?: string): string {
+  return validDatasetId(datasetId) ? `${path}?${new URLSearchParams({ figure: datasetId })}` : path;
+}
+
+export function pageFigureDataset(search: string | URLSearchParams): string | undefined {
+  const value = new URLSearchParams(search).get("figure");
+  return validDatasetId(value) ? value : undefined;
 }
 
 export function postTemplatesPath(id?: string): string {
@@ -251,8 +261,8 @@ export function editRecordPath(type: RecordKind, id: string): string {
 
 // Edit one canonical public page by its real page id. The page registry separately maps that id
 // to a block-editor template, so pages that share a template never share an address or document.
-export function editPagePath(pageId: PublicPageId): string {
-  return `${ROUTE_PATHS.content}/pages/${pageId}/edit`;
+export function editPagePath(pageId: PublicPageId, figureDatasetId?: string): string {
+  return pageFigurePath(`${ROUTE_PATHS.content}/pages/${pageId}/edit`, figureDatasetId);
 }
 
 export function publishQueuePath(): string {

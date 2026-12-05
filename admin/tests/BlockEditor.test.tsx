@@ -365,6 +365,48 @@ describe("BlockEditor palette", () => {
 });
 
 describe("BlockEditor placement", () => {
+  it("uses the connected dataset on the first Data figure added from the plugin", () => {
+    const onDraftChange = vi.fn();
+    render(<BlockEditor section="genericPage" pageId="data-hub" figureDatasetId="nj-electricity" newId={counterIds()} onDraftChange={onDraftChange} />);
+    addBlock("data figure");
+    addBlock("data figure");
+    const draft = onDraftChange.mock.lastCall?.[0];
+    expect(draft.filter((block: AdminBlock) => block.type === "data_figure").map((block: AdminBlock) => block.data)).toEqual([
+      { datasetId: "nj-electricity", version: { mode: "latestApproved" }, display: "expanded" },
+      { datasetId: "", version: { mode: "pinned", releaseId: "" }, display: "expanded" },
+    ]);
+  });
+
+  it("uses the connected dataset again after Undo removes the first figure", () => {
+    const onDraftChange = vi.fn();
+    render(<BlockEditor section="genericPage" pageId="data-hub" figureDatasetId="nj-electricity" newId={counterIds()} onDraftChange={onDraftChange} />);
+    addBlock("data figure");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    addBlock("data figure");
+    const draft = onDraftChange.mock.lastCall?.[0];
+    expect(draft.filter((block: AdminBlock) => block.type === "data_figure").map((block: AdminBlock) => block.data)).toEqual([
+      { datasetId: "nj-electricity", version: { mode: "latestApproved" }, display: "expanded" },
+    ]);
+  });
+
+  it("keeps later figures empty after a save gives the first figure a server id", async () => {
+    const onDraftChange = vi.fn();
+    const onSave = vi.fn(async (blocks: AdminBlock[]) => ({
+      blocks: blocks.map((block) => ({ ...block, id: `srv-${block.id}` })),
+      mintedIds: Object.fromEntries(blocks.map((block) => [block.id, `srv-${block.id}`])),
+    }));
+    render(<BlockEditor section="genericPage" pageId="data-hub" figureDatasetId="nj-electricity" newId={counterIds()}
+      onDraftChange={onDraftChange} onSave={onSave} />);
+    addBlock("data figure");
+    savePage();
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    addBlock("data figure");
+    const draft = onDraftChange.mock.lastCall?.[0];
+    expect(draft.filter((block: AdminBlock) => block.type === "data_figure").map((block: AdminBlock) => block.data.datasetId)).toEqual([
+      "nj-electricity", "",
+    ]);
+  });
+
   it("saves incomplete content in a hidden row and rechecks it when shown", async () => {
     const initialBlocks = [createBlock("row", "row"), { ...createBlock("prose", "body"), order: 1, layout: { rowId: "row", column: 0 } }];
     const onSave = vi.fn();

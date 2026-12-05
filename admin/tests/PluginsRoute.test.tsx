@@ -480,6 +480,12 @@ it("guides a publisher through dataset setup and the first feed", async () => {
   expect(await screen.findByText(/Ask the plugin owner to send the first feed/)).toBeVisible();
 });
 
+it("links an approved plugin dataset to the page picker", async () => {
+  serve([status(true, [connection({ lastGoodAt: "2026-12-03T12:00:00Z", authorizedConfigRevision: 1, pendingCommit: null })])]);
+  renderAt("/plugins?plugin=data-hub");
+  expect(await screen.findByRole("link", { name: /^Place on a page for / })).toHaveAttribute("href", "/content?figure=rates");
+});
+
 describe("plugin updates", () => {
   it("checks once on open and on Check for updates, and installs a reviewed build by its digest", async () => {
     mocks.update = available;

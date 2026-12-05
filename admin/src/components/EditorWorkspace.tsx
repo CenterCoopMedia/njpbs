@@ -393,6 +393,7 @@ function isRecoveryRecord(value: unknown): value is Record<string, unknown> {
 }
 
 interface EditorWorkspaceProps {
+  figureDatasetId?: string;
   electionSources?: ElectionSourceApi;
   pageDirectoryApi?: PageDirectoryApi;
   principal: Principal;
@@ -624,6 +625,7 @@ export function EditorWorkspace(props: EditorWorkspaceProps) {
 }
 
 function EditorWorkspaceContent({
+  figureDatasetId,
   electionSources,
   pageDirectoryApi,
   principal,
@@ -3302,6 +3304,7 @@ function EditorWorkspaceContent({
       showSaveAction: !combinedPageActions,
     };
     const blocksEditor: PageBlockEditorControls = {
+      figureDatasetId: isSameSurface(surface, pageSurface) ? figureDatasetId : undefined,
       ref: pageBlocksEditorRef,
       electionSourceHost: electionSources ? { api: electionSources, collection: "cmsPages", documentId: pageSurface.pageId, version: pageCurrentVersion, publicBlocks: content.publishedElectionBlocks, canPublish: can(principal, "content.publish", pageLifecycleResourceValue), locked: saving || !canSaveInActiveEditor, pauseLocked: saving, hasUnsavedWork: hasElectionSourceUnsavedWork, onBusyChange: onElectionSourceBusyChange } : undefined,
       onReportingSelectionChange: pageSurface.pageId === "data-hub" ? setReportingSelection : undefined,
