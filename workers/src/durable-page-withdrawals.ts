@@ -63,14 +63,14 @@ export async function readPageWithdrawalObject(object: WithdrawalObject, workerN
   return validatePageWithdrawalManifest(await readWithdrawalValue(object, signal), workerName);
 }
 /** Missing storage, a missing catalog or a path no Page can own reads as no withdrawal. A present but
- * unreadable catalog, an R2 error or a timeout rejects: withdrawal state is unknown. */
+ * unreadable catalog or an R2 error rejects: withdrawal state is unknown. */
 export async function readDurablePageWithdrawal(store: WithdrawalReader | undefined, workerName: string,
   path: string): Promise<PageWithdrawal | null> {
   if (!withdrawablePagePath(path)) return null;
-  return readKnownDurableWithdrawal(store, async (reader, signal) => {
+  return readKnownDurableWithdrawal(store, async reader => {
     const object = await reader.get(pageWithdrawalManifestKey(workerName));
     if (!object) return null;
-    const manifest = await readPageWithdrawalObject(object, workerName, signal);
+    const manifest = await readPageWithdrawalObject(object, workerName);
     return manifest.withdrawals.find(entry => entry.ownedPaths.includes(path)) ?? null;
   });
 }
