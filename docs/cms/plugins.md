@@ -508,6 +508,7 @@ Later valid feeds publish while the connection remains on.
   `site/public/_headers:51`. The public policy is report-only today
   ([security headers policy](../security-headers-policy.md)), so this must land
   before enforcement.
+- [Download API for approved dataset releases](dataset-downloads.md).
 - No plugin script on njpbs.org, ever.
 
 ## Secrets

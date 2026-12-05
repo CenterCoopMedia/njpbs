@@ -3,6 +3,7 @@ import {
   DATASET_GEOGRAPHIES,
   DATASET_UNITS,
   MAX_DATASET_BYTES,
+  datasetReleaseDownloadable,
   validDatasetId,
   type DatasetComparator,
   type DatasetGeography,
@@ -17,6 +18,7 @@ import {
   type DataFigureData,
   type DatasetPublicProjection,
 } from "./data-figure.ts";
+import { datasetDownloadHref } from "./dataset-downloads.ts";
 import { isExactHttpsUrl } from "./exact-https-url.ts";
 import { escapeHtml } from "./safe-href.ts";
 
@@ -366,6 +368,8 @@ export function renderDataFigure(
   data: DataFigureData,
   projection: DatasetPublicProjection | null | undefined,
   headingLevel = 2,
+  /** The public site origin, for HTML shown on another origin such as the Boardwalk preview. */
+  downloadOrigin = "",
 ): string {
   if (!validDatasetId(blockId) || !isDataFigureData(data, true) ||
     !isDatasetPublicProjection(projection) || !matchesBlock(data, projection)) return FAILURE_MARKUP;
@@ -383,6 +387,13 @@ export function renderDataFigure(
   const credit = creditNote
     ? `<p class="cms-data-figure__credit">${creditLabel}${escapeHtml(creditNote)}</p>`
     : "";
+  // The files of the revision this figure shows, so the download matches it byte for byte.
+  const downloads = datasetReleaseDownloadable(release.reuse)
+    ? `<p class="cms-data-figure__downloads"><strong>Download the data:</strong> ` +
+      `<span class="cms-data-figure__download-links"><a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "csv"))}" download>CSV</a> ` +
+      `<a href="${escapeHtml(downloadOrigin + datasetDownloadHref(projection, "json"))}" download>JSON</a></span> ` +
+      `<span>License: ${escapeHtml(release.reuse.license?.trim() ?? "")}</span></p>`
+    : "";
 
   return `<figure class="cms-data-figure cms-data-figure--${data.display}" data-dataset-id="${escapeHtml(projection.datasetId)}" data-release-id="${escapeHtml(projection.releaseId)}">` +
     `<h${heading}>${escapeHtml(release.label)}</h${heading}>` +
@@ -392,5 +403,5 @@ export function renderDataFigure(
     `<figcaption><p class="cms-data-figure__source"><strong>Source:</strong> ${renderSource(release.source)}</p>` +
     `<p><strong>Headline coverage:</strong> ${escapeHtml(formatDatasetCoverage(release.period))}</p>` +
     `<p class="cms-data-figure__dates"><span>Released ${escapeHtml(formatDatasetDate(release.releasedOn))}</span>` +
-    `<span>Verified ${escapeHtml(formatDatasetDate(release.verifiedOn))}</span><span>Revision ${projection.revision}</span>${correction}</p>${credit}</figcaption></figure>`;
+    `<span>Verified ${escapeHtml(formatDatasetDate(release.verifiedOn))}</span><span>Revision ${projection.revision}</span>${correction}</p>${credit}${downloads}</figcaption></figure>`;
 }

@@ -12,6 +12,7 @@ import { dataHubPageEnabled } from "../../lib/build-target";
 import dataHubHtml from "../../data/njpbs-data-hub-v16.html?raw";
 import { hubElectricityBinding } from "../../lib/data-hub-figure-binding";
 import { applyHubElectricity } from "../../../../packages/content-core/src/data-hub-electricity";
+import { publicationTarget } from "../../../../functions/lib/publication-target.js";
 import "../../styles/data-hub.css";
 import { resolveNjDecidesSocialImage } from "../../lib/nj-decides-social-images";
 
@@ -25,7 +26,9 @@ const storedPage = context ? renderPage(context,"data-hub") : (await getCollecti
 // An approved electricity release replaces the compiled record; its block draws no second chart.
 const electricity = storedPage ? hubElectricityBinding(storedPage.data) : undefined;
 const page = storedPage && electricity ? { ...storedPage, data: { ...storedPage.data, blocks: electricity.blocks } } : storedPage;
-const figuresHtml = electricity ? applyHubElectricity(dataHubHtml, electricity.projection) : dataHubHtml;
+const figuresHtml = electricity
+  ? applyHubElectricity(dataHubHtml, electricity.projection, publicationTarget(process.env.CMS_DEPLOYMENT_ENVIRONMENT).origin)
+  : dataHubHtml;
 const sources = context && "dataHubSources" in context.content ? context.content.dataHubSources : undefined;
 const collected = context ? context.content.posts : (await getCollection("cmsPosts")).map(entry => entry.data);
 const posts = sources?.posts ?? collected.flatMap(post => {

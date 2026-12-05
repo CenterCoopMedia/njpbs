@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "kind": "new",
+  "title": "Readers can download the data behind a data figure",
+  "body": "A data figure now has a \"Download the data\" line with CSV and JSON links and the license, when the dataset release has export rights set to allowed and a Public download license. The files match the release the figure shows. The Data Hub electricity figure has the same links in its details.",
+  "prs": []
+}

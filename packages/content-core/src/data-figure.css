@@ -35,6 +35,25 @@
   margin-inline-start: 1.1rem;
 }
 
+.cms-data-figure__downloads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 1rem;
+}
+
+.cms-data-figure__download-links {
+  display: inline-flex;
+  gap: 1rem;
+}
+
+.cms-data-figure__downloads a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-weight: 700;
+}
+
 .cms-data-figure__chart {
   display: grid;
   min-width: 0;

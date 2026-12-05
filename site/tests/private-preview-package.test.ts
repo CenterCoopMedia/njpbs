@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { preparePrivatePreview } from "../scripts/prepare-private-preview.mjs";
 import { renderBlock } from "../../packages/content-core/src/content-render";
 import { renderHomeProgramRail } from "../../packages/content-core/src/home-rail-render";
+import { electricityProjection } from "./fixtures/hub-electricity";
 
 const directories: string[] = [];
 const queueId = "11111111111111111111";
@@ -75,6 +76,24 @@ it("selects dev artifact, asset and preload URLs from the project tuple", async 
   const html = result.files.get("contact/index.html")!.body.toString();
   expect(html).toContain(`src="/p/${queueId}/_astro/logo.svg"`);
   expect(html).toContain(`href="/p/${queueId}/_astro/dep.js"`);
+});
+
+it.each([
+  ["production", "njpbs-site", "https://njpbs.org"],
+  ["development", "njpbs-site-dev", "https://dev-public.example.org"],
+])("sends downloads from a %s private preview to its public ingress", async (deploymentEnvironment, projectId, publicOrigin) => {
+  const projection = electricityProjection();
+  projection.release.reuse.license = "Public domain";
+  const figure = renderBlock({ id: "electricity", type: "data_figure", order: 0, visible: true,
+    data: { datasetId: projection.datasetId, version: { mode: "pinned", releaseId: projection.releaseId }, display: "compact" } },
+  { resolveDataFigure: () => projection });
+  const directory = await fixture(`<html><head></head><body>${figure}<a href="/watch/">Watch</a></body></html>`);
+  const result = await pack(directory, { deploymentEnvironment, projectId });
+  const html = result.files.get("contact/index.html")!.body.toString();
+  for (const format of ["csv", "json"]) {
+    expect(html).toContain(`href="${publicOrigin}/api/v1/datasets/electricity-price/release-1.${format}?revision=1"`);
+  }
+  expect(html).toContain('href="https://njpbs.org/watch/"');
 });
 
 it.each([["development", "njpbs-site"], ["production", "njpbs-site-dev"]])(

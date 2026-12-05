@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { readFileSync } from "node:fs";
 import { Window } from "happy-dom";
+import { datasetDownloadHref } from "../../packages/content-core/src/dataset-downloads";
 import { describe, expect, it } from "vitest";
 import { applyHubElectricity, hubElectricityEmbed, hubElectricityProblem, readHubElectricity } from "../../packages/content-core/src/data-hub-electricity";
 import { serveDataHubEmbed } from "../../packages/content-core/src/data-hub-embed";
@@ -36,8 +37,8 @@ async function embed(path: string, hub: string | null | Response | Error, method
 }
 const built = (id: string, snapshot?: string) => pages.find(item => item.id === id && item.snapshot === snapshot)!.html;
 
-function mount(html: string) {
-  const window = new Window({ url: "https://njpbs.org/data-hub/", settings: { disableIframePageLoading: true } });
+function mount(html: string, url = "https://njpbs.org/data-hub/") {
+  const window = new Window({ url, settings: { disableIframePageLoading: true } });
   window.document.head.innerHTML = `<style>${tokens}</style>`;
   window.document.body.innerHTML = `<main class="data-hub">${html}</main>`;
   window.eval(html.match(/<script>([\s\S]*?)<\/script>/i)![1]);
@@ -125,6 +126,13 @@ describe("Data Hub electricity price from an approved dataset release", () => {
       reuse: { ...figure.release.reuse, license: "=Public domain" } } }), "electricity");
     expect(licensed).toContain(',"credit","license"\r\n');
     expect(licensed).toContain(',"Average price <per> kWh.","Example <credit>","\'=Public domain"\r\n');
+    const withLicense = { ...figure, release: { ...figure.release, reuse: { ...figure.release.reuse, license: "Public domain" } } };
+    expect(applyHubElectricity(reader, withLicense)).toContain(` · Download the data: <a href="https://njpbs.org${datasetDownloadHref(figure, "csv")}" download>CSV</a> ` +
+      `<a href="https://njpbs.org${datasetDownloadHref(figure, "json")}" download>JSON</a></td></tr>`);
+    // Without a license, neither a link nor the embedded data names this release's files.
+    const unlicensed = applyHubElectricity(reader, figure);
+    expect(unlicensed).not.toContain(datasetDownloadHref(figure, "csv"));
+    expect(unlicensed).not.toContain(datasetDownloadHref(figure, "json"));
     expect(await csv(reader, "industryjobs")).toMatch(/,"-\d/);
   });
 
@@ -186,6 +194,25 @@ describe("Data Hub electricity price from an approved dataset release", () => {
 });
 
 describe("Data Hub electricity credit, layout and refusals", () => {
+  it.each([
+    ["https://njpbs.org", "https://njpbs.org"],
+    ["https://preview.example.org", "https://njpbs.org"],
+    ["https://dev-preview.example.org", "https://dev-public.example.org"],
+  ])("links release files on %s to %s", (pageOrigin, publicOrigin) => {
+    const figure = projection();
+    const licensed = { ...figure, release: { ...figure.release, reuse: { ...figure.release.reuse, license: "Public domain" } } };
+    const html = applyHubElectricity(reader, licensed, publicOrigin);
+    const csv = `${publicOrigin}${datasetDownloadHref(figure, "csv")}`;
+    const json = `${publicOrigin}${datasetDownloadHref(figure, "json")}`;
+    expect(html.match(/Download the data: <a[^\n]+?(?=<\/td>)/)?.[0])
+      .toBe(`Download the data: <a href="${csv}" download>CSV</a> <a href="${json}" download>JSON</a>`);
+    const window = mount(html, `${pageOrigin}/data-hub/`);
+    try {
+      (window.document.querySelector('[data-focus-metric="electricity"]') as unknown as { click(): void }).click();
+      const links = [...window.document.querySelectorAll(".v7-focus-downloads a")].map(link => [link.textContent, link.getAttribute("href")]);
+      expect(links).toEqual([["CSV", csv], ["JSON", json]]);
+    } finally { void window.happyDOM.close(); }
+  });
   it("shows the release's credit on the card, without JavaScript and in every download", async () => {
     const figure = projection();
     const note = `Example <credit> ${"W".repeat(700)}`;

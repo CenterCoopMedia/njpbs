@@ -164,6 +164,7 @@
   const groupCount = (group,metrics) => metrics.filter(metric => metricGroup(metric).id === group.id).length;
   const $ = id => document.getElementById(id);
   const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[char]));
+  const DOWNLOAD_ROOT = '/api/v1/datasets/';
   const safeUrl = value => {
     try { const url = new URL(String(value)); return url.protocol === 'https:' && !url.username && !url.password ? url.href : null; }
     catch { return null; }
@@ -1603,6 +1604,11 @@
         const plot=m.id==='medianincome' && !m.editorialOverride ? incomeMarkup(m,false,'focus') : makeChart(m);
         $('v7-focus-content').innerHTML=`<p class="v7-focus-number">${escape(reuseValue(m))}</p><p class="v7-focus-period">${escape(m.period)}</p>${plot}<p class="v7-focus-provenance"><strong>Source:</strong> ${href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(m.historySource||m.source)}<span class="sr-only"> (opens in new tab)</span></a>`:escape(m.historySource||m.source)}. Figures checked ${escape(dateLabel(m.checked||seed.asOf))}; published on NJ PBS.</p>`;
         if(m.datasetRelease?.credit)$('v7-focus-content').querySelector('.v7-focus-provenance').append(' '+m.datasetRelease.credit);
+        const files=m.datasetRelease?.downloads;
+        if(files){const line=document.createElement('p');line.className='v7-focus-downloads';line.append('Download the data: ');
+          for(const [label,href] of [['CSV',files.csv],['JSON',files.json]]){const url=safeUrl(href);if(!url||!new URL(url).pathname.startsWith(DOWNLOAD_ROOT))continue;
+            const link=document.createElement('a');link.href=url;link.download='';link.textContent=label;line.append(link,' ');}
+          $('v7-focus-content').querySelector('.v7-focus-provenance').after(line);}
         $('v7-focus-dialog').showModal();return;
       }
     });

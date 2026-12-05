@@ -8,6 +8,8 @@ import { previewOutputTarget } from "./preview-output-target.mjs";
 
 const require = createRequire(import.meta.url);
 const { previewTargetPath } = require("../../functions/lib/preview-target.js");
+const { publicationTarget } = require("../../functions/lib/publication-target.js");
+const DATASET_DOWNLOAD_PREFIX = "/api/v1/datasets/";
 const EXTENSIONS = new Set([".avif", ".css", ".gif", ".html", ".ico", ".jpeg", ".jpg", ".js", ".json", ".mjs", ".png", ".svg", ".ttf", ".webmanifest", ".webp", ".woff", ".woff2", ".xml"]);
 const RESOURCE_LINKS = new Set(["stylesheet", "icon", "apple-touch-icon", "preload", "modulepreload", "manifest"]);
 const HOME_HERO_IMAGE_ATTRIBUTES = new Set(["data-home-hero-src", "data-fallback-src"]);
@@ -68,6 +70,7 @@ export async function preparePrivatePreview({ buildDirectory, pageId, queueId, e
   collection = "cmsPages", snapshot = undefined, contentKey = undefined, now = Date.now(),
   deploymentEnvironment = "production", projectId = "njpbs-site" }) {
   const ORIGIN = previewOutputTarget(deploymentEnvironment, projectId).origin;
+  const publicOrigin = publicationTarget(deploymentEnvironment).origin;
   const page = { path: previewTargetPath(collection, pageId, snapshot) };
   if (!page || !/^[A-Za-z0-9]{20}$/.test(queueId) || !Number.isSafeInteger(expiresAtMs) ||
       !/^\d{13}$/.test(String(expiresAtMs)) || expiresAtMs <= now) {
@@ -110,6 +113,9 @@ export async function preparePrivatePreview({ buildDirectory, pageId, queueId, e
     if (!value || value.startsWith("#")) return value;
     const url = new URL(value, `https://njpbs.org${page.path}`);
     if (url.origin !== "https://njpbs.org") return value;
+    if (value.startsWith(DATASET_DOWNLOAD_PREFIX) && url.pathname.startsWith(DATASET_DOWNLOAD_PREFIX)) {
+      return new URL(`${url.pathname}${url.search}${url.hash}`, publicOrigin).href;
+    }
     if (url.pathname === page.path) return `${base}${page.path.slice(1)}${url.search}${url.hash}`;
     // Other pages are not frozen in this artifact. Review links go to their
     // public address, not a missing or differently versioned private route.
