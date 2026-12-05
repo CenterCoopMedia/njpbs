@@ -117,7 +117,7 @@ export async function readWithdrawalValue(object: WithdrawalObject, signal?: Abo
 /** Tombstones never expire or clear. A newer visible publication may serve
  * only through reachable authority; an outage keeps the durable absence.
  * Missing storage or a missing catalog reads as no withdrawal. A present but
- * unreadable catalog, an R2 error or a timeout rejects: withdrawal state is unknown. */
+ * unreadable catalog, an R2 error or a stalled read rejects: withdrawal state is unknown. */
 export async function readDurablePostWithdrawal(store: WithdrawalReader | undefined, workerName: string,
   slug: string): Promise<Withdrawal | null> {
   if (!store || !isPostRouteSlug(slug)) return null;
@@ -140,8 +140,15 @@ export async function readDurableWithdrawnSlugs(store: WithdrawalReader | undefi
   }) ?? { withdrawalRevision: 0, postSlugsById: new Map(), slugs: new Set() };
 }
 
-/** Every public withdrawal reader shares this 500 ms bound. Unreadable storage
- * rejects instead of reading as absence. */
+/** Bounds one CMS authority or R2 withdrawal read that never returns. */
+export const AUTHORITY_TIMEOUT_MS = 3_000;
+
+/** Every public withdrawal reader waits for the catalog. A slow read is not an
+ * unknown state: the publisher rewrites each catalog on every publication, and
+ * a read of that key during the write must still answer (#1097; a 500 ms bound
+ * answered 503 on the v2.5.1 dev probe). The guard ends only a read that never
+ * returns, and reports it. No R2 read time during a catalog rewrite has been
+ * measured. Unreadable storage rejects instead of reading as absence. */
 export async function readKnownDurableWithdrawal<T>(store: WithdrawalReader | undefined,
   load: (reader: WithdrawalReader, signal: AbortSignal) => Promise<T | null>): Promise<T | null> {
   if (!store) return null;
@@ -152,8 +159,9 @@ export async function readKnownDurableWithdrawal<T>(store: WithdrawalReader | un
       load(store, controller.signal),
       new Promise<never>((_, reject) => { timer = setTimeout(() => {
         controller.abort();
-        reject(new Error("Durable withdrawal read timed out"));
-      }, 500); }),
+        console.warn("durable-withdrawal-read-stalled", { incident: "njpbs#1097" });
+        reject(new Error("Durable withdrawal read stalled"));
+      }, AUTHORITY_TIMEOUT_MS); }),
     ]);
   } finally { if (timer !== undefined) clearTimeout(timer); }
 }

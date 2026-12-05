@@ -2,7 +2,8 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { asyncR2Bucket, asyncR2Worker } from "./helpers/async-r2";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { encodeWithdrawalManifest, readDurablePostWithdrawal, withdrawalManifestKey, WITHDRAWAL_MANIFEST_BYTES } from "../workers/src/durable-post-withdrawals";
+import { encodeWithdrawalManifest, readDurablePostWithdrawal, withdrawalManifestKey, WITHDRAWAL_MANIFEST_BYTES,
+  type WithdrawalObject } from "../workers/src/durable-post-withdrawals";
 
 const workerName = "njpbs-production", key = withdrawalManifestKey(workerName);
 const manifest = { schemaVersion: 1, workerName, contextRevision: 3, withdrawals: [{ postId: "removed-post",
@@ -145,19 +146,35 @@ it.each(["malformed", "truncated", "wrong target", "oversize"])("never serves a 
   }
 });
 
-it("bounds an unavailable R2 read as unknown and cancels a body that arrives after the timeout", async () => {
+it("waits for a slow R2 read of the catalog instead of calling the state unknown", async () => {
   vi.useFakeTimers();
   try {
-    let release!: (value: any) => void;
-    const cancel = vi.fn();
-    const store = { get: () => new Promise<any>(resolve => { release = resolve; }) };
+    const text = encodeWithdrawalManifest(manifest, workerName);
+    const store = { get: () => new Promise<WithdrawalObject>(resolve => setTimeout(() => resolve({ etag: "test",
+      size: new TextEncoder().encode(text).byteLength, body: new Response(text).body }), 2_000)) };
     const result = readDurablePostWithdrawal(store, workerName, "removed-story");
-    const outcome = expect(result).rejects.toThrow("timed out");
-    await vi.advanceTimersByTimeAsync(500);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect((await result)?.postId).toBe("removed-post");
+    await expect(readDurablePostWithdrawal({ get: async () => { throw new Error("R2 unavailable"); } },
+      workerName, "removed-story")).rejects.toThrow("R2 unavailable");
+  } finally { vi.useRealTimers(); }
+});
+
+it("ends a stalled R2 read as unknown, reports it and cancels a body that arrives later", async () => {
+  vi.useFakeTimers();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    let release!: (value: WithdrawalObject) => void;
+    const cancel = vi.fn();
+    const store = { get: () => new Promise<WithdrawalObject>(resolve => { release = resolve; }) };
+    const result = readDurablePostWithdrawal(store, workerName, "removed-story");
+    const outcome = expect(result).rejects.toThrow("stalled");
+    await vi.advanceTimersByTimeAsync(3_000);
     await outcome;
+    expect(warn).toHaveBeenCalledWith("durable-withdrawal-read-stalled", { incident: "njpbs#1097" });
     release({ etag: "test", size: 1, body: new ReadableStream({ cancel }) });
     await Promise.resolve();
     await Promise.resolve();
     expect(cancel).toHaveBeenCalledOnce();
-  } finally { vi.useRealTimers(); }
+  } finally { warn.mockRestore(); vi.useRealTimers(); }
 });

@@ -10,7 +10,7 @@ import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-po
 import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import type { PublishedRecordContent } from "../../site/src/lib/published-record-render";
-import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal, type WithdrawnSlugs } from "./durable-post-withdrawals";
+import { AUTHORITY_TIMEOUT_MS, WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal, type WithdrawnSlugs } from "./durable-post-withdrawals";
 import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
@@ -19,7 +19,6 @@ import { isVerifiedLastGoodResponse, readAssetCodeGeneration, reportLastGoodRete
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
-const AUTHORITY_TIMEOUT_MS = 3_000;
 const DTO_BYTES_MAX = 2 * 1024 * 1024;
 // One background file may contain 16 MiB of raw bytes. Its base64 response and
 // bounded receipt envelope have a separate limit from Post/catalog decisions.
@@ -192,13 +191,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     if (slug) {
       if (!dependencies.readWithdrawal) throw new Error("Post withdrawal authority unavailable");
       let marker: Withdrawal | null;
-      try { marker = await timed(dependencies.readWithdrawal(slug), 500); }
+      try { marker = await dependencies.readWithdrawal(slug); }
       catch { return unavailable(request, "last-good-withdrawal-unknown"); }
       return marker ? resolvePostTombstone(request, path, slug, marker, "post-last-good-tombstone") : null;
     }
     if (!dependencies.readRecordAuthority) throw new Error("Record withdrawal authority unavailable");
     let authority: RecordRouteAuthority | null;
-    try { authority = await timed(dependencies.readRecordAuthority(path), 500); }
+    try { authority = await dependencies.readRecordAuthority(path); }
     catch { return unknownRecord(request, path, "last-good-record-withdrawal-unknown"); }
     if (!authority) throw new Error("Record withdrawal authority unavailable");
     if (authority.withdrawal) return recordGone(authority.withdrawal);
@@ -562,7 +561,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           return structuredClone(reply);
         } });
       let response = await worker.fetch(request);
-      const latest = await timed(dependencies.readWithdrawal!(slug), 500);
+      const latest = await dependencies.readWithdrawal!(slug);
       if (latest && (latest.postId !== receipt.postId || latest.revision > receipt.generation ||
           latest.revision === receipt.generation && visible)) return durableGone(latest, "post-tombstone-race");
       if (!latest || authority.expiresAt <= now() || authority.purgeFence &&
@@ -614,7 +613,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     const path = new URL(request.url).pathname, slug = postSlugForPath(path);
     if (!slug || !dependencies.readWithdrawal) return unavailable(request, "code-context-unverifiable");
     try {
-      const marker = await timed(dependencies.readWithdrawal(slug), 500);
+      const marker = await dependencies.readWithdrawal(slug);
       if (marker) return resolvePostTombstone(request, path, slug, marker, "post-code-context-tombstone");
       return codeWithdrawal ? unavailableWithoutCopy(request, "code-context-withdrawal-unconfirmed") : unavailable(request, "code-context-unqualified");
     } catch {
@@ -718,7 +717,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const slug = postSlugForPath(path);
       let withdrawal: Withdrawal | null = null;
       if (slug && dependencies.readWithdrawal) {
-        try { withdrawal = await timed(dependencies.readWithdrawal(slug), 500); }
+        try { withdrawal = await dependencies.readWithdrawal(slug); }
         catch { withdrawalKnown = false; }
       }
       if (withdrawal) {
@@ -904,7 +903,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
   /** Rejects when durable withdrawal state is unknown. */
   async function recordAuthority(path: string) {
-    return await timed(Promise.resolve().then(() => dependencies.readRecordAuthority?.(path) ?? null), 500);
+    return await Promise.resolve().then(() => dependencies.readRecordAuthority?.(path) ?? null);
   }
   const reader = { async fetch(request: Request): Promise<Response | null> {
     const url = new URL(request.url);

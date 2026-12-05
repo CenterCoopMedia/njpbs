@@ -157,7 +157,7 @@ export function createNoBuildPageWorker(deps: {
     if (["GET", "HEAD"].includes(request.method) && deps.readWithdrawal && path) {
       // Static copies predate later withdrawals. Unknown durable state never
       // authorizes a last-good or Assets copy of a withdrawable Page path.
-      const known = () => measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500)).then(
+      const known = () => measure("withdrawal", () => deps.readWithdrawal!(path)).then(
         latest => ({ latest }), () => null);
       const first = await known();
       if (!first) return unavailable(request.method === "HEAD", "page-fallback-withdrawal-unknown");
@@ -303,7 +303,7 @@ export function createNoBuildPageWorker(deps: {
       }
       let withdrawal: PageWithdrawal | null = null, withdrawalKnown = true;
       if (["GET", "HEAD"].includes(request.method) && deps.readWithdrawal) {
-        try { withdrawal = await measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500)); }
+        try { withdrawal = await measure("withdrawal", () => deps.readWithdrawal!(path)); }
         catch { withdrawalKnown = false; } // Fresh authority may still decide; static copies may not.
       }
       if (deps.withdrawalsOnly && !withdrawalKnown) return unavailable(head, "page-withdrawal-unknown");
@@ -316,7 +316,7 @@ export function createNoBuildPageWorker(deps: {
         if (reply.kind === "schedule-unavailable") return pageFallback();
         if (deps.readWithdrawal) {
           try {
-            const latest = await measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500));
+            const latest = await measure("withdrawal", () => deps.readWithdrawal!(path));
             if (latest) return durableGone(latest);
           } catch { /* Unknown storage keeps the existing pass-through contract. */ }
         }
@@ -334,7 +334,7 @@ export function createNoBuildPageWorker(deps: {
         if (anonymousHome && candidate && withdrawalKnown && !withdrawal &&
             await cacheWork(() => responseCache.freshHome(candidate))) {
           try {
-            const latest = await measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500));
+            const latest = await measure("withdrawal", () => deps.readWithdrawal!(path));
             if (!latest && await cacheWork(() => responseCache.freshHome(candidate))) return candidate.response;
           } catch { /* Unknown withdrawal authority requires a fresh origin decision. */ }
         }
@@ -354,7 +354,7 @@ export function createNoBuildPageWorker(deps: {
           if (candidate && await cacheWork(() => responseCache.matches(candidate, reply))) {
             if ((reply.receipt || attempt > 0) && deps.readWithdrawal) {
               let latest: PageWithdrawal | null = null;
-              try { latest = await measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500)); } catch { /* Known absence still wins. */ }
+              try { latest = await measure("withdrawal", () => deps.readWithdrawal!(path)); } catch { /* Known absence still wins. */ }
               if (withdrawal && !latest) return durableGone(withdrawal);
               if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
             }
@@ -450,7 +450,7 @@ export function createNoBuildPageWorker(deps: {
             }
             if (deps.readWithdrawal) {
               let latest: PageWithdrawal | null = null;
-              try { latest = await measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500)); }
+              try { latest = await measure("withdrawal", () => deps.readWithdrawal!(path)); }
               catch { withdrawalKnown = false; }
               if (withdrawal && !latest) return durableGone(withdrawal);
               if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
@@ -529,7 +529,7 @@ export function createNoBuildPageWorker(deps: {
           }
           if (deps.readWithdrawal) {
             let latest: PageWithdrawal | null = null;
-            try { latest = await measure("withdrawal", () => bounded(deps.readWithdrawal!(path), 500)); }
+            try { latest = await measure("withdrawal", () => deps.readWithdrawal!(path)); }
             catch { /* A known tombstone still wins; unknown storage follows Post failure behavior. */ }
             if (withdrawal && !latest) return durableGone(withdrawal);
             if (latest && !outranksWithdrawal(reply, latest, path)) return durableGone(latest);
