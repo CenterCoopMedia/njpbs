@@ -204,7 +204,7 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
   });
 
   test(`no layout shift when clearing a request and installing a plugin at ${width}x${height}`, async ({ page }, testInfo) => {
-    const { response, load } = await openSlowPluginLibrary(page, width, height);
+    const { load } = await openSlowPluginLibrary(page, width, height);
     const shifts: Record<string, number> = { load };
 
     // A cleared request keeps its place: the badge takes the button's slot after the slow answer.
