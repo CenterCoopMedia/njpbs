@@ -35,7 +35,7 @@ Page item fields:
 | --- | --- |
 | `id` | Stable id, such as `urn:njpbs:content:post:<sourceId>`. It never changes for the same Post or Program, even when its title or address changes. |
 | `type` | `post` or `program`. |
-| `sourceId`, `sourceVersion` | The Boardwalk record and its published version. `sourceVersion` goes up with each published edit. |
+| `sourceId`, `sourceVersion` | The NJ PBS publishing record and its version. |
 | `url` | The public page. |
 | `title`, `summary` | Plain text. |
 | `contentHtml` | The public body as HTML with absolute links. |
@@ -65,21 +65,12 @@ it. An address for a feed that has no items answers 404.
 
 ## What the list includes
 
-The list holds every public Boardwalk Post and every public Program. It leaves
+The list holds every public Post and Program. It leaves
 out Posts marked "Hide from search engines", historical stories published
 through the archive workflow (`spotlightArchive`), drafts that were never
 published, scheduled Posts that are not yet public, and archived Posts.
 
-On Dec. 4, 2026, the index listed 136 items: 128 Posts and 8 Programs. The
-oldest Post was published on Sept. 1, 2026, when Boardwalk began publishing
-njpbs.org stories. A read-only count of Boardwalk that day found 177 Posts with
-a published version: 129 public (121 published and 8 public while an edit is
-in progress), 47 archived by staff and 1 draft that is no longer public. The
-count found no Posts hidden from search engines and no archive-workflow
-stories. Stories from before Sept. 1, 2026 are still WordPress stories and are
-not in Boardwalk. When the archive workflow publishes them, they stay out of
-this list and out of the RSS feeds, because they keep their original WordPress
-addresses and are not new stories.
+The list starts with stories published on Sept. 1, 2026. Older stories on njpbs.org are not listed.
 
 ## Caching and limits
 
