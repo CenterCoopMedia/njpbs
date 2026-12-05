@@ -405,7 +405,8 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
     const outlineBlocksRef = useRef(outlineBlocks);
     outlineBlocksRef.current = outlineBlocks;
     const pendingInsertId = useRef<string | null>(null);
-    const placedDataset = useRef<string | undefined>(undefined);
+    // The figure that took the plugin dataset. Once Undo removes it, the next figure takes the dataset again.
+    const placedFigure = useRef<{ blockId: string; datasetId: string } | null>(null);
     const insertRowContent = useCallback((type: BlockType, destination: ContentDestination) => {
       if (readOnly || (allowedBlockTypes !== undefined && !allowedBlockTypes.includes(type))) return null;
       let insertedId: string | null;
@@ -417,9 +418,11 @@ export const BlockEditor = forwardRef<BlockEditorHandle, BlockEditorProps>(
         const next = editor.editRows({ kind: "insert", block, destination });
         insertedId = !next.error && next.blocks.some(candidate => candidate.id === block.id) ? block.id : null;
       } else {
-        const datasetId = type === "data_figure" && figureDatasetId !== placedDataset.current ? figureDatasetId : undefined;
+        const placed = placedFigure.current;
+        const stillPlaced = placed?.datasetId === figureDatasetId && blocksRef.current.some(block => block.id === placed?.blockId);
+        const datasetId = type === "data_figure" && !stillPlaced ? figureDatasetId : undefined;
         insertedId = editor.insertContent(type, destination, datasetId ? { datasetId, version: { mode: "latestApproved" } } : undefined);
-        if (insertedId && datasetId) placedDataset.current = datasetId;
+        if (insertedId && datasetId) placedFigure.current = { blockId: insertedId, datasetId };
       }
       pendingInsertId.current = insertedId;
       return insertedId;

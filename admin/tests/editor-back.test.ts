@@ -118,6 +118,12 @@ describe("editorBackDestination", () => {
     ).toEqual({ to: "/?view=recent", label: "Back to newsroom home", shortLabel: "Home" });
   });
 
+  it("returns a page opened from the plugin figure picker to the picker", () => {
+    expect(
+      editorBackDestination({ surface: { kind: "page" }, origin: "/content?figure=nj-electricity&area=station" }),
+    ).toEqual({ to: "/content?figure=nj-electricity", label: "Back to pages", shortLabel: "Pages" });
+  });
+
   it("accepts the page directory as a page editor origin", () => {
     expect(
       editorBackDestination({ surface: { kind: "page" }, origin: "/content" }),
