@@ -45,6 +45,7 @@
     "test:rules": "node scripts/run-firebase-emulators.mjs exec firestore \"vitest run tests/rules\"",
     "pretest:preflight": "npm run functions:build && node scripts/prepare-emulator-env.mjs",
     "test:preflight": "vitest run tests/preflight",
+    "test:root": "node scripts/run-root-tests.mjs",
     "pretest:functions": "npm run test:preflight",
     "test:functions": "npm run test:functions:unit && npm run test:functions:emulator && npm run test:functions:served",
     "test:functions:unit": "npm run functions:build && node scripts/run-functions-tests.mjs --unit",
