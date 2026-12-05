@@ -167,15 +167,9 @@ describe("a release-time list copy after an unpublish", () => {
     expect(removed).toBeLessThan(copy.length * 0.7);
   });
 
-  it.each(["/api/v1/content/1.json", "/search/meaning-index.json"])("removes the withdrawn Post's item from %s", async path => {
-    const kept = { url: `https://njpbs.org/posts/${gas}/`, title: "Kept" };
-    const copy = JSON.stringify({ apiVersion: 1, items: [JSON.parse(json).items[0], kept] });
-    const served = await list(copy, { slugs: [aclu] }).read(path);
-    expect(served.status).toBe(200);
-    expect(JSON.parse(await served.text())).toEqual({ apiVersion: 1, items: [kept] });
-  });
-
   it.each([
+    ["/api/v1/content/1.json", json],
+    ["/search/meaning-index.json", json],
     ["/pagefind/fragment/en_1.pf_fragment", gzipSync(`pagefind_dcd${json}`)],
     ["/posts/", `<p><a href="/posts/${aclu}/">Story</a></p>`],
   ])("refuses %s when it names the withdrawn Post outside a removable entry", async (path, copy) => {
@@ -257,13 +251,11 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect(worker.assetReads()).toBe(0);
   });
 
-  it("serves the meaning index without the withdrawn Page's and Post's passages", async () => {
-    const kept = { id: "kept", url: `/posts/${gas}/`, title: "Kept", text: "Gas tax" };
+  it("refuses a meaning index that names a withdrawal, because other passages can hold its text", async () => {
     const copy = JSON.stringify({ version: 1, passages: [{ id: "p", url: page, title: "About", text: "Withdrawn Page text" },
-      { id: "s", url: `/posts/${aclu}/`, title: "Withdrawn", text: "Withdrawn Post text" }, kept] });
+      { id: "h", url: "/", title: "Home", text: "About: the withdrawn Page's description in the Home hero" }] });
     const response = await list("release copy", { reply: declared(copy, postAndPage), catalog: lagging }).read("/search/meaning-index.json");
-    expect(response.status).toBe(200);
-    expect(JSON.parse(await response.text())).toEqual({ version: 1, passages: [kept] });
+    expect([response.status, response.headers.get("x-njpbs-withdrawal-state")]).toEqual([503, "unknown"]);
   });
 
   it("serves the Post list without the withdrawn Post before the catalog reaches its revision", async () => {

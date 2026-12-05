@@ -156,9 +156,11 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   const pages = new Set(withdrawnPages);
   const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug)) || namesPage(part, format, pages);
   if (identifiedText === text && !names(text)) return new Response(bytes, response);
-  const rest = format === JSON_LIST ? withoutJsonEntries(identifiedText, item => names(JSON.stringify(item)))
-    : format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), identifiedText);
-  if (rest === null || names(rest)) return null;
+  // A search passage or fragment can hold another item's text under its own
+  // address, so a JSON copy that names a withdrawal is never served.
+  if (format === JSON_LIST && names(identifiedText)) return null;
+  const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), identifiedText);
+  if (names(rest)) return null;
   const headers = new Headers(response.headers);
   for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);
   return new Response(rest, { status: 200, headers });

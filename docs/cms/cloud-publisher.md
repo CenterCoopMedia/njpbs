@@ -115,13 +115,16 @@ verified a fresh output. Use the [context recovery procedure](#external-inputs-o
 for a failed preparation, then read the resulting receipts again.
 
 After a withdrawal, the Worker can serve a retained output (a list, feed,
-content API page, sitemap, search index or Program page) and removes the
+content API page, sitemap, or Program, event or video page) and removes the
 withdrawn entries. Each Post or Page unpublish records its public addresses
 with its withdrawal revision in the public context (the latest 20, in
 `recentWithdrawals`). The CMS sends the addresses of every withdrawal since the
 output's receipt with the bytes, so the Worker does not wait for the durable
 catalog. Outputs that cannot carry a Page (lists, feed, content API, Programs,
-events and the video catalog) receive no Page addresses. Without recorded
+events and the video catalog) receive no Page addresses. Home and search
+receive none: the Home hero and list cards copy an item's text, which search
+stores under the containing page's address, so removing an address cannot
+prove that the text is gone. They keep the fence until regeneration. Without recorded
 addresses, the Worker can still serve a list when the intervening withdrawals
 cover only Posts and the durable catalog covers their revision. A withdrawal
 without recorded addresses (a record, an author, a Page that used a custom

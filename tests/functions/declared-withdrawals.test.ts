@@ -16,14 +16,16 @@ const verified = (output: string) => ({ owner: "post-background-v1", schemaVersi
     withdrawalRevision: 2, postWithdrawalRevision: 0, recordWithdrawalRevision: 0, pageWithdrawalRevision: 0 } });
 
 describe("the addresses of each withdrawal since a verified aggregate", () => {
-  it("names a listed Page to the sitemap and search, and leaves it out of outputs that carry no Page", () => {
-    for (const output of ["sitemap", "search", "home"]) {
-      expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, output))
-        .toEqual({ revision: 4, posts: [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }], pages: page.paths });
-    }
+  it("names a listed Page to the sitemap, and leaves it out of outputs that carry no Page", () => {
+    expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, "sitemap"))
+      .toEqual({ revision: 4, posts: [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }], pages: page.paths });
     for (const output of ["listings", "feed", "contentApi", "programs"]) {
       expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, output)?.pages).toEqual([]);
     }
+  });
+
+  it.each(["home", "search", "an-output-added-later"])("declares nothing to %s, which can hold an item's text under another address", output => {
+    expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, output)).toBeNull();
   });
 
   it("refuses to declare when any withdrawal since the receipt has no recorded addresses", () => {
@@ -32,7 +34,7 @@ describe("the addresses of each withdrawal since a verified aggregate", () => {
     expect(declaredWithdrawals({ ...live(4, [page, post]), recentWithdrawals: undefined }, { withdrawalRevision: 3 }, "sitemap")).toBeNull();
   });
 
-  it.each(["sitemap", "search", "programs", "listings"])("serves the %s output that predates both unpublishes with their addresses", output => {
+  it.each(["sitemap", "programs", "listings"])("serves the %s output that predates both unpublishes with their addresses", output => {
     const health = background.backgroundHealth(verified(output), background.dependency(null), live(4, [page, post]), now);
     expect([health.withdrawalBlocked, health.servingBlocked]).toEqual([false, false]);
     expect(health.withdrawn?.revision).toBe(4);
