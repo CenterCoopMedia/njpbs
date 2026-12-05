@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
+import { writeArtifactFile } from "../helpers/background-artifacts.js";
 import { Timestamp } from "firebase-admin/firestore";
 import background from "../../functions/lib/post-background-outputs.js";
 import publication from "../../functions/lib/public-context-publication.js";
@@ -58,7 +59,7 @@ function owner(firestore = db) {
   return background.createPostBackgroundOutputs({ firestore, runtime, enabled: true, now: () => time,
     readContextInTransaction: transaction => context.readPublicBackgroundContextInTransaction(transaction, db),
     artifacts: {
-      async put(key, bytes) { await mkdir(dirname(join(directory, key)), { recursive: true }); await writeFile(join(directory, key), bytes); },
+      put: (key, bytes) => writeArtifactFile(join(directory, key), bytes),
       async get(key) {
         // Keys name content, not families: select the search family by its bytes.
         const bytes = await readFile(join(directory, key));

@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { db } from "../../functions/lib/firebase.js";
+import { writeArtifactFile } from "../helpers/background-artifacts.js";
 import context from "../../functions/lib/public-context-revision.js";
 import publication from "../../functions/lib/public-context-publication.js";
 import background from "../../functions/lib/post-background-outputs.js";
@@ -78,10 +79,7 @@ function reader(writer = runtime, writerContextDigest = contextDigest, recoveryO
   beforeBuild?: (output: string) => Promise<void>) {
   return background.createPostBackgroundOutputs({ firestore: db, enabled: true, runtime: writer, recoveryOutputs,
     readContextInTransaction: transaction => context.readPublicBackgroundContextInTransaction(transaction, db),
-    artifacts: { get: key => readFile(path.join(directory, key)), async put(key, bytes) {
-      await mkdir(path.dirname(path.join(directory, key)), { recursive: true });
-      await writeFile(path.join(directory, key), bytes);
-    } },
+    artifacts: { get: key => readFile(path.join(directory, key)), put: (key, bytes) => writeArtifactFile(path.join(directory, key), bytes) },
     build: async task => {
       await beforeBuild?.(task.output);
       return { input: { kind: "public-background", rendererSha: writer.release, contextDigest: writerContextDigest, routes: [] },
@@ -867,7 +865,7 @@ it("never returns an established aggregate namespace to Assets after a complete-
     lastReservedGeneration: 1, newestEligibleGeneration: 1, newestEligibleBuildBatchId: "context-alias" });
   await enqueue();
   await reader().recover();
-  await publication.settlePublicContext({ firestore: db, operationId, runtime });
+  expect(await publication.settlePublicContext({ firestore: db, operationId, runtime })).toBe(true);
   await enqueue("B".repeat(20));
   await db.doc("cmsBackgroundOutputs/listings").delete();
   const decision = await postPublication.readNoBuildPostDecision({ firestore: db, path: "/posts/", rendererSha: runtime.release });
