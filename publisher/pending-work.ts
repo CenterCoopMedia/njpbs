@@ -160,6 +160,7 @@ const CONTROL_FIELDS = ["disabled", "schemaVersion", "phase", "commitSha", "seri
   "backgroundBucket", "backgroundRuntime", "job.queueId", "job.commitSha", "status", "attempts", "nextAttemptAt", "contextDigest", "taskPath", "receipt.rendererSha",
   "preparedDigest", "claim", "slowRetryAt", "lastAttempt.retryable", "lastAttempt.failureClass",
   "periodStartedAt", "nextCheckAt", "checkedAt", "hold", "pendingSince", "changedAt", "withdrawalRevision", "postWithdrawalRevision", "unlistedWithdrawal.revision", "unlistedWithdrawal.listedRevision", "leaseAcquiredAt",
+  "recordWithdrawalRevision", "pageWithdrawalRevision", "firstPageWithdrawalRevision", "receipt.pageWithdrawalRevision", "lastGood.receipt.pageWithdrawalRevision",
   "receipt.withdrawalRevision", "receipt.postWithdrawalRevision", "receipt.verifiedAt", "receipt.sourceReadAt", "after.visible", "lastGood.receipt.withdrawalRevision",
   "lastGood.receipt.postWithdrawalRevision", "lastGood.receipt.verifiedAt", "lastGood.receipt.sourceReadAt", "lastGood.after.visible", "homeFullBuild.status"];
 

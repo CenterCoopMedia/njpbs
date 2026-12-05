@@ -447,7 +447,6 @@ it("accepts two independent Pages with distinct durable operations and shared ge
   expect((await db.doc("system/publicDeployment/contexts/public").get()).data().revision).toBe(9);
 });
 
-// Every HTML output holds the header and footer, so a Page they link to fences the outputs like an indexed one (#1097).
 it.each([
   ["hidden custom Page", {}, false],
   ["once-indexed custom Page", { earlierNoindex: false }, true],
@@ -455,14 +454,15 @@ it.each([
   ["hidden custom Page in the navigation at removal", { navigation: "remove" }, true],
   ["hidden custom Page in the navigation only between publication and removal", { navigation: "between" }, true],
   ["hidden custom Page with a custom link", { custom: true }, true],
+  ["hidden Page switched back from a custom link before removal", { earlierCustom: true }, true],
   ["hidden built-in Page", { pageId: "contact" }, true],
-])("fences the listing outputs only for a listed Page removal: %s", async (_name, { earlierNoindex, navigation, custom, pageId = `page-${"2".repeat(32)}` }, fenced) => {
+])("records the listed fence and route scope for Page removal: %s", async (_name, { earlierNoindex, navigation, custom, earlierCustom, pageId = `page-${"2".repeat(32)}` }, fenced) => {
   await db.doc("system/noBuildPostAdmission").set({ ...config(true), families: { pages: { mode: "all" } } });
-  const document = (version, noindex) => ({ id: pageId, version, title: "Second Page", slug: "second-page", previousSlugs: [],
+  const document = (version, noindex, customDestination) => ({ id: pageId, version, title: "Second Page", slug: "second-page", previousSlugs: [],
     template: "genericPage", section: "station", blocks: [], seo: { noindex },
-    ...(custom ? { contentLinkMode: "custom", contentLinkUrl: "https://example.org/story" } : {}) });
-  const publish = async (version, noindex) => {
-    const saved = document(version, noindex);
+    ...(customDestination ? { contentLinkMode: "custom", contentLinkUrl: "https://example.org/story" } : {}) });
+  const publish = async (version, noindex, customDestination = custom) => {
+    const saved = document(version, noindex, customDestination);
     const next = { ...saved, status: "published", publishAt: instant, publiclyVisible: true, published: snapshots.createPublishedSnapshot({
       collection: "cmsPages", document: saved, publishedAt: instant, publishedBy: actor.uid }) };
     await prepare(next, { pageId, write: true });
@@ -474,14 +474,17 @@ it.each([
   await link(1, navigation === "publish");
   if (pageId === "contact") await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/contact`).update({ everListed: false, navigationVersion: 1 });
   let version = 2;
-  if (earlierNoindex !== undefined) await publish(version++, earlierNoindex);
+  if (earlierNoindex !== undefined || earlierCustom) await publish(version++, earlierNoindex ?? true, earlierCustom);
   const live = await publish(version, true);
+  if (earlierCustom) expect((await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/${pageId}`).get()).data().contentRedirectUrl).toBeNull();
   if (navigation) await link(2, navigation !== "publish");
   if (navigation === "between") await link(3, false);
   const { withdrawalRevision = 0 } = (await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).get()).data();
   await prepare({ ...live, version: version + 1, publiclyVisible: false, status: "draft" }, { pageId, write: true });
   const after = await db.runTransaction(transaction => contextRevision.readPublicBackgroundContextInTransaction(transaction, db));
   expect(after).toMatchObject({ withdrawalRevision: withdrawalRevision + 1,
+    pageWithdrawalRevision: custom || earlierCustom ? 0 : 1,
+    firstPageWithdrawalRevision: custom || earlierCustom ? null : withdrawalRevision + 1,
     listedWithdrawalRevision: withdrawalRevision + Number(fenced) });
 });
 

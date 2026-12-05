@@ -210,7 +210,7 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
     }, nextAttemptAt: 0, attempts: 0, claim: null };
   const listing = await pageListingInTransaction({ firestore, transaction, documentId, metadata: snapshot.metadata ?? {},
     state: owner.state, previouslyPublished: Boolean(previousDocument?.published) });
-  const removalContext = visible || listing.everListed ? null : await readPublicBackgroundContextInTransaction(transaction, firestore);
+  const removalContext = visible ? undefined : await readPublicBackgroundContextInTransaction(transaction, firestore);
   const nextOwner = { ...owner.state, ...operation, ...listing, servingEnabled: capability.servingEnabled, runtime,
     ...(!visible ? { durableWithdrawal: { schemaVersion: 1, pageId: documentId, operationId: operation.operationId,
       sourceVersion: operation.sourceVersion, revision: operation.generation, ownedPaths: operation.ownedPaths,
@@ -232,8 +232,10 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       writeRoutes();
       homePlan?.write();
       contextWork.write();
-      bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, homePublication: documentId === "home",
-        ...(removalContext ? { unlistedWithdrawal: { revision: removalContext.withdrawalRevision + 1,
+      // Retained Post HTML can still embed a former custom destination. The owner keeps the field as null after a switch to normal mode.
+      const pageWithdrawal = Object.hasOwn(operation, "contentRedirectUrl") ? undefined : removalContext;
+      bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, pageWithdrawal, homePublication: documentId === "home",
+        ...(removalContext && !listing.everListed ? { unlistedWithdrawal: { revision: removalContext.withdrawalRevision + 1,
           listedRevision: removalContext.listedWithdrawalRevision } } : {}) });
     } };
 }

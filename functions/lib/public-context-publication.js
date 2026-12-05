@@ -1,5 +1,7 @@
 "use strict";
 
+const { validWithdrawalRevisions } = require("./listed-withdrawal");
+
 const { randomUUID } = require("node:crypto");
 const { assertCmsPublicationCloudAdmission } = require("./cms-publication-runtime-control");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -40,13 +42,10 @@ function missingPublicContextConsumers(queue, identity, requiredConsumers, route
 }
 function frozenContextMatches(preparation, selected, runtime) {
   const frozen = preparation?.frozenContext;
-  const postWithdrawalRevision = frozen?.postWithdrawalRevision ?? 0;
-  const recordWithdrawalRevision = frozen?.recordWithdrawalRevision ?? 0;
   return Boolean(frozen && selected && ownsPublication(preparation, runtime) && preparation.contextDigest === selected.contextDigest &&
     frozen?.revision === selected?.contextRevision && Number.isSafeInteger(frozen.revision) && frozen.revision > 0 &&
-    [frozen.withdrawalRevision, postWithdrawalRevision, recordWithdrawalRevision, frozen.homeRevision]
-      .every(value => Number.isSafeInteger(value) && value >= 0) &&
-    postWithdrawalRevision + recordWithdrawalRevision <= frozen.withdrawalRevision);
+    Number.isSafeInteger(frozen.withdrawalRevision) && validWithdrawalRevisions(frozen) &&
+    Number.isSafeInteger(frozen.homeRevision) && frozen.homeRevision >= 0);
 }
 
 // The selected preparation may finish its frozen context while newer changes
@@ -66,6 +65,7 @@ async function readSelectedPublicContextInTransaction({ transaction, firestore, 
     withdrawalRevision: preparation.frozenContext.withdrawalRevision,
     postWithdrawalRevision: preparation.frozenContext.postWithdrawalRevision ?? 0,
     recordWithdrawalRevision: preparation.frozenContext.recordWithdrawalRevision ?? 0,
+    pageWithdrawalRevision: preparation.frozenContext.pageWithdrawalRevision ?? null,
     homeRevision: preparation.frozenContext.homeRevision };
 }
 function verifiedPreparation(value, runtime, contextDigest) {
@@ -179,6 +179,8 @@ async function enqueuePublicContextInTransaction({ transaction, firestore, opera
   requireValue(deployment.data()?.activeCommitSha === runtime.release &&
     [context.data()?.revision, context.data()?.revision + 1].includes(contextRevision));
   const baselineWithdrawalRevision = current.data()?.baselineWithdrawalRevision ?? context.data()?.withdrawalRevision ?? 0;
+  const baselinePageWithdrawalRevision = current.data()?.baselineWithdrawalRevision === undefined
+    ? context.data()?.pageWithdrawalRevision ?? 0 : current.data()?.baselinePageWithdrawalRevision ?? null;
   requireValue(Number.isSafeInteger(baselineWithdrawalRevision) && baselineWithdrawalRevision >= 0);
   const states = await transaction.getAll(...outputs.map(output => firestore.doc(`cmsBackgroundOutputs/${output}`)));
   requireValue(states.every(row => !row.exists || row.data().owner === "post-background-v1" && row.data().schemaVersion === 1 &&
@@ -249,7 +251,7 @@ async function enqueuePublicContextInTransaction({ transaction, firestore, opera
     if (activateQueued) transaction.update(queueRef, { status: "pending" });
     else transaction.create(queueRef, queueValue);
     const pendingSince = useWaiting ? previous.followUp.pendingSince : previous?.pendingSince ?? identity.acceptedAt;
-    transaction.set(currentRef, { ...identity, baselineWithdrawalRevision, preparationOperationId, namespaceOperationId, finalNamespaceOwner: true,
+    transaction.set(currentRef, { ...identity, baselineWithdrawalRevision, baselinePageWithdrawalRevision, preparationOperationId, namespaceOperationId, finalNamespaceOwner: true,
       pendingSince, servingEstablished: previous?.servingEstablished === true || priorQueues.some(row => row.data()?.status === "success"),
       acceptedAt: useWaiting ? previous.followUp.acceptedAt ?? identity.acceptedAt : pendingIds.length ? previous.acceptedAt ?? identity.acceptedAt : identity.acceptedAt,
       operationIds: [...pendingIds, operationId] });

@@ -16,7 +16,7 @@ const { SLOW_RETRY_MS, backgroundFailure, publicationAttempt, publicationClaim, 
 const { OUTPUTS, outputForPath, backgroundOutputForPath, canonicalPath, isBackgroundAssetPath } = require("./post-background-paths");
 const { RECORD_FAMILIES, CHECKPOINT_FAMILIES, VIDEO_CATALOG_OUTPUT, outputLimits } = require("./no-build-record-namespace");
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
-const { postWithdrawalsCover, recordWithdrawalsCover } = require("./listed-withdrawal");
+const { validWithdrawalRevisions, outputWithdrawalPending, requiredPostWithdrawalRevision, recordWithdrawalsCover } = require("./listed-withdrawal");
 const SUPPORTED_OUTPUTS = [...OUTPUTS, ...CHECKPOINT_FAMILIES];
 const { storeRecordManifest, readRecordManifest } = require("./post-background-record-manifest");
 const { storeContent, contentKey } = require("./post-background-storage");
@@ -180,14 +180,11 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   const releaseCompatible = releaseKnown && (releaseMatches || Array.isArray(good.receipt.assets));
   const current = releaseMatches && state.status === "verified" && good?.receipt === state.receipt &&
     source.digest === state.after.digest && context.digest === state.receipt.contextDigest;
-  const goodWithdrawals = good?.receipt.withdrawalRevision ?? 0;
-  const withdrawal = good && (goodWithdrawals < (context.listedWithdrawalRevision ?? context.withdrawalRevision) ||
-    goodWithdrawals > context.withdrawalRevision ||
+  const withdrawal = good && (outputWithdrawalPending(context, good.receipt, state.output) ||
     (!state.contextOnly && !source.visible && good.after.visible));
   // Only the public Worker can apply Post tombstones. It must read a catalog
   // that covers every intervening withdrawal before serving these bytes.
-  const requiredWithdrawalRevision = !current && withdrawal && postWithdrawalsCover(context, good.receipt)
-    ? context.withdrawalRevision : null;
+  const requiredWithdrawalRevision = !current && withdrawal ? requiredPostWithdrawalRevision(context, good.receipt, state.output) : null;
   const withdrawalBlocked = !current && withdrawal && requiredWithdrawalRevision === null;
   const expiresAt = current ? null : good ? good.receipt.verifiedAt + MAX_STALE_MS : 0;
   const pendingSince = state.pendingSince ?? context.changedAt ?? good?.receipt.verifiedAt ?? now;
@@ -217,7 +214,7 @@ function selectServingState(state, source, context, now, record) {
   // withdrawal came from a record publication.
   const recordCovered = record?.family === state.output && record.rendererSha === receipt.rendererSha &&
     Number.isSafeInteger(receipt.recordContextRevision) && receipt.recordContextRevision >= record.contextRevision &&
-    recordWithdrawalsCover(context, receipt);
+    recordWithdrawalsCover(context, receipt, state.output);
   if ((health.withdrawalBlocked && !recordCovered) || (health.requiredWithdrawalRevision !== null && health.servingBlocked)) {
     throw new BackgroundContractError("background-withdrawal-unverified");
   }
@@ -247,11 +244,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
   async function currentContext(transaction, output) {
     const context = await readContextInTransaction(transaction, output);
     requireValue(/^[a-f0-9]{40}$/.test(context?.rendererSha) && /^[a-f0-9]{64}$/.test(context?.digest) && Number.isSafeInteger(context.withdrawalRevision) && context.withdrawalRevision >= 0);
-    const postWithdrawalRevision = context.postWithdrawalRevision ?? 0;
-    const recordWithdrawalRevision = context.recordWithdrawalRevision ?? 0;
-    requireValue(Number.isSafeInteger(postWithdrawalRevision) && postWithdrawalRevision >= 0 &&
-      Number.isSafeInteger(recordWithdrawalRevision) && recordWithdrawalRevision >= 0 &&
-      postWithdrawalRevision + recordWithdrawalRevision <= context.withdrawalRevision &&
+    requireValue(validWithdrawalRevisions(context) &&
       Number.isSafeInteger(context.homeRevision ?? 0) && (context.homeRevision ?? 0) >= 0);
     return context;
   }
@@ -414,7 +407,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         alertEpoch: task.attempts === 0 ? claim : task.alertEpoch ?? null,
         lastAttempt: task.attempts === 0 ? null : task.lastAttempt ?? null,
         withdrawalRevision: context.withdrawalRevision, postWithdrawalRevision: context.postWithdrawalRevision ?? 0,
-        recordWithdrawalRevision: context.recordWithdrawalRevision ?? 0,
+        recordWithdrawalRevision: context.recordWithdrawalRevision ?? 0, pageWithdrawalRevision: context.pageWithdrawalRevision ?? null,
         homeRevision: context.homeRevision ?? 0,
         startedAt: now(), slowRetryAt: null, ...publicationClaim(task, claim, now(), leaseMs) };
       if (changed) transaction.create(ref, next);
@@ -474,7 +467,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
           ...(homeSource ? { homeSourceReceipt: homeSource.receipt } : {}),
           digest: digest(manifest), verifiedAt: now(), ...(claimed.sourceReadAt === undefined ? {} : { sourceReadAt: claimed.sourceReadAt }),
           withdrawalRevision: claimed.withdrawalRevision, postWithdrawalRevision: claimed.postWithdrawalRevision,
-          recordWithdrawalRevision: claimed.recordWithdrawalRevision,
+          recordWithdrawalRevision: claimed.recordWithdrawalRevision, pageWithdrawalRevision: claimed.pageWithdrawalRevision ?? null,
           homeRevision: claimed.homeRevision };
       }, signal);
     } catch (error) { failure = backgroundFailure(error, signal, stage); }
