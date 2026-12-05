@@ -332,6 +332,15 @@ describe("install preview and staff requests", () => {
     expect(within(dialog).getByRole("heading", { name: "Install a plugin" })).toHaveFocus();
   });
 
+  it("tells a publisher on an Off plugin to ask an admin, not to turn it on", async () => {
+    mocks.admin = false;
+    serve([status(false, [])]);
+    renderAt("/plugins?plugin=data-hub");
+    const detail = await screen.findByRole("article", { name: "Data Hub" });
+    expect(within(detail).getByRole("status")).toHaveTextContent("Off. An admin turns plugins on. Use Ask an admin to request it.");
+    expect(within(detail).queryByText(/Turn the plugin on before/)).toBeNull();
+  });
+
   it("lets a publisher ask an admin for a new plugin or to turn one on", async () => {
     mocks.admin = false;
     serve([status(false, [])]);

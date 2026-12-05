@@ -335,6 +335,18 @@ describe("plugin host data path", () => {
   });
 });
 
+describe("plugin recent activity", () => {
+  it("keeps shown events when more than a page of newer unshown actions follows them", async () => {
+    const { activity } = (await call({ action: "status", pluginId: "data-hub" })).body;
+    // The plugin and connection targets give "First feed approved"; the publish actor query cannot.
+    expect(activity.map(event => event.label)).toContain("First feed approved");
+    const unshown = await Promise.all(Array.from({ length: 25 }, (_, index) => db.collection("admin_logs").add({
+      action: "plugin.version.review", target: "cmsPlugins/data-hub", at: `2099-01-01T00:00:${String(index).padStart(2, "0")}Z` })));
+    expect((await call({ action: "status", pluginId: "data-hub" })).body.activity).toEqual(activity);
+    await Promise.all(unshown.map(row => row.delete()));
+  });
+});
+
 describe("plugin feed ingress", () => {
   it("takes nudges with a verified GitHub token, retries a held feed after its refresh and recovers by sweep", async () => {
     const bound = (await connection()).config.datasetId;
