@@ -232,8 +232,8 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       writeRoutes();
       homePlan?.write();
       contextWork.write();
-      // A custom destination is embedded directly in linked Post HTML, including feeds and the API.
-      const pageWithdrawal = contentRedirectUrl ? undefined : removalContext;
+      // Retained Post HTML can still embed a former custom destination. The owner keeps the field as null after a switch to normal mode.
+      const pageWithdrawal = Object.hasOwn(operation, "contentRedirectUrl") ? undefined : removalContext;
       bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, pageWithdrawal, homePublication: documentId === "home",
         ...(removalContext && !listing.everListed ? { unlistedWithdrawal: { revision: removalContext.withdrawalRevision + 1,
           listedRevision: removalContext.listedWithdrawalRevision } } : {}) });
