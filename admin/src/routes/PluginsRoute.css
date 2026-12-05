@@ -81,69 +81,111 @@
   gap: var(--cms-space-2);
 }
 
-.plugins-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: var(--cms-space-4);
+.plugins-table {
+  --plugins-columns: minmax(0, 2.15fr) minmax(7rem, 1fr) minmax(0, 1.25fr) minmax(0, 1fr);
   width: 100%;
+  min-width: 0;
+  border: 1px solid var(--cms-line);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-surface);
+}
+
+.plugins-table-head,
+.plugins-card {
+  display: grid;
+  grid-template-columns: var(--plugins-columns);
+  align-items: center;
+  gap: var(--cms-space-4);
+  padding: var(--cms-space-3) var(--cms-space-5);
+}
+
+.plugins-table-head {
+  background: var(--cms-surface-chrome);
+  border-radius: var(--cms-radius-panel) var(--cms-radius-panel) 0 0;
+  color: var(--cms-ink-secondary);
+  font-weight: 600;
+}
+
+.plugins-grid {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .plugins-card {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-template-rows: 1fr auto;
-  gap: var(--cms-space-3) var(--cms-space-4);
-  height: 100%;
-  padding: var(--cms-space-5);
-  border: 1px solid var(--cms-line);
-  border-radius: var(--cms-radius-panel);
-  background: var(--cms-surface);
-  box-shadow: var(--cms-shadow-surface);
+  border-top: 1px solid var(--cms-line);
   color: inherit;
   text-decoration: none;
-  transition: border-color 120ms ease, box-shadow 120ms ease;
 }
 
 .plugins-card:hover {
-  border-color: var(--cms-line-strong);
-  box-shadow: var(--cms-shadow-panel);
+  background: var(--cms-surface-chrome);
+  color: inherit;
+  text-decoration: none;
 }
 
 .plugins-card:focus-visible {
   outline: var(--cms-focus-outline);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
-.plugins-card-text {
+.plugins-card-identity {
+  display: flex;
+  align-items: center;
+  gap: var(--cms-space-3);
+  min-width: 0;
+}
+
+.plugins-card-text,
+.plugins-card-field {
   display: grid;
-  align-content: start;
   gap: var(--cms-space-1);
   min-width: 0;
 }
 
-.plugins-card-name {
-  font-weight: 700;
-  font-size: 1.05rem;
-}
+.plugins-card-name { font-weight: 700; }
 
 .plugins-card-summary {
-  overflow-wrap: anywhere;
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.plugins-card-foot {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 1 / -1;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--cms-space-2);
+.plugins-card-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .plugins-card { transition: none; }
+.plugins-summary { color: var(--cms-ink-secondary); }
+
+@media (max-width: 599px) {
+  .plugins-library-head { align-items: flex-start; flex-direction: column; }
+  .plugins-summary { min-block-size: 2lh; }
+  .plugins-table { border: 0; background: transparent; }
+  .plugins-table-head { display: none; }
+  .plugins-grid { display: grid; gap: var(--cms-space-3); }
+  .plugins-card {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border: 1px solid var(--cms-line);
+    border-radius: var(--cms-radius-panel);
+    background: var(--cms-surface);
+  }
+  .plugins-card-identity,
+  .plugins-card-field:last-child { grid-column: 1 / -1; }
+  .plugins-card-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    color: var(--cms-ink-secondary);
+  }
 }
 
 /* ---- Detail ---- */
@@ -163,41 +205,93 @@
 }
 
 .plugins-detail-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
   gap: var(--cms-space-5);
 }
 
 .plugins-detail-title {
   display: grid;
-  flex: 1 1 14rem;
   justify-items: start;
   gap: var(--cms-space-2);
   min-width: 0;
 }
 
-/* The update check answers after the page shows. Its row in the header is always there at a fixed
-   height that fits its longest line and its button, so nothing moves when the answer arrives. */
-.plugins-update {
-  display: flex;
-  flex: 1 1 100%;
-  flex-wrap: wrap;
+.plugins-detail-title a,
+.plugins-detail-switch .button,
+.plugins-status-strip {
+  display: inline-flex;
   align-items: center;
-  align-content: center;
-  gap: var(--cms-space-2) var(--cms-space-3);
-  min-height: max(2.75rem, 2lh);
-  padding-top: var(--cms-space-3);
-  border-top: var(--cms-border-width) solid var(--cms-boundary-decorative);
+  gap: var(--cms-space-2);
 }
 
-.plugins-update-hidden {
-  visibility: hidden;
+@media (max-width: 599px) {
+  .plugins-detail-head { gap: var(--cms-space-2); }
+  .plugins-tile-detail { width: 3rem; height: 3rem; font-size: 1.125rem; }
 }
+
+.plugins-detail-summary {
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+
+.plugins-detail-switch [role="switch"] {
+  min-inline-size: 6rem;
+  justify-content: flex-start;
+}
+
+.plugins-switch-track {
+  display: flex;
+  width: 2.25rem;
+  padding: 0.19rem;
+  border-radius: var(--cms-radius-round);
+  border: 1px solid var(--cms-line-strong);
+  background: var(--cms-surface-chrome);
+}
+
+.plugins-switch-track::before {
+  content: "";
+  flex: none;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: var(--cms-radius-round);
+  background: var(--cms-ink-secondary);
+}
+
+.plugins-detail-switch [aria-checked="true"] .plugins-switch-track {
+  justify-content: end;
+  background: var(--cms-positive-soft);
+}
+
+.plugins-detail-switch [aria-checked="true"] .plugins-switch-track::before {
+  background: var(--cms-positive-ink);
+}
+
+.plugins-status-strip {
+  padding: var(--cms-space-3) var(--cms-space-4);
+  border: 1px solid var(--cms-line);
+  border-radius: var(--cms-radius-panel);
+  background: var(--cms-info-soft);
+}
+
+@media (max-width: 599px) {
+  .plugins-status-strip { min-block-size: calc(3lh + 2 * var(--cms-space-3)); }
+}
+
+.plugins-status-strip svg,
+.plugins-connection-route svg { flex: none; }
+
+.plugins-update {
+  display: grid;
+  justify-items: start;
+  gap: var(--cms-space-2);
+}
+
+.plugins-update-hidden { visibility: hidden; }
 
 .plugins-update p {
-  flex: 1 1 16rem;
-  min-width: 0;
+  width: 100%;
   block-size: 3lh;
   overflow: auto;
 }
@@ -222,7 +316,6 @@
   min-width: 0;
 }
 
-.plugins-features,
 .plugins-permissions,
 .plugins-connections {
   display: grid;
@@ -230,18 +323,6 @@
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.plugins-features li {
-  display: flex;
-  align-items: start;
-  gap: var(--cms-space-2);
-}
-
-.plugins-features svg {
-  flex: none;
-  margin-top: 0.15em;
-  color: var(--cms-brand);
 }
 
 .plugins-permissions li {
@@ -268,6 +349,48 @@
   justify-content: space-between;
   gap: var(--cms-space-3);
 }
+
+.plugins-connection-route {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cms-space-3);
+  min-width: 0;
+}
+
+.plugins-connection-route > div {
+  display: grid;
+  gap: var(--cms-space-1);
+  min-width: 0;
+}
+
+.plugins-facts.plugins-connection-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.plugins-facts.plugins-connection-facts > div { display: grid; align-content: start; }
+
+.plugins-activity {
+  display: grid;
+  align-content: start;
+  block-size: 11rem;
+  overflow-y: auto;
+  gap: var(--cms-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugins-activity li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--cms-space-2);
+  padding-block: var(--cms-space-2);
+  border-top: 1px solid var(--cms-line);
+}
+
+.plugins-activity time { color: var(--cms-ink-secondary); }
 
 .plugins-facts {
   display: grid;
@@ -480,6 +603,13 @@
   min-width: 0;
 }
 
+/* The request list can load again when staff return to Plugins. Keep the guide below it in place. */
+.plugins-requests {
+  width: 100%;
+  block-size: 16rem;
+  overflow-y: auto;
+}
+
 .plugins-requests ul {
   display: grid;
   gap: var(--cms-space-3);
@@ -526,12 +656,9 @@
     padding: var(--cms-space-4);
   }
 
-  .plugins-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   /* A phone stacks each label over its value. */
-  .plugins-facts {
+  .plugins-facts,
+  .plugins-facts.plugins-connection-facts {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--cms-space-1);
   }

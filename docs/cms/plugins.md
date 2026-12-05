@@ -393,9 +393,13 @@ a feed until a private signed-in channel exists.
    host's own dataset rules (`validateDatasetRelease`,
    `packages/content-core/src/datasets.ts:88`; 200 KiB limit,
    `datasets.ts:3`).
-5. Approve once: at connect, a staff member binds the manifest dataset to one
-   Boardwalk dataset (existing or new). The first valid feed, or the first
-   after a schema change, waits as pending. A staff member with
+5. Approve once. A staff member binds the plugin source to one Boardwalk dataset.
+   Boardwalk checks the latest approved release against the plugin's pinned
+   schema before saving the connection. If a new dataset still has its first
+   release in draft, Boardwalk checks the draft. A blank dataset can receive
+   its first release through the approval flow. If the schema names a field
+   that is missing or incompatible, choose **Change dataset**. The first valid
+   feed, or the first after a schema change, waits as pending. A staff member with
    `datasets.approve` approves it in Boardwalk. The approval names the
    waiting feed's digest that the staff member saw, and a newer feed is
    refused with 409 until they look again. This is the election
@@ -405,6 +409,11 @@ a feed until a private signed-in channel exists.
    operation below.
 7. Pause and resume work per dataset, like election connections
    (`election-source-connections.js:151-160`).
+
+Plugins lists each install's state, connections and last publication. Open a
+plugin to go to its dataset, change the connection, or check recent install,
+on or off, approval and publication events. The Software card holds update
+actions and a closed Technical details section.
 
 Speed target: 60 seconds or less from the nudge to the new value on the public
 page, measured in production. A scheduled sweep at 8 a.m. and 8 p.m. Eastern

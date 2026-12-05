@@ -8,8 +8,11 @@ import pluginConnections from "../../functions/lib/plugin-connections.js";
 import pluginFeeds from "../../functions/plugin-feeds.js";
 import pluginFeed from "../../functions/lib/plugin-feed.js";
 import datasetRefresh from "../../functions/dataset-refresh.js";
+import datasetDependencies from "../../functions/lib/dataset-dependencies.js";
 import { withCmsEdge } from "../../functions/lib/cms-edge.js";
 import { datasetRelease } from "../fixtures/dataset-release.js";
+import templateSchema from "../fixtures/plugins/electricity-price.schema.json";
+import templateFeed from "../fixtures/plugins/electricity-feed.json";
 
 const { db, admin } = firebase;
 const { connectionRef, publishConnectedRelease } = pluginConnections;
@@ -182,6 +185,21 @@ describe("plugin host data path", () => {
     const unconnected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 1 });
     expect(unconnected.status).toBe(409);
     expect(unconnected.body.error).toBe("This dataset has no connection yet, so its version is 0, not 1. Reload it before continuing.");
+    const mismatched = `plugin-${randomUUID()}`;
+    const approvedReleaseId = randomUUID();
+    const datasetRef = db.doc(`cmsDatasets/${mismatched}`);
+    const releaseRef = datasetRef.collection("releases").doc(approvedReleaseId);
+    const approvedRelease = release(65);
+    const approvedDigest = datasetDependencies.digest(approvedRelease);
+    await datasetRef.set({ archived: false, approvedReleaseId, state: "draft", workingRelease: release(15) });
+    await releaseRef.set({ approvedRevision: 1, approvedDigest });
+    await releaseRef.collection("revisions").doc("1").set({
+      datasetId: mismatched, releaseId: approvedReleaseId, revision: 1, digest: approvedDigest, release: approvedRelease,
+    });
+    const incompatible = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId: mismatched, baseVersion: 0 });
+    expect(incompatible).toMatchObject({ status: 409, body: { error: "The Boardwalk dataset field value does not match the plugin schema. Choose a different dataset." } });
+    expect(await connection()).toBeUndefined();
+
     const connected = await call({ action: "connect", pluginId: "data-hub", datasetKey: "electricity", datasetId, baseVersion: 0 });
     expect(connected.status, connected.body.error).toBe(200);
     expect(connected.body.connection).toMatchObject({ configRevision: 1, authorizedConfigRevision: null, paused: false });
@@ -296,6 +314,11 @@ describe("plugin host data path", () => {
     expect((await db.doc(`cmsDatasets/${rebound}`).get()).data().approvedReleaseId).toBe(moved.body.publication.releaseId);
     const status = await call({ action: "status", pluginId: "data-hub" });
     expect(status.body.connections).toHaveLength(1);
+    expect(status.body.activity).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Feed published", at: expect.any(String) }),
+      expect.objectContaining({ label: "First feed approved", at: expect.any(String) }),
+    ]));
+    expect(status.body.activity.every(event => Object.keys(event).sort().join(",") === "at,id,label")).toBe(true);
     expect(status.body.activeVersion.schemaDigests.electricity).toMatch(/^[a-f0-9]{64}$/);
     // The plugin page lists every install with what status returns for it, holdKind included.
     expect((await call({ action: "list", cursor: null }, contributor)).status).toBe(403);
@@ -305,7 +328,9 @@ describe("plugin host data path", () => {
     expect(listed.body.nextCursor).toBeNull();
     expect(listed.body.plugins[0].activeVersion.iconDigest).toMatch(/^[a-f0-9]{64}$/);
     expect((await call({ action: "list", cursor: "data-hub" })).body).toMatchObject({ plugins: [], nextCursor: null });
-    expect({ success: true, ...listed.body.plugins[0] }).toEqual(status.body);
+    const { activity, ...summary } = status.body;
+    expect({ success: true, ...listed.body.plugins[0] }).toEqual(summary);
+    expect(activity).toHaveLength(6);
     expect(listed.body.plugins[0].connections[0]).toHaveProperty("holdKind");
   });
 });
@@ -626,5 +651,57 @@ describe("install from a link", () => {
     expect((await db.doc(`cmsPluginVersions/link-demo-${MOVED}`).get()).exists).toBe(false);
     // A later review of the installed plugin says so; updates come through its own panel.
     expect((await review(LINKED)).body.preview.installed).toBe(true);
+  });
+});
+
+describe("connecting a dataset checks it against the template schema", () => {
+  const TEMPLATE = "example-org/template-plugin";
+  const templateRelease = (patch = {}) => ({ ...templateFeed.data, ...patch });
+  // Boardwalk requires comparisons in the release's own unit.
+  const inUnit = unit => ({ unit, comparators: templateFeed.data.comparators.map(item => ({ ...item, unit })) });
+  async function approvedDataset(release) {
+    const id = `plugin-${randomUUID()}`, releaseId = randomUUID(), ref = db.doc(`cmsDatasets/${id}`);
+    await ref.set({ title: "Template dataset", ownerUid: adminAccount.uid, ownerName: "Admin", version: 1, state: "approved",
+      archived: false, approvedReleaseId: releaseId, updatedBy: adminAccount.uid, updatedAt: new Date().toISOString() });
+    await approve(ref, releaseId, release);
+    return id;
+  }
+  async function approve(ref, releaseId, release) {
+    const digest = datasetDependencies.digest(release);
+    await ref.collection("releases").doc(releaseId).set({ approvedRevision: 1, approvedDigest: digest });
+    await ref.collection("releases").doc(releaseId).collection("revisions").doc("1").set({ datasetId: ref.id, releaseId, revision: 1, digest, release });
+  }
+  const connect = (datasetId, baseVersion) => call({ action: "connect", pluginId: "template-hub", datasetKey: "electricity", datasetId, baseVersion });
+
+  it("refuses another kind of data, accepts a staff correction and Boardwalk-only fields, and allows the bound dataset again after a schema change", async () => {
+    files = { ...files, [`https://api.github.com/repos/${TEMPLATE}`]: { id: 4343, full_name: TEMPLATE, default_branch: "main" },
+      [`https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/boardwalk-plugin.json`]: { ...manifest(), id: "template-hub", name: "Template hub" },
+      [`https://raw.githubusercontent.com/${TEMPLATE}/${COMMIT}/schemas/electricity.json`]: templateSchema };
+    const installed = await call({ action: "install", repository: TEMPLATE, commit: COMMIT, repositoryId: 4343, screenAudience: "admin", baseVersion: 0 });
+    expect(installed.status, installed.body.error).toBe(200);
+    expect((await call({ action: "enable", pluginId: "template-hub", baseVersion: 1 })).status).toBe(200);
+
+    // The dev mistake: an electricity source pointed at the minimum wage dataset.
+    const wage = await approvedDataset(templateRelease({ label: "New Jersey minimum hourly wage", ...inUnit("usd_hour") }));
+    expect(await connect(wage, 0)).toMatchObject({ status: 409,
+      body: { error: "The Boardwalk dataset field unit does not match the plugin schema. Choose a different dataset." } });
+
+    // A staff correction keeps its release, so the latest approved revision says "correction".
+    const corrected = await approvedDataset(templateRelease({ changeKind: "correction", changeNote: "Fixed the September rate." }));
+    const first = await connect(corrected, 0);
+    expect(first.status, first.body.error).toBe(200);
+
+    // After a schema change the bound dataset's release predates the new schema; connecting it again clears the hold.
+    const releaseId = (await db.doc(`cmsDatasets/${corrected}`).get()).data().approvedReleaseId;
+    await approve(db.doc(`cmsDatasets/${corrected}`), releaseId, templateRelease(inUnit("percent")));
+    const again = await connect(corrected, 1);
+    expect(again.status, again.body.error).toBe(200);
+    expect(again.body.connection).toMatchObject({ configRevision: 2, config: { datasetId: corrected } });
+    // A dataset created in Boardwalk keeps reuse.license, which the plugin does not send: not a mismatch.
+    const licensed = await approvedDataset(templateRelease({ reuse: { ...templateFeed.data.reuse, license: "" } }));
+    const moved = await connect(licensed, 2);
+    expect(moved.status, moved.body.error).toBe(200);
+    // Another dataset with the release that no longer matches is still refused.
+    expect((await connect(await approvedDataset(templateRelease(inUnit("percent"))), 3)).status).toBe(409);
   });
 });

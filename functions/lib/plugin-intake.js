@@ -18,7 +18,7 @@ const { MAX_PLUGIN_ARCHIVE_BYTES, MAX_PLUGIN_UNPACKED_BYTES, PluginError: Archiv
   checkPluginArchive } = require("./plugin-archive");
 const { PluginIconError, pluginIconPath, readPluginIcon } = require("./plugin-icon");
 const { manualPluginActivation, newPluginReviewJob, pluginActivation } = require("./plugin-review");
-const { remoteRef, schemaValidator } = require("./plugin-feed");
+const { remoteRef, schemaValidator } = require("./plugin-schema");
 const { PLUGINS, PLUGIN_VERSIONS, PluginError } = require("./plugin-connections");
 
 const PLUGIN_REVIEW_JOBS = "cmsPluginReviewJobs";

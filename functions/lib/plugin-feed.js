@@ -5,8 +5,7 @@
 const { createPublicKey } = require("node:crypto");
 const { FieldPath } = require("firebase-admin/firestore");
 const { OAuth2Client } = require("google-auth-library");
-const Ajv2020 = require("ajv/dist/2020").default;
-const addFormats = require("ajv-formats").default;
+const { remoteRef, schemaValidator } = require("./plugin-schema");
 const { jsonGet } = require("./election-source-http");
 const { MAX_DATASET_BYTES } = require("./datasets");
 const { GITHUB_OIDC_ISSUER, PluginError: ContractError, readPluginFeed, checkPluginNudgeClaims } = require("./plugins");
@@ -25,25 +24,6 @@ const fail = (message, status = 400, reason) => { throw Object.assign(new Plugin
 // Read failures that a later attempt can clear; a missing commit or file is not one.
 const TRANSIENT_CAUSES = new Set(["timeout", "dns", "tls", "network", "quota", "http-5xx"]);
 const rawUrl = (repository, commit, path) => `${RAW_HOST}/${repository}/${commit}/${path.split("/").map(encodeURIComponent).join("/")}`;
-
-/** A schema may refer only to its own definitions; a remote $ref would load rules Boardwalk never pinned. */
-function remoteRef(value) {
-  if (Array.isArray(value)) return value.some(remoteRef);
-  if (!value || typeof value !== "object") return false;
-  return Object.entries(value).some(([key, item]) => key === "$ref" ? typeof item !== "string" || !item.startsWith("#") : remoteRef(item));
-}
-
-// One Ajv per schema: a shared instance refuses two schemas with the same $id.
-const validators = new Map();
-/** Compiles a pinned schema once per digest. Strict mode refuses unknown keywords and formats. */
-function schemaValidator({ schema, digest }) {
-  if (!validators.has(digest)) {
-    const ajv = new Ajv2020({ strict: true });
-    addFormats(ajv);
-    validators.set(digest, ajv.compile(schema));
-  }
-  return validators.get(digest);
-}
 
 let githubKeys = { pems: null, at: 0 };
 async function signingKeys({ fetchImpl, kid }) {

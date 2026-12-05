@@ -10,6 +10,8 @@ const { adminLogEntry, AUDIT_COLLECTIONS } = require("./audit");
 const { mutateSourceConnection } = require("./source-connection-core");
 const { fingerprint, writeApprovedRelease } = require("./dataset-release-approval");
 const { DATASET_COLLECTION, DatasetError } = require("./datasets");
+const { readApprovedDatasetRelease } = require("./dataset-dependencies");
+const { schemaValidator } = require("./plugin-schema");
 
 const PLUGINS = "cmsPlugins";
 const PLUGIN_VERSIONS = "cmsPluginVersions";
@@ -69,13 +71,36 @@ async function mutatePluginConnection({ firestore, actor, request, now }) {
       admit({ context: { plugin } }) {
         if (request.action !== "pause" && !plugin.enabled) fail("Turn the plugin on before you change its connections.", 409);
       },
-      async configure({ transaction, context: { plugin, version, dataset } }) {
+      async configure({ transaction, before, context: { plugin, version, dataset } }) {
         if (!version.manifest.permissions.includes("datasets:connect")) fail("The active plugin version does not ask for automatic data updates.", 403);
         if (dataset.kind !== "dataset-release") fail("Only dataset-release feeds can connect to a Boardwalk dataset.");
         const target = (await transaction.get(firestore.doc(`${DATASET_COLLECTION}/${request.datasetId}`))).data();
         if (!target || target.archived) fail("Choose an active Boardwalk dataset.", 409);
+        const schema = version.schemas[dataset.key];
+        let release = target.workingRelease;
+        if (target.approvedReleaseId) {
+          ({ release } = await readApprovedDatasetRelease({ firestore, transaction, datasetId: request.datasetId,
+            version: { mode: "latestApproved" }, record: target }));
+        }
+        // An empty dataset can receive its first release through the usual approval flow. Connecting the
+        // same dataset again after a schema change skips the check: its release predates the new schema,
+        // and the next feed waits for approval.
+        if (release && before?.config?.datasetId !== request.datasetId) {
+          const validate = schemaValidator(schema, { allErrors: true });
+          // The check asks whether the dataset holds this plugin's kind of data. changeKind records how
+          // staff approved the revision (a correction keeps its release), so the check reads it as new.
+          // A field the plugin does not send, such as Boardwalk's reuse.license, is not a mismatch.
+          validate({ ...release, changeKind: "new_release" });
+          const error = (validate.errors ?? []).find(item => item.keyword !== "additionalProperties");
+          if (error) {
+            const property = error.params.missingProperty;
+            const path = [error.instancePath.slice(1).replaceAll("/", "."), property].filter(Boolean).join(".") || "release";
+            const reason = error.keyword === "required" ? "is missing" : "does not match the plugin schema";
+            fail(`The Boardwalk dataset field ${path.slice(0, 140)} ${reason}. Choose a different dataset.`, 409);
+          }
+        }
         return { mode: "approve-once", maxAgeSeconds: FEED_MAX_AGE_SECONDS, datasetId: request.datasetId,
-          versionId: plugin.activeVersionId, schemaDigest: version.schemas[dataset.key].digest };
+          versionId: plugin.activeVersionId, schemaDigest: schema.digest };
       },
       connected: ({ before, config, configRevision, version, authorizedConfigRevision, authorizedBy }) => ({
         schemaVersion: 1, pluginId: request.pluginId, datasetKey: request.datasetKey,

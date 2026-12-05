@@ -5,7 +5,7 @@
 const { jsonGet } = require("./election-source-http");
 const { fingerprint } = require("./dataset-release-approval");
 const { PluginError } = require("./plugin-connections");
-const { remoteRef, schemaValidator } = require("./plugin-feed");
+const { remoteRef, schemaValidator } = require("./plugin-schema");
 const { MAX_DATASET_BYTES } = require("./datasets");
 const { MAX_PLUGIN_MANIFEST_BYTES, PluginError: ContractError, readPluginFeed, readPluginManifest } = require("./plugins");
 const { MAX_PLUGIN_ICON_BYTES, PluginIconError, readPluginIcon } = require("./plugin-icon");

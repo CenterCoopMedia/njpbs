@@ -14,7 +14,7 @@ const { PluginError: ReviewError, acceptPluginReviewResult, validatePluginReview
 const { PLUGIN_REVIEW_JOBS, intakeRequestPath, defaultArchiveStore, readArchive, reviewPrincipal, moveActivePointer,
   versionActivation, manualVersionActivation } = require("./lib/plugin-intake");
 const { PLUGINS, PLUGIN_VERSIONS, PLUGIN_CONNECTIONS, PluginError, staffPrincipal, readInstall, view,
-  mutatePluginConnection } = require("./lib/plugin-connections");
+  connectionRef, mutatePluginConnection } = require("./lib/plugin-connections");
 const { pluginIconPath } = require("./lib/plugin-icon");
 const { readPluginSource } = require("./lib/plugin-source-readiness");
 const { readRepository, listReleases, resolveTag, resolveBranchHead, isAhead } = require("./lib/plugin-releases");
@@ -210,12 +210,40 @@ async function readStatus({ firestore, transaction, plugin, version }) {
   connections: connections.docs.map(row => view(row.data())) };
 }
 
+const PLUGIN_ACTIVITY_LIMIT = 6;
+const PLUGIN_ACTIVITY = Object.freeze({
+  "plugin.install": "Installed",
+  "plugin.enable": "Turned on",
+  "plugin.disable": "Turned off",
+  "plugin.connection.approve": "First feed approved",
+  "plugin.data.publish": "Feed published",
+});
+
+async function readPluginActivity({ firestore, transaction, status }) {
+  const { plugin, connections } = status;
+  const audit = firestore.collection(AUDIT_COLLECTIONS.adminLogs);
+  const targets = [`${PLUGINS}/${plugin.id}`, ...connections.map(row => connectionRef(firestore, plugin.id, row.datasetKey).path)];
+  const queries = [];
+  // Firestore permits at most 30 target values in one query.
+  for (let start = 0; start < targets.length; start += 30) {
+    queries.push(audit.where("target", "in", targets.slice(start, start + 30)).orderBy("at", "desc").limit(PLUGIN_ACTIVITY_LIMIT));
+  }
+  queries.push(audit.where("actorUid", "==", `system:plugin:${plugin.id}`).where("action", "==", "plugin.data.publish")
+    .orderBy("timestamp").limitToLast(PLUGIN_ACTIVITY_LIMIT));
+  const pages = await Promise.all(queries.map(query => transaction.get(query.select("action", "at"))));
+  return pages.flatMap(page => page.docs.flatMap(doc => {
+    const { action, at } = doc.data();
+    return Object.hasOwn(PLUGIN_ACTIVITY, action) && typeof at === "string" ? [{ id: doc.id, label: PLUGIN_ACTIVITY[action], at }] : [];
+  })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, PLUGIN_ACTIVITY_LIMIT);
+}
+
 async function status({ firestore, actor, request }) {
   return firestore.runTransaction(async transaction => {
     await staffPrincipal({ firestore, transaction, actor, capability: "datasets.approve" });
     const { plugin, version } = await readInstall({ firestore, transaction, pluginId: request.pluginId });
     if (!plugin) fail("This plugin is not installed.", 404);
-    return readStatus({ firestore, transaction, plugin, version });
+    const details = await readStatus({ firestore, transaction, plugin, version });
+    return { ...details, activity: await readPluginActivity({ firestore, transaction, status: details }) };
   });
 }
 
