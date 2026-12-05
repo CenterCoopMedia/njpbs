@@ -154,10 +154,13 @@ async function verify() {
   assert.equal((await read("/posts/page/999/")).status, 404);
   // A restored withdrawal must still fence pre-withdrawal artifacts.
   await db.runTransaction(async transaction => {
+    const postWithdrawal = await context.readPublicBackgroundContextInTransaction(transaction, db);
     transaction.update(db.doc(`cmsPosts/${postId}`), { publiclyVisible: false });
     transaction.update(db.doc(pilot.STATE_PATH), { visible: false });
-    context.bumpPublicContextRevision(transaction, db, { withdrawal: true, postWithdrawal: true });
+    context.bumpPublicContextRevision(transaction, db, { withdrawal: true, postWithdrawal });
   });
+  const revised = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data();
+  assert.deepEqual(revised.latestPostWithdrawal, { count: revised.postWithdrawalRevision, revision: revised.withdrawalRevision });
   const gone = await pilot.readNoBuildPostDecision({ firestore: db, path: "/posts/restore-fixture/", rendererSha });
   assert.equal(gone.kind, "gone");
   // Only a capable Worker may receive the restored bytes, with a catalog fence.
