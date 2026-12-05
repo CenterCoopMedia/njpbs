@@ -173,6 +173,7 @@ def audit():
         "/donate/index.html",
         "/passport/index.html",
         "/about/index.html",
+        "/api/index.html",
         "/accessibility/index.html",
         "/closed-captioning/index.html",
         "/privacy/index.html",

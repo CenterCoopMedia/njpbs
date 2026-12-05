@@ -14,7 +14,6 @@ export default defineConfig({
         for (const [pattern, file] of [
           ["/", "index"],
           ["/[...slug]", "[...slug]"],
-          ["/api/", "api/index"],
           ["/posts/[...slug]", "posts/[...slug]"],
           ["/programs/[...slug]", "programs/[...slug]"],
           ["/data-hub/[...hub]", "data-hub/[...hub]"],
