@@ -7,8 +7,6 @@ import snapshots from "../../functions/lib/publish-snapshot.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import media from "../../functions/lib/media-contract.js";
 import { chromeSettings, newsPageId } from "../../site/tests/fixtures/shadow-posts/chrome";
-import { releaseSelector } from "../helpers/private-public-release-pair.js";
-import sourceBody from "../../functions/lib/public-release-source-body.js";
 const now = new Date("2026-10-28T12:00:00.000Z");
 function document(id: string, slug?: string) {
   const published = snapshots.createPublishedSnapshot({ collection: "cmsPages", document: { id, version: 1, title: "Published navigation", blocks: [], ...(slug ? { slug } : {}) },
@@ -88,34 +86,3 @@ it("preserves the existing invalid home URL refusal", async () => {
   await expect(live.readPublishedChrome(read.firestore, read.transaction, now)).rejects.toThrow("Published page has an invalid URL");
   expect(() => core.projectPublishedChromeRecords(input, now)).toThrow("Published page has an invalid URL");
 });
-it.each(["ready", "missing", "wrong-epoch", "wrong-generation", "missing-recovery"])(
-  "checks live and frozen uploaded branding against actual pair media records: %s", async mode => {
-    const input = records(), selector = releaseSelector();
-    input.set("cmsSettings/nj-decides-brand", { version: 2, published: { schemaVersion: 1, sourceVersion: 1,
-      publishedAt: "2026-10-01T12:00:00.000Z", values: { ...contract.DEFAULT_NJ_DECIDES_SETTINGS, logoAssetId: "brand", logoAlt: "Frozen brand" } } });
-    const image = { source: "upload", lifecycle: "active", mimeType: "image/png",
-      url: "https://media.njpbs.org/cms-media/fixture/brand.png", altText: "Brand", width: 800, height: 300 };
-    input.set("media_assets/brand", image); input.set("media_assets_public/brand", media.mediaProjection(image));
-    input.set("system/publicDeployment", selector);
-    const pairMedia = { schemaVersion: 2, epoch: selector.epoch, activeGeneration: selector.activeGeneration,
-      lastReservedGeneration: selector.activeGeneration, newestEligibleGeneration: selector.activeGeneration,
-      references: [selector.selectedPair, selector.recoveryPair].map(pair => ({ pairId: pair.pairId, manifestDigest: "f".repeat(64) })) };
-    if (mode === "wrong-epoch") pairMedia.epoch++;
-    if (mode === "wrong-generation") pairMedia.activeGeneration++;
-    if (mode === "missing-recovery") pairMedia.references.pop();
-    if (mode !== "missing") input.set("system/publicDeployment/pairMedia/current", pairMedia);
-    const boundary = store(input), current = await live.readPublishedChrome(boundary.firestore, boundary.transaction, now);
-    const brand = current.settings.find((setting: any) => setting.id === "nj-decides-brand")!;
-    if (mode === "ready") expect(brand.assets?.brand).toMatchObject({ url: image.url });
-    else expect(brand.assets).toEqual({});
-    // Frozen H retains the real schema-two root and pair-media authority.
-    // Invalid frozen authority cannot manufacture legacy upload readiness.
-    const frozenRecords = new Map(input);
-    frozenRecords.set("system/publicDeployment", sourceBody.publicReleaseAuthorityDocument("system/publicDeployment", selector));
-    const frozen = core.projectPublishedChromeRecords(frozenRecords, now);
-    const frozenBrand = frozen.settings.find((setting: any) => setting.id === "nj-decides-brand")!;
-    if (mode === "ready") expect(frozenBrand.assets?.brand).toMatchObject({ url: image.url });
-    else expect(frozenBrand.assets).toEqual({});
-    expect(frozen).toEqual(current);
-    expect(boundary.trace).toContainEqual(["get", "system/publicDeployment/pairMedia/current", null, null, null]);
-  });

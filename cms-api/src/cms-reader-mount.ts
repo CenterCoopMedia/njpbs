@@ -10,7 +10,7 @@ export interface CmsReaderMountEnvironment {
 export const READER_POLICY: EndpointPolicy = { contentType: "json", maxBytes: 2 * 1024 * 1024, rateClass: "read" };
 const readPolicy: EndpointPolicy = { contentType: "json", maxBytes: 8 * 1024, rateClass: "read" };
 const policies: Record<string, EndpointPolicy> = {
-  cmsGetPublicPage: readPolicy, cmsGetPublishedSettings: readPolicy, cmsReadPairCurrentCodeV2: readPolicy,
+  cmsGetPublicPage: readPolicy, cmsGetPublishedSettings: readPolicy,
   cmsPreview: ENDPOINTS.cmsPreview, cmsPreviewStatus: ENDPOINTS.cmsPreviewStatus,
 };
 export function cmsReaderVersion(path: string): 1 | 2 | null {

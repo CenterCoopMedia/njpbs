@@ -8,8 +8,6 @@
 import { CONTENT_LINK_DIRECTORY_MAX_BYTES } from "../../packages/content-core/src/content-link.ts";
 import { postSlugForPath } from "../../packages/content-core/src/post-slugs";
 import { wakeAcceptedPreviewPair, type PreviewPairWakeEnvironment } from "./preview-pair-wake";
-import type { PublicReleasePair } from "../../packages/content-core/src/public-release";
-import type { PairServingDecision } from "../../functions/lib/public-release-serving";
 import { parseSelectorReceipt, type SelectorReceipt } from "../../packages/content-core/src/public-release-routing";
 import { consumeReleaseRate, ReleaseRateRefusal, reportReleaseRateRefusal } from "./public-release-rate-control";
 import type { ReleaseAdmissionReply } from "../../workers/src/public-release-rate-control";
@@ -47,7 +45,6 @@ export type CmsApiEnv = PreviewPairWakeEnvironment & Omit<Env, "ALLOW_LOCAL_ORIG
   CMS_READER_BRIDGE_ENABLED?: string;
   CMS_READER_BRIDGE_OPERATION_ID?: string;
   CMS_API_WORKER_VERSION?: { id: string };
-  PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED?: string;
   FIREBASE_PROJECT_ID: string;
   FUNCTIONS_ORIGIN: string;
   ADMIN_ORIGIN?: string;
@@ -222,39 +219,6 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         retryAfterSeconds: error instanceof ReleaseRateRefusal ? error.retryAfterSeconds : 1 };
     }
   }
-  async getReleaseDecision(selection: SelectorReceipt, pair: PublicReleasePair, path: string, budgetMs = 3_000, proof = false): Promise<PairServingDecision | { kind: "reselect" }> {
-    const deadline = performance.now() + budgetMs;
-    const environment = pageReaderEnvironment(this.env);
-    if (this.env.PUBLIC_RELEASE_READERS_ENABLED !== "true" || !environment || !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() ||
-        !Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 3_000 || typeof path !== "string" || path.length > 1024 ||
-        pair?.environment !== environment || selection?.environment !== environment || typeof proof !== "boolean") throw new PublicContentRpcError("Release decision request was refused");
-    await consumeReleaseRate(this.env, proof ? "proof" : "rpc", deadline);
-    const remaining = Math.floor(deadline - performance.now());
-    if (remaining < 1) throw new PublicContentRpcError("Release decision is unavailable");
-    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET), redirect: "manual",
-      body: JSON.stringify({ mode: "release-decision-v2", selection, pair, path }), signal: AbortSignal.timeout(remaining),
-    });
-    if (!response.ok) throw new PublicContentRpcError("Release decision is unavailable");
-    const value = await boundedJson(response, 64 * 1024) as PairServingDecision | { kind: "reselect" };
-    if (!value || !["decision", "reselect"].includes(value.kind) || value.kind === "decision" &&
-        (value.pairId !== pair.pairId || value.path !== path || value.epoch !== selection.selector.epoch)) throw new PublicContentRpcError("Invalid release decision");
-    return value;
-  }
-
-  /** Private experiment only; never reads the shared development selector. */
-  async getRoutingMeasurementSelector(measurementId: string, budgetMs = 3_000): Promise<SelectorReceipt> {
-    if (this.env.PUBLIC_RELEASE_ROUTING_MEASUREMENT_ENABLED !== "true" || pageReaderEnvironment(this.env) !== "development" ||
-        !this.env.CMS_EDGE_ORIGIN_SECRET?.trim() || !Number.isSafeInteger(budgetMs) || budgetMs < 1 || budgetMs > 3_000 ||
-        !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(measurementId)) throw new PublicContentRpcError("Routing measurement was refused");
-    const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
-      method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET), redirect: "manual",
-      body: JSON.stringify({ mode: "release-routing-measurement-v2", measurementId }), signal: AbortSignal.timeout(budgetMs),
-    });
-    if (!response.ok) throw new PublicContentRpcError("Routing measurement is unavailable");
-    return parseSelectorReceipt(await boundedJson(response, 32 * 1024), "development");
-  }
-
   /** Private binding only. The default HTTP router exposes no selector mode. */
   async getReleaseSelector(budgetMs = 3_000, proof = false): Promise<SelectorReceipt> {
     const deadline = performance.now() + budgetMs;

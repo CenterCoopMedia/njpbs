@@ -58,7 +58,6 @@ on:
       - "workers/src/public-content-baseline.ts"
       - "workers/src/public-content-last-good.ts"
       - "workers/src/public-gone.ts"
-      - "workers/src/public-isolate-start.ts"
       - "workers/src/public-no-build-entry.ts"
       - "workers/src/public-page-response-cache.ts"
       - "workers/src/public-release-router.ts"

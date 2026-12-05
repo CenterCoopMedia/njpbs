@@ -189,22 +189,10 @@ function assertPublicDeploymentPointer(value) {
   return value;
 }
 
-/** Read-only compatibility for a converted root. Never use this projection to
- * authorize a lease, reserve a generation or admit source/media writes. Those
- * owners must keep the schema-one assertion or use actual pair authority. */
-function readPublicDeploymentPointer(value) {
-  if (value?.schemaVersion !== 2) return assertPublicDeploymentPointer(value);
-  const selector = require("./public-release-pair").parseStoredPublicReleaseSelector(value);
-  const projected = Object.fromEntries(PUBLIC_DEPLOYMENT_POINTER_FIELDS.filter(key => key !== "updatedAt")
-    .map(key => [key, key === "schemaVersion" ? PUBLIC_DEPLOYMENT_SCHEMA_VERSION : selector[key]]));
-  if (Object.hasOwn(value, "updatedAt")) projected.updatedAt = value.updatedAt;
-  return Object.freeze(assertPublicDeploymentPointer(projected));
-}
-
 // Immutable uploads stay readable while the next generation is leased.
 function assertPublishedMediaReadiness(value) {
   let pointer;
-  try { pointer = readPublicDeploymentPointer(value); }
+  try { pointer = assertPublicDeploymentPointer(value); }
   catch { throw new PublicDeploymentFenceError(); }
   if (pointer.mediaLifecycleReady !== true || pointer.activeGeneration < 1) {
     throw new PublicDeploymentFenceError();
@@ -254,4 +242,4 @@ function settledPublicDeploymentPointer(pointer) {
 
 module.exports = {
   settledPublicDeploymentPointer,
-  assertMediaPublicationReady, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer, readPublicDeploymentPointer };
+  assertMediaPublicationReady, PUBLIC_DEPLOYMENT_SCHEMA_VERSION, PublicDeploymentStateError, PublicDeploymentFenceError, assertPublishedMediaReadiness, assertMediaLifecycleDeploymentFence, plainObject, isPublicDeploymentIdentifier, isCommitSha, timestampMillis, hasOnlyFields, validDeploymentReceipt, initialPublicDeploymentPointer, assertPublicDeploymentPointer };

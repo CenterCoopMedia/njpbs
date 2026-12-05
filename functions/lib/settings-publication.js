@@ -1,8 +1,6 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { preparePublicReleaseProducerInTransaction } = require("./public-release-producer");
-
 const { createHash } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
@@ -22,8 +20,6 @@ const PUBLICATION_BUDGET_MS = 5 * 60_000;
 const ADMISSION_PAUSED = "settings_publication_admission_paused";
 const TRANSIENT_FIRESTORE_CODES = new Set([4, 8, 10, 13, 14]);
 const hash = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-const pairProtocol = require("./public-release-pair");
-const pairAdmission = require("./public-release-admission-contract");
 const settingsOperationId = (id, sourceVersion) => hash(["settings-publication-v1", id, sourceVersion]).slice(0, 20);
 const successorOperationId = identity => hash([identity.originalOperationId, identity.contextRevision, identity.rendererSha]).slice(0, 20);
 const queueRef = (firestore, id, version) => firestore.doc(`cmsPublishQueue/${settingsOperationId(id, version)}`);
@@ -74,44 +70,6 @@ async function readSettingsPublication({ firestore, transaction, id, sourceVersi
   const snapshot = await (transaction ? transaction.get(ref) : ref.get());
   if (!snapshot.exists) return null;
   let queue = snapshot.data();
-  if (queue.transport === pairAdmission.TRANSPORT) {
-    const read = async tx => {
-      const [admissionRow, queueRow] = await tx.getAll(
-        firestore.doc(`${pairAdmission.ADMISSIONS}/operations/${ref.id}`), ref);
-      const admission = pairAdmission.parseAdmission(admissionRow.data()), current = queueRow.data();
-      pairAdmission.assertQueue(current, admission);
-      const operation = current.familyPublication?.operation;
-      const pair = pairProtocol.parsePublicReleasePair((await tx.get(firestore.doc(
-        require("./public-release-pair-work").publicReleasePairPath(admission.pair.pairId)))).data());
-      if (admission.operationId !== ref.id || admission.source.kind !== "settings" || admission.source.action !== "publish" || admission.source.id !== id ||
-          admission.source.sourceVersion !== sourceVersion || admission.source.snapshotDigest !== pairProtocol.publicReleaseDigest(settings.published) ||
-          admission.pairDigest !== pairProtocol.publicReleaseDigest(pair) ||
-          pairProtocol.publicReleaseDigest(admission.pair) !== pairProtocol.publicReleaseDigest(pairProtocol.publicReleasePairReference(pair)) ||
-          current.familyPublication?.kind !== "settings" || current.familyPublication.id !== id ||
-          !isDeepStrictEqual(operation, { operationId: ref.id, id, sourceVersion, snapshotDigest: admission.source.snapshotDigest,
-            pair: admission.pair, contextRevision: admission.contextRevision, requiredConsumers: REQUIRED_CONSUMERS })) {
-        refuse("This settings publication was replaced. Reload before publishing.");
-      }
-      if (["success", "superseded"].includes(current.status)) {
-        const receipt = await require("./public-release-terminal").assertPairPublicationTerminalReceiptInTransaction({
-          firestore, transaction: tx, operationId: ref.id, admissionDigest: pairProtocol.publicReleaseDigest(admission) });
-        if (receipt.outcome !== "success") refuse("This settings publication was replaced. Reload before publishing.");
-      }
-      const status = current.status === "success" ? "success" : current.status === "failed" ? "failed" : "pending";
-      const due = status === "pending" ? (await tx.get(firestore.doc(require("./public-release-admission")
-        .publicationPendingPath(admission.pair.pairId, ref.id)))).data() : null;
-      const needsHelp = status === "failed" || status === "pending" && (!due || due.nextAttemptAt === null);
-      const startedAt = current.settingsRetryAt?.toMillis?.() ?? current.triggeredAt?.toMillis?.() ?? Date.now();
-      const warning = status !== "success" && (needsHelp || Date.now() - startedAt >= PUBLICATION_BUDGET_MS);
-      return { ref, queue: current, publication: { queueId: ref.id, originalOperationId: ref.id, transport: pairAdmission.TRANSPORT,
-        sourceVersion, rendererSha: pair.commitSha, contextRevision: admission.contextRevision,
-        contextDigest: publicContextDigest(admission.contextRevision), status,
-        missingConsumers: status === "success" ? [] : [...REQUIRED_CONSUMERS],
-        ...(warning ? { warning: needsHelp ? "This site update needs help. Ask an administrator."
-          : "The site update is taking longer than expected. Retry publication." } : {}) } };
-    };
-    return transaction ? read(transaction) : firestore.runTransaction(read, { readOnly: true });
-  }
   settingsPublicationReceipt(queue);
   if (queue.settingsPublication.originalOperationId !== ref.id) refuse("This settings publication receipt is invalid.");
   if (queue.successorOperationId) {
@@ -143,8 +101,6 @@ async function readPublicationPrerequisites(firestore, transaction, rootSnapshot
 
 async function prepareSettingsPublication({ firestore, transaction, id, published, actor }) {
   const root = await transaction.get(firestore.doc("system/publicDeployment"));
-  if (root.data()?.schemaVersion === 2) return require("./public-release-family-admission")
-    .preparePairSettingsPublication({ firestore, transaction, id, published, actor });
   const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction, root);
   if (!Number.isSafeInteger(revision + 1)) refuse("The public context revision cannot advance.");
   const operationId = settingsOperationId(id, published.sourceVersion);
@@ -154,13 +110,9 @@ async function prepareSettingsPublication({ firestore, transaction, id, publishe
   const identity = { id, sourceVersion: published.sourceVersion, snapshotDigest: hash(published), operationId, originalOperationId: operationId,
     rendererSha: runtime.release, contextRevision: prepared.contextRevision, contextDigest: prepared.contextDigest,
     requiredConsumers: REQUIRED_CONSUMERS };
-  const writeReleaseChange = await preparePublicReleaseProducerInTransaction({ firestore, transaction, operationId,
-    contextRevision: identity.contextRevision, changes: [{ kind: "settings", id, action: "publish",
-      sourceVersion: published.sourceVersion, snapshot: published }] });
   return { publication: settingsPublicationReceipt({ transport: "public-context-no-build-v1", runtime,
     status: "pending", publicContext: identity, settingsPublication: identity }),
     write() {
-      writeReleaseChange();
       prepared.write();
       transaction.set(firestore.doc(`cmsPublishQueue/${operationId}`), { settingsPublication: identity,
         consumerConfirmationPendingAt: FieldValue.serverTimestamp(), triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null }, { merge: true });
@@ -227,24 +179,6 @@ async function resumeSupersededSettingsAfterContext({ firestore, operationId, lo
 }
 
 async function prepareSettingsRetry({ firestore, transaction, accepted }) {
-  if (accepted.queue.transport === pairAdmission.TRANSPORT) {
-    // The retained pair owns this original work through selection changes.
-    // A settings retry must never create a legacy successor or reset its claim.
-    if (!accepted.publication.warning) return { write() {}, publication: accepted.publication };
-    const unavailable = () => refuse("This site update needs help. Ask an administrator.");
-    if (accepted.queue.status === "failed") unavailable();
-    const pendingRef = firestore.doc(require("./public-release-admission").publicationPendingPath(accepted.queue.pair.pairId, accepted.ref.id));
-    const [pendingRow, markerRow] = await transaction.getAll(pendingRef, firestore.doc(`${pairAdmission.ADMISSIONS}/pending/${accepted.ref.id}`));
-    const pending = pendingRow.data(), marker = markerRow.data();
-    if (pending?.schemaVersion !== 2 || pending.operationId !== accepted.ref.id || pending.admissionDigest !== accepted.queue.admissionDigest ||
-        !Number.isSafeInteger(pending.nextAttemptAt) || pending.nextAttemptAt < 0 ||
-        marker?.schemaVersion !== 2 || marker.operationId !== accepted.ref.id || marker.admissionDigest !== accepted.queue.admissionDigest) unavailable();
-    const publication = { ...accepted.publication }; delete publication.warning;
-    return { publication, write() {
-      transaction.update(pendingRef, { nextAttemptAt: 0 });
-      transaction.update(accepted.ref, { settingsRetryAt: FieldValue.serverTimestamp() });
-    } };
-  }
   if (!accepted.publication.warning && !contextSuperseded(accepted.queue)) return { write() {}, publication: accepted.publication };
   const { retryPublicContextInTransaction } = require("./public-context-publication");
   const { revision, runtime } = await readPublicationPrerequisites(firestore, transaction);
@@ -269,7 +203,6 @@ async function prepareSettingsRetry({ firestore, transaction, accepted }) {
   } };
 }
 
-module.exports = { preparePairSettingsPublication: options => require("./public-release-family-admission").preparePairSettingsPublication(options),
-  PUBLIC_SETTINGS_IDS, PUBLICATION_BUDGET_MS, REQUIRED_CONSUMERS, settingsOperationId,
+module.exports = { PUBLIC_SETTINGS_IDS, PUBLICATION_BUDGET_MS, REQUIRED_CONSUMERS, settingsOperationId,
   settingsPublicationReceipt, readSettingsPublication, prepareSettingsPublication, prepareSettingsRetry, PUBLIC_CONTEXT_PATH,
   readPublicationPrerequisites, resumeSupersededSettingsAfterContext };

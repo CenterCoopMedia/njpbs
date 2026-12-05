@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { beforeEach, expect, it, vi } from "vitest";
 import { Timestamp } from "firebase-admin/firestore";
 import { isolatedFirestore } from "../helpers/emulator-firestore.js";
-import { pair, receipt, selector } from "../helpers/cms-preview-pairs.js";
+import { pair, selector } from "../helpers/cms-preview-pairs.js";
 import { releasePair, releaseSelector } from "../helpers/private-public-release-pair.js";
 import { createPublicArtifactInventoryReceipt } from "../../site/src/lib/public-artifact-inventory";
 import { createPreviewPairContextReader, readPreviewPairContextAuthority } from "../../site/scripts/cms-preview-pair-context";
@@ -45,7 +45,7 @@ it("consumes an explicit version-two DTO across renderer SHAs without forging le
   expect(result.codeReferenceV2.rendererSha).toBe(next.rendererSha); expect(result.publication.commitSha).not.toBe(next.rendererSha);
   expect(createTransport.mock.calls[0][0].pairSelection).toEqual(currentReference.selection);
 });
-it("accepts a stored selector timestamp and sends the normalized digest required by the real CODE authority", async () => {
+it("accepts a stored selector timestamp and sends the normalized selector digest", async () => {
   await db.doc("system/publicDeployment").set({ ...root, updatedAt: Timestamp.fromMillis(1_780_000_000_000) });
   const stored = (await db.doc("system/publicDeployment").get()).data();
   const normalized = p.parseVersionedPublicDeployment(stored);
@@ -53,11 +53,6 @@ it("accepts a stored selector timestamp and sends the normalized digest required
   const authority = await readPreviewPairContextAuthority({ firestore: db, rendererSha: next.rendererSha, pairId: next.pairId,
     workerVersion: next.workerVersion, target: publicationTarget("production"), readSecret: () => "synthetic", createTransport });
   expect(authority.selection.expectedPublicSelectorDigest).toBe(p.publicReleaseDigest(normalized));
-  for (const component of ["functions", "cmsApi"]) await db.doc(`${pairs.READER_RECEIPTS}/${component}`).set(receipt(component));
-  const { readPairCodeAuthority } = require("../../functions/lib/pair-current-code-source.js");
-  const bridge = await db.runTransaction(transaction => readPairCodeAuthority({ firestore: db, transaction,
-    request: { rendererSha: next.rendererSha, selection: authority.selection }, now: Date.now(), includeCode: false }), { readOnly: true });
-  expect(p.publicReleaseDigest(bridge.publicSelector)).toBe(authority.selection.expectedPublicSelectorDigest);
   expect((await reader()()).publicContext).toEqual(dto.publicContext);
   expect(createTransport.mock.calls[0][0].pairSelection).toEqual(currentReference.selection);
 });

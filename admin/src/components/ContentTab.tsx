@@ -757,7 +757,7 @@ export function ContentTab({
         return {
           document: saved.document,
           publicReceipt: null,
-          buildQueued: saved.publication.transport !== "post-no-build-v1" && saved.publication.transport !== "page-no-build-v1" && saved.publication.transport !== "public-context-no-build-v1" && saved.publication.transport !== "release-pair-publication-v2",
+          buildQueued: saved.publication.transport !== "post-no-build-v1" && saved.publication.transport !== "page-no-build-v1" && saved.publication.transport !== "public-context-no-build-v1",
           transport: saved.publication.transport,
         };
       }
@@ -788,7 +788,7 @@ export function ContentTab({
       return {
         document: saved.document,
         publicReceipt: publication.publicReceipt ?? null,
-        buildQueued: publication.queueId !== null && publication.transport !== "post-no-build-v1" && publication.transport !== "page-no-build-v1" && publication.transport !== "public-context-no-build-v1" && publication.transport !== "release-pair-publication-v2",
+        buildQueued: publication.queueId !== null && publication.transport !== "post-no-build-v1" && publication.transport !== "page-no-build-v1" && publication.transport !== "public-context-no-build-v1",
         transport: publication.transport,
       } satisfies {
         document: Record<string, unknown>;

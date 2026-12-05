@@ -2,32 +2,21 @@ import { randomBytes, createHash } from "node:crypto";
 import { renderCommittedDeploymentSource, readDeploymentManifest } from "../../scripts/render-development-config.mjs";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import type { Firestore, Transaction } from "firebase-admin/firestore";
+import type { Firestore } from "firebase-admin/firestore";
 import consumers from "../../functions/lib/public-release-installed-consumers.js";
 import protocol from "../../functions/lib/public-release-pair.js";
 import targets from "../../functions/lib/publication-target.js";
 import preview from "../../functions/lib/cms-preview-pair.js";
-import admission from "../../functions/lib/public-release-admission.js";
 import { fingerprintInputs, fingerprintFunctionGraph, functionsInventoryIdentity } from "../../scripts/lib/cms-component-receipt.mjs";
 import { createInstalledConsumerProvider, type InstalledConsumerProvider, type InstalledFunctionRecord } from "./public-release-installed-consumer-provider";
-import { exact } from "./public-release-pair-reader-contract";
-import { parseInstalledConsumerProbe } from "./public-release-installed-consumer-contract";
+import { exact, parseInstalledConsumerProbe } from "./public-release-installed-consumer-contract";
 
 const execute = promisify(execFile), hash = protocol.publicReleaseDigest;
-const PATHS = ["cmsDeploymentReceipts/functions", "cmsReaderCompatibilityReceipts/functions", "system/publicDeployment"];
+const PATHS = ["cmsDeploymentReceipts/functions", "cmsReaderCompatibilityReceipts/functions"];
 const REQUIRED_EXPORTS = ["cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"];
-const prepared = new WeakMap<PreparedInstalledConsumers, Data>();
 type TrustedSource = { inputFingerprint: string; functionGraph: unknown; files: { path: string; sha256: string }[] };
-export type PreparedInstalledConsumers = Readonly<{ environment: "production" | "development"; sourceSha: string;
-  sourceDigest: string; providerDigest: string; deploymentReceiptDigest: string; readerReceiptDigest: string; contractDigest: string }>;
-type Data = { firestore: Firestore; paths: string[]; digests: string[]; preparedAt: number; clock(): number };
 function refuse(): never { throw new Error("Installed public release consumers are not proven"); }
 const digest = (value: unknown): value is string => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
-function pointer(value: unknown) {
-  const parsed = protocol.parseVersionedPublicDeployment(value);
-  const { updatedAt: _stamp, ...identity } = parsed as typeof parsed & { updatedAt?: unknown };
-  return identity;
-}
 async function committedSource(sourceSha: string, cwd: string): Promise<TrustedSource> {
   const files = [];
   const manifest = readDeploymentManifest(cwd, sourceSha);
@@ -94,7 +83,7 @@ async function inspectConsumerDeployment({ deployment, compatible, sourceSha, pr
   // binds each live archive/revision to the graph computed from committed git;
   // no provider-supplied source fingerprint substitutes for that owner.
   if (hash(observed.files) !== hash(source.files) || observed.sourceDigest !== hash(source.files) ||
-      observed.flags.PUBLIC_RELEASE_READERS_ENABLED !== true || observed.flags.PUBLIC_RELEASE_COMPOSED_READERS_ENABLED !== true ||
+      observed.flags.PUBLIC_RELEASE_READERS_ENABLED !== true ||
       hash(functionsInventoryIdentity(inventory)) !== hash(deployment.mutation.providerIdentities)) refuse();
   cohort(inventory, projectId, observed.revision);
   // Detect a provider deployment crossing the probe before accepting a handle.
@@ -111,7 +100,7 @@ export async function readInstalledPublicReleaseConsumerDeployment({ firestore, 
   const target = targets.publicationTarget(environment);
   targets.assertPublicationDatabase({ projectId: (firestore as unknown as { projectId?: string }).projectId }, target);
   if (!/^[a-f0-9]{40}$/.test(sourceSha)) refuse();
-  const startedAt = clock(), refs = PATHS.slice(0, 2).map(path => firestore.doc(path));
+  const startedAt = clock(), refs = PATHS.map(path => firestore.doc(path));
   const [deployment, compatible] = (await firestore.getAll(...refs)).map(row => row.data());
   const { observed, inventory } = await inspectConsumerDeployment({ deployment, compatible, sourceSha,
     projectId: target.projectId, provider, cwd, readSource });
@@ -120,51 +109,4 @@ export async function readInstalledPublicReleaseConsumerDeployment({ firestore, 
       !Number.isFinite(finishedAt) || finishedAt < startedAt || finishedAt - startedAt > 60_000) refuse();
   return Object.freeze({ environment, sourceSha, sourceDigest: observed.sourceDigest, providerDigest: hash(inventory),
     deploymentReceiptDigest: hash(deployment), readerReceiptDigest: hash(compatible), probe: observed });
-}
-
-/** Opaque preparation from actual provider reads and trusted committed bytes.
- * Serialized hashes and success flags cannot be used at the late SDK guard. */
-export async function prepareInstalledPublicReleaseConsumers({ firestore, environment, sourceSha, contractDigest,
-  provider = createInstalledConsumerProvider({ environment }), cwd = process.cwd(), readSource = committedSource, clock = Date.now }: {
-  firestore: Firestore; environment: "production" | "development"; sourceSha: string; contractDigest: string;
-  provider?: Pick<InstalledConsumerProvider, "readInventory" | "readProbe">; cwd?: string;
-  readSource?: (sha: string, cwd: string) => Promise<TrustedSource>; clock?: () => number;
-}): Promise<PreparedInstalledConsumers> {
-  const target = targets.publicationTarget(environment);
-  targets.assertPublicationDatabase({ projectId: (firestore as unknown as { projectId?: string }).projectId }, target);
-  if (!/^[a-f0-9]{40}$/.test(sourceSha) || !digest(contractDigest)) refuse();
-  const startedAt = clock(), paths = [...PATHS, `${admission.CONTRACTS}/${contractDigest}`];
-  const snapshots = await firestore.getAll(...paths.map(path => firestore.doc(path)));
-  const [deployment, compatible, root, contract] = snapshots.map(row => row.data());
-  pointer(root); const parsedContract = exact(contract, ["schemaVersion", "families", "features"]);
-  if (parsedContract.schemaVersion !== 2 || hash(parsedContract) !== contractDigest) refuse();
-  const { observed, inventory } = await inspectConsumerDeployment({ deployment, compatible, sourceSha,
-    projectId: target.projectId, provider, cwd, readSource });
-  const preparedAt = clock();
-  if (!Number.isFinite(startedAt) || !Number.isFinite(preparedAt) || preparedAt < startedAt || preparedAt - startedAt > 60_000) refuse();
-  const handle = Object.freeze({ environment, sourceSha, contractDigest, sourceDigest: observed.sourceDigest,
-    providerDigest: hash(inventory), deploymentReceiptDigest: hash(deployment), readerReceiptDigest: hash(compatible) });
-  prepared.set(handle, { firestore, paths, digests: [hash(deployment), hash(compatible), hash(pointer(root)), hash(contract)], preparedAt: startedAt, clock });
-  return handle;
-}
-export async function assertInstalledPublicReleaseConsumersInTransaction({ firestore, transaction, proof, environment, contractDigest, before }: {
-  firestore: Firestore; transaction: Transaction; proof: PreparedInstalledConsumers;
-  environment: "production" | "development"; contractDigest: string; before: unknown;
-}) {
-  const data = prepared.get(proof), now = data?.clock();
-  if (!data || data.firestore !== firestore || proof.environment !== environment || proof.contractDigest !== contractDigest ||
-      now === undefined || !Number.isFinite(now) || now < data.preparedAt || now - data.preparedAt > 60_000 ||
-      hash(pointer(before)) !== data.digests[2]) refuse();
-  const rows = await transaction.getAll(...data.paths.map(path => firestore.doc(path)));
-  const values = rows.map(row => row.data()); values[2] = pointer(values[2]);
-  if (values.some((value, index) => hash(value) !== data.digests[index])) refuse();
-  assertInstalledPublicReleaseConsumersFresh(proof);
-  return proof;
-}
-
-/** Read-free final freshness check after the source guard has budgeted its
- * final reads. Only this module's original opaque preparation is accepted. */
-export function assertInstalledPublicReleaseConsumersFresh(proof: PreparedInstalledConsumers) {
-  const data = prepared.get(proof), now = data?.clock();
-  if (!data || now === undefined || !Number.isFinite(now) || now < data.preparedAt || now - data.preparedAt > 60_000) refuse();
 }

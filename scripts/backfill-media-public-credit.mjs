@@ -7,7 +7,6 @@ import { isDeepStrictEqual } from "node:util";
 import { isCmsImageUrl } from "../packages/content-core/src/media-origin.ts";
 import { cert, deleteApp, initializeApp } from "firebase-admin/app";
 import { FieldPath, getFirestore } from "firebase-admin/firestore";
-import releaseProducer from "../functions/lib/public-release-producer.js";
 import mediaContract from "../functions/lib/media-contract.js";
 import mediaLibrary from "../functions/lib/media-library.js";
 import mediaDiscovery from "../functions/lib/media-discovery.js";
@@ -103,9 +102,6 @@ export async function backfillMediaPublicCredit({ firestore, apply = false,
               target: publicRef.path, before: { credit: null, publicContextRevision: revision },
               after: { credit: checked.expected.credit, publicContextRevision: revision + 1 },
               source: "scripts/backfill-media-public-credit.mjs" });
-            const writeReleaseChange = await releaseProducer.preparePublicMediaChangeInTransaction({ firestore, transaction,
-              id, version: freshPrivate.data().version, before: freshPublic.data(), after: checked.expected, mediaSource: freshPrivate.data() });
-            writeReleaseChange();
             transaction.set(publicRef, checked.expected);
             mediaDiscovery.bumpMediaDiscoveryRevision(transaction, firestore);
             transaction.set(firestore.collection("admin_logs").doc(), entry);

@@ -3,10 +3,6 @@
 const { randomUUID } = require("node:crypto");
 const { curatedLifecycleFailureMessage, lifecycleErrorDiagnostic } = require("./lib/lifecycle-error");
 
-const { preparePublicMediaChangeInTransaction } = require("./lib/public-release-producer");
-const { readRetainedPairMediaHoldInTransaction } = require("./lib/public-release-media-retention");
-const { parseStoredPublicReleaseSelector } = require("./lib/public-release-pair");
-
 // This server-only boundary withdraws or restores a media projection. It never deletes the
 // immutable R2 object. Only the restore-only handler is exported by Firebase;
 // the general lifecycle handler retains its deployment fence and stays private.
@@ -312,10 +308,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
             transaction.get(mediaReplacementRef(firestore, assetId)),
           ]);
           const deployment = deploymentSnapshot.exists ? deploymentSnapshot.data() : null;
-          const selector = deployment?.schemaVersion === 2 ? parseStoredPublicReleaseSelector(deployment) : null;
-          const receipt = selector ? { generation: selector.activeGeneration,
-            deploymentId: selector.activeDeploymentId, commitSha: selector.activeCommitSha }
-            : assertMediaLifecycleDeploymentFence(deployment);
+          const receipt = assertMediaLifecycleDeploymentFence(deployment);
           if (!assetSnapshot.exists) {
             throw new MediaLifecycleRejection(404, NOT_FOUND_MESSAGE);
           }
@@ -333,9 +326,6 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
 
           // Tombstoning withdraws metadata; it never deletes the old immutable
           // keys. The sweep retains them whenever this proof is incomplete.
-          const pairHold = selector ? await readRetainedPairMediaHoldInTransaction({ firestore, transaction,
-            root: deployment, assetId }) : null;
-
           const [working, published, deployed] = await Promise.all([
             transaction.get(usageQuery(firestore, "working", assetId)),
             transaction.get(usageQuery(firestore, "published", assetId)),
@@ -368,9 +358,6 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           });
           const updated = withMediaDiscovery(assetId, updatedRecord);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
-          const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
-            id: assetId, version: updated.version, before: mediaProjection(stored), after: null });
-          writeReleaseChange();
           transaction.set(assetRef, updated);
           bumpMediaDiscoveryRevision(transaction, firestore, { withdrawal: true, ...admission });
           transaction.delete(
@@ -389,7 +376,6 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
                 version: updated.version,
                 deploymentId: receipt.deploymentId,
                 generation: receipt.generation,
-                ...(pairHold ? { retainedReleaseBytes: pairHold } : {}),
               },
               req,
             }),
@@ -561,9 +547,6 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           writeMediaAdmission(transaction, firestore, admission.activeCount, admission.revision);
           return new MediaLifecycleRejection(409, "The active media library is full.");
         }
-        const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
-          id: assetId, version: updated.version, before: null, after: mediaProjection(updated), mediaSource: updated });
-        writeReleaseChange();
         transaction.set(assetRef, updated);
         bumpMediaDiscoveryRevision(transaction, firestore, {
           admissionCount: admission.activeCount + 1, admissionRevision: admission.revision + 1,

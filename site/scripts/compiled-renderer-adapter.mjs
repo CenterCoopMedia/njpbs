@@ -1,5 +1,5 @@
 /** The existing Astro routes compile once into a private callable application. */
-export default function compiledRendererAdapter({ publicPostsOnly = false, publicPages = false, publicRecords = false, pairReplay = false } = {}) {
+export default function compiledRendererAdapter({ publicPostsOnly = false, publicPages = false, publicRecords = false } = {}) {
   return {
     name: "njpbs-compiled-renderer",
     hooks: {
@@ -22,7 +22,6 @@ export default function compiledRendererAdapter({ publicPostsOnly = false, publi
           ["/schedule/", "./src/pages/schedule/[...schedule].astro"],
           ["/staff/", "./src/pages/staff/[...index].astro"],
         ];
-        if (pairReplay) injectRoute({ pattern: "/authors/[...slug]", entrypoint: "./src/pages/authors/[...slug].astro", prerender: false });
         if (publicRecords) {
           for (const [pattern, entrypoint] of [
             ["/programs/", "./src/pages/programs/[...index].astro"],
@@ -41,7 +40,7 @@ export default function compiledRendererAdapter({ publicPostsOnly = false, publi
       "astro:config:done": ({ setAdapter }) => setAdapter({
         name: "njpbs-compiled-renderer",
         entrypointResolution: "auto",
-        serverEntrypoint: new URL(pairReplay ? "./compiled-public-release-pair-entry.ts" : publicPages || publicRecords ? "./compiled-public-page-entry.ts" : publicPostsOnly ? "./compiled-post-shadow-entry.ts" : "./compiled-renderer-entry.ts", import.meta.url),
+        serverEntrypoint: new URL(publicPages || publicRecords ? "./compiled-public-page-entry.ts" : publicPostsOnly ? "./compiled-post-shadow-entry.ts" : "./compiled-renderer-entry.ts", import.meta.url),
         supportedAstroFeatures: { serverOutput: "stable", sharpImageService: "stable" },
       }),
     },

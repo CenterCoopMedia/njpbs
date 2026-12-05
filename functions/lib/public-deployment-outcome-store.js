@@ -1,8 +1,6 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { preparePublicReleaseProducerInTransaction, publicReleaseProducerOperation } = require("./public-release-producer");
-
 const { assertNoBuildPageCandidateInTransaction, writeNoBuildPageCandidateActivation } = require("./no-build-page-candidate");
 
 const { assertNoBuildCandidateInTransaction, writeNoBuildCandidateActivation } = require("./no-build-post-publication");
@@ -758,21 +756,6 @@ async function settlePublicDeploymentOutcome({
           mediaManifestDigest: manifest.mediaManifestDigest,
         })
       : terminalReceipt(nextBatch);
-    const releaseSourceDocuments = [{ path: pointerRef.path, data: nextPointer }];
-    // Capture the existing activation writers' exact public authority values;
-    // this recorder never writes and never retains operational timestamps.
-    const sourceRecorder = { set(ref, data) { releaseSourceDocuments.push({ path: ref.path, data }); }, update() {} };
-    if (outcome === "deployed") {
-      if (noBuildPage) writeNoBuildPageCandidateActivation(sourceRecorder, firestore, noBuildPage, candidate);
-      if (noBuild) writeNoBuildCandidateActivation(sourceRecorder, firestore, noBuild, candidate);
-    }
-    const writeReleaseChange = outcome === "deployed" ? await preparePublicReleaseProducerInTransaction({ firestore, transaction,
-      operationId: publicReleaseProducerOperation("provider", batch.buildBatchId, nextPointer.activeGeneration, nextPointer.activeCommitSha),
-      activation: { buildBatchId: batch.buildBatchId, commitSha: nextPointer.activeCommitSha },
-      revisionDelta: noBuild ? 1 : 0, changes: [{ kind: "provider", id: "public-code", action: "dependency",
-        sourceVersion: nextPointer.activeGeneration, sourceDocuments: releaseSourceDocuments, snapshot: { commitSha: nextPointer.activeCommitSha,
-          generation: nextPointer.activeGeneration, deploymentId: nextPointer.activeDeploymentId } }] }) : () => {};
-    writeReleaseChange();
     if (noBuildPage) writeNoBuildPageCandidateActivation(transaction, firestore, noBuildPage, candidate);
     if (noBuild) {
       writeNoBuildCandidateActivation(transaction, firestore, noBuild, candidate);

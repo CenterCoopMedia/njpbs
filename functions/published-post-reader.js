@@ -38,10 +38,6 @@ const SDK_FAILURE_CODES = new Map([[7, "reader_read_denied"], [9, "reader_read_p
 function readerFailure(code) { return Object.assign(new Error("Published content is unavailable"), { readerCode: code }); }
 // Acceptance reads with this same reader, so it can name this cause to staff before publication.
 function responseTooLarge() { return Object.assign(readerFailure("reader_invalid_snapshot"), { tooLarge: true }); }
-function refuseReaderMedia(error, releaseSelector) {
-  if (releaseSelector !== undefined && !(error instanceof require("./lib/public-release-pair").PublicReleaseProtocolError)) throw error;
-  throw readerFailure("reader_media_fence");
-}
 function failureCode(error, fallback) {
   if (READER_FAILURE_CODES.has(error?.readerCode)) return error.readerCode;
   return SDK_FAILURE_CODES.get(error?.code) ?? fallback;
@@ -196,10 +192,6 @@ async function readPublishedChromeMedia(firestore, tx, records, options) {
   if (media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload")) {
     const deployment = await tx.get(firestore.doc("system/publicDeployment"));
     if (deployment.exists) records.set("system/publicDeployment", deployment.data());
-    if (deployment.data()?.schemaVersion === 2) {
-      const pairMedia = await tx.get(firestore.doc("system/publicDeployment/pairMedia/current"));
-      if (pairMedia.exists) records.set("system/publicDeployment/pairMedia/current", pairMedia.data());
-    }
   }
 }
 
@@ -300,14 +292,7 @@ function projectPublishedPostAssets(assetIds, media, uploadedMediaReady, optiona
   return selectedAssets({ assetIds: [...assets.keys()] }, assets);
 }
 
-async function assertReaderMediaFence({ firestore, transaction, actual, releaseSelector }) {
-  if (releaseSelector === undefined) { assertPublishedMediaReadiness(actual); return; }
-  const pair = require("./lib/public-release-pair");
-  if (pair.publicReleaseDigest(require("./lib/public-release-media-fence").parseStoredSelector(actual)) !==
-      pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector))) throw new pair.PublicReleaseProtocolError();
-  await require("./lib/public-release-media-fence").assertPairMediaFenceInTransaction({ firestore, transaction, selector: releaseSelector });
-}
-async function readPublishedPost({ firestore, slug, now, transaction, includeChrome = true, cardsOnly = false, allowLegacyVisibility = false, nextDocument, documentId, releaseSelector,
+async function readPublishedPost({ firestore, slug, now, transaction, includeChrome = true, cardsOnly = false, allowLegacyVisibility = false, nextDocument, documentId,
   maxBytes = 2 * 1024 * 1024 }) {
   // A read-only transaction pins slug ownership, visibility, snapshot, authors and media
   // to one authoritative Firestore read time. It never locks or writes content.
@@ -330,8 +315,8 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
     let uploadedMediaReady = false;
     if (media.some((record, index) => index % 2 === 0 && record.data()?.source === "upload")) {
       const deployment = await tx.get(firestore.doc("system/publicDeployment"));
-      try { await assertReaderMediaFence({ firestore, transaction: tx, actual: deployment.data(), releaseSelector }); uploadedMediaReady = true; }
-      catch (error) { refuseReaderMedia(error, releaseSelector); }
+      try { assertPublishedMediaReadiness(deployment.data()); uploadedMediaReady = true; }
+      catch { throw readerFailure("reader_media_fence"); }
     }
     const safeAssets = projectPublishedPostAssets(assetIds, media, uploadedMediaReady, optional);
     const chrome = includeChrome ? await readPublishedChrome(firestore, tx, now) : {};
@@ -355,11 +340,8 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
       const joinedMedia = await tx.getAll(...pairedAssetPaths(extraAssetIds).map(path => firestore.doc(path)));
       if (!joinedReady && joinedMedia.some((record, index) => index % 2 === 0 && record.data()?.source === "upload")) {
         const deployment = await tx.get(firestore.doc("system/publicDeployment"));
-        try {
-          if (releaseSelector === undefined) assertPublishedMediaReadiness(deployment.data());
-          else await assertReaderMediaFence({ firestore, transaction: tx, actual: deployment.data(), releaseSelector });
-        }
-        catch (error) { refuseReaderMedia(error, releaseSelector); }
+        try { assertPublishedMediaReadiness(deployment.data()); }
+        catch { throw readerFailure("reader_media_fence"); }
         joinedReady = true;
       }
       let projected;
@@ -394,7 +376,7 @@ function opensWithVideo(blocks) {
 
 /** Home cards share one fresh authority transaction. Batch their document
  * dependencies without retaining any value for the next request. */
-async function readPublishedHomePostCards({ firestore, transaction, slugs, now, releaseSelector }) {
+async function readPublishedHomePostCards({ firestore, transaction, slugs, now }) {
   const uniqueSlugs = [...new Set(slugs)];
   const chunks = [];
   for (let offset = 0; offset < uniqueSlugs.length; offset += 30) chunks.push(uniqueSlugs.slice(offset, offset + 30));
@@ -438,18 +420,13 @@ async function readPublishedHomePostCards({ firestore, transaction, slugs, now, 
   const rows = new Map(snapshots.map(snapshot => [snapshot.ref.path, snapshot]));
   const uploadedMedia = cards.some(card => card.assetIds.some(id => rows.get(`media_assets/${id}`).data()?.source === "upload"));
   const pointer = uploadedMedia ? (await transaction.get(firestore.doc("system/publicDeployment"))).data() : null;
-  const pairMediaReady = uploadedMedia && releaseSelector !== undefined;
-  if (pairMediaReady) {
-    try { await assertReaderMediaFence({ firestore, transaction, actual: pointer, releaseSelector }); }
-    catch (error) { refuseReaderMedia(error, releaseSelector); }
-  }
   const replies = new Map(cards.map(card => {
     const authors = projectPublishedAuthors(card.authorIds, card.authorIds.map(id => rows.get(`cmsAuthorProfilesPublic/${id}`)));
     const media = card.assetIds.flatMap(id => [rows.get(`media_assets/${id}`), rows.get(`media_assets_public/${id}`)]);
     const optional = optionalLeadAssetIds(card.published);
     let uploadedMediaReady = false;
     if (media.some((snapshot, index) => index % 2 === 0 && snapshot.data()?.source === "upload")) {
-      try { if (!pairMediaReady) assertPublishedMediaReadiness(pointer); uploadedMediaReady = true; }
+      try { assertPublishedMediaReadiness(pointer); uploadedMediaReady = true; }
       catch { throw readerFailure("reader_media_fence"); }
     }
     const assets = projectPublishedPostAssets(card.assetIds, media, uploadedMediaReady, optional);

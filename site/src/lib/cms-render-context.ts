@@ -9,7 +9,6 @@ import type { HomeSourceSnapshot } from "./home-sources";
 import type { RecordCardPayload } from "./record-card-resolution";
 import type { PageScheduleInputs } from "./page-schedule-packet";
 import type { RenderBlockOptions } from "../../../packages/content-core/src/content-render.ts";
-import type { PairAuthorContent } from "../../scripts/public-release-pair-author";
 import {
   createDatasetFigureResolver,
   type DatasetFigures,
@@ -17,10 +16,8 @@ import {
 
 /** Internal template inputs. Admission and byte validation stay in the processor. */
 export interface CmsRenderContext {
-  content: CmsPreviewContent | PublishedPostContent | PublishedPageContent | PublicPageContextContent | PublishedRecordContent | PairAuthorContent;
+  content: CmsPreviewContent | PublishedPostContent | PublishedPageContent | PublicPageContextContent | PublishedRecordContent;
   homeSources: HomeSourceSnapshot;
-  /** Validated only by the sealed private pair's static alias entry. */
-  staticRedirect?: Readonly<{ from: string; to: string }>;
 }
 
 /**

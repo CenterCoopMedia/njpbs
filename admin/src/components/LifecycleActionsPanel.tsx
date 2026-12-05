@@ -491,7 +491,7 @@ export function LifecycleActionsPanel({
             `Publication requested. ` +
             `${response.publicReceipt.label} ` +
             `is not confirmed on the public site yet; check again shortly.`;
-        } else if (response.transport === "post-no-build-v1" || response.transport === "page-no-build-v1" || response.transport === "public-context-no-build-v1" || response.transport === "release-pair-publication-v2") {
+        } else if (response.transport === "post-no-build-v1" || response.transport === "page-no-build-v1" || response.transport === "public-context-no-build-v1") {
           successMessage =
             "Publication requested. The public site has not confirmed this version yet; no public build is needed.";
         } else {

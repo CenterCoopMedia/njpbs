@@ -2420,7 +2420,6 @@ describe("ContentTab records (cmsPosts)", () => {
   it.each([
     ["post-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
     ["public-context-no-build-v1", "The public site has not confirmed this version yet; no public build is needed."],
-    ["release-pair-publication-v2", "The public site has not confirmed this version yet; no public build is needed."],
     ["serializer", "The saved version is queued for a public build."],
   ] as const)("retains the accepted %s transport in publication feedback", async (transport, message) => {
     const document = { id: "post-1", type: "post", version: 6, status: "approved",
@@ -2438,23 +2437,6 @@ describe("ContentTab records (cmsPosts)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publish" }));
     expect(await screen.findByText(`Publication requested. ${message}`)).toBeVisible();
     expect(functionsMocks.cmsPublish).not.toHaveBeenCalled();
-  });
-
-  it("keeps a confirmed pair publication out of the full-build fallback message", async () => {
-    const document = { id: "post-1", type: "post", version: 6, status: "approved", createdBy: "e", section: "news",
-      title: "Garden State update", date: "2026-09-03", tags: [], blocks: [] };
-    mockFoundContent(document);
-    functionsMocks.cmsSaveContent.mockResolvedValue({ success: true, collection: "cmsPosts", id: "post-1", created: false,
-      document: { ...document, status: "published", version: 7 } });
-    functionsMocks.cmsPublish.mockResolvedValue({ success: true, queueId: "pair-operation", dispatched: false, status: "success",
-      transport: "release-pair-publication-v2", message: "Publication confirmed.",
-      publicReceipt: { status: "confirmed", label: "Garden State update" } });
-    render(<MemoryRouter><SuccessNoticeProvider routeKey="post-1"><ContentTab principal={siteWideEditor}
-      surface={{ kind: "record", record: "post", id: "post-1" }} /></SuccessNoticeProvider></MemoryRouter>);
-    await screen.findByRole("textbox", { name: /Post title/ });
-    fireEvent.click(screen.getByRole("button", { name: "Publish" }));
-    expect(await screen.findByText("The saved version is published. Garden State update is confirmed on the public site; no public build was needed.")).toBeVisible();
-    expect(functionsMocks.cmsPublish).toHaveBeenCalledOnce();
   });
 
   it.each([

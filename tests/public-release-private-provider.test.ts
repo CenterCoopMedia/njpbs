@@ -1,7 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { Readable } from "node:stream";
 import { createHash } from "node:crypto";
-import { privateInstallCredential } from "../scripts/install-private-public-release.mjs";
 import { cloudflarePrivatePairProvider, PrivateProviderNotSent } from "../scripts/lib/public-release-private-provider.mjs";
 const name = "njpbs-pair-slot-aaaaaaaa-1111-4111-8111-111111111111";
 it("creates a fresh empty Worker atomically private before the first versions upload",async()=>{
@@ -24,11 +22,6 @@ it("hashes the one actual module in a multipart content/v2 readback", async () =
   const form = new FormData(); form.set("index.mjs", new Blob(["exact source"]), "index.mjs");
   const provider = cloudflarePrivatePairProvider({ accountId: "a".repeat(32), credential: async () => "fixture-authentication", fetcher: async () => new Response(form) });
   expect(await provider.sourceDigest(name)).toBe(createHash("sha256").update("exact source").digest("hex"));
-});
-it("consumes a pipe-backed credential once across the private provider session", async () => {
-  const stream = Readable.from(["fixture-private-provider-authentication\n"]), iterator = vi.spyOn(stream, Symbol.asyncIterator);
-  const credential = privateInstallCredential(stream);
-  await credential(); await credential(); expect(iterator).toHaveBeenCalledTimes(1);
 });
 it("identifies only transport-confirmed pre-send cancellation and credential failures as not sent", async () => {
   const fetcher = vi.fn(), abort = new AbortController(); abort.abort();

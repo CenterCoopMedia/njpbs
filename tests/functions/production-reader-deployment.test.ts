@@ -63,12 +63,12 @@ const readProviders = (options: any) => readEnabledCmsReaderProviders({ ...optio
   sourceSha: sha, readGoogleToken: async () => "fixture-google", readCloudflareToken: async () => "fixture-cloudflare", fetchImpl: providerFetch });
 function deployFunctionsBoundary() {
   const vars = Object.fromEntries(readFileSync(new URL("functions/.env.njpbs-site", root), "utf8").trim().split("\n").map(line => line.split("=")));
-  functions = ["cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2", "cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"].map(name => ({
+  functions = ["cmsReaderV1", "cmsReaderV2", "cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"].map(name => ({
     name: `projects/njpbs-site/locations/us-central1/functions/${name}`, state: "ACTIVE", environment: "GEN_2", updateTime: new Date().toISOString(),
     buildConfig: { entryPoint: name, runtime: "nodejs22", source: { storageSource: { bucket: "fixture-sources", object: `${name}/archive.tar.gz`, generation: "7" } } },
     serviceConfig: { revision: `${name.toLowerCase()}-00001-abc`, allTrafficOnLatestRevision: true, environmentVariables: vars,
       secretEnvironmentVariables: [{ key: "CMS_EDGE_ORIGIN_SECRET", secret: "CMS_EDGE_ORIGIN_SECRET", version: "7", projectId: "njpbs-site" }] } }));
-  vi.stubEnv("PUBLIC_RELEASE_READERS_ENABLED", "true"); vi.stubEnv("PUBLIC_RELEASE_COMPOSED_READERS_ENABLED", "true");
+  vi.stubEnv("PUBLIC_RELEASE_READERS_ENABLED", "true");
   vi.stubEnv("K_REVISION", "cmsgetpublicpage-00001-abc");
 }
 function deployApiBoundary() {
@@ -87,7 +87,7 @@ async function deploy() {
 it("reconciles original production candidates, complete/provider/reader receipts and actual deployed consumer probe", async () => {
   const result = await deploy();
   expect(result.projectId).toBe("njpbs-site"); expect(result.operationId).toBe("reader-production-first");
-  expect(result.publicConsumers.probe.flags).toEqual({ PUBLIC_RELEASE_READERS_ENABLED: true, PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: true });
+  expect(result.publicConsumers.probe.flags).toEqual({ PUBLIC_RELEASE_READERS_ENABLED: true });
   for (const component of ["functions", "cmsApi"]) {
     const candidate = (await db.doc(`cmsDeploymentCandidates/${component}-123-1`).get()).data();
     const complete = (await db.doc(`cmsDeploymentReceipts/${component}`).get()).data();
@@ -136,7 +136,6 @@ it("refuses missing, disabled, wrong source and wrong candidate native provider 
   for (const mutate of [() => functions.pop(), () => { functions[0].state = "DEPLOYING"; },
     () => { functions[0].serviceConfig.environmentVariables.CMS_ADMIN_BUILD_REVISION = "b".repeat(40); },
     () => { functions[0].serviceConfig.environmentVariables.PUBLIC_RELEASE_READERS_ENABLED = "false"; },
-    () => { functions[0].serviceConfig.environmentVariables.PUBLIC_RELEASE_COMPOSED_READERS_ENABLED = "false"; },
     () => { apiVersion.resources.bindings.find((row: any) => row.name === "CMS_READER_BRIDGE_CMS_API_CANDIDATE").text = "cmsApi-124-1"; },
     () => { apiVersion.id = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"; }]) {
     functions = structuredClone(originalFunctions); apiVersion = structuredClone(originalVersion); mutate();

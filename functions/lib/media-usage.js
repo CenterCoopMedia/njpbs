@@ -310,7 +310,6 @@ async function prepareMediaUsageWrites({
   collection,
   documentId,
   states,
-  releaseSelector,
 }) {
   if (
     !MEDIA_USAGE_COLLECTIONS.has(collection) ||
@@ -420,12 +419,9 @@ async function prepareMediaUsageWrites({
       firestore.collection("system").doc("publicDeployment"),
     );
     try {
-      if (releaseSelector !== undefined) await require("./public-release-media-fence").assertPairMediaFenceInTransaction({
-        firestore, transaction, selector: releaseSelector });
-      else assertMediaPublicationReady(deploymentSnapshot?.data());
+      assertMediaPublicationReady(deploymentSnapshot?.data());
     } catch (error) {
-      if (releaseSelector !== undefined && !(error instanceof require("./public-release-pair").PublicReleaseProtocolError)) throw error;
-      if (releaseSelector === undefined && !(error instanceof PublicDeploymentFenceError)) throw error;
+      if (!(error instanceof PublicDeploymentFenceError)) throw error;
       throw new MediaUsageError(
         `Media asset ${uploadedPublishedAssetId} cannot be published until public deployment coordination is active.`,
         409,
@@ -445,14 +441,12 @@ async function prepareMediaUsageWrite({
   state,
   sourceVersion,
   usage,
-  releaseSelector,
 }) {
   const prepared = await prepareMediaUsageWrites({
     firestore,
     transaction,
     collection,
     documentId,
-    releaseSelector,
     states: [{ state, sourceVersion, usage }],
   });
   return prepared[state];

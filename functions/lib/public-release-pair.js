@@ -115,6 +115,6 @@ function parseVersionedPublicDeployment(value) {
     ? parseStoredPublicReleaseSelector(value) : assertPublicDeploymentPointer(value);
 }
 
-module.exports = { PUBLIC_RELEASE_PROTOCOL, PublicReleaseProtocolError, parsePublicReleasePair,
-  parsePublicReleasePairReference, publicReleasePairReference, parsePublicReleaseSelector,
-  parseStoredPublicReleaseSelector, parseVersionedPublicDeployment, publicReleaseDigest, exact, digest, positive, freeze };
+module.exports = { PublicReleaseProtocolError, parsePublicReleasePair, parsePublicReleasePairReference,
+  publicReleasePairReference, parseStoredPublicReleaseSelector, parseVersionedPublicDeployment, publicReleaseDigest,
+  exact, digest, positive, freeze };

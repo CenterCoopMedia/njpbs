@@ -31,7 +31,7 @@ export const DEVELOPMENT_SMOKE_FUNCTION_NAMES = Object.freeze([
   "cmsGetNewsroomBanner", "cmsGetPublicPage", "cmsGetRevision", "cmsGetSettings", "cmsListAudit",
   "cmsListBylineAuthors", "cmsListContent", "cmsListMedia", "cmsListMediaCategories", "cmsListMediaUsage",
   "cmsListRevisions", "cmsPluginIntake", "cmsPluginNudge", "cmsPlugins", "cmsPostTemplates", "cmsPreview",
-  "cmsPreviewStatus", "cmsPublish", "cmsPublishSettings", "cmsReadPairCurrentCodeV2", "cmsReaderV1",
+  "cmsPreviewStatus", "cmsPublish", "cmsPublishSettings", "cmsReaderV1",
   "cmsReaderV2", "cmsRecheckPublication", "cmsReportClientError", "cmsRestoreRevision", "cmsSaveContent",
   "cmsSaveSettings", "cmsSubmitBugReport", "cmsTransitionContent", "cmsValidateSiteAccess", "deactivateStaff",
   "donationHealth", "getStaffAccessStatus", "health", "onDatasetRefresh", "onElectionResultsSourcePoll",
@@ -241,7 +241,7 @@ export const WEBHOOK_FUNCTION_NAMES = Object.freeze([
 // These Functions are callable only by a private Cloudflare service-binding
 // entrypoint. The public CMS API route table must not expose them.
 const READER_TRANSITION_FUNCTION_NAMES = Object.freeze([
-  "cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2",
+  "cmsReaderV1", "cmsReaderV2",
 ]);
 export const PRIVATE_RPC_FUNCTION_NAMES = Object.freeze([
   ...READER_TRANSITION_FUNCTION_NAMES,

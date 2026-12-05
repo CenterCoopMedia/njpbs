@@ -2,8 +2,6 @@
 
 const { ownerRef } = require("./lib/media-hash-owner");
 
-const { preparePublicMediaChangeInTransaction } = require("./lib/public-release-producer");
-
 const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const Busboy = require("busboy");
@@ -975,9 +973,6 @@ async function commitUpload({
     const publicRef = firestore
       .collection("media_assets_public")
       .doc(record.id);
-    const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
-      id: record.id, version: record.version, after: projection, mediaSource: record });
-    writeReleaseChange();
     transaction.create(privateRef, record);
     transaction.create(publicRef, projection);
     bumpMediaDiscoveryRevision(transaction, firestore, {

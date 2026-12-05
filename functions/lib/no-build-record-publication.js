@@ -1,8 +1,6 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { preparePublicReleaseProducerInTransaction, publicContentChange } = require("./public-release-producer");
-
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
 const { publiclyVisible } = require("./public-video-references");
@@ -56,7 +54,7 @@ async function readRecordPublicationPrerequisites({ firestore, transaction, fami
 }
 
 /** Content auth, version/history and media usage remain in the caller's transaction. */
-async function prepareNoBuildRecordPublication({ firestore, transaction, collection, documentId, nextDocument, queueRef, actor, config, validationOnly = false }) {
+async function prepareNoBuildRecordPublication({ firestore, transaction, collection, documentId, nextDocument, queueRef, actor, config }) {
   if (collection !== "cmsPosts") return null;
   const owner = await readNoBuildRecordOwner({ firestore, transaction, documentId });
   const family = recordFamily(nextDocument);
@@ -107,11 +105,8 @@ async function prepareNoBuildRecordPublication({ firestore, transaction, collect
     ...(owner.state?.durableWithdrawal ? { durableWithdrawal: owner.state.durableWithdrawal } : {}) };
   if (withdrawal) state.durableWithdrawal = { schemaVersion: 1, recordId: documentId, family, operationId: queueRef.id,
     sourceVersion: plan.sourceVersion, revision: generation, ownedPaths: plan.ownedPaths, snapshotDigest, contextRevision: operation.contextRevision };
-  const writeReleaseChange = validationOnly ? () => {} : await preparePublicReleaseProducerInTransaction({ firestore, transaction,
-    operationId: queueRef.id, contextRevision: operation.contextRevision, changes: [publicContentChange(collection, documentId, nextDocument, visible, { path: owner.ref.path, data: state })] });
   return { operation, transport: TRANSPORT, requiresPrimaryAdmission: false, queueId: queueRef.id, contentQueueId: queueRef.id,
     affectedHomeSections: [], warnings: [], homeFullBuildQueueId: null, write() {
-      writeReleaseChange();
       context.write(); writeRoutes(); transaction.set(owner.ref, state);
       // A new accepted operation settles the previous operation as replaced.
       if (previousQueue?.data()?.recordConfirmationPendingAt) transaction.update(previousQueue.ref,
@@ -192,7 +187,5 @@ async function readRecordPublication({ firestore, transaction = undefined, opera
   }
   return { ref, queue, state, publication: receipt };
 }
-module.exports = { preparePairRecordPublication: options => require("./public-release-family-admission").preparePairContentPublication({
-  ...options, collection: "cmsPosts", kind: "record", family: recordFamily(options.nextDocument) }),
-  recordFamily, recordPublicationSelected, readRecordPublicationPrerequisites,
+module.exports = { recordFamily, recordPublicationSelected, readRecordPublicationPrerequisites,
   prepareNoBuildRecordPublication, recordPublicationReceipt, readRecordPublication };

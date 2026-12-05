@@ -4,7 +4,6 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { contentLink, contentLinkError, contentLinkMetadata, contentLinkRedirect, contentLinkReadFits, contentLinkDirectoryFits, CONTENT_LINK_DIRECTORY_MAX_BYTES } from "../../packages/content-core/src/content-link.ts";
 import { htmlDeclaresNoindex } from "../src/lib/sitemap-noindex";
-import { buildPublicReleasePairSitemaps } from "../scripts/public-release-pair-aggregate-outputs";
 import { renderContentLinks, contentLinkFallbackHtml } from "../src/lib/content-link-render";
 import { contentLinkSearchRecords, publishedContentLinkRecords } from "../src/lib/content-link-search";
 import { projectCmsPost } from "../src/lib/cms-posts-projection";
@@ -139,7 +138,7 @@ describe("every Post and Page link surface", () => {
     for (const file of ["src/lib/site-search.ts", "src/lib/external-content-feed.ts"]) {
       expect(readFileSync(resolve(file), "utf8"), `${file} bypasses the shared destination helper`).toMatch(/(?:contentLink|renderContentLinks)\(/);
     }
-    for (const file of ["compiled-post-shadow-entry.ts", "compiled-public-page-entry.ts", "compiled-public-release-pair-entry.ts", "compiled-public-release-pair-author-entry.ts"]) expect(readFileSync(resolve("scripts", file), "utf8")).toContain("app.render(");
+    for (const file of ["compiled-post-shadow-entry.ts", "compiled-public-page-entry.ts"]) expect(readFileSync(resolve("scripts", file), "utf8")).toContain("app.render(");
   });
   it("handles escaped attributes and retired paths, preserves surrounding bytes, and leaves scripts alone", () => {
     const html = '<script>const example = \'<a href="/posts/old/">\';</script><a href="/posts/old/?x=1&amp;y=2" target="_self" class="card">A &amp; B</a><a href="/untouched/">Keep</a>';
@@ -161,16 +160,8 @@ it("removes a pre-existing new-tab notice and label when staff turn new tabs off
   expect(output).toContain('aria-label="Contact"'); expect(output).not.toContain("opens in new tab"); expect(output).not.toContain("_blank");
 });
 
-it("keeps redirect fallback HTML noindex and excludes its NJ PBS address from the real sitemap serializer", async () => {
-  const html = contentLinkFallbackHtml(settings);
-  expect(htmlDeclaresNoindex(html)).toBe(true);
-  async function* pages() {
-    yield { path: "/", bytes: new TextEncoder().encode('<!doctype html><html><head><title>Home</title></head><body>Home</body></html>') };
-    yield { path: "/posts/election-reporting/", bytes: new TextEncoder().encode(html) };
-  }
-  const files = await buildPublicReleasePairSitemaps(pages(), ["/sitemap-index.xml", "/sitemap-0.xml"], "https://njpbs.org");
-  const xml = new TextDecoder().decode(files.find(file => file.path === "/sitemap-0.xml")!.bytes);
-  expect(xml).toContain("https://njpbs.org/"); expect(xml).not.toContain("election-reporting"); expect(xml).not.toContain("example.test");
+it("keeps redirect fallback HTML noindex so the sitemap filter excludes it", () => {
+  expect(htmlDeclaresNoindex(contentLinkFallbackHtml(settings))).toBe(true);
 });
 it("keeps RSS body links on NJ PBS while sending the item's main link to its custom target", () => {
   const doc = structuredClone(postDoc);

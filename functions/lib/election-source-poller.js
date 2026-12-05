@@ -83,17 +83,8 @@ async function hold({ firestore, ref, captured, now, error, pause = false }) {
     }
   });
 }
-async function supportsExpectedVote({ firestore, transaction, collection, capability }) {
-  if (capability?.servingEnabled !== true || capability.electionResultsVersion !== 2) return false;
-  const admission = require("./public-release-admission");
-  const adoption = (await transaction.get(firestore.doc(`${admission.ADMISSIONS}/controls/adoption`))).data();
-  if (adoption?.enabled !== true) return true;
-  const selector = require("./public-release-media-fence").parseStoredSelector(
-    (await transaction.get(firestore.doc("system/publicDeployment"))).data());
-  const contract = (await transaction.get(firestore.doc(`${admission.CONTRACTS}/${selector.admittedContractDigest}`))).data();
-  return contract?.schemaVersion === 2 && Array.isArray(contract.features) && contract.features.includes("electionResultsVersion:2") &&
-    Array.isArray(contract.families) && contract.families.includes(collection === "cmsPages" ? "pages" : "posts") &&
-    require("./public-release-pair").publicReleaseDigest(contract) === selector.admittedContractDigest;
+function supportsExpectedVote(capability) {
+  return capability?.servingEnabled === true && capability.electionResultsVersion === 2;
 }
 async function accept({ firestore, ref, captured, roster, source, now }) {
   return firestore.runTransaction(async transaction => {
@@ -117,7 +108,7 @@ async function accept({ firestore, ref, captured, roster, source, now }) {
     const capabilityPath = current.collection === "cmsPages"
       ? require("./no-build-page-ownership").PAGE_CAPABILITY_PATH : require("./no-build-post-ownership").CAPABILITY_PATH;
     const capability = (await transaction.get(firestore.doc(capabilityPath))).data();
-    const expectedVoteShareEnabled = await supportsExpectedVote({ firestore, transaction, collection: current.collection, capability });
+    const expectedVoteShareEnabled = supportsExpectedVote(capability);
     const kind = current.config.source.kind;
     const fullAp = kind === "ap" && (source.full || current.apStaging?.full === true);
     const context = { roster, raceIds: current.config.raceIds, now, maxAgeSeconds: current.config.maxAgeSeconds, expectedVoteShareEnabled,
@@ -179,11 +170,10 @@ async function accept({ firestore, ref, captured, roster, source, now }) {
       prepared = await prepareNoBuildContentPublication({ firestore, transaction, collection: current.collection,
       documentId: current.documentId, nextDocument, queueRef, actor: { uid: "system:election-source" },
       electionResultsRefresh: { blockId: current.blockId } });
-    if (!prepared || ![current.collection === "cmsPages" ? "page-no-build-v1" : "post-no-build-v1", "release-pair-publication-v2"].includes(prepared.transport)) fail("publication", "The connected section needs the existing fast publication owner.");
+    if (prepared?.transport !== (current.collection === "cmsPages" ? "page-no-build-v1" : "post-no-build-v1")) fail("publication", "The connected section needs the existing fast publication owner.");
       media = await prepareMediaUsageWrite({ firestore, transaction, collection: current.collection, documentId: current.documentId,
       state: "published", sourceVersion: published.sourceVersion,
-      usage: collectPublishedMediaUsage({ collection: current.collection, snapshot: published }),
-      ...(prepared.transport === "release-pair-publication-v2" ? { releaseSelector: prepared.releaseSelector } : {}) });
+      usage: collectPublishedMediaUsage({ collection: current.collection, snapshot: published }) });
       datasets = await prepareDatasetUsageWrites({ firestore, transaction, collection: current.collection,
       documentId: current.documentId, snapshot: published, previousSnapshot: document.published,
         operationId: prepared.operation.operationId, visible: true, editorialLineage: lineage.lineage });

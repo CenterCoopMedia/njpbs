@@ -2,8 +2,6 @@
 
 const { publishedBlockResourceError } = require("./lib/published-resource-check");
 
-const { preparePublicReleaseProducerInTransaction, publicContentChange, publicReleaseProducerOperation } = require("./lib/public-release-producer");
-
 const { readNoBuildFamilyAdmission, selectsNoBuildPost } = require("./lib/no-build-family-admission");
 const { readNoBuildPostOwner } = require("./lib/no-build-post-ownership");
 const { resolveDatasetFiguresInTransaction } = require("./lib/dataset-dependencies");
@@ -92,8 +90,6 @@ const { createHash, randomUUID } = require("node:crypto");
 const { isDeepStrictEqual } = require("node:util");
 const { FieldValue } = require("firebase-admin/firestore");
 const { db } = require("./lib/firebase");
-const { routePurgeConfig, routePurgeSecretNames,
-  attemptPostRoutePurge } = require("./lib/post-route-purge");
 const {
   requireCurrentPrincipalInTransaction,
   requirePrincipal,
@@ -823,14 +819,12 @@ function createCmsSaveHandler(deps = {}) {
     assertPublishReadyFn = null,
     assertPublishedMediaSafeFn = defaultAssertPublishedMediaSafe,
     enforceHomeEditorBoundary = true,
-    routePurge = {},
     readAutomationAccountFn = (uid) => readAutomationAccount(firestore, uid),
   } = deps;
   const currentPrincipalFn = deps.currentPrincipalFn ??
     (requirePrincipalFn === requirePrincipal
       ? requireCurrentPrincipalInTransaction
       : (_req, actor) => actor.principal);
-  const purgeConfig = routePurge.config ?? routePurgeConfig();
 
   return async (req, res) => {
     if (req.method !== "POST") {
@@ -1143,9 +1137,6 @@ function createCmsSaveHandler(deps = {}) {
       // decision that could allow it. The authoritative publish check still runs
       // inside the transaction against the record's own section; all this one
       // decides is whether the caller may learn that dispatch is unavailable.
-      const pairRootHint = (publish === true || scheduleAt !== undefined) && ["cmsPosts", "cmsPages"].includes(collection)
-        ? (await firestore.doc("system/publicDeployment").get()).data() : null;
-      if (pairRootHint?.schemaVersion === 2) require("./lib/public-release-media-fence").parseStoredSelector(pairRootHint);
       const noBuildConfig = deps.noBuildConfig ?? ((publish === true || scheduleAt !== undefined) && ["cmsPosts", "cmsPages"].includes(collection)
         ? await readNoBuildFamilyAdmission({ firestore }) : { enabled: false, postId: "" });
       const retainedPost = (publish === true || scheduleAt !== undefined) && collection === "cmsPosts" && providedId
@@ -1155,7 +1146,7 @@ function createCmsSaveHandler(deps = {}) {
       const selectedRecord = ["programs", "events"].some(family =>
         require("./lib/no-build-family-admission").selectsNoBuildRecord(noBuildConfig, family, providedId) ||
         noBuildConfig.valid && noBuildConfig.families?.[family]?.mode === "all");
-      const mayUseNoBuild = pairRootHint?.schemaVersion === 2 || (collection === "cmsPosts" &&
+      const mayUseNoBuild = (collection === "cmsPosts" &&
         (retainedRecord || selectedRecord || retainedPost?.operationId || providedId === noBuildConfig.postId || selectsNoBuildPost(noBuildConfig, providedId) ||
           (noBuildConfig.valid && noBuildConfig.families?.posts?.mode === "all"))) ||
         ((publish === true || scheduleAt !== undefined) && collection === "cmsPages" && (providedId
@@ -1181,8 +1172,8 @@ function createCmsSaveHandler(deps = {}) {
       // together. A failed request then leaves none of those records behind.
       const atomicSerializerPublish =
         publish === true && (publishReadiness?.transport === "serializer" || mayUseNoBuild);
-      let legacyPublishQueueRef = null;
-      let legacyPublishQueueAuditRef = null;
+      let publishQueueRef = null;
+      let publishQueueAuditRef = null;
       // cmsPublish needs publication access, so a direct live update uses only the
       // atomic fast path that queues its publication in the save transaction.
       if (liveBlogUpdate === true && !atomicSerializerPublish) {
@@ -1190,9 +1181,9 @@ function createCmsSaveHandler(deps = {}) {
         return;
       }
       if (atomicSerializerPublish) {
-        if (pairRootHint?.schemaVersion !== 2) await assertPublishedMediaSafeFn({ firestore });
-        legacyPublishQueueRef = firestore.collection("cmsPublishQueue").doc();
-        legacyPublishQueueAuditRef = firestore
+        await assertPublishedMediaSafeFn({ firestore });
+        publishQueueRef = firestore.collection("cmsPublishQueue").doc();
+        publishQueueAuditRef = firestore
           .collection(AUDIT_COLLECTIONS.adminLogs)
           .doc();
       }
@@ -1295,8 +1286,7 @@ function createCmsSaveHandler(deps = {}) {
       const [pageScheduleCapture, automationAccount] = await Promise.all([
         require("./lib/no-build-page-publication").capturePageScheduleForPublication({
           firestore, collection, documentId: docId, publishing: publish === true || scheduleAt !== undefined,
-          config: noBuildConfig, currentCodeRequest: deps.currentCodeRequest,
-          ...(pairRootHint?.schemaVersion === 2 ? { releaseSelector: require("./lib/public-release-media-fence").parseStoredSelector(pairRootHint) } : {}) }),
+          config: noBuildConfig, currentCodeRequest: deps.currentCodeRequest }),
         readAutomationAccountFn(user.uid),
       ]);
       // A dry run discards the transaction at every exit, including early returns that
@@ -1631,22 +1621,6 @@ function createCmsSaveHandler(deps = {}) {
             ? "Automation saves require a request reference and a plan digest."
             : "Only automation accounts send automation details.");
         }
-        const pairRequest = publishesSnapshot || schedulesPublication || seedFromLegacyPage !== undefined ? await require("./lib/public-release-publication-request").preparePairPublicationRequestInTransaction({
-          firestore, transaction: tx, endpoint: "save", actorUid: user.uid, body, collection, documentId: docId }) : null;
-        if (pairRootHint?.schemaVersion === 2 && !pairRequest) throw new SaveRejection(409, "Publication protocol changed. Retry this save.");
-        const publishQueueRef = publishesSnapshot ? pairRequest?.queueRef ?? legacyPublishQueueRef : legacyPublishQueueRef;
-        const publishQueueAuditRef = pairRequest && publishesSnapshot
-          ? legacyPublishQueueAuditRef ?? firestore.collection(AUDIT_COLLECTIONS.adminLogs).doc() : legacyPublishQueueAuditRef;
-        if (pairRequest?.replay) {
-          // The request digest binds liveBlogUpdate to the original body. Editor access
-          // replays only an accepted direct live update. Its history action survives the
-          // bounded before-image that the size repair can write.
-          const directLiveBlogReplay = liveBlogUpdate === true && pairRequest.replay.action === "live-blog-update";
-          if (!can(currentPrincipal, directLiveBlogReplay ? "content.edit.any" : "content.publish", writeResource)) {
-            throw new SaveRejection(403, FORBIDDEN_MESSAGE);
-          }
-          return { persisted: pairRequest.replay.after, ...pairRequest.replay.metadata, replayed: true };
-        }
         if (spanishEdition && (publishesSnapshot || schedulesPublication) &&
             (!hasSpanishTranslationApproval(stored, docId) || Object.keys(document).length > 0)) {
           throw new SaveRejection(409, SPANISH_EDITION_REVIEW_REQUIRED);
@@ -1657,15 +1631,14 @@ function createCmsSaveHandler(deps = {}) {
           const refusal = liveBlogUpdateRefusal(stored);
           if (refusal) throw new SaveRejection(409, refusal);
         }
-        const pairRecord = pairRequest && collection === "cmsPosts" && ["program", "event"].includes(stored?.type ?? document.type);
-        if ((publishesSnapshot || schedulesPublication) && !pairRecord) {
+        if (publishesSnapshot || schedulesPublication) {
           const message = await readFrozenLibraryPublicationMessage({ firestore, transaction: tx, collection,
             documentId: docId, document: { type: stored?.type ?? document.type } });
           if (message) throw new SaveRejection(409, message);
         }
         if (creating && legacySeed !== null &&
             (status === "published" || status === "scheduled") &&
-            assertPublishReadyFn && !publicationReadinessChecked && !pairRequest) {
+            assertPublishReadyFn && !publicationReadinessChecked) {
           throw new PublicationReadinessRequired();
         }
         if (templateCreateRef !== null && ((!creating && !templateCreateReceipt) ||
@@ -2480,11 +2453,7 @@ function createCmsSaveHandler(deps = {}) {
           delete composed.liveBlog.presentation;
           liveBlogPresentationPending = true;
         }
-        // A schema-two publication or schedule checks liveBlogVersion against its
-        // admitted contract and selected pair's Post capability. The schema-one gate
-        // reads the old deployment pointer and cannot apply to either.
-        if ((publishesSnapshot || schedulesPublication) && collection === "cmsPosts" && contentKind === "post" && composed.liveBlog !== undefined &&
-            !pairRequest) {
+        if ((publishesSnapshot || schedulesPublication) && collection === "cmsPosts" && contentKind === "post" && composed.liveBlog !== undefined) {
           try { await require("./lib/live-blog-compatibility").assertLiveBlogRenderer({ firestore, transaction: tx, liveBlog: composed.liveBlog }); }
           catch (error) {
             if (error.status) throw new SaveRejection(error.status, error.message);
@@ -3003,7 +2972,6 @@ function createCmsSaveHandler(deps = {}) {
               collection,
               documentId: docId,
               state: "published",
-              releaseSelector: pairRequest?.selector,
               sourceVersion: publishesSnapshot
                 ? composed.version
                 : composed.version + 1,
@@ -3033,7 +3001,7 @@ function createCmsSaveHandler(deps = {}) {
             nextDocument: { ...composed, published: scheduledPublishedSnapshot },
             pageScheduleCapture,
           });
-          if (requiresHomePagePublication && !["page-no-build-v1", "release-pair-publication-v2"].includes(scheduledTransport)) {
+          if (requiresHomePagePublication && scheduledTransport !== "page-no-build-v1") {
             throw new SaveRejection(409, "Version 2 Home requires the Page publication owner.");
           }
           if (composed.scheduledPublicationTransport && scheduledTransport !== composed.scheduledPublicationTransport) {
@@ -3042,7 +3010,6 @@ function createCmsSaveHandler(deps = {}) {
             delete composed.scheduledPublicationTransport;
             historyEntry = { ...historyEntry, after: composed };
           }
-          if (scheduledTransport === "release-pair-publication-v2") composed.scheduledPublicationTransport = scheduledTransport;
           if (!scheduledTransport) {
             // A schedule with no build-free owner can only fire through the
             // retired full build. Refuse now, with the cause, not at fire time.
@@ -3055,7 +3022,7 @@ function createCmsSaveHandler(deps = {}) {
           ? await prepareNoBuildContentPublication({ firestore, transaction: tx, collection,
               documentId: docId, nextDocument: composed, queueRef: publishQueueRef ?? firestore.collection("cmsPublishQueue").doc(),
               actor: user, source, config: deps.noBuildConfig, fallback: noBuildFallback, pageScheduleCapture }) : null;
-        if (requiresHomePagePublication && publishesSnapshot && !["page-no-build-v1", "release-pair-publication-v2"].includes(noBuildPublication?.transport)) {
+        if (requiresHomePagePublication && publishesSnapshot && noBuildPublication?.transport !== "page-no-build-v1") {
           throw new SaveRejection(409, "Version 2 Home requires the Page publication owner.");
         }
         if (noBuildPublication && (!publishQueueRef || !publishQueueAuditRef)) {
@@ -3070,18 +3037,12 @@ function createCmsSaveHandler(deps = {}) {
           operationId: noBuildPublication?.operation.operationId, visible: true }) : () => {};
         const publicationTransport = noBuildPublication?.transport;
 
-        const writeReleaseChange = !noBuildPublication && publishesSnapshot
-          ? await preparePublicReleaseProducerInTransaction({ firestore, transaction: tx,
-              operationId: publishQueueRef?.id ?? publicReleaseProducerOperation(collection, docId, composed.version, composed.published),
-              changes: [publicContentChange(collection, docId, composed)] }) : () => {};
-
         // Atomic write (mirrors roles' audit-inside-the-transaction pattern): the
         // content mutation, the version-history snapshot, and the audit row commit
         // together, so they either all land or none do. A local Firestore write can join
         // the transaction (unlike publish's external dispatch, which can only be preceded
         // by its audit), which closes the window in both directions: no unlogged
         // mutation, and no compliance row claiming a change that never wrote.
-        writeReleaseChange();
         if (!noBuildPublication && (publishesSnapshot || gainsLegacyVisibility(stored, composed))) bumpPublicContextRevision(tx, firestore, {
           homePublication: publishesSnapshot && collection === "cmsPages" && docId === "home",
         });
@@ -3189,10 +3150,6 @@ function createCmsSaveHandler(deps = {}) {
               }
             : null,
         };
-        if (noBuildPublication?.transport === "release-pair-publication-v2") {
-          if (!pairRequest || noBuildPublication.queueId !== pairRequest.operationId) throw new SaveRejection(409, "Publication request identity changed.");
-          pairRequest.write({ historyRef, version: composed.version, metadata: publicationResult });
-        }
         return { persisted: composed, ...publicationResult, replayed: false };
       }));
       let saved;
@@ -3211,9 +3168,6 @@ function createCmsSaveHandler(deps = {}) {
         }
       }
       const { persisted, isCreate, mintedIds, replayed, publication } = saved;
-      if (publication?.queueId) {
-        await attemptPostRoutePurge({ firestore, queueId: publication.queueId, config: purgeConfig, log, ...routePurge });
-      }
       if (replayed) {
         // A replay can mean a response was lost after its transaction committed.
         log.info("cmsSaveContent replayed a saved request", {
@@ -3279,7 +3233,7 @@ function createCmsSaveHandler(deps = {}) {
 }
 
 const cmsSaveContent = cmsOnRequest(
-  { cors: true, secrets: [...publishSecretBindings, ...routePurgeSecretNames()] },
+  { cors: true, secrets: [...publishSecretBindings] },
   withCmsSaveWarmup(createCmsSaveHandler({
     enablePublishSnapshot: true,
     assertPublishReadyFn: defaultAssertPublishReady,

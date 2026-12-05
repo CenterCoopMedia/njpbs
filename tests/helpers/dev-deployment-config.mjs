@@ -28,7 +28,7 @@ export function devFunctionsEnvironment(targets, root = new URL("../../", import
     CMS_MEDIA_AWS_ARCHIVE_WORKING_BUCKET: "", CMS_MEDIA_AWS_ARCHIVE_WORKING_PREFIX: "", CMS_MEDIA_AWS_ARCHIVE_ROLE_ARN: "",
     CMS_READER_BRIDGE_ENABLED: "false", CMS_READER_BRIDGE_OPERATION_ID: "",
     CMS_READER_BRIDGE_FUNCTIONS_CANDIDATE: "", CMS_READER_BRIDGE_CMS_API_CANDIDATE: "",
-    PUBLIC_RELEASE_READERS_ENABLED: "false", PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: "false",
+    PUBLIC_RELEASE_READERS_ENABLED: "false",
   });
   return Object.entries(fields).map(([key, value]) => `${key}=${value}`).join("\n") + "\n";
 }

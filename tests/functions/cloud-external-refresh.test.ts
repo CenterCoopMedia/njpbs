@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import deployment from "../../functions/lib/public-deployment.js";
 import reportingContract from "../../functions/lib/data-hub-reporting.js";
 import reportingInput from "../../functions/lib/data-hub-reporting-input.js";
@@ -505,36 +504,17 @@ it("wakes the existing owner on a published mapping change and retains only the 
   expect((await db.doc(state.EXTERNAL_REFRESH_PATH).get()).data()!.status).toBe("verified");
 });
 
-it("change-log: commits provider, Schedule and Data Hub members with one external acceptance", async () => {
+it("commits provider, Schedule and Data Hub inputs with one external acceptance", async () => {
   await db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
     activeDeploymentId: "fixture", activeCommitSha: release, lastReservedGeneration: 1,
     newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture" });
-  await enrollPublicReleaseLog(db, release);
   await owner()();
   const current = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()!;
-  const [entry] = await publicReleaseEntries(db);
-  expect(entry.operationId).toBe(current.externalInputs.operationId);
-  expect(entry.contextRevision).toBe(2);
-  expect(entry.changes.map(change => change.kind)).toEqual(["dataHub", "provider", "schedule"]);
   const packet = current.externalInputs.schedulePacket;
   expect(packet.files.pdf.digest).toMatch(/^[a-f0-9]{64}$/);
   now = (await db.doc(state.EXTERNAL_REFRESH_PATH).get()).data()!.nextAttemptAt;
   await owner()();
-  expect(await publicReleaseEntries(db)).toHaveLength(1);
   expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()!.externalInputs.schedulePacket).toEqual(packet);
-});
-it("change-log: a refused log append leaves provider context and queue unchanged", async () => {
-  await db.doc("system/publicDeployment").set({ ...deployment.initialPublicDeploymentPointer(), activeGeneration: 1,
-    activeDeploymentId: "fixture", activeCommitSha: release, lastReservedGeneration: 1,
-    newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture" });
-  await enrollPublicReleaseLog(db, release);
-  await db.doc("system/publicReleaseChanges").delete();
-  const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-  await owner()();
-  expect((await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data()).toEqual({ schemaVersion: 1, revision: 1 });
-  expect((await db.collection("cmsPublishQueue").get()).empty).toBe(true);
-  expect((await db.doc(state.EXTERNAL_REFRESH_PATH).get()).data()).toMatchObject({ status: "failed", diagnostic: "accept" });
-  expect(errorLog).toHaveBeenCalledWith("Cloud external refresh failed at accept");
 });
 
 // The administrative writer changes only hold with the observed updateTime.

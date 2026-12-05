@@ -1,6 +1,5 @@
 import editorRecheck from "../../functions/lib/publication-recheck.js";
 import listContent from "../../functions/list-content.js";
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
@@ -542,14 +541,9 @@ it("includes an untimestamped settings update before its confirmation deadline",
   expect(response.body.contextRecheckIds).toEqual([queueId]);
 });
 
-it("change-log: accepts public settings and deduplicates a lost-response retry", async () => {
-  await enrollPublicReleaseLog(db, sha);
+it("accepts public settings and a lost-response retry", async () => {
   const result = await publish("public-site-chrome", 1);
   expect(result.code, JSON.stringify(result.body)).toBe(200);
-  const [entry] = await publicReleaseEntries(db);
-  expect(entry.operationId).toBe(result.body.publication.queueId);
-  expect(entry.changes).toMatchObject([{ kind: "settings", id: "public-site-chrome", action: "publish", sourceVersion: 1 }]);
   expect((await db.doc("cmsSettings/public-site-chrome").get()).data().published.sourceVersion).toBe(1);
   expect((await publish("public-site-chrome", 1)).code).toBe(200);
-  expect(await publicReleaseEntries(db)).toHaveLength(1);
 });

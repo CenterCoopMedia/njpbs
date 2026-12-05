@@ -1,8 +1,6 @@
 import consumers from "../../functions/lib/public-release-installed-consumers.js";
 import protocol from "../../functions/lib/public-release-pair.js";
-import admission from "../../functions/lib/public-release-admission.js";
 import { functionsInventoryIdentity } from "../../scripts/lib/cms-component-receipt.mjs";
-import { assertInstalledPublicReleaseConsumersInTransaction } from "../../site/scripts/public-release-installed-consumer-owner";
 export const sourceSha = "b".repeat(40), configurationFingerprint = "d".repeat(64), inputFingerprint = "e".repeat(64);
 export function installedConsumerFixture(environment: 'development' | 'production' = 'development') {
   const projectId = environment === 'development' ? 'njpbs-site-dev' : 'njpbs-site';
@@ -20,9 +18,8 @@ export function installedConsumerFixture(environment: 'development' | 'productio
   const root = { schemaVersion: 1, mediaLifecycleReady: true, state: "idle", activeGeneration: 1,
     activeCommitSha: "a".repeat(40), activeDeploymentId: "old-public", lastReservedGeneration: 1,
     newestEligibleGeneration: 1, newestEligibleBuildBatchId: "old-public" };
-  const contract = { schemaVersion: 2, families: ["posts"], features: [] }, contractDigest = protocol.publicReleaseDigest(contract);
   const data = new Map<string, any>([
-    ["system/publicDeployment", root], [`${admission.CONTRACTS}/${contractDigest}`, contract],
+    ["system/publicDeployment", root],
     ["cmsDeploymentReceipts/functions", { schemaVersion: 1, component: "functions", state: "complete", mutation: {
       sourceSha, inputFingerprint, functionGraph: structuredClone(source.functionGraph), configurationFingerprint, providerIdentities: identities } }],
     ["cmsReaderCompatibilityReceipts/functions", { schemaVersion: 2, component: "functions", state: "complete", lastComplete: {
@@ -31,16 +28,12 @@ export function installedConsumerFixture(environment: 'development' | 'productio
   ]);
   const doc = (path: string) => ({ path });
   const getAll = async (...refs: { path: string }[]) => refs.map(ref => ({ ref, exists: data.has(ref.path), data: () => structuredClone(data.get(ref.path)) }));
-  const firestore = { projectId, doc, getAll } as any, transaction = { getAll } as any;
-  let now = 1_800_000_000_000;
+  const firestore = { projectId, doc, getAll } as any;
   const provider = { readInventory: async () => structuredClone(inventory), readProbe: async (_inventory: any, nonce: string) => ({
     schemaVersion: 2 as const, kind: "public-release-installed-consumers" as const, nonce,
     revision: inventory[0].serviceConfig.revision, files, sourceDigest: protocol.publicReleaseDigest(files),
-    flags: { PUBLIC_RELEASE_READERS_ENABLED: true, PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: true } }) };
-  const options = { firestore, environment, sourceSha, contractDigest, provider,
-    readSource: async () => source, clock: () => now };
-  return { inventory, files, source, root, contractDigest, data, firestore, transaction, provider, options,
-    advance: (ms: number) => { now += ms; },
-    assert: (proof: any, overrides = {}) => assertInstalledPublicReleaseConsumersInTransaction({ firestore, transaction, proof,
-      environment, contractDigest, before: root, ...overrides }) };
+    flags: { PUBLIC_RELEASE_READERS_ENABLED: true } }) };
+  const options = { firestore, environment, sourceSha, provider,
+    readSource: async () => source, clock: () => 1_800_000_000_000 };
+  return { inventory, files, source, root, data, firestore, provider, options };
 }

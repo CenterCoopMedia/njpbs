@@ -103,8 +103,7 @@ const contextFrame = renderContext?.content.kind === "public-page-context" && re
 const article = contextFrame?.family === "article" ? articles[`../content/pages/${contextFrame.path.slice(1, -1)}.md`] : undefined;
 const { page, entry, cmsEntry, redirectTo }: Props = renderContext
   ? { cmsEntry: renderPage(renderContext, renderContext.content.target.documentId),
-      ...(contextFrame?.family === "service" ? { page: launchFallbackPages[(renderContext.content.target.pagePath === "/donate/" ? "donate" : contextFrame.id) as keyof typeof launchFallbackPages] } : {}),
-      ...(renderContext.staticRedirect ? { redirectTo: renderContext.staticRedirect.to } : {}) }
+      ...(contextFrame?.family === "service" ? { page: launchFallbackPages[(renderContext.content.target.pagePath === "/donate/" ? "donate" : contextFrame.id) as keyof typeof launchFallbackPages] } : {}) }
   : Astro.props;
 const bakedSchedule = !redirectTo && cmsEntry?.data.family === "schedule"
   ? renderSchedule(renderContext)?.data ?? await loadScheduleData()

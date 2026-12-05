@@ -1,8 +1,6 @@
 "use strict";
 const { operatorRefusal } = require("./operator-refusal");
 
-const { preparePublicReleaseProducerInTransaction } = require("./public-release-producer");
-
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { prepareLibraryCardContextInTransaction } = require("./library-card-context");
@@ -87,12 +85,7 @@ async function prepareLibraryCardPublication(input) {
     reason: "context", contextRevision: revision + 1 });
   const identity = { ...operation, operationId, originalOperationId: operationId, cardDigest: cardDigest(projection.record),
     rendererSha: runtime.release, contextRevision: context.contextRevision, contextDigest: context.contextDigest };
-  const writeReleaseChange = await preparePublicReleaseProducerInTransaction({ firestore, transaction, operationId,
-    contextRevision: identity.contextRevision, changes: [{ kind: "library", id: operation.recordId,
-      action: operation.withdrawal ? "withdraw" : "publish", sourceVersion: operation.sourceVersion,
-      snapshot: projection.record?.approvedLibraryVersion ?? null }] });
   return { publication: { status: "queued", queueId: operationId, transport: TRANSPORT, cardPublication: true }, write() {
-    writeReleaseChange();
     context.write();
     transaction.set(firestore.doc(`cmsPublishQueue/${operationId}`), { libraryCardPublication: identity,
       consumerConfirmationPendingAt: FieldValue.serverTimestamp(), triggeredBy: actor.uid, triggeredByEmail: actor.email ?? null }, { merge: true });

@@ -15,7 +15,6 @@ import mediaContract from "../../functions/lib/media-contract.js";
 import mediaLibrary from "../../functions/lib/media-library.js";
 import replacement from "../../functions/replace-media.js";
 import media from "../../functions/media.js";
-import { releaseSelector } from "../helpers/private-public-release-pair.js";
 
 const admin = adminPkg;
 const PROJECT = "demo-njpbs";
@@ -329,21 +328,6 @@ describe("cmsReplaceMediaBinary", () => {
     expect(storage.writes).toEqual([]);
     expect((await db.doc("media_assets/asset-one").get()).data()).toEqual(before);
     expect(await documents("adminLogs")).toHaveLength(0);
-  });
-
-  it("allows schema-two replacement with missing pins while retaining the old immutable bytes for guarded GC", async () => {
-    const before = stored();
-    await seedAsset(before);
-    await db.doc("system/publicDeployment").set(releaseSelector());
-    const { run, storage } = handler(), bytes = Buffer.from("original immutable version");
-    storage.objects.set(before.storageKey, { body: bytes, mimeType: before.mimeType, metadata: {} });
-    const res = await invoke(run);
-    expect(res.statusCode).toBe(200);
-    expect(storage.objects.get(before.storageKey).body).toEqual(bytes);
-    const queued = (await db.doc(`mediaPurgeQueue/version:asset-one:${OLD_HASH}`).get()).data();
-    expect(queued).toMatchObject({ state: "pending", assetId: "asset-one", reason: "superseded" });
-    expect(queued.objects).toContainEqual(expect.objectContaining({ store: "public", key: before.storageKey }));
-    expect((await documents("admin_logs"))[0].after.retainedReleaseBytes).toBe("pair-retention-unproven");
   });
 
   it("keeps the asset id, commits a new immutable object and exact projection, and retains the old owner", async () => {

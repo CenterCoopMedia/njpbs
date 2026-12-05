@@ -52,7 +52,7 @@ async function assertUnconfirmedJoinedRecord({ firestore, transaction, row, rend
 /** Both acceptance and serving use the caller's authority transaction. This
  * helper never writes, chooses a provider, or returns a working field. */
 async function assertNoBuildPageContextInTransaction({ firestore, transaction, pageId, nextDocument,
-  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, releaseSelector = undefined, legacyStaffServing = false, release = null }) {
+  rendererSha, now = new Date(), target, scheduleCapture, readProviderInput, strictPublicReleaseInputs = false, legacyStaffServing = false, release = null }) {
   target = pagePublicationTarget({ firestore, target });
   noBuildPageOwnerPath(pageId);
   if (["schedule", "live"].includes(pageId) && !scheduleCapture) refuse("Schedule and Live require qualified sealed schedule authority.");
@@ -64,11 +64,7 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
   ]);
   const contextState = contextSnapshot.data();
   const contextRevision = publicContextRevisionRead(transaction, contextSnapshot);
-  const pair = require("./public-release-pair");
-  const pointer = pointerSnapshot.data()?.schemaVersion === 2
-    ? require("./public-release-media-fence").parseStoredSelector(pointerSnapshot.data())
-    : assertPublicDeploymentPointer(pointerSnapshot.data());
-  if (releaseSelector !== undefined && pair.publicReleaseDigest(pair.parsePublicReleaseSelector(releaseSelector)) !== pair.publicReleaseDigest(pointer)) refuse("selected pair changed");
+  const pointer = assertPublicDeploymentPointer(pointerSnapshot.data());
   if (!release && pointer?.activeCommitSha !== rendererSha) refuse("code release is in progress");
   const contextDigest = publicContextDigest(contextRevision);
   const changedAt = ["home", "data-hub"].includes(pageId) ? contextState.changedAt?.toMillis?.() ?? null : null;
@@ -78,19 +74,17 @@ async function assertNoBuildPageContextInTransaction({ firestore, transaction, p
       (Number.isSafeInteger(document.publicSourceVersion) && document.published.sourceVersion < document.publicSourceVersion)) {
     refuse("published source version is inconsistent");
   }
-  const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now, document,
-    ...(pointer.schemaVersion === 2 ? { releaseSelector: pointer } : {}) });
+  const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId, now, document });
   if (result.state !== "live") refuse("Page is not public");
 
   const dependencies = await readPageRenderDependenciesInTransaction({ firestore, transaction, pageId,
     recordIds: plan.recordIds, page: result.page, pointer, rendererSha, now, target, scheduleCapture, readProviderInput, strictPublicReleaseInputs,
-    legacyStaffServing: legacyStaffServing && pointerSnapshot.data()?.schemaVersion !== 2 && !strictPublicReleaseInputs });
+    legacyStaffServing: legacyStaffServing && !strictPublicReleaseInputs });
   const context = { kind: "published-page", page: { ...result.page,
     ...(document.published.metadata.previousSlugs === undefined ? {} : { previousSlugs: plan.previousSlugs }) },
     ...dependencies,
     sourceSeal: { rendererSha, contextRevision, contextDigest,
-      ...(dependencies.schedule ? { codeGeneration: pointer.schemaVersion === 2
-        ? dependencies.schedule.receipt.code.generation : release?.generation ?? pointer.activeGeneration } : {}),
+      ...(dependencies.schedule ? { codeGeneration: release?.generation ?? pointer.activeGeneration } : {}),
       ...(Number.isFinite(changedAt) && changedAt > 0 ? { cutoffAt: new Date(changedAt).toISOString() } : {}) } };
   if (!require("./content-link").contentLinkReadFits(context, 8 * 1024 * 1024)) refuse("input is too large");
   return context;
@@ -125,10 +119,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
   ]) : [[], []];
   if (locks.some(row => row.exists)) refuse("joined media replacement is pending");
   const uploadedMediaReady = media.some((row, index) => index % 2 === 0 && row.data()?.source === "upload");
-  if (uploadedMediaReady) {
-    if (pointer.schemaVersion === 2) await require("./public-release-media-fence").assertPairMediaFenceInTransaction({ firestore, transaction, selector: pointer });
-    else assertMediaPublicationReady(pointer);
-  }
+  if (uploadedMediaReady) assertMediaPublicationReady(pointer);
   const assets = new Map(ids.map((id, index) => [id, projectPairedAsset({ assetId: id,
     privateSnapshot: media[index * 2], publicSnapshot: media[index * 2 + 1], uploadedMediaReady })]));
   const safeAssets = selectedAssets({ assetIds: ids }, assets);
@@ -166,8 +157,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
       if (!row.exists || row.data()?.deleted === true || !publiclyVisible(row.data())) continue;
       try {
         const result = await readNoBuildPageProjectionInTransaction({ firestore, transaction, pageId: pin.sourceId, now,
-          document: row.data(),
-          ...(pointer.schemaVersion === 2 ? { releaseSelector: pointer } : {}) });
+          document: row.data() });
         if (result.state === "live") homeHeroPages.push(result.page);
       } catch (error) {
         // A pin is optional. Unavailable Page snapshots or media must not
@@ -197,8 +187,7 @@ async function readPageRenderDependenciesInTransaction({ firestore, transaction,
     if (visible.length > 200) refuse("Home Post dependencies exceed the current bound");
     const ordered = visible.sort((a, b) => a.id.localeCompare(b.id));
     const cards = await readPublishedHomePostCards({ firestore, transaction, now,
-      slugs: ordered.map(row => row.data().published.metadata.slug),
-      ...(pointer.schemaVersion === 2 ? { releaseSelector: pointer } : {}) });
+      slugs: ordered.map(row => row.data().published.metadata.slug) });
     for (const [index, card] of cards.entries()) {
       if (card.kind !== "published-post-card" || card.document.id !== ordered[index].id) refuse("Home Post ownership is ambiguous");
     }

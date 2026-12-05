@@ -5,7 +5,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { deleteApp, getApps, initializeApp } from "firebase-admin/app";
 import { FieldValue, getFirestore } from "firebase-admin/firestore";
-import releaseProducer from "../functions/lib/public-release-producer.js";
 import mediaContract from "../functions/lib/media-contract.js";
 import mediaDiscovery from "../functions/lib/media-discovery.js";
 import { cmsTarget } from "./lib/cms-target.mjs";
@@ -364,12 +363,6 @@ export async function backfillPageSeedMedia({
       missing.push(entry);
     }
 
-    const writeReleaseChange = missing.length ? await releaseProducer.preparePublicReleaseProducerInTransaction({ firestore, transaction,
-      operationId: releaseProducer.publicReleaseProducerOperation("media", "page-seed", 1,
-        missing.map(entry => [entry.record.id, mediaProjection(entry.record)])),
-      changes: missing.map(entry => ({ kind: "media", id: entry.record.id, action: "dependency",
-        sourceVersion: entry.record.version, snapshot: mediaProjection(entry.record), mediaSource: entry.record })) }) : () => {};
-    writeReleaseChange();
     for (const entry of missing) {
       transaction.create(entry.privateRef, entry.record);
       transaction.set(entry.publicRef, mediaProjection(entry.record));

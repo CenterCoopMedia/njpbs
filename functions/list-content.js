@@ -382,7 +382,7 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
   // aggregations or in none while those queries race.
   const { currentContextCheck } = require("./lib/context-publication-check-state");
   const recheckFields = includePostProofRecovery
-    ? ["triggeredAt", "createdAt", "settingsPublication", "libraryCardPublication", "familyPublication.kind", "consumerReceipts"]
+    ? ["triggeredAt", "createdAt", "settingsPublication", "libraryCardPublication", "consumerReceipts"]
     : [];
   const snapshot = await firestore.collection("cmsPublishQueue")
     .select("status", "transport", "postProof.status", "postProof.attempts", "postProof.nextAttemptAt", "noBuildPost.postId",
@@ -406,8 +406,6 @@ async function readPublishActivitySummary(firestore, includePostProofRecovery = 
   const contextRechecks = includePostProofRecovery ? snapshot.docs.flatMap(row => {
     const queue = row.data();
     if (queue.triggeredAt) return [];
-    if (queue.transport === "release-pair-publication-v2" && !queue.familyPublication?.kind &&
-        ["failed", "superseded"].includes(queue.status)) return [{ id: row.id, time: queue.createdAt?.toMillis?.() ?? 0 }];
     const identity = queue.settingsPublication ?? queue.libraryCardPublication;
     if (!identity || queue.transport !== "public-context-no-build-v1") return [];
     const hasCheck = ["confirmed_late", "superseded"].includes(currentContextCheck(queue)?.outcome);

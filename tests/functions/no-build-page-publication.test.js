@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 import composition from "../../functions/lib/data-hub-composition.js";
 import pageCandidate from "../../functions/lib/no-build-page-candidate.js";
@@ -1058,52 +1057,7 @@ describe("Data Hub Page composition", () => {
   });
 });
 
-it("change-log: appends Page withdrawal with protected source and routes", async () => {
-  await enrollPublicReleaseLog(db, sha);
-  const removal = await prepare(await withdraw(), { write: true });
-  const [entry] = await publicReleaseEntries(db);
-  expect(entry.operationId).toBe(removal.queueId);
-  expect(entry.changes).toMatchObject([{ kind: "page", id: "contact", action: "withdraw", sourceVersion: 1 }]);
+it("withdraws a Page through build-free publication", async () => {
+  await prepare(await withdraw(), { write: true });
   expect((await current()).publiclyVisible).toBe(false);
-  expect(entry.contextRevision).toBe(8);
-});
-
-it.each([false, true])("change-log: reconstructs Home authority and its retained source after publication (republish=%s)", async republish => {
-  await seedHomeForAcceptance();
-  const receipt = { revision: 1, contextDigest: "b".repeat(64), rendererSha: sha,
-    manifest: [{ path: "/_home-sources.json", key: `post-background-v1/home/old-claim/${"c".repeat(64)}`,
-      digest: "d".repeat(64), size: 1024, contentType: "application/json; charset=utf-8" }],
-    homeSourceReceipt: { buildBatchId: "original-home-catalog", commitSha: sha, generation: 1, digest: "e".repeat(64) } };
-  await db.doc("cmsBackgroundOutputs/home").update({ status: "verified", receipt, contextDigest: receipt.contextDigest, after: { sourceVersion: 1 } });
-  await enrollPublicReleaseLog(db, sha);
-  const first = await invoke(saveHandler(), { collection: "cmsPages", id: "home", baseVersion: 1, publish: true, document: {} });
-  expect(first.code, JSON.stringify(first.body)).toBe(200);
-  if (republish) {
-    await db.doc("cmsPages/home").update({ status: "draft" });
-    const next = await invoke(saveHandler(), { collection: "cmsPages", id: "home", baseVersion: 2, publish: true, document: {} });
-    expect(next.code, JSON.stringify(next.body)).toBe(200);
-  }
-  const marker = (await db.doc("cmsBackgroundOutputs/home").get()).data();
-  expect(marker.retainedSource.file.key).toBe(receipt.manifest[0].key);
-  await db.doc("cmsBackgroundOutputs/home").delete();
-  await db.doc(`${ownership.PAGE_OWNER_COLLECTION}/home`).delete();
-  const { default: historical } = await import("../../functions/lib/public-release-historical-state.js");
-  const { createHistoricalPublicReleaseReader } = await import("../../site/scripts/public-release-pair-historical-reader");
-  const { default: home } = await import("../../functions/lib/no-build-home-ownership.js");
-  const state = await historical.reconstructPublicReleaseState({ firestore: db, sourceOperationId: marker.operationId });
-  expect(state.documents.get("cmsBackgroundOutputs/home")).toEqual(marker);
-  const reader = createHistoricalPublicReleaseReader({ firestore, documents: state.documents, cursor: state.cursor, renderedAt: state.renderedAt });
-  const owner = await reader.runTransaction(transaction => home.readHomePageAuthorityInTransaction({ firestore: reader, transaction }), { readOnly: true });
-  expect(owner.operationId).toBe(marker.operationId);
-  expect(owner.sourceVersion).toBe(republish ? 3 : 2);
-});
-
-it("change-log: failed enrollment/head validation aborts the Page mutation and queue", async () => {
-  await enrollPublicReleaseLog(db, sha);
-  const before = await current();
-  await db.doc("system/publicReleaseChanges").delete();
-  await expect(prepare(await withdraw(), { write: true })).rejects.toThrow();
-  expect(await current()).toEqual(before);
-  expect((await db.collection("cmsPublishQueue").get()).size).toBe(1);
-  expect(await publicReleaseEntries(db)).toEqual([]);
 });

@@ -210,6 +210,5 @@ it.each([1, 2])("development v%s stays absent by default and uses only the devel
   expect(fetchOrigin.mock.calls.every(([url]) => url === `https://us-central1-njpbs-site-dev.cloudfunctions.net/cmsReaderV${version}`)).toBe(true);
   fetchOrigin.mockClear();
   expect((await handler.fetch(request(), { ...dev, FUNCTIONS_ORIGIN: "https://us-central1-njpbs-site.cloudfunctions.net" })).status).toBe(503);
-  expect((await handler.fetch(incoming(envelope, {}, "/cmsReadPairCurrentCodeV2"), dev)).status).toBe(404);
   expect(fetchOrigin).not.toHaveBeenCalled();
 });

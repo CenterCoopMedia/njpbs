@@ -19,7 +19,7 @@ export function productionReaderBinding(env = process.env) {
       env.GITHUB_ACTOR !== owner || env.GITHUB_TRIGGERING_ACTOR !== owner ||
       !workflowMatches(env.GITHUB_WORKFLOW_REF, "cms-staging-deploy.yml", env) ||
       !/^[0-9]{1,20}$/.test(env.GITHUB_RUN_ID ?? "") || env.GITHUB_RUN_ATTEMPT !== "1") refuse();
-  return { CMS_READER_BRIDGE_ENABLED: "true", PUBLIC_RELEASE_READERS_ENABLED: "true", PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: "true",
+  return { CMS_READER_BRIDGE_ENABLED: "true", PUBLIC_RELEASE_READERS_ENABLED: "true",
     CMS_READER_BRIDGE_OPERATION_ID: env.CMS_PRODUCTION_READER_OPERATION_ID,
     CMS_READER_BRIDGE_FUNCTIONS_CANDIDATE: `functions-${env.GITHUB_RUN_ID}-1`,
     CMS_READER_BRIDGE_CMS_API_CANDIDATE: `cmsApi-${env.GITHUB_RUN_ID}-1` };

@@ -103,10 +103,4 @@ async function readNoBuildPageDecisionInTransaction({ firestore, transaction, pa
   }
   return { kind: "page", receipt, published };
 }
-
-/** Schema two has its own retained-epoch/current-snapshot authority. It never
- * relaxes the legacy active-renderer guard above. */
-async function readPairAwarePageDecision(input) {
-  return require("./public-release-serving").readPublicReleaseDecision(input);
-}
-module.exports = { readNoBuildPageDecision, readNoBuildPageDecisionInTransaction, readPageAuthorityInTransaction, readPairAwarePageDecision };
+module.exports = { readNoBuildPageDecision, readNoBuildPageDecisionInTransaction, readPageAuthorityInTransaction };

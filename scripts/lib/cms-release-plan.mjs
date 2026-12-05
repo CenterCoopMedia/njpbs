@@ -7,7 +7,7 @@ import { cmsTarget } from "./cms-target.mjs";
 export const CLOUD_WAKE_FUNCTIONS = Object.freeze(["onNoBuildCloudState", "onNoBuildCloudCandidate", "onNoBuildCloudRelease"]);
 
 // The exports that carry the reader binding. The record step verifies it on each one.
-export const READER_FUNCTIONS = Object.freeze(["cmsReaderV1", "cmsReaderV2", "cmsReadPairCurrentCodeV2",
+export const READER_FUNCTIONS = Object.freeze(["cmsReaderV1", "cmsReaderV2",
   "cmsGetPublicPage", "cmsSaveContent", "cmsTransitionContent", "onScheduledPublish"]);
 
 // Exports in the committed graph that this target does not deploy.

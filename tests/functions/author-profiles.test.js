@@ -1,4 +1,3 @@
-import { enrollPublicReleaseLog, publicReleaseEntries } from "../helpers/public-release-producer.js";
 import { clearEmulatorFirestore, isolatedFirestore } from "../helpers/emulator-firestore.js";
 // Emulator-backed spec for the author/staff/profile storage layer and its
 // private backfill (issue #1044, lane 1). These exercise the real Firestore
@@ -3280,21 +3279,17 @@ describe("error contract", () => {
   });
 });
 
-it("change-log: author publish and withdrawal append with their public projection", async () => {
+it("author publish and withdrawal maintain the public projection", async () => {
   const { initialPublicDeploymentPointer } = await import("../../functions/lib/public-deployment.js");
   await db.doc("system/publicDeployment").set({ ...initialPublicDeploymentPointer(), activeCommitSha: "a".repeat(40),
     activeGeneration: 1, activeDeploymentId: "fixture-release", lastReservedGeneration: 1,
     newestEligibleGeneration: 1, newestEligibleBuildBatchId: "fixture-release" });
   await db.doc("system/publicDeployment/contexts/public").set({ schemaVersion: 1, revision: 1 });
   await seedPublicationRuntime("ready");
-  await enrollPublicReleaseLog(db);
   const { profile } = await createManagedProfile({ firestore: db, displayName: "Public Author", nowIso: NOW,
     actorUid: "uid-admin", randomHex: nextHex() });
-  expect(await publicReleaseEntries(db)).toHaveLength(0);
   const { profile: published } = await publishProfile({ firestore: db, authorId: profile.authorId,
     expectedVersion: profile.version, nowIso: LATER, actorUid: "uid-admin" });
-  expect((await publicReleaseEntries(db))[0].changes).toMatchObject([{ kind: "author", id: profile.authorId, action: "dependency" }]);
   await withdrawProfile({ firestore: db, authorId: profile.authorId, expectedVersion: published.version, nowIso: LATER, actorUid: "uid-admin", reason: "Editorial withdrawal" });
-  expect((await publicReleaseEntries(db))[1].changes).toMatchObject([{ kind: "author", id: profile.authorId, action: "withdraw" }]);
   expect((await db.doc(`cmsAuthorProfilesPublic/${profile.authorId}`).get()).exists).toBe(false);
 });

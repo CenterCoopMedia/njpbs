@@ -1,7 +1,5 @@
 "use strict";
 
-const { preparePublicReleaseProducerInTransaction, publicReleaseProducerOperation } = require("./public-release-producer");
-
 // Transactional storage for the author/staff/profile foundation (issue #1044,
 // lane 1). Every function here takes its Firestore client, clock, and entropy as
 // arguments so the callable boundary stays thin and the emulator suite can drive
@@ -813,12 +811,7 @@ async function assertPublicProfileMutationAllowed(transaction, firestore, before
     }
     throw error;
   }
-  const profile = after ?? before;
-  const snapshot = after?.visibility === "published" ? toPublicAuthorSnapshot(after) : null;
-  return preparePublicReleaseProducerInTransaction({ firestore, transaction,
-    operationId: publicReleaseProducerOperation("author", profile.authorId, profile.version, snapshot),
-    changes: [{ kind: "author", id: profile.authorId, action: snapshot ? "dependency" : "withdraw",
-      sourceVersion: profile.version, snapshot }] });
+  return true;
 }
 
 /**
@@ -831,7 +824,7 @@ async function assertPublicProfileMutationAllowed(transaction, firestore, before
 function writeSnapshot(transaction, firestore, profile, publicChange) {
   const collections = refs(firestore);
   const publicRef = collections.publicProfiles.doc(profile.authorId);
-  if (publicChange) { publicChange(); bumpPublicContextRevision(transaction, firestore, { withdrawal: profile.visibility !== "published" }); }
+  if (publicChange) bumpPublicContextRevision(transaction, firestore, { withdrawal: profile.visibility !== "published" });
   writePhotoMediaUsage(transaction, firestore, profile);
   if (profile.visibility === "published") {
     const snapshot = toPublicAuthorSnapshot(profile);
@@ -1537,7 +1530,7 @@ async function linkProfileToUser({
     };
     if (replacedProfile) {
       const publicChange = await assertPublicProfileMutationAllowed(transaction, firestore, replacedProfile, null);
-      if (publicChange) { publicChange(); bumpPublicContextRevision(transaction, firestore, { withdrawal: true }); }
+      if (publicChange) bumpPublicContextRevision(transaction, firestore, { withdrawal: true });
     }
     transaction.set(profileRef, after);
     transaction.set(staffRef, staff);
@@ -1731,7 +1724,7 @@ async function deleteDraftProfile({
       );
     }
     const publicChange = await assertPublicProfileMutationAllowed(transaction, firestore, before, null);
-    if (publicChange) { publicChange(); bumpPublicContextRevision(transaction, firestore, { withdrawal: true }); }
+    if (publicChange) bumpPublicContextRevision(transaction, firestore, { withdrawal: true });
     transaction.delete(profileRef);
     syncBylineProjection(transaction, firestore, authorId, null);
     transaction.delete(collections.publicProfiles.doc(authorId));

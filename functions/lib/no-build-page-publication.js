@@ -1,7 +1,5 @@
 "use strict";
 
-const { preparePublicReleaseProducerInTransaction, publicContentChange } = require("./public-release-producer");
-
 const { createHash } = require("node:crypto");
 const { FieldValue } = require("firebase-admin/firestore");
 const { assertPublicDeploymentPointer } = require("./public-deployment");
@@ -218,14 +216,9 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       sourceVersion: operation.sourceVersion, revision: operation.generation, ownedPaths: operation.ownedPaths,
       snapshotDigest, contextRevision: operation.contextRevision } } : {}) };
   if (!operation.datasetFiguresDigest) delete nextOwner.datasetFiguresDigest;
-  const releaseChange = publicContentChange(collection, documentId, nextDocument, visible, { path: owner.ref.path, data: nextOwner });
-  if (homePlan) releaseChange.sourceDocuments.push(homePlan.background);
-  const writeReleaseChange = validationOnly ? () => {} : await preparePublicReleaseProducerInTransaction({ firestore, transaction,
-    operationId: queueRef.id, contextRevision: operation.contextRevision, changes: [releaseChange] });
   return { transport: TRANSPORT, operation, requiresPrimaryAdmission: false, queueId: queueRef.id, contentQueueId: queueRef.id,
     affectedHomeSections: [], warnings: [], homeFullBuildQueueId: null,
     write() {
-      writeReleaseChange();
       if (visible && ["schedule", "live"].includes(documentId)) {
         require("./no-build-page-schedule-reader").assertPageScheduleCapture({
           firestore, target, rendererSha: capability.rendererSha, capture: pageScheduleCapture });
@@ -256,24 +249,22 @@ async function assertNoBuildPageScheduleInTransaction({ firestore, transaction, 
 /** Called by an authorized publish/schedule caller before its write transaction.
  * Selection is repeated at acceptance; a changed selection cannot mint work. */
 async function capturePageScheduleForPublication({ firestore, collection, documentId, publishing, config,
-  target, currentCodeRequest, releaseSelector, scheduledCandidate = false, now = Date.now, deadline = now() + 45_000 }) {
+  target, currentCodeRequest, scheduledCandidate = false, now = Date.now, deadline = now() + 45_000 }) {
   if (!publishing || collection !== "cmsPages" || !["schedule", "live"].includes(documentId)) return undefined;
   target = pagePublicationTarget({ firestore, target });
-  if (releaseSelector === undefined && !await pagePublicationSelected({ firestore, documentId, config })) return undefined;
+  if (!await pagePublicationSelected({ firestore, documentId, config })) return undefined;
   const capability = await readNoBuildPageCapability({ firestore });
   if (!capability?.servingEnabled || capability.terminalOwner?.transport !== TRANSPORT ||
       capability.terminalOwner.rendererSha !== capability.rendererSha) defer("The qualified Page terminal is unavailable.");
   const schedules = require("./no-build-page-schedule-reader");
   try {
     return await schedules.capturePageSchedule({ firestore, target,
-      rendererSha: capability.rendererSha, request: currentCodeRequest, now, deadline,
-      ...(releaseSelector !== undefined ? { releaseSelector } : {}) });
+      rendererSha: capability.rendererSha, request: currentCodeRequest, now, deadline });
   } catch (error) {
     if (scheduledCandidate && schedules.isPageScheduleAvailabilityError(error)) defer(error.message);
     throw error;
   }
 }
 
-module.exports = { pagePaths, preparePairPagePublication: options => require("./public-release-family-admission").preparePairContentPublication({
-  ...options, collection: "cmsPages", kind: "page", family: "pages" }),
+module.exports = { pagePaths,
   capturePageScheduleForPublication, TRANSPORT, pageAggregateOperationId, pagePublicationSelected, prepareNoBuildPagePublication, assertNoBuildPageScheduleInTransaction };

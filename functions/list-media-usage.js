@@ -8,7 +8,7 @@ const { can, hasCapability } = require("./lib/rbac");
 const { JsonRequestError, validateBoundedJsonRequest } = require("./lib/http-json");
 const { isMediaAssetId } = require("./lib/media-library");
 const { authorizeContentRead, contentResource } = require("./lib/content-authorization");
-const { readPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
+const { assertPublicDeploymentPointer } = require("./lib/public-deployment-pointer");
 const { mayUseMedia, setPrivateNoStore } = require("./list-media");
 const { mayReadTemplate } = require("./lib/post-templates");
 
@@ -51,7 +51,7 @@ function mayReadUsageAsset(principal, stored, scope) {
 async function readDeployment(transaction, firestore) {
   const snapshot = await transaction.get(firestore.doc("system/publicDeployment"));
   try {
-    const pointer = readPublicDeploymentPointer(snapshot.data());
+    const pointer = assertPublicDeploymentPointer(snapshot.data());
     if (!pointer.mediaLifecycleReady || pointer.state !== "idle" || pointer.activeGeneration < 1) {
       throw new Error("Deployment is not settled");
     }

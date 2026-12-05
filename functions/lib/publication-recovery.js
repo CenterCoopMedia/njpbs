@@ -64,7 +64,6 @@ async function reservePublicationRetry({ firestore, actor, changes, baseVersion,
         stored.published?.sourceVersion !== change.sourceVersion || visible === withdrawal) {
       reject(409, "Publication changed. Reload its status before retrying.");
     }
-    await require("./public-release-legacy-queue-admission").assertLegacyPublicQueueAdmissionInTransaction({ firestore, transaction });
     const existingId = stored.publishBuildQueueId;
     const writeRetry = assertInTransactionFn ? await assertInTransactionFn({ transaction, stored, reservation }) : null;
     if (existingId) {

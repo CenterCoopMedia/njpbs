@@ -43,7 +43,6 @@ const { publicDeploymentCloudflareEvidenceDigest } = requireModule("../../functi
 const { assertManifestCompletion } = requireModule("../../functions/lib/public-deployment-outcome-store.js");
 const { publicMediaManifestRef, publicMediaManifestVerificationRef } = requireModule("../../functions/lib/public-media-manifest-store.js");
 const { assertPublicWorkerCandidateMatchesBatch } = requireModule("../../functions/lib/public-worker-candidate.js");
-const { assertNoReleaseWriterInTransaction } = requireModule("../../functions/lib/public-release-writer-fence.js");
 const { cloudCmsPublicationRuntimeControl } = requireModule("../../functions/lib/cms-publication-runtime-control.js");
 const { preparePublicRelease, recordPreparedPublicReleaseCheckpoint } = requireModule("../../functions/lib/public-release-preparation.js");
 const { PreparedPublicReleaseError } = requireModule("../../functions/lib/public-release-error.js");
@@ -179,7 +178,6 @@ export async function endExhaustedCloudRelease({ firestore, queueId, commitSha, 
     const [pointerRow, batchRow, requestRow, journalRow, candidateRow, manifestRow, verificationRow] = await transaction.getAll(pointerRef, batchRef,
       firestore.doc(`${cloudReleaseCollection(target.serializerId)}/${queueId}`), journalRef, publicWorkerCandidateRef(firestore, buildBatchId),
       publicMediaManifestRef(firestore, buildBatchId), publicMediaManifestVerificationRef(firestore, buildBatchId));
-    await assertNoReleaseWriterInTransaction({ firestore, transaction });
     const request = requestRow.data(), journal = journalRow.data();
     if (!pointerRow.exists || !batchRow.exists || !request) operatorError("A required cloud release document is missing");
     if (request.queueId !== queueId || request.buildBatchId !== buildBatchId || request.commitSha !== commitSha ||

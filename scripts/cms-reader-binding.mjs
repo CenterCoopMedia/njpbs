@@ -44,7 +44,7 @@ export async function selectReaderBinding({ env = process.env, target = cmsTarge
     return null;
   }
   if (!/^[0-9]{1,20}$/.test(env.GITHUB_RUN_ID ?? "") || !/^[1-9][0-9]{0,3}$/.test(env.GITHUB_RUN_ATTEMPT ?? "")) fail("Run identity is required");
-  return { CMS_READER_BRIDGE_ENABLED: "true", PUBLIC_RELEASE_READERS_ENABLED: "true", PUBLIC_RELEASE_COMPOSED_READERS_ENABLED: "true",
+  return { CMS_READER_BRIDGE_ENABLED: "true", PUBLIC_RELEASE_READERS_ENABLED: "true",
     CMS_READER_BRIDGE_OPERATION_ID: operationId,
     CMS_READER_BRIDGE_FUNCTIONS_CANDIDATE: `functions-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}`,
     CMS_READER_BRIDGE_CMS_API_CANDIDATE: `cmsApi-${env.GITHUB_RUN_ID}-${env.GITHUB_RUN_ATTEMPT}` };

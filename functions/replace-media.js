@@ -1,7 +1,5 @@
 "use strict";
 
-const { preparePublicMediaChangeInTransaction } = require("./lib/public-release-producer");
-
 // This boundary changes only the binary fields behind one stable uploaded AssetId. It writes a
 // new content-addressed R2 object, retains every old final object and owner receipt, and commits
 // the private version, exact public projection, new owner receipt, and audit row atomically.
@@ -45,8 +43,6 @@ const { MASTER_EXTENSIONS, masterObjectKey } = require("./lib/r2-media-masters")
 const { addMediaThumbnails } = require("./lib/media-thumbnails");
 const { assertPublicDeploymentPointer } = require("./lib/public-deployment");
 const { publicDeploymentRef } = require("./lib/public-deployment-coordinator");
-const { readRetainedPairMediaHoldInTransaction } = require("./lib/public-release-media-retention");
-const { parseStoredPublicReleaseSelector } = require("./lib/public-release-pair");
 const {
   MEDIA_ALLOWED_ORIGINS,
   MEDIA_PUBLIC_ORIGIN,
@@ -134,7 +130,6 @@ async function assertNoProtectedWorkingUsage(firestore, transaction, assetId) {
 function activeDeploymentGeneration(snapshot) {
   if (!snapshot.exists) return null;
   try {
-    if (snapshot.data()?.schemaVersion === 2) return parseStoredPublicReleaseSelector(snapshot.data()).activeGeneration;
     return assertPublicDeploymentPointer(snapshot.data()).activeGeneration;
   } catch {
     throw new MediaReplacementRejection(
@@ -729,9 +724,6 @@ async function commitReplacement({
       ? previousOwnerSnapshot.data()
       : null;
     const activeGeneration = activeDeploymentGeneration(deploymentSnapshot);
-    const pairHold = deploymentSnapshot.data()?.schemaVersion === 2
-      ? await readRetainedPairMediaHoldInTransaction({ firestore, transaction,
-        root: deploymentSnapshot.data(), assetId: claim.assetId }) : null;
     const deployedUsage = activeGeneration === null
       ? null
       : await transaction.get(
@@ -767,9 +759,6 @@ async function commitReplacement({
     if (revivedVersion.exists && revivedVersion.data().state === "purging") {
       throw new MediaRequestError("This historical version is being purged", 503);
     }
-    const writeReleaseChange = await preparePublicMediaChangeInTransaction({ firestore, transaction,
-      id: record.id, version: record.version, before: publicSnapshot.data(), after: mediaProjection(record), mediaSource: record });
-    writeReleaseChange();
     if (revivedVersion.exists && ["pending", "blocked"].includes(revivedVersion.data().state)) {
       transaction.update(revivedVersionRef, { state: "cancelled" });
     }
@@ -807,8 +796,7 @@ async function commitReplacement({
         action: "media.binary.replace",
         target: `media_assets/${claim.assetId}`,
         before: claim.before,
-        after: { ...binaryVersion(record), purgeEntryId,
-          ...(pairHold ? { retainedReleaseBytes: pairHold } : {}) },
+        after: { ...binaryVersion(record), purgeEntryId },
         source,
       }),
     );

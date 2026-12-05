@@ -1,6 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { handlePairRecordCode } from "./record-code-v2";
 
 export type RecordCodeBinding = { readCurrentCode?(rendererSha: string): Promise<{ reference: unknown; bytes: Uint8Array }>;
   readCurrentCodeReference?(rendererSha: string): Promise<unknown> };
@@ -44,9 +43,6 @@ export async function handlePrivateRecordCode(request: Request, env: Env): Promi
   let input: unknown;
   try { input = JSON.parse(Buffer.concat(chunks, size).toString("utf8")); }
   catch { return reply(400, '{"error":"Private source request is invalid"}'); }
-  if (input && typeof input === "object" && ["current-code-v2", "current-code-reference-v2", "current-editorial-v2", "current-editorial-reference-v2"].includes(String((input as { mode?: unknown }).mode))) {
-    return handlePairRecordCode(input, env);
-  }
   if (input && typeof input === "object" && ["current-code", "current-code-reference"].includes(String((input as { mode?: unknown }).mode))) {
     const value = input as { mode: string; rendererSha?: unknown };
     if (Object.keys(value).sort().join(",") !== "mode,rendererSha" || typeof value.rendererSha !== "string" ||

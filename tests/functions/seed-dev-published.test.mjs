@@ -910,14 +910,6 @@ describe('isolated published-content seed', () => {
     await dev.doc(`devSeedRecords/${digest('cmsPages/contact')}`).delete();
     await expect(verifyPublished({ firestore: dev, manifest })).rejects.toThrow(/1 differ, 0 extra \(first: cmsPages\/contact\)/);
   });
-  it('refuses an enrolled public change log in the dry run before any group is written', async () => {
-    const manifest = await exportSeed(); const copy = await copied(manifest);
-    await importPublished({ firestore: dev, manifest, copy, apply: true });
-    await source.doc('cmsPages/contact').update({ publiclyVisible: false });
-    await dev.doc('system/publicReleaseChangeLog').set({ enabled: true });
-    await expect(importPublished({ firestore: dev, manifest: await exportSeed() })).rejects.toThrow('enrolled public change log');
-    expect((await dev.doc('cmsPages/contact').get()).exists).toBe(true);
-  });
   it('exports published election results approved before a later as-of time, without their approvals', async () => {
     const block = electionBlock(electionRace({ asOf: '2026-01-02T00:00:00.000Z' }));
     await source.doc('cmsPages/contact').update({ 'published.blocks': [{ ...block, order: 0, visible: true }] });

@@ -163,7 +163,6 @@ lazyExport("onScheduledPublish", "./scheduled-publish");
 lazyExport("cmsGetPublicPage", "./public-content");
 lazyExport("cmsReaderV1", "./cms-reader-endpoints");
 lazyExport("cmsReaderV2", "./cms-reader-endpoints");
-lazyExport("cmsReadPairCurrentCodeV2", "./cms-reader-endpoints");
 lazyExport("cmsVoiceoverReview", "./voiceover-review");
 lazyExport("cmsGetVoiceoverAudio", "./voiceover-audio");
 
@@ -188,8 +187,7 @@ lazyExport("cmsGetVoiceoverAudio", "./voiceover-audio");
 lazyExport("cmsGetPublishedPost", "./published-post-reader");
 //
 // onPublishQueueReconcile binds its dedicated Healthchecks URL. Provision
-// HEALTHCHECKS_PUBLISH_RECONCILE before export; explicitly enabled dev purge also
-// needs SHADOW_POST_ROUTE_PURGE_TOKEN. Its runner and trigger
+// HEALTHCHECKS_PUBLISH_RECONCILE before export. Its runner and trigger
 // metadata are emulator-tested without making a live ping.
 //   exports.onPublishQueueReconcile =
 //     require("./publish-reconcile").onPublishQueueReconcile;
