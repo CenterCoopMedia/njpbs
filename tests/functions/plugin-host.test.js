@@ -336,14 +336,18 @@ describe("plugin host data path", () => {
 });
 
 describe("plugin recent activity", () => {
-  it("keeps shown events when more than a page of newer unshown actions follows them", async () => {
+  it("lists the newest shown events when more than a page of newer unshown actions follows them", async () => {
+    const log = (action, at) => db.collection("admin_logs").add({ action, target: "cmsPlugins/data-hub", at });
+    const shown = [["plugin.install", "Installed"], ["plugin.enable", "Turned on"], ["plugin.disable", "Turned off"],
+      ["plugin.enable", "Turned on"], ["plugin.disable", "Turned off"], ["plugin.enable", "Turned on"]]
+      .map(([action, label], index) => ({ action, label, at: `2098-01-01T00:00:0${index}Z` }));
+    const rows = await Promise.all([
+      ...shown.map(event => log(event.action, event.at)),
+      ...Array.from({ length: 25 }, (_, index) => log("plugin.version.review", `2099-01-01T00:00:${String(index).padStart(2, "0")}Z`)),
+    ]);
     const { activity } = (await call({ action: "status", pluginId: "data-hub" })).body;
-    // The plugin and connection targets give "First feed approved"; the publish actor query cannot.
-    expect(activity.map(event => event.label)).toContain("First feed approved");
-    const unshown = await Promise.all(Array.from({ length: 25 }, (_, index) => db.collection("admin_logs").add({
-      action: "plugin.version.review", target: "cmsPlugins/data-hub", at: `2099-01-01T00:00:${String(index).padStart(2, "0")}Z` })));
-    expect((await call({ action: "status", pluginId: "data-hub" })).body.activity).toEqual(activity);
-    await Promise.all(unshown.map(row => row.delete()));
+    expect(activity.map(({ label, at }) => ({ label, at }))).toEqual(shown.reverse().map(({ label, at }) => ({ label, at })));
+    await Promise.all(rows.map(row => row.delete()));
   });
 });
 
