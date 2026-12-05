@@ -30,8 +30,10 @@ const audienceLabel = (tier: AccessTier | undefined) => !tier || !Object.hasOwn(
 const iconData = (icon: { contentType: string; data: string }) => `data:${icon.contentType};base64,${icon.data}`;
 
 type OverviewState = ReturnType<typeof pluginState> | "Paused" | "Waiting for first feed";
-const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; detail: string }> = {
-  Off: { tone: "cancelled", icon: "close", detail: "Turn the plugin on before you connect its datasets." },
+// `staffDetail` replaces `detail` for staff who cannot take the step it names.
+const PLUGIN_STATES: Record<OverviewState, { tone: StatusTone; icon: IconName; detail: string; staffDetail?: string }> = {
+  Off: { tone: "cancelled", icon: "close", detail: "Turn the plugin on before you connect its datasets.",
+    staffDetail: "An admin turns plugins on. Use Ask an admin to request it." },
   Held: { tone: "failed", icon: "info", detail: "Check the connection below for the reason Boardwalk is holding a feed." },
   "Needs approval": { tone: "pending", icon: "eye", detail: "Select Approve on the waiting feed to publish it." },
   Paused: { tone: "cancelled", icon: "pause", detail: "Resume a connection when its feeds can publish again." },
@@ -900,7 +902,7 @@ function PluginDetail({ api, askAdmin, status, iconUrl, admin, canAct, datasets,
     </Panel>
     <div className="plugins-status-strip" role="status">
       <Icon name={PLUGIN_STATES[state].icon} />
-      <p>{state !== "On" && (state !== "Off" || !admin) ? <strong>{state}. </strong> : null}{PLUGIN_STATES[state].detail}</p>
+      <p>{state !== "On" && (state !== "Off" || !admin) ? <strong>{state}. </strong> : null}{(!admin && PLUGIN_STATES[state].staffDetail) || PLUGIN_STATES[state].detail}</p>
     </div>
     <div className="plugins-detail-body">
       <div className="plugins-detail-main">

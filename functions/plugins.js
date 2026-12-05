@@ -211,6 +211,7 @@ async function readStatus({ firestore, transaction, plugin, version }) {
 }
 
 const PLUGIN_ACTIVITY_LIMIT = 6;
+const PLUGIN_ACTIVITY_PAGE = 20;
 const PLUGIN_ACTIVITY = Object.freeze({
   "plugin.install": "Installed",
   "plugin.enable": "Turned on",
@@ -223,18 +224,28 @@ async function readPluginActivity({ firestore, transaction, status }) {
   const { plugin, connections } = status;
   const audit = firestore.collection(AUDIT_COLLECTIONS.adminLogs);
   const targets = [`${PLUGINS}/${plugin.id}`, ...connections.map(row => connectionRef(firestore, plugin.id, row.datasetKey).path)];
-  const queries = [];
-  // Firestore permits at most 30 target values in one query.
-  for (let start = 0; start < targets.length; start += 30) {
-    queries.push(audit.where("target", "in", targets.slice(start, start + 30)).orderBy("at", "desc").limit(PLUGIN_ACTIVITY_LIMIT));
-  }
-  queries.push(audit.where("actorUid", "==", `system:plugin:${plugin.id}`).where("action", "==", "plugin.data.publish")
-    .orderBy("timestamp").limitToLast(PLUGIN_ACTIVITY_LIMIT));
-  const pages = await Promise.all(queries.map(query => transaction.get(query.select("action", "at"))));
-  return pages.flatMap(page => page.docs.flatMap(doc => {
+  const shown = docs => docs.flatMap(doc => {
     const { action, at } = doc.data();
     return Object.hasOwn(PLUGIN_ACTIVITY, action) && typeof at === "string" ? [{ id: doc.id, label: PLUGIN_ACTIVITY[action], at }] : [];
-  })).sort((a, b) => b.at.localeCompare(a.at)).slice(0, PLUGIN_ACTIVITY_LIMIT);
+  });
+  // The targets also log actions this list does not show (version changes, connect, pause). Each
+  // target query reads on past them until it has a full list of shown rows or no rows are left.
+  async function newestShown(query) {
+    const rows = [];
+    for (let page = await transaction.get(query.limit(PLUGIN_ACTIVITY_PAGE)); ; ) {
+      rows.push(...shown(page.docs));
+      if (rows.length >= PLUGIN_ACTIVITY_LIMIT || page.size < PLUGIN_ACTIVITY_PAGE) return rows;
+      page = await transaction.get(query.startAfter(page.docs.at(-1)).limit(PLUGIN_ACTIVITY_PAGE));
+    }
+  }
+  const reads = [];
+  // Firestore permits at most 30 target values in one query.
+  for (let start = 0; start < targets.length; start += 30) {
+    reads.push(newestShown(audit.where("target", "in", targets.slice(start, start + 30)).orderBy("at", "desc").select("action", "at")));
+  }
+  reads.push(transaction.get(audit.where("actorUid", "==", `system:plugin:${plugin.id}`).where("action", "==", "plugin.data.publish")
+    .orderBy("timestamp").limitToLast(PLUGIN_ACTIVITY_LIMIT).select("action", "at")).then(page => shown(page.docs)));
+  return (await Promise.all(reads)).flat().sort((a, b) => b.at.localeCompare(a.at)).slice(0, PLUGIN_ACTIVITY_LIMIT);
 }
 
 async function status({ firestore, actor, request }) {
