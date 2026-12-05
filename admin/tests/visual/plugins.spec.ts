@@ -92,23 +92,27 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
   });
 }
 
+async function openSlowPluginLibrary(page: Page, width: number, height: number) {
+  await page.setViewportSize({ width, height });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
+  await page.addInitScript(RECORD_SHIFTS);
+  // Delay the app's data and icons while Vite serves the gallery modules at normal speed.
+  const response = await answerPlugins(page, 1200);
+  await page.goto("/gallery.html?embed=shell-plugins");
+  const card = page.getByRole("link", { name: /NJ electricity/ });
+  await expect(card.locator("img")).toBeVisible({ timeout: 20_000 });
+  // Staff requests come last in the library, so nothing above them moves when they arrive.
+  await expect(page.getByRole("region", { name: "Requests from staff" })).toBeVisible();
+  await wait(600);
+  return { response, card, load: await takeShift(page) };
+}
+
 for (const [width, height] of [[1440, 1000], [390, 844]]) {
-  test(`no layout shift on the plugin library, a plugin, its dialogs and the way back at ${width}x${height}`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height });
-    const cdp = await page.context().newCDPSession(page);
-    await cdp.send("Network.enable");
-    await cdp.send("Network.setCacheDisabled", { cacheDisabled: true });
-    await page.addInitScript(RECORD_SHIFTS);
-    // Delay the app's data and icons while Vite serves the gallery modules at normal speed.
-    const response = await answerPlugins(page, 1200);
-    const shifts: Record<string, number> = {};
-    await page.goto("/gallery.html?embed=shell-plugins");
-    const card = page.getByRole("link", { name: /NJ electricity/ });
-    await expect(card.locator("img")).toBeVisible({ timeout: 20_000 });
-    // Staff requests come last in the library, so nothing above them moves when they arrive.
-    await expect(page.getByRole("region", { name: "Requests from staff" })).toBeVisible();
-    await wait(600);
-    shifts.load = await takeShift(page);
+  test(`no layout shift when opening and updating a plugin at ${width}x${height}`, async ({ page }, testInfo) => {
+    const { response, card, load } = await openSlowPluginLibrary(page, width, height);
+    const shifts: Record<string, number> = { load };
 
     const guide = page.getByText("How plugins work", { exact: true });
     await guide.click();
@@ -193,6 +197,15 @@ for (const [width, height] of [[1440, 1000], [390, 844]]) {
     await expect(card).toBeVisible();
     await wait(800);
     shifts.back = await takeShift(page);
+
+    testInfo.annotations.push({ type: "layout-shift", description: JSON.stringify(shifts) });
+    console.log(`LAYOUT_SHIFT ${width} ${JSON.stringify(shifts)}`);
+    for (const [step, value] of Object.entries(shifts)) expect(value, step).toBe(0);
+  });
+
+  test(`no layout shift when clearing a request and installing a plugin at ${width}x${height}`, async ({ page }, testInfo) => {
+    const { load } = await openSlowPluginLibrary(page, width, height);
+    const shifts: Record<string, number> = { load };
 
     // A cleared request keeps its place: the badge takes the button's slot after the slow answer.
     const requests = page.getByRole("region", { name: "Requests from staff" });
