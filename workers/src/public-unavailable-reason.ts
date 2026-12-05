@@ -46,7 +46,8 @@ export type UnavailableReason =
   | "live-blog-page-too-large"
   | "live-blog-feed-failed"
   | "author-profile-pending"
-  | "spotlight-archive-unavailable";
+  | "spotlight-archive-unavailable"
+  | "dataset-download-failed";
 
 function withHeader(response: Response, reason: UnavailableReason): Response {
   try {

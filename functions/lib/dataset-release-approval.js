@@ -19,6 +19,8 @@ const fail = (message, status = 400) => { throw new DatasetError(message, status
 /** Returns the refresh capture; the caller sets its dataset fields and calls refresh.write(). */
 async function writeApprovedRelease({ firestore, transaction, datasetRef, release, releaseId, expectedUseCount, requestId, approval }) {
   validateDatasetRelease(release, { complete: true });
+  // /api/v1/datasets/<id>/latest.* names the latest release, so no release takes that ID.
+  if (releaseId === "latest") fail("A dataset release cannot use the ID latest.", 400);
   const releaseRef = datasetRef.collection("releases").doc(releaseId);
   const prior = (await transaction.get(releaseRef)).data();
   if (release.changeKind === "new_release" && prior) fail("This reporting release already exists.", 409);

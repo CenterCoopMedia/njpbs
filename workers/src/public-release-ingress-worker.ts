@@ -12,6 +12,9 @@ import { readCommittedPairRecovery, recordCommittedPairRecovery, servePreviousVe
 import { publicationTarget } from "../../functions/lib/publication-target";
 import { createDonationHealthReader, serveDonationDocument } from "./public-donation-fallback";
 import { servePublicRssRoutes } from "./public-rss-routes";
+import { isDatasetDownloadPath, type DatasetDownloadReply } from "../../packages/content-core/src/dataset-downloads";
+import type { DatasetDownloadRequest } from "../../packages/content-core/src/datasets";
+import { createDatasetDownloadReader } from "./public-dataset-download";
 
 const donationHealth = {
   production: createDonationHealthReader(publicationTarget("production").projectId),
@@ -22,7 +25,10 @@ type SlotBinding = { serve(request: Request, selection: SelectorReceipt, pair: P
 export type PublicReleaseIngressEnvironment = RoutingMeasurementEnvironment & {
   PUBLIC_PAIR_INGRESS_ENABLED?: string; PUBLIC_PAIR_IDENTITIES_JSON?: string; PUBLIC_PAIR_BOOTSTRAP_ID?: string;
   PUBLIC_PAIR_RECOVERY_CAPTURE_ENABLED?: string; PAIR_CONTENT: RoutingWriteStore;
-  CMS_API: IngressRateBinding & { getReleaseSelector(budgetMs?: number, proof?: boolean): Promise<SelectorReceipt> };
+  CMS_API: IngressRateBinding & {
+    getReleaseSelector(budgetMs?: number, proof?: boolean): Promise<SelectorReceipt>;
+    getDatasetDownload(request: DatasetDownloadRequest, environment: SelectorReceipt["environment"], budgetMs: number): Promise<DatasetDownloadReply>;
+  };
   PAIR_SLOT_OLD: SlotBinding; PAIR_SLOT_NEW: SlotBinding;
 };
 const routers = new WeakMap<object, ReturnType<typeof createPublicReleaseRouter>>();
@@ -92,11 +98,24 @@ export default { async fetch(request: Request, env: PublicReleaseIngressEnvironm
   const deadline = performance.now() + AUTHORITY_BUDGET_MS;
   try {
     const pairs = ingressPairs(env);
-    if (new URL(request.url).origin !== originFor(pairs[0].environment)) return new Response(null, { status: 404 });
+    const environment = pairs[0].environment;
+    const origin = originFor(environment);
+    const url = new URL(request.url);
+    if (url.origin !== origin) return new Response(null, { status: 404 });
     if (!["GET", "HEAD"].includes(request.method)) return new Response(null, { status: 405, headers: { "cache-control": "no-store" } });
     await admitReleaseIngress(request, env.CMS_API, deadline);
     return await withinReleaseDeadline(deadline, async () => {
-    if (/\.(?:js|mjs|css|wasm|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/.test(new URL(request.url).pathname)) {
+    // The environment's CMS owns export approval and withdrawal. Both public
+    // entrypoints use the same download reader before selecting a page or asset.
+    if (isDatasetDownloadPath(url.pathname)) {
+      await admitReleaseAuthority(env.CMS_API, deadline);
+      const cache = (caches as CacheStorage & { readonly default: Cache }).default;
+      const response = await createDatasetDownloadReader({ origin, cache,
+        read: wanted => env.CMS_API.getDatasetDownload(wanted, environment, Math.floor(deadline - performance.now())),
+        waitUntil: task => ctx?.waitUntil(task) })(request);
+      if (response) return response;
+    }
+    if (/\.(?:js|mjs|css|wasm|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|otf)$/.test(url.pathname)) {
       try {
         const assetPairs = env.PUBLIC_PAIR_BOOTSTRAP_ID ? pairs.filter(pair => pair.pairId === env.PUBLIC_PAIR_BOOTSTRAP_ID) : pairs;
         const asset = await serveRetainedPairCodeAsset({ store: env.PAIR_CONTENT, pairs: assetPairs, request, onRefusal: (pairId, stage) => {
@@ -114,7 +133,7 @@ export default { async fetch(request: Request, env: PublicReleaseIngressEnvironm
     }
     return await serveDonationDocument(request, document => servePublicRssRoutes(document,
       routed => publicReleaseIngress(env).fetch(routed, deadline)),
-      donationHealth[pairs[0].environment], ctx);
+      donationHealth[environment], ctx);
     });
   }
   catch (error) { return ingressRateRefusal(error); }

@@ -539,6 +539,23 @@ describe("cmsGetPublicPage", () => {
     expect(log.error).not.toHaveBeenCalled();
     expect(log.warn.mock.calls[0][1]).toMatchObject({ mode: "no-build-post-v1", errorMessage: "Invalid public Post request" });
   });
+
+  it("answers a dataset download from the dataset documents and refuses a malformed one with 400", async () => {
+    const log = { error: vi.fn(), warn: vi.fn() };
+    const firestore = { doc: path => ({ path, get: async () => ({ data: () => undefined }), collection: () => ({ doc: () => null }) }) };
+    const handler = createCmsGetPublicPageHandler({ log, firestore });
+    const missing = makeRes();
+    await handler(makeReq({ mode: "dataset-download-v1", request: { datasetId: "rate", releaseId: null, revision: null, format: "csv" } }), missing);
+    expect(missing.statusCode).toBe(200);
+    expect(missing.body).toEqual({ kind: "missing" });
+    for (const body of [{ mode: "dataset-download-v1", request: { datasetId: "rate", releaseId: "latest", revision: null, format: "csv" } },
+      { mode: "dataset-download-v1", request: { datasetId: "rate", releaseId: null, revision: null, format: "csv" }, extra: 1 }]) {
+      const refused = makeRes();
+      await handler(makeReq(body), refused);
+      expect(refused.statusCode).toBe(400);
+    }
+    expect(log.error).not.toHaveBeenCalled();
+  });
 });
 
 
