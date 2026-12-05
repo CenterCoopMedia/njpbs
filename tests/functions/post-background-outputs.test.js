@@ -552,6 +552,35 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(second.headers.get("x-njpbs-background-withdrawal-revision")).toBe("2");
   });
 
+  it("serves Post aggregates through Page withdrawals while fencing Page outputs and preserving Post catalog proof", async () => {
+    await accept("publish-1", document());
+    await owner().recover();
+    const context = db.doc("backgroundTestContext/current");
+    await context.set({ digest: digest("Page withdrawals"), withdrawalRevision: 2,
+      pageWithdrawalRevision: 2, firstPageWithdrawalRevision: 1 });
+    for (const path of [...files.listings, ...files.authors, ...files.feed, ...files.contentApi]) {
+      const response = await request(path);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get("x-njpbs-background-withdrawal-revision")).toBeNull();
+    }
+    for (const path of [...files.sitemap, ...files.search]) {
+      expect((await request(path, owner(), "GET", true)).headers.get("x-njpbs-unavailable-reason"))
+        .toBe("background-withdrawal-unverified");
+    }
+    await accept("withdraw-post", document(2, { publiclyVisible: false }));
+    await context.update({ digest: digest("Page and Post withdrawals"), postWithdrawalRevision: 1,
+      latestPostWithdrawal: { count: 1, revision: 3 } });
+    expect((await request("/posts/")).status).toBe(503);
+    const qualified = await request("/posts/", owner(), "GET", true);
+    expect(qualified.status).toBe(200);
+    expect(qualified.headers.get("x-njpbs-background-withdrawal-revision")).toBe("3");
+    expect((await request("/sitemap-index.xml", owner(), "GET", true)).status).toBe(503);
+    await context.update({ digest: digest("another Page withdrawal"), withdrawalRevision: 4, pageWithdrawalRevision: 3 });
+    const afterPage = await request("/posts/", owner(), "GET", true);
+    expect(afterPage.status).toBe(200);
+    expect(afterPage.headers.get("x-njpbs-background-withdrawal-revision")).toBe("3");
+  });
+
   it("serves the replacement when a family verifies during the old artifact read", async () => {
     await accept("publish-1", document());
     await owner().recover();

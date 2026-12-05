@@ -49,9 +49,14 @@ export async function checkCloudHealthContract() {
   docs["system/publicDeployment/contexts/public"].postWithdrawalRevision = 1;
   await check(true); // The Worker can cover a Post-only delta.
   docs["system/publicDeployment/contexts/public"].withdrawalRevision = 2;
-  await check(false, "withdrawal_unverified"); // A non-Post withdrawal in the interval blocks it.
+  await check(false, "withdrawal_unverified"); // An unclassified withdrawal blocks the older listing.
+  docs["system/publicDeployment/contexts/public"].pageWithdrawalRevision = 1;
+  docs["system/publicDeployment/contexts/public"].firstPageWithdrawalRevision = 2;
+  await check(true); // The later Page withdrawal leaves the Post catalog sufficient.
   delete docs["system/publicDeployment/contexts/public"].withdrawalRevision;
   delete docs["system/publicDeployment/contexts/public"].postWithdrawalRevision;
+  delete docs["system/publicDeployment/contexts/public"].pageWithdrawalRevision;
+  delete docs["system/publicDeployment/contexts/public"].firstPageWithdrawalRevision;
   delete docs["cmsBackgroundOutputs/listings"].lastGood;
   docs["cmsBackgroundOutputs/listings"].pendingSince = now + 1;
   await check(false, "state_unreadable");

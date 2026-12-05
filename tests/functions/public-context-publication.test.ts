@@ -784,7 +784,11 @@ it("keeps the existing baseline only before verified handoff and refuses withdra
   expect((await db.doc(publication.CURRENT_PATH).get()).data().baselineWithdrawalRevision).toBe(7);
   const decision = () => postPublication.readNoBuildPostDecision({ firestore: db, path: "/posts/", rendererSha: runtime.release });
   expect(await decision()).toEqual({ kind: "pass" });
-  await db.doc(context.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 8 });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 8, pageWithdrawalRevision: 1, firstPageWithdrawalRevision: 8 });
+  expect(await decision()).toEqual({ kind: "pass" });
+  expect(await postPublication.readNoBuildPostDecision({ firestore: db, path: "/sitemap-index.xml", rendererSha: runtime.release }))
+    .toMatchObject({ kind: "background" });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 9 });
   expect(await decision()).toMatchObject({ kind: "background" });
   // A successor before handoff cannot erase the removal fence for the baseline.
   const successor = "B".repeat(20);

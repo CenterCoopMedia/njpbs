@@ -1,9 +1,17 @@
 export function listedWithdrawalRevision(state: unknown): number;
-export function postWithdrawalsCover(context: unknown, receipt: unknown): boolean;
-export function recordWithdrawalsCover(context: unknown, receipt: unknown): boolean;
+export function validWithdrawalRevisions(state: unknown): boolean;
+export function outputWithdrawalDelta(context: unknown, receipt: unknown, output: string): number | null;
+export function outputWithdrawalPending(context: unknown, receipt: unknown, output: string): boolean;
+export function postWithdrawalsCover(context: unknown, receipt: unknown, output: string): boolean;
+export function recordWithdrawalsCover(context: unknown, receipt: unknown, output: string): boolean;
+export function requiredPostWithdrawalRevision(context: unknown, receipt: unknown, output: string): number | null;
 declare const listedWithdrawal: {
   listedWithdrawalRevision: typeof listedWithdrawalRevision;
+  validWithdrawalRevisions: typeof validWithdrawalRevisions;
+  outputWithdrawalDelta: typeof outputWithdrawalDelta;
+  outputWithdrawalPending: typeof outputWithdrawalPending;
   postWithdrawalsCover: typeof postWithdrawalsCover;
   recordWithdrawalsCover: typeof recordWithdrawalsCover;
+  requiredPostWithdrawalRevision: typeof requiredPostWithdrawalRevision;
 };
 export default listedWithdrawal;

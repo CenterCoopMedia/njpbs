@@ -8,14 +8,17 @@ const { listedWithdrawalRevision } = require("./listed-withdrawal");
 // transaction. Draft-only writes never advance it. Recovery reads one document.
 const PUBLIC_CONTEXT_PATH = "system/publicDeployment/contexts/public";
 function bumpPublicContextRevision(transaction, firestore, {
-  withdrawal = false, postWithdrawal = false, recordWithdrawal = false, unlistedWithdrawal = undefined, homePublication = false,
+  withdrawal = false, postWithdrawal = undefined, recordWithdrawal = false, pageWithdrawal = undefined, unlistedWithdrawal = undefined, homePublication = false,
 } = {}) {
   transaction.set(firestore.doc(PUBLIC_CONTEXT_PATH), {
     schemaVersion: 1, revision: FieldValue.increment(1), changedAt: FieldValue.serverTimestamp(),
     ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
     ...(withdrawal ? { withdrawalRevision: FieldValue.increment(1) } : {}),
-    ...(withdrawal && postWithdrawal ? { postWithdrawalRevision: FieldValue.increment(1) } : {}),
+    ...(withdrawal && postWithdrawal ? { postWithdrawalRevision: FieldValue.increment(1),
+      latestPostWithdrawal: { count: postWithdrawal.postWithdrawalRevision + 1, revision: postWithdrawal.withdrawalRevision + 1 } } : {}),
     ...(withdrawal && recordWithdrawal ? { recordWithdrawalRevision: FieldValue.increment(1) } : {}),
+    ...(withdrawal && pageWithdrawal ? { pageWithdrawalRevision: FieldValue.increment(1),
+      firstPageWithdrawalRevision: pageWithdrawal.firstPageWithdrawalRevision ?? pageWithdrawal.withdrawalRevision + 1 } : {}),
     ...(unlistedWithdrawal ? { unlistedWithdrawal } : {}),
   }, { merge: true });
 }
@@ -85,7 +88,9 @@ async function readPublicBackgroundContextInTransaction(transaction, firestore) 
   recordContextVersion(transaction, snapshot);
   return { digest, rendererSha: deployment.data().activeCommitSha,
     withdrawalRevision: state.withdrawalRevision ?? 0, postWithdrawalRevision: state.postWithdrawalRevision ?? 0,
-    recordWithdrawalRevision: state.recordWithdrawalRevision ?? 0,
+    recordWithdrawalRevision: state.recordWithdrawalRevision ?? 0, pageWithdrawalRevision: state.pageWithdrawalRevision ?? 0,
+    firstPageWithdrawalRevision: state.firstPageWithdrawalRevision ?? null,
+    latestPostWithdrawal: state.latestPostWithdrawal ?? null,
     listedWithdrawalRevision: listedWithdrawalRevision(state), homeRevision: state.homeRevision ?? 0,
     changedAt: state.changedAt?.toMillis() ?? null };
 }

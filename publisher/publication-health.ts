@@ -165,11 +165,9 @@ export async function readPublicationHealth({ read, listDuePreparations, listOwn
     else due(pendingSince, output.contextOnly === true && output.taskPath ===
       `cmsPublishQueue/${aggregate?.namespaceOperationId}/backgroundOutputs/${family}` ? aggregateProgressAt : null);
     const good = output.status === "verified" && output.receipt ? { receipt: output.receipt, after: output.after } : output.lastGood;
-    const withdrawalRevision = context.withdrawalRevision ?? 0;
-    const goodWithdrawals = good?.receipt.withdrawalRevision ?? 0;
-    const withdrawal = good && (goodWithdrawals < listedWithdrawals.listedWithdrawalRevision(context) || goodWithdrawals > withdrawalRevision ||
+    const withdrawal = good && (listedWithdrawals.outputWithdrawalPending(context, good.receipt, family) ||
       (!output.contextOnly && output.after?.visible === false && good.after?.visible === true));
-    if (withdrawal && !listedWithdrawals.postWithdrawalsCover(context, good.receipt)) {
+    if (withdrawal && !listedWithdrawals.postWithdrawalsCover(context, good.receipt, family)) {
       reasons.add("withdrawal_unverified");
     }
     if (typeof output.taskPath !== "string" ||

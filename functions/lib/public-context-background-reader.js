@@ -8,6 +8,7 @@ const { backgroundOutputForPath: outputForPath, isBackgroundAssetPath, lastGood 
 const { CHECKPOINT_FAMILIES, VIDEO_CATALOG_OUTPUT, contextOutputs, recordOutputForPath, recordFamilyRegistered } = require("./no-build-record-namespace");
 const { recordManifestOwnsAsset } = require("./post-background-record-manifest");
 const { publicationTarget } = require("./publication-target");
+const { outputWithdrawalDelta } = require("./listed-withdrawal");
 
 /** The registered aggregate namespaces keep their own cloud authority. Detail Post
  * ownership and new-operation admission do not govern their public readers. */
@@ -57,9 +58,9 @@ async function readPublicContextBackgroundInTransaction({ firestore, transaction
     if (videoCatalog && !lastGood(state)) return null;
     const job = current.servingEstablished === true ? null : (await transaction.get(firestore.doc(`cmsPublishQueue/${current.operationId}`))).data();
     const established = current.servingEstablished === true || job?.status === "success";
-    const withdrawalRevision = context.data()?.withdrawalRevision ?? 0;
     const unchangedWithdrawals = Number.isSafeInteger(current.baselineWithdrawalRevision) &&
-      Number.isSafeInteger(withdrawalRevision) && withdrawalRevision <= current.baselineWithdrawalRevision;
+      outputWithdrawalDelta(context.data() ?? {}, { withdrawalRevision: current.baselineWithdrawalRevision,
+        pageWithdrawalRevision: current.baselinePageWithdrawalRevision }, output) === 0;
     if (!recordFamily && !lastGood(state) && !established && unchangedWithdrawals) return null;
   }
   const revision = context.data()?.revision;
