@@ -235,6 +235,7 @@ async function prepareNoBuildPagePublication({ firestore, transaction, collectio
       // Retained Post HTML can still embed a former custom destination. The owner keeps the field as null after a switch to normal mode.
       const pageWithdrawal = Object.hasOwn(operation, "contentRedirectUrl") ? undefined : removalContext;
       bumpPublicContextRevision(transaction, firestore, { withdrawal: !visible, pageWithdrawal, homePublication: documentId === "home",
+        withdrawnAddresses: pageWithdrawal && { paths: operation.ownedPaths },
         ...(removalContext && !listing.everListed ? { unlistedWithdrawal: { revision: removalContext.withdrawalRevision + 1,
           listedRevision: removalContext.listedWithdrawalRevision } } : {}) });
     } };

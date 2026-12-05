@@ -73,7 +73,7 @@ describe("withdrawal coverage for the last verified background list", () => {
       expect(served).not.toContain("withdrawn-cover.jpg");
       expect(await head.text()).toBe("");
     }
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
     expect(worker.assetReads()).toBe(0);
   });
 
@@ -116,8 +116,9 @@ describe("withdrawal coverage for the last verified background list", () => {
     for (const absent of [true, false]) {
       const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered(), absent: async () => absent });
       const response = await worker.read(path);
-      expect(response.status).toBe(absent ? 503 : 200);
-      if (!absent) expect(await response.text()).toBe(body);
+      expect(response.status).toBe(200);
+      expect(JSON.parse(await response.text())).toEqual(absent ? path.startsWith("/api/")
+        ? { items: [story] } : { entries: [{ item: story }] } : copy);
       expect(worker.asked).toEqual([`/posts/${aclu}/`]);
       expect(worker.assetReads()).toBe(0);
     }
@@ -127,7 +128,7 @@ describe("withdrawal coverage for the last verified background list", () => {
     const bytes = Buffer.from("retained dependency").toString("base64");
     const worker = list("release copy", { reply: { ...reply, bytes }, assetStatus: 404, catalog: async () => covered() });
     expect(await (await worker.read(path)).text()).toBe("retained dependency");
-    expect(worker.requests).toContainEqual({ withdrawalCatalog: true });
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
   });
 
   it("refuses an observed withdrawal fence without falling back to release Assets", async () => {
@@ -166,9 +167,15 @@ describe("a release-time list copy after an unpublish", () => {
     expect(removed).toBeLessThan(copy.length * 0.7);
   });
 
+  it.each(["/api/v1/content/1.json", "/search/meaning-index.json"])("removes the withdrawn Post's item from %s", async path => {
+    const kept = { url: `https://njpbs.org/posts/${gas}/`, title: "Kept" };
+    const copy = JSON.stringify({ apiVersion: 1, items: [JSON.parse(json).items[0], kept] });
+    const served = await list(copy, { slugs: [aclu] }).read(path);
+    expect(served.status).toBe(200);
+    expect(JSON.parse(await served.text())).toEqual({ apiVersion: 1, items: [kept] });
+  });
+
   it.each([
-    ["/api/v1/content/1.json", json],
-    ["/search/meaning-index.json", json],
     ["/pagefind/fragment/en_1.pf_fragment", gzipSync(`pagefind_dcd${json}`)],
     ["/posts/", `<p><a href="/posts/${aclu}/">Story</a></p>`],
   ])("refuses %s when it names the withdrawn Post outside a removable entry", async (path, copy) => {
@@ -225,5 +232,57 @@ describe("a release-time list copy after an unpublish", () => {
       .not.toContain(aclu);
     const unknown = await list(copy, { catalog: async () => { throw new Error("R2 outage"); } }).read("/posts/");
     expect([unknown.status, unknown.headers.get("x-njpbs-unavailable-reason")]).toEqual([503, "list-withdrawal-unknown"]);
+  });
+});
+
+describe("the withdrawals the CMS names with background bytes that predate them (#1097)", () => {
+  const page = "/about-us/";
+  // The R2 catalog lags each unpublish until the publisher's next run.
+  const lagging = async () => ({ withdrawalRevision: 0, postSlugsById: new Map(), slugs: new Set<string>() });
+  const declared = (body: string, withdrawn: NoBuildPostReply["withdrawn"], revision = "3"): NoBuildPostReply => ({
+    kind: "background", status: 200, bytes: Buffer.from(body).toString("base64"), withdrawn, headers: {
+      "x-njpbs-background-withdrawal-revision": revision, "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-admission-revision": "1" } });
+  const pageOnly = { revision: 3, posts: [], pages: [page] };
+  const postAndPage = { revision: 3, posts: [{ postId: "withdrawn-a", slugs: [aclu] }], pages: [page] };
+
+  it("serves the sitemap without a listed Page's address", async () => {
+    const copy = saved("sitemap.xml").replace("</urlset>", `<url><loc>https://njpbs.org${page}</loc></url></urlset>`);
+    const worker = list("release copy", { reply: declared(copy, pageOnly), catalog: lagging });
+    const response = await worker.read("/sitemap-0.xml");
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(body).not.toContain(page);
+    expect(body).toContain(`/posts/${aclu}/`);
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
+    expect(worker.assetReads()).toBe(0);
+  });
+
+  it("serves the meaning index without the withdrawn Page's and Post's passages", async () => {
+    const kept = { id: "kept", url: `/posts/${gas}/`, title: "Kept", text: "Gas tax" };
+    const copy = JSON.stringify({ version: 1, passages: [{ id: "p", url: page, title: "About", text: "Withdrawn Page text" },
+      { id: "s", url: `/posts/${aclu}/`, title: "Withdrawn", text: "Withdrawn Post text" }, kept] });
+    const response = await list("release copy", { reply: declared(copy, postAndPage), catalog: lagging }).read("/search/meaning-index.json");
+    expect(response.status).toBe(200);
+    expect(JSON.parse(await response.text())).toEqual({ version: 1, passages: [kept] });
+  });
+
+  it("serves the Post list without the withdrawn Post before the catalog reaches its revision", async () => {
+    const response = await list("release copy", { reply: declared(saved("posts.html"), postAndPage), catalog: lagging }).read("/posts/");
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(body).not.toContain(aclu);
+    expect(body).toContain(`/posts/${gas}/`);
+  });
+
+  it("still refuses a copy that names a withdrawal outside a removable entry", async () => {
+    const response = await list("release copy", { reply: declared(`{"url":"${page}","text":"Withdrawn"}`, pageOnly), catalog: lagging })
+      .read("/pagefind/fragment/en_2.pf_fragment");
+    expect([response.status, response.headers.get("x-njpbs-withdrawal-state")]).toEqual([503, "unknown"]);
+  });
+
+  it.each([["4", pageOnly], ["3", { ...pageOnly, pages: [42] }]])("refuses a declaration for revision %s that does not match", async (revision, withdrawn) => {
+    const response = await list("release copy", { reply: declared(saved("sitemap.xml"), withdrawn as never, revision), catalog: lagging })
+      .read("/sitemap-0.xml");
+    expect([response.status, response.headers.get("x-njpbs-unavailable-reason")]).toEqual([503, "declared-withdrawal-invalid"]);
   });
 });

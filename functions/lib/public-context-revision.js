@@ -7,9 +7,18 @@ const { listedWithdrawalRevision } = require("./listed-withdrawal");
 // One identity for every admitted public dependency, updated with its owning
 // transaction. Draft-only writes never advance it. Recovery reads one document.
 const PUBLIC_CONTEXT_PATH = "system/publicDeployment/contexts/public";
+// The public addresses of the latest withdrawals. An aggregate that predates
+// them can be served without them until it is regenerated (#1097). A
+// withdrawal without addresses, or an older one, keeps the regeneration fence.
+const RECENT_WITHDRAWALS = 20;
+function recentWithdrawals(state) {
+  return Array.isArray(state?.recentWithdrawals) ? state.recentWithdrawals : [];
+}
 function bumpPublicContextRevision(transaction, firestore, {
   withdrawal = false, postWithdrawal = undefined, recordWithdrawal = false, pageWithdrawal = undefined, unlistedWithdrawal = undefined, homePublication = false,
+  withdrawnAddresses = undefined,
 } = {}) {
+  const removal = postWithdrawal ?? pageWithdrawal;
   transaction.set(firestore.doc(PUBLIC_CONTEXT_PATH), {
     schemaVersion: 1, revision: FieldValue.increment(1), changedAt: FieldValue.serverTimestamp(),
     ...(homePublication ? { homeRevision: FieldValue.increment(1) } : {}),
@@ -20,6 +29,8 @@ function bumpPublicContextRevision(transaction, firestore, {
     ...(withdrawal && pageWithdrawal ? { pageWithdrawalRevision: FieldValue.increment(1),
       firstPageWithdrawalRevision: pageWithdrawal.firstPageWithdrawalRevision ?? pageWithdrawal.withdrawalRevision + 1 } : {}),
     ...(unlistedWithdrawal ? { unlistedWithdrawal } : {}),
+    ...(withdrawal && removal && withdrawnAddresses ? { recentWithdrawals: [...recentWithdrawals(removal),
+      { revision: removal.withdrawalRevision + 1, ...withdrawnAddresses }].slice(-RECENT_WITHDRAWALS) } : {}),
   }, { merge: true });
 }
 // A legacy published record has no visibility field and is public by its status. The first
@@ -90,7 +101,7 @@ async function readPublicBackgroundContextInTransaction(transaction, firestore) 
     withdrawalRevision: state.withdrawalRevision ?? 0, postWithdrawalRevision: state.postWithdrawalRevision ?? 0,
     recordWithdrawalRevision: state.recordWithdrawalRevision ?? 0, pageWithdrawalRevision: state.pageWithdrawalRevision ?? 0,
     firstPageWithdrawalRevision: state.firstPageWithdrawalRevision ?? null,
-    latestPostWithdrawal: state.latestPostWithdrawal ?? null,
+    latestPostWithdrawal: state.latestPostWithdrawal ?? null, recentWithdrawals: recentWithdrawals(state),
     listedWithdrawalRevision: listedWithdrawalRevision(state), homeRevision: state.homeRevision ?? 0,
     changedAt: state.changedAt?.toMillis() ?? null };
 }

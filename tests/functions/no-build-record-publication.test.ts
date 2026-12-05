@@ -263,11 +263,11 @@ it("keeps sibling routes and cached assets while fencing the changed record's so
     build: async (task: any) => ({ input: { kind: "public-background", rendererSha: sha, contextDigest: task.contextDigest, routes: [] },
       files: paths.map(path => ({ path, bytes: `<!doctype html><html><main>${generation} ${path}</main></html>`, contentType: "text/html; charset=utf-8" })),
       assets: [{ path: `/_astro/${generation}.js`, bytes: "public script", contentType: "text/javascript; charset=utf-8" }] }) });
-  async function request(path: string) {
+  async function request(path: string, options = {}) {
     const response: any = { statusCode: 0, body: null, set() { return this; }, status(value: number) { this.statusCode = value; return this; },
       json(body: any) { this.body = body; return this; } };
     await publicContent.createCmsGetPublicPageHandler({ firestore: db, backgroundArtifacts: artifacts, log: { error() {}, warn() {} } })({ method: "POST",
-      body: { mode: "no-build-post-v1", path, rendererSha: sha } }, response);
+      body: { mode: "no-build-post-v1", path, rendererSha: sha, ...options } }, response);
     return response;
   }
   await owner.recover();
@@ -297,6 +297,17 @@ it("keeps sibling routes and cached assets while fencing the changed record's so
   expect((await request("/programs/")).body).toMatchObject({ kind: "background", status: 503 });
   await db.runTransaction(async transaction => context.bumpPublicContextRevision(transaction, db, { withdrawal: true }));
   expect((await request(sibling.canonicalPath)).statusCode).toBe(503);
+  // A Post unpublish names its addresses, so the Worker can serve Programs that predate it (#1097).
+  await owner.recover();
+  await db.runTransaction(async transaction => context.bumpPublicContextRevision(transaction, db, { withdrawal: true,
+    postWithdrawal: await context.readPublicBackgroundContextInTransaction(transaction, db),
+    withdrawnAddresses: { postId: "withdrawn-post", slugs: ["withdrawn-story"] } }));
+  expect((await request(sibling.canonicalPath)).statusCode).toBe(503);
+  const declared = await request(sibling.canonicalPath, { withdrawalCatalog: true, withdrawnAddresses: true });
+  expect(declared.body).toMatchObject({ kind: "background", status: 200,
+    withdrawn: { revision: 3, posts: [{ postId: "withdrawn-post", slugs: ["withdrawn-story"] }], pages: [] } });
+  expect(declared.body.headers["x-njpbs-background-withdrawal-revision"]).toBe("3");
+  expect(Object.keys(declared.body.headers).filter(name => name.includes("withdrawn"))).toEqual([]);
 });
 
 

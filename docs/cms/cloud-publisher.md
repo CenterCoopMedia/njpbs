@@ -114,10 +114,19 @@ receipt is missing or too old, start the release only after the publisher has
 verified a fresh output. Use the [context recovery procedure](#external-inputs-output-recovery-and-health)
 for a failed preparation, then read the resulting receipts again.
 
-After a withdrawal, the Worker can serve a retained list when the intervening
-withdrawals cover only Posts and the durable catalog covers their revision.
-The Worker removes the withdrawn entries. A catalog behind that revision, an
-output that the Worker cannot filter, or a non-Post withdrawal returns 503
+After a withdrawal, the Worker can serve a retained output (a list, feed,
+content API page, sitemap, search index or Program page) and removes the
+withdrawn entries. Each Post or Page unpublish records its public addresses
+with its withdrawal revision in the public context (the latest 20, in
+`recentWithdrawals`). The CMS sends the addresses of every withdrawal since the
+output's receipt with the bytes, so the Worker does not wait for the durable
+catalog. Outputs that cannot carry a Page (lists, feed, content API, Programs,
+events and the video catalog) receive no Page addresses. Without recorded
+addresses, the Worker can still serve a list when the intervening withdrawals
+cover only Posts and the durable catalog covers their revision. A withdrawal
+without recorded addresses (a record, an author, a Page that used a custom
+destination, or one older than the latest 20), a catalog behind its revision,
+or bytes that name a withdrawn address outside a removable entry return 503
 until the relevant proof or replacement arrives. Removal of a Post that was
 never listed does not fence the list. Every publication was `noindex` without
 a custom content link, and Home does not place it (`everListed: false` on the Post owner).
