@@ -31,6 +31,7 @@ export type UnavailableReason =
   | "post-reader-failed"
   | "listing-origin-unavailable"
   | "list-withdrawal-unknown"
+  | "declared-withdrawal-invalid"
   | "list-names-withdrawn-post"
   | "code-post-unavailable"
   | "code-post-withdrawn-unrendered"

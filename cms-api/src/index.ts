@@ -138,7 +138,8 @@ export class StaffSiteEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   }
 }
 
-export type NoBuildPostReadOptions = { buildBatchId: string; versionId: string } | { withdrawalCatalog: true };
+export type NoBuildPostReadOptions = { buildBatchId: string; versionId: string } |
+  { withdrawalCatalog?: true; withdrawnAddresses?: true };
 
 export interface NoBuildPostReply {
   kind: "pass" | "post" | "alias" | "gone" | "receipts" | "partial-receipts" | "background" | "record" | "baseline-probe" | "static";
@@ -154,6 +155,8 @@ export interface NoBuildPostReply {
   status?: number;
   headers?: Record<string, string>;
   bytes?: string;
+  /** Every withdrawal since these background bytes were verified. The Worker removes them. */
+  withdrawn?: { revision: number; posts: { postId: string; slugs: string[] }[]; pages: string[] };
 }
 
 export interface NoBuildPageReply {
@@ -351,9 +354,10 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     }
     const probe = options && "buildBatchId" in options ? options : undefined;
     const withdrawalCatalog = options && "withdrawalCatalog" in options ? options.withdrawalCatalog : undefined;
+    const withdrawnAddresses = options && "withdrawnAddresses" in options ? options.withdrawnAddresses : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
       method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "no-build-post-v1", path, rendererSha, method, probe, withdrawalCatalog }),
+      body: JSON.stringify({ mode: "no-build-post-v1", path, rendererSha, method, probe, withdrawalCatalog, withdrawnAddresses }),
       redirect: "manual", signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");

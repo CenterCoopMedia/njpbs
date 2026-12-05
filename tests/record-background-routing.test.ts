@@ -191,3 +191,17 @@ it("keeps the older copy when the key art is not the described art or the reply 
     const response = await h.request(livePath); expect(await response!.text()).toBe("Retained static Assets"); expect(h.rendered).toBe(0);
   }
 });
+
+it.each([["names no withdrawn Post", "", 200], ["links to the withdrawn Post", '<a href="/posts/withdrawn-story/">Earlier</a>', 503]])(
+  "serves a Program output that predates a Post unpublish when it %s (#1097)", async (_case, link, status) => {
+    const h = harness();
+    h.setReply({ kind: "background", status: 200, bytes: btoa(`<!doctype html><html><main>Program${link}</main></html>`),
+      withdrawn: { revision: 4, posts: [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }], pages: [] }, headers: {
+        "content-type": "text/html; charset=utf-8", "x-njpbs-public-context-revision": "1", "x-njpbs-background-withdrawal-revision": "4",
+        "x-njpbs-background-context-sha256": contextDigest, "x-njpbs-background-renderer-sha": sha,
+        "x-njpbs-background-purge-tag": "njpbs-post-background", "x-njpbs-record-id": "program-one", "x-njpbs-record-family": "programs",
+        "x-njpbs-record-generation": "1", "x-njpbs-source-version": "7", "x-njpbs-record-visible": "true" } });
+    const response = await h.request();
+    expect(response?.status).toBe(status);
+    if (status === 200) expect(await response!.text()).not.toContain("withdrawn-story");
+  });

@@ -16,7 +16,8 @@ const { SLOW_RETRY_MS, backgroundFailure, publicationAttempt, publicationClaim, 
 const { OUTPUTS, outputForPath, backgroundOutputForPath, canonicalPath, isBackgroundAssetPath } = require("./post-background-paths");
 const { RECORD_FAMILIES, CHECKPOINT_FAMILIES, VIDEO_CATALOG_OUTPUT, outputLimits } = require("./no-build-record-namespace");
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
-const { validWithdrawalRevisions, outputWithdrawalPending, requiredPostWithdrawalRevision, recordWithdrawalsCover } = require("./listed-withdrawal");
+const { validWithdrawalRevisions, outputWithdrawalPending, requiredPostWithdrawalRevision, recordWithdrawalsCover,
+  declaredWithdrawals } = require("./listed-withdrawal");
 const SUPPORTED_OUTPUTS = [...OUTPUTS, ...CHECKPOINT_FAMILIES];
 const { storeRecordManifest, readRecordManifest } = require("./post-background-record-manifest");
 const { storeContent, contentKey } = require("./post-background-storage");
@@ -152,6 +153,9 @@ function bounded(work, signal) {
   });
   return Promise.race([Promise.resolve().then(work), timeout]).finally(() => signal.removeEventListener("abort", abort));
 }
+// Internal to the CMS reply: public-content.js moves it into the reply body,
+// because a withdrawn address must not reach a public response header.
+const WITHDRAWN_ADDRESSES_HEADER = "X-Njpbs-Background-Withdrawn-Addresses";
 function unavailable(reason) {
   return new Response("Content is being updated.", { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "60",
     ...(reason ? { "X-Njpbs-Unavailable-Reason": reason } : {}) } });
@@ -185,7 +189,9 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   // Only the public Worker can apply Post tombstones. It must read a catalog
   // that covers every intervening withdrawal before serving these bytes.
   const requiredWithdrawalRevision = !current && withdrawal ? requiredPostWithdrawalRevision(context, good.receipt, state.output) : null;
-  const withdrawalBlocked = !current && withdrawal && requiredWithdrawalRevision === null;
+  // A Worker that removes these addresses needs neither the catalog nor a regeneration.
+  const withdrawn = !current && withdrawal ? declaredWithdrawals(context, good.receipt, state.output) : null;
+  const withdrawalBlocked = !current && withdrawal && requiredWithdrawalRevision === null && withdrawn === null;
   const expiresAt = current ? null : good ? good.receipt.verifiedAt + MAX_STALE_MS : 0;
   const pendingSince = state.pendingSince ?? context.changedAt ?? good?.receipt.verifiedAt ?? now;
   const searchLimits = outputLimits("search");
@@ -204,7 +210,7 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   // the reader's safety limits remain independent of Telegram delivery.
   const servingBlocked = !good || !releaseCompatible || withdrawalBlocked || !current && now >= expiresAt;
   return { good, current, expiresAt, reason, pendingSince, releaseCompatible, servingBlocked,
-    withdrawalBlocked, requiredWithdrawalRevision };
+    withdrawalBlocked, requiredWithdrawalRevision, withdrawn };
 }
 function selectServingState(state, source, context, now, record) {
   const health = backgroundHealth(state, source, context, now);
@@ -215,7 +221,8 @@ function selectServingState(state, source, context, now, record) {
   const recordCovered = record?.family === state.output && record.rendererSha === receipt.rendererSha &&
     Number.isSafeInteger(receipt.recordContextRevision) && receipt.recordContextRevision >= record.contextRevision &&
     recordWithdrawalsCover(context, receipt, state.output);
-  if ((health.withdrawalBlocked && !recordCovered) || (health.requiredWithdrawalRevision !== null && health.servingBlocked)) {
+  if ((health.withdrawalBlocked && !recordCovered) ||
+      ((health.requiredWithdrawalRevision !== null || health.withdrawn) && health.servingBlocked)) {
     throw new BackgroundContractError("background-withdrawal-unverified");
   }
   // Renderer changes require regeneration, not a reader outage. The same
@@ -225,7 +232,7 @@ function selectServingState(state, source, context, now, record) {
   requireValue(state.output !== "home" || (context.homeRevision ?? 0) === (health.good.receipt.homeRevision ?? 0));
   requireValue(health.releaseCompatible && (health.current || now < health.expiresAt));
   return { receipt: health.good.receipt, stale: !health.current, expiresAt: health.expiresAt,
-    requiredWithdrawalRevision: health.requiredWithdrawalRevision };
+    requiredWithdrawalRevision: health.requiredWithdrawalRevision, withdrawn: health.withdrawn };
 }
 
 // The atomic publication owner and authenticated reader compose this Node
@@ -580,11 +587,12 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
 
   /**
    * @param {Request} request
-   * @param {{withdrawalCatalog?: boolean, recordAuthority?: {
+   * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, recordAuthority?: {
    *   path: string, family: string, contextRevision: number, rendererSha: string
    * }}} [options]
    */
-  async function serve(request, { withdrawalCatalog = false, recordAuthority } = {}) {
+  async function serve(request, { withdrawalCatalog = false, withdrawnAddresses = false, recordAuthority } = {}) {
+    const reader = { withdrawalCatalog, withdrawnAddresses };
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
     const asset = isBackgroundAssetPath(path);
@@ -606,37 +614,44 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       // No release history or arbitrary storage path is addressable.
       let failed = null;
       for (const family of SUPPORTED_OUTPUTS) {
-        const response = await serveOutput(request, path, family, withdrawalCatalog);
+        const response = await serveOutput(request, path, family, reader);
         if (response?.status === 200) return response;
         if (response?.status === 503 && (!failed || response.headers.has("x-njpbs-unavailable-reason"))) failed = response;
       }
       return failed ?? new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
     const ownedRecord = recordAuthority?.path === path ? recordAuthority : undefined;
-    return serveOutput(request, path, output, withdrawalCatalog, ownedRecord);
+    return serveOutput(request, path, output, reader, ownedRecord);
   }
 
-  async function serveOutput(request, path, output, withdrawalCatalog, record) {
+  // The CMS deploys before the Worker switch. An old Worker cannot prove that
+  // it will remove withdrawn entries, so it cannot receive these bytes.
+  const withdrawalFence = (state, { withdrawalCatalog, withdrawnAddresses }) =>
+    state.withdrawn && withdrawnAddresses ? { revision: state.withdrawn.revision, withdrawn: state.withdrawn }
+      : state.requiredWithdrawalRevision !== null ? withdrawalCatalog ? { revision: state.requiredWithdrawalRevision } : false
+        : state.withdrawn ? false : null;
+  async function serveOutput(request, path, output, reader, record) {
     try {
       let state = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
       // Disabling admission never discards an existing fence or tombstone.
       if (!state) return null;
       // The CMS deploys before the Worker switch. An old Worker cannot prove
       // that it will apply the catalog, so it cannot receive these bytes.
-      if (!withdrawalCatalog && state.requiredWithdrawalRevision !== null) return unavailable("background-withdrawal-unverified");
+      if (withdrawalFence(state, reader) === false) return unavailable("background-withdrawal-unverified");
       const lookupPath = path.endsWith("/index.html") ? path.slice(0, -10)
         : /^\/(posts|programs|shows|events)$/.test(path) || output === VIDEO_CATALOG_OUTPUT && !path.endsWith("/") ? `${path}/` : path;
       const signal = AbortSignal.timeout(ATTEMPT_MS);
       for (let attempt = 0; attempt < 2; attempt++) {
         const files = await receiptFiles(state.receipt, output, signal);
         const file = files.find(value => value.path === lookupPath);
-        if (!file && state.requiredWithdrawalRevision !== null) return unavailable("background-withdrawal-unverified");
+        if (!file && withdrawalFence(state, reader) !== null) return unavailable("background-withdrawal-unverified");
         if (!file) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
         const bytes = await bounded(() => artifacts.get(file.key, { signal }), signal);
         requireValue(bytes instanceof Uint8Array && bytes.length === file.size && hash(bytes) === file.digest);
         const current = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
         requireValue(current);
-        if (!withdrawalCatalog && current.requiredWithdrawalRevision !== null) return unavailable("background-withdrawal-unverified");
+        const fence = withdrawalFence(current, reader);
+        if (fence === false) return unavailable("background-withdrawal-unverified");
         // A successful replacement during this read is a normal handoff.
         if (current.receipt.digest !== state.receipt.digest) { state = current; continue; }
         return new Response(request.method === "HEAD" ? null : bytes, { status: 200,
@@ -648,8 +663,8 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
             ...(Array.isArray(current.receipt.assets) ? { "X-Njpbs-Background-Assets": "verified" } : {}),
             "X-Njpbs-Background-State": current.stale ? "stale" : "current",
             "X-Njpbs-Background-Verified-At": String(current.receipt.verifiedAt),
-            ...(current.requiredWithdrawalRevision === null ? {} : {
-              "X-Njpbs-Background-Withdrawal-Revision": String(current.requiredWithdrawalRevision) }),
+            ...(fence === null ? {} : { "X-Njpbs-Background-Withdrawal-Revision": String(fence.revision) }),
+            ...(fence?.withdrawn ? { [WITHDRAWN_ADDRESSES_HEADER]: JSON.stringify(fence.withdrawn) } : {}),
             ...(current.expiresAt === null ? {} : { "X-Njpbs-Background-Expires-At": String(current.expiresAt) }) } });
       }
       return unavailable();
@@ -661,5 +676,5 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
   return { prepareInTransaction, prepareRepairInTransaction, recover, serve };
 }
 
-module.exports = { BackgroundContractError, createPostBackgroundOutputs, outputForPath, backgroundOutputForPath, dependency, lastGood,
+module.exports = { BackgroundContractError, WITHDRAWN_ADDRESSES_HEADER, createPostBackgroundOutputs, outputForPath, backgroundOutputForPath, dependency, lastGood,
   MAX_STALE_MS, ALERT_AFTER_MS, backgroundHealth, selectServingState, OUTPUTS, SUPPORTED_OUTPUTS, isBackgroundAssetPath, pageOwnsHomeInTransaction };

@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import background from "../../functions/lib/post-background-outputs.js";
+import { declaredWithdrawals } from "../../functions/lib/listed-withdrawal.js";
+import context from "../../functions/lib/public-context-revision.js";
+
+const rendererSha = "a".repeat(40), receiptDigest = "b".repeat(64), now = 1_800_000_000_000;
+const page = { revision: 3, paths: ["/about-us/", "/about/"] };
+const post = { revision: 4, postId: "withdrawn-a", slugs: ["withdrawn-story"] };
+// The dev probe of Dec. 4, 2026: a listed Page unpublish, then a Post unpublish.
+const live = (withdrawalRevision: number, recentWithdrawals: object[]) => ({ digest: "c".repeat(64), rendererSha,
+  withdrawalRevision, postWithdrawalRevision: 1, pageWithdrawalRevision: 1, firstPageWithdrawalRevision: 3,
+  latestPostWithdrawal: { count: 1, revision: 4 }, recentWithdrawals });
+const verified = (output: string) => ({ owner: "post-background-v1", schemaVersion: 1, output, contextOnly: true,
+  status: "verified", revision: 1, contextDigest: receiptDigest, after: background.dependency(null),
+  receipt: { revision: 1, contextDigest: receiptDigest, rendererSha, verifiedAt: now - 60_000, manifest: [],
+    withdrawalRevision: 2, postWithdrawalRevision: 0, recordWithdrawalRevision: 0, pageWithdrawalRevision: 0 } });
+
+describe("the addresses of each withdrawal since a verified aggregate", () => {
+  it("names a listed Page to the sitemap, and leaves it out of outputs that carry no Page", () => {
+    expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, "sitemap"))
+      .toEqual({ revision: 4, posts: [{ postId: "withdrawn-a", slugs: ["withdrawn-story"] }], pages: page.paths });
+    for (const output of ["listings", "feed", "contentApi", "programs"]) {
+      expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, output)?.pages).toEqual([]);
+    }
+  });
+
+  it.each(["home", "search", "an-output-added-later"])("declares nothing to %s, which can hold an item's text under another address", output => {
+    expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 2 }, output)).toBeNull();
+  });
+
+  it("refuses to declare when any withdrawal since the receipt has no recorded addresses", () => {
+    expect(declaredWithdrawals(live(4, [post]), { withdrawalRevision: 2 }, "listings")).toBeNull();
+    expect(declaredWithdrawals(live(4, [page, post]), { withdrawalRevision: 4 }, "listings")).toBeNull();
+    expect(declaredWithdrawals({ ...live(4, [page, post]), recentWithdrawals: undefined }, { withdrawalRevision: 3 }, "sitemap")).toBeNull();
+  });
+
+  it.each(["sitemap", "programs", "listings"])("serves the %s output that predates both unpublishes with their addresses", output => {
+    const health = background.backgroundHealth(verified(output), background.dependency(null), live(4, [page, post]), now);
+    expect([health.withdrawalBlocked, health.servingBlocked]).toEqual([false, false]);
+    expect(health.withdrawn?.revision).toBe(4);
+    const state = background.selectServingState(verified(output), background.dependency(null), live(4, [page, post]), now);
+    expect(state.withdrawn).toEqual(health.withdrawn);
+  });
+
+  it("keeps the regeneration fence for a withdrawal recorded without addresses", () => {
+    const health = background.backgroundHealth(verified("sitemap"), background.dependency(null), live(4, [post]), now);
+    expect([health.withdrawalBlocked, health.withdrawn]).toEqual([true, null]);
+    expect(() => background.selectServingState(verified("sitemap"), background.dependency(null), live(4, [post]), now))
+      .toThrow(expect.objectContaining({ code: "background-withdrawal-unverified" }));
+  });
+});
+
+describe("recording a withdrawal's addresses with its revision", () => {
+  const bump = (state: object, options: object) => {
+    let written: Record<string, unknown> = {};
+    const transaction = { set: (_ref: unknown, value: Record<string, unknown>) => { written = value; } };
+    context.bumpPublicContextRevision(transaction, { doc: (path: string) => path }, { withdrawal: true, ...options, postWithdrawal: state });
+    return written.recentWithdrawals;
+  };
+
+  it("appends the next revision and keeps only the latest twenty", () => {
+    const older = Array.from({ length: 20 }, (_, index) => ({ revision: index + 1, paths: [`/page-${index + 1}/`] }));
+    const recent = bump({ withdrawalRevision: 20, recentWithdrawals: older }, { withdrawnAddresses: { postId: "p", slugs: ["s"] } }) as object[];
+    expect(recent).toHaveLength(20);
+    expect(recent[0]).toEqual({ revision: 2, paths: ["/page-2/"] });
+    expect(recent.at(-1)).toEqual({ revision: 21, postId: "p", slugs: ["s"] });
+  });
+
+  it("records nothing for a withdrawal without addresses, so outputs that predate it stay fenced", () => {
+    expect(bump({ withdrawalRevision: 3, recentWithdrawals: [page] }, {})).toBeUndefined();
+  });
+});

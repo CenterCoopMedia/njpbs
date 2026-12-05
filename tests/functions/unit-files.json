@@ -202,5 +202,6 @@
   "tests/functions/vmix-update-live.test.ts",
   "tests/functions/wave-audio.test.js",
   "tests/functions/withdrawn-post-lists.test.ts",
+  "tests/functions/declared-withdrawals.test.ts",
   "tests/functions/wordpress-archive-content.test.ts"
 ]

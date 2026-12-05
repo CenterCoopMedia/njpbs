@@ -60,5 +60,31 @@ function requiredPostWithdrawalRevision(context, receipt, output) {
     ? latest.revision : context.withdrawalRevision;
 }
 
+// Every entry in these outputs names the item it carries, so removing the
+// entries that name a withdrawn address removes its material. Home and search
+// copy Page and Post text under other addresses (the Home hero, list cards),
+// so they and any new output keep the regeneration fence.
+const addressedOutputs = new Set(["listings", "authors", "feed", "contentApi", "sitemap", "programs", "events", "videoCatalog"]);
+
+/** The addresses of every withdrawal since the receipt, or null when one of
+ * them has none recorded. Page-independent outputs leave Page links in place. */
+function declaredWithdrawals(context, receipt, output) {
+  if (!addressedOutputs.has(output)) return null;
+  const before = receipt.withdrawalRevision ?? 0, current = context.withdrawalRevision ?? 0;
+  if (!Number.isSafeInteger(before) || !Number.isSafeInteger(current) || current <= before ||
+      !Array.isArray(context.recentWithdrawals)) return null;
+  const entries = new Map(context.recentWithdrawals.map(entry => [entry?.revision, entry]));
+  const posts = [], pages = [];
+  for (let revision = before + 1; revision <= current; revision++) {
+    const entry = entries.get(revision);
+    if (typeof entry?.postId === "string" && Array.isArray(entry.slugs) && entry.slugs.length) {
+      posts.push({ postId: entry.postId, slugs: entry.slugs });
+    } else if (Array.isArray(entry?.paths) && entry.paths.length) {
+      if (!pageIndependentOutputs.has(output)) pages.push(...entry.paths);
+    } else return null;
+  }
+  return { revision: current, posts, pages };
+}
+
 module.exports = { listedWithdrawalRevision, validWithdrawalRevisions, outputWithdrawalDelta, outputWithdrawalPending,
-  postWithdrawalsCover, recordWithdrawalsCover, requiredPostWithdrawalRevision };
+  postWithdrawalsCover, recordWithdrawalsCover, requiredPostWithdrawalRevision, declaredWithdrawals };

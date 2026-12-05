@@ -16,6 +16,8 @@ const SITEMAP: Format = { address: new RegExp(`(?:<loc>|href=")${ADDRESS}`, "g")
   entries: [/<xhtml:link [^>]*>/g, /<url>[\s\S]*?<\/url>/g] };
 /** The content API, the meaning index and Pagefind fragments. */
 const JSON_LIST: Format = { address: new RegExp(`"url":\\s*"${ADDRESS}`, "g"), entries: [] };
+/** A single HTML page, such as a Program: it lists no entries, so it can only prove that it names no withdrawal. */
+const PAGE: Format = { address: new RegExp(`(?:href="|"url":\\s*")${ADDRESS}`, "g"), entries: [] };
 
 const POST_BROWSE = /<section\b[^>]*\bdata-posts-browse(?:="[^"]*")?(?:\s[^>]*)?>[\s\S]*?<\/section>|<details\b[^>]*\bdata-post-index-section="bylines"[^>]*>[\s\S]*?<\/details>/g;
 const POST_GUID = /^urn:njpbs:content:post:([A-Za-z0-9_-]{1,128})$/;
@@ -25,14 +27,37 @@ const NON_POST_GUID = /^urn:njpbs:(?:content:program|video):.+$/;
 function formatFor(path: string): Format {
   if (/^\/(?:posts|authors)(?:\/|$)/.test(path)) return HTML;
   if (path === "/feeds/news.xml") return FEED;
+  if (path.endsWith("/")) return PAGE;
   return path.startsWith("/sitemap") ? SITEMAP : JSON_LIST;
 }
+function localPath(address: string): string {
+  return address.startsWith(`${PUBLIC_SITE_ORIGIN}/`) ? address.slice(PUBLIC_SITE_ORIGIN.length) : address;
+}
 function localPostSlug(address: string): string | undefined {
-  return postSlugForPath(address.startsWith(`${PUBLIC_SITE_ORIGIN}/`) ? address.slice(PUBLIC_SITE_ORIGIN.length) : address);
+  return postSlugForPath(localPath(address));
 }
 /** A build writes the public address in each environment, so development copies have it too. */
 function namedSlugs(text: string, { address }: Format): string[] {
   return [...text.matchAll(address)].flatMap(match => localPostSlug(match[1]) ?? []);
+}
+function namesPage(text: string, { address }: Format, pages: ReadonlySet<string>): boolean {
+  return pages.size > 0 && [...text.matchAll(address)].some(match => {
+    const path = localPath(match[1]).replace(/\/index\.html$/, "/");
+    return pages.has(path) || pages.has(`${path}/`);
+  });
+}
+/** Drops each item of a top-level JSON list that belongs to a withdrawal. */
+function withoutJsonEntries(text: string, withdrawn: (item: unknown) => boolean): string | null {
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { return null; }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return JSON.stringify(Object.fromEntries(Object.entries(value).map(([key, field]) =>
+    [key, Array.isArray(field) ? field.filter(item => !withdrawn(item)) : field])));
+}
+function feedItemId(entry: unknown): string {
+  const item = entry && typeof entry === "object" && "item" in entry ? entry.item : entry;
+  const id = item && typeof item === "object" && "id" in item ? item.id : undefined;
+  return typeof id === "string" ? POST_GUID.exec(id)?.[1] ?? "" : "";
 }
 
 function contentFeedPath(path: string): boolean {
@@ -91,11 +116,12 @@ async function textOf(bytes: ArrayBuffer): Promise<string> {
   return new Response(body).text();
 }
 
-/** A list copy without its withdrawn Posts. Null when the catalog cannot prove
- * coverage or a withdrawn Post cannot be removed from this format. A current
+/** A list copy without its withdrawn Posts and Pages. Null when the catalog cannot
+ * prove coverage or a withdrawal cannot be removed from this format. A current
  * owner can show that a Post was republished after the catalog entry. */
 export async function withoutWithdrawnPosts(path: string, response: Response,
-  readWithdrawnSlugs: () => Promise<WithdrawnSlugs>, readAbsence?: ReadAbsence, requiredRevision = 0): Promise<Response | null> {
+  readWithdrawnSlugs: () => Promise<WithdrawnSlugs>, readAbsence?: ReadAbsence, requiredRevision = 0,
+  withdrawnPages: readonly string[] = []): Promise<Response | null> {
   if (response.status !== 200 || !response.body) return response;
   const [bytes, catalog] = await Promise.all([response.arrayBuffer(), readWithdrawnSlugs()]);
   if (catalog.withdrawalRevision < requiredRevision) return null;
@@ -110,7 +136,11 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
       identifiedText = filtered;
     } else {
       const ids = contentFeedPostIds(path, text);
-      if (!ids || (await currentlyWithdrawnIds(ids, catalog, readAbsence)).size) return null;
+      if (!ids) return null;
+      const withdrawn = await currentlyWithdrawnIds(ids, catalog, readAbsence);
+      const filtered = withdrawn.size ? withoutJsonEntries(text, entry => withdrawn.has(feedItemId(entry))) : text;
+      if (filtered === null) return null;
+      identifiedText = filtered;
     }
   }
   // Browse tiles and facets use Post data without linking back to the Post.
@@ -123,9 +153,12 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   const named = [...new Set(identities)].filter(slug => catalog.slugs.has(slug));
   const absent = await Promise.all(named.map(slug => ownerAbsent(slug, readAbsence)));
   const withdrawn = new Set(named.filter((_, index) => absent[index]));
-  if (!withdrawn.size && identifiedText === text) return new Response(bytes, response);
-  const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug));
-  if (withdrawn.size && format === JSON_LIST) return null;
+  const pages = new Set(withdrawnPages);
+  const names = (part: string) => namedSlugs(part, format).some(slug => withdrawn.has(slug)) || namesPage(part, format, pages);
+  if (identifiedText === text && !names(text)) return new Response(bytes, response);
+  // A search passage or fragment can hold another item's text under its own
+  // address, so a JSON copy that names a withdrawal is never served.
+  if (format === JSON_LIST && names(identifiedText)) return null;
   const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), identifiedText);
   if (names(rest)) return null;
   const headers = new Headers(response.headers);

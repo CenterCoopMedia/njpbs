@@ -237,11 +237,11 @@ function createCmsGetPublicPageHandler(deps = {}) {
             !["schedule", "live"].includes(result.receipt?.pageId ?? result.renderContext?.pageId), true);
       }
       if (req.body?.mode === "no-build-post-v1") {
-        const { path, rendererSha, method = "GET", probe, withdrawalCatalog = false } = req.body;
+        const { path, rendererSha, method = "GET", probe, withdrawalCatalog = false, withdrawnAddresses = false } = req.body;
         if (typeof path !== "string" || path.length > 512 || !path.startsWith("/") || /[%?#\\]/.test(path) ||
             new URL(path, "https://njpbs.org").pathname !== path || !["GET", "HEAD"].includes(method) ||
             !/^[a-f0-9]{40}$/.test(rendererSha ?? "")) throw invalidRequest("Invalid public Post request");
-        const { outputForPath, isBackgroundAssetPath } = require("./lib/post-background-outputs");
+        const { outputForPath, isBackgroundAssetPath, WITHDRAWN_ADDRESSES_HEADER } = require("./lib/post-background-outputs");
         // Only detail and receipt reads repeat expensive Post authority reads.
         // Background bytes keep their own post-serve authority check.
         if (!probe && (postSlugForPath(path) || ["/_publication.json", "/_content-status.json"].includes(path)) &&
@@ -269,7 +269,7 @@ function createCmsGetPublicPageHandler(deps = {}) {
             "x-njpbs-background-renderer-sha": result.context.rendererSha,
             "x-njpbs-background-context-sha256": result.context.contextDigest } })
             : await owner.serve(new Request(`https://njpbs.org${path}`, { method }), {
-              withdrawalCatalog: withdrawalCatalog === true, recordAuthority,
+              withdrawalCatalog: withdrawalCatalog === true, withdrawnAddresses: withdrawnAddresses === true, recordAuthority,
             });
           // An owned namespace never falls back to Assets when the fence is missing.
           if (!response) throw new Error("Background ownership is unavailable");
@@ -314,7 +314,10 @@ function createCmsGetPublicPageHandler(deps = {}) {
             /^127\.0\.0\.1:\d+$/.test(process.env.FIRESTORE_EMULATOR_HOST ?? "");
           const target = publicationTarget(localEmulator ? "production" : environment);
           if (live && !contentLinkReadFits(live, 2 * 1024 * 1024)) throw new Error("Published Program read too large");
-          return reply(req, res, { ...(live ? { kind: "record", published: live } : { kind: "background", bytes: bytes.toString("base64") }),
+          const withdrawn = response.headers.get(WITHDRAWN_ADDRESSES_HEADER);
+          response.headers.delete(WITHDRAWN_ADDRESSES_HEADER);
+          return reply(req, res, { ...(live ? { kind: "record", published: live } : { kind: "background", bytes: bytes.toString("base64"),
+            ...(withdrawn ? { withdrawn: JSON.parse(withdrawn) } : {}) }),
             status: response.status,
             // The key-art files stop with the prepared output, so a live reply keeps its deadline.
             headers: { ...Object.fromEntries([...response.headers].filter(([name]) => !live || name === "x-njpbs-background-expires-at")),

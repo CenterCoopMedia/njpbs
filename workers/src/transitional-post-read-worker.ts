@@ -112,6 +112,17 @@ function object(value: unknown): value is Record<string, unknown> {
 function validReply(value: unknown): value is NoBuildPostReply {
   return object(value) && ["pass", "post", "alias", "gone", "receipts", "partial-receipts", "background", "record", "static"].includes(String(value.kind));
 }
+/** The CMS's list of withdrawals since a background output, as a catalog of
+ * exactly those Posts, or null when it is malformed or names another revision. */
+function declaredWithdrawals(value: unknown, revision: number | null): { catalog: WithdrawnSlugs; pages: string[] } | null {
+  if (!object(value) || value.revision !== revision || !Array.isArray(value.posts) || !Array.isArray(value.pages) ||
+      value.pages.some(path => typeof path !== "string" || !path.startsWith("/")) ||
+      value.posts.some(post => !object(post) || typeof post.postId !== "string" || !Array.isArray(post.slugs) ||
+        !post.slugs.length || post.slugs.some(slug => !isPostRouteSlug(slug)))) return null;
+  const posts = value.posts as { postId: string; slugs: string[] }[];
+  return { pages: value.pages as string[], catalog: { withdrawalRevision: revision!,
+    slugs: new Set(posts.flatMap(post => post.slugs)), postSlugsById: new Map(posts.map(post => [post.postId, post.slugs[0]])) } };
+}
 function blocksWithdrawalFallback(reply: NoBuildPostReply): boolean {
   return reply.kind === "background" && reply.status === 503 &&
     reply.headers?.[UNAVAILABLE_REASON_HEADER] === "background-withdrawal-unverified";
@@ -326,8 +337,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let fresh = false;
       try {
         running.readOrder = ++authority.order;
-        const options: NoBuildPostReadOptions | undefined = usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs
-          ? { withdrawalCatalog: true } : undefined;
+        const options: NoBuildPostReadOptions | undefined = isIndependentPostBackgroundPath(path) ? {
+          ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
+          withdrawnAddresses: true } : undefined;
         const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method, options)));
         if (!validReply(reply) || useAssetsForUnavailablePost(reply.status ?? 200) && !blocksWithdrawalFallback(reply)) {
           throw new Error("Public authority unavailable");
@@ -788,10 +800,15 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const withdrawalHeader = route.reply.kind === "background"
         ? route.reply.headers?.["x-njpbs-background-withdrawal-revision"] : undefined;
       const requiredRevision = withdrawalHeader === undefined ? null : Number(withdrawalHeader);
+      // The CMS names every withdrawal since these bytes, so no catalog read can lag them.
+      const declared = route.reply.kind === "background" && route.reply.withdrawn !== undefined
+        ? declaredWithdrawals(route.reply.withdrawn, requiredRevision) : undefined;
+      if (declared === null) return unavailableWithoutCopy(request, "declared-withdrawal-invalid");
       if (requiredRevision !== null && (!Number.isSafeInteger(requiredRevision) || requiredRevision <= 0 ||
-          !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs)) {
+          !declared && (!usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
+      const readWithdrawals = declared ? async () => declared.catalog : dependencies.readWithdrawnSlugs!;
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const bound = catalog.state === "ready" ? catalog : route;
       const expiresAt = withdrawalKnown ? Math.min(bound.staleUntil, route.staleUntil)
@@ -821,13 +838,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           return structuredClone(route.reply);
         } });
       // Read GET list bytes for a qualified HEAD so both methods make the same decision.
-      const filterWithdrawal = requiredRevision !== null && filterableList(path);
+      const filterWithdrawal = requiredRevision !== null && (filterableList(path) || !!declared && !catalogOnlyDependency(path));
       let response = await worker.fetch(filterWithdrawal && request.method === "HEAD"
         ? new Request(workerRequest, { method: "GET" }) : workerRequest);
       if (filterWithdrawal) {
         if (response?.status !== 200 || !response.body) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         try {
-          response = await withoutWithdrawnPosts(path, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence, requiredRevision);
+          response = await withoutWithdrawnPosts(path, response, readWithdrawals, dependencies.readAbsence, requiredRevision, declared?.pages);
         } catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
         if (!response) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         if (request.method === "HEAD") {
@@ -836,7 +853,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         }
       } else if (requiredRevision !== null) {
         try {
-          if ((await dependencies.readWithdrawnSlugs!()).withdrawalRevision < requiredRevision) {
+          if ((await readWithdrawals()).withdrawalRevision < requiredRevision) {
             return unavailableWithoutCopy(request, "list-withdrawal-unknown");
           }
         } catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
