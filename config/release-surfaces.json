@@ -937,7 +937,7 @@
     {"id":"pubr-artifact-binding","kind":"release","sources":["functions/lib/cms-public-deployment-writeback.js","functions/lib/cms-publish-artifact.js","functions/lib/publish-build-state.js","functions/lib/publish-reconcile.js","scripts/update-publish-status.cjs"],"states":["unbound","bound","uncertain_bound","retry_bound","settled"]},
     {"id":"pubr-media-manifest","kind":"release","sources":["functions/lib/public-media-manifest-store.js"],"states":["absent","header","partially_staged","staged","verified"]},
     {"id":"pubr-media-lifecycle","kind":"release","sources":["functions/lib/cms-publication-baseline-recovery.js","functions/lib/public-media-lifecycle-activation.js"],"states":["disabled_initial","enabled","disabled_recovery"]},
-    {"id":"pubr-health-observation","kind":"release","sources":["publisher/publication-health.ts"],"states":["healthy","overdue","uncertain","exhausted","unreadable","withdrawal_overdue"]},
+    {"id":"pubr-health-observation","kind":"release","sources":["publisher/publication-health.ts"],"states":["healthy","overdue","uncertain","exhausted","unreadable","withdrawal_unverified"]},
     {"id":"pubr-wake-observation","kind":"release","sources":["publisher/pending-work.ts"],"states":["idle","wake","billing_disabled","unhealthy"]},
     {"id":"pubr-execution-renewal","kind":"release","sources":["site/scripts/public-release-pair-execution-renewal.ts"],"states":["cold","pending","cached","failed","aborted"]},
     {"id":"pubr-video-withdrawal-intent","kind":"release","sources":["functions/lib/public-video-withdrawal.js"],"states":["absent","pending","retry_reserved","partially_remaining","acknowledged"]},

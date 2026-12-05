@@ -169,13 +169,8 @@ export async function readPublicationHealth({ read, listDuePreparations, listOwn
     const goodWithdrawals = good?.receipt.withdrawalRevision ?? 0;
     const withdrawal = good && (goodWithdrawals < listedWithdrawals.listedWithdrawalRevision(context) || goodWithdrawals > withdrawalRevision ||
       (!output.contextOnly && output.after?.visible === false && good.after?.visible === true));
-    if (withdrawal) {
-      // Match the serving owner's repeated-removal rule: only the deadline for
-      // this withdrawal revision may replace verification time plus 60 seconds.
-      const pilotDeadline = output.withdrawalDeadlineRevision === withdrawalRevision ? output.withdrawalDeadline : null;
-      const deadline = pilotDeadline ?? Math.min(good.receipt.verifiedAt, good.receipt.sourceReadAt ?? good.receipt.verifiedAt) + 60_000;
-      if (!Number.isFinite(deadline)) reasons.add("state_unreadable");
-      else if (observedAt() >= deadline) reasons.add("withdrawal_overdue");
+    if (withdrawal && !listedWithdrawals.postWithdrawalsCover(context, good.receipt)) {
+      reasons.add("withdrawal_unverified");
     }
     if (typeof output.taskPath !== "string" ||
         !new RegExp(`^cmsPublishQueue/[A-Za-z0-9_-]{1,200}/backgroundOutputs/${family}(?:-[0-9]+)?$`).test(output.taskPath)) {

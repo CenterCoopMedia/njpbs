@@ -8,7 +8,7 @@ import { encodeWithdrawalManifest, readWithdrawalObject, withdrawalManifestKey,
 type Data = Record<string, any>;
 export const WITHDRAWAL_PUBLISH_TIMEOUT_MS = 30_000;
 const STATIC_DOCUMENT_RESPONSE_BYTES = 8 * 1024 * 1024;
-export type CatalogObservation = { contextRevision: number; pointer: Data; owners: Data[];
+export type CatalogObservation = { contextRevision: number; withdrawalRevision?: number; pointer: Data; owners: Data[];
   queues: Map<string, Data>; posts: Map<string, Data>; recordFamilies?: string[] };
 export type CatalogStore = {
   get(key: string): Promise<WithdrawalObject | null>;
@@ -40,12 +40,17 @@ const OWNER_PATH = "system/publicDeployment/noBuildPostOwners";
 const LEGACY_PATH = "system/publicDeployment/noBuildPosts/current";
 const CONTEXT_PATH = "system/publicDeployment/contexts/public";
 const OWNER_FIELDS = ["schemaVersion", "postId", "operationId", "sourceVersion", "generation", "visible", "ownedSlugs", "mode", "rendererSha",
+  "durableWithdrawal.schemaVersion", "durableWithdrawal.postId", "durableWithdrawal.operationId", "durableWithdrawal.sourceVersion",
+  "durableWithdrawal.revision", "durableWithdrawal.ownedSlugs",
   "staticProof.schemaVersion", "staticProof.postId", "staticProof.operationId", "staticProof.sourceVersion",
   "staticProof.visible", "staticProof.slug", "staticProof.ownedSlugs", "staticProof.snapshotDigest", "staticProof.contextDigest"];
-const MASK = [...OWNER_FIELDS, "revision", "state", "activeCommitSha", "phase", "commitSha", "serializerId",
+const MASK = [...OWNER_FIELDS, "revision", "withdrawalRevision", "state", "activeCommitSha", "phase", "commitSha", "serializerId",
   "cloud.phase", "cloud.commitSha", "cloud.serializerId",
   "transport", "noBuildPost.postId", "noBuildPost.operationId", "noBuildPost.sourceVersion",
-  "noBuildPost.visible", "noBuildPost.ownedSlugs", "noBuildPost.generation"];
+  "noBuildPost.visible", "noBuildPost.ownedSlugs", "noBuildPost.generation",
+  "familyPublication.kind", "familyPublication.id", "familyPublication.operation.operationId",
+  "familyPublication.operation.sourceVersion", "familyPublication.operation.visible",
+  "familyPublication.operation.ownedSlugs", "familyPublication.operation.generation"];
 const PAGE_OWNER_FIELDS = ["schemaVersion", "pageId", "operationId", "sourceVersion", "generation", "visible", "ownedPaths",
   "durableWithdrawal.schemaVersion", "durableWithdrawal.pageId", "durableWithdrawal.operationId", "durableWithdrawal.sourceVersion",
   "durableWithdrawal.revision", "durableWithdrawal.ownedPaths", "durableWithdrawal.snapshotDigest", "durableWithdrawal.contextRevision"];
@@ -107,13 +112,18 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
     if (context.schemaVersion !== 1 || !Number.isSafeInteger(context.revision) || context.revision < 1 ||
         !["starting", "ready", "paused"].includes(cloud?.phase) || cloud.commitSha !== options.commitSha ||
         cloud.serializerId !== target.serializerId) refuse();
-    // Only withdrawal candidates are read, never every owner (#1140). Catalogs
-    // only append tombstones, so a visible native owner cannot add one.
+    // The release runner settles public Worker activation before it deploys
+    // the publisher. install-dev-publisher also requires an idle pointer at
+    // this commit before it uploads the publisher.
+    if (!pages && !records && pointer.activeCommitSha !== options.commitSha) refuse();
+    // A visible owner can retain a withdrawal made before its current operation.
+    // Read that marker along with older invisible and static owners (#1140).
     const ownerCollection = ownerPath.split("/").at(-1)!;
-    const filters = pages || records
-      ? [{ unaryFilter: { field: { fieldPath: "durableWithdrawal.operationId" }, op: "IS_NOT_NULL" } }]
-      : [{ fieldFilter: { field: { fieldPath: "visible" }, op: "EQUAL", value: { booleanValue: false } } },
-        { fieldFilter: { field: { fieldPath: "mode" }, op: "EQUAL", value: { stringValue: "static" } } }];
+    const markerFilter = { unaryFilter: { field: { fieldPath: "durableWithdrawal.operationId" }, op: "IS_NOT_NULL" } };
+    const filters = [markerFilter, ...(pages || records ? [] : [
+      { fieldFilter: { field: { fieldPath: "visible" }, op: "EQUAL", value: { booleanValue: false } } },
+      { fieldFilter: { field: { fieldPath: "mode" }, op: "EQUAL", value: { stringValue: "static" } } },
+    ])];
     const owners: Data[] = [], names = new Set<string>();
     const prefix = `${base.split("/v1/")[1]}/${ownerPath}/`;
     for (const where of filters) {
@@ -134,7 +144,7 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
           if (typeof document.name !== "string" || !document.name.startsWith(prefix)) refuse();
           const owner = fields(document.fields ?? {}), id = document.name.slice(prefix.length);
           if (owner[idField] !== id) refuse();
-          if (names.has(id)) continue; // A static withdrawn owner answers both queries.
+          if (names.has(id)) continue; // One owner can answer more than one query.
           names.add(id); owners.push(owner);
         }
         if (owners.length > WITHDRAWAL_MANIFEST_POSTS) refuse();
@@ -159,12 +169,12 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
     // say visible before hydration can be skipped. Unknown proofs are read.
     // Keep all owner metadata fresh; hydrate after that state changes.
     // A republished Page may still carry an older marker and must be included.
-    const candidates = owners.filter(owner => pages || records ? Boolean(owner.durableWithdrawal) :
-      owner.visible !== true || owner.mode === "static" && owner.staticProof?.visible !== true);
+    const candidates = owners.filter(owner => Boolean(owner.durableWithdrawal) || !pages && !records &&
+      (owner.visible !== true || owner.mode === "static" && owner.staticProof?.visible !== true));
     for (let offset = 0; offset < candidates.length; offset += 25) {
       const batch = candidates.slice(offset, offset + 25);
       const operations = [...new Set(batch.flatMap(owner => [owner.operationId,
-        ...((pages || records) && owner.durableWithdrawal ? [owner.durableWithdrawal.operationId] : [])]))];
+        ...(owner.durableWithdrawal ? [owner.durableWithdrawal.operationId] : [])]))];
       if (operations.some(id => typeof id !== "string" || !/^[A-Za-z0-9]{20}$/.test(id))) refuse();
       const rows = await read(operations.map(id => `cmsPublishQueue/${id}`));
       const native = batch.filter(owner => owner.mode !== "static"), statics = batch.filter(owner => owner.mode === "static");
@@ -185,7 +195,7 @@ export async function observeWithdrawalCatalog(options: { account: string; commi
     }
     const namespace = controls.get(RECORD_NAMESPACE_PATH);
     if (records && namespace && Object.keys(namespace).length && (namespace.schemaVersion !== 1 || !Array.isArray(namespace.families))) refuse();
-    return { contextRevision: context.revision, pointer, owners, queues, posts,
+    return { contextRevision: context.revision, withdrawalRevision: context.withdrawalRevision ?? 0, pointer, owners, queues, posts,
       ...(records ? { recordFamilies: namespace?.families ?? [] } : {}) };
   } finally {
     try { const response = await request(`${base}:rollback`, { method: "POST", headers, redirect: "manual",
@@ -235,10 +245,36 @@ async function staticPublication(owner: Data, observation: CatalogObservation): 
   return proof;
 }
 
+/** A newer owner must retain the routes and the committed operation that withdrew them. */
+export function matchesRetainedWithdrawal(owner: Data, marker: Data, operation: Data | undefined,
+  id: "postId" | "pageId", routes: "ownedSlugs" | "ownedPaths"): boolean {
+  return marker.schemaVersion === 1 && marker[id] === owner[id] &&
+    Array.isArray(owner[routes]) && Array.isArray(marker[routes]) && marker[routes].every((route: unknown) => owner[routes].includes(route)) &&
+    Number.isSafeInteger(marker.revision) && marker.revision > 0 && Number.isSafeInteger(owner.generation) &&
+    Number.isSafeInteger(marker.sourceVersion) && marker.sourceVersion > 0 &&
+    (owner.operationId === marker.operationId ? owner.visible === false && owner.generation === marker.revision &&
+      owner.sourceVersion === marker.sourceVersion : owner.generation > marker.revision) &&
+    operation?.[id] === marker[id] && operation?.operationId === marker.operationId && operation?.visible === false &&
+    operation?.generation === marker.revision && operation?.sourceVersion === marker.sourceVersion &&
+    JSON.stringify(operation?.[routes]) === JSON.stringify(marker[routes]);
+}
+
+function postWithdrawalOperation(queue: Data | undefined): Data | undefined {
+  if (queue?.transport === "post-no-build-v1") return queue.noBuildPost;
+  if (queue?.transport === "release-pair-publication-v2" && queue.familyPublication?.kind === "post") {
+    return { ...queue.familyPublication.operation, postId: queue.familyPublication.id };
+  }
+}
+
 export async function mergeWithdrawalCatalog(previous: WithdrawalManifest | null, observation: CatalogObservation,
   workerName: string, verifiedAt = Date.now()): Promise<WithdrawalManifest> {
-  if (previous && previous.contextRevision > observation.contextRevision) refuse();
+  const observedWithdrawal = observation.withdrawalRevision ?? 0;
+  const priorWithdrawal = previous?.withdrawalRevision ?? 0;
+  if (previous && previous.contextRevision > observation.contextRevision ||
+      !Number.isSafeInteger(observedWithdrawal) || observedWithdrawal < priorWithdrawal ||
+      observedWithdrawal > observation.contextRevision) refuse();
   const entries = new Map((previous?.withdrawals ?? []).map(entry => [entry.postId, entry]));
+  let complete = true;
   const retain = (entry: Withdrawal) => {
     const old = entries.get(entry.postId);
     if (old && old.revision > entry.revision) return;
@@ -251,28 +287,28 @@ export async function mergeWithdrawalCatalog(previous: WithdrawalManifest | null
     if (owner.schemaVersion !== 1 || !Number.isSafeInteger(owner.sourceVersion) || owner.sourceVersion < 1 ||
         !Number.isSafeInteger(owner.generation) || owner.generation < 1 ||
         typeof owner.visible !== "boolean" || !Array.isArray(owner.ownedSlugs)) refuse();
-    const queue = observation.queues.get(owner.operationId), operation = queue?.noBuildPost;
-    const post = observation.posts.get(owner.postId);
     const proof = await staticPublication(owner, observation);
     if (proof) {
       if (!proof.visible) retain({ postId: owner.postId, operationId: owner.operationId, revision: owner.generation,
         sourceVersion: proof.sourceVersion, ownedSlugs: proof.ownedSlugs, verifiedAt });
+    }
+    // An old, still-invisible owner remains its own withdrawal proof. New
+    // withdrawals preserve their proof even when another operation takes over.
+    const marker = owner.durableWithdrawal ?? (owner.visible || proof ? null : { ...owner, revision: owner.generation });
+    if (!marker) continue;
+    const post = observation.posts.get(owner.postId);
+    const conflict = !proof && owner.operationId === marker.operationId && post && Object.keys(post).length &&
+      (post.published?.sourceVersion !== marker.sourceVersion || !owner.ownedSlugs.includes(post.published?.metadata?.slug) || visible(post));
+    const operation = postWithdrawalOperation(observation.queues.get(marker.operationId));
+    if (conflict || !matchesRetainedWithdrawal(owner, marker, operation, "postId", "ownedSlugs")) {
+      complete = false;
       continue;
     }
-    // The unpublish transaction wrote this owner. Its absence does not wait for
-    // the publisher's confirmation, so a failed job cannot keep a Post readable.
-    if (owner.visible || queue?.transport !== "post-no-build-v1" ||
-        operation?.postId !== owner.postId || operation.operationId !== owner.operationId ||
-        operation.generation !== owner.generation ||
-        operation.sourceVersion !== owner.sourceVersion || operation.visible !== false ||
-        JSON.stringify(operation.ownedSlugs) !== JSON.stringify(owner.ownedSlugs)) continue;
-    if (post && Object.keys(post).length && (post.published?.sourceVersion !== owner.sourceVersion ||
-        !owner.ownedSlugs.includes(post.published?.metadata?.slug) ||
-        visible(post))) continue;
-    retain({ postId: owner.postId, operationId: owner.operationId, revision: owner.generation,
-      sourceVersion: owner.sourceVersion, ownedSlugs: [...new Set([...(entries.get(owner.postId)?.ownedSlugs ?? []), ...owner.ownedSlugs])], verifiedAt });
+    retain({ postId: owner.postId, operationId: marker.operationId, revision: marker.revision,
+      sourceVersion: marker.sourceVersion, ownedSlugs: marker.ownedSlugs, verifiedAt });
   }
-  const value = { schemaVersion: 1, workerName, contextRevision: observation.contextRevision, withdrawals: [...entries.values()] };
+  const value = { schemaVersion: 1, workerName, contextRevision: observation.contextRevision,
+    withdrawalRevision: complete ? observedWithdrawal : priorWithdrawal, withdrawals: [...entries.values()] };
   return JSON.parse(encodeWithdrawalManifest(value, workerName));
 }
 

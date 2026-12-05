@@ -24,7 +24,7 @@ it.each(["missing", "pending", "old manifest", "promoted", "failed replacement",
     }
     if (["expired", "withdrawal expired"].includes(mode)) {
       context.revision++;
-      receipt.verifiedAt -= mode === "expired" ? background.MAX_STALE_MS : background.WITHDRAWAL_STALE_MS;
+      if (mode === "expired") receipt.verifiedAt -= background.MAX_STALE_MS;
       if (mode === "withdrawal expired") context.withdrawalRevision++;
     }
     if (mode === "wrong owner") state.owner = "unknown";

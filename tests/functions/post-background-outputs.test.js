@@ -100,8 +100,8 @@ async function accept(queueId, nextDocument, worker = owner(), { abort = false, 
     if (abort) throw new Error("abort publication");
   });
 }
-async function request(path, worker = owner(), method = "GET") {
-  return worker.serve(new Request(`https://example.test${path}`, { method }));
+async function request(path, worker = owner(), method = "GET", withdrawalCatalog = false) {
+  return worker.serve(new Request(`https://example.test${path}`, { method }), { withdrawalCatalog });
 }
 async function task(queueId, output) {
   return (await db.doc(`cmsPublishQueue/${queueId}/backgroundOutputs/${output}`).get()).data();
@@ -188,10 +188,6 @@ describe("Post background publication at the database, artifact and HTTP boundar
       const messages = [];
       const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time,
         send: async message => { messages.push(message); } });
-      time += 59_999;
-      expect((await request("/posts/")).status).toBe(200);
-      await check();
-      time++;
       expect((await request("/posts/")).status).toBe(503);
       await check();
       expect(messages).toEqual([]);
@@ -224,7 +220,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
       await check();
       expect(messages).toHaveLength(1);
       expect(messages[0]).toContain("NJ PBS listings");
-      expect(messages[0]).toContain("Withdrawal stale limit reached");
+      expect(messages[0]).toContain("does not cover a withdrawal");
       await check();
       expect(messages).toHaveLength(1);
     });
@@ -537,19 +533,23 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/posts/")).status).toBe(200);
   });
 
-  it("does not extend the first withdrawal deadline on republish or another withdrawal", async () => {
+  it("requires the newest catalog revision after republish and another Post withdrawal", async () => {
     await accept("publish-1", document());
     await owner().recover();
     time += 120_000;
     await accept("withdraw-1", document(2, { publiclyVisible: false }));
-    const deadline = time + 60_000;
-    await db.doc("backgroundTestContext/current").set({ digest: digest("withdrawal"), withdrawalRevision: 1 });
-    time += 30_000;
+    const context = db.doc("backgroundTestContext/current");
+    await context.set({ digest: digest("withdrawal"), withdrawalRevision: 1, postWithdrawalRevision: 1 });
+    expect((await request("/posts/")).status).toBe(503);
+    const first = await request("/posts/", owner(), "GET", true);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("x-njpbs-background-withdrawal-revision")).toBe("1");
     await accept("republish", document(3));
     await accept("withdraw-2", document(4, { publiclyVisible: false }));
-    expect((await request("/posts/")).status).toBe(200);
-    time = deadline;
-    expect((await request("/posts/")).status).toBe(503);
+    await context.update({ digest: digest("withdrawal two"), postWithdrawalRevision: 2 });
+    const second = await request("/posts/", owner(), "GET", true);
+    expect(second.status).toBe(200);
+    expect(second.headers.get("x-njpbs-background-withdrawal-revision")).toBe("2");
   });
 
   it("serves the replacement when a family verifies during the old artifact read", async () => {
@@ -565,12 +565,12 @@ describe("Post background publication at the database, artifact and HTTP boundar
   it("does not return an artifact whose stale deadline passed during its read", async () => {
     await accept("publish-1", document());
     await owner().recover();
-    await accept("withdraw-1", document(2, { publiclyVisible: false }));
-    onRead = async () => { onRead = null; time += 60_000; };
+    await accept("publish-2", document(2));
+    onRead = async () => { onRead = null; time = start + background.MAX_STALE_MS; };
     expect((await request("/posts/")).status).toBe(503);
   });
 
-  it("logs delayed work and alerts withdrawal expiry after the rebuild window", async () => {
+  it("logs delayed work and alerts a blocked withdrawal after the rebuild window", async () => {
     const messages = [];
     const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time,
       send: async message => { messages.push(message); } });
@@ -592,16 +592,12 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await owner().recover();
     await accept("withdraw-1", document(3, { publiclyVisible: false }));
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 1 });
-    time += 59_999;
     await check();
     expect(messages).toHaveLength(0);
-    time++;
-    await check();
-    expect(messages).toHaveLength(0);
-    time += 840_000;
+    time += 900_000;
     await check();
     expect(messages).toHaveLength(1);
-    expect(messages.every(message => message.includes("Withdrawal stale limit"))).toBe(true);
+    expect(messages.every(message => message.includes("does not cover a withdrawal"))).toBe(true);
   });
 
   it("alerts when the age limit blocks previously delayed output", async () => {
@@ -687,7 +683,6 @@ describe("Post background publication at the database, artifact and HTTP boundar
   });
 
   // #3096 option 1: October 10's release gap must serve last-good output.
-  // #3057 comment 6102461430 retains the first 60s removal deadline.
   it("serves a prior release silently and alerts only when its safety contract blocks output", async () => {
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1 });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
@@ -742,7 +737,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/posts/", reader)).status).toBe(200);
   });
 
-  it.each(["before", "during"])("enforces withdrawal %s release regeneration at 60 seconds and defers alerts", async when => {
+  it.each(["before", "during"])("checks the withdrawal class %s release regeneration and defers alerts", async when => {
     await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).set({ schemaVersion: 1, revision: 1, withdrawalRevision: 0 });
     await db.doc("backgroundTestContext/current").set({ digest: contextRevision.publicContextDigest(1) });
     await accept("publish-1", document());
@@ -759,8 +754,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
       await owner().recover();
     }
     await accept("withdraw-1", document(2, { publiclyVisible: false }));
-    await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 1 });
-    const deadline = time + 60_000;
+    await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 1, postWithdrawalRevision: 1 });
     if (when === "before") await release();
     const reader = owner({ accepting: false, readContextInTransaction: transaction =>
       contextRevision.readPublicBackgroundContextInTransaction(transaction, db) });
@@ -768,23 +762,24 @@ describe("Post background publication at the database, artifact and HTTP boundar
     const check = () => alerts.checkPostBackgroundAlerts({ firestore: db, now: () => time,
       send: async message => { messages.push(message); } });
     await check();
-    time = deadline - 1;
-    for (const path of Object.values(files).flat()) expect((await request(path, reader)).status, path).toBe(200);
-    // A second code release must not renew the withdrawal budget either.
+    const qualified = await request("/posts/", reader, "GET", true);
+    expect(qualified.status).toBe(200);
+    expect(qualified.headers.get("x-njpbs-background-withdrawal-revision")).toBe("1");
+    expect((await request("/posts/", reader)).status).toBe(503);
     await db.doc("system/publicDeployment").update({ activeCommitSha: "c".repeat(40) });
-    time = deadline;
+    await db.doc(contextRevision.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 2 });
     for (const path of Object.values(files).flat()) {
       for (const method of ["GET", "HEAD"]) {
-        const response = await request(path, reader, method);
+        const response = await request(path, reader, method, true);
         expect(response.status, path).toBe(503);
         expect(response.headers.get("cache-control")).toBe("no-store");
       }
     }
     await check();
     expect(messages).toEqual([]);
-    time += 840_000;
+    time += 900_000;
     await check();
-    expect(messages.filter(message => message.includes("Withdrawal stale limit"))).toHaveLength(1);
+    expect(messages.filter(message => message.includes("does not cover a withdrawal"))).toHaveLength(1);
   });
 
   it("refuses legacy receipts across releases until an asset-bearing replacement verifies", async () => {
@@ -872,7 +867,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/_astro/new.def456.css")).status).toBe(200);
   });
 
-  it("rejects corrupt retained assets and withdrawals that expire during asset reads", async () => {
+  it("rejects corrupt retained assets and checks withdrawals that commit during asset reads", async () => {
     await accept("publish-1", document());
     await owner().recover();
     const assetPath = "/_astro/old.abc123.css";
@@ -887,8 +882,10 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request(assetPath)).status).toBe(503);
     await db.doc("backgroundTestContext/current").update({ rendererSha: "b".repeat(40) });
     await owner().recover();
-    await accept("withdraw-1", document(2, { publiclyVisible: false }));
-    onRead = async () => { onRead = null; time += 60_000; };
+    onRead = async () => {
+      onRead = null;
+      await accept("withdraw-1", document(2, { publiclyVisible: false }));
+    };
     expect((await request(assetPath)).status).toBe(503);
   });
 
@@ -900,11 +897,9 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/posts/")).status).toBe(200);
     time++;
     expect((await request("/posts/")).status).toBe(503);
-    // Another Post, author or media removal uses the shared safety marker.
+    // A withdrawal without Post-only proof blocks the older output immediately.
     time = start + 59_999;
     await db.doc("backgroundTestContext/current").update({ withdrawalRevision: 1 });
-    expect((await request("/posts/")).status).toBe(200);
-    time++;
     expect((await request("/posts/")).status).toBe(503);
   });
 
@@ -1038,11 +1033,11 @@ describe("Post background publication at the database, artifact and HTTP boundar
     fail = "home";
     await owner().recover();
     expect((await db.doc("cmsHomeSourceCatalogs/home-2").get()).exists).toBe(false);
-    expect(await (await request("/_home-sources.json")).json()).toEqual(snapshot);
-    expect(await (await request("/")).text()).toBe("home revision 1: Public story");
-    time += 60_000;
+    expect((await db.doc(`cmsHomeSourceCatalogs/${snapshot.editorial.receipt.buildBatchId}`).get()).data()).toEqual(snapshot.editorial);
+    expect((await request("/_home-sources.json")).status).toBe(503);
     expect((await request("/")).status).toBe(503);
     fail = null;
+    time = (await task("pulled", "home")).nextAttemptAt;
     await owner().recover();
     expect(await (await request("/")).text()).toBe("home revision 2: Removed");
     // A later publication must keep a previously activated Home current even
@@ -1129,8 +1124,6 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await accept("publish-1", document());
     await owner().recover();
     await accept("withdraw-1", document(2, { publiclyVisible: false }));
-    for (const path of Object.values(files).flat()) expect((await request(path, owner({ enabled: false }))).status, path).toBe(200);
-    time += 60_000;
     for (const path of Object.values(files).flat()) expect((await request(path, owner({ enabled: false }))).status, path).toBe(503);
     files.listings = ["/posts/"];
     files.authors = ["/authors/new-author/"];
@@ -1146,7 +1139,7 @@ describe("Post background publication at the database, artifact and HTTP boundar
     }
   });
 
-  it("uses the withdrawal deadline when withdrawal commits during an artifact read", async () => {
+  it("refuses the old artifact when a withdrawal commits during its read", async () => {
     await accept("publish-1", document());
     await owner().recover();
     onRead = async () => {
@@ -1154,10 +1147,8 @@ describe("Post background publication at the database, artifact and HTTP boundar
       await accept("withdraw-1", document(2, { publiclyVisible: false }));
     };
     const response = await request("/feeds/news.xml");
-    expect(response.status).toBe(200);
-    expect(response.headers.get("x-njpbs-background-expires-at")).toBe(String(start + 60_000));
-    time += 60_000;
-    expect((await request("/feeds/news.xml")).status).toBe(503);
+    expect(response.status).toBe(503);
+    expect(response.headers.get("x-njpbs-unavailable-reason")).toBe("background-withdrawal-unverified");
   });
 
   it("requires a new generation even when republication reuses identical public bytes", async () => {
@@ -1249,7 +1240,6 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect((await request("/posts/index.html")).status).toBe(200);
     expect((await request("/posts")).status).toBe(200);
     await accept("withdraw-1", document(2, { publiclyVisible: false }));
-    time += 60_000;
     for (const path of ["/posts", "/posts/index.html", "/p%6fsts/", "/p%2525256fsts/",
       "/p%25252525252525252525256fsts/", `/p%${"25".repeat(40)}6fsts/`,
       "/posts%252f", "/posts/?page=2", "/authors/old-author/index.html",
@@ -1525,9 +1515,6 @@ it.each(["node-compute", "cloudflare"])("keeps %s release fallback and enforces 
     expect((await db.doc(`cmsBackgroundOutputs/${output}`).get()).data().receipt.runtime).toEqual(previous);
   }
   await accept("release-gap-withdrawal", document(2, { publiclyVisible: false }), owner({ runtime: current }));
-  time += 59_999;
-  for (const output of outputs) expect((await request(files[output][0])).status).toBe(200);
-  time++;
   for (const output of outputs) expect((await request(files[output][0])).status).toBe(503);
 });
 

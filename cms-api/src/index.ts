@@ -138,6 +138,8 @@ export class StaffSiteEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   }
 }
 
+export type NoBuildPostReadOptions = { buildBatchId: string; versionId: string } | { withdrawalCatalog: true };
+
 export interface NoBuildPostReply {
   kind: "pass" | "post" | "alias" | "gone" | "receipts" | "partial-receipts" | "background" | "record" | "baseline-probe" | "static";
   receipt?: { schemaVersion: 1; postId: string; operationId: string; rendererSha: string;
@@ -344,7 +346,7 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
   }
 
   async getNoBuildPost(path: string, rendererSha: string, method = "GET",
-    probe?: { buildBatchId: string; versionId: string }): Promise<NoBuildPostReply> {
+    options?: NoBuildPostReadOptions): Promise<NoBuildPostReply> {
     const dev = this.env.CMS_DEPLOYMENT_ENVIRONMENT === "development" ||
       this.env.FIREBASE_PROJECT_ID === "njpbs-site-dev" ||
       this.env.FUNCTIONS_ORIGIN === "https://us-central1-njpbs-site-dev.cloudfunctions.net" ||
@@ -358,9 +360,11 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
         !/^[a-f0-9]{40}$/.test(rendererSha) || !["GET", "HEAD"].includes(method)) {
       throw new PublicContentRpcError("Public content request was refused");
     }
+    const probe = options && "buildBatchId" in options ? options : undefined;
+    const withdrawalCatalog = options && "withdrawalCatalog" in options ? options.withdrawalCatalog : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
       method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "no-build-post-v1", path, rendererSha, method, probe }),
+      body: JSON.stringify({ mode: "no-build-post-v1", path, rendererSha, method, probe, withdrawalCatalog }),
       redirect: "manual", signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");

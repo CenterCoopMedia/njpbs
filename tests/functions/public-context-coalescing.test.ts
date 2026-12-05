@@ -456,8 +456,11 @@ it.each(["preparation", "family"])("alerts a terminal %s failure immediately eve
 
 it("finishing frozen bytes never renews withdrawal grace for a change accepted during preparation", async () => {
   await enqueue(1); await prepared(1);
+  await db.doc(`cmsPublishQueue/${id(1)}/backgroundPreparation/${context.publicContextDigest(1)}`).update({
+    "frozenContext.withdrawalRevision": 1, "frozenContext.recordWithdrawalRevision": 1,
+  });
   vi.setSystemTime(epoch + 90_000); await enqueue(2);
-  await db.doc(context.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 1 });
+  await db.doc(context.PUBLIC_CONTEXT_PATH).update({ withdrawalRevision: 2, recordWithdrawalRevision: 2 });
   vi.setSystemTime(epoch + 240_000);
   const owner = background.createPostBackgroundOutputs({ firestore: db, runtime, enabled: true, recoveryOutputs: ["listings"],
     readContextInTransaction: transaction => publication.readSelectedPublicContextInTransaction({ transaction, firestore: db, operationId: id(1), runtime }),
@@ -466,9 +469,9 @@ it("finishing frozen bytes never renews withdrawal grace for a change accepted d
       files: [{ path: "/posts/", bytes: "frozen", contentType: "text/plain" }] }) });
   await owner.recover();
   const state = (await db.doc("cmsBackgroundOutputs/listings").get()).data()!;
-  expect(state.receipt).toMatchObject({ verifiedAt: Date.now(), sourceReadAt: epoch, withdrawalRevision: 0 });
+  expect(state.receipt).toMatchObject({ verifiedAt: Date.now(), sourceReadAt: epoch, withdrawalRevision: 1, recordWithdrawalRevision: 1 });
   expect(background.backgroundHealth(state, background.dependency(null), { digest: context.publicContextDigest(2),
-    rendererSha: runtime.release, withdrawalRevision: 1 }, Date.now()).reason).toBe("withdrawal_expired");
+    rendererSha: runtime.release, withdrawalRevision: 2, recordWithdrawalRevision: 2 }, Date.now()).reason).toBe("withdrawal_unverified");
 });
 
 it.each(["enqueue", "maintenance", "unqueued"])("bypasses withdrawn frozen backoff through %s and fences its live older family writer", async producer => {
@@ -579,7 +582,7 @@ it.each([false, true])("drains accepted work when withdrawal precedes admission 
   if (!queued) {
     const state = (await db.doc("cmsBackgroundOutputs/listings").get()).data()!;
     expect(background.backgroundHealth(state, background.dependency(null), { digest: context.publicContextDigest(2),
-      rendererSha: runtime.release, withdrawalRevision: 1 }, Date.now()).reason).toBe("withdrawal_expired");
+      rendererSha: runtime.release, withdrawalRevision: 1 }, Date.now()).reason).toBe("withdrawal_unverified");
   }
 });
 

@@ -1,7 +1,7 @@
 import targets, { type PublicationTarget } from "../functions/lib/publication-target.js";
 import { pageWithdrawalManifestKey, encodePageWithdrawalManifest, readPageWithdrawalObject,
   type PageWithdrawal, type PageWithdrawalManifest } from "../workers/src/durable-page-withdrawals";
-import { observeWithdrawalCatalog, publishWithdrawalCatalogObject, type CatalogObservation, type CatalogStore } from "./withdrawal-catalog";
+import { matchesRetainedWithdrawal, observeWithdrawalCatalog, publishWithdrawalCatalogObject, type CatalogObservation, type CatalogStore } from "./withdrawal-catalog";
 
 function refuse(): never { throw new Error("Durable Page withdrawal publication is unavailable"); }
 export async function mergePageWithdrawalCatalog(previous: PageWithdrawalManifest | null, observation: CatalogObservation,
@@ -13,21 +13,14 @@ export async function mergePageWithdrawalCatalog(previous: PageWithdrawalManifes
     if (!marker) continue;
     const queue = observation.queues.get(marker.operationId), operation = queue?.noBuildPage;
     const document = observation.posts.get(owner.pageId);
-    if (owner.schemaVersion !== 1 || marker.schemaVersion !== 1 || marker.pageId !== owner.pageId ||
-        typeof owner.visible !== "boolean" || !Array.isArray(owner.ownedPaths) || !Array.isArray(marker.ownedPaths) ||
-        marker.ownedPaths.some((path: unknown) => !owner.ownedPaths.includes(path)) ||
-        !Number.isSafeInteger(owner.generation) || marker.revision > owner.generation ||
-        (owner.operationId === marker.operationId ? owner.visible !== false || owner.generation !== marker.revision ||
-          owner.sourceVersion !== marker.sourceVersion || !document || document.published?.sourceVersion !== marker.sourceVersion ||
-          !document.deleted && (document.publiclyVisible === true || document.publiclyVisible === undefined && document.status === "published") :
-          owner.generation <= marker.revision) ||
+    if (owner.schemaVersion !== 1 || typeof owner.visible !== "boolean" ||
+        !matchesRetainedWithdrawal(owner, marker, operation, "pageId", "ownedPaths") ||
+        (owner.operationId === marker.operationId && (!document || document.published?.sourceVersion !== marker.sourceVersion ||
+          !document.deleted && (document.publiclyVisible === true || document.publiclyVisible === undefined && document.status === "published"))) ||
         !Number.isSafeInteger(marker.contextRevision) || marker.contextRevision < 1 || marker.contextRevision > observation.contextRevision ||
         !/^[a-f0-9]{64}$/.test(marker.snapshotDigest ?? "") || queue?.transport !== "page-no-build-v1" ||
         !["pending", "failed", "success", "cancelled"].includes(queue.status) || operation?.schemaVersion !== 1 ||
-        operation.pageId !== marker.pageId || operation.operationId !== marker.operationId || operation.visible !== false ||
-        operation.generation !== marker.revision || operation.sourceVersion !== marker.sourceVersion ||
-        operation.snapshotDigest !== marker.snapshotDigest || operation.contextRevision !== marker.contextRevision ||
-        JSON.stringify(operation.ownedPaths) !== JSON.stringify(marker.ownedPaths)) refuse();
+        operation.snapshotDigest !== marker.snapshotDigest || operation.contextRevision !== marker.contextRevision) refuse();
     const old = entries.get(marker.pageId);
     if (old && old.revision > marker.revision) continue;
     if (old && old.revision === marker.revision && (old.operationId !== marker.operationId || old.sourceVersion !== marker.sourceVersion)) refuse();

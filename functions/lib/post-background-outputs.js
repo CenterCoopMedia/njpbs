@@ -1,8 +1,7 @@
 "use strict";
 
-// Published output for content-only publication. Withdrawal and staleness bound how long
-// earlier output keeps serving (WITHDRAWAL_STALE_MS, MAX_STALE_MS); a current output has no
-// age limit. Recovery observations go to logs and health; post-background-alerts.js alerts
+// Published output for content-only publication. Earlier output has an age limit
+// and a withdrawal fence. Recovery observations go to logs and health; post-background-alerts.js alerts
 // only when a replacement fails, exhausts automatic recovery or stalls past its window.
 
 const { runtimeFields, ownsPublication, samePublicationOwner, publicationRuntime } = require("./publication-runtime-owner");
@@ -17,6 +16,7 @@ const { SLOW_RETRY_MS, backgroundFailure, publicationAttempt, publicationClaim, 
 const { OUTPUTS, outputForPath, backgroundOutputForPath, canonicalPath, isBackgroundAssetPath } = require("./post-background-paths");
 const { RECORD_FAMILIES, CHECKPOINT_FAMILIES, VIDEO_CATALOG_OUTPUT, outputLimits } = require("./no-build-record-namespace");
 const { readPublicContextRevisionInTransaction, publicContextDigest } = require("./public-context-revision");
+const { postWithdrawalsCover, recordWithdrawalsCover } = require("./listed-withdrawal");
 const SUPPORTED_OUTPUTS = [...OUTPUTS, ...CHECKPOINT_FAMILIES];
 const { storeRecordManifest, readRecordManifest } = require("./post-background-record-manifest");
 const { storeContent, contentKey } = require("./post-background-storage");
@@ -24,7 +24,6 @@ const OWNER = "post-background-v1";
 const LEASE_MS = 60_000;
 const ATTEMPT_MS = 20_000;
 const MAX_STALE_MS = 24 * 60 * 60_000;
-const WITHDRAWAL_STALE_MS = 60_000;
 const ALERT_AFTER_MS = 5 * 60_000;
 const MAX_BYTES = 16 * 1024 * 1024;
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -153,8 +152,9 @@ function bounded(work, signal) {
   });
   return Promise.race([Promise.resolve().then(work), timeout]).finally(() => signal.removeEventListener("abort", abort));
 }
-function unavailable() {
-  return new Response("Content is being updated.", { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
+function unavailable(reason) {
+  return new Response("Content is being updated.", { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "60",
+    ...(reason ? { "X-Njpbs-Unavailable-Reason": reason } : {}) } });
 }
 
 // Only `/_astro/` files are read from a predecessor graph, so only they decide
@@ -184,18 +184,18 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   const withdrawal = good && (goodWithdrawals < (context.listedWithdrawalRevision ?? context.withdrawalRevision) ||
     goodWithdrawals > context.withdrawalRevision ||
     (!state.contextOnly && !source.visible && good.after.visible));
-  // Repeated removals must not extend exposure of an earlier removal. The pilot
-  // carries its first atomic deadline. Other removals use verification + 60s.
-  const pilotDeadline = state.withdrawalDeadlineRevision === context.withdrawalRevision ? state.withdrawalDeadline : null;
-  const withdrawalDeadline = withdrawal ? pilotDeadline ??
-    Math.min(good.receipt.verifiedAt, good.receipt.sourceReadAt ?? good.receipt.verifiedAt) + WITHDRAWAL_STALE_MS : Infinity;
-  const expiresAt = current ? null : Math.min(good ? good.receipt.verifiedAt + MAX_STALE_MS : 0, withdrawalDeadline);
+  // Only the public Worker can apply Post tombstones. It must read a catalog
+  // that covers every intervening withdrawal before serving these bytes.
+  const requiredWithdrawalRevision = !current && withdrawal && postWithdrawalsCover(context, good.receipt)
+    ? context.withdrawalRevision : null;
+  const withdrawalBlocked = !current && withdrawal && requiredWithdrawalRevision === null;
+  const expiresAt = current ? null : good ? good.receipt.verifiedAt + MAX_STALE_MS : 0;
   const pendingSince = state.pendingSince ?? context.changedAt ?? good?.receipt.verifiedAt ?? now;
   const searchLimits = outputLimits("search");
   const searchBytes = good?.receipt.totalBytes ?? [...(good?.receipt.manifest ?? []), ...(good?.receipt.assets ?? [])]
     .reduce((sum, file) => sum + file.size, 0);
   const reason = good && !releaseCompatible ? "release_mismatch" :
-    !current && withdrawal && now >= withdrawalDeadline ? "withdrawal_expired" :
+    withdrawalBlocked ? "withdrawal_unverified" :
     !current && good && now >= expiresAt ? "stale_expired" :
     !current && now - Math.max(pendingSince, context.progressAt ?? 0) >= rebuildAfterMs ? "rebuild_delayed" :
     good && !releaseMatches ? "release_pending" :
@@ -205,19 +205,30 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
       ? "search_capacity" : null;
   // Expose the existing serving fence for notification routing. Detection and
   // the reader's safety limits remain independent of Telegram delivery.
-  const servingBlocked = !good || !releaseCompatible || !current && now >= expiresAt;
-  return { good, current, expiresAt, reason, pendingSince, releaseCompatible, servingBlocked };
+  const servingBlocked = !good || !releaseCompatible || withdrawalBlocked || !current && now >= expiresAt;
+  return { good, current, expiresAt, reason, pendingSince, releaseCompatible, servingBlocked,
+    withdrawalBlocked, requiredWithdrawalRevision };
 }
-function selectServingState(state, source, context, now) {
+function selectServingState(state, source, context, now, record) {
   const health = backgroundHealth(state, source, context, now);
   requireValue(health.good?.receipt && Number.isFinite(health.good.receipt.verifiedAt));
+  const receipt = health.good.receipt;
+  // A verified detail can outlive the shared list only when every intervening
+  // withdrawal came from a record publication.
+  const recordCovered = record?.family === state.output && record.rendererSha === receipt.rendererSha &&
+    Number.isSafeInteger(receipt.recordContextRevision) && receipt.recordContextRevision >= record.contextRevision &&
+    recordWithdrawalsCover(context, receipt);
+  if ((health.withdrawalBlocked && !recordCovered) || (health.requiredWithdrawalRevision !== null && health.servingBlocked)) {
+    throw new BackgroundContractError("background-withdrawal-unverified");
+  }
   // Renderer changes require regeneration, not a reader outage. The same
   // authoritative removal and age limits apply throughout the release gap.
   // A normal Home publication replaces its saved selection. An older immutable
   // Home must yield to Assets until a generation includes that publication.
   requireValue(state.output !== "home" || (context.homeRevision ?? 0) === (health.good.receipt.homeRevision ?? 0));
   requireValue(health.releaseCompatible && (health.current || now < health.expiresAt));
-  return { receipt: health.good.receipt, stale: !health.current, expiresAt: health.expiresAt };
+  return { receipt: health.good.receipt, stale: !health.current, expiresAt: health.expiresAt,
+    requiredWithdrawalRevision: health.requiredWithdrawalRevision };
 }
 
 // The atomic publication owner and authenticated reader compose this Node
@@ -236,7 +247,12 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
   async function currentContext(transaction, output) {
     const context = await readContextInTransaction(transaction, output);
     requireValue(/^[a-f0-9]{40}$/.test(context?.rendererSha) && /^[a-f0-9]{64}$/.test(context?.digest) && Number.isSafeInteger(context.withdrawalRevision) && context.withdrawalRevision >= 0);
-    requireValue(Number.isSafeInteger(context.homeRevision ?? 0) && (context.homeRevision ?? 0) >= 0);
+    const postWithdrawalRevision = context.postWithdrawalRevision ?? 0;
+    const recordWithdrawalRevision = context.recordWithdrawalRevision ?? 0;
+    requireValue(Number.isSafeInteger(postWithdrawalRevision) && postWithdrawalRevision >= 0 &&
+      Number.isSafeInteger(recordWithdrawalRevision) && recordWithdrawalRevision >= 0 &&
+      postWithdrawalRevision + recordWithdrawalRevision <= context.withdrawalRevision &&
+      Number.isSafeInteger(context.homeRevision ?? 0) && (context.homeRevision ?? 0) >= 0);
     return context;
   }
   const validHomePaths = paths => Array.isArray(paths) && (paths.length === 0 || (paths.length === 1 && paths[0] === "/"));
@@ -288,7 +304,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     const previousRefs = states.filter(row => row.exists && linked(row)).map(row => firestore.doc(row.data().taskPath));
     const previous = previousRefs.length ? await transaction.getAll(...previousRefs) : [];
     requireValue(previous.every(row => row.exists ? ours(row) && (!repair || row.data().status === "verified" || row.data().claim == null) : repair));
-    const context = await currentContext(transaction);
+    await currentContext(transaction);
     const dependencies = changedDependencies(before, after, homePlacementPaths);
     return () => {
       for (const row of previous) {
@@ -298,18 +314,13 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       activeOutputs.forEach((output, index) => {
         const previousState = states[index].data();
         const good = lastGood(previousState);
-        const withdrawal = before.visible && !after.visible;
-        const priorRemoval = good && context.withdrawalRevision !== (good.receipt.withdrawalRevision ?? 0);
-        const withdrawalDeadline = previousState?.withdrawalDeadline ?? (withdrawal ?
-          Math.min(now() + WITHDRAWAL_STALE_MS, priorRemoval ? good.receipt.verifiedAt + WITHDRAWAL_STALE_MS : Infinity) : null);
         const revision = (states[index].data()?.revision ?? 0) + 1;
         const task = { ...runtimeFields(runtime), schemaVersion: 1, owner: OWNER, output, revision, identity, postId, dependencies, contextDigest: null,
           status: "pending", attempts: 0, claim: null, nextAttemptAt: now(), error: null };
         transaction.create(taskRefs[index], task);
         transaction.set(stateRef(output), { ...runtimeFields(runtime), schemaVersion: 1, owner: OWNER, output, revision, postId,
           taskPath: taskRefs[index].path, after, contextDigest: null, status: "pending", receipt: null,
-          previousAssets: previousState?.previousAssets ?? null, lastGood: good, pendingSince: previousState?.pendingSince ?? now(), withdrawalDeadline,
-          withdrawalDeadlineRevision: withdrawal ? context.withdrawalRevision + 1 : previousState?.withdrawalDeadlineRevision ?? null });
+          previousAssets: previousState?.previousAssets ?? null, lastGood: good, pendingSince: previousState?.pendingSince ?? now() });
       });
     };
   }
@@ -402,7 +413,9 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         // Staff retries reset attempts on the same task. Re-arm its notices once.
         alertEpoch: task.attempts === 0 ? claim : task.alertEpoch ?? null,
         lastAttempt: task.attempts === 0 ? null : task.lastAttempt ?? null,
-        withdrawalRevision: context.withdrawalRevision, homeRevision: context.homeRevision ?? 0,
+        withdrawalRevision: context.withdrawalRevision, postWithdrawalRevision: context.postWithdrawalRevision ?? 0,
+        recordWithdrawalRevision: context.recordWithdrawalRevision ?? 0,
+        homeRevision: context.homeRevision ?? 0,
         startedAt: now(), slowRetryAt: null, ...publicationClaim(task, claim, now(), leaseMs) };
       if (changed) transaction.create(ref, next);
       else transaction.set(ref, next);
@@ -460,7 +473,9 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
           ...(fileManifest ? { fileManifest, assetsDigest: assetsDigest(manifest.filter(file => isBackgroundAssetPath(file.path))), assets: [] } : generated.hasAssets ? { assets: manifest.filter(file => isBackgroundAssetPath(file.path)) } : {}),
           ...(homeSource ? { homeSourceReceipt: homeSource.receipt } : {}),
           digest: digest(manifest), verifiedAt: now(), ...(claimed.sourceReadAt === undefined ? {} : { sourceReadAt: claimed.sourceReadAt }),
-          withdrawalRevision: claimed.withdrawalRevision, homeRevision: claimed.homeRevision };
+          withdrawalRevision: claimed.withdrawalRevision, postWithdrawalRevision: claimed.postWithdrawalRevision,
+          recordWithdrawalRevision: claimed.recordWithdrawalRevision,
+          homeRevision: claimed.homeRevision };
       }, signal);
     } catch (error) { failure = backgroundFailure(error, signal, stage); }
     const durationMs = Math.max(0, now() - claimed.startedAt);
@@ -496,8 +511,6 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       // Never chain predecessors or retain their listing bytes.
       const previousAssets = receipt && replacesAssets(prior, receipt) ? {
           good: { receipt: { ...prior.receipt, manifest: [] }, after: prior.after }, expiresAt: now() + 15_000,
-          withdrawalDeadline: state.withdrawalDeadline ?? null,
-          withdrawalDeadlineRevision: state.withdrawalDeadlineRevision ?? null,
         } : state.previousAssets ?? null;
       const lastAttempt = { ...attempt, ...(receipt ? { failureClass: null, retryable: false } : failure) };
       const outcome = receipt ? { status, claim: null, nextAttemptAt: null, error: null } : publicationFailure(claimed, "background", now());
@@ -505,7 +518,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
       transaction.update(ref, { ...outcome, receipt, lastAttempt,
         slowRetryAt: !receipt && outcome.nextAttemptAt === null && failure.retryable ? now() + SLOW_RETRY_MS : null });
       transaction.update(stateRef(output), { status, receipt,
-        ...(receipt ? { previousAssets, lastGood: { receipt, after: source }, pendingSince: null, withdrawalDeadline: null, withdrawalDeadlineRevision: null } : {}) });
+        ...(receipt ? { previousAssets, lastGood: { receipt, after: source }, pendingSince: null } : {}) });
       if (receipt && catalogRef && !retainedCatalog.exists) transaction.create(catalogRef, homeSource);
     });
     // Only a new asset graph waits for the single predecessor's cache grace. The
@@ -541,7 +554,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     await Promise.all([recoverFamilies(homeLane), recoverFamilies(listingLane)]);
   }
 
-  async function authorizedState(output, assetPath) {
+  async function authorizedState(output, assetPath, record) {
     const authority = await firestore.runTransaction(async transaction => {
       const state = (await transaction.get(stateRef(output))).data();
       if (!state) return null;
@@ -559,12 +572,11 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         if (!previous?.good || previous.expiresAt <= now()) return null;
         const files = await receiptFiles(previous.good.receipt, output, AbortSignal.timeout(ATTEMPT_MS));
         if (!files.some(file => file.path === assetPath)) return null;
-        const prior = selectServingState({ ...state, status: "pending", receipt: null, lastGood: previous.good,
-          withdrawalDeadline: previous.withdrawalDeadline, withdrawalDeadlineRevision: previous.withdrawalDeadlineRevision }, source, context, now());
+        const prior = selectServingState({ ...state, status: "pending", receipt: null, lastGood: previous.good }, source, context, now());
         return { ...prior, expiresAt: Math.min(prior.expiresAt, previous.expiresAt) };
       }
     }
-    return selectServingState(state, source, context, now());
+    return selectServingState(state, source, context, now(), record);
   }
   async function receiptFiles(receipt, output, signal) {
     if (!receipt.fileManifest) return [...receipt.manifest, ...(receipt.assets ?? [])];
@@ -573,7 +585,13 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     return files;
   }
 
-  async function serve(request) {
+  /**
+   * @param {Request} request
+   * @param {{withdrawalCatalog?: boolean, recordAuthority?: {
+   *   path: string, family: string, contextRevision: number, rendererSha: string
+   * }}} [options]
+   */
+  async function serve(request, { withdrawalCatalog = false, recordAuthority } = {}) {
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
     const asset = isBackgroundAssetPath(path);
@@ -593,33 +611,39 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     if (asset) {
       // Only manifests still eligible for readers can expose their old graph.
       // No release history or arbitrary storage path is addressable.
-      let failed = false;
+      let failed = null;
       for (const family of SUPPORTED_OUTPUTS) {
-        const response = await serveOutput(request, path, family);
+        const response = await serveOutput(request, path, family, withdrawalCatalog);
         if (response?.status === 200) return response;
-        failed ||= response?.status === 503;
+        if (response?.status === 503 && (!failed || response.headers.has("x-njpbs-unavailable-reason"))) failed = response;
       }
-      return failed ? unavailable() : new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+      return failed ?? new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
     }
-    return serveOutput(request, path, output);
+    const ownedRecord = recordAuthority?.path === path ? recordAuthority : undefined;
+    return serveOutput(request, path, output, withdrawalCatalog, ownedRecord);
   }
 
-  async function serveOutput(request, path, output) {
+  async function serveOutput(request, path, output, withdrawalCatalog, record) {
     try {
-      let state = await authorizedState(output, isBackgroundAssetPath(path) ? path : null);
+      let state = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
       // Disabling admission never discards an existing fence or tombstone.
       if (!state) return null;
+      // The CMS deploys before the Worker switch. An old Worker cannot prove
+      // that it will apply the catalog, so it cannot receive these bytes.
+      if (!withdrawalCatalog && state.requiredWithdrawalRevision !== null) return unavailable("background-withdrawal-unverified");
       const lookupPath = path.endsWith("/index.html") ? path.slice(0, -10)
         : /^\/(posts|programs|shows|events)$/.test(path) || output === VIDEO_CATALOG_OUTPUT && !path.endsWith("/") ? `${path}/` : path;
       const signal = AbortSignal.timeout(ATTEMPT_MS);
       for (let attempt = 0; attempt < 2; attempt++) {
         const files = await receiptFiles(state.receipt, output, signal);
         const file = files.find(value => value.path === lookupPath);
+        if (!file && state.requiredWithdrawalRevision !== null) return unavailable("background-withdrawal-unverified");
         if (!file) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
         const bytes = await bounded(() => artifacts.get(file.key, { signal }), signal);
         requireValue(bytes instanceof Uint8Array && bytes.length === file.size && hash(bytes) === file.digest);
-        const current = await authorizedState(output, isBackgroundAssetPath(path) ? path : null);
+        const current = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
         requireValue(current);
+        if (!withdrawalCatalog && current.requiredWithdrawalRevision !== null) return unavailable("background-withdrawal-unverified");
         // A successful replacement during this read is a normal handoff.
         if (current.receipt.digest !== state.receipt.digest) { state = current; continue; }
         return new Response(request.method === "HEAD" ? null : bytes, { status: 200,
@@ -631,14 +655,18 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
             ...(Array.isArray(current.receipt.assets) ? { "X-Njpbs-Background-Assets": "verified" } : {}),
             "X-Njpbs-Background-State": current.stale ? "stale" : "current",
             "X-Njpbs-Background-Verified-At": String(current.receipt.verifiedAt),
+            ...(current.requiredWithdrawalRevision === null ? {} : {
+              "X-Njpbs-Background-Withdrawal-Revision": String(current.requiredWithdrawalRevision) }),
             ...(current.expiresAt === null ? {} : { "X-Njpbs-Background-Expires-At": String(current.expiresAt) }) } });
       }
       return unavailable();
-    } catch { return unavailable(); }
+    } catch (error) {
+      return unavailable(error?.code === "background-withdrawal-unverified" ? error.code : undefined);
+    }
   }
   const prepareRepairInTransaction = input => prepareKnownInTransaction({ ...input, repair: true });
   return { prepareInTransaction, prepareRepairInTransaction, recover, serve };
 }
 
 module.exports = { BackgroundContractError, createPostBackgroundOutputs, outputForPath, backgroundOutputForPath, dependency, lastGood,
-  MAX_STALE_MS, WITHDRAWAL_STALE_MS, ALERT_AFTER_MS, backgroundHealth, selectServingState, OUTPUTS, SUPPORTED_OUTPUTS, isBackgroundAssetPath, pageOwnsHomeInTransaction };
+  MAX_STALE_MS, ALERT_AFTER_MS, backgroundHealth, selectServingState, OUTPUTS, SUPPORTED_OUTPUTS, isBackgroundAssetPath, pageOwnsHomeInTransaction };

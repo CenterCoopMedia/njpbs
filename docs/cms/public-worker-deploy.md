@@ -47,7 +47,7 @@ authorize production publication.
 Last-good Page/Post bytes and their asset/media references are immutable and
 sealed for their original accepted operation. Readback must precede making a
 copy usable. Code generation, per-record source version and operation generation
-are distinct. A copied last-good object cannot acquire fresh withdrawal grace.
+are distinct. A copied last-good object cannot authorize a withdrawal that it did not observe.
 After final namespace handoff, absent owned output fails closed rather than
 returning to static Assets. Cold recovery still observes withdrawal/alias and
 asset rules. Approved auxiliary outputs keep exact-path/source coverage.

@@ -399,6 +399,13 @@ it.each([false, true])("drains one unrelated stopped output and its aliases with
   const after = await db.getAll(...refs);
   expect(after.map(row => [row.data(), row.updateTime])).toEqual(before.map(row => [row.data(), row.updateTime]));
 });
+it.each([false, true])("drains stopped output without stale bytes to fence (retained unlisted history: %s)", async lastGood => {
+  const { output } = await failUnselectedOutput();
+  if (lastGood) await output.update({ lastGood: { receipt: { withdrawalRevision: 0 } } });
+  await db.doc("system/publicDeployment/contexts/public").set({ withdrawalRevision: 1,
+    ...(lastGood ? { unlistedWithdrawal: { revision: 1, listedRevision: 0 } } : {}) }, { merge: true });
+  expect(await apply()).toMatchObject({ drainCommitted: true, stop: false });
+});
 it.each(["accepted-alias", "accepted-output", "withdrawal", "live-claim", "scheduled-retry", "active-queue"])(
   "refuses a drain with a stopped output when there is %s", async blocker => {
     const { task, output, queues } = await failUnselectedOutput();
@@ -408,7 +415,10 @@ it.each(["accepted-alias", "accepted-output", "withdrawal", "live-claim", "sched
       await current.set({ ...acceptedQueue("success"), aggregateReceipt: { outputs: { search: { taskPath: task.path } } } });
       await db.doc(contextOwner.CURRENT_PATH).set({ operationId: current.id });
     }
-    if (blocker === "withdrawal") await output.update({ withdrawalDeadlineRevision: 1 });
+    if (blocker === "withdrawal") {
+      await output.update({ lastGood: { receipt: { withdrawalRevision: 0 } } });
+      await db.doc("system/publicDeployment/contexts/public").set({ withdrawalRevision: 1 }, { merge: true });
+    }
     if (blocker === "live-claim") await task.update({ claim: "11111111-1111-4111-8111-111111111111", nextAttemptAt: Date.now() + 60_000 });
     if (blocker === "scheduled-retry") await task.update({ slowRetryAt: Date.now() + 60_000 });
     if (blocker === "active-queue") await db.doc("cmsPublishQueue/active").set(acceptedQueue());

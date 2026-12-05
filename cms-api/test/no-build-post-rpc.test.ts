@@ -65,6 +65,18 @@ describe("dev Post reader RPC boundary", () => {
     expect(await entrypoint(env).getNoBuildPost("/_publication.json", rendererSha)).toEqual({ kind: "receipts", receipt });
   });
 
+  it("passes the catalog capability without requesting an activation probe", async () => {
+    const network = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        mode: "no-build-post-v1", path: "/posts/", rendererSha, method: "GET", withdrawalCatalog: true,
+      });
+      return Response.json({ kind: "background", status: 200, bytes: "" });
+    });
+    vi.stubGlobal("fetch", network);
+    await entrypoint().getNoBuildPost("/posts/", rendererSha, "GET", { withdrawalCatalog: true });
+    expect(network).toHaveBeenCalledOnce();
+  });
+
   it("accepts the catalog revision without a scalar Post receipt", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ kind: "receipts", catalog })));
     expect(await entrypoint().getNoBuildPost("/_content-status.json", rendererSha)).toEqual({ kind: "receipts", catalog });

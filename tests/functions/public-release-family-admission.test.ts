@@ -308,6 +308,23 @@ it("admits a real Program under schema two and validates uploaded art against pa
   expect(await state(`cmsPublishQueue/${"L".repeat(20)}`)).not.toHaveProperty("recordConfirmationPendingAt");
   expect(await state(`cmsPublishQueue/${operationId}`)).toMatchObject({ status: "pending", terminalReceipt: null });
 });
+it("counts paired record withdrawals separately from other public withdrawals", async () => {
+  const original = recordDocument("program", "program-one");
+  const program = { ...original, version: original.published.sourceVersion,
+    published: { ...original.published, blocks: [], publishedBy: actor.uid } };
+  const art = { lifecycle: "active", source: "site_seed", url: asset.url, mimeType: asset.mimeType,
+    width: asset.width, height: asset.height, altText: "Program art" };
+  await db.doc(`media_assets/${asset.id}`).set(art);
+  await db.doc(`media_assets_public/${asset.id}`).set(media.mediaProjection(art));
+  await accept("record", program, "program-one");
+  await accept("record", { ...program, version: program.version + 1, publiclyVisible: false, status: "draft" }, "program-one", "B".repeat(20));
+  expect(await state(revisions.PUBLIC_CONTEXT_PATH)).toMatchObject({ withdrawalRevision: 1, recordWithdrawalRevision: 1 });
+
+  const page = pageDocument();
+  await accept("page", page, "contact", "C".repeat(20));
+  await accept("page", { ...page, version: 2, publiclyVisible: false, status: "draft" }, "contact", "D".repeat(20));
+  expect(await state(revisions.PUBLIC_CONTEXT_PATH)).toMatchObject({ withdrawalRevision: 2, recordWithdrawalRevision: 1 });
+});
 it.each(["missing", "future"])("refuses a visible record with %s publishAt when the actual family input omits it", async mode => {
   const original = recordDocument("program", "program-one");
   const document = { ...original, status: "published", version: original.published.sourceVersion,

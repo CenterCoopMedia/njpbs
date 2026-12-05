@@ -340,7 +340,7 @@ describe("cloud Post withdrawal reservation cutoff", () => {
     expect((await db.collection("cmsPublishQueue").where("transport", "==", "serializer").get()).empty).toBe(true);
     expect((await db.collection("cmsPublishQueue").where("transport", "==", "github").get()).empty).toBe(true);
   });
-  async function expectFence(withdrawalRevision, fenced) {
+  async function expectFence(withdrawalRevision, fenced, expectsPostCatalog = false) {
     const now = Date.now();
     const receipt = { revision: 1, rendererSha: sha, contextDigest: "d".repeat(64), withdrawalRevision,
       verifiedAt: now - 5 * 60_000, manifest: [], assets: [] };
@@ -349,7 +349,8 @@ describe("cloud Post withdrawal reservation cutoff", () => {
       const health = backgroundOutputs.backgroundHealth({ schemaVersion: 1, owner: "post-background-v1", output, revision: 1,
         contextOnly: true, status: "verified", contextDigest: receipt.contextDigest, receipt, after: backgroundOutputs.dependency(null) },
       backgroundOutputs.dependency(null), live, now);
-      expect(health.servingBlocked, output).toBe(fenced);
+      expect(health.servingBlocked || health.requiredWithdrawalRevision !== null, output).toBe(fenced);
+      expect(health.requiredWithdrawalRevision, output).toBe(expectsPostCatalog ? live.withdrawalRevision : null);
     }
     return live;
   }
@@ -376,15 +377,16 @@ describe("cloud Post withdrawal reservation cutoff", () => {
     }
     expect((await state()).everListed).toBe(versions.includes(false) || legacyOwner === true || custom === true);
     const bump = () => db.runTransaction(async transaction => context.bumpPublicContextRevision(transaction, db, { withdrawal: true }));
-    const before = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data().withdrawalRevision ?? 0;
+    const before = (await db.doc(context.PUBLIC_CONTEXT_PATH).get()).data();
     if (earlier) await bump();
     const response = await invoke(transition(), { collection: "cmsPosts", id: config.postId,
       baseVersion: (await current()).version, action: "unpublish" });
     expect(response.code, JSON.stringify(response.body)).toBe(200);
     if (later) await bump();
-    const live = await expectFence(before, fenced);
+    const live = await expectFence(before.withdrawalRevision ?? 0, fenced, fenced && !earlier && !later);
     // The removal itself still advances the revision that its own proof and the private previews check.
-    expect(live.withdrawalRevision).toBe(before + 1 + Number(Boolean(earlier)) + Number(Boolean(later)));
+    expect(live.withdrawalRevision).toBe((before.withdrawalRevision ?? 0) + 1 + Number(Boolean(earlier)) + Number(Boolean(later)));
+    expect(live.postWithdrawalRevision).toBe((before.postWithdrawalRevision ?? 0) + 1);
   });
   // Each release publishes a new hidden Post, unpublishes it and archives it (#1097).
   it("adds no fence when a new hidden Post is published, unpublished and archived", async () => {

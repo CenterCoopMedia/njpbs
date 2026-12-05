@@ -1,6 +1,6 @@
 import { isRecordPath, publicRecordFamily, type RecordRouteAuthority, type RecordWithdrawal } from "./durable-record-withdrawals";
 import { createLiveBlogFeedReader } from "./live-blog-feed";
-import type { NoBuildPostReply } from "../../cms-api/src/index";
+import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src/index";
 import { createNoBuildPostWorker, isIndependentPostBackgroundPath } from "./no-build-post-worker";
 import { assertPublicationTarget, publicationTarget, publicationPostCacheTag, type PublicationTarget } from "../../functions/lib/publication-target.js";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
@@ -10,7 +10,7 @@ import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-po
 import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import type { PublishedRecordContent } from "../../site/src/lib/published-record-render";
-import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal } from "./durable-post-withdrawals";
+import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal, type WithdrawnSlugs } from "./durable-post-withdrawals";
 import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
@@ -36,7 +36,7 @@ const scopedAuthority = new WeakMap<object, typeof sharedAuthority>();
 
 type Entry = ({ schemaVersion: 1; expiresAt: number; staleUntil: number; retryAt?: number; catalogId: string;
   state: "ready"; reply: NoBuildPostReply } | {
-  schemaVersion: 1; expiresAt: number; catalogId: string; state: "unavailable";
+  schemaVersion: 1; expiresAt: number; catalogId: string; state: "unavailable"; withdrawalBlocked?: true;
 }) & { purgeFence?: string };
 type Dependencies = {
   target?: PublicationTarget;
@@ -47,7 +47,7 @@ type Dependencies = {
   cache: Pick<Cache, "match" | "put">;
   /** A proof request's cache namespace must also isolate its in-flight reads. */
   authorityScope?: object;
-  getDecision(path: string, method: string, probe?: { buildBatchId: string; versionId: string }): Promise<NoBuildPostReply>;
+  getDecision(path: string, method: string, options?: NoBuildPostReadOptions): Promise<NoBuildPostReply>;
   fetchAsset(request: Request): Promise<Response>;
   render(content: PublishedPostContent): Promise<string>;
   renderRecord?(content: PublishedRecordContent): Promise<string>;
@@ -55,7 +55,7 @@ type Dependencies = {
   now?: () => number;
   readWithdrawal?: (slug: string) => Promise<Withdrawal | null>;
   readAbsence?: ReadAbsence;
-  readWithdrawnSlugs?: () => Promise<ReadonlySet<string>>;
+  readWithdrawnSlugs?: () => Promise<WithdrawnSlugs>;
   readCodePost?: (request: Request) => Promise<Response | null>;
   lastGood?: PublicContentLastGood;
 };
@@ -112,6 +112,14 @@ function object(value: unknown): value is Record<string, unknown> {
 function validReply(value: unknown): value is NoBuildPostReply {
   return object(value) && ["pass", "post", "alias", "gone", "receipts", "partial-receipts", "background", "record", "static"].includes(String(value.kind));
 }
+function blocksWithdrawalFallback(reply: NoBuildPostReply): boolean {
+  return reply.kind === "background" && reply.status === 503 &&
+    reply.headers?.[UNAVAILABLE_REASON_HEADER] === "background-withdrawal-unverified";
+}
+function observedWithdrawal(entry: Entry): boolean {
+  return entry.state === "unavailable" ? entry.withdrawalBlocked === true : entry.reply.kind === "background" &&
+    (blocksWithdrawalFallback(entry.reply) || entry.reply.headers?.["x-njpbs-background-withdrawal-revision"] !== undefined);
+}
 function catalogPosts(reply: NoBuildPostReply) {
   if (reply.kind === "pass") return [];
   if (!["receipts", "partial-receipts", "static"].includes(reply.kind)) throw new Error("Invalid public catalog");
@@ -158,10 +166,13 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       (postSlugForPath(url.pathname) || /^\/(programs|shows|events)\/[a-z0-9]+(?:-[a-z0-9]+)*\/$/.test(url.pathname)) ? url.pathname : null;
   };
   /** Pagefind's own scripts and indexes, and the sitemap index, hold no Post address. */
+  const catalogOnlyDependency = (path: string) => /^\/(?:_astro\/|pagefind\/(?!fragment\/)|sitemap-index\.xml$)/.test(path);
+  const filterableList = (path: string) => isIndependentPostBackgroundPath(path) &&
+    !catalogOnlyDependency(path) && !path.startsWith("/watch/") && !publicRecordFamily(path);
+  const usesWithdrawalCatalog = (path: string) => filterableList(path) || catalogOnlyDependency(path);
   const listPath = (request: Request) => {
     const path = publicPath(new URL(request.url).pathname);
-    return path && ["GET", "HEAD"].includes(request.method) && isIndependentPostBackgroundPath(path) &&
-      !/^\/(?:_astro\/|watch\/|pagefind\/(?!fragment\/)|sitemap-index\.xml$)/.test(path) && !publicRecordFamily(path) ? path : null;
+    return path && ["GET", "HEAD"].includes(request.method) && filterableList(path) ? path : null;
   };
   /** A 410, a 503 for unknown withdrawal state, or null when no withdrawal
    * applies. Rejects when the route has no last-good authority. */
@@ -233,8 +244,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
   const current = (key: Request, entry: Entry) => entry.purgeFence
     ? fencePresent(key, entry.purgeFence) : Promise.resolve(true);
-  const unavailableAuthority = (catalogId: string): Entry => ({ schemaVersion: 1, expiresAt: now() + FAILURE_TTL_MS,
-    catalogId, state: "unavailable" });
+  const unavailableAuthority = (catalogId: string, withdrawal = false): Entry => ({ schemaVersion: 1, expiresAt: now() + FAILURE_TTL_MS,
+    catalogId, state: "unavailable", ...(withdrawal ? { withdrawalBlocked: true } : {}) });
 
   async function read(key: Request): Promise<Entry | undefined> {
     try {
@@ -315,8 +326,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let fresh = false;
       try {
         running.readOrder = ++authority.order;
-        const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method)));
-        if (!validReply(reply) || useAssetsForUnavailablePost(reply.status ?? 200)) throw new Error("Public authority unavailable");
+        const options: NoBuildPostReadOptions | undefined = usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs
+          ? { withdrawalCatalog: true } : undefined;
+        const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method, options)));
+        if (!validReply(reply) || useAssetsForUnavailablePost(reply.status ?? 200) && !blocksWithdrawalFallback(reply)) {
+          throw new Error("Public authority unavailable");
+        }
         if (key.url === catalogKey.url) catalogPosts(reply);
         const serialized = JSON.stringify(reply);
         if (new TextEncoder().encode(serialized).byteLength + 256 > dtoLimit(key)) throw new Error("Public authority exceeds its bound");
@@ -335,7 +350,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       const present = entry.purgeFence ? await current(key, entry) : undefined;
       // A failed lookup is unknown, not a purge acknowledgment. Only fresh RPC
       // bytes can answer uncached in that case; last-good input cannot be used.
-      if (present === undefined) entry = fresh ? { ...entry, purgeFence: undefined } : unavailableAuthority(catalogId);
+      if (present === undefined) entry = fresh ? { ...entry, purgeFence: undefined } :
+        unavailableAuthority(catalogId, observedWithdrawal(entry));
       try { if (entry.purgeFence && present === true) await store(key, entry); }
       catch { /* Current authority can answer even when cache storage fails. */ }
       return entry;
@@ -365,13 +381,16 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     }
     // A cold colo and a purged route must read current ownership before Assets
     // can answer. New Posts have no full-build detail to fall back to.
+    let withdrawal = false;
     try {
       return await timed((async () => {
         let entry = await refresh(key, path, method, catalogId);
+        withdrawal = observedWithdrawal(entry);
         if (await current(key, entry) !== true) entry = await refresh(key, path, method, catalogId);
-        return await current(key, entry) === true ? entry : unavailableAuthority(catalogId);
+        return await current(key, entry) === true && (entry.state === "ready" || !withdrawal)
+          ? entry : unavailableAuthority(catalogId, withdrawal || observedWithdrawal(entry));
       })());
-    } catch { return unavailableAuthority(catalogId); }
+    } catch { return unavailableAuthority(catalogId, withdrawal); }
   }
 
   function unavailable(request: Request, reason: UnavailableReason): Response {
@@ -720,6 +739,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (catalog.state === "ready") clearTimeout(budgetTimer);
       // A Post's own decision does not need the whole-site catalog, which can
       // fail for minutes after a release switch (#1061). Only Assets need it.
+      if (catalog.state === "unavailable" && catalog.withdrawalBlocked) {
+        return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+      }
       if (catalog.state === "unavailable" && !slug) return copy(true);
       if (catalog.state === "ready") {
         if (slug && catalog.reply.catalog?.refusedPosts?.some(post => post.ownedSlugs.includes(slug))) {
@@ -743,6 +765,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           const stored = await read(routeKey);
           return stored?.state === "ready" && stored.reply.kind !== "gone" ? stored : miss;
         })]).finally(() => clearTimeout(budgetTimer));
+      if (route.state === "unavailable" && route.withdrawalBlocked) {
+        return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+      }
       if (route.state === "unavailable" || slug && route.reply.kind === "pass") return copy(true);
       if (catalog.state === "unavailable" && route.reply.kind !== "gone") {
         // The route replaces only a copy of a known version that is not newer,
@@ -759,6 +784,14 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       }
       const withdrawn = route.reply.kind === "gone";
       if (withdrawn && route.retryAt !== undefined) return unavailableWithoutCopy(request, "post-withdrawal-retry");
+      if (blocksWithdrawalFallback(route.reply)) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+      const withdrawalHeader = route.reply.kind === "background"
+        ? route.reply.headers?.["x-njpbs-background-withdrawal-revision"] : undefined;
+      const requiredRevision = withdrawalHeader === undefined ? null : Number(withdrawalHeader);
+      if (requiredRevision !== null && (!Number.isSafeInteger(requiredRevision) || requiredRevision <= 0 ||
+          !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs)) {
+        return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+      }
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const bound = catalog.state === "ready" ? catalog : route;
       const expiresAt = withdrawalKnown ? Math.min(bound.staleUntil, route.staleUntil)
@@ -787,7 +820,27 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           // revalidation cannot mix new receipt fields with older render input.
           return structuredClone(route.reply);
         } });
-      let response = await worker.fetch(workerRequest);
+      // Read GET list bytes for a qualified HEAD so both methods make the same decision.
+      const filterWithdrawal = requiredRevision !== null && filterableList(path);
+      let response = await worker.fetch(filterWithdrawal && request.method === "HEAD"
+        ? new Request(workerRequest, { method: "GET" }) : workerRequest);
+      if (filterWithdrawal) {
+        if (response?.status !== 200 || !response.body) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+        try {
+          response = await withoutWithdrawnPosts(path, response, dependencies.readWithdrawnSlugs!, dependencies.readAbsence, requiredRevision);
+        } catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
+        if (!response) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+        if (request.method === "HEAD") {
+          void response.body?.cancel().catch(() => {});
+          response = new Response(null, response);
+        }
+      } else if (requiredRevision !== null) {
+        try {
+          if ((await dependencies.readWithdrawnSlugs!()).withdrawalRevision < requiredRevision) {
+            return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+          }
+        } catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
+      }
       if (response?.status === 200 && response.headers.get("x-njpbs-content-source") === "cms-static-return") {
         const context = await codeContext(workerRequest);
         if (context && [200, 302, 308, 410].includes(context.status)) response = context;
@@ -799,10 +852,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         }
       }
       if (await current(authorityKey, catalog) !== true || await current(routeKey, route) !== true) {
+        if (requiredRevision !== null) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         if (retryExpired) return publicReader.fetch(request, false);
         return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
       }
       if (expiresAt <= now()) {
+        if (requiredRevision !== null) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         // A route read or render can outlive a nearly expired last-good
         // catalog. Retry once with current authority before refusing the reply.
         if (retryExpired) return publicReader.fetch(request, false);
