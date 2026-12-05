@@ -25,7 +25,7 @@ function isPageScheduleAvailabilityError(error) {
 
 /** The root-approved private CODE transport. It never substitutes mutable
  * Assets or a retained family input. */
-function createPageCurrentCodeContextReader({ firestore, rendererSha, target, request, signal, readSecret }) {
+function createPageCurrentCodeContextReader({ firestore, rendererSha, target, request, signal, readSecret = undefined }) {
   let reader;
   const getReader = () => {
     target = pagePublicationTarget({ firestore, target });
