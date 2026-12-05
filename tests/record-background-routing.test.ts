@@ -11,7 +11,9 @@ function harness(ready = true) {
   const entries = new Map<string, Response>(), responses = new Set<Response>();
   const pending: Promise<unknown>[] = [];
   let authority: RecordRouteAuthority | null = { owned: true, withdrawal: null }, failed = false, unknown = false, calls = 0, authorityReads = 0;
-  let authorityDelay = 0;
+  // A gated read waits until the test releases it.
+  let gated = false;
+  const waiting: ((release: () => void) => void)[] = [], started: (() => void)[] = [];
   let asset = () => new Response("Retained static Assets", { headers: { "content-type": "text/html" } });
   let afterDecision: (() => void) | undefined;
   let reply: NoBuildPostReply | undefined;
@@ -23,7 +25,7 @@ function harness(ready = true) {
     async put(key, value) { entries.set(String(key instanceof Request ? key.url : key), value); responses.add(value); } },
     readRecordAuthority: async path => {
       authorityReads++;
-      if (authorityDelay) await new Promise(resolve => setTimeout(resolve, authorityDelay));
+      if (gated) await new Promise<void>(release => { const take = waiting.shift(); if (take) take(release); else started.push(release); });
       if (unknown) throw new Error("Durable withdrawal manifest is invalid");
       return authority && ({ ...authority, withdrawal: marker.ownedPaths.includes(path) ? authority.withdrawal : null });
     },
@@ -43,7 +45,8 @@ function harness(ready = true) {
   });
   return { worker, body, get rendered() { return rendered; }, get calls() { return calls; }, get authorityReads() { return authorityReads; },
     missingAsset() { asset = () => new Response("Page not found", { status: 404 }); }, setAuthority(value: typeof authority) { authority = value; },
-    setReply(value: NoBuildPostReply) { reply = value; }, slowAuthority(ms: number) { authorityDelay = ms; },
+    setReply(value: NoBuildPostReply) { reply = value; }, gateAuthority() { gated = true; }, openAuthority() { gated = false; started.splice(0).forEach(release => release()); },
+    nextRead: () => new Promise<() => void>(resolve => { const release = started.shift(); if (release) resolve(release); else waiting.push(resolve); }),
     fail() { failed = true; }, unknown() { unknown = true; }, duringDecision(fn: typeof afterDecision) { afterDecision = fn; },
     request: (path = "/programs/example/", method = "GET") => worker.fetch(new Request(origin + path, { method })),
     async drain() { while (pending.length) await Promise.all(pending.splice(0)); } };
@@ -133,11 +136,15 @@ it.each([["a live Program", "/programs/live-one/", 200], ["a withdrawn record", 
   "waits for a slow withdrawal read and answers %s", async (_name, path, status) => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
-    const h = harness(); h.setAuthority({ owned: true, withdrawal: marker }); h.slowAuthority(2_000);
-    let settled = false;
-    const pending = h.request(path).finally(() => { settled = true; });
-    // Both reads (before and after the Program read) take 2 s; Program reads do real I/O in between.
-    for (let tick = 0; tick < 20 && !settled; tick++) await vi.advanceTimersByTimeAsync(1_000);
+    const h = harness(); h.setAuthority({ owned: true, withdrawal: marker }); h.gateAuthority();
+    const pending = h.request(path);
+    const done = pending.then(() => null);
+    // Hold each read (before and after the Program read) for 2 s, past the old 500 ms bound.
+    for (let release = await Promise.race([h.nextRead(), done]); release; release = await Promise.race([h.nextRead(), done])) {
+      await vi.advanceTimersByTimeAsync(2_000);
+      release();
+    }
+    h.openAuthority();
     const response = await pending;
     expect(response?.status).toBe(status);
     if (status === 410) expect(response!.headers.get("x-njpbs-content-source")).toBe("durable-record-withdrawal");

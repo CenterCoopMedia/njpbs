@@ -2,7 +2,8 @@ import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { asyncR2Bucket, asyncR2Worker } from "./helpers/async-r2";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
-import { encodeWithdrawalManifest, readDurablePostWithdrawal, withdrawalManifestKey, WITHDRAWAL_MANIFEST_BYTES } from "../workers/src/durable-post-withdrawals";
+import { encodeWithdrawalManifest, readDurablePostWithdrawal, withdrawalManifestKey, WITHDRAWAL_MANIFEST_BYTES,
+  type WithdrawalObject } from "../workers/src/durable-post-withdrawals";
 
 const workerName = "njpbs-production", key = withdrawalManifestKey(workerName);
 const manifest = { schemaVersion: 1, workerName, contextRevision: 3, withdrawals: [{ postId: "removed-post",
@@ -149,7 +150,7 @@ it("waits for a slow R2 read of the catalog instead of calling the state unknown
   vi.useFakeTimers();
   try {
     const text = encodeWithdrawalManifest(manifest, workerName);
-    const store = { get: () => new Promise<any>(resolve => setTimeout(() => resolve({ etag: "test",
+    const store = { get: () => new Promise<WithdrawalObject>(resolve => setTimeout(() => resolve({ etag: "test",
       size: new TextEncoder().encode(text).byteLength, body: new Response(text).body }), 2_000)) };
     const result = readDurablePostWithdrawal(store, workerName, "removed-story");
     await vi.advanceTimersByTimeAsync(2_000);
@@ -163,9 +164,9 @@ it("ends a stalled R2 read as unknown, reports it and cancels a body that arrive
   vi.useFakeTimers();
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    let release!: (value: any) => void;
+    let release!: (value: WithdrawalObject) => void;
     const cancel = vi.fn();
-    const store = { get: () => new Promise<any>(resolve => { release = resolve; }) };
+    const store = { get: () => new Promise<WithdrawalObject>(resolve => { release = resolve; }) };
     const result = readDurablePostWithdrawal(store, workerName, "removed-story");
     const outcome = expect(result).rejects.toThrow("stalled");
     await vi.advanceTimersByTimeAsync(3_000);
