@@ -36,9 +36,11 @@ const { initialPublicDeploymentPointer } = requireModule("../../functions/lib/pu
 const { reservePublicBuildBatch } = requireModule(
   "../../functions/lib/public-deployment-coordinator.js",
 );
+const { publicationTarget } = requireModule("../../functions/lib/publication-target.js");
 const {
   publicWorkerCandidateMessage,
   publicWorkerCandidateTag,
+  publicWorkerCmsApiService,
 } = requireModule("../../functions/lib/public-worker-candidate.js");
 
 const admin = adminPkg;
@@ -126,7 +128,8 @@ const PILOT_ENVIRONMENT = {
   NO_BUILD_POST_BACKGROUND_BUCKET: "njpbs-pilot-background",
 };
 
-function versionReceipt(versionId: string, tag: string, message: string, variables: Record<string, string>) {
+function versionReceipt(versionId: string, tag: string, message: string, variables: Record<string, string>,
+  cmsApiService = "njpbs-cms-api") {
   return {
     id: versionId,
     metadata: {
@@ -147,7 +150,7 @@ function versionReceipt(versionId: string, tag: string, message: string, variabl
         {
           name: "CMS_API",
           type: "service",
-          service: "njpbs-cms-api",
+          service: cmsApiService,
           entrypoint: "PublicContentEntrypoint",
         },
       ],
@@ -160,11 +163,13 @@ function fakeWrangler({
   message,
   listedVersionId = null,
   variables = DEFAULT_VARIABLES,
+  cmsApiService,
 }: {
   tag: string;
   message: string;
   listedVersionId?: string | null;
   variables?: Record<string, string>;
+  cmsApiService?: string;
 }) {
   const commands: string[][] = [];
   const runCommand = async (args: string[]) => {
@@ -192,7 +197,7 @@ function fakeWrangler({
     }
     if (args[0] === "versions" && args[1] === "view") {
       return {
-        stdout: JSON.stringify(versionReceipt(args[2], tag, message, variables)),
+        stdout: JSON.stringify(versionReceipt(args[2], tag, message, variables, cmsApiService)),
         stderr: "",
       };
     }
@@ -663,6 +668,20 @@ describe("public Worker candidate upload orchestration", () => {
       publicBuildEnvironment: PILOT_ENVIRONMENT })).rejects.toThrow(/renderer does not match/);
     expect((await db.doc("system/publicDeployment/buildBatches/build-wrong-renderer/candidates/worker").get()).exists).toBe(false);
   });
+  it("uploads a development candidate using the declared vars", async () => {
+    const prepared = await fixture("build-dev-declared-vars", "development");
+    const target = publicationTarget("development");
+    const wrangler = fakeWrangler({ ...prepared, cmsApiService: publicWorkerCmsApiService(target) });
+
+    const candidate = await uploadPublicWorkerCandidate({ ...prepared, target, firestore: db,
+      runCommand: wrangler.runCommand });
+
+    expect(candidate.workerVersionId).toBe(VERSION_ID);
+    const upload = wrangler.commands.find(args => args[0] === "versions" && args[1] === "upload");
+    expect(upload).toContain("--assets");
+    expect(upload).not.toContain("--keep-vars");
+  });
+
   it("refuses a dev compiler seal at the same source before a production upload", async () => {
     const prepared = await fixture("build-dev-renderer", "development");
     const wrangler = fakeWrangler(prepared);

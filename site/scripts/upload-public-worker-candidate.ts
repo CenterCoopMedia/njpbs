@@ -524,7 +524,8 @@ export async function uploadPublicWorkerCandidate({
       "--strict",
       "--assets",
       distDirectory,
-      "--keep-vars",
+      // The dev receipt accepts only bindings declared for the candidate.
+      ...(selected?.environment === "development" ? [] : ["--keep-vars"]),
       ...Object.entries(variables).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
     ]);
     workerVersionId = workerVersionIdFromWranglerOutput(

@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { closeSync, openSync } from "node:fs";
+import { PassThrough, Readable } from "node:stream";
 import { generateKeyPair, SignJWT } from "jose";
 import devWorker from "../../workers/src/staff-site-dev-worker";
 import { verifyFirebaseIdToken } from "../../cms-api/src/firebase-auth";
 import { checkProductionSessionRefusal, productionProbeRequestAllowed } from "../../scripts/check-production-session-refusal.mjs";
+import { developmentInstallCredential } from "../../scripts/lib/development-install-credentials.mjs";
 
 const ADMIN = "https://admin.njpbs.org/";
 const SIGN_IN = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-public-key";
@@ -56,6 +59,51 @@ async function harness() {
 }
 
 describe("production-session refusal method", () => {
+  it("refuses regular files and oversized input at credential intake", async () => {
+    const fd = openSync(new URL(import.meta.url), "r");
+    try {
+      expect(() => developmentInstallCredential(fd, value => value)).toThrow("credential refused");
+    } finally {
+      closeSync(fd);
+    }
+
+    const pipe = developmentInstallCredential(3, value => value, Readable.from(["x".repeat(32769)]));
+    try {
+      await expect(pipe.read()).rejects.toThrow("credential refused");
+    } finally {
+      pipe.close();
+    }
+  });
+
+  it("defers the read until use and reuses its result", async () => {
+    let reads = 0;
+    const source = Readable.from((async function* () { reads++; yield "fixture"; })());
+    const parse = vi.fn(value => value);
+    const pipe = developmentInstallCredential(3, parse, source);
+    try {
+      expect(reads).toBe(0);
+      await expect(pipe.read()).resolves.toBe("fixture");
+      await expect(pipe.read()).resolves.toBe("fixture");
+      expect(reads).toBe(1);
+      expect(parse).toHaveBeenCalledOnce();
+    } finally {
+      pipe.close();
+    }
+  });
+
+  it("refuses a credential pipe that stalls", async () => {
+    vi.useFakeTimers();
+    const pipe = developmentInstallCredential(3, value => value, new PassThrough());
+    try {
+      const refused = expect(pipe.read()).rejects.toThrow("credential refused");
+      await vi.advanceTimersByTimeAsync(10_000);
+      await refused;
+    } finally {
+      pipe.close();
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["old-version", "sandbox-disabled"])("refuses unsafe Chrome (%s) before credential intake or CMS requests", async (kind) => {
     const h = await harness();
     if (kind === "old-version") h.browser.version = () => "156.0.8078.72";
