@@ -5,11 +5,8 @@ njpbs.org. Partners, plugins and feed readers use it. It needs no key. Every
 address is on `https://njpbs.org`. The RSS feeds come from the same data, so
 the API and the feeds list the same items.
 
-This page is the one place where the API is documented. Code:
-`site/src/lib/external-content-feed.ts` (content pages),
-`site/src/lib/external-rss-catalog.ts` (feed membership),
-`packages/content-core/src/rss-feed-packet.ts` (JSON feeds) and
-`workers/src/public-rss-routes.ts` (JSON feed delivery).
+Find the [API addresses](#addresses) and [filter feeds](#filtering-by-section-topic-or-program),
+or [browse the RSS directory](https://njpbs.org/feeds/).
 
 ## Addresses
 
@@ -38,7 +35,7 @@ Page item fields:
 | --- | --- |
 | `id` | Stable id, such as `urn:njpbs:content:post:<sourceId>`. It never changes for the same Post or Program, even when its title or address changes. |
 | `type` | `post` or `program`. |
-| `sourceId`, `sourceVersion` | The Boardwalk record and its published version. `sourceVersion` goes up with each published edit. |
+| `sourceId`, `sourceVersion` | The NJ PBS publishing record and its version. |
 | `url` | The public page. |
 | `title`, `summary` | Plain text. |
 | `contentHtml` | The public body as HTML with absolute links. |
@@ -68,30 +65,22 @@ it. An address for a feed that has no items answers 404.
 
 ## What the list includes
 
-The list holds every public Boardwalk Post and every public Program. It leaves
+The list holds every public Post and Program. It leaves
 out Posts marked "Hide from search engines", historical stories published
 through the archive workflow (`spotlightArchive`), drafts that were never
 published, scheduled Posts that are not yet public, and archived Posts.
 
-On Dec. 4, 2026, the index listed 136 items: 128 Posts and 8 Programs. The
-oldest Post was published on Sept. 1, 2026, when Boardwalk began publishing
-njpbs.org stories. A read-only count of Boardwalk that day found 177 Posts with
-a published version: 129 public (121 published and 8 public while an edit is
-in progress), 47 archived by staff and 1 draft that is no longer public. The
-count found no Posts hidden from search engines and no archive-workflow
-stories. Stories from before Sept. 1, 2026 are still WordPress stories and are
-not in Boardwalk. When the archive workflow publishes them, they stay out of
-this list and out of the RSS feeds, because they keep their original WordPress
-addresses and are not new stories.
+The list starts with stories published on Sept. 1, 2026. Older stories on njpbs.org are not listed.
 
 ## Caching and limits
 
 - The content index and pages answer `Cache-Control: no-store`, so no cache
   between NJ PBS and the reader keeps an old copy. The list itself changes
-  when the publisher refreshes it after a publish or a withdrawal. Until that
-  refresh finishes, the site keeps serving the last complete list, so a
-  withdrawn Post can stay listed for a short time. Read the API again before
-  you republish a story, and remove any item that is no longer listed.
+  when the publisher refreshes it after a publish or a withdrawal. After a
+  withdrawal the site checks retained lists against the withdrawal record.
+  A retained content page with a withdrawn Post can return 503 until the
+  publisher refreshes it. Read the API again before you republish a story, and
+  remove any item that is no longer listed.
 - JSON feeds and section RSS feeds answer `Cache-Control: no-cache`.
 - Read no more than once a minute.
 - Browsers on other sites cannot read the API directly: it sends no CORS header
@@ -102,10 +91,10 @@ addresses and are not new stories.
 | Status | Meaning |
 | --- | --- |
 | 404 | No such page or feed. |
-| 503 with `Retry-After` | A JSON or section RSS feed could not read the feed list. Retry after the given number of seconds. |
+| 503 with `Retry-After` | The site could not verify the requested content or feed. Retry after the given number of seconds. |
 
 ## Versions
 
-Every reply has `apiVersion: 1`. Version 1 only gains new optional fields. A
+Each JSON reply has `apiVersion: 1`. Version 1 only gains new optional fields. A
 change that removes or renames a field, or changes its meaning, gets a new
 address under `/api/v2/`.

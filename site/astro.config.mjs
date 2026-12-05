@@ -182,6 +182,10 @@ const externalContentRoutes = {
       if (!cmsRoutedContentEnabled(process.env)) return;
 
       injectRoute({
+        pattern: "/api/",
+        entrypoint: "./src/pages/_external-content/api-reference.astro",
+      });
+      injectRoute({
         pattern: "/api/v1/content.json",
         entrypoint: "./src/pages/_external-content/content.json.ts",
       });

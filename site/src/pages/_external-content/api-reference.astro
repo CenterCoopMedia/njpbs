@@ -1,0 +1,49 @@
+---
+import { Content } from "../../../../docs/public-api.md";
+import PublicSiteLayout from "../../layouts/PublicSiteLayout.astro";
+
+const title = "NJ PBS public read API";
+const description = "Read NJ PBS stories, programs and feeds as JSON or RSS.";
+---
+
+<PublicSiteLayout {title} {description} canonicalPath="/api/" preview={false} noindex={false}>
+  <article class="wrap prose api-reference">
+    <Content />
+  </article>
+</PublicSiteLayout>
+
+<style>
+  .api-reference {
+    padding-block: clamp(2.5rem, 6vw, 5rem);
+  }
+
+  .api-reference :global(h1) {
+    margin: 0;
+    font-size: clamp(2rem, 5vw, 3.5rem);
+  }
+
+  .api-reference :global(table) {
+    inline-size: 100%;
+    border-collapse: collapse;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
+  .api-reference :global(th),
+  .api-reference :global(td) {
+    padding: 0.65rem 0.5rem;
+    border-block-end: 1px solid var(--color-border);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  @media (max-width: 40rem) {
+    .api-reference :global(table) {
+      table-layout: fixed;
+    }
+
+    .api-reference :global(th:first-child) {
+      inline-size: 50%;
+    }
+  }
+</style>
