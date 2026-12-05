@@ -119,8 +119,7 @@
         "admin/wrangler.dev.jsonc",
         "cms-api/src/index.ts",
         "scripts/assert-dev-cms-targets.mjs",
-        "scripts/fixtures/dev-targets.json",
-        "tests/dev-cms-config.test.mjs"
+        "scripts/fixtures/dev-targets.json"
       ]
     },
     "CMS_DEV_API_ORIGIN": {

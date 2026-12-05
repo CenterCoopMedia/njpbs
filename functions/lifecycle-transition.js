@@ -553,6 +553,10 @@ function createCmsTransitionContentHandler(deps = {}) {
           documentId: id, beforeDocument: current, nextDocument: changed, action, actor: user }) : null;
         let withdrawal = ["unpublish", "archive"].includes(action) &&
           Number.isSafeInteger(current.published?.sourceVersion) && current.published.sourceVersion > 0;
+        /** @type {NonNullable<typeof cardPublication>["publication"] | {
+         *   status: "queued", queueId: string, transport?: string, affectedHomeSections?: string[],
+         *   warnings?: string[], homeFullBuildQueueId?: string
+         * } | null} */
         let publication = cardPublication?.publication ?? null;
         if (withdrawal && current.publiclyVisible === false) {
           // A retained snapshot can already be removed or have a withdrawal in flight.

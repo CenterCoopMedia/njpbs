@@ -137,7 +137,7 @@ async function readLegacyRecheck(input) {
   const { missingConsumers } = readReceipt(current.queue);
   const check = { operationId: accepted.ref.id, superseded: accepted.ref.id !== queueId };
   if (queue.recordPublication) {
-    if (missingConsumers.some(name => name !== "record")) return null;
+    if (!("state" in current) || missingConsumers.some(name => name !== "record")) return null;
     return { ...check, record: { queue: current.queue, state: current.state } };
   }
   if (missingConsumers.length) return null;
