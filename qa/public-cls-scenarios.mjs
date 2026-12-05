@@ -7,6 +7,7 @@ export const phases = ["load", "scroll", "click"];
 // click measured 0.000071 on the live schedule link, rounded up here.
 export const scenarios = [
   { path: "/", steps: [["main a[href='/about/']", "/about/"]], baseline: [0, 0] },
+  { path: "/api/", steps: [["main a[href='#addresses']", null, "#addresses"]], baseline: [0, 0] },
   { path: "/posts/", steps: [[`.post-index-card a[href='${section}']`, section]], baseline: [0, 0] },
   { path: "/posts/registered-fixture/", steps: [["label[title='Large text size']"]], baseline: [0, 0] },
   { path: "/programs/program-one/", steps: [[".program__actions a[href='/watch/']", "/watch/"]], baseline: [0, 0] },

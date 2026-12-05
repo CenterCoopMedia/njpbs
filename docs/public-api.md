@@ -5,11 +5,8 @@ njpbs.org. Partners, plugins and feed readers use it. It needs no key. Every
 address is on `https://njpbs.org`. The RSS feeds come from the same data, so
 the API and the feeds list the same items.
 
-This page is the one place where the API is documented. Code:
-`site/src/lib/external-content-feed.ts` (content pages),
-`site/src/lib/external-rss-catalog.ts` (feed membership),
-`packages/content-core/src/rss-feed-packet.ts` (JSON feeds) and
-`workers/src/public-rss-routes.ts` (JSON feed delivery).
+Find the [API addresses](#addresses) and [filter feeds](#filtering-by-section-topic-or-program),
+or [browse the RSS directory](https://njpbs.org/feeds/).
 
 ## Addresses
 
@@ -88,10 +85,11 @@ addresses and are not new stories.
 
 - The content index and pages answer `Cache-Control: no-store`, so no cache
   between NJ PBS and the reader keeps an old copy. The list itself changes
-  when the publisher refreshes it after a publish or a withdrawal. Until that
-  refresh finishes, the site keeps serving the last complete list, so a
-  withdrawn Post can stay listed for a short time. Read the API again before
-  you republish a story, and remove any item that is no longer listed.
+  when the publisher refreshes it after a publish or a withdrawal. After a
+  withdrawal the site checks retained lists against the withdrawal record.
+  A retained content page with a withdrawn Post can return 503 until the
+  publisher refreshes it. Read the API again before you republish a story, and
+  remove any item that is no longer listed.
 - JSON feeds and section RSS feeds answer `Cache-Control: no-cache`.
 - Read no more than once a minute.
 - Browsers on other sites cannot read the API directly: it sends no CORS header
@@ -102,10 +100,10 @@ addresses and are not new stories.
 | Status | Meaning |
 | --- | --- |
 | 404 | No such page or feed. |
-| 503 with `Retry-After` | A JSON or section RSS feed could not read the feed list. Retry after the given number of seconds. |
+| 503 with `Retry-After` | The site could not verify the requested content or feed. Retry after the given number of seconds. |
 
 ## Versions
 
-Every reply has `apiVersion: 1`. Version 1 only gains new optional fields. A
+Each JSON reply has `apiVersion: 1`. Version 1 only gains new optional fields. A
 change that removes or renames a field, or changes its meaning, gets a new
 address under `/api/v2/`.
