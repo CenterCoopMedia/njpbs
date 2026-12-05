@@ -10,7 +10,7 @@ import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-po
 import { isPostRouteSlug, postSlugForPath } from "../../site/src/lib/public-content-routes";
 import type { PublishedPostContent } from "../../site/src/lib/published-post-shadow";
 import type { PublishedRecordContent } from "../../site/src/lib/published-record-render";
-import { WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal, type WithdrawnSlugs } from "./durable-post-withdrawals";
+import { AUTHORITY_TIMEOUT_MS, WITHDRAWAL_UNKNOWN_HEADER, type Withdrawal, type WithdrawnSlugs } from "./durable-post-withdrawals";
 import { UNAVAILABLE_REASON_HEADER, withUnavailableReason, type UnavailableReason } from "./public-unavailable-reason";
 import { unlessWithdrawn, type ReadAbsence } from "./public-absence";
 import { withoutWithdrawnPosts } from "./withdrawn-post-lists";
@@ -19,7 +19,6 @@ import { isVerifiedLastGoodResponse, readAssetCodeGeneration, reportLastGoodRete
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
-const AUTHORITY_TIMEOUT_MS = 3_000;
 const DTO_BYTES_MAX = 2 * 1024 * 1024;
 // One background file may contain 16 MiB of raw bytes. Its base64 response and
 // bounded receipt envelope have a separate limit from Post/catalog decisions.

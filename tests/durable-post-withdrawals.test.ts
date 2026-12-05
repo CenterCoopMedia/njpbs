@@ -150,11 +150,30 @@ it("waits for a slow R2 read of the catalog instead of calling the state unknown
   try {
     const text = encodeWithdrawalManifest(manifest, workerName);
     const store = { get: () => new Promise<any>(resolve => setTimeout(() => resolve({ etag: "test",
-      size: new TextEncoder().encode(text).byteLength, body: new Response(text).body }), 5_000)) };
+      size: new TextEncoder().encode(text).byteLength, body: new Response(text).body }), 2_000)) };
     const result = readDurablePostWithdrawal(store, workerName, "removed-story");
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(2_000);
     expect((await result)?.postId).toBe("removed-post");
     await expect(readDurablePostWithdrawal({ get: async () => { throw new Error("R2 unavailable"); } },
       workerName, "removed-story")).rejects.toThrow("R2 unavailable");
   } finally { vi.useRealTimers(); }
+});
+
+it("ends a stalled R2 read as unknown, reports it and cancels a body that arrives later", async () => {
+  vi.useFakeTimers();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    let release!: (value: any) => void;
+    const cancel = vi.fn();
+    const store = { get: () => new Promise<any>(resolve => { release = resolve; }) };
+    const result = readDurablePostWithdrawal(store, workerName, "removed-story");
+    const outcome = expect(result).rejects.toThrow("stalled");
+    await vi.advanceTimersByTimeAsync(3_000);
+    await outcome;
+    expect(warn).toHaveBeenCalledWith("durable-withdrawal-read-stalled", { incident: "njpbs#1097" });
+    release({ etag: "test", size: 1, body: new ReadableStream({ cancel }) });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(cancel).toHaveBeenCalledOnce();
+  } finally { warn.mockRestore(); vi.useRealTimers(); }
 });

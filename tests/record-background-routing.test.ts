@@ -133,10 +133,10 @@ it.each([["a live Program", "/programs/live-one/", 200], ["a withdrawn record", 
   "waits for a slow withdrawal read and answers %s", async (_name, path, status) => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   try {
-    const h = harness(); h.setAuthority({ owned: true, withdrawal: marker }); h.slowAuthority(5_000);
+    const h = harness(); h.setAuthority({ owned: true, withdrawal: marker }); h.slowAuthority(2_000);
     let settled = false;
     const pending = h.request(path).finally(() => { settled = true; });
-    // Both reads (before and after the Program read) take 5 s; Program reads do real I/O in between.
+    // Both reads (before and after the Program read) take 2 s; Program reads do real I/O in between.
     for (let tick = 0; tick < 20 && !settled; tick++) await vi.advanceTimersByTimeAsync(1_000);
     const response = await pending;
     expect(response?.status).toBe(status);

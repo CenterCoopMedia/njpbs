@@ -59,15 +59,15 @@ export async function readRecordWithdrawalObject(object: WithdrawalObject, worke
   return validateRecordWithdrawalManifest(await readWithdrawalValue(object, signal), workerName);
 }
 /** Missing storage reads as null and a missing catalog as unowned; an absent
- * catalog cannot start a private RPC. A present but unreadable catalog or an R2
- * error rejects. A known tombstone is retained by its request's caller. */
+ * catalog cannot start a private RPC. A present but unreadable catalog, an R2
+ * error or a timeout rejects. A known tombstone is retained by its request's caller. */
 export async function readDurableRecordAuthority(store: WithdrawalReader | undefined, workerName: string, path: string): Promise<RecordRouteAuthority | null> {
   const family = publicRecordFamily(path);
   if (!family) return null;
-  return readKnownDurableWithdrawal(store, async reader => {
+  return readKnownDurableWithdrawal(store, async (reader, signal) => {
     const object = await reader.get(recordWithdrawalManifestKey(workerName));
     if (!object) return { owned: false, withdrawal: null };
-    const manifest = await readRecordWithdrawalObject(object, workerName);
+    const manifest = await readRecordWithdrawalObject(object, workerName, signal);
     return { owned: manifest.families.includes(family), withdrawal: manifest.withdrawals.find(entry => entry.ownedPaths.includes(path)) ?? null };
   });
 }

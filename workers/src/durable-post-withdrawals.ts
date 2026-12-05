@@ -117,35 +117,51 @@ export async function readWithdrawalValue(object: WithdrawalObject, signal?: Abo
 /** Tombstones never expire or clear. A newer visible publication may serve
  * only through reachable authority; an outage keeps the durable absence.
  * Missing storage or a missing catalog reads as no withdrawal. A present but
- * unreadable catalog or an R2 error rejects: withdrawal state is unknown. */
+ * unreadable catalog, an R2 error or a stalled read rejects: withdrawal state is unknown. */
 export async function readDurablePostWithdrawal(store: WithdrawalReader | undefined, workerName: string,
   slug: string): Promise<Withdrawal | null> {
   if (!store || !isPostRouteSlug(slug)) return null;
-  return readKnownDurableWithdrawal(store, async reader => {
+  return readKnownDurableWithdrawal(store, async (reader, signal) => {
     const object = await reader.get(withdrawalManifestKey(workerName));
     if (!object) return null;
-    const manifest = await readWithdrawalObject(object, workerName);
+    const manifest = await readWithdrawalObject(object, workerName, signal);
     return manifest.withdrawals.find(entry => entry.ownedSlugs.includes(slug)) ?? null;
   });
 }
 
 /** The stable ID and every slug of a withdrawn Post. Unreadable storage rejects, as above. */
 export async function readDurableWithdrawnSlugs(store: WithdrawalReader | undefined, workerName: string): Promise<WithdrawnSlugs> {
-  return await readKnownDurableWithdrawal(store, async reader => {
+  return await readKnownDurableWithdrawal(store, async (reader, signal) => {
     const object = await reader.get(withdrawalManifestKey(workerName));
     if (!object) return null;
-    const { withdrawalRevision, withdrawals } = await readWithdrawalObject(object, workerName);
+    const { withdrawalRevision, withdrawals } = await readWithdrawalObject(object, workerName, signal);
     return { withdrawalRevision, postSlugsById: new Map(withdrawals.map(entry => [entry.postId, entry.ownedSlugs[0]])),
       slugs: new Set(withdrawals.flatMap(entry => entry.ownedSlugs)) };
   }) ?? { withdrawalRevision: 0, postSlugsById: new Map(), slugs: new Set() };
 }
 
+/** Bounds one CMS authority or R2 withdrawal read that never returns. */
+export const AUTHORITY_TIMEOUT_MS = 3_000;
+
 /** Every public withdrawal reader waits for the catalog. A slow read is not an
  * unknown state: the publisher rewrites each catalog on every publication, and
- * a read of that key during the write must still answer. Unreadable storage
- * rejects instead of reading as absence. A read that never returns ends with
- * its request when the client disconnects. */
+ * a read of that key during the write must still answer (#1097; a 500 ms bound
+ * answered 503 on the v2.5.1 dev probe). The guard ends only a read that never
+ * returns, and reports it. No R2 read time during a catalog rewrite has been
+ * measured. Unreadable storage rejects instead of reading as absence. */
 export async function readKnownDurableWithdrawal<T>(store: WithdrawalReader | undefined,
-  load: (reader: WithdrawalReader) => Promise<T | null>): Promise<T | null> {
-  return store ? await load(store) : null;
+  load: (reader: WithdrawalReader, signal: AbortSignal) => Promise<T | null>): Promise<T | null> {
+  if (!store) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const controller = new AbortController();
+  try {
+    return await Promise.race([
+      load(store, controller.signal),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => {
+        controller.abort();
+        console.warn("durable-withdrawal-read-stalled", { incident: "njpbs#1097" });
+        reject(new Error("Durable withdrawal read stalled"));
+      }, AUTHORITY_TIMEOUT_MS); }),
+    ]);
+  } finally { if (timer !== undefined) clearTimeout(timer); }
 }
