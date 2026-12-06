@@ -12,7 +12,7 @@ import { postPresentationError } from "../../../packages/content-core/src/post-f
 import { ContentShelfSources } from "./ContentShelfPicker";
 import { HttpError, type CapturePostTemplateRequest, type PublishBuildResponse, type PostTemplateReceipt } from "../lib/functions";
 import { ScheduledPublicationTime } from "./ScheduledPublicationTime";
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import {
   RecordForm,
   isRecordSaveReceipt,
@@ -25,6 +25,7 @@ import { RecordList, type RecordListPage } from "./RecordList";
 import { ContentLibrary } from "./ContentLibrary";
 import { PagesDirectory, type PageDirectoryApi } from "./PagesDirectory";
 import { BlockEditor, type BlockEditorHandle, type CapturedEditorSave } from "./BlockEditor";
+import { preloadDataHubSectionPreview } from "./BlockPreview";
 import type { HomeSourceSnapshot } from "../../../packages/content-core/src/home-rail-render";
 import { SavedPreview, type SavedPreviewProps } from "./SavedPreview";
 import { useSaveFlight } from "../hooks/useSaveFlight";
@@ -2305,9 +2306,19 @@ function EditorWorkspaceContent({
     setRecordReloadCount((count) => count + 1);
   }
 
+  const loadPageWithPreview = useMemo<typeof loadPage>(() => {
+    if (!loadPage) return undefined;
+    return (pageId, section) => {
+      const page = loadPage(pageId, section);
+      if (pageId !== "data-hub") return page;
+      // Keep the Page skeleton until its section previews can render at their full size.
+      return Promise.all([page, preloadDataHubSectionPreview()]).then(([content]) => content);
+    };
+  }, [loadPage]);
+
   useEditorWorkspaceLoads({
     surface,
-    loadPage,
+    loadPage: loadPageWithPreview,
     reloadCount,
     loadRecord,
     recordReloadCount,

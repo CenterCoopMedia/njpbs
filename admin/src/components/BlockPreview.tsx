@@ -1,6 +1,6 @@
-import { DATA_HUB_SECTIONS, type DataHubSectionId } from "../../../packages/content-core/src/data-hub-composition";
 import { lazyPage } from "./PageFileRecovery";
 import type { DataHubSectionData } from "../../../packages/content-core/src/data-hub-composition";
+import { deferEditor } from "./DeferredEditor";
 import { SectionSourcePreview, VideoResourcePreview } from "./EditorResourcePreview";
 import { createElement, Suspense, type ReactNode } from "react";
 import { isRichTextDoc, parseBlocks, renderRichText, richTextRendersEmpty, type RichTextNode } from "../../../packages/content-core/src/content-model";
@@ -19,7 +19,10 @@ import { newestNoticeDocuments, noticeAddedDate, type NoticeDocument } from "../
 import { HomePreviewFrame } from "./HomePreviewFrame";
 import blockStyles from "../../../packages/content-core/src/component-blocks.css?inline";
 
-const DataHubSectionPreview = lazyPage(() => import("./DataHubSectionPreview"));
+const { Editor: DataHubSectionPreview, preload: preloadDataHubSectionPreview } = deferEditor(
+  () => import("./DataHubSectionPreview").then(module => module.default), "Data Hub section preview",
+);
+export { preloadDataHubSectionPreview };
 const InlineDataFigure = lazyPage(() => import("./InlineDataFigure").then(module => ({ default: module.InlineDataFigure })));
 function text(value: unknown): string { return typeof value === "string" ? value : ""; }
 function items(value: unknown): Record<string, unknown>[] {
@@ -166,7 +169,7 @@ export function BlockPreview({ resolvedDataFigureLabel, block, loadMedia, showPa
     case "html": content = <><strong>Custom HTML</strong><p>{text(data.title) || "Untitled frame"}</p><p>{text(data.html) ? "Scripts run on the published page, not in this editor." : "Add HTML"}</p></>; break;
     case "embed_anchor": content = <><strong>NJ PBS newsletter signup</strong><p>Visitors can choose Show sign-up form or allow newsletter tools for automatic loading.</p></>; break;
     case "data_table": content = <TablePreview data={data} complete={complete} />; break;
-    case "data_hub_section": content = <Suspense fallback={<strong>{DATA_HUB_SECTIONS[data.sectionId as DataHubSectionId]}</strong>}><DataHubSectionPreview data={data as unknown as DataHubSectionData} level={generatedHeadingLevel} /></Suspense>; break;
+    case "data_hub_section": content = <DataHubSectionPreview data={data as unknown as DataHubSectionData} level={generatedHeadingLevel} />; break;
     case "data_figure": {
       const version = data.version && typeof data.version === "object" && !Array.isArray(data.version)
         ? data.version as Record<string, unknown> : {};
