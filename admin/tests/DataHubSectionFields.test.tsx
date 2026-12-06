@@ -20,8 +20,8 @@ it("uses the reviewed section copy and figure values without copying them into a
   }
   expect(dataHubSectionSource("unemployment")).toMatchObject({ heading: "Unemployment rate", display: "4.2%", period: "October 2026", checked: "2026-11-19" });
   expect(dataHubSectionSource("featured").benchmarks).toEqual([
-    { label: "Current rate · most workers", display: "$15.92", period: "Jan. 1–Dec. 31, 2026" },
-    { label: "Announced · not yet in effect", display: "$16.48", period: "Effective Jan. 1, 2027" },
+    { label: "Statewide net change", display: "−900 jobs", period: "October 2026 · seasonally adjusted" },
+    { label: "Private education and health services", display: "+5,900 jobs", period: "October 2026 · seasonally adjusted" },
   ]);
   const changed = vi.fn();
   function Fields() {

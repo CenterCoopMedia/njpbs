@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { DATA_HUB_FIGURES, emptyDataHubReporting, emptyReportingMapping, parseDataHubReporting,
+import { DATA_HUB_FEATURED_FIGURE, DATA_HUB_FIGURES, emptyDataHubReporting, emptyReportingMapping, parseDataHubReporting,
   reportingIdentityKey, reportingStoryUrl, selectReportingStories, type DataHubFigure, type DataHubReporting,
   type ReportingMapping, type ReportingStory, type ReportingTerm, type SelectedReportingStory } from "../../../packages/content-core/src/data-hub-reporting";
 import { TokenInput } from "./ui/TokenInput";
@@ -80,7 +80,7 @@ export function DataHubReportingEditor({ value, onChange, transport, disabled = 
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const termsRequest = useRef<AbortController | null>(null);
   const inherited = figure === "featured" && config.featured.inheritFigure;
-  const mapping = figure === "featured" ? config.featured.inheritFigure ? config.figures.minimumwage ?? emptyReportingMapping() : config.featured.mapping
+  const mapping = figure === "featured" ? config.featured.inheritFigure ? config.figures[DATA_HUB_FEATURED_FIGURE] ?? emptyReportingMapping() : config.featured.mapping
     : config.figures[figure] ?? emptyReportingMapping();
   const key = JSON.stringify({ figure, posts: mapping.posts, spotlight: mapping.spotlight,
     // Pin changes may need a previously unqueried story; hide/unpin stays local.
@@ -158,7 +158,7 @@ export function DataHubReportingEditor({ value, onChange, transport, disabled = 
         <option value="featured">Featured finding</option>
       </Select></>}
       {figure === "featured" && <label><input type="checkbox" checked={inherited} onChange={event =>
-        commit({ ...config, featured: event.target.checked ? { inheritFigure: true } : { inheritFigure: false, mapping: structuredClone(mapping) } })} />Use the minimum-wage figure's reporting</label>}
+        commit({ ...config, featured: event.target.checked ? { inheritFigure: true } : { inheritFigure: false, mapping: structuredClone(mapping) } })} />Use reporting from {DATA_HUB_FIGURES[DATA_HUB_FEATURED_FIGURE]}</label>}
       <fieldset disabled={inherited}>
         <legend>NJ PBS Posts</legend>
         <div onFocus={() => { if (!vocabulary.tags.length && !vocabulary.categories.length) void loadVocabulary(); }}>

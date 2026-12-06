@@ -670,6 +670,14 @@
 .data-hub .featured-finding__numbers dd{font-size:2.1rem;font-weight:750;line-height:1.2;margin:.25rem 0 0}
 .data-hub .featured-finding__numbers dd span{display:block;font-size:.875rem;font-weight:500;color:var(--muted);margin-top:.25rem}
 .data-hub .featured-finding__chart{border-block:1px solid var(--soft-line);padding-block:1rem;margin:1.1rem 0;container-type:inline-size}
+/* Reserve space for the comparisons and ten-row table before the reader script runs. */
+.data-hub .featured-finding[data-featured-metric="industryjobs"] .featured-finding__chart { min-block-size: 72rem; }
+@media (max-width: 720px), (861px <= width <= 1120px) {
+  .data-hub .featured-finding[data-featured-metric="industryjobs"] .featured-finding__chart { min-block-size: 80rem; }
+}
+@media (max-width: 480px) {
+  .data-hub .featured-finding[data-featured-metric="industryjobs"] .featured-finding__chart { min-block-size: 90rem; }
+}
 .data-hub .featured-finding__chart .history-block__title{margin:0;font-weight:700}
 .data-hub .featured-finding__chart .history-block__unit{margin:.2rem 0 .7rem;color:var(--muted);font-size:.9rem}
 .data-hub .featured-finding__chart .history-plot{margin:0}

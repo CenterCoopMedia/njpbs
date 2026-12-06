@@ -94,8 +94,8 @@ describe("compiled Data Hub Page composition", () => {
   it("keeps Featured and exports usable when its full figure section is removed", async () => {
     const blocks = defaultDataHubBlocks().filter(block => ["featured", "collection", "snap"].includes(block.data.sectionId)).map((block, order) => ({ ...block, order }));
     const { document, downloads } = mount(blocks);
-    expect(document.querySelector("#featured-plot svg")).not.toBeNull();
-    expect(document.querySelector("#metric-minimumwage")).toBeNull();
+    expect(document.querySelectorAll("#featured-plot .nj-industry-table tbody tr")).toHaveLength(10);
+    expect(document.querySelector("#metric-industryjobs")).toBeNull();
     (document.querySelector('#metric-snap [data-open-figure]') as HTMLButtonElement).click();
     (document.querySelector('[data-export-format="json"]') as HTMLButtonElement).click();
     expect(JSON.parse(await downloads.at(-1)!.text()).metric.value).toBe(737447);
@@ -124,7 +124,7 @@ describe("composed reader accessibility and source content", () => {
   it("keeps the complete Featured and methodology copy without JavaScript", () => {
     const sections = defaultDataHubBlocks();
     const featured = dataHubSectionHtml(html, sections.find(block => block.data.sectionId === "featured")!.data, 2);
-    for (const text of ["$15.92", "$16.48", "Sept. 29, 2026", "Different rules apply to tipped workers"]) expect(featured).toContain(text);
+    for (const text of ["−900 jobs", "+5,900 jobs", "Nov. 19, 2026", "preliminary, seasonally adjusted", "not occupations"]) expect(featured).toContain(text);
     const methodology = dataHubSectionHtml(html, sections.at(-1)!.data, 2);
     expect(methodology).toContain("Property tax bills are not rates");
     expect(methodology).toContain("reuse rights are cleared");
@@ -168,14 +168,14 @@ describe("composed reader accessibility and source content", () => {
 
 
 it("keeps related reporting attached to figure identity after rearrangement", () => {
-  const mapping = { ...emptyReportingMapping(), posts: { tags: ["wages"], categories: [] } };
-  const config = { ...emptyDataHubReporting(), figures: { minimumwage: mapping } };
-  const source = dataHubReportingHtml(html, config, [{ source: "posts", id: "wage-story", title: "Published wage context",
-    href: "https://njpbs.org/posts/wage-context/", publishedAt: "2026-10-20T12:00:00.000Z", tags: ["wages"], categories: [] }], undefined, Date.parse("2026-10-23T12:00:00.000Z"));
-  const selected = defaultDataHubBlocks().filter(block => ["minimumwage", "featured"].includes(block.data.sectionId));
+  const mapping = { ...emptyReportingMapping(), posts: { tags: ["jobs"], categories: [] } };
+  const config = { ...emptyDataHubReporting(), figures: { industryjobs: mapping } };
+  const source = dataHubReportingHtml(html, config, [{ source: "posts", id: "jobs-story", title: "Published jobs context",
+    href: "https://njpbs.org/posts/jobs-context/", publishedAt: "2026-10-20T12:00:00.000Z", tags: ["jobs"], categories: [] }], undefined, Date.parse("2026-10-23T12:00:00.000Z"));
+  const selected = defaultDataHubBlocks().filter(block => ["industryjobs", "featured"].includes(block.data.sectionId));
   for (const order of [selected, [...selected].reverse()]) {
     const { document } = mount(order.map((block, index) => ({ ...block, order: index })), source);
-    expect(document.querySelector("#featured-reporting a")!.getAttribute("href")).toBe("https://njpbs.org/posts/wage-context/");
-    expect(document.querySelector("#metric-minimumwage .related-reporting a")!.getAttribute("href")).toBe("https://njpbs.org/posts/wage-context/");
+    expect(document.querySelector("#featured-reporting a")!.getAttribute("href")).toBe("https://njpbs.org/posts/jobs-context/");
+    expect(document.querySelector("#metric-industryjobs .related-reporting a")!.getAttribute("href")).toBe("https://njpbs.org/posts/jobs-context/");
   }
 });

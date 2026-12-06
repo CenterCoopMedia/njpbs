@@ -1,4 +1,4 @@
-import { DATA_HUB_FIGURES, emptyReportingMapping, parseDataHubReporting, selectReportingStories,
+import { DATA_HUB_FEATURED_FIGURE, DATA_HUB_FIGURES, emptyReportingMapping, parseDataHubReporting, selectReportingStories,
   type DataHubReporting, type ReportingStory } from "../../../packages/content-core/src/data-hub-reporting.ts";
 import { parseSpotlightReportingSnapshot, spotlightReportingFor } from "../../../packages/content-core/src/data-hub-reporting-sources.ts";
 
@@ -15,7 +15,7 @@ export function dataHubReportingHtml(html: string, rawConfig: unknown, posts: re
     }));
   const reporting = Object.fromEntries(Object.keys(DATA_HUB_FIGURES).map(id => [id, rows(config.figures[id as keyof DataHubReporting["figures"]] ?? emptyReportingMapping())]));
   const payload = JSON.stringify({ schemaVersion: 1, reporting, featuredReporting: config.featured.inheritFigure
-    ? reporting.minimumwage : rows(config.featured.mapping) }).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026");
+    ? reporting[DATA_HUB_FEATURED_FIGURE] : rows(config.featured.mapping) }).replace(/</g,"\\u003c").replace(/>/g,"\\u003e").replace(/&/g,"\\u0026");
   const pattern = /(<script\b[^>]*\bid="editorial-data"[^>]*>)[\s\S]*?(<\/script>)/;
   if (!pattern.test(html)) throw new Error("The compiled Data Hub reporting slot is missing.");
   return html.replace(pattern, (_whole, open, close) => `${open}${payload}${close}`)
