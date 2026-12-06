@@ -9,6 +9,7 @@
     "data-figure": "packages/content-core/src/data-figure.ts",
     "data-hub-electricity": "packages/content-core/src/data-hub-electricity.ts",
     "data-hub-composition": "packages/content-core/src/data-hub-composition.ts",
+    "data-hub-data": "packages/content-core/src/data-hub-data.ts",
     "data-hub-reporting-sources": "packages/content-core/src/data-hub-reporting-sources.ts",
     "data-hub-reporting": "packages/content-core/src/data-hub-reporting.ts",
     "data-table": "packages/content-core/src/data-table.ts",
