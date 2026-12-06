@@ -10,8 +10,8 @@ import {
 } from "../src/lib/watch-directory";
 
 describe("watch directory inventory", () => {
-  it("keeps the approved 28 entries in the supported delivery groups", () => {
-    expect(watchOptions).toHaveLength(28);
+  it("keeps 27 entries in the supported delivery groups", () => {
+    expect(watchOptions).toHaveLength(27);
     expect(watchDeliveryTypes.map((delivery) => delivery.id)).toEqual([
       "ota",
       "cable",
@@ -26,7 +26,7 @@ describe("watch directory inventory", () => {
       watchOptions.filter((option) => option.delivery === id).length,
     ]))).toEqual({
       ota: 7,
-      cable: 9,
+      cable: 8,
       "fiber-iptv": 3,
       satellite: 4,
       "ott-live": 1,
@@ -63,6 +63,11 @@ describe("watch directory filtering", () => {
     expect(filterWatchOptions(watchOptions, { ...state, query: "Verizon New Jersey" }).map(({ id }) => id))
       .toEqual(["iptv-verizon-new-jersey"]);
     expect(filterWatchOptions(watchOptions, { ...state, query: "Xfinity 23" })).toHaveLength(2);
+    expect(filterWatchOptions(watchOptions, { ...state, query: "Sparta" }).map(({ provider }) => provider))
+      .toEqual(["Optimum"]);
+    expect(filterWatchOptions(watchOptions, { ...state, query: "Frontier WNJN" })
+      .map(({ area, channel }) => ({ area, channel })))
+      .toEqual([{ area: "Southern New York (Monroe)", channel: "50" }]);
   });
 
   it("combines delivery, provider, area, and search filters", () => {
@@ -89,7 +94,7 @@ describe("watch directory sorting and URL state", () => {
     const sample = watchOptions.filter(({ id }) => [
       "ota-camden-wnjs",
       "ota-trenton-wnjt",
-      "cable-service-electric-sparta",
+      "cable-optimum-new-jersey",
     ].includes(id));
 
     expect(sortWatchOptions(sample, "channel", "asc").map(({ channel }) => channel))
