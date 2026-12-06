@@ -8,6 +8,8 @@ export const DATA_HUB_FIGURES = {
   schoolabsence: "Chronic absenteeism", graduation: "Graduation", snap: "NJ SNAP",
 } as const;
 export type DataHubFigure = keyof typeof DATA_HUB_FIGURES;
+/** The compiled reader and both reporting surfaces share this featured identity. */
+export const DATA_HUB_FEATURED_FIGURE: DataHubFigure = "industryjobs";
 export interface ReportingTerm { id: number; slug: string; label: string }
 export interface ReportingIdentity { source: "posts" | "spotlight"; id: string; canonicalHref?: string }
 export interface ReportingPin extends ReportingIdentity { note?: string }
