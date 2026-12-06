@@ -26,26 +26,52 @@ const filters = [
   { id: "neighbors", label: "Nearby public TV" },
 ] as const;
 
+const applicationNotices: Partial<Record<string, { filedOn: string; url: string }>> = {
+  "coming-flemington": {
+    filedOn: "March 19, 2026",
+    url: "https://www.nj.gov/treasury/njpba/assets/files/pdf/FlemingtonTranslatorNotice.pdf",
+  },
+  "coming-yardville": {
+    filedOn: "March 19, 2026",
+    url: "https://www.nj.gov/treasury/njpba/assets/files/pdf/YardvilleTranslatorNotice.pdf",
+  },
+  "coming-passaic": {
+    filedOn: "May 22, 2026",
+    url: "https://www.nj.gov/treasury/njpba/assets/files/pdf/PassaicTranslatorNotice.pdf",
+  },
+  "coming-woodbine": {
+    filedOn: "May 22, 2026",
+    url: "https://www.nj.gov/treasury/njpba/assets/files/pdf/WoodbineTranslatorNotice.pdf",
+  },
+};
+
+const fccFacilityUrl = (facilityId: number) =>
+  `https://enterpriseefiling.fcc.gov/dataentry/public/tv/publicFacilityDetails.html?facilityId=${facilityId}`;
+
 const drawOrder = [...coverageSites].sort((a, b) => {
   const rank = (category: CoverageCategory) => category.startsWith("neighbor") ? 0 : category === "nj-coming" ? 1 : 2;
   return rank(a.category) - rank(b.category);
 });
 
-const initialSite = coverageSites[0];
-const clientSites = coverageSites.map((site) => ({
-  id: site.id,
-  category: site.category,
-  network: site.network,
-  callsigns: site.callsigns,
-  communities: site.communities,
-  facilityIds: site.facilityIds,
-  channel: site.channel,
-  x: site.x,
-  y: site.y,
-  radiusMinMiles: site.radiusMinMiles,
-  radiusMaxMiles: site.radiusMaxMiles,
-}));
-const tableRows = coverageSites.flatMap((site) =>
+const clientSites = coverageSites.map((site) => {
+  const { id, category, network, callsigns, communities, facilityIds, channel, x, y, radiusMinMiles, radiusMaxMiles } = site;
+  const notice = applicationNotices[id];
+  const records = facilityIds.map((facilityId) => ({
+    url: fccFacilityUrl(facilityId),
+    label: `FCC record ${facilityId}`,
+  }));
+  if (notice) records.push({ url: notice.url, label: `Application filed ${notice.filedOn}` });
+
+  return {
+    id, category, network, callsigns, communities, facilityIds, channel, x, y, radiusMinMiles, radiusMaxMiles,
+    records,
+    status: category === "nj-coming"
+      ? notice ? "FCC application filed" : "Planning study only"
+      : "On air",
+  };
+});
+const initialSite = clientSites[0];
+const tableRows = coverageSites.flatMap((site, siteIndex) =>
   site.callsigns.map((callsign, index) => ({
     callsign,
     community: site.communities[index],
@@ -57,11 +83,9 @@ const tableRows = coverageSites.flatMap((site) =>
         : `${site.network} · Full power`,
     channel: "channels" in site ? site.channels[index] : site.channel,
     radius: `${site.radiusMinMiles}–${site.radiusMaxMiles} miles`,
+    record: clientSites[siteIndex].records[index],
   })),
 );
-
-const fccFacilityUrl = (facilityId: number) =>
-  `https://enterpriseefiling.fcc.gov/dataentry/public/tv/publicFacilityDetails.html?facilityId=${facilityId}`;
 
 // The top county fills hide the underlay's internal strokes, leaving one shoreline edge.
 ---
@@ -116,7 +140,7 @@ const fccFacilityUrl = (facilityId: number) =>
         <title id="coverage-map-heading">NJ PBS broadcast coverage and neighboring overlap</title>
         <desc id="coverage-map-description">
           Current FCC service contours for NJ PBS and neighboring public television stations,
-          plus proposed NJ PBS LPTV contours that are awaiting FCC approval.
+          plus 10 proposed NJ PBS low-power signals at nine transmitter sites.
         </desc>
 
         <defs>
@@ -179,7 +203,7 @@ const fccFacilityUrl = (facilityId: number) =>
             >
               <title>
                 {site.callsigns.join(" / ")} {site.category === "nj-coming"
-                  ? "proposed coverage estimate, awaiting FCC approval"
+                  ? "proposed coverage estimate from the planning study"
                   : "FCC protected service contour"}
               </title>
             </path>
@@ -227,7 +251,8 @@ const fccFacilityUrl = (facilityId: number) =>
 
       <figcaption>
         Solid shapes are current FCC protected service contours. Dashed orange shapes are proposed
-        NJ PBS low-power TVStudy predictions awaiting FCC approval. Overlap shows places that could receive
+        NJ PBS low-power TVStudy predictions. NJPBA has published FCC application notices for four signals.
+        Overlap shows places that could receive
         more than one public television signal.
       </figcaption>
     </figure>
@@ -245,7 +270,7 @@ const fccFacilityUrl = (facilityId: number) =>
           </div>
           <div>
             <dt>Status</dt>
-            <dd data-selected-status>On air</dd>
+            <dd data-selected-status>{initialSite.status}</dd>
           </div>
           <div>
             <dt>Broadcast channel (RF)</dt>
@@ -261,9 +286,9 @@ const fccFacilityUrl = (facilityId: number) =>
           </div>
         </dl>
         <div class="coverage__fcc-links" data-selected-links>
-          {initialSite.facilityIds.map((facilityId) => (
-            <a class="coverage__fcc-link" href={fccFacilityUrl(facilityId)} rel="noopener" target="_blank">
-              FCC record {facilityId}<span class="sr-only"> (opens in new tab)</span>
+          {initialSite.records.map((record) => (
+            <a class="coverage__fcc-link" href={record.url} rel="noopener" target="_blank">
+              {record.label}<span class="sr-only"> (opens in new tab)</span>
             </a>
           ))}
         </div>
@@ -297,7 +322,7 @@ const fccFacilityUrl = (facilityId: number) =>
   <div class="coverage__key" aria-label="Map key">
     <p><span class="key-mark key-mark--full"></span><strong>NJ PBS full power</strong> Four station licenses at two shared sites</p>
     <p><span class="key-mark key-mark--low"></span><strong>On-air NJ PBS low-power TV (LPTV)</strong> Three translators serving northwestern New Jersey</p>
-    <p><span class="key-mark key-mark--coming"></span><strong>Proposed NJ PBS low-power TV (LPTV)</strong> Nine sites awaiting FCC approval</p>
+    <p><span class="key-mark key-mark--coming"></span><strong>Proposed NJ PBS low-power TV (LPTV)</strong> 10 proposed signals at nine sites</p>
     <p><span class="key-mark key-mark--neighbor"></span><strong>Neighbor overlap</strong> WHYY, WNET and Lehigh Valley Public Media</p>
   </div>
 
@@ -305,7 +330,7 @@ const fccFacilityUrl = (facilityId: number) =>
     <summary>Station details and FCC records</summary>
     <div class="coverage__table-wrap">
       <table class="coverage__records-table">
-        <caption>Station licenses represented on the coverage map</caption>
+        <caption>Current stations and proposed signals on the coverage map</caption>
         <thead>
           <tr>
             <th scope="col">Station or site</th>
@@ -313,7 +338,7 @@ const fccFacilityUrl = (facilityId: number) =>
             <th scope="col">Community</th>
             <th scope="col">RF</th>
             <th scope="col">Contour reach</th>
-            <th scope="col">FCC record</th>
+            <th scope="col">FCC record or status</th>
           </tr>
         </thead>
         <tbody>
@@ -324,7 +349,9 @@ const fccFacilityUrl = (facilityId: number) =>
               <td>{row.community}</td>
               <td>{row.channel}</td>
               <td>{row.radius}</td>
-              <td>{row.facilityId ? <a href={fccFacilityUrl(row.facilityId)} rel="noopener" target="_blank">{row.facilityId}<span class="sr-only"> (opens in new tab)</span></a> : "Awaiting approval"}</td>
+              <td>{row.record
+                ? <a href={row.record.url} rel="noopener" target="_blank">{row.facilityId ?? row.record.label}<span class="sr-only"> (opens in new tab)</span></a>
+                : "Planning study only"}</td>
             </tr>
           ))}
         </tbody>
@@ -339,8 +366,10 @@ const fccFacilityUrl = (facilityId: number) =>
               <div><dt>RF</dt><dd>{row.channel}</dd></div>
               <div><dt>Contour reach</dt><dd>{row.radius}</dd></div>
               <div>
-                <dt>FCC record</dt>
-                <dd>{row.facilityId ? <a href={fccFacilityUrl(row.facilityId)} rel="noopener" target="_blank">{row.facilityId}<span class="sr-only"> (opens in new tab)</span></a> : "Awaiting approval"}</dd>
+                <dt>FCC record or status</dt>
+                <dd>{row.record
+                  ? <a href={row.record.url} rel="noopener" target="_blank">{row.facilityId ?? row.record.label}<span class="sr-only"> (opens in new tab)</span></a>
+                  : "Planning study only"}</dd>
               </div>
             </dl>
           </li>
@@ -383,7 +412,7 @@ const fccFacilityUrl = (facilityId: number) =>
       root.querySelector("[data-selected-network]").textContent = site.network;
       root.querySelector("[data-selected-communities]").textContent = site.communities.join(" · ");
       root.querySelector("[data-selected-service]").textContent = categoryNames[site.category];
-      root.querySelector("[data-selected-status]").textContent = site.category === "nj-coming" ? "Proposed · Awaiting FCC approval" : "On air";
+      root.querySelector("[data-selected-status]").textContent = site.status;
       root.querySelector("[data-selected-channel]").textContent = String(site.channel);
       root.querySelector("[data-selected-radius]").textContent = site.radiusMinMiles + "–" + site.radiusMaxMiles + " miles";
       root.querySelector("[data-selected-facilities]").textContent = site.facilityIds.join(" · ");
@@ -394,13 +423,13 @@ const fccFacilityUrl = (facilityId: number) =>
       if (facilityRow) facilityRow.hidden = !hasFacility;
       if (facilityLinks) {
         facilityLinks.replaceChildren();
-        site.facilityIds.forEach(function (facilityId) {
+        site.records.forEach(function (record) {
           var link = document.createElement("a");
           link.className = "coverage__fcc-link";
-          link.href = "https://enterpriseefiling.fcc.gov/dataentry/public/tv/publicFacilityDetails.html?facilityId=" + facilityId;
+          link.href = record.url;
           link.rel = "noopener";
           link.target = "_blank";
-          link.appendChild(document.createTextNode("FCC record " + facilityId));
+          link.appendChild(document.createTextNode(record.label));
           var newTabCue = document.createElement("span");
           newTabCue.className = "sr-only";
           newTabCue.textContent = " (opens in new tab)";
