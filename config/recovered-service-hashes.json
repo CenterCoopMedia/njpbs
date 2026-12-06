@@ -62,7 +62,7 @@
           "path": "infrastructure/billing-kill-switch/package-lock.json",
           "provider_sha256": "cb5d6b414383980a0916707d5669810fafe09b11b0af15420378c00aa14c1d70",
           "provider_bytes": 50597,
-          "committed_sha256": "5b541b80c5e0a480e9936553fd80461edddda2c6204fe0fd96802f8bcae96540",
+          "committed_sha256": "e5559b71fbf5aec94628e5d9a0b491a004170d43a777fce1a8db5dcefc5e9d38",
           "committed_bytes": 50611,
           "recovery": "vendor-contact-redacted"
         },
