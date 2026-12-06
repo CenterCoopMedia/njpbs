@@ -338,15 +338,20 @@
         return `<li class="release-item"><span class="release-item__title">${escape(row.publicLabel)}</span><span class="release-item__meta">${certainty} next publication: <time datetime="${escape(row.date)}">${escape(dateLabel(row.date))}</time></span></li>`;
       }).join('');
   }
-  function render() {
+  function render(includeFeature=false) {
     const metrics = visibleMetrics();
     renderOverview(metrics);
     const shown = metrics.filter(matches);
+    const featured = includeFeature ? allMetrics().find(m => m.id === $('featured-finding').dataset.featuredMetric && m.status === 'verified' && !m.editorialOverride) : undefined;
+    // A composed Page can keep Featured after removing its full figure card.
+    const temporaryCard = featured && !shown.includes(featured) ? featured : undefined;
     $('metric-results').innerHTML = editorialGroups.map(group => {
       const inGroup = shown.filter(metric => metricGroup(metric).id === group.id);
       if (!inGroup.length) return '';
       return `<section class="measure-group" aria-labelledby="group-${escape(group.id)}"><div class="measure-group__head"><div><h3 id="group-${escape(group.id)}">${escape(group.label)}</h3><p>${escape(group.description)}</p></div><span class="measure-group__count">${inGroup.length} ${inGroup.length === 1 ? 'figure' : 'figures'}</span></div>${inGroup.map(makeCard).join('')}</section>`;
-    }).join('');
+    }).join('') + (temporaryCard ? makeCard(temporaryCard) : '');
+    if (includeFeature) renderFeatured(featured);
+    if (temporaryCard) $('metric-'+temporaryCard.id).remove();
     const groupsShown = editorialGroups.filter(group => shown.some(metric => metricGroup(metric).id === group.id)).length;
     const subjectLabel = category === 'All topics' ? 'all subjects' : editorialGroups.find(g => g.id === category)?.label || 'selected subject';
     $('results-status').textContent = `Showing ${shown.length} of ${metrics.length} figures${category === 'All topics' ? ` across ${groupsShown} ${groupsShown === 1 ? 'subject' : 'subjects'}` : ` · ${subjectLabel}`}${query ? ' · search applied' : ''}`;
@@ -2618,13 +2623,16 @@
     const id=prefix+'-related-'+m.id;
     return `<aside class="related-reporting" aria-labelledby="${escape(id)}"><h${headingLevel} id="${escape(id)}">Related reporting<span class="sr-only"> for ${escape(m.title)}</span></h${headingLevel}><ul>${rows.map(story=>`<li><p class="related-reporting__meta">${escape(story.publication)} · <time datetime="${escape(story.publishedDay)}">${escape(dateLabel(story.publishedDay))}</time>${story.byline?' · '+escape(story.byline):''}</p><a class="related-reporting__link" href="${escape(story.href)}">${escape(story.title)}</a>${story.connection?`<p class="related-reporting__context">${escape(story.connection)}</p>`:''}</li>`).join('')}</ul></aside>`;
   }
-  function renderFeatured() {
-    const m=allMetrics().find(m=>m.id===$('featured-finding').dataset.featuredMetric);
-    if(!m || m.status!=='verified' || m.editorialOverride){$('featured-finding').hidden=true;return;}
-    const copy=v7ChartCopy(m);
-    $('featured-plot').innerHTML=m.id==='industryjobs'
-      ? `<div role="region" aria-label="Featured finding — ${escape(m.title)}">${v10ContextPanel(m)}</div>`
-      : `<p class="history-block__title">${escape(copy.heading)}</p><p class="history-block__unit">${escape(copy.scope)}</p><div class="history-plot" role="region" aria-label="Featured finding — ${escape(m.title)}">${v7Viz(m,false,'featured')}${v7Viz(m,true,'featured')}</div><p class="v7-reading">${escape(copy.reading)}</p>${historyTableHTML(m)}`;
+  function renderFeatured(m) {
+    if(!m){$('featured-finding').hidden=true;return;}
+    const comparison=$('metric-'+m.id)?.querySelector('.measure__comparison .v10-benchmarks');
+    if(comparison){
+      const region=document.createElement('div');
+      region.setAttribute('role','region');
+      region.setAttribute('aria-label',`Featured finding — ${m.title}`);
+      region.append(comparison.cloneNode(true));
+      $('featured-plot').replaceChildren(region);
+    }
     $('featured-reporting').innerHTML=relatedMarkup(m,3,'featured');
   }
   document.addEventListener('click',event=>{
@@ -2641,6 +2649,6 @@
   document.addEventListener('click',gradClick);
   document.addEventListener('click',grossRentClick);
   document.addEventListener('click',metroClick);
-  v7InitControls();fillNavigationChoices();renderReleaseDesk();render();renderFeatured();
+  v7InitControls();fillNavigationChoices();renderReleaseDesk();render(true);
 })();
 </script>

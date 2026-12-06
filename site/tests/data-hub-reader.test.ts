@@ -590,6 +590,8 @@ describe("Data Hub reader and downloads", () => {
     expect(doc.querySelectorAll("#featured-plot .nj-industry-table tbody tr")).toHaveLength(10);
     expect(doc.querySelector("#featured-plot [role=region]")!.getAttribute("aria-label")).toContain("Jobs gained and lost by industry");
     expect(doc.querySelector("#featured-plot .nj-industry-table tfoot")!.textContent).toContain("−900");
+    const jobsComparison = doc.querySelector("#metric-industryjobs .measure__comparison .v10-benchmarks")!;
+    expect(doc.querySelector("#featured-plot .v10-benchmarks")!.isEqualNode(jobsComparison)).toBe(true);
     const feature = doc.querySelector("#featured-finding")!;
     expect(feature.querySelector("[data-go-figure]")!.getAttribute("href")).toBe("#metric-industryjobs");
     expect(feature.querySelector(".editorial-source a")!.getAttribute("href")).toBe(seed.metrics.find((m: {id: string}) => m.id === "industryjobs").sourceUrl);
