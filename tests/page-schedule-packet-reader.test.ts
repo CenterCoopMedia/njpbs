@@ -91,9 +91,12 @@ function fixtureFirestore() { return {
 }; }
 function snapshotTransaction() {
   const selectedPointer = structuredClone(pointer), selectedContext = structuredClone(context), selectedCapability = structuredClone(capability);
+  // The serving-release read takes the deployment pointer before the capability.
+  const reads: Record<string, unknown> = { "system/publicDeployment": selectedPointer,
+    "system/publicDeployment/noBuildPages/capability": selectedCapability };
   return { get: async (ref: { path: string }) => {
-    expect(ref.path).toBe("system/publicDeployment/noBuildPages/capability");
-    return { data: () => selectedCapability };
+    expect(Object.keys(reads)).toContain(ref.path);
+    return { data: () => reads[ref.path] };
   }, getAll: async (...refs: { path: string }[]) => {
     expect(refs.map(r => r.path)).toEqual(["system/publicDeployment", "system/publicDeployment/contexts/public"]);
     return [{ data: () => selectedPointer }, { data: () => selectedContext }];

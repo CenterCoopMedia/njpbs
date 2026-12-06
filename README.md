@@ -65,6 +65,7 @@ Run the checks for the package you change. Common commands include:
 
 ```sh
 npm run test:preflight
+npm run test:root
 npm run admin:test
 npm --prefix site run check
 npm --prefix site test
@@ -76,6 +77,12 @@ Run `npm run admin:e2e:local` with the configured `CANONICAL_GITHUB_REPOSITORY`
 and `CANONICAL_GITHUB_REPOSITORY_ID` and a sandboxed `agent-browser` installation.
 The smoke uses local emulators to publish a fixture Post, restore its original
 revision and verify the restored Headline in a fresh browser session.
+
+`npm run test:root` runs every root `tests/*.test.*` file that no named CI step
+runs, after `npm run functions:build` and the `site` install. A new root test
+needs no list entry: Firebase CI runs it through this command.
+`scripts/run-root-tests.mjs` lists the files that other steps own and stops when
+an owner no longer names its file.
 
 CI selects Docs, Site, Admin and Firebase checks from the exact pull request diff.
 Admin and Firebase run as reusable workflows. Merge queue entries check all four
