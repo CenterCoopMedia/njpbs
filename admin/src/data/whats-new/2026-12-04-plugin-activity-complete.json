@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "kind": "fixed",
+  "title": "Plugin activity shows installs and approvals after updates",
+  "body": "Recent activity on a plugin's page keeps showing when it was installed, turned on or off, and approved, even after many version updates or pauses. Staff who cannot turn a plugin on now see that an admin does it and how to ask.",
+  "prs": []
+}

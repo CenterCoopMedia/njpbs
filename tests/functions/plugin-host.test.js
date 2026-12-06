@@ -335,6 +335,22 @@ describe("plugin host data path", () => {
   });
 });
 
+describe("plugin recent activity", () => {
+  it("lists the newest shown events when more than a page of newer unshown actions follows them", async () => {
+    const log = (action, at) => db.collection("admin_logs").add({ action, target: "cmsPlugins/data-hub", at });
+    const shown = [["plugin.install", "Installed"], ["plugin.enable", "Turned on"], ["plugin.disable", "Turned off"],
+      ["plugin.enable", "Turned on"], ["plugin.disable", "Turned off"], ["plugin.enable", "Turned on"]]
+      .map(([action, label], index) => ({ action, label, at: `2098-01-01T00:00:0${index}Z` }));
+    const rows = await Promise.all([
+      ...shown.map(event => log(event.action, event.at)),
+      ...Array.from({ length: 25 }, (_, index) => log("plugin.version.review", `2099-01-01T00:00:${String(index).padStart(2, "0")}Z`)),
+    ]);
+    const { activity } = (await call({ action: "status", pluginId: "data-hub" })).body;
+    expect(activity.map(({ label, at }) => ({ label, at }))).toEqual(shown.reverse().map(({ label, at }) => ({ label, at })));
+    await Promise.all(rows.map(row => row.delete()));
+  });
+});
+
 describe("plugin feed ingress", () => {
   it("takes nudges with a verified GitHub token, retries a held feed after its refresh and recovers by sweep", async () => {
     const bound = (await connection()).config.datasetId;
