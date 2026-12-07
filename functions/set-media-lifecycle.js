@@ -359,7 +359,7 @@ function createCmsSetMediaLifecycleHandler(deps = {}) {
           const updated = withMediaDiscovery(assetId, updatedRecord);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
           transaction.set(assetRef, updated);
-          bumpMediaDiscoveryRevision(transaction, firestore, { withdrawal: true, ...admission });
+          bumpMediaDiscoveryRevision(transaction, firestore, admission);
           transaction.delete(
             firestore.collection("media_assets_public").doc(assetId),
           );

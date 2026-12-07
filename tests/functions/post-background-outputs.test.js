@@ -1387,6 +1387,12 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await withdrawal.commit();
     time += 60_000;
     expect((await request("/search/meaning-index.json")).status).toBe(503);
+    const readRetained = path => owner().serve(new Request(`https://njpbs.org${path}`), { retainedAggregate: true });
+    const retained = await readRetained("/search/meaning-index.json");
+    expect(retained.status).toBe(200);
+    expect(retained.headers.get("x-njpbs-background-withdrawal-revision")).toBeNull();
+    expect(await retained.text()).toContain("Another public story");
+    expect((await readRetained("/pagefind/pagefind.js")).status).toBe(503);
     await owner().recover();
     expect(await (await request("/search/meaning-index.json")).text()).not.toContain("Another public story");
   });

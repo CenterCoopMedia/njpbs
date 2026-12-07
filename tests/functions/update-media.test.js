@@ -497,7 +497,9 @@ describe("cmsUpdateMediaMetadata", () => {
       body: { assetId: "asset-one", action: "delete" },
     }), res);
 
-    expect((await db.doc("system/publicDeployment/contexts/public").get()).data().withdrawalRevision).toBe(1);
+    const publicContext = (await db.doc("system/publicDeployment/contexts/public").get()).data();
+    expect(publicContext.revision).toBe(1);
+    expect(publicContext).not.toHaveProperty("withdrawalRevision");
     expect(res.statusCode).toBe(200);
     expect((await db.doc("system/mediaDiscovery").get()).data().admission.activeCount).toBe(0);
     expect(res.body).toEqual({

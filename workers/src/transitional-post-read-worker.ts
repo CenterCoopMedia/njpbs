@@ -4,7 +4,6 @@ import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src
 import { createNoBuildPostWorker, isIndependentPostBackgroundPath } from "./no-build-post-worker";
 import { assertPublicationTarget, publicationTarget, publicationPostCacheTag, type PublicationTarget } from "../../functions/lib/publication-target.js";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
-import { MEANING_INDEX_UPDATING, MODEL_ID, MODEL_REVISION } from "../../packages/browser-search/contracts";
 import { isVideoCatalogPath } from "../../packages/content-core/src/video-catalog-path";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-post-fallback.js";
@@ -21,8 +20,6 @@ const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
 const MEANING_INDEX_PATH = "/search/meaning-index.json";
-const EMPTY_MEANING_INDEX = JSON.stringify({ version: 1, model: MODEL_ID, revision: MODEL_REVISION,
-  withdrawalSources: 1, status: MEANING_INDEX_UPDATING, passages: [] });
 const DTO_BYTES_MAX = 2 * 1024 * 1024;
 // One background file may contain 16 MiB of raw bytes. Its base64 response and
 // bounded receipt envelope have a separate limit from Post/catalog decisions.
@@ -885,20 +882,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (!proofCurrent || expiresAt <= now()) {
         // A purge or expiry during rendering ends this proof. Requalify the
         // request once and carry any observed withdrawal across the retry.
-        const filteredMeaning = filterWithdrawal && path === MEANING_INDEX_PATH;
-        if (canReread) {
-          const replacement = await reread(response);
-          if (!filteredMeaning || replacement?.headers.get(UNAVAILABLE_REASON_HEADER) !== "list-withdrawal-unknown") return replacement;
-        }
-        if (filteredMeaning) {
-          // Source filtering validated the index stamp, but the lapsed proof
-          // leaves every passage unqualified. Send only the corpus metadata.
-          void response?.body?.cancel().catch(() => {});
-          return new Response(request.method === "HEAD" ? null : EMPTY_MEANING_INDEX, { headers: {
-            ...SECURITY_HEADER_BASELINE, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
-            [WITHDRAWAL_UNKNOWN_HEADER]: "unknown",
-          } });
-        }
+        if (canReread) return reread(response);
+        void response?.body?.cancel().catch(() => {});
         if (requiredRevision !== null || withdrawalObserved) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         if (proofCurrent) return unavailable(request, "post-decision-expired");
         return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
@@ -909,6 +894,35 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       return response;
     },
   };
+
+  const retainedAggregateReader = createNoBuildPostWorker({ ...dependencies, target, now: () => new Date(now()),
+    cache: { match: async () => undefined, put: async () => {} },
+    getDecision: (path, method) => timed(dependencies.getDecision(path, method, { retainedAggregate: true })) });
+
+  async function readPublic(request: Request, path: string | null): Promise<Response | null> {
+    const response = await publicReader.fetch(request);
+    const reason = response?.headers.get(UNAVAILABLE_REASON_HEADER);
+    if (!path || !isIndependentPostBackgroundPath(path) || /^\/(?:pagefind|_astro)(?:\/|$)/.test(path) ||
+        response?.status !== 503 || (reason !== "list-withdrawal-unknown" && reason !== "list-names-withdrawn-post" &&
+        reason !== "declared-withdrawal-invalid")) return response;
+
+    // The retained aggregate may lag a withdrawal. Keep it outside the
+    // current-authority cache so the next request can serve a filtered copy.
+    void response.body?.cancel().catch(() => {});
+    const unconditioned = new Request(new URL(path, request.url), { method: request.method });
+    let copy = await retainedAggregateReader.fetch(unconditioned);
+    if (!copy || useAssetsForUnavailablePost(copy.status)) {
+      void copy?.body?.cancel().catch(() => {});
+      copy = await dependencies.fetchAsset(unconditioned);
+    }
+    if (copy.status !== 200 && copy.status !== 404) return withUnavailableReason(copy, "post-assets-unavailable");
+    const headers = new Headers(copy.headers);
+    headers.set("cache-control", "no-store");
+    headers.set("x-njpbs-publication-refresh", "pending");
+    if (request.method === "HEAD") void copy.body?.cancel().catch(() => {});
+    return new Response(request.method === "HEAD" ? null : copy.body, { status: copy.status, headers });
+  }
+
   function recordGone(withdrawal: RecordWithdrawal): Response {
     return new Response(null, { status: 410, headers: { ...SECURITY_HEADER_BASELINE,
       "cache-control": "no-store", "x-njpbs-content-source": "durable-record-withdrawal",
@@ -935,7 +949,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     let path: string | null;
     try { path = publicPath(url.pathname); }
     catch { return new Response(null, { status: 404, headers: { "cache-control": "no-store" } }); }
-    if (!path || !publicRecordFamily(path)) return retain(request, await publicReader.fetch(request));
+    if (!path || !publicRecordFamily(path)) return retain(request, await readPublic(request, path));
     // No record or index can have this address, so no withdrawal can either.
     if (!/^\/(?:programs|shows|events)\/$/.test(path) && !isRecordPath(path)) return null;
     // Unknown withdrawal state refuses every Record answer, live or static.
@@ -946,7 +960,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     // it grants no content authority and makes unregistered routes cost no RPC.
     if (dependencies.recordRendererReady !== true) return marker ? recordGone(marker) : null;
     if (before?.owned === false && !marker) return null;
-    const response = await publicReader.fetch(request);
+    const response = await readPublic(request, path);
     let after: RecordRouteAuthority | null;
     try { after = await recordAuthority(path); }
     catch {

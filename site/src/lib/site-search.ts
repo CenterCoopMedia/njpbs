@@ -153,11 +153,10 @@ export function mountSiteSearch(root: HTMLElement): void {
         const emptyHint = filtered
           ? archive ? "Try a different search term or filter." : "Change or clear the program filters."
           : "Try fewer words or a different spelling.";
-        const keywordOnly = !filtered && meaning && !meaning.ready;
         status.textContent = spanish ? (total ? `${total} resultados para “${term}”. Se muestran ${results.length}.`
           : `No hay resultados para “${term}”. Prueba con otras palabras.`) : total
           ? `${total} ${total === 1 ? "result" : "results"} ${queryLabel}. Showing ${results.length}.`
-          : keywordOnly ? "No keyword matches. Try another term." : `No results ${queryLabel}. ${emptyHint}`;
+          : `No results ${queryLabel}. ${emptyHint}`;
         if (keywordUnavailable)
           status.textContent += " Keyword search is unavailable.";
         if (loadingMore && !movedFocus) {

@@ -99,9 +99,11 @@ function withMediaDiscovery(id, record) {
 }
 
 function bumpMediaDiscoveryRevision(transaction, firestore, {
-  withdrawal = false, admissionCount = null, admissionRevision = null, preserveAdmission = false,
+  admissionCount = null, admissionRevision = null, preserveAdmission = false,
 } = {}) {
-  bumpPublicContextRevision(transaction, firestore, { withdrawal });
+  // Recycling media requires proof of no working, published, or deployed usage.
+  // Refresh the projection without fencing aggregates that cannot carry it.
+  bumpPublicContextRevision(transaction, firestore);
   transaction.set(firestore.doc(MEDIA_DISCOVERY_STATE), {
     revision: admissionCount !== null ? admissionRevision : FieldValue.increment(1),
     // Bulk writers invalidate the ledger unless they account for the lifecycle change.
