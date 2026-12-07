@@ -121,10 +121,13 @@ with its withdrawal revision in the public context (the latest 20, in
 `recentWithdrawals`). The CMS sends the addresses of every withdrawal since the
 output's receipt with the bytes, so the Worker does not wait for the durable
 catalog. Outputs that cannot carry a Page (lists, feed, content API, Programs,
-events and the video catalog) receive no Page addresses. Home and search
-receive none: the Home hero and list cards copy an item's text, which search
-stores under the containing page's address, so removing an address cannot
-prove that the text is gone. They keep the fence until regeneration. Without recorded
+events and the video catalog) receive no Page addresses. The meaning index
+receives addresses when the Worker requests source filtering. It serves a
+retained index with source paths after dropping passages with a withdrawn
+source or result URL and passages with an unproven source. The Worker returns
+the full index as soon as a verified receipt covers the withdrawal. Older
+meaning indexes and Pagefind assets keep their existing withdrawal checks.
+The Page owner handles Home through its own serving path. Without recorded
 addresses, the Worker can still serve a list when the intervening withdrawals
 cover only Posts and the durable catalog covers their revision. A withdrawal
 without recorded addresses (a record, an author, a Page that used a custom
