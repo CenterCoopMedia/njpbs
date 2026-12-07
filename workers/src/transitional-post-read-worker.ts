@@ -338,6 +338,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         running.readOrder = ++authority.order;
         const options: NoBuildPostReadOptions | undefined = isIndependentPostBackgroundPath(path) ? {
           ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
+          ...(path === "/search/meaning-index.json" ? { meaningWithdrawalSources: true } : {}),
           withdrawnAddresses: true } : undefined;
         const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method, options)));
         if (!validReply(reply) || useAssetsForUnavailablePost(reply.status ?? 200) && !blocksWithdrawalFallback(reply)) {
@@ -804,7 +805,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         ? declaredWithdrawals(route.reply.withdrawn, requiredRevision) : undefined;
       if (declared === null) return unavailableWithoutCopy(request, "declared-withdrawal-invalid");
       if (requiredRevision !== null && (!Number.isSafeInteger(requiredRevision) || requiredRevision <= 0 ||
-          !declared && (!usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
+          !declared && (path === "/search/meaning-index.json" || !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
       const readWithdrawals = declared ? async () => declared.catalog : dependencies.readWithdrawnSlugs!;

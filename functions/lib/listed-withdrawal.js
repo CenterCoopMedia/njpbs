@@ -60,11 +60,10 @@ function requiredPostWithdrawalRevision(context, receipt, output) {
     ? latest.revision : context.withdrawalRevision;
 }
 
-// Every entry in these outputs names the item it carries, so removing the
-// entries that name a withdrawn address removes its material. Home and search
-// copy Page and Post text under other addresses (the Home hero, list cards),
-// so they and any new output keep the regeneration fence.
-const addressedOutputs = new Set(["listings", "authors", "feed", "contentApi", "sitemap", "programs", "events", "videoCatalog"]);
+// The Worker can match these outputs against the withdrawn addresses. Meaning
+// search carries source paths for that match. Pagefind and Home have separate
+// serving rules because they can copy text under other addresses.
+const addressedOutputs = new Set(["listings", "authors", "feed", "contentApi", "sitemap", "programs", "events", "videoCatalog", "meaningSearch"]);
 
 /** The addresses of every withdrawal since the receipt, or null when one of
  * them has none recorded. Page-independent outputs leave Page links in place. */

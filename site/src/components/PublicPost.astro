@@ -87,6 +87,7 @@ const articleJsonLd = baseArticleJsonLd && post?.liveBlog && post.liveBlog.cover
     articlePublishedTime={baseArticleJsonLd ? post.archivePublishedAt : undefined}
     preview={false}
     canonicalPath={canonicalPath}
+    meaningSearchSource={canonicalPath}
     language={language}
     editionPaths={editionPaths}
     noindex={Boolean(redirectFrom) || Boolean(outbound?.external) || post.noindex}

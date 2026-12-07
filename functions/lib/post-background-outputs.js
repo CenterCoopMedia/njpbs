@@ -176,7 +176,7 @@ function lastGood(state) {
     /^[a-f0-9]{64}$/.test(state.contextDigest) && state.receipt.contextDigest === state.contextDigest
     ? { receipt: state.receipt, after: state.after } : state?.lastGood ?? null;
 }
-function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AFTER_MS) {
+function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AFTER_MS, withdrawalOutput = state.output) {
   requireValue(state.owner === OWNER && state.schemaVersion === 1);
   const good = lastGood(state);
   const releaseKnown = /^[a-f0-9]{40}$/.test(good?.receipt.rendererSha);
@@ -190,7 +190,7 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   // that covers every intervening withdrawal before serving these bytes.
   const requiredWithdrawalRevision = !current && withdrawal ? requiredPostWithdrawalRevision(context, good.receipt, state.output) : null;
   // A Worker that removes these addresses needs neither the catalog nor a regeneration.
-  const withdrawn = !current && withdrawal ? declaredWithdrawals(context, good.receipt, state.output) : null;
+  const withdrawn = !current && withdrawal ? declaredWithdrawals(context, good.receipt, withdrawalOutput) : null;
   const withdrawalBlocked = !current && withdrawal && requiredWithdrawalRevision === null && withdrawn === null;
   const expiresAt = current ? null : good ? good.receipt.verifiedAt + MAX_STALE_MS : 0;
   const pendingSince = state.pendingSince ?? context.changedAt ?? good?.receipt.verifiedAt ?? now;
@@ -212,8 +212,8 @@ function backgroundHealth(state, source, context, now, rebuildAfterMs = ALERT_AF
   return { good, current, expiresAt, reason, pendingSince, releaseCompatible, servingBlocked,
     withdrawalBlocked, requiredWithdrawalRevision, withdrawn };
 }
-function selectServingState(state, source, context, now, record) {
-  const health = backgroundHealth(state, source, context, now);
+function selectServingState(state, source, context, now, record, withdrawalOutput) {
+  const health = backgroundHealth(state, source, context, now, ALERT_AFTER_MS, withdrawalOutput);
   requireValue(health.good?.receipt && Number.isFinite(health.good.receipt.verifiedAt));
   const receipt = health.good.receipt;
   // A verified detail can outlive the shared list only when every intervening
@@ -554,7 +554,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
     await Promise.all([recoverFamilies(homeLane), recoverFamilies(listingLane)]);
   }
 
-  async function authorizedState(output, assetPath, record) {
+  async function authorizedState(output, assetPath, record, withdrawalOutput) {
     const authority = await firestore.runTransaction(async transaction => {
       const state = (await transaction.get(stateRef(output))).data();
       if (!state) return null;
@@ -576,7 +576,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         return { ...prior, expiresAt: Math.min(prior.expiresAt, previous.expiresAt) };
       }
     }
-    return selectServingState(state, source, context, now(), record);
+    return selectServingState(state, source, context, now(), record, withdrawalOutput);
   }
   async function receiptFiles(receipt, output, signal) {
     if (!receipt.fileManifest) return [...receipt.manifest, ...(receipt.assets ?? [])];
@@ -587,12 +587,12 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
 
   /**
    * @param {Request} request
-   * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, recordAuthority?: {
+   * @param {{withdrawalCatalog?: boolean, withdrawnAddresses?: boolean, meaningWithdrawalSources?: boolean, recordAuthority?: {
    *   path: string, family: string, contextRevision: number, rendererSha: string
    * }}} [options]
    */
-  async function serve(request, { withdrawalCatalog = false, withdrawnAddresses = false, recordAuthority } = {}) {
-    const reader = { withdrawalCatalog, withdrawnAddresses };
+  async function serve(request, { withdrawalCatalog = false, withdrawnAddresses = false, meaningWithdrawalSources = false, recordAuthority } = {}) {
+    const reader = { withdrawalCatalog, withdrawnAddresses, meaningWithdrawalSources };
     let path = new URL(request.url).pathname;
     let output = backgroundOutputForPath(path);
     const asset = isBackgroundAssetPath(path);
@@ -632,7 +632,11 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         : state.withdrawn ? false : null;
   async function serveOutput(request, path, output, reader, record) {
     try {
-      let state = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
+      const assetPath = isBackgroundAssetPath(path) ? path : null;
+      // Older Workers only check result URLs. Require a separate opt-in to
+      // filter copied text, and apply it only to the meaning index.
+      const withdrawalOutput = path === "/search/meaning-index.json" && reader.meaningWithdrawalSources ? "meaningSearch" : output;
+      let state = await authorizedState(output, assetPath, record, withdrawalOutput);
       // Disabling admission never discards an existing fence or tombstone.
       if (!state) return null;
       // The CMS deploys before the Worker switch. An old Worker cannot prove
@@ -648,7 +652,7 @@ function createPostBackgroundOutputs({ firestore, enabled = false, accepting = e
         if (!file) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
         const bytes = await bounded(() => artifacts.get(file.key, { signal }), signal);
         requireValue(bytes instanceof Uint8Array && bytes.length === file.size && hash(bytes) === file.digest);
-        const current = await authorizedState(output, isBackgroundAssetPath(path) ? path : null, record);
+        const current = await authorizedState(output, assetPath, record, withdrawalOutput);
         requireValue(current);
         const fence = withdrawalFence(current, reader);
         if (fence === false) return unavailable("background-withdrawal-unverified");

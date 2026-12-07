@@ -5,6 +5,7 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
 import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src/index";
 import type { WithdrawnSlugs } from "../../workers/src/durable-post-withdrawals";
+import { extractPassages } from "../../site/src/search/passages";
 
 const production = publicationTarget("production");
 const rendererSha = "a".repeat(40);
@@ -256,6 +257,30 @@ describe("the withdrawals the CMS names with background bytes that predate them 
       { id: "h", url: "/", title: "Home", text: "About: the withdrawn Page's description in the Home hero" }] });
     const response = await list("release copy", { reply: declared(copy, postAndPage), catalog: lagging }).read("/search/meaning-index.json");
     expect([response.status, response.headers.get("x-njpbs-withdrawal-state")]).toEqual([503, "unknown"]);
+  });
+
+  it.each([pageOnly, postAndPage])("filters a proven meaning index with a lagging withdrawal catalog", async withdrawals => {
+    const post = `/posts/${aclu}/`;
+    const kept = `/posts/${gas}/`;
+    const passages = (path: string, text: string, source?: string) => extractPassages(
+      `<main data-pagefind-body ${source ? `data-meaning-search-source="${source}"` : ""}><h1>${text}</h1><p>${text}</p></main>`,
+      path, "public");
+    const copy = JSON.stringify({ version: 1, withdrawalSources: 1, passages: [
+      ...passages(page, "Withdrawn Page description", page),
+      ...passages("/", "Withdrawn Page description"),
+      ...passages(post, "Post excerpt", post),
+      ...passages("/posts/", "Post excerpt"),
+      ...passages("/another-page/", "Copied Post excerpt", post),
+      ...passages(kept, "Current story", kept),
+    ] });
+    const worker = list("release copy", { reply: declared(copy, withdrawals), catalog: lagging });
+    const get = await worker.read("/search/meaning-index.json");
+    const head = await worker.read("/search/meaning-index.json", { method: "HEAD" });
+    expect([get.status, head.status, await head.text()]).toEqual([200, 200, ""]);
+    const result = await get.json() as { passages: { url: string }[] };
+    expect(result.passages.map(passage => passage.url)).toEqual(withdrawals.posts.length ? [kept] : [post, "/another-page/", kept]);
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, meaningWithdrawalSources: true });
+    expect(worker.assetReads()).toBe(0);
   });
 
   it("serves the Post list without the withdrawn Post before the catalog reaches its revision", async () => {

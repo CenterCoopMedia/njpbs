@@ -78,6 +78,8 @@ interface Props {
   canonicalPath?: string;
   noindex?: boolean;
   searchable?: boolean;
+  /** The indexed body takes its Page and Post text from this path alone. */
+  meaningSearchSource?: string;
   /** A themed Page supplies its own election identity instead of the sitewide band. */
   hasNjDecidesPageHeading?: boolean;
   /**
@@ -118,6 +120,7 @@ const {
   canonicalPath,
   noindex = true,
   searchable = true,
+  meaningSearchSource,
   hasNjDecidesPageHeading = false,
   metaRefreshTo,
   translations = [],
@@ -483,7 +486,7 @@ const legalLinks: LayoutLink[] = [
   */}
   {!hasNjDecidesPageHeading && <PublicElectionBanner canonicalPath={canonicalPath ?? path} />}
 
-  <main id="main" tabindex="-1" data-pagefind-body={searchable ? true : undefined}>
+  <main id="main" tabindex="-1" data-pagefind-body={searchable ? true : undefined} data-meaning-search-source={meaningSearchSource}>
     <Fragment set:html={publicPageContent} />
   </main>
 

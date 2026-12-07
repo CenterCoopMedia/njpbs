@@ -588,11 +588,18 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await db.doc("backgroundTestContext/current").set({ digest: digest("listed Page withdrawal"), withdrawalRevision: 1,
       pageWithdrawalRevision: 1, firstPageWithdrawalRevision: 1, recentWithdrawals: [page] });
     const serve = (path, options) => owner().serve(new Request(`https://example.test${path}`), options);
-    // Search passages can hold the Page's text under other addresses, so search keeps the fence.
+    const meaningPath = "/search/meaning-index.json";
+    const addressReader = { withdrawalCatalog: true, withdrawnAddresses: true };
+    const meaningReader = { ...addressReader, meaningWithdrawalSources: true };
     for (const path of files.search) {
-      expect((await serve(path, { withdrawalCatalog: true, withdrawnAddresses: true })).headers.get("x-njpbs-unavailable-reason"), path)
+      expect((await serve(path, addressReader)).headers.get("x-njpbs-unavailable-reason"), path)
         .toBe("background-withdrawal-unverified");
+      if (path !== meaningPath) expect((await serve(path, meaningReader)).status, path).toBe(503);
     }
+    const meaning = await serve(meaningPath, meaningReader);
+    expect(meaning.status).toBe(200);
+    expect(JSON.parse(meaning.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))
+      .toEqual({ revision: 1, posts: [], pages: page.paths });
     for (const path of files.sitemap) {
       // A Worker from before this change cannot remove the Page, so it still gets the fence.
       expect((await serve(path, { withdrawalCatalog: true })).headers.get("x-njpbs-unavailable-reason"), path)
