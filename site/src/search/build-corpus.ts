@@ -114,7 +114,7 @@ export function meaningSearchIndex(): AstroIntegration {
         }
         const linked = JSON.parse(await readFile(path.join(directory, "search/content-links.json"), "utf8").catch(error => { if ((error as NodeJS.ErrnoException).code === "ENOENT") return "[]"; throw error; }));
         for (const record of linked) publicPassages.push({ id: createHash("sha256").update(`${record.path}\n${record.title}\n${record.text}`).digest("hex").slice(0,24), url: record.path, title: record.title, text: record.text,
-          contentLinkUrl: record.contentLinkUrl, contentLinkNewTab: record.contentLinkNewTab !== false });
+          sourcePath: record.path, contentLinkUrl: record.contentLinkUrl, contentLinkNewTab: record.contentLinkNewTab !== false });
         // The rendered HTML and current links supply the complete passage roster.
         // Only the numeric vector can come from an exact prior encoder input.
         let encoder: Awaited<ReturnType<typeof loadSearchEncoder>> | undefined;
@@ -144,6 +144,7 @@ export function meaningSearchIndex(): AstroIntegration {
               version: 1,
               model: MODEL_ID,
               revision: MODEL_REVISION,
+              ...(relative === searchIndexPath ? { withdrawalSources: 1 } : {}),
               passages,
             }),
           );

@@ -11,6 +11,7 @@ import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promise
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { DIMENSIONS } from "../../packages/browser-search/contracts";
+import { withoutWithdrawnPosts } from "../../workers/src/withdrawn-post-lists";
 
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
 
@@ -106,12 +107,17 @@ describe("production-sync build environment", () => {
         return;
       }
       const semantic = JSON.parse(await readFile(path.join(directory, "search/meaning-index.json"), "utf8"));
+      expect(semantic.withdrawalSources).toBe(1);
       expect(semantic.passages).toEqual(records.map(record => ({
         id: createHash("sha256").update(`${record.path}\n${record.title}\n${record.text}`).digest("hex").slice(0, 24),
-        url: record.path, title: record.title, text: record.text,
+        url: record.path, sourcePath: record.path, title: record.title, text: record.text,
         contentLinkUrl: record.contentLinkUrl, contentLinkNewTab: record.contentLinkNewTab,
         vector: [0.25, 0.75],
       })));
+      const filtered = await withoutWithdrawnPosts("/search/meaning-index.json", Response.json(semantic), async () => ({
+        withdrawalRevision: 1, slugs: new Set(["linked-story"]), postSlugsById: new Map(),
+      }), undefined, 1, [records[1].path]);
+      expect((await filtered?.json())?.passages).toEqual([]);
       const { index } = await vi.mocked(createIndex).mock.results.at(-1)!.value;
       expect(index!.addCustomRecord).toHaveBeenCalledTimes(records.length);
       for (const record of records) expect(index!.addCustomRecord).toHaveBeenCalledWith({

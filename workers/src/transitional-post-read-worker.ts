@@ -338,6 +338,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         running.readOrder = ++authority.order;
         const options: NoBuildPostReadOptions | undefined = isIndependentPostBackgroundPath(path) ? {
           ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
+          ...(path === "/search/meaning-index.json" ? { meaningWithdrawalSources: true } : {}),
           withdrawnAddresses: true } : undefined;
         const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method, options)));
         if (!validReply(reply) || useAssetsForUnavailablePost(reply.status ?? 200) && !blocksWithdrawalFallback(reply)) {
@@ -682,13 +683,14 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   const publicReader = {
-    async fetch(request: Request, retryExpired = true): Promise<Response | null> {
+    async fetch(request: Request, retryExpired = true, withdrawalObserved = false): Promise<Response | null> {
       let withdrawalKnown = true;
       let staticMiss: Response | undefined;
       // Static copies predate later withdrawals. Unknown durable state never
       // authorizes an Assets or last-good copy; fresh authority may still decide.
       const copy = (pending: boolean, codeRequest?: Request) =>
-        withdrawalKnown ? assets(request, pending, codeRequest, staticMiss)
+        withdrawalObserved ? unavailableWithoutCopy(request, "list-withdrawal-unknown")
+          : withdrawalKnown ? assets(request, pending, codeRequest, staticMiss)
           // A fresh catalog without this Post sets codeRequest.
           : codeRequest && slug ? unknownPost(request, slug) : unavailable(request, "post-withdrawal-unknown");
       const url = new URL(request.url);
@@ -804,10 +806,15 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         ? declaredWithdrawals(route.reply.withdrawn, requiredRevision) : undefined;
       if (declared === null) return unavailableWithoutCopy(request, "declared-withdrawal-invalid");
       if (requiredRevision !== null && (!Number.isSafeInteger(requiredRevision) || requiredRevision <= 0 ||
-          !declared && (!usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
+          !declared && (path === "/search/meaning-index.json" || !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
       const readWithdrawals = declared ? async () => declared.catalog : dependencies.readWithdrawnSlugs!;
+      const canReread = retryExpired && (requiredRevision === null || !path.startsWith("/pagefind/"));
+      const reread = (response: Response | null) => {
+        void response?.body?.cancel().catch(() => {});
+        return publicReader.fetch(request, false, withdrawalObserved || requiredRevision !== null);
+      };
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const bound = catalog.state === "ready" ? catalog : route;
       const expiresAt = withdrawalKnown ? Math.min(bound.staleUntil, route.staleUntil)
@@ -841,7 +848,10 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       let response = await worker.fetch(filterWithdrawal && request.method === "HEAD"
         ? new Request(workerRequest, { method: "GET" }) : workerRequest);
       if (filterWithdrawal) {
-        if (response?.status !== 200 || !response.body) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+        if (response?.status !== 200 || !response.body) {
+          if (canReread && expiresAt <= now()) return reread(response);
+          return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+        }
         try {
           response = await withoutWithdrawnPosts(path, response, readWithdrawals, dependencies.readAbsence, requiredRevision, declared?.pages);
         } catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
@@ -867,17 +877,14 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           response = new Response(response.body, { status: response.status, headers });
         }
       }
-      if (await current(authorityKey, catalog) !== true || await current(routeKey, route) !== true) {
-        if (requiredRevision !== null) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
-        if (retryExpired) return publicReader.fetch(request, false);
+      const proofCurrent = await current(authorityKey, catalog) === true && await current(routeKey, route) === true;
+      if (!proofCurrent || expiresAt <= now()) {
+        // A purge or expiry during rendering ends this proof. Requalify the
+        // request once and carry any observed withdrawal across the retry.
+        if (canReread) return reread(response);
+        if (requiredRevision !== null || withdrawalObserved) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
+        if (proofCurrent) return unavailable(request, "post-decision-expired");
         return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
-      }
-      if (expiresAt <= now()) {
-        if (requiredRevision !== null) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
-        // A route read or render can outlive a nearly expired last-good
-        // catalog. Retry once with current authority before refusing the reply.
-        if (retryExpired) return publicReader.fetch(request, false);
-        return unavailable(request, "post-decision-expired");
       }
       if (!response || useAssetsForUnavailablePost(response.status)) {
         return withdrawn ? unavailableWithoutCopy(request, "post-withdrawn-unrendered") : copy(false);

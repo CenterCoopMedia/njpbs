@@ -6,6 +6,7 @@ export interface SearchPassage {
   url: string;
   title: string;
   text: string;
+  sourcePath?: string;
   vector?: number[];
   contentLinkUrl?: string;
   contentLinkNewTab?: boolean;
@@ -72,6 +73,9 @@ export function extractPassages(
     (n) => attr(n, "data-pagefind-body") !== undefined,
   );
   if (!body) return [];
+  // Only templates that render one Page or Post mark their source. Other
+  // templates can index copied text whose source is absent from the result URL.
+  const sourcePath = scope === "public" ? attr(body, "data-meaning-search-source") : undefined;
   const title = text(
     find(body, (n) => n.tagName === "h1") ??
       find(document, (n) => n.tagName === "title")!,
@@ -117,6 +121,7 @@ export function extractPassages(
         title:
           section.heading === title ? title : `${title}: ${section.heading}`,
         text: content,
+        ...(sourcePath ? { sourcePath } : {}),
       });
     }
     return result;

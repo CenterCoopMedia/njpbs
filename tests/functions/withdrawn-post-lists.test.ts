@@ -5,6 +5,7 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
 import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src/index";
 import type { WithdrawnSlugs } from "../../workers/src/durable-post-withdrawals";
+import { extractPassages } from "../../site/src/search/passages";
 
 const production = publicationTarget("production");
 const rendererSha = "a".repeat(40);
@@ -16,14 +17,15 @@ const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/p
 
 function list(copy: BodyInit, options: {
   slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<WithdrawnSlugs>;
-  target?: typeof production; reply?: NoBuildPostReply; purge?: boolean; assetStatus?: number;
+  target?: typeof production; reply?: NoBuildPostReply | (() => NoBuildPostReply); purge?: boolean; assetStatus?: number;
+  now?: () => number;
 } = {}) {
   const target = options.target ?? production;
   const asked: string[] = [];
   const requests: (NoBuildPostReadOptions | undefined)[] = [];
   let assetReads = 0;
   const cached = new Map<string, Response>();
-  const worker = createTransitionalPostReadWorker({ target, rendererSha, rendererReady: true, waitUntil() {}, authorityScope: {},
+  const worker = createTransitionalPostReadWorker({ target, rendererSha, rendererReady: true, waitUntil() {}, authorityScope: {}, now: options.now,
     render: async () => "", cache: {
       async match(request: Request) { return cached.get(request.url)?.clone(); },
       async put(request: Request, response: Response) {
@@ -35,13 +37,14 @@ function list(copy: BodyInit, options: {
     readAbsence: async path => { asked.push(path); return (options.absent ?? (async () => true))(); },
     getDecision: async (_path: string, _method: string, parameters?: NoBuildPostReadOptions) => {
       requests.push(parameters);
-      return options.reply ?? { kind: "background", status: 503, bytes: "", headers: {} };
+      return (typeof options.reply === "function" ? options.reply() : options.reply) ??
+        { kind: "background", status: 503, bytes: "", headers: {} };
     },
     fetchAsset: async () => {
       assetReads++;
       return new Response(copy, { status: options.assetStatus, headers: { etag: '"release"' } });
     } } as never);
-  return { asked, requests, assetReads: () => assetReads,
+  return { asked, requests, assetReads: () => assetReads, purge: () => cached.clear(),
     read: async (path: string, init?: RequestInit) => (await worker.fetch(new Request(`${target.origin}${path}`, init)))! };
 }
 
@@ -258,12 +261,68 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect([response.status, response.headers.get("x-njpbs-withdrawal-state")]).toEqual([503, "unknown"]);
   });
 
+  it.each([pageOnly, postAndPage])("filters a proven meaning index with a lagging withdrawal catalog", async withdrawals => {
+    const post = `/posts/${aclu}/`;
+    const kept = `/posts/${gas}/`;
+    const passages = (path: string, text: string, source?: string) => extractPassages(
+      `<main data-pagefind-body ${source ? `data-meaning-search-source="${source}"` : ""}><h1>${text}</h1><p>${text}</p></main>`,
+      path, "public");
+    const copy = JSON.stringify({ version: 1, withdrawalSources: 1, passages: [
+      ...passages(page, "Withdrawn Page description", page),
+      ...passages("/", "Withdrawn Page description"),
+      ...passages(post, "Post excerpt", post),
+      ...passages("/posts/", "Post excerpt"),
+      ...passages("/another-page/", "Copied Post excerpt", post),
+      ...passages(kept, "Current story", kept),
+    ] });
+    const worker = list("release copy", { reply: declared(copy, withdrawals), catalog: lagging });
+    const get = await worker.read("/search/meaning-index.json");
+    const head = await worker.read("/search/meaning-index.json", { method: "HEAD" });
+    expect([get.status, head.status, await head.text()]).toEqual([200, 200, ""]);
+    const result = await get.json() as { passages: { url: string }[] };
+    expect(result.passages.map(passage => passage.url)).toEqual(withdrawals.posts.length ? [kept] : [post, "/another-page/", kept]);
+    expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, meaningWithdrawalSources: true });
+    expect(worker.assetReads()).toBe(0);
+  });
+
   it("serves the Post list without the withdrawn Post before the catalog reaches its revision", async () => {
     const response = await list("release copy", { reply: declared(saved("posts.html"), postAndPage), catalog: lagging }).read("/posts/");
     const body = await response.text();
     expect(response.status).toBe(200);
     expect(body).not.toContain(aclu);
     expect(body).toContain(`/posts/${gas}/`);
+  });
+
+  it.each([
+    { loss: "a purge", replacement: true },
+    { loss: "authority expiry", replacement: true },
+    { loss: "a purge", replacement: false },
+  ])("rechecks the filtered aggregate after $loss (qualified replacement: $replacement)", async ({ loss, replacement }) => {
+    const reply = declared(saved("posts.html"), postAndPage);
+    let lostAuthority = false;
+    let now = Date.now();
+    const worker = list(saved("posts.html"), {
+      now: () => now,
+      reply: () => lostAuthority && !replacement ? { kind: "pass" } : reply,
+      catalog: lagging,
+      absent: async () => {
+        if (!lostAuthority) {
+          if (loss === "a purge") worker.purge();
+          else now += 41_000;
+          lostAuthority = true;
+        }
+        return true;
+      },
+    });
+    const response = await worker.read("/posts/");
+    expect(response.status).toBe(replacement ? 200 : 503);
+    expect(worker.requests).toHaveLength(2);
+    expect(worker.assetReads()).toBe(0);
+    if (replacement) {
+      const body = await response.text();
+      expect(body).not.toContain(aclu);
+      expect(body).toContain(`/posts/${gas}/`);
+    } else expect(response.headers.get("x-njpbs-withdrawal-state")).toBe("unknown");
   });
 
   it("still refuses a copy that names a withdrawal outside a removable entry", async () => {

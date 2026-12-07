@@ -116,6 +116,31 @@ async function textOf(bytes: ArrayBuffer): Promise<string> {
   return new Response(body).text();
 }
 
+function normalizedPath(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith("/") || /^\/\/|\\/.test(value)) return null;
+  return value.split(/[?#]/, 1)[0].replace(/(?:\/index\.html|\/)$/, "") + "/";
+}
+
+function withoutWithdrawnMeaningPassages(text: string, catalog: WithdrawnSlugs, pages: readonly string[]): string | null {
+  const index = JSON.parse(text);
+  if (index?.version !== 1 || index.withdrawalSources !== 1 || !Array.isArray(index.passages)) return null;
+  const withdrawn = new Set([...pages.map(normalizedPath), ...[...catalog.slugs].map(postPublicPath)]);
+  // Omit unproven passages, including Home and listing excerpts whose
+  // containing URL gives no proof about the source of their text.
+  index.passages = index.passages.filter((passage: { sourcePath?: string; url?: string } | null) => {
+    const source = normalizedPath(passage?.sourcePath);
+    const url = normalizedPath(passage?.url);
+    return source && url && !withdrawn.has(source) && !withdrawn.has(url);
+  });
+  return JSON.stringify(index);
+}
+
+function withFilteredBody(response: Response, body: string): Response {
+  const headers = new Headers(response.headers);
+  for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);
+  return new Response(body, { status: 200, headers });
+}
+
 /** A list copy without its withdrawn Posts and Pages. Null when the catalog cannot
  * prove coverage or a withdrawal cannot be removed from this format. A current
  * owner can show that a Post was republished after the catalog entry. */
@@ -126,6 +151,10 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   const [bytes, catalog] = await Promise.all([response.arrayBuffer(), readWithdrawnSlugs()]);
   if (catalog.withdrawalRevision < requiredRevision) return null;
   const text = await textOf(bytes);
+  if (path === "/search/meaning-index.json" && requiredRevision > 0) {
+    const filtered = withoutWithdrawnMeaningPassages(text, catalog, withdrawnPages);
+    return filtered === null ? null : withFilteredBody(response, filtered);
+  }
   const format = formatFor(path);
   const useIds = requiredRevision > 0 && (format === FEED || contentFeedPath(path));
   let identifiedText = text;
@@ -161,7 +190,5 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   if (format === JSON_LIST && names(identifiedText)) return null;
   const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), identifiedText);
   if (names(rest)) return null;
-  const headers = new Headers(response.headers);
-  for (const name of ["content-length", "etag", "last-modified"]) headers.delete(name);
-  return new Response(rest, { status: 200, headers });
+  return withFilteredBody(response, rest);
 }
