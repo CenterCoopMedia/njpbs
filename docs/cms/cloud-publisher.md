@@ -124,20 +124,24 @@ catalog. Outputs that cannot carry a Page (lists, feed, content API, Programs,
 events and the video catalog) receive no Page addresses. The meaning index
 receives addresses when the Worker requests source filtering. It serves a
 retained index with source paths after dropping passages with a withdrawn
-source or result URL and passages with an unproven source. If the serving proof
-lapses and the retry still cannot qualify the stamped index, the Worker sends
-an empty, uncached corpus with status `updating`. The search page shows a retry
-message, and the next request checks the index again. The Worker returns the
-full index as soon as a verified receipt covers the withdrawal. Older
-meaning indexes and Pagefind assets keep their existing withdrawal checks.
-The Page owner handles Home through its own serving path. Without recorded
+source or result URL and passages with an unproven source. Without recorded
 addresses, the Worker can still serve a list when the intervening withdrawals
-cover only Posts and the durable catalog covers their revision. A withdrawal
-without recorded addresses (a record, an author, a Page that used a custom
-destination, or one older than the latest 20), a catalog behind its revision,
-or bytes that name a withdrawn address outside a removable entry return 503
-until the relevant proof or replacement arrives. Removal of a Post that was
-never listed does not fence the list. Every publication was `noindex` without
+cover only Posts and the durable catalog covers their revision.
+
+Recycling media that has no working, published or deployed usage refreshes the
+public context without advancing its withdrawal revision.
+
+When the Worker lacks withdrawal proof for an aggregate, it serves the last
+verified publication receipt or the deployed release copy with
+`x-njpbs-publication-refresh: pending` and `Cache-Control: no-store`. The copy
+can still list an item while proof is missing. Its own URL uses the current
+withdrawal authority. The Worker filters known removals before sending a
+copy. A copy with a confirmed withdrawn entry that cannot be removed from its
+format still returns 503. A deployed copy also requires the independent
+catalog when the origin has no usable receipt. The Page owner handles Home
+through its own serving path, and Pagefind files keep their own graph checks.
+
+Removal of a Post that was never listed does not fence the list. Every publication was `noindex` without
 a custom content link, and Home does not place it (`everListed: false` on the Post owner).
 The same applies to a custom Page that was always `noindex` without a custom
 content link and that the header and footer do not link to. A navigation

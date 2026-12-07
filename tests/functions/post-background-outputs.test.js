@@ -600,6 +600,10 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(meaning.status).toBe(200);
     expect(JSON.parse(meaning.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))
       .toEqual({ revision: 1, posts: [], pages: page.paths });
+    const retainedMeaning = await serve(meaningPath, { ...meaningReader, retainedAggregate: true });
+    expect(retainedMeaning.status).toBe(200);
+    expect(JSON.parse(retainedMeaning.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))
+      .toEqual({ revision: 1, posts: [], pages: page.paths });
     for (const path of files.sitemap) {
       // A Worker from before this change cannot remove the Page, so it still gets the fence.
       expect((await serve(path, { withdrawalCatalog: true })).headers.get("x-njpbs-unavailable-reason"), path)
@@ -1387,6 +1391,12 @@ describe("Post background publication at the database, artifact and HTTP boundar
     await withdrawal.commit();
     time += 60_000;
     expect((await request("/search/meaning-index.json")).status).toBe(503);
+    const readRetained = path => owner().serve(new Request(`https://njpbs.org${path}`), { retainedAggregate: true });
+    const retained = await readRetained("/search/meaning-index.json");
+    expect(retained.status).toBe(200);
+    expect(retained.headers.get("x-njpbs-background-withdrawal-revision")).toBeNull();
+    expect(await retained.text()).toContain("Another public story");
+    expect((await readRetained("/pagefind/pagefind.js")).status).toBe(503);
     await owner().recover();
     expect(await (await request("/search/meaning-index.json")).text()).not.toContain("Another public story");
   });

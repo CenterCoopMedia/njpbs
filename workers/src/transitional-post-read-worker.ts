@@ -4,7 +4,6 @@ import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src
 import { createNoBuildPostWorker, isIndependentPostBackgroundPath } from "./no-build-post-worker";
 import { assertPublicationTarget, publicationTarget, publicationPostCacheTag, type PublicationTarget } from "../../functions/lib/publication-target.js";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
-import { MEANING_INDEX_UPDATING, MODEL_ID, MODEL_REVISION } from "../../packages/browser-search/contracts";
 import { isVideoCatalogPath } from "../../packages/content-core/src/video-catalog-path";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-post-fallback.js";
@@ -21,8 +20,6 @@ const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
 const MEANING_INDEX_PATH = "/search/meaning-index.json";
-const EMPTY_MEANING_INDEX = JSON.stringify({ version: 1, model: MODEL_ID, revision: MODEL_REVISION,
-  withdrawalSources: 1, status: MEANING_INDEX_UPDATING, passages: [] });
 const DTO_BYTES_MAX = 2 * 1024 * 1024;
 // One background file may contain 16 MiB of raw bytes. Its base64 response and
 // bounded receipt envelope have a separate limit from Post/catalog decisions.
@@ -31,6 +28,7 @@ type Refresh = { task: Promise<Entry>; purgeFence?: string; readOrder?: number }
 const WITHDRAWAL_AUTHORITY_TTL_MS = 60_000;
 type WithdrawalAuthority = { schemaVersion: 1; expiresAt: number; purgeFence?: string; reply?: NoBuildPostReply; retry?: true };
 type WithdrawalRefresh = { task: Promise<WithdrawalAuthority>; readOrder?: number };
+type DeclaredWithdrawal = { catalog: WithdrawnSlugs; pages: string[] };
 const authorityScope = () => ({
   refreshes: new Map<string, Refresh>(), withdrawalRefreshes: new Map<string, WithdrawalRefresh>(), order: 0,
 });
@@ -117,7 +115,7 @@ function validReply(value: unknown): value is NoBuildPostReply {
 }
 /** The CMS's list of withdrawals since a background output, as a catalog of
  * exactly those Posts, or null when it is malformed or names another revision. */
-function declaredWithdrawals(value: unknown, revision: number | null): { catalog: WithdrawnSlugs; pages: string[] } | null {
+function declaredWithdrawals(value: unknown, revision: number | null): DeclaredWithdrawal | null {
   if (!object(value) || value.revision !== revision || !Array.isArray(value.posts) || !Array.isArray(value.pages) ||
       value.pages.some(path => typeof path !== "string" || !path.startsWith("/")) ||
       value.posts.some(post => !object(post) || typeof post.postId !== "string" || !Array.isArray(post.slugs) ||
@@ -687,7 +685,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   const publicReader = {
-    async fetch(request: Request, retryExpired = true, withdrawalObserved = false): Promise<Response | null> {
+    async fetch(request: Request, declarations: DeclaredWithdrawal[], retryExpired = true, withdrawalObserved = false): Promise<Response | null> {
       let withdrawalKnown = true;
       let staticMiss: Response | undefined;
       // Static copies predate later withdrawals. Unknown durable state never
@@ -813,11 +811,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           !declared && (path === MEANING_INDEX_PATH || !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
+      if (declared) declarations.push(declared);
       const readWithdrawals = declared ? async () => declared.catalog : dependencies.readWithdrawnSlugs!;
       const canReread = retryExpired && (requiredRevision === null || !path.startsWith("/pagefind/"));
       const reread = (response: Response | null) => {
         void response?.body?.cancel().catch(() => {});
-        return publicReader.fetch(request, false, withdrawalObserved || requiredRevision !== null);
+        return publicReader.fetch(request, declarations, false, withdrawalObserved || requiredRevision !== null);
       };
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const bound = catalog.state === "ready" ? catalog : route;
@@ -885,20 +884,8 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (!proofCurrent || expiresAt <= now()) {
         // A purge or expiry during rendering ends this proof. Requalify the
         // request once and carry any observed withdrawal across the retry.
-        const filteredMeaning = filterWithdrawal && path === MEANING_INDEX_PATH;
-        if (canReread) {
-          const replacement = await reread(response);
-          if (!filteredMeaning || replacement?.headers.get(UNAVAILABLE_REASON_HEADER) !== "list-withdrawal-unknown") return replacement;
-        }
-        if (filteredMeaning) {
-          // Source filtering validated the index stamp, but the lapsed proof
-          // leaves every passage unqualified. Send only the corpus metadata.
-          void response?.body?.cancel().catch(() => {});
-          return new Response(request.method === "HEAD" ? null : EMPTY_MEANING_INDEX, { headers: {
-            ...SECURITY_HEADER_BASELINE, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
-            [WITHDRAWAL_UNKNOWN_HEADER]: "unknown",
-          } });
-        }
+        if (canReread) return reread(response);
+        void response?.body?.cancel().catch(() => {});
         if (requiredRevision !== null || withdrawalObserved) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         if (proofCurrent) return unavailable(request, "post-decision-expired");
         return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);
@@ -909,6 +896,67 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       return response;
     },
   };
+
+  async function readPublic(request: Request, path: string | null): Promise<Response | null> {
+    const declarations: DeclaredWithdrawal[] = [];
+    const response = await publicReader.fetch(request, declarations);
+    const reason = response?.headers.get(UNAVAILABLE_REASON_HEADER);
+    if (!path || !isIndependentPostBackgroundPath(path) || /^\/(?:pagefind|_astro)(?:\/|$)/.test(path) ||
+        response?.status !== 503 || (reason !== "list-withdrawal-unknown" && reason !== "list-names-withdrawn-post" &&
+        reason !== "declared-withdrawal-invalid")) return response;
+
+    // The retained aggregate may lag a withdrawal. Keep it outside the
+    // current-authority cache so the next request can serve a filtered copy.
+    const unconditioned = new Request(new URL(path, request.url));
+    const retainedAggregateReader = createNoBuildPostWorker({ ...dependencies, target, now: () => new Date(now()),
+      cache: { match: async () => undefined, put: async () => {} },
+      getDecision: async (path, method) => {
+        const reply = await timed(dependencies.getDecision(path, method, { retainedAggregate: true, withdrawnAddresses: true,
+          ...(path === MEANING_INDEX_PATH ? { meaningWithdrawalSources: true } : {}) }));
+        if (reply.withdrawn !== undefined) {
+          const declared = declaredWithdrawals(reply.withdrawn, Number(reply.headers?.["x-njpbs-background-withdrawal-revision"]));
+          if (!declared) throw new Error("Invalid retained withdrawal declaration");
+          declarations.push(declared);
+        }
+        return reply;
+      } });
+    const retained = await retainedAggregateReader.fetch(unconditioned);
+    const catalog = !catalogOnlyDependency(path)
+      ? await Promise.resolve().then(() => dependencies.readWithdrawnSlugs?.()).catch(() => undefined) : undefined;
+    const known = { withdrawalRevision: catalog?.withdrawalRevision ?? 0, slugs: new Set(catalog?.slugs),
+      postSlugsById: new Map(catalog?.postSlugsById) };
+    const pages = declarations.flatMap(declared => {
+      for (const slug of declared.catalog.slugs) known.slugs.add(slug);
+      for (const [id, slug] of declared.catalog.postSlugsById) known.postSlugsById.set(id, slug);
+      return declared.pages;
+    });
+    let unfilterable = false;
+    const qualify = async (copy: Response | null, fromReceipt: boolean): Promise<Response | null> => {
+      if (!copy) return null;
+      if (!useAssetsForUnavailablePost(copy.status)) {
+        if (copy.status !== 200 || catalogOnlyDependency(path)) return copy;
+        if (catalog || fromReceipt && declarations.length) {
+          try {
+            const filtered = await withoutWithdrawnPosts(path, copy, async () => known, dependencies.readAbsence, 0, pages);
+            unfilterable ||= !filtered;
+            return filtered;
+          } catch { /* Try the other copy when these bytes are invalid. */ }
+        } else if (fromReceipt && reason !== "list-names-withdrawn-post") return copy;
+      }
+      void copy.body?.cancel().catch(() => {});
+      return null;
+    };
+    const copy = await qualify(retained, true) ?? await qualify(await dependencies.fetchAsset(unconditioned), false);
+    if (!copy) return unfilterable ? unavailable(request, "list-names-withdrawn-post") : response;
+    void response.body?.cancel().catch(() => {});
+    if (copy.status !== 200 && copy.status !== 404) return withUnavailableReason(copy, "post-assets-unavailable");
+    const headers = new Headers(copy.headers);
+    headers.set("cache-control", "no-store");
+    headers.set("x-njpbs-publication-refresh", "pending");
+    if (request.method === "HEAD") void copy.body?.cancel().catch(() => {});
+    return new Response(request.method === "HEAD" ? null : copy.body, { status: copy.status, headers });
+  }
+
   function recordGone(withdrawal: RecordWithdrawal): Response {
     return new Response(null, { status: 410, headers: { ...SECURITY_HEADER_BASELINE,
       "cache-control": "no-store", "x-njpbs-content-source": "durable-record-withdrawal",
@@ -935,7 +983,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     let path: string | null;
     try { path = publicPath(url.pathname); }
     catch { return new Response(null, { status: 404, headers: { "cache-control": "no-store" } }); }
-    if (!path || !publicRecordFamily(path)) return retain(request, await publicReader.fetch(request));
+    if (!path || !publicRecordFamily(path)) return retain(request, await readPublic(request, path));
     // No record or index can have this address, so no withdrawal can either.
     if (!/^\/(?:programs|shows|events)\/$/.test(path) && !isRecordPath(path)) return null;
     // Unknown withdrawal state refuses every Record answer, live or static.
@@ -946,7 +994,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     // it grants no content authority and makes unregistered routes cost no RPC.
     if (dependencies.recordRendererReady !== true) return marker ? recordGone(marker) : null;
     if (before?.owned === false && !marker) return null;
-    const response = await publicReader.fetch(request);
+    const response = await readPublic(request, path);
     let after: RecordRouteAuthority | null;
     try { after = await recordAuthority(path); }
     catch {

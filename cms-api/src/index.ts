@@ -139,7 +139,7 @@ export class StaffSiteEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
 }
 
 export type NoBuildPostReadOptions = { buildBatchId: string; versionId: string } |
-  { withdrawalCatalog?: true; withdrawnAddresses?: true; meaningWithdrawalSources?: true };
+  { withdrawalCatalog?: true; withdrawnAddresses?: true; meaningWithdrawalSources?: true; retainedAggregate?: true };
 
 export interface NoBuildPostReply {
   kind: "pass" | "post" | "alias" | "gone" | "receipts" | "partial-receipts" | "background" | "record" | "baseline-probe" | "static";
@@ -356,9 +356,10 @@ export class PublicContentEntrypoint extends WorkerEntrypoint<CmsApiEnv> {
     const withdrawalCatalog = options && "withdrawalCatalog" in options ? options.withdrawalCatalog : undefined;
     const withdrawnAddresses = options && "withdrawnAddresses" in options ? options.withdrawnAddresses : undefined;
     const meaningWithdrawalSources = options && "meaningWithdrawalSources" in options ? options.meaningWithdrawalSources : undefined;
+    const retainedAggregate = options && "retainedAggregate" in options ? options.retainedAggregate : undefined;
     const response = await fetch(`${this.env.FUNCTIONS_ORIGIN}/${PUBLIC_CONTENT_FUNCTION}`, {
       method: "POST", headers: publicDecisionHeaders(this.env.CMS_EDGE_ORIGIN_SECRET),
-      body: JSON.stringify({ mode: "no-build-post-v1", path, rendererSha, method, probe, withdrawalCatalog, withdrawnAddresses, meaningWithdrawalSources }),
+      body: JSON.stringify({ mode: "no-build-post-v1", path, rendererSha, method, probe, withdrawalCatalog, withdrawnAddresses, meaningWithdrawalSources, retainedAggregate }),
       redirect: "manual", signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new PublicContentRpcError("Public content service is unavailable");

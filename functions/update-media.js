@@ -472,7 +472,8 @@ function createCmsUpdateMediaMetadataHandler(deps = {}) {
           const etag = formatMediaEtag(assetId, updated.version);
           const admission = await prepareMediaAdmissionRelease(transaction, firestore);
           transaction.set(assetRef, updated);
-          bumpMediaDiscoveryRevision(transaction, firestore, { withdrawal: true, ...admission });
+          // The usage checks prove the recycle does not withdraw aggregate content.
+          bumpMediaDiscoveryRevision(transaction, firestore, admission);
           if (purgeAfter) {
             transaction.set(mediaPurgeRef(firestore, assetId),
               createImagePurgeEntry(assetId, stored, timestamp, purgeAfter));

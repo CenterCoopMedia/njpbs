@@ -5,7 +5,6 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
 import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src/index";
 import type { WithdrawnSlugs } from "../../workers/src/durable-post-withdrawals";
-import { MEANING_INDEX_UPDATING, MODEL_ID, MODEL_REVISION } from "../../packages/browser-search/contracts";
 import { extractPassages } from "../../site/src/search/passages";
 
 const production = publicationTarget("production");
@@ -19,7 +18,7 @@ const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/p
 function list(copy: BodyInit, options: {
   slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<WithdrawnSlugs>;
   target?: typeof production; reply?: NoBuildPostReply | (() => NoBuildPostReply); purge?: boolean; assetStatus?: number;
-  now?: () => number; purgeDuringRender?: () => boolean;
+  now?: () => number; retained?: NoBuildPostReply;
 } = {}) {
   const target = options.target ?? production;
   const asked: string[] = [];
@@ -27,12 +26,8 @@ function list(copy: BodyInit, options: {
   let assetReads = 0;
   const cached = new Map<string, Response>();
   const worker = createTransitionalPostReadWorker({ target, rendererSha, rendererReady: true, waitUntil() {}, authorityScope: {}, now: options.now,
-    render: async () => "", cache: {
-      async match(request: Request) {
-        const response = cached.get(request.url)?.clone();
-        if (options.purgeDuringRender && new URL(request.url).searchParams.has("__background") && options.purgeDuringRender()) cached.clear();
-        return response;
-      },
+    render: async () => "", recordRendererReady: true, cache: {
+      async match(request: Request) { return cached.get(request.url)?.clone(); },
       async put(request: Request, response: Response) {
         if (!options.purge) cached.set(request.url, response.clone());
       },
@@ -42,16 +37,49 @@ function list(copy: BodyInit, options: {
     readAbsence: async path => { asked.push(path); return (options.absent ?? (async () => true))(); },
     getDecision: async (_path: string, _method: string, parameters?: NoBuildPostReadOptions) => {
       requests.push(parameters);
+      if (parameters && "retainedAggregate" in parameters) return options.retained ?? { kind: "pass" };
       return (typeof options.reply === "function" ? options.reply() : options.reply) ??
         { kind: "background", status: 503, bytes: "", headers: {} };
     },
-    fetchAsset: async () => {
+    fetchAsset: async (request: Request) => {
       assetReads++;
-      return new Response(copy, { status: options.assetStatus, headers: { etag: '"release"' } });
+      return new Response(request.method === "HEAD" ? null : copy, { status: options.assetStatus, headers: { etag: '"release"' } });
     } } as never);
   return { asked, requests, assetReads: () => assetReads, purge: () => cached.clear(),
     read: async (path: string, init?: RequestInit) => (await worker.fetch(new Request(`${target.origin}${path}`, init)))! };
 }
+
+it.each(["/sitemap-0.xml", "/sitemap-index.xml", "/posts/", "/feeds/news.xml", "/api/v1/content.json",
+  "/programs/njpbs-news/", "/search/meaning-index.json"])("serves the last qualified copy of %s across an undeclared withdrawal", async path => {
+  const priorCopy = "Last qualified aggregate";
+  const ready = (body: string): NoBuildPostReply => ({ kind: "background", status: 200, bytes: Buffer.from(body).toString("base64"), headers: {
+    "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-admission-revision": "1",
+  } });
+  let reply = ready(priorCopy);
+  const worker = list("Code release copy", { reply: () => reply, retained: ready(priorCopy),
+    catalog: async () => { throw new Error("Withdrawal catalog unavailable"); } });
+  expect(await (await worker.read(path)).text()).toBe(priorCopy);
+
+  // The origin's receipt covers revision 88; the declarations for 90 and 91
+  // cannot cover missing revision 89.
+  reply = { kind: "background", status: 503, bytes: "", headers: { "x-njpbs-unavailable-reason": "background-withdrawal-unverified" } };
+  worker.purge();
+  const response = await worker.read(path);
+  const head = await worker.read(path, { method: "HEAD" });
+  expect([response.status, head.status, await head.text()]).toEqual([200, 200, ""]);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(response.headers.get("x-njpbs-publication-refresh")).toBe("pending");
+  expect(await response.text()).toBe(priorCopy);
+  expect(worker.requests).toContainEqual({ retainedAggregate: true, withdrawnAddresses: true,
+    ...(path === "/search/meaning-index.json" ? { meaningWithdrawalSources: true } : {}) });
+  expect(worker.assetReads()).toBe(0);
+
+  reply = ready("Replacement receipt");
+  worker.purge();
+  const replacement = await worker.read(path);
+  expect(replacement.headers.get("x-njpbs-publication-refresh")).toBeNull();
+  expect(await replacement.text()).toBe("Replacement receipt");
+});
 
 describe("withdrawal coverage for the last verified background list", () => {
   const covered = (withdrawalRevision = 2) => ({ withdrawalRevision, postSlugsById: new Map([["withdrawn-a", aclu]]), slugs: new Set([aclu]) });
@@ -65,24 +93,23 @@ describe("withdrawal coverage for the last verified background list", () => {
   it("fences a card with a custom link because the catalog cannot identify its Post", async () => {
     const bytes = Buffer.from('<li><article><a href="https://example.org/story">Partner story</a></article></li>').toString("base64");
     const worker = list("release copy", { reply: { ...reply, bytes }, catalog: async () => covered() });
-    expect((await worker.read("/posts/")).status).toBe(503);
-    expect(worker.assetReads()).toBe(0);
+    expect(await (await worker.read("/posts/")).text()).toBe("release copy");
+    expect(worker.assetReads()).toBe(1);
   });
 
-  it.each([1, 2])("uses the last verified list only with a catalog at revision %i", async revision => {
+  it.each([1, 2])("prefers the filtered list when the catalog covers revision %i", async revision => {
     const worker = list("release copy", { reply, catalog: async () => covered(revision) });
     const get = await worker.read("/posts/");
     const head = await worker.read("/posts/", { method: "HEAD" });
-    expect([get.status, head.status]).toEqual(revision < 2 ? [503, 503] : [200, 200]);
+    expect([get.status, head.status, await head.text()]).toEqual([200, 200, ""]);
     if (revision === 2) {
       const served = await get.text();
       expect(served).toContain("/posts/newer-story/");
       expect(served).not.toContain(aclu);
       expect(served).not.toContain("withdrawn-cover.jpg");
-      expect(await head.text()).toBe("");
-    }
+    } else expect(await get.text()).toBe("release copy");
     expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
-    expect(worker.assetReads()).toBe(0);
+    expect(worker.assetReads()).toBe(revision < 2 ? 2 : 0);
   });
 
   const program = { type: "program", url: "https://njpbs.org/programs/kept/" };
@@ -139,18 +166,40 @@ describe("withdrawal coverage for the last verified background list", () => {
     expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true });
   });
 
-  it("refuses an observed withdrawal fence without falling back to release Assets", async () => {
-    const worker = list("release copy", { reply: { kind: "background", status: 503, bytes: "", headers: {
+  it.each([true, false])("filters known removals from the fallback (verified origin receipt: %s)", async fromReceipt => {
+    const retained: NoBuildPostReply | undefined = fromReceipt ? { ...reply, bytes: Buffer.from(saved("posts.html")).toString("base64"),
+      headers: { "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-admission-revision": "1" } } : undefined;
+    const worker = list(saved("posts.html"), { slugs: [aclu], retained, reply: { kind: "background", status: 503, bytes: "", headers: {
       "x-njpbs-unavailable-reason": "background-withdrawal-unverified",
     } } });
-    expect((await worker.read("/posts/")).status).toBe(503);
+    const response = await worker.read("/posts/");
+    expect([response.status, response.headers.get("x-njpbs-publication-refresh")]).toEqual([200, "pending"]);
+    const body = await response.text();
+    expect(body).not.toContain(aclu);
+    expect(body).toContain(gas);
+    expect(worker.assetReads()).toBe(fromReceipt ? 0 : 1);
+  });
+
+  it.each([
+    ["/feeds/news.xml", '<rss><channel><item><title>Earlier</title><link>https://example.org/story</link>' +
+      '<guid>urn:njpbs:content:post:withdrawn-a</guid></item></channel></rss>'],
+    ["/api/v1/content/1.json", JSON.stringify({ items: [{ id: "urn:njpbs:content:post:withdrawn-a", type: "post",
+      title: "Earlier", url: "https://example.org/story" }] })],
+  ])("filters custom links from the retained %s by stable Post ID", async (path, body) => {
+    const retained = { ...reply, bytes: Buffer.from(body).toString("base64"), headers: {
+      "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-admission-revision": "1" } };
+    const worker = list("release copy", { reply: { kind: "background", status: 503, bytes: "", headers: {
+      "x-njpbs-unavailable-reason": "background-withdrawal-unverified" } }, retained, catalog: async () => covered() });
+    const response = await worker.read(path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("Earlier");
     expect(worker.assetReads()).toBe(0);
   });
 
   it("retains an observed withdrawal fence when its cache witness is purged", async () => {
     const worker = list("release copy", { reply, purge: true });
-    expect((await worker.read("/posts/")).status).toBe(503);
-    expect(worker.assetReads()).toBe(0);
+    expect(await (await worker.read("/posts/")).text()).toBe("release copy");
+    expect(worker.assetReads()).toBe(1);
   });
 });
 
@@ -176,11 +225,10 @@ describe("a release-time list copy after an unpublish", () => {
   });
 
   it.each([
-    ["/api/v1/content/1.json", json],
     ["/search/meaning-index.json", json],
     ["/pagefind/fragment/en_1.pf_fragment", gzipSync(`pagefind_dcd${json}`)],
     ["/posts/", `<p><a href="/posts/${aclu}/">Story</a></p>`],
-  ])("refuses %s when it names the withdrawn Post outside a removable entry", async (path, copy) => {
+  ])("uses the withdrawal policy for %s when the withdrawn Post is outside a removable entry", async (path, copy) => {
     const refused = await list(copy as BodyInit, { slugs: [aclu] }).read(path);
     expect([refused.status, refused.headers.get("cache-control"), refused.headers.get("x-njpbs-unavailable-reason")])
       .toEqual([503, "no-store", "list-names-withdrawn-post"]);
@@ -188,6 +236,18 @@ describe("a release-time list copy after an unpublish", () => {
     const served = await list(copy as BodyInit, { slugs: [gas] }).read(path);
     expect(served.status).toBe(200);
     expect(Buffer.from(await served.arrayBuffer())).toEqual(Buffer.from(copy as never));
+  });
+
+  it("removes known withdrawals from a deployed API page and a source-stamped meaning index", async () => {
+    const url = `/posts/${aclu}/`;
+    const kept = `/posts/${gas}/`;
+    const index = { version: 1, withdrawalSources: 1, passages: [{ url: "/copied/", sourcePath: url }, { url: kept, sourcePath: kept }] };
+    const api = await list(json, { slugs: [aclu] }).read("/api/v1/content/1.json");
+    expect(api.status).toBe(200);
+    expect((await api.json()).items).toEqual([]);
+    const meaning = await list(JSON.stringify(index), { slugs: [aclu] }).read("/search/meaning-index.json");
+    expect(meaning.status).toBe(200);
+    expect((await meaning.json()).passages).toEqual([{ url: kept, sourcePath: kept }]);
   });
 
   it("keeps a published story that links to the withdrawn one, and the other language of the withdrawn story", async () => {
@@ -259,11 +319,17 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect(worker.assetReads()).toBe(0);
   });
 
-  it("refuses a meaning index that names a withdrawal, because other passages can hold its text", async () => {
+  it("tries the deployed stamped index after the first two copies cannot remove a withdrawn Page", async () => {
     const copy = JSON.stringify({ version: 1, passages: [{ id: "p", url: page, title: "About", text: "Withdrawn Page text" },
       { id: "h", url: "/", title: "Home", text: "About: the withdrawn Page's description in the Home hero" }] });
-    const response = await list("release copy", { reply: declared(copy, postAndPage), catalog: lagging }).read("/search/meaning-index.json");
-    expect([response.status, response.headers.get("x-njpbs-withdrawal-state")]).toEqual([503, "unknown"]);
+    const kept = { sourcePath: "/kept/", url: "/kept/", text: "Published Page text" };
+    const deployed = JSON.stringify({ version: 1, withdrawalSources: 1, passages: [kept,
+      { sourcePath: page, url: "/copied/", text: "Withdrawn Page text" }] });
+    const worker = list(deployed, { reply: declared(copy, postAndPage), retained: declared(copy, postAndPage), catalog: lagging });
+    const response = await worker.read("/search/meaning-index.json");
+    expect([response.status, response.headers.get("x-njpbs-publication-refresh")]).toEqual([200, "pending"]);
+    expect((await response.json()).passages).toEqual([kept]);
+    expect(worker.assetReads()).toBe(1);
   });
 
   it.each([pageOnly, postAndPage])("filters a proven meaning index with a lagging withdrawal catalog", async withdrawals => {
@@ -288,26 +354,6 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect(result.passages.map(passage => passage.url)).toEqual(withdrawals.posts.length ? [kept] : [post, "/another-page/", kept]);
     expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, meaningWithdrawalSources: true });
     expect(worker.assetReads()).toBe(0);
-  });
-
-  it.each(["GET", "HEAD"])("serves an empty meaning index when both authority proofs lapse (%s)", async method => {
-    const index = { version: 1, model: MODEL_ID, revision: MODEL_REVISION, withdrawalSources: 1 };
-    const sourcePath = `/posts/${gas}/`;
-    const passages = [{ id: "kept", sourcePath, url: sourcePath, title: "Current story", text: "Current excerpt" }];
-    let purges = 0;
-    const worker = list("release copy", {
-      reply: declared(JSON.stringify({ ...index, passages }), postAndPage),
-      catalog: lagging,
-      purgeDuringRender: () => purges++ < 2,
-    });
-    const response = await worker.read("/search/meaning-index.json", { method });
-    expect([response.status, response.headers.get("cache-control")]).toEqual([200, "no-store"]);
-    expect(response.headers.get("x-njpbs-background-state")).toBeNull();
-    expect(method === "HEAD" ? await response.text() : await response.json())
-      .toEqual(method === "HEAD" ? "" : { ...index, status: MEANING_INDEX_UPDATING, passages: [] });
-    expect(worker.requests).toHaveLength(2);
-    expect(worker.assetReads()).toBe(0);
-    expect((await (await worker.read("/search/meaning-index.json")).json()).passages).toEqual(passages);
   });
 
   it("serves the Post list without the withdrawn Post before the catalog reaches its revision", async () => {
@@ -340,14 +386,19 @@ describe("the withdrawals the CMS names with background bytes that predate them 
       },
     });
     const response = await worker.read("/posts/");
-    expect(response.status).toBe(replacement ? 200 : 503);
-    expect(worker.requests).toHaveLength(2);
-    expect(worker.assetReads()).toBe(0);
+    expect(response.status).toBe(200);
+    expect(worker.requests).toHaveLength(replacement ? 2 : 3);
+    expect(worker.assetReads()).toBe(replacement ? 0 : 1);
     if (replacement) {
       const body = await response.text();
       expect(body).not.toContain(aclu);
       expect(body).toContain(`/posts/${gas}/`);
-    } else expect(response.headers.get("x-njpbs-withdrawal-state")).toBe("unknown");
+    } else {
+      expect(response.headers.get("x-njpbs-publication-refresh")).toBe("pending");
+      const body = await response.text();
+      expect(body).not.toContain(aclu);
+      expect(body).toContain(`/posts/${gas}/`);
+    }
   });
 
   it("still refuses a copy that names a withdrawal outside a removable entry", async () => {
@@ -359,6 +410,6 @@ describe("the withdrawals the CMS names with background bytes that predate them 
   it.each([["4", pageOnly], ["3", { ...pageOnly, pages: [42] }]])("refuses a declaration for revision %s that does not match", async (revision, withdrawn) => {
     const response = await list("release copy", { reply: declared(saved("sitemap.xml"), withdrawn as never, revision), catalog: lagging })
       .read("/sitemap-0.xml");
-    expect([response.status, response.headers.get("x-njpbs-unavailable-reason")]).toEqual([503, "declared-withdrawal-invalid"]);
+    expect([response.status, response.headers.get("x-njpbs-publication-refresh"), await response.text()]).toEqual([200, "pending", "release copy"]);
   });
 });
