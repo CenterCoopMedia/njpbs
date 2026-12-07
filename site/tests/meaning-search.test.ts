@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  MEANING_INDEX_UPDATING,
   MODEL_ID,
   MODEL_REVISION,
 } from "../../packages/browser-search/contracts";
@@ -97,6 +98,24 @@ describe("automatic local page search", () => {
     expect(search.passages).toHaveLength(1);
     expect(engine.dispose).toHaveBeenCalledOnce();
     search.dispose();
+  });
+  it("announces an updating public index and stops model preparation", async () => {
+    engine.start.mockReturnValue(new Promise<void>(() => {}));
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ...index([]), status: MEANING_INDEX_UPDATING }),
+    }));
+    const status = vi.fn();
+    const onReady = vi.fn();
+    const search = createPageMeaningSearch("public", status, onReady);
+    await settle();
+    expect(status).toHaveBeenLastCalledWith("Search is updating. Reload to try again.");
+    expect(engine.dispose).toHaveBeenCalledOnce();
+    expect(engine.prepare).not.toHaveBeenCalled();
+    expect(onReady).not.toHaveBeenCalled();
+    expect(search.ready).toBe(false);
+    expect(search.unavailable).toBe(true);
+    expect(await search.search("station history")).toEqual([]);
   });
   it("switches to keyword fallback after a worker timeout", async () => {
     vi.stubGlobal(

@@ -124,8 +124,11 @@ catalog. Outputs that cannot carry a Page (lists, feed, content API, Programs,
 events and the video catalog) receive no Page addresses. The meaning index
 receives addresses when the Worker requests source filtering. It serves a
 retained index with source paths after dropping passages with a withdrawn
-source or result URL and passages with an unproven source. The Worker returns
-the full index as soon as a verified receipt covers the withdrawal. Older
+source or result URL and passages with an unproven source. If the serving proof
+lapses and the retry still cannot qualify the stamped index, the Worker sends
+an empty, uncached corpus with status `updating`. The search page shows a retry
+message, and the next request checks the index again. The Worker returns the
+full index as soon as a verified receipt covers the withdrawal. Older
 meaning indexes and Pagefind assets keep their existing withdrawal checks.
 The Page owner handles Home through its own serving path. Without recorded
 addresses, the Worker can still serve a list when the intervening withdrawals

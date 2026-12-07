@@ -5,6 +5,7 @@ import { publicationTarget } from "../../functions/lib/publication-target";
 import { createTransitionalPostReadWorker } from "../../workers/src/transitional-post-read-worker";
 import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src/index";
 import type { WithdrawnSlugs } from "../../workers/src/durable-post-withdrawals";
+import { MEANING_INDEX_UPDATING, MODEL_ID, MODEL_REVISION } from "../../packages/browser-search/contracts";
 import { extractPassages } from "../../site/src/search/passages";
 
 const production = publicationTarget("production");
@@ -18,7 +19,7 @@ const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/p
 function list(copy: BodyInit, options: {
   slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<WithdrawnSlugs>;
   target?: typeof production; reply?: NoBuildPostReply | (() => NoBuildPostReply); purge?: boolean; assetStatus?: number;
-  now?: () => number;
+  now?: () => number; purgeDuringRender?: () => boolean;
 } = {}) {
   const target = options.target ?? production;
   const asked: string[] = [];
@@ -27,7 +28,11 @@ function list(copy: BodyInit, options: {
   const cached = new Map<string, Response>();
   const worker = createTransitionalPostReadWorker({ target, rendererSha, rendererReady: true, waitUntil() {}, authorityScope: {}, now: options.now,
     render: async () => "", cache: {
-      async match(request: Request) { return cached.get(request.url)?.clone(); },
+      async match(request: Request) {
+        const response = cached.get(request.url)?.clone();
+        if (options.purgeDuringRender && new URL(request.url).searchParams.has("__background") && options.purgeDuringRender()) cached.clear();
+        return response;
+      },
       async put(request: Request, response: Response) {
         if (!options.purge) cached.set(request.url, response.clone());
       },
@@ -283,6 +288,26 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect(result.passages.map(passage => passage.url)).toEqual(withdrawals.posts.length ? [kept] : [post, "/another-page/", kept]);
     expect(worker.requests).toContainEqual({ withdrawalCatalog: true, withdrawnAddresses: true, meaningWithdrawalSources: true });
     expect(worker.assetReads()).toBe(0);
+  });
+
+  it.each(["GET", "HEAD"])("serves an empty meaning index when both authority proofs lapse (%s)", async method => {
+    const index = { version: 1, model: MODEL_ID, revision: MODEL_REVISION, withdrawalSources: 1 };
+    const sourcePath = `/posts/${gas}/`;
+    const passages = [{ id: "kept", sourcePath, url: sourcePath, title: "Current story", text: "Current excerpt" }];
+    let purges = 0;
+    const worker = list("release copy", {
+      reply: declared(JSON.stringify({ ...index, passages }), postAndPage),
+      catalog: lagging,
+      purgeDuringRender: () => purges++ < 2,
+    });
+    const response = await worker.read("/search/meaning-index.json", { method });
+    expect([response.status, response.headers.get("cache-control")]).toEqual([200, "no-store"]);
+    expect(response.headers.get("x-njpbs-background-state")).toBeNull();
+    expect(method === "HEAD" ? await response.text() : await response.json())
+      .toEqual(method === "HEAD" ? "" : { ...index, status: MEANING_INDEX_UPDATING, passages: [] });
+    expect(worker.requests).toHaveLength(2);
+    expect(worker.assetReads()).toBe(0);
+    expect((await (await worker.read("/search/meaning-index.json")).json()).passages).toEqual(passages);
   });
 
   it("serves the Post list without the withdrawn Post before the catalog reaches its revision", async () => {

@@ -4,6 +4,7 @@ import type { NoBuildPostReadOptions, NoBuildPostReply } from "../../cms-api/src
 import { createNoBuildPostWorker, isIndependentPostBackgroundPath } from "./no-build-post-worker";
 import { assertPublicationTarget, publicationTarget, publicationPostCacheTag, type PublicationTarget } from "../../functions/lib/publication-target.js";
 import { SECURITY_HEADER_BASELINE } from "../../packages/content-core/src/public-security-headers";
+import { MEANING_INDEX_UPDATING, MODEL_ID, MODEL_REVISION } from "../../packages/browser-search/contracts";
 import { isVideoCatalogPath } from "../../packages/content-core/src/video-catalog-path";
 import { PUBLIC_GONE_BRANCH_HEADER } from "./public-gone";
 import { useAssetsForUnavailablePost } from "../../functions/lib/transitional-post-fallback.js";
@@ -19,6 +20,9 @@ import { isVerifiedLastGoodResponse, readAssetCodeGeneration, reportLastGoodRete
 const TTL_MS = 10_000;
 const STALE_MS = 30_000;
 const FAILURE_TTL_MS = 1_000;
+const MEANING_INDEX_PATH = "/search/meaning-index.json";
+const EMPTY_MEANING_INDEX = JSON.stringify({ version: 1, model: MODEL_ID, revision: MODEL_REVISION,
+  withdrawalSources: 1, status: MEANING_INDEX_UPDATING, passages: [] });
 const DTO_BYTES_MAX = 2 * 1024 * 1024;
 // One background file may contain 16 MiB of raw bytes. Its base64 response and
 // bounded receipt envelope have a separate limit from Post/catalog decisions.
@@ -338,7 +342,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         running.readOrder = ++authority.order;
         const options: NoBuildPostReadOptions | undefined = isIndependentPostBackgroundPath(path) ? {
           ...(usesWithdrawalCatalog(path) && dependencies.readWithdrawnSlugs ? { withdrawalCatalog: true } : {}),
-          ...(path === "/search/meaning-index.json" ? { meaningWithdrawalSources: true } : {}),
+          ...(path === MEANING_INDEX_PATH ? { meaningWithdrawalSources: true } : {}),
           withdrawnAddresses: true } : undefined;
         const reply = await timed(Promise.resolve().then(() => dependencies.getDecision(path, method, options)));
         if (!validReply(reply) || useAssetsForUnavailablePost(reply.status ?? 200) && !blocksWithdrawalFallback(reply)) {
@@ -806,7 +810,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
         ? declaredWithdrawals(route.reply.withdrawn, requiredRevision) : undefined;
       if (declared === null) return unavailableWithoutCopy(request, "declared-withdrawal-invalid");
       if (requiredRevision !== null && (!Number.isSafeInteger(requiredRevision) || requiredRevision <= 0 ||
-          !declared && (path === "/search/meaning-index.json" || !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
+          !declared && (path === MEANING_INDEX_PATH || !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
       const readWithdrawals = declared ? async () => declared.catalog : dependencies.readWithdrawnSlugs!;
@@ -881,7 +885,20 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
       if (!proofCurrent || expiresAt <= now()) {
         // A purge or expiry during rendering ends this proof. Requalify the
         // request once and carry any observed withdrawal across the retry.
-        if (canReread) return reread(response);
+        const filteredMeaning = filterWithdrawal && path === MEANING_INDEX_PATH;
+        if (canReread) {
+          const replacement = await reread(response);
+          if (!filteredMeaning || replacement?.headers.get(UNAVAILABLE_REASON_HEADER) !== "list-withdrawal-unknown") return replacement;
+        }
+        if (filteredMeaning) {
+          // Source filtering validated the index stamp, but the lapsed proof
+          // leaves every passage unqualified. Send only the corpus metadata.
+          void response?.body?.cancel().catch(() => {});
+          return new Response(request.method === "HEAD" ? null : EMPTY_MEANING_INDEX, { headers: {
+            ...SECURITY_HEADER_BASELINE, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
+            [WITHDRAWAL_UNKNOWN_HEADER]: "unknown",
+          } });
+        }
         if (requiredRevision !== null || withdrawalObserved) return unavailableWithoutCopy(request, "list-withdrawal-unknown");
         if (proofCurrent) return unavailable(request, "post-decision-expired");
         return withdrawn ? unavailableWithoutCopy(request, "post-retry-purged") : copy(true);

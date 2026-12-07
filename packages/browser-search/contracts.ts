@@ -1,5 +1,6 @@
 export const MODEL_ID = 'Xenova/bge-small-en-v1.5';
 export const MODEL_REVISION = 'ea104dacec62c0de699686887e3f920caeb4f3e3';
+export const MEANING_INDEX_UPDATING = 'updating';
 export const DIMENSIONS = 384;
 export const QUERY_PREFIX = 'Represent this sentence for searching relevant passages: ';
 export const MAX_DOCUMENTS = 10000;
