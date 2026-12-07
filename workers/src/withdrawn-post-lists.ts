@@ -151,9 +151,10 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   const [bytes, catalog] = await Promise.all([response.arrayBuffer(), readWithdrawnSlugs()]);
   if (catalog.withdrawalRevision < requiredRevision) return null;
   const text = await textOf(bytes);
-  if (path === "/search/meaning-index.json" && requiredRevision > 0) {
+  if (path === "/search/meaning-index.json" && (requiredRevision > 0 || catalog.slugs.size > 0)) {
     const filtered = withoutWithdrawnMeaningPassages(text, catalog, withdrawnPages);
-    return filtered === null ? null : withFilteredBody(response, filtered);
+    if (filtered !== null) return withFilteredBody(response, filtered);
+    if (requiredRevision > 0) return null;
   }
   const format = formatFor(path);
   const useIds = requiredRevision > 0 && (format === FEED || contentFeedPath(path));
@@ -187,7 +188,11 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   if (identifiedText === text && !names(text)) return new Response(bytes, response);
   // A search passage or fragment can hold another item's text under its own
   // address, so a JSON copy that names a withdrawal is never served.
-  if (format === JSON_LIST && names(identifiedText)) return null;
+  if (format === JSON_LIST && names(identifiedText)) {
+    if (!contentFeedPath(path)) return null;
+    const filtered = withoutJsonEntries(identifiedText, item => names(JSON.stringify(item)));
+    return filtered === null || names(filtered) ? null : withFilteredBody(response, filtered);
+  }
   const rest = format.entries.reduce((current, entry) => current.replace(entry, item => names(item) ? "" : item), identifiedText);
   if (names(rest)) return null;
   return withFilteredBody(response, rest);

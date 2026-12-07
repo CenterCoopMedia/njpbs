@@ -908,13 +908,30 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
 
     // The retained aggregate may lag a withdrawal. Keep it outside the
     // current-authority cache so the next request can serve a filtered copy.
-    void response.body?.cancel().catch(() => {});
-    const unconditioned = new Request(new URL(path, request.url), { method: request.method });
+    const unconditioned = new Request(new URL(path, request.url));
     let copy = await retainedAggregateReader.fetch(unconditioned);
-    if (!copy || useAssetsForUnavailablePost(copy.status)) {
+    const fromReceipt = copy !== null && !useAssetsForUnavailablePost(copy.status);
+    if (!fromReceipt) {
       void copy?.body?.cancel().catch(() => {});
       copy = await dependencies.fetchAsset(unconditioned);
     }
+    if (!copy) return response;
+    if (copy.status === 200 && !catalogOnlyDependency(path)) {
+      const catalog = await Promise.resolve().then(() => dependencies.readWithdrawnSlugs?.()).catch(() => undefined);
+      if (catalog) {
+        let filtered: Response | null;
+        try { filtered = await withoutWithdrawnPosts(path, copy, async () => catalog, dependencies.readAbsence); }
+        catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
+        if (!filtered) return unavailable(request, "list-names-withdrawn-post");
+        copy = filtered;
+      } else if (!fromReceipt || reason === "list-names-withdrawn-post") {
+        // Assets cannot outrank an observed withdrawal or stand in for a
+        // verified receipt when the independent catalog is unreadable.
+        void copy.body?.cancel().catch(() => {});
+        return response;
+      }
+    }
+    void response.body?.cancel().catch(() => {});
     if (copy.status !== 200 && copy.status !== 404) return withUnavailableReason(copy, "post-assets-unavailable");
     const headers = new Headers(copy.headers);
     headers.set("cache-control", "no-store");

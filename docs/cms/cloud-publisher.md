@@ -134,10 +134,12 @@ public context without advancing its withdrawal revision.
 When the Worker lacks withdrawal proof for an aggregate, it serves the last
 verified publication receipt or the deployed release copy with
 `x-njpbs-publication-refresh: pending` and `Cache-Control: no-store`. The copy
-can still list the item. Its own URL uses the current withdrawal authority.
-The next request checks for proof again and serves the filtered or rebuilt
-output when it can qualify it. The Page owner handles Home through its own
-serving path, and Pagefind files keep their own graph checks.
+can still list an item while proof is missing. Its own URL uses the current
+withdrawal authority. The Worker filters known removals before sending a
+copy. A copy with a confirmed withdrawn entry that cannot be removed from its
+format still returns 503. A deployed copy also requires the independent
+catalog when the origin has no usable receipt. The Page owner handles Home
+through its own serving path, and Pagefind files keep their own graph checks.
 
 Removal of a Post that was never listed does not fence the list. Every publication was `noindex` without
 a custom content link, and Home does not place it (`everListed: false` on the Post owner).
