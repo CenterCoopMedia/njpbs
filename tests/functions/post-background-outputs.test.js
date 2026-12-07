@@ -600,6 +600,10 @@ describe("Post background publication at the database, artifact and HTTP boundar
     expect(meaning.status).toBe(200);
     expect(JSON.parse(meaning.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))
       .toEqual({ revision: 1, posts: [], pages: page.paths });
+    const retainedMeaning = await serve(meaningPath, { ...meaningReader, retainedAggregate: true });
+    expect(retainedMeaning.status).toBe(200);
+    expect(JSON.parse(retainedMeaning.headers.get(background.WITHDRAWN_ADDRESSES_HEADER)))
+      .toEqual({ revision: 1, posts: [], pages: page.paths });
     for (const path of files.sitemap) {
       // A Worker from before this change cannot remove the Page, so it still gets the fence.
       expect((await serve(path, { withdrawalCatalog: true })).headers.get("x-njpbs-unavailable-reason"), path)

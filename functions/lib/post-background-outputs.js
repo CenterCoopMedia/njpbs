@@ -233,7 +233,7 @@ function selectServingState(state, source, context, now, record, withdrawalOutpu
   requireValue(health.releaseCompatible && (health.current || now < health.expiresAt));
   return { receipt: health.good.receipt, stale: !health.current, expiresAt: health.expiresAt,
     requiredWithdrawalRevision: retainedAggregate ? null : health.requiredWithdrawalRevision,
-    withdrawn: retainedAggregate ? null : health.withdrawn };
+    withdrawn: health.withdrawn };
 }
 
 // The atomic publication owner and authenticated reader compose this Node

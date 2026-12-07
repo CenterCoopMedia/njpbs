@@ -70,7 +70,8 @@ it.each(["/sitemap-0.xml", "/sitemap-index.xml", "/posts/", "/feeds/news.xml", "
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.headers.get("x-njpbs-publication-refresh")).toBe("pending");
   expect(await response.text()).toBe(priorCopy);
-  expect(worker.requests).toContainEqual({ retainedAggregate: true });
+  expect(worker.requests).toContainEqual({ retainedAggregate: true, withdrawnAddresses: true,
+    ...(path === "/search/meaning-index.json" ? { meaningWithdrawalSources: true } : {}) });
   expect(worker.assetReads()).toBe(0);
 
   reply = ready("Replacement receipt");
@@ -177,6 +178,22 @@ describe("withdrawal coverage for the last verified background list", () => {
     expect(body).not.toContain(aclu);
     expect(body).toContain(gas);
     expect(worker.assetReads()).toBe(fromReceipt ? 0 : 1);
+  });
+
+  it.each([
+    ["/feeds/news.xml", '<rss><channel><item><title>Earlier</title><link>https://example.org/story</link>' +
+      '<guid>urn:njpbs:content:post:withdrawn-a</guid></item></channel></rss>'],
+    ["/api/v1/content/1.json", JSON.stringify({ items: [{ id: "urn:njpbs:content:post:withdrawn-a", type: "post",
+      title: "Earlier", url: "https://example.org/story" }] })],
+  ])("filters custom links from the retained %s by stable Post ID", async (path, body) => {
+    const retained = { ...reply, bytes: Buffer.from(body).toString("base64"), headers: {
+      "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-admission-revision": "1" } };
+    const worker = list("release copy", { reply: { kind: "background", status: 503, bytes: "", headers: {
+      "x-njpbs-unavailable-reason": "background-withdrawal-unverified" } }, retained, catalog: async () => covered() });
+    const response = await worker.read(path);
+    expect(response.status).toBe(200);
+    expect(await response.text()).not.toContain("Earlier");
+    expect(worker.assetReads()).toBe(0);
   });
 
   it("retains an observed withdrawal fence when its cache witness is purged", async () => {
@@ -302,11 +319,17 @@ describe("the withdrawals the CMS names with background bytes that predate them 
     expect(worker.assetReads()).toBe(0);
   });
 
-  it("uses the last qualified meaning index while its source stamp is missing", async () => {
+  it("tries the deployed stamped index after the first two copies cannot remove a withdrawn Page", async () => {
     const copy = JSON.stringify({ version: 1, passages: [{ id: "p", url: page, title: "About", text: "Withdrawn Page text" },
       { id: "h", url: "/", title: "Home", text: "About: the withdrawn Page's description in the Home hero" }] });
-    const response = await list("release copy", { reply: declared(copy, postAndPage), catalog: lagging }).read("/search/meaning-index.json");
-    expect([response.status, response.headers.get("x-njpbs-publication-refresh"), await response.text()]).toEqual([200, "pending", "release copy"]);
+    const kept = { sourcePath: "/kept/", url: "/kept/", text: "Published Page text" };
+    const deployed = JSON.stringify({ version: 1, withdrawalSources: 1, passages: [kept,
+      { sourcePath: page, url: "/copied/", text: "Withdrawn Page text" }] });
+    const worker = list(deployed, { reply: declared(copy, postAndPage), retained: declared(copy, postAndPage), catalog: lagging });
+    const response = await worker.read("/search/meaning-index.json");
+    expect([response.status, response.headers.get("x-njpbs-publication-refresh")]).toEqual([200, "pending"]);
+    expect((await response.json()).passages).toEqual([kept]);
+    expect(worker.assetReads()).toBe(1);
   });
 
   it.each([pageOnly, postAndPage])("filters a proven meaning index with a lagging withdrawal catalog", async withdrawals => {
@@ -372,7 +395,9 @@ describe("the withdrawals the CMS names with background bytes that predate them 
       expect(body).toContain(`/posts/${gas}/`);
     } else {
       expect(response.headers.get("x-njpbs-publication-refresh")).toBe("pending");
-      expect(await response.text()).toBe(saved("posts.html"));
+      const body = await response.text();
+      expect(body).not.toContain(aclu);
+      expect(body).toContain(`/posts/${gas}/`);
     }
   });
 

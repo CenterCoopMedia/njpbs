@@ -151,13 +151,13 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   const [bytes, catalog] = await Promise.all([response.arrayBuffer(), readWithdrawnSlugs()]);
   if (catalog.withdrawalRevision < requiredRevision) return null;
   const text = await textOf(bytes);
-  if (path === "/search/meaning-index.json" && (requiredRevision > 0 || catalog.slugs.size > 0)) {
+  if (path === "/search/meaning-index.json" && (requiredRevision > 0 || catalog.slugs.size > 0 || withdrawnPages.length > 0)) {
     const filtered = withoutWithdrawnMeaningPassages(text, catalog, withdrawnPages);
     if (filtered !== null) return withFilteredBody(response, filtered);
-    if (requiredRevision > 0) return null;
+    if (requiredRevision > 0 || withdrawnPages.length > 0) return null;
   }
   const format = formatFor(path);
-  const useIds = requiredRevision > 0 && (format === FEED || contentFeedPath(path));
+  const useIds = (requiredRevision > 0 || catalog.postSlugsById.size > 0) && (format === FEED || contentFeedPath(path));
   let identifiedText = text;
   if (useIds) {
     if (format === FEED) {

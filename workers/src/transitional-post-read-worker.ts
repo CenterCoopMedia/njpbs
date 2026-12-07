@@ -28,6 +28,7 @@ type Refresh = { task: Promise<Entry>; purgeFence?: string; readOrder?: number }
 const WITHDRAWAL_AUTHORITY_TTL_MS = 60_000;
 type WithdrawalAuthority = { schemaVersion: 1; expiresAt: number; purgeFence?: string; reply?: NoBuildPostReply; retry?: true };
 type WithdrawalRefresh = { task: Promise<WithdrawalAuthority>; readOrder?: number };
+type DeclaredWithdrawal = { catalog: WithdrawnSlugs; pages: string[] };
 const authorityScope = () => ({
   refreshes: new Map<string, Refresh>(), withdrawalRefreshes: new Map<string, WithdrawalRefresh>(), order: 0,
 });
@@ -114,7 +115,7 @@ function validReply(value: unknown): value is NoBuildPostReply {
 }
 /** The CMS's list of withdrawals since a background output, as a catalog of
  * exactly those Posts, or null when it is malformed or names another revision. */
-function declaredWithdrawals(value: unknown, revision: number | null): { catalog: WithdrawnSlugs; pages: string[] } | null {
+function declaredWithdrawals(value: unknown, revision: number | null): DeclaredWithdrawal | null {
   if (!object(value) || value.revision !== revision || !Array.isArray(value.posts) || !Array.isArray(value.pages) ||
       value.pages.some(path => typeof path !== "string" || !path.startsWith("/")) ||
       value.posts.some(post => !object(post) || typeof post.postId !== "string" || !Array.isArray(post.slugs) ||
@@ -684,7 +685,7 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
   }
 
   const publicReader = {
-    async fetch(request: Request, retryExpired = true, withdrawalObserved = false): Promise<Response | null> {
+    async fetch(request: Request, declarations: DeclaredWithdrawal[], retryExpired = true, withdrawalObserved = false): Promise<Response | null> {
       let withdrawalKnown = true;
       let staticMiss: Response | undefined;
       // Static copies predate later withdrawals. Unknown durable state never
@@ -810,11 +811,12 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
           !declared && (path === MEANING_INDEX_PATH || !usesWithdrawalCatalog(path) || !dependencies.readWithdrawnSlugs))) {
         return unavailableWithoutCopy(request, "list-withdrawal-unknown");
       }
+      if (declared) declarations.push(declared);
       const readWithdrawals = declared ? async () => declared.catalog : dependencies.readWithdrawnSlugs!;
       const canReread = retryExpired && (requiredRevision === null || !path.startsWith("/pagefind/"));
       const reread = (response: Response | null) => {
         void response?.body?.cancel().catch(() => {});
-        return publicReader.fetch(request, false, withdrawalObserved || requiredRevision !== null);
+        return publicReader.fetch(request, declarations, false, withdrawalObserved || requiredRevision !== null);
       };
       // Unknown withdrawal state needs fresh authority; the stale window is not fresh.
       const bound = catalog.state === "ready" ? catalog : route;
@@ -895,12 +897,9 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     },
   };
 
-  const retainedAggregateReader = createNoBuildPostWorker({ ...dependencies, target, now: () => new Date(now()),
-    cache: { match: async () => undefined, put: async () => {} },
-    getDecision: (path, method) => timed(dependencies.getDecision(path, method, { retainedAggregate: true })) });
-
   async function readPublic(request: Request, path: string | null): Promise<Response | null> {
-    const response = await publicReader.fetch(request);
+    const declarations: DeclaredWithdrawal[] = [];
+    const response = await publicReader.fetch(request, declarations);
     const reason = response?.headers.get(UNAVAILABLE_REASON_HEADER);
     if (!path || !isIndependentPostBackgroundPath(path) || /^\/(?:pagefind|_astro)(?:\/|$)/.test(path) ||
         response?.status !== 503 || (reason !== "list-withdrawal-unknown" && reason !== "list-names-withdrawn-post" &&
@@ -909,28 +908,46 @@ export function createTransitionalPostReadWorker(dependencies: Dependencies) {
     // The retained aggregate may lag a withdrawal. Keep it outside the
     // current-authority cache so the next request can serve a filtered copy.
     const unconditioned = new Request(new URL(path, request.url));
-    let copy = await retainedAggregateReader.fetch(unconditioned);
-    const fromReceipt = copy !== null && !useAssetsForUnavailablePost(copy.status);
-    if (!fromReceipt) {
-      void copy?.body?.cancel().catch(() => {});
-      copy = await dependencies.fetchAsset(unconditioned);
-    }
-    if (!copy) return response;
-    if (copy.status === 200 && !catalogOnlyDependency(path)) {
-      const catalog = await Promise.resolve().then(() => dependencies.readWithdrawnSlugs?.()).catch(() => undefined);
-      if (catalog) {
-        let filtered: Response | null;
-        try { filtered = await withoutWithdrawnPosts(path, copy, async () => catalog, dependencies.readAbsence); }
-        catch { return unavailableWithoutCopy(request, "list-withdrawal-unknown"); }
-        if (!filtered) return unavailable(request, "list-names-withdrawn-post");
-        copy = filtered;
-      } else if (!fromReceipt || reason === "list-names-withdrawn-post") {
-        // Assets cannot outrank an observed withdrawal or stand in for a
-        // verified receipt when the independent catalog is unreadable.
-        void copy.body?.cancel().catch(() => {});
-        return response;
+    const retainedAggregateReader = createNoBuildPostWorker({ ...dependencies, target, now: () => new Date(now()),
+      cache: { match: async () => undefined, put: async () => {} },
+      getDecision: async (path, method) => {
+        const reply = await timed(dependencies.getDecision(path, method, { retainedAggregate: true, withdrawnAddresses: true,
+          ...(path === MEANING_INDEX_PATH ? { meaningWithdrawalSources: true } : {}) }));
+        if (reply.withdrawn !== undefined) {
+          const declared = declaredWithdrawals(reply.withdrawn, Number(reply.headers?.["x-njpbs-background-withdrawal-revision"]));
+          if (!declared) throw new Error("Invalid retained withdrawal declaration");
+          declarations.push(declared);
+        }
+        return reply;
+      } });
+    const retained = await retainedAggregateReader.fetch(unconditioned);
+    const catalog = !catalogOnlyDependency(path)
+      ? await Promise.resolve().then(() => dependencies.readWithdrawnSlugs?.()).catch(() => undefined) : undefined;
+    const known = { withdrawalRevision: catalog?.withdrawalRevision ?? 0, slugs: new Set(catalog?.slugs),
+      postSlugsById: new Map(catalog?.postSlugsById) };
+    const pages = declarations.flatMap(declared => {
+      for (const slug of declared.catalog.slugs) known.slugs.add(slug);
+      for (const [id, slug] of declared.catalog.postSlugsById) known.postSlugsById.set(id, slug);
+      return declared.pages;
+    });
+    let unfilterable = false;
+    const qualify = async (copy: Response | null, fromReceipt: boolean): Promise<Response | null> => {
+      if (!copy) return null;
+      if (!useAssetsForUnavailablePost(copy.status)) {
+        if (copy.status !== 200 || catalogOnlyDependency(path)) return copy;
+        if (catalog || fromReceipt && declarations.length) {
+          try {
+            const filtered = await withoutWithdrawnPosts(path, copy, async () => known, dependencies.readAbsence, 0, pages);
+            unfilterable ||= !filtered;
+            return filtered;
+          } catch { /* Try the other copy when these bytes are invalid. */ }
+        } else if (fromReceipt && reason !== "list-names-withdrawn-post") return copy;
       }
-    }
+      void copy.body?.cancel().catch(() => {});
+      return null;
+    };
+    const copy = await qualify(retained, true) ?? await qualify(await dependencies.fetchAsset(unconditioned), false);
+    if (!copy) return unfilterable ? unavailable(request, "list-names-withdrawn-post") : response;
     void response.body?.cancel().catch(() => {});
     if (copy.status !== 200 && copy.status !== 404) return withUnavailableReason(copy, "post-assets-unavailable");
     const headers = new Headers(copy.headers);
