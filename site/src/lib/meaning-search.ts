@@ -1,5 +1,6 @@
 import { createMeaningSearch } from "../../../packages/browser-search";
 import {
+  MEANING_INDEX_UPDATING,
   MODEL_ID,
   MODEL_REVISION,
 } from "../../../packages/browser-search/contracts";
@@ -78,6 +79,11 @@ export function createPageMeaningSearch(
       throw Error("Search index mismatch");
     }
     if (!active) return;
+    if (scope === "public" && corpus.status === MEANING_INDEX_UPDATING) {
+      client.dispose();
+      onStatus("Search is updating. Reload to try again.");
+      return;
+    }
     passages = corpus.passages.filter((p: unknown) =>
       admittedPassage(p, scope),
     );
