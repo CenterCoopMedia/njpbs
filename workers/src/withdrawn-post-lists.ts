@@ -121,13 +121,28 @@ function normalizedPath(value: unknown): string | null {
   return value.split(/[?#]/, 1)[0].replace(/(?:\/index\.html|\/)$/, "") + "/";
 }
 
-function withoutWithdrawnMeaningPassages(text: string, catalog: WithdrawnSlugs, pages: readonly string[]): string | null {
+async function withoutWithdrawnMeaningPassages(text: string, catalog: WithdrawnSlugs, pages: readonly string[],
+  readAbsence?: ReadAbsence): Promise<string | null> {
   const index = JSON.parse(text);
   if (index?.version !== 1 || index.withdrawalSources !== 1 || !Array.isArray(index.passages)) return null;
-  const withdrawn = new Set([...pages.map(normalizedPath), ...[...catalog.slugs].map(postPublicPath)]);
+  const passages = index.passages as ({ sourcePath?: string; url?: string } | null)[];
+  const candidates = new Set<string>();
+  if (catalog.slugs.size > 0) {
+    for (const passage of passages) {
+      for (const address of [passage?.sourcePath, passage?.url]) {
+        const path = normalizedPath(address);
+        const slug = path && postSlugForPath(path);
+        if (slug && catalog.slugs.has(slug)) candidates.add(slug);
+      }
+    }
+  }
+  const withdrawn = new Set(pages.map(normalizedPath));
+  await Promise.all([...candidates].map(async slug => {
+    if (await ownerAbsent(slug, readAbsence)) withdrawn.add(postPublicPath(slug));
+  }));
   // Omit unproven passages, including Home and listing excerpts whose
   // containing URL gives no proof about the source of their text.
-  index.passages = index.passages.filter((passage: { sourcePath?: string; url?: string } | null) => {
+  index.passages = passages.filter(passage => {
     const source = normalizedPath(passage?.sourcePath);
     const url = normalizedPath(passage?.url);
     return source && url && !withdrawn.has(source) && !withdrawn.has(url);
@@ -152,7 +167,7 @@ export async function withoutWithdrawnPosts(path: string, response: Response,
   if (catalog.withdrawalRevision < requiredRevision) return null;
   const text = await textOf(bytes);
   if (path === "/search/meaning-index.json" && (requiredRevision > 0 || catalog.slugs.size > 0 || withdrawnPages.length > 0)) {
-    const filtered = withoutWithdrawnMeaningPassages(text, catalog, withdrawnPages);
+    const filtered = await withoutWithdrawnMeaningPassages(text, catalog, withdrawnPages, readAbsence);
     if (filtered !== null) return withFilteredBody(response, filtered);
     if (requiredRevision > 0 || withdrawnPages.length > 0) return null;
   }

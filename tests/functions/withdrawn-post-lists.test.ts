@@ -16,7 +16,7 @@ const saved = (name: string) => readFileSync(new URL(`../fixtures/public-lists/$
 const json = JSON.stringify({ apiVersion: 1, items: [{ url: `https://njpbs.org/posts/${aclu}/`, title: "Story" }] });
 
 function list(copy: BodyInit, options: {
-  slugs?: string[]; absent?: () => Promise<boolean>; catalog?: () => Promise<WithdrawnSlugs>;
+  slugs?: string[]; absent?: (path: string) => Promise<boolean>; catalog?: () => Promise<WithdrawnSlugs>;
   target?: typeof production; reply?: NoBuildPostReply | (() => NoBuildPostReply); purge?: boolean; assetStatus?: number;
   now?: () => number; retained?: NoBuildPostReply;
 } = {}) {
@@ -34,7 +34,7 @@ function list(copy: BodyInit, options: {
     },
     readWithdrawal: async () => null,
     readWithdrawnSlugs: options.catalog ?? (async () => ({ withdrawalRevision: 0, postSlugsById: new Map(), slugs: new Set(options.slugs ?? []) })),
-    readAbsence: async path => { asked.push(path); return (options.absent ?? (async () => true))(); },
+    readAbsence: async path => { asked.push(path); return options.absent ? options.absent(path) : true; },
     getDecision: async (_path: string, _method: string, parameters?: NoBuildPostReadOptions) => {
       requests.push(parameters);
       if (parameters && "retainedAggregate" in parameters) return options.retained ?? { kind: "pass" };
@@ -248,6 +248,30 @@ describe("a release-time list copy after an unpublish", () => {
     const meaning = await list(JSON.stringify(index), { slugs: [aclu] }).read("/search/meaning-index.json");
     expect(meaning.status).toBe(200);
     expect((await meaning.json()).passages).toEqual([{ url: kept, sourcePath: kept }]);
+  });
+
+  it("keeps republished passages in a retained meaning index during an origin outage", async () => {
+    const republished = { url: "/copied/", sourcePath: "/es/posts/republished/index.html#excerpt" };
+    const direct = { url: "/es/posts/republished/", sourcePath: "/es/posts/republished/" };
+    const withdrawn = { url: "/posts/withdrawn/", sourcePath: "/home-copy/" };
+    const unknown = { url: "/copied/", sourcePath: "/posts/unknown/" };
+    const body = JSON.stringify({ version: 1, withdrawalSources: 1, passages: [republished, direct, withdrawn, unknown] });
+    const worker = list("release copy", {
+      reply: { kind: "background", status: 503, bytes: "", headers: { "x-njpbs-unavailable-reason": "background-withdrawal-unverified" } },
+      retained: { kind: "background", status: 200, bytes: Buffer.from(body).toString("base64"), headers: {
+        "x-njpbs-background-renderer-sha": rendererSha, "x-njpbs-admission-revision": "1",
+      } },
+      slugs: ["es/republished", "withdrawn", "unknown", "not-in-index"],
+      absent: async path => {
+        if (path === "/posts/unknown/") throw new Error("Owner unavailable");
+        return path !== "/es/posts/republished/";
+      },
+    });
+    const response = await worker.read("/search/meaning-index.json");
+    expect([response.status, response.headers.get("cache-control")]).toEqual([200, "no-store"]);
+    expect((await response.json()).passages).toEqual([republished, direct]);
+    expect(worker.asked.sort()).toEqual(["/es/posts/republished/", "/posts/unknown/", "/posts/withdrawn/"]);
+    expect(worker.assetReads()).toBe(0);
   });
 
   it("keeps a published story that links to the withdrawn one, and the other language of the withdrawn story", async () => {
