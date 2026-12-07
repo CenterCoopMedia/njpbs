@@ -114,6 +114,7 @@ describe("automatic local page search", () => {
     expect(engine.prepare).not.toHaveBeenCalled();
     expect(onReady).not.toHaveBeenCalled();
     expect(search.ready).toBe(false);
+    expect(search.unavailable).toBe(true);
     expect(await search.search("station history")).toEqual([]);
   });
   it("switches to keyword fallback after a worker timeout", async () => {

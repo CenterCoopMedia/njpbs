@@ -126,6 +126,17 @@ describe("progressive public search", () => {
     expect(mocks.analytics).toHaveBeenCalledOnce();
     expect(mocks.analytics).toHaveBeenCalledWith("missing topic", 0);
   });
+  it("reports only the keyword outcome when meaning search cannot run", async () => {
+    mocks.ready = false;
+    mocks.keyword.mockResolvedValue({ results: [] });
+    const { root, input, form } = mount();
+    input.value = "station history";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => {
+      expect(root.querySelector(".search-status")?.textContent).toBe("No keyword matches. Try another term.");
+    });
+    expect(mocks.meaning).not.toHaveBeenCalled();
+  });
   it("does not record a stale keyword lookup", async () => {
     let resolve!: (value: { results: unknown[] }) => void;
     mocks.keyword.mockImplementation(() => new Promise((done) => { resolve = done; }));

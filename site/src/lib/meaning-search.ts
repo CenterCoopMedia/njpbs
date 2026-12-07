@@ -81,6 +81,7 @@ export function createPageMeaningSearch(
     if (!active) return;
     if (scope === "public" && corpus.status === MEANING_INDEX_UPDATING) {
       client.dispose();
+      unavailable = true;
       onStatus("Search is updating. Reload to try again.");
       return;
     }
