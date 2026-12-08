@@ -134,7 +134,7 @@ jobs:
           # The queued source commit must be an ancestor of this commit.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -170,7 +170,7 @@ jobs:
       - run: |
           npm ci --ignore-scripts --prefix site
           npm run functions:build --if-present
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dev-publication-artifact
           github-token: ${{ github.token }}
@@ -205,7 +205,7 @@ jobs:
           chmod 600 dev-publication/public-context.json
           node --import ./site/node_modules/tsx/dist/loader.mjs site/scripts/cms-dev-publication.mjs reconcile
       - name: Retain reconciliation receipt
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dev-reconciliation-receipt
           path: dev-publication/deployment.json
@@ -244,7 +244,7 @@ jobs:
           # The queued source commit must be an ancestor of this commit; the job then checks it out.
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -320,7 +320,7 @@ jobs:
         run: node --import ./site/node_modules/tsx/dist/loader.mjs site/scripts/cms-dev-publication.mjs inspect-retry
       - name: Restore frozen input on rerun
         if: steps.retry.outputs.exists == 'true'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dev-publication-input
           github-token: ${{ github.token }}
@@ -351,7 +351,7 @@ jobs:
           node --import ./site/node_modules/tsx/dist/loader.mjs site/scripts/cms-dev-publication.mjs prepare
       - name: Retain exact input for retry
         if: github.run_attempt == 1
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dev-publication-input
           path: dev-publication/
@@ -387,7 +387,7 @@ jobs:
         with:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -411,7 +411,7 @@ jobs:
           mv .configuration-render-gate "$RUNNER_TEMP/configuration-render-gate"
           node "$RUNNER_TEMP/configuration-render-gate/scripts/render-development-config.mjs" --root "$GITHUB_WORKSPACE"
           npm run functions:build --if-present
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dev-publication-input
           github-token: ${{ github.token }}
@@ -426,7 +426,7 @@ jobs:
           echo "exists=$([ "$count" = 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - name: Restore exact artifact on retry
         if: steps.retained.outputs.exists == 'true'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dev-publication-artifact
           github-token: ${{ github.token }}
@@ -495,7 +495,7 @@ jobs:
       # Retain the server graph and client assets together for upload and recovery.
       - name: Retain artifact and private receipts
         if: steps.retained.outputs.exists != 'true'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dev-publication-artifact
           path: dev-publication/
@@ -534,7 +534,7 @@ jobs:
         with:
           ref: ${{ env.SOURCE_SHA }}
           persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: "22.23.5"
           package-manager-cache: false
@@ -565,7 +565,7 @@ jobs:
           service_account: ${{ vars.CMS_DEV_PUBLISH_SERVICE_ACCOUNT }}
           project_id: njpbs-site-dev
           create_credentials_file: true
-      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.build.result == 'success'
         with:
           name: dev-publication-artifact
@@ -600,7 +600,7 @@ jobs:
         run: node --import ./site/node_modules/tsx/dist/loader.mjs site/scripts/cms-dev-publication.mjs fail
       - name: Retain terminal evidence
         if: always() && needs.build.result == 'success'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dev-publication-receipt-${{ github.run_attempt }}
           path: dev-publication/deployment.json
