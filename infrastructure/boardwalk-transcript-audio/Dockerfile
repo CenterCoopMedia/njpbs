@@ -40,7 +40,7 @@ RUN ffmpeg_sha="$(sha256sum /build/install/bin/ffmpeg | cut -d' ' -f1)" \
       "$FFMPEG_VERSION" "$FFMPEG_SOURCE_SHA256" "$ffmpeg_sha" "$ffprobe_sha" "$artifact_sha" \
       > /build/install/bin/ffmpeg-manifest.json
 
-FROM public.ecr.aws/lambda/python:3.13@sha256:ee0051652c0ddffe79c10050928ffbcbc7681cf1f12f6f637cbd02c2d8d3142a
+FROM public.ecr.aws/lambda/python:3.15@sha256:d43d961eff5c5f693a53a5844369b7b1c741efb365193665e9ae9667801aedc1
 
 # ALAS2023-2026-3430 fixes the runtime RPM packages in this repository release.
 RUN dnf upgrade -y --releasever=2023.12.20261112 && dnf clean all
@@ -48,6 +48,6 @@ RUN dnf upgrade -y --releasever=2023.12.20261112 && dnf clean all
 COPY --from=build /build/install/bin/ffmpeg /opt/bin/ffmpeg
 COPY --from=build /build/install/bin/ffprobe /opt/bin/ffprobe
 COPY --from=build /build/install/bin/ffmpeg-manifest.json /opt/bin/ffmpeg-manifest.json
-COPY worker.py ${LAMBDA_TASK_ROOT}/worker.py
+COPY --chmod=0444 worker.py ${LAMBDA_TASK_ROOT}/worker.py
 
 CMD ["worker.handler"]
