@@ -95,26 +95,44 @@ function refuseWithReason({ owned, fallback, reason }) {
   if (!owned && fallback) fallback.reason = reason;
   throw refusal(reason);
 }
-async function supportsPostMediaInTransaction(transaction, firestore, document, { accepting = false } = {}) {
+// Owners can share media in a catalog. Keep the paired snapshots and the
+// replacement fence inside this transaction, including reads still in flight.
+function createPostMediaReader(firestore, transaction) {
+  const byId = new Map();
+  return async (assetIds) => {
+    const missing = assetIds.filter(id => !byId.has(id));
+    if (missing.length) {
+      const batch = Promise.all([
+        readFieldsInTransaction(transaction, missing.map(id => firestore.doc(`media_assets/${id}`)), MEDIA_DECISION_FIELDS),
+        // Public projections and replacements are compared in full.
+        transaction.getAll(...missing.flatMap(id => [firestore.doc(`media_assets_public/${id}`), mediaReplacementRef(firestore, id)])),
+      ]);
+      missing.forEach((id, index) => byId.set(id, batch.then(([privateAssets, assets]) => ({
+        id, privateSnapshot: privateAssets[index], publicSnapshot: assets[index * 2], replacement: assets[index * 2 + 1],
+      }))));
+    }
+    return Promise.all(assetIds.map(id => byId.get(id)));
+  };
+}
+
+async function supportsPostMediaInTransaction(transaction, firestore, document, {
+  accepting = false, readMedia = createPostMediaReader(firestore, transaction), deployment,
+} = {}) {
   const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: document.published });
   if (assetIds.length > 100) return false;
-  // Public projections and replacements are small, and their exact fields are compared, so they have no mask.
-  const [privateAssets, assets] = assetIds.length ? await Promise.all([
-    readFieldsInTransaction(transaction, assetIds.map(id => firestore.doc(`media_assets/${id}`)), MEDIA_DECISION_FIELDS),
-    transaction.getAll(...assetIds.flatMap(id => [firestore.doc(`media_assets_public/${id}`), mediaReplacementRef(firestore, id)])),
-  ]) : [[], []];
+  const assets = await readMedia(assetIds);
   try {
     let uploadedMediaReady = false;
-    if (privateAssets.some(asset => asset?.data()?.source === "upload")) {
-      const pointer = (await transaction.get(firestore.doc("system/publicDeployment"))).data();
+    if (assets.some(asset => asset.privateSnapshot?.data()?.source === "upload")) {
+      const pointer = deployment ?? (await transaction.get(firestore.doc("system/publicDeployment"))).data();
       if (accepting) assertMediaPublicationReady(pointer);
       else assertPublishedMediaReadiness(pointer);
       uploadedMediaReady = true;
     }
-    const projections = new Map(assetIds.map((id, index) => {
-      if (assets[index * 2 + 1]?.exists) refuse();
+    const projections = new Map(assets.map(({ id, privateSnapshot, publicSnapshot, replacement }) => {
+      if (replacement?.exists) refuse();
       return [id, assertPublishedAssetProjection({ assetId: id, owner: "published Post",
-        privateSnapshot: privateAssets[index], publicSnapshot: assets[index * 2], uploadedMediaReady })];
+        privateSnapshot, publicSnapshot, uploadedMediaReady })];
     }));
     // Use the public reader's origin, MIME and dimension contract at acceptance,
     // in addition to the save owner's exact projection and lifecycle fence.
@@ -442,7 +460,8 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
   // Every owner checks the same Home document of this one transaction.
   let home;
   const readHome = () => home ??= transaction.get(firestore.doc("cmsPages/home"));
-  const context = { firestore, transaction, pointer, capability, candidate, rendererSha, admission, contextDigest, readHome };
+  const readMedia = createPostMediaReader(firestore, transaction);
+  const context = { firestore, transaction, pointer, capability, candidate, rendererSha, admission, contextDigest, readHome, readMedia };
   if (slug) return readOwnedPostDecision({ ...context, owner: owners[0], path, slug });
   // A held or reconciling lease changes nothing for the active renderer: it leaves out a
   // damaged Post, which keeps its route claim and answers 503. The leased candidate must
@@ -487,7 +506,7 @@ async function readNoBuildPostDecisionInTransaction({ firestore, transaction, pa
 }
 
 async function readOwnedPostDecision({ firestore, transaction, owner, pointer, capability, candidate, rendererSha,
-  admission, contextDigest, readHome, path, slug = undefined, catalog = false, canSkipUnverifiedSnapshot = false }) {
+  admission, contextDigest, readHome, readMedia, path, slug = undefined, catalog = false, canSkipUnverifiedSnapshot = false }) {
   const state = effectiveNoBuildPostState(owner.state, capability);
   const staticCandidate = candidate?.noBuildStatic?.postId === state.postId ? candidate : null;
   if (state.mode === "static" || staticCandidate) {
@@ -537,7 +556,8 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
   // Current admission selects new operations. An accepted owner keeps serving
   // its exact published snapshot and can finish confirmation after a pause.
   if (!servingEnabled || !admission.valid) refuse();
-  if (state.visible && (!supportedSnapshot(document) || !await supportsPostMediaInTransaction(transaction, firestore, document))) refuse();
+  if (state.visible && (!supportedSnapshot(document) ||
+      !await supportsPostMediaInTransaction(transaction, firestore, document, { readMedia, deployment: pointer }))) refuse();
   assertRefreshableHome(await readHomePlacements(transaction, firestore, state.postId, state.ownedSlugs,
     document?.published?.metadata, undefined, readHome));
   if (catalog || ["/_publication.json", "/_content-status.json"].includes(path)) return { kind: "receipts", receipt };
@@ -546,7 +566,8 @@ async function readOwnedPostDecision({ firestore, transaction, owner, pointer, c
   if (!state.visible) return { kind: "gone", receipt };
   if (slug !== state.slug) return { kind: "alias", location: postRoutePath(state.slug), receipt };
   return { kind: "post", receipt, published: await require("../published-post-reader").readPublishedPost({
-    firestore, transaction, slug: state.slug, now: new Date(), maxBytes: postReaderMaxBytes(receipt) }) };
+    firestore, transaction, slug: state.slug, now: new Date(), maxBytes: postReaderMaxBytes(receipt), readMedia,
+    deployment: pointer }) };
 }
 
 async function assertNoBuildCandidateInTransaction({ firestore, transaction, candidate }) {

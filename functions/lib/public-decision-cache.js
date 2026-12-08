@@ -16,6 +16,7 @@ const VALIDATOR_PATHS = Object.freeze([PUBLIC_CONTEXT_PATH, "system/publicDeploy
   PAGE_CAPABILITY_PATH, POST_CAPABILITY_PATH, HOME_PAGE_OWNER_PATH]);
 // Bounds dependencies outside these documents, such as the clock.
 const DEFAULT_TTL_MS = 60_000;
+const POST_CATALOG_TTL_MS = 5 * DEFAULT_TTL_MS;
 const DEFAULT_MAX_ENTRIES = 256;
 const DEFAULT_MAX_BYTES = 16 * 1024 * 1024;
 
@@ -56,7 +57,7 @@ function createPublicDecisionCache({ ttlMs = DEFAULT_TTL_MS, maxEntries = DEFAUL
     get(requestKey, validatorKey) {
       const entry = entries.get(requestKey);
       if (!entry) return null;
-      if (entry.validatorKey !== validatorKey || clock() - entry.storedAt >= ttlMs) {
+      if (entry.validatorKey !== validatorKey || clock() >= entry.expiresAt) {
         remove(requestKey);
         return null;
       }
@@ -65,11 +66,10 @@ function createPublicDecisionCache({ ttlMs = DEFAULT_TTL_MS, maxEntries = DEFAUL
       entries.set(requestKey, entry);
       return entry;
     },
-    set(requestKey, validatorKey, body, gzip = gzipSync(body)) {
+    set(requestKey, validatorKey, body, gzip = gzipSync(body), postCatalog = false) {
       remove(requestKey);
       if (gzip.length > maxBytes) return;
-      const storedAt = clock();
-      const entry = { validatorKey, gzip, storedAt, expiresAt: storedAt + ttlMs };
+      const entry = { validatorKey, gzip, expiresAt: clock() + (postCatalog ? POST_CATALOG_TTL_MS : ttlMs) };
       entries.set(requestKey, entry);
       bytes += gzip.length;
       while (entries.size > maxEntries || bytes > maxBytes) remove(entries.keys().next().value);

@@ -293,7 +293,7 @@ function projectPublishedPostAssets(assetIds, media, uploadedMediaReady, optiona
 }
 
 async function readPublishedPost({ firestore, slug, now, transaction, includeChrome = true, cardsOnly = false, allowLegacyVisibility = false, nextDocument, documentId,
-  maxBytes = 2 * 1024 * 1024 }) {
+  maxBytes = 2 * 1024 * 1024, readMedia = undefined, deployment = undefined }) {
   // A read-only transaction pins slug ownership, visibility, snapshot, authors and media
   // to one authoritative Firestore read time. It never locks or writes content.
   const read = async tx => {
@@ -310,12 +310,12 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
     const { assetIds } = collectPublishedMediaUsage({ collection: "cmsPosts", snapshot: published });
     if (assetIds.length > 100) throw readerFailure("reader_invalid_snapshot");
     const optional = optionalLeadAssetIds(published);
-    const refs = assetIds.flatMap(id => [firestore.doc(`media_assets/${id}`), firestore.doc(`media_assets_public/${id}`)]);
-    const media = refs.length ? await tx.getAll(...refs) : [];
+    const media = readMedia ? (await readMedia(assetIds)).flatMap(row => [row.privateSnapshot, row.publicSnapshot])
+      : assetIds.length ? await tx.getAll(...pairedAssetPaths(assetIds).map(path => firestore.doc(path))) : [];
     let uploadedMediaReady = false;
     if (media.some((record, index) => index % 2 === 0 && record.data()?.source === "upload")) {
-      const deployment = await tx.get(firestore.doc("system/publicDeployment"));
-      try { assertPublishedMediaReadiness(deployment.data()); uploadedMediaReady = true; }
+      const pointer = deployment ?? (await tx.get(firestore.doc("system/publicDeployment"))).data();
+      try { assertPublishedMediaReadiness(pointer); uploadedMediaReady = true; }
       catch { throw readerFailure("reader_media_fence"); }
     }
     const safeAssets = projectPublishedPostAssets(assetIds, media, uploadedMediaReady, optional);
@@ -339,8 +339,8 @@ async function readPublishedPost({ firestore, slug, now, transaction, includeChr
     if (extraAssetIds.length) {
       const joinedMedia = await tx.getAll(...pairedAssetPaths(extraAssetIds).map(path => firestore.doc(path)));
       if (!joinedReady && joinedMedia.some((record, index) => index % 2 === 0 && record.data()?.source === "upload")) {
-        const deployment = await tx.get(firestore.doc("system/publicDeployment"));
-        try { assertPublishedMediaReadiness(deployment.data()); }
+        const pointer = deployment ?? (await tx.get(firestore.doc("system/publicDeployment"))).data();
+        try { assertPublishedMediaReadiness(pointer); }
         catch { throw readerFailure("reader_media_fence"); }
         joinedReady = true;
       }
